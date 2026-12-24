@@ -17,7 +17,8 @@ discard order errors. See docs/evidence/review-5680aba/. SLUB repairs
 6e5e39c and paired workqueue pinning, aliasing and IRQ fixes pass
 1762 workspace tests, 291 release tests, Miri, 36 oracle scenarios
 and review-final-5680aba (20/20, no retry). Workers reverified
-at 9ff6045 (19 cases, verify-workers.log). Next compare the live
+at b44b4ef (19 cases, verify-workers-desc.log) after setting
+WORKER_DESC_LEN/WQ_NAME_LEN=32 and syncing worker_run comments. Next compare the live
 sheaf flush and callback path under reclamation pressure against
 the pin. External admission remains bounded at 32. Nested slab
 overflow now uses detached slab links.
