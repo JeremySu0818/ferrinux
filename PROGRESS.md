@@ -8,6 +8,9 @@ The implementation skill now loads through context.py. Run
 `python3 tools/tests/context.py --skills` before editing and after staging.
 See docs/engineering/context.md for the workspace log and review gates.
 
+Range audits now use tools/tests/audit.py and the whole review scope in
+docs/engineering/ferrinux-impl/references/scope.md.
+
 **Active ID `reclaim`**. Review of 3e342d9..5680aba reproduced
 nested callback starvation, partial bulk retry, CPU selection and
 discard order errors. See docs/evidence/review-5680aba/. SLUB repairs
