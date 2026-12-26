@@ -4,7 +4,8 @@
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 
 **Active ID `smp`** is the registered prerequisite of `workers`.
-`SlubState::migrate_to` and `with_cpu` now guard scoped CPU switches in the
+Commit `44ac3c93b5f2006e33fdabb28fc78acc9f854131` adds checked scoped CPU
+migration. `SlubState::migrate_to` and `with_cpu` now guard scoped CPU switches in the
 flush callback and deferred-work barrier. Locked-CPU migration is rejected
 without changing ownership; normal switches restore the previous CPU, and
 callback/restoration failures remain observable. The new regressions, all 24
@@ -16,6 +17,10 @@ pass. These are partial results, not `smp` closure.
 
 Blocked workers on smp <real SMP scheduling, per-CPU lock ownership tags,
 IRQ interleaving, and atomic freelist retries>
+
+Next: build the shared atomic freelist/cmpxchg and SMP ownership model.  The
+current direct freelist apply is a recorded single-threaded reduction, not a
+contention proof.
 
 `workers` also remains `recheck`: commit `777018d498ac3e2df15b19463dd2074ddc78b3ab`
 preserves deferred-vfree ownership on scheduling failure, but the real system

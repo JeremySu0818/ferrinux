@@ -2,6 +2,8 @@
 
 ## Current recheck — checked scoped CPU migration
 
+Implementation and tested revision: `44ac3c93b5f2006e33fdabb28fc78acc9f854131`.
+
 The `smp` row remains **`recheck`**. The current increment adds
 `SlubState::migrate_to` and `SlubState::with_cpu`, and replaces the flush
 callback and deferred-work barrier's raw `current_cpu` assignments with
@@ -19,7 +21,9 @@ its QEMU 11.1.4 matrix passed **20/20**, all boots reaching the model; image
 SHA-256 `c9bf5d536d7ccec1748216abb6f1126dffce9dad7407ffd657fe9bd1c83f4d4e`.
 Raw artifacts are in this directory. Real SMP scheduling, lock-owner tags,
 IRQ interleaving, atomic freelist retries, and CPU-hotplug execution remain
-open; the boot matrix does not close them.
+open. The freelist cmpxchg path remains a direct single-threaded apply; a
+contention proof needs a shared atomic execution model. The boot matrix does
+not close these gaps.
 
 ## Historical locking record
 
