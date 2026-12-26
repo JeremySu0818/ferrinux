@@ -3,12 +3,13 @@
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 
-**Active ID `flush` remains in recheck.** Commit
-`b0535781a09b653eed8ff7f0b70fe6e36eb33b6b` landed per-CPU `WorkqueueState`
-queueing and a second `flush_work` loop. The production `kmem_cache_init_late`
-path publishes `slub_flushwq`; shrink, RCU flush, offline sweep, and dead-CPU
-callers use the same driver. The current staged unit adds the paused-queue C
-differential and its observer-ordered Rust mirror.
+**Active ID `flush` remains in recheck.** Commits `b053578` and `c108c25`
+landed per-CPU `WorkqueueState` queueing, a second `flush_work` loop, and the
+paused-queue C differential with its observer-ordered Rust mirror. The
+production `kmem_cache_init_late` path publishes `slub_flushwq`; shrink, RCU
+flush, offline sweep, and dead-CPU callers use the same driver. The committed
+revision `c108c25556df36fffb760e878a971542abf660f1` passed the formal
+25-scenario differential verifier.
 
 Host evidence so far:
 
@@ -30,10 +31,13 @@ Host evidence so far:
 - `FERRINUX_ID=flush bash tools/oracle/reclaim/run.sh` passed **25 scenarios**
   with identical C/Rust dumps and JSONL, including the new paused-queue case;
   all six legacy oracle runners also passed.
+- `python3 tools/tests/context.py --verify flush docs/evidence/flush-queue/verify-flush.log -- tools/oracle/reclaim/run.sh`
+  passed at `c108c25556df36fffb760e878a971542abf660f1`; the original log is
+  staged as `docs/evidence/flush-queue/verify-flush.log`.
 
-Next: run the final staged workspace/review gates and commit the differential
-unit locally. Do not close `flush`, `workers`, or `offline`: real SMP
-worker/hotplug scheduling and dynamic `flushwq` allocation failure remain open.
+Next: pursue real SMP worker/hotplug scheduling and dynamic `flushwq`
+allocation failure. Do not close `flush`, `workers`, or `offline` from the
+serialized differential.
 No push, publication, or deployment.
 
 ```sh

@@ -1,6 +1,7 @@
 # Flush queue recheck evidence (partial)
 
-Base implementation revision: `fd7494603a62e9e5ed8638c873e6a4bd4f679756`.
+Verified differential revision: `c108c25556df36fffb760e878a971542abf660f1`.
+Earlier implementation base: `fd7494603a62e9e5ed8638c873e6a4bd4f679756`.
 Reference: Linux `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` (v7.3.9).
 Active obligation: `flush`; this is not an acceptance record.
 
@@ -103,11 +104,15 @@ caller.
   the restored queued stub passed the differential again. The Rust observer
   runs at each individual `flush_work` entry, and the paused scenario also
   passed under Miri (`paused-queue-miri.log.gz` and dump archive).
+- `python3 tools/tests/context.py --verify flush docs/evidence/flush-queue/verify-flush.log -- tools/oracle/reclaim/run.sh`
+  passed at revision `c108c25556df36fffb760e878a971542abf660f1`: the committed
+  harness independently ran both sides and matched all internal and external
+  observations. The original log is `verify-flush.log`.
 
 ## Open gates / next action
 
 Real SMP worker scheduling and CPU-hotplug interleavings and dynamic `flushwq`
 allocation failure remain unobserved. The paused-queue C differential is now
 covered by the case above. `flush`, `workers`, and `offline` stay `recheck`.
-Next: run the final staged workspace/review gates and commit this differential
-unit locally without pushing.
+Next: pursue real SMP worker/hotplug scheduling and dynamic `flushwq`
+allocation failure; do not claim closure from the serialized differential.
