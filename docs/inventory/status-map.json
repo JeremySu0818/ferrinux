@@ -207,6 +207,8 @@
         "docs/evidence/smp-locking/irq-owner-complete-summary.txt",
         "docs/evidence/smp-locking/irq-owner-complete-logs.tar.gz",
         "docs/evidence/smp-locking/defer-locked-miri-summary.txt",
+        "docs/evidence/smp-locking/locked-queue-complete-summary.txt",
+        "docs/evidence/smp-locking/locked-queue-complete-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-locked-queue-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-page-type-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-irq-owner-q1114-logs.tar.gz",

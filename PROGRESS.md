@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `5e32efa1a06022c475fbe96cbcdb1664b929b3b5`.
+Implementation revision `2bfce4b42e55ffe8137d7844796864a0c9e848f8`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. The live-record and shared-detach increments make the two
@@ -28,8 +28,8 @@ now passes 4/4 focused Miri, 245 SLUB tests in each profile, 1,856 workspace
 tests, and a pinned-QEMU **20/20** matrix; its full six-target Miri pool passed **88/88** for revision `5e32efa`.
 A locked deferred queue increment now passes 247 SLUB tests in each profile,
 1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
-its full six-target pool is pending. `SlubState` and sheaf allocator ownership
-remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
+its full six-target pool passed **90/90** for revision `2bfce4b`.
+`SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
 failure, not a payload regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record

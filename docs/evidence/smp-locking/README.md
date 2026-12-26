@@ -204,7 +204,9 @@ build/`xtask verify` and the pinned-QEMU matrix pass **20/20**; see
 `payload-verify-locked-queue.log.gz`, `matrix-locked-queue-q1114.log.gz`, and
 `matrix-locked-queue-q1114-logs.tar.gz`.  The image SHA-256 is
 `a2332c937fbdb3b10c319ecb2d4a4a7e2ab9b90fc65b7082f4973e994d11bbbb`.
-The full six-target Miri pool for this revision is pending.  Real scheduler,
+The full six-target Miri pool for revision `2bfce4b` passed **90/90** with
+zero ignored (`locked-queue-complete-summary.txt`,
+`locked-queue-complete-results.json`, and `locked-queue-complete-logs.tar.gz`).  Real scheduler,
 IRQ execution, other non-pair record fields, and CPU hotplug remain open; `smp`
 stays **recheck**.
 
