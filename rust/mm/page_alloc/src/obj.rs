@@ -44,11 +44,16 @@
 //!   (test_set_bit, atomic_set/inc/… reduce to their plain single-
 //!   stepper semantics. All consistency CHECKS stay live as fail-loud
 //!   [`ObjError`] results (the C VM_BUG_ON_PAGE colliders, e.g.
-//!   `__SetPageBuddy` over a non-empty page_type).
+//!   `__SetPageBuddy` over a non-empty page_type).  The two union words
+//!   reused by SLUB are `AtomicU64` in this mirror so its shared record
+//!   view can perform the pinned pair transaction without changing the
+//!   C layout.
 //! - The buddy_list link slots store IDENTITY ADDRESSES (u64) exactly
 //!   as C stores the `struct list_head *`: page-to-page links hold
 //!   `memmap_base + pfn * 64` and head links hold the zone object's
 //!   own address — see [`crate::objfree`] for the slot resolution.
+
+use core::sync::atomic::{AtomicU64, Ordering};
 
 /// mm_types.h struct page size under the reference config (the DWARF
 /// pin above).
@@ -112,7 +117,7 @@ pub const TAIL_MAPPING: u64 = 0x400;
 /// the folio `private` = page_private/buddy order); the other union
 /// usages alias the same slots.
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Debug)]
 pub struct PageObj {
     /// memdesc_flags_t flags (the f word).
     pub flags: u64,
@@ -122,17 +127,35 @@ pub struct PageObj {
     pub prev: u64,
     /// union word 2: mapping.
     pub mapping: u64,
-    /// union word 3: __folio_index / share.
-    pub index: u64,
+    /// union word 3: __folio_index / share.  SLUB reuses this word as
+    /// its freelist head, so it is an atomic word in the Rust mirror.
+    pub index: AtomicU64,
     /// union word 4: private (page_private — the buddy order; the
-    /// trylock_free_pages llist order is the same slot).
-    pub private: u64,
+    /// trylock_free_pages llist order is the same slot).  SLUB reuses
+    /// this word as its counters, so it is atomic as well.
+    pub private: AtomicU64,
     /// union { unsigned int page_type; atomic_t _mapcount; }.
     pub page_type: u32,
     /// atomic_t _refcount.
     pub ref_count: u32,
     /// The alignment padding (mm_types.h _struct_page_alignment).
     pub _pad: u64,
+}
+
+impl Default for PageObj {
+    fn default() -> Self {
+        Self {
+            flags: 0,
+            next: 0,
+            prev: 0,
+            mapping: 0,
+            index: AtomicU64::new(0),
+            private: AtomicU64::new(0),
+            page_type: 0,
+            ref_count: 0,
+            _pad: 0,
+        }
+    }
 }
 
 /// The fail-loud violation carriers (the C VM_BUG_ON_PAGE colliders kept
@@ -223,13 +246,13 @@ impl PageObj {
     /// guard leg recorded).
     #[inline]
     pub fn page_private(&self) -> u64 {
-        self.private
+        self.private.load(Ordering::Relaxed)
     }
 
     /// `set_page_private`.
     #[inline]
     pub fn set_page_private(&mut self, v: u64) {
-        self.private = v;
+        self.private.store(v, Ordering::Relaxed);
     }
 
     /// `PageBuddy` (page-flags.h PAGE_TYPE_OPS(Buddy, buddy, buddy)).
@@ -333,7 +356,7 @@ impl PageObj {
     /// [`PageObj::reset_mapcount`].)
     pub fn prep_free_flags(&mut self) {
         self.flags &= !PAGE_FLAGS_CHECK_AT_PREP;
-        self.private = 0;
+        self.private.store(0, Ordering::Relaxed);
     }
 }
 

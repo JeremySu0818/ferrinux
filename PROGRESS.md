@@ -3,23 +3,27 @@
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 
-**Active ID `smp`** is the registered prerequisite of `workers`.
-The review fixes make shared and serialized SLUB locks exclude each other,
-read both freelist words in one transaction, and run teardown at the starting
-CPUHP state. The Miri runner rejects skipped tests. SLUB debug and release
-(241 each), Clippy, 1,849 workspace tests and SMP/offline/reclaim/init
-differentials passed. Six full Miri targets passed 84/84 with zero ignored.
-The `smp-review-20261227a` payload passed verification
-and QEMU 11.1.4 (20/20). See `docs/evidence/smp-locking/README.md` for
-the four reproductions, test logs and limits.
+**Active ID `smp`** remains the registered prerequisite of `workers` and stays
+**recheck**. The live-record increment makes the two SLUB-overlaid `PageObj`
+words atomic without changing their layout, adds a shared `FreelistRecord`
+view, and uses atomic single-word loads for `objects`/`inuse`/`frozen`/
+`freelist_head` while pair consumers retain a coherent CAS snapshot. New
+same-live-slab conflict and reader/writer regressions pass; a disposable
+two-load mutation fails with mixed generations. SLUB debug and release pass
+243 tests each, the staged workspace gate passes 1,851 tests, focused Miri
+passes 6/6 with zero ignored, SLUB Clippy/formatting
+and touched-file buddy formatting pass, and the SMP/reclaim/slub-init/offline
+differentials pass. Full buddy formatter diagnostics are unchanged from the
+clean baseline. An optimized inline-asm
+register collision found by the release run is fixed and retained in evidence.
+See `docs/evidence/smp-locking/README.md` for commands, raw logs and limits.
 
-Blocked workers on smp <real SMP scheduling, IRQ interleaving, read-side atomic
-conversion for every record reader, and CPU-hotplug execution>
+Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
+readers, live scheduler callers, and CPU-hotplug execution>
 
-Next, trace `slabmem::pair_snapshot` through `objects`, `inuse`, and
-`freelist_head`. Distinguish exclusive reads from shared record access.
-Test a reader during a conflicting update on the same live slab. The current
-threaded pair tests exercise separate storage. Scheduler integration remains open.
+Next, integrate the shared record view and shared CAS operation into actual
+per-CPU scheduler/IRQ callers and audit the remaining non-pair record reads.
+Do not close `smp` from host tests or the boot matrix alone.
 
 `workers` also remains `recheck`: commit `777018d498ac3e2df15b19463dd2074ddc78b3ab`
 preserves deferred-vfree ownership on scheduling failure, but the real system

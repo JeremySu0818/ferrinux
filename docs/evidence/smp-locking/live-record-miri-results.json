@@ -1,0 +1,32 @@
+{
+  "package": "slub",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "freelist_atomic_tests",
+      "returncode": 0,
+      "seconds": 2.027327191999575,
+      "expected_tests": [
+        "concurrent_snapshots_never_mix_generations",
+        "conflict_returns_the_observed_pair",
+        "contended_pair_has_exactly_one_winner",
+        "record_conflict_returns_and_preserves_the_live_pair",
+        "record_readers_never_mix_generations",
+        "update_pair_retries_with_fresh_snapshots"
+      ],
+      "observed_tests": [
+        "concurrent_snapshots_never_mix_generations",
+        "conflict_returns_the_observed_pair",
+        "contended_pair_has_exactly_one_winner",
+        "record_conflict_returns_and_preserves_the_live_pair",
+        "record_readers_never_mix_generations",
+        "update_pair_retries_with_fresh_snapshots"
+      ],
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-smp-live-record-final3/freelist_atomic_tests.log",
+      "error": ""
+    }
+  ]
+}

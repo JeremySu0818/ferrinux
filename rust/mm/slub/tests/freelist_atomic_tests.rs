@@ -2,11 +2,24 @@
 //! Shared atomic freelist-pair tests.  These drive the production
 //! `FreelistCounters::compare_exchange` operation directly with real threads.
 
-use slub::slabmem::{update_freelist_pair, FreelistCounters, FreelistSnapshot};
-use std::sync::Arc;
+#[allow(dead_code)]
+mod rcu_fixture;
+
+use rcu_fixture::Storage;
+use slub::slabmem::{
+    self, update_freelist_pair, FreelistCounters, FreelistRecord, FreelistSnapshot,
+};
+use std::sync::{Arc, Barrier};
+
+const LIVE_PFN: u64 = 800;
+const LIVE_OBJECTS: u32 = 16;
 
 fn snap(freelist: u64, counters: u64) -> FreelistSnapshot {
     FreelistSnapshot { freelist, counters }
+}
+
+fn packed(inuse: u32, objects: u32) -> u64 {
+    u64::from(inuse) | (u64::from(objects) << 16)
 }
 
 #[test]
@@ -84,4 +97,99 @@ fn concurrent_snapshots_never_mix_generations() {
     }
     thread.join().unwrap();
     assert_eq!(pair.snapshot(), snap(150, 150));
+}
+
+#[test]
+fn record_conflict_returns_and_preserves_the_live_pair() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    slabmem::init_slab(&mut model, LIVE_PFN, 0, 0, LIVE_OBJECTS, 64, 32).unwrap();
+    let record = FreelistRecord::from_model(&model, LIVE_PFN).unwrap();
+    let initial = snap(u64::MAX, packed(0, LIVE_OBJECTS));
+    let first = snap(1, packed(1, LIVE_OBJECTS));
+    let second = snap(2, packed(2, LIVE_OBJECTS));
+
+    assert_eq!(record.snapshot(), initial);
+    assert_eq!(
+        slabmem::compare_exchange_freelist(&model, LIVE_PFN, initial, first).unwrap(),
+        Ok(())
+    );
+    assert_eq!(
+        slabmem::compare_exchange_freelist(&model, LIVE_PFN, initial, second).unwrap(),
+        Err(first)
+    );
+    assert_eq!(record.snapshot(), first);
+
+    // Both the original model API and the shared record API observe the
+    // same live record after the rejected stale update.
+    assert_eq!(slabmem::objects(&model, LIVE_PFN).unwrap(), LIVE_OBJECTS);
+    assert_eq!(slabmem::inuse(&model, LIVE_PFN).unwrap(), 1);
+    assert_eq!(slabmem::freelist_head(&model, LIVE_PFN).unwrap(), 1);
+    assert_eq!(
+        slabmem::objects_record(&record, LIVE_PFN).unwrap(),
+        LIVE_OBJECTS
+    );
+    assert_eq!(slabmem::inuse_record(&record, LIVE_PFN).unwrap(), 1);
+    assert_eq!(slabmem::freelist_head_record(&record, LIVE_PFN).unwrap(), 1);
+    assert!(!slabmem::frozen_record(&record, LIVE_PFN).unwrap());
+    assert!(slabmem::objects_record(&record, LIVE_PFN + 1).is_err());
+}
+
+#[test]
+fn record_readers_never_mix_generations() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    slabmem::init_slab(&mut model, LIVE_PFN, 0, 0, LIVE_OBJECTS, 64, 32).unwrap();
+    let record = FreelistRecord::from_model(&model, LIVE_PFN).unwrap();
+    let initial = record.snapshot();
+    assert_eq!(initial, snap(u64::MAX, packed(0, LIVE_OBJECTS)));
+
+    let model_ref = &model;
+    let reader = record;
+    let start = Arc::new(Barrier::new(2));
+    std::thread::scope(|scope| {
+        let writer_start = start.clone();
+        scope.spawn(move || {
+            writer_start.wait();
+            let mut expected = initial;
+            for generation in 1..=150u64 {
+                let desired = snap(generation, packed(generation as u32, LIVE_OBJECTS));
+                // There is only one pair writer.  Snapshot readers use a
+                // zero-to-zero CAS and therefore cannot change this pair.
+                assert_eq!(
+                    slabmem::compare_exchange_freelist(model_ref, LIVE_PFN, expected, desired,)
+                        .unwrap(),
+                    Ok(())
+                );
+                expected = desired;
+            }
+        });
+        start.wait();
+        for _ in 0..500 {
+            let value = reader.snapshot();
+            let inuse = (value.counters & 0xffff) as u32;
+            let objects = ((value.counters >> 16) & 0x7fff) as u32;
+            assert_eq!(objects, LIVE_OBJECTS);
+            if value.freelist == u64::MAX {
+                assert_eq!(inuse, 0);
+            } else {
+                // A two-load reader can return generation i's freelist with
+                // generation i-1's counters.  A pair transaction cannot.
+                assert_eq!(value.freelist, u64::from(inuse));
+            }
+
+            // Exercise the production record-reader entry points on this
+            // same live slab as well as the pair snapshot above.
+            assert_eq!(
+                slabmem::objects_record(&reader, LIVE_PFN).unwrap(),
+                LIVE_OBJECTS
+            );
+            assert!(slabmem::inuse_record(&reader, LIVE_PFN).unwrap() <= 150);
+            let head = slabmem::freelist_head_record(&reader, LIVE_PFN).unwrap();
+            assert!(head == -1 || (1..=150).contains(&head));
+            assert!(!slabmem::frozen_record(&reader, LIVE_PFN).unwrap());
+        }
+    });
+
+    assert_eq!(record.snapshot(), snap(150, packed(150, LIVE_OBJECTS)));
 }

@@ -83,9 +83,10 @@ impl<'a> PageArena<'a> {
         // tests: leaked). For `pfn` inside the section the address
         // provably lands in `[block, block + 64 *
         // PAGES_PER_SECTION)` (the coding arithmetic), every slot is
-        // 64-byte-strided from an aligned base (PageObj align 16),
-        // and reads are exclusive-alias-free through the &mut
-        // accessors below (single-threaded boot / test discipline).
+        // 64-byte-strided from an aligned base (PageObj align 16).
+        // Non-atomic fields remain exclusive-alias-free through the &mut
+        // accessors below; SLUB's index/private words are atomic and may
+        // be read through the shared record view.
         #[allow(unsafe_code)]
         Some(unsafe { &*(a as *const PageObj) })
     }

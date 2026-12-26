@@ -1,5 +1,64 @@
 # SMP locking legs of the SLUB slice
 
+## Live record atomic readers — 2026-12-27
+
+Base revision `99d54e2acb420de6e8ce7e942e4e85080485fedb`; pinned Linux
+`d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`.  This increment changes the two
+`PageObj` union words reused by SLUB to atomic words without changing their
+offsets, and adds a shared `FreelistRecord` view over the same live record.
+Single-word `objects`/`inuse`/`frozen`/`freelist_head` readers use atomic
+loads; pair consumers use the same zero-to-zero CAS transaction as writers.
+The original model-based reader APIs remain available.
+
+The distinguishing input starts at freelist `-1`, counters `{inuse=0,
+objects=16}`, then publishes `(i, {inuse=i, objects=16})` with one CAS writer.
+A two-load reader can observe `(i, {inuse=i-1, objects=16})`; a pair transaction
+must expose only matching generations.  The regression also rejects a stale
+CAS on the same record and checks that the rejected update leaves the live pair
+unchanged.  The threaded regression drives `compare_exchange_freelist` through
+a shared model reference while the reader uses the copied record view.
+
+Reproduction and results:
+
+- Apply `live-record-two-load.patch.gz` (for example, `gzip -dc ... | patch -p1`)
+  in a disposable source-only copy and run
+  `MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' cargo +nightly
+  miri test --locked -p slub --test freelist_atomic_tests
+  record_readers_never_mix_generations -- --exact`.  The mutated reader fails
+  with `left: 3`, `right: 4`; see `live-record-two-load-miri.log.gz`.
+- Run `MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' python3
+  tools/tests/run_miri.py -p slub -t freelist_atomic_tests --log-dir
+  /tmp/opencode/miri-smp-live-record-final3`.  The production target passes
+  **6/6**, with zero ignored; see `live-record-miri-summary.txt`,
+  `live-record-miri-results.json`, and `live-record-miri.log.gz`.
+- `cargo test --locked -p slub` and `cargo test --release --locked -p slub`
+  each pass **243 tests**; raw logs are `debug-after-asm-fix.log.gz` and
+  `release-after-asm-fix.log.gz`.  `cargo clippy --locked -p slub --all-targets`
+  and `cargo fmt --check -p slub` pass.  The 10 `buddy_obj_tests` and buddy
+  Clippy/target checks pass; the full buddy formatter still reports its
+  pre-existing 390-line diagnostic set, normalized-identical to the clean HEAD
+  baseline (`buddy-fmt-baseline.log.gz` and `buddy-fmt-current.log.gz`), while
+  both touched buddy files pass direct rustfmt checks.
+- The staged workspace gate passes **1,851 tests** with zero failures; its
+  original log is `workspace-live-record.log.gz` (only the two known unrelated
+  warnings remain).
+- The pinned SMP and reclaim dumps are byte-identical, the slub-init dump is
+  identical across 2,583 lines, and the offline CPUHP core checks pass; see
+  `smp-differential.log.gz`, `reclaim-differential.log.gz`,
+  `slub-init-differential.log.gz`, and `offline-differential.log.gz`.
+
+The release run initially exposed an independent inline-asm defect: a
+zero-to-zero snapshot could allocate the pair pointer and the desired low word
+to `rbx`, producing `lock cmpxchg16b` at address zero.  The failing release log
+and GDB trace are retained as `release-before-asm-fix.log.gz` and
+`release-asm-fault-gdb.log.gz`.  The pointer now has a dedicated `r8` register;
+the exact release reproducer and both complete profiles pass after the fix.
+
+These are host scoped-thread and model differentials, not proof of real SMP
+scheduling or IRQ interleaving.  Non-pair record fields, live scheduler
+callers, CPU hotplug execution, and the payload boot matrix for this increment
+remain open.  The `smp` dependency row stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

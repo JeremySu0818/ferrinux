@@ -170,11 +170,11 @@ fn page_state_semantics() {
     // init_single_page: zero + links + refcount 1 + mapcount -1 + the
     // INIT_LIST_HEAD self-link.
     let mut q = PageObj {
-        private: 0xdead,
+        private: core::sync::atomic::AtomicU64::new(0xdead),
         ..Default::default()
     };
     q.init_single_page(7, 0, 0, 0xABCD_0000);
-    assert_eq!(q.private, 0);
+    assert_eq!(q.page_private(), 0);
     assert_eq!(q.ref_count(), 1);
     assert_eq!(q.page_type, PAGE_TYPE_NONE);
     assert_eq!(q.next, 0xABCD_0000);

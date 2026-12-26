@@ -1370,7 +1370,7 @@ fn try_return_conflict_preserves_pair_and_restores_lock() {
         .unwrap();
     let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
     assert_eq!((head, count), (2, 62));
-    let stale = slabmem::pair_snapshot_mut(&mut model, base).unwrap();
+    let stale = slabmem::pair_snapshot_mut(&model, base).unwrap();
 
     // A concurrent free installs a different one-object freelist and
     // counter pair after our snapshot.  The optimistic return must not
@@ -1378,17 +1378,14 @@ fn try_return_conflict_preserves_pair_and_restores_lock() {
     slabmem::set_freepointer(&mut model, base, 64, 0, 3, -1).unwrap();
     slabmem::set_freelist_head(&mut model, base, 3).unwrap();
     slabmem::set_inuse(&mut model, base, 63).unwrap();
-    let before = slabmem::pair_snapshot_mut(&mut model, base).unwrap();
+    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
     let partial_len = state.node_lists[a as usize].partial_len();
 
     assert!(!try_return_freelist_with_snapshot(
         &mut state, &mut model, a, base, head, count, stale,
     )
     .unwrap());
-    assert_eq!(
-        slabmem::pair_snapshot_mut(&mut model, base).unwrap(),
-        before
-    );
+    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
     assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 3);
     assert_eq!(slabmem::inuse(&model, base).unwrap(), 63);
     assert!(!slabmem::on_partial(&model, base).unwrap());

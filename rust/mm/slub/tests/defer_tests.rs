@@ -240,14 +240,14 @@ fn record_cmpxchg_conflict_returns_current_pair() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
     let (_a, _main, _objs) = setup_with_objects(&mut state, &mut model, 916, 2);
-    let expected = slabmem::pair_snapshot_mut(&mut model, 916).unwrap();
+    let expected = slabmem::pair_snapshot_mut(&model, 916).unwrap();
     let desired = slub::slabmem::FreelistSnapshot {
         freelist: 0,
         counters: expected.counters,
     };
     slabmem::set_freelist_head(&mut model, 916, 77).unwrap();
 
-    let conflict = slabmem::compare_exchange_freelist(&mut model, 916, expected, desired)
+    let conflict = slabmem::compare_exchange_freelist(&model, 916, expected, desired)
         .unwrap()
         .unwrap_err();
     assert_eq!(conflict.freelist as i64 as i32, 77);
