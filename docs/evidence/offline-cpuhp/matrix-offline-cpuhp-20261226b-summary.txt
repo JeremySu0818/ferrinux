@@ -1,0 +1,18 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh offline-cpuhp-20261226b
+Image SHA256: 947e20ce1606f50397e8db6e8aa84bb92d94158be6241c362ffb73f3ae488128
+QEMU: 11.1.4
+
+MATRIX offline-cpuhp-20261226b pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-offline-cpuhp-20261226b-logs.tar.gz.
+Readable ledger: matrix-offline-cpuhp-20261226b-attempts.txt.
+This final image includes the serialized-transition reentry guard.
+The matrix verifies the boot image only; it does not establish CPU hotplug behavior.

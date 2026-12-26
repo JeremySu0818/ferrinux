@@ -214,9 +214,16 @@ fn run_chain() -> (Box<SlubState>, Box<Model>, String) {
 }
 
 fn run_chain_inner() -> (Box<SlubState>, Box<Model>, String) {
+    run_chain_inner_with_preregistration(false)
+}
+
+fn run_chain_inner_with_preregistration(preregister: bool) -> (Box<SlubState>, Box<Model>, String) {
     let mut model = seeded_model();
     seed_init_blocks(&mut model);
     let mut state = SlubState::new();
+    if preregister {
+        slub::flush::register_slub_cpuhp(&mut state).unwrap();
+    }
     let zonelist = [ZONE_DMA];
     let mut banner = String::new();
     kmem_cache_init(
@@ -590,7 +597,7 @@ fn ic5_full_chain_registry() {
     // after the chain the cpuhp core may dispatch slub_cpu_setup /
     // slub_cpu_dead.
     assert!(
-        state.cpuhp_slub_dead_registered,
+        state.cpuhp.is_registered(slub::cpuhp::CPUHP_SLUB_DEAD),
         "cpuhp_setup_state_nocalls ran"
     );
 
@@ -698,6 +705,24 @@ fn ic5_full_chain_registry() {
             );
         }
     }
+}
+
+#[test]
+fn ic5_duplicate_registration_is_recorded_without_failing_chain() {
+    let (state, _model, _banner) = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| run_chain_inner_with_preregistration(true))
+        .unwrap()
+        .join()
+        .unwrap();
+
+    // kmem_cache_init ignores the pinned registration return.  The error is
+    // retained, the chain completes, and the original callback remains live.
+    assert_eq!(
+        state.cpuhp.registration_error,
+        Some(SlabError::CpuhpBusy(slub::cpuhp::CPUHP_SLUB_DEAD))
+    );
+    assert!(state.cpuhp.is_registered(slub::cpuhp::CPUHP_SLUB_DEAD));
 }
 
 // ===========================================================================

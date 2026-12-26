@@ -4,13 +4,18 @@
 //! sheaf lock, main flush, RCU deferral of `rcu_free`, and
 //! the dead-CPU flush without a lock.
 
+use core::sync::atomic::{AtomicUsize, Ordering};
+
 use buddy::{
     zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
     NR_SECTION_ROOTS, PAGES_PER_SECTION, SECTION_MAP_SIZE, ZONE_DMA,
 };
 use memblock::RegionList;
 use slub::cache::KmemCache;
-use slub::flush::{__pcs_flush_all_cpu, pcs_flush_all, slub_cpu_dead, slub_cpu_setup};
+use slub::flush::{
+    __pcs_flush_all_cpu, cpuhp_offline, pcs_flush_all, register_slub_cpuhp, slub_cpu_dead,
+    slub_cpu_setup,
+};
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::rcu::{synchronize_rcu, RcuKind};
@@ -232,7 +237,7 @@ fn pcs_flush_all_cpu_dead_flush() {
 fn slub_cpu_dead_drains_every_cache_newest_first() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
-    state.cpuhp_slub_dead_registered = true;
+    register_slub_cpuhp(&mut state).unwrap();
     let zonelist = [ZONE_DMA];
     // Cache a (created FIRST — upstream visits it LAST).
     let (a, objs_a) = setup_slab(&mut state, &mut model, 960, 3);
@@ -283,7 +288,7 @@ fn slub_cpu_dead_drains_every_cache_newest_first() {
         .insert(test_cache("flush-nosheaf", 0))
         .unwrap();
 
-    slub_cpu_dead(&mut state, &mut model, &zonelist, 1).unwrap();
+    cpuhp_offline(&mut state, &mut model, &zonelist, 1).unwrap();
     assert!(!state.cpu_online[1]);
 
     // EVERY sheaf cache drained: main id retained but empty, spare
@@ -325,14 +330,14 @@ fn slub_cpu_dead_drains_every_cache_newest_first() {
     assert_eq!(state.cache_sheaves[b as usize].percpu[0].main, SHEAF_NONE);
 }
 
-/// The cpuhp contract: `slub_cpu_dead` can only be dispatched
-/// AFTER `cpuhp_setup_state_nocalls(CPUHP_SLUB_DEAD, ...)`
-/// (slub.c:8796-8797 — init_chain step 13). The model fails loud
-/// and touches nothing.
+/// An unregistered CPUHP step is empty and is skipped by the core's
+/// state walk (kernel/cpu.c:935-955).  The offline transition still
+/// happens, but no SLUB callback is invented and populated sheaves stay
+/// owned by their slots.
 #[test]
-fn slub_cpu_dead_before_registration_fails_loud() {
+fn cpuhp_offline_before_registration_skips_empty_step() {
     let mut model = seeded_model();
-    let mut state = SlubState::new(); // flag unset — pre-step-13.
+    let mut state = SlubState::new();
     let zonelist = [ZONE_DMA];
     let (a, objs) = setup_slab(&mut state, &mut model, 962, 3);
     let main = fill_sheaf(&mut state, a, &objs[..1]);
@@ -342,22 +347,15 @@ fn slub_cpu_dead_before_registration_fails_loud() {
     state.cache_sheaves[a as usize].percpu[1].spare = spare;
     state.cache_sheaves[a as usize].percpu[1].rcu_free = rcu_free;
 
-    assert_eq!(
-        slub_cpu_dead(&mut state, &mut model, &zonelist, 1),
-        Err(SlabError::SlubCpuhpNotRegistered)
-    );
-    // Nothing drained: every slot intact, nothing deferred.
+    cpuhp_offline(&mut state, &mut model, &zonelist, 1).unwrap();
+
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_OFFLINE);
     let pcs = &state.cache_sheaves[a as usize].percpu[1];
     assert_eq!(pcs.main, main);
     assert_eq!(pcs.spare, spare);
     assert_eq!(pcs.rcu_free, rcu_free);
     assert_eq!(state.rcu.pending_len(), 0);
-
-    // After the registration (step 13 side effect) it dispatches.
-    state.cpuhp_slub_dead_registered = true;
-    slub_cpu_dead(&mut state, &mut model, &zonelist, 1).unwrap();
-    assert!(!state.cpu_online[1]);
-    assert_eq!(state.cache_sheaves[a as usize].percpu[1].spare, SHEAF_NONE);
 }
 
 /// A model-only abort mid-walk must not lose or half-flush
@@ -365,10 +363,24 @@ fn slub_cpu_dead_before_registration_fails_loud() {
 /// `__pcs_flush_all_cpu` entry, so the first attempted (newest)
 /// cache aborts the whole walk with zero side effects.
 #[test]
+fn slub_cpu_dead_leaves_online_transition_to_core() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    register_slub_cpuhp(&mut state).unwrap();
+    let zonelist = [ZONE_DMA];
+
+    slub_cpu_dead(&mut state, &mut model, &zonelist, 1).unwrap();
+
+    // The pinned callback only drains sheaves. The x86 CPU-down path
+    // clears the online bit before the control-CPU callback runs.
+    assert!(state.cpu_online[1]);
+}
+
+#[test]
 fn slub_cpu_dead_out_of_range_cpu_flushes_nothing() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
-    state.cpuhp_slub_dead_registered = true;
+    register_slub_cpuhp(&mut state).unwrap();
     let zonelist = [ZONE_DMA];
     let (a, objs_a) = setup_slab(&mut state, &mut model, 963, 2);
     let a_main = fill_sheaf(&mut state, a, &objs_a[..1]);
@@ -377,7 +389,7 @@ fn slub_cpu_dead_out_of_range_cpu_flushes_nothing() {
     state.cache_sheaves[a as usize].percpu[1].spare = a_spare;
 
     assert_eq!(
-        slub_cpu_dead(&mut state, &mut model, &zonelist, 4),
+        cpuhp_offline(&mut state, &mut model, &zonelist, 4),
         Err(SlabError::CpuOutOfRange(4))
     );
     let pcs = &state.cache_sheaves[a as usize].percpu[1];
@@ -643,7 +655,7 @@ fn flush_batch_pauses_workers_and_dead_cpu_drains_separately() {
     state.cache_sheaves[a as usize].percpu[2].main = main2;
     state.cache_sheaves[a as usize].percpu[3].main = main3;
     state.cpu_online[3] = false;
-    state.cpuhp_slub_dead_registered = true;
+    register_slub_cpuhp(&mut state).unwrap();
 
     // SAFETY: the batch is flushed before these borrows end. No worker
     // is driven outside this batch while it is paused.
@@ -675,7 +687,7 @@ fn flush_batch_pauses_workers_and_dead_cpu_drains_separately() {
 
     // CPUHP_SLUB_DEAD owns the removed CPU's separate drain. It must
     // not be replayed by the online flush batch.
-    slub_cpu_dead(&mut state, &mut model, &zonelist, 3).unwrap();
+    cpuhp_offline(&mut state, &mut model, &zonelist, 3).unwrap();
     assert_eq!(state.sheaf_pool.get(main3).unwrap().size, 0);
     assert_eq!(slabmem::inuse(&model, 968).unwrap(), 1);
 }
@@ -887,4 +899,267 @@ fn slab_mem_going_offline_sweeps_every_cache_and_returns_zero() {
         slabmem::is_slab(&model, b_slab),
         "held objects survive the sweep"
     );
+}
+
+#[test]
+fn cpuhp_registration_errors_are_atomic() {
+    let mut state = SlubState::new();
+    register_slub_cpuhp(&mut state).unwrap();
+
+    assert_eq!(
+        register_slub_cpuhp(&mut state),
+        Err(SlabError::CpuhpBusy(slub::cpuhp::CPUHP_SLUB_DEAD))
+    );
+    assert_eq!(
+        state.cpuhp.setup_state_nocalls(0, Some("bad"), None, None),
+        Err(SlabError::CpuhpInvalidState(0))
+    );
+    assert_eq!(
+        state
+            .cpuhp
+            .setup_state_nocalls(slub::cpuhp::CPUHP_ONLINE, Some("bad"), None, None),
+        Err(SlabError::CpuhpInvalidState(slub::cpuhp::CPUHP_ONLINE))
+    );
+    assert_eq!(
+        state
+            .cpuhp
+            .setup_state_nocalls(slub::cpuhp::CPUHP_SLUB_DEAD + 1, None, None, None,),
+        Err(SlabError::CpuhpInvalidName)
+    );
+    assert_eq!(
+        state.cpuhp.setup_state_nocalls(
+            slub::cpuhp::CPUHP_BP_PREPARE_DYN,
+            Some("dynamic"),
+            None,
+            None,
+        ),
+        Err(SlabError::CpuhpDynamicStateUnsupported(
+            slub::cpuhp::CPUHP_BP_PREPARE_DYN
+        ))
+    );
+
+    // A failed registration did not replace or remove the live SLUB step.
+    assert!(state.cpuhp.is_registered(slub::cpuhp::CPUHP_SLUB_DEAD));
+    assert!(!state.cpuhp.is_registered(slub::cpuhp::CPUHP_SLUB_DEAD + 1));
+}
+
+static OBSERVED_ONLINE: AtomicUsize = AtomicUsize::new(usize::MAX);
+static OBSERVED_HOTPLUG_STATE: AtomicUsize = AtomicUsize::new(usize::MAX);
+static TEARDOWN_CALLS: AtomicUsize = AtomicUsize::new(0);
+static ROLLBACK_CALLS: AtomicUsize = AtomicUsize::new(0);
+static FAILED_STARTUP_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn fail_once_teardown(
+    state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    OBSERVED_ONLINE.store(state.cpu_online[cpu] as usize, Ordering::SeqCst);
+    OBSERVED_HOTPLUG_STATE.store(state.cpuhp.cpu_state[cpu] as usize, Ordering::SeqCst);
+    if TEARDOWN_CALLS.fetch_add(1, Ordering::SeqCst) == 0 {
+        Err(SlabError::RcuQueueOverflow)
+    } else {
+        Ok(())
+    }
+}
+
+fn rollback_observer(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    ROLLBACK_CALLS.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
+
+fn failed_state_startup(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    FAILED_STARTUP_CALLS.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
+
+#[test]
+fn cpuhp_failure_restores_state_and_retries_without_rerunning_failed_startup() {
+    OBSERVED_ONLINE.store(usize::MAX, Ordering::SeqCst);
+    OBSERVED_HOTPLUG_STATE.store(usize::MAX, Ordering::SeqCst);
+    TEARDOWN_CALLS.store(0, Ordering::SeqCst);
+    ROLLBACK_CALLS.store(0, Ordering::SeqCst);
+    FAILED_STARTUP_CALLS.store(0, Ordering::SeqCst);
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD,
+            Some("fail-once"),
+            Some(failed_state_startup),
+            Some(fail_once_teardown),
+        )
+        .unwrap();
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD + 1,
+            Some("rollback-observer"),
+            Some(rollback_observer),
+            None,
+        )
+        .unwrap();
+
+    assert_eq!(
+        cpuhp_offline(&mut state, &mut model, &zonelist, 1),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    // The callback observes the core's already-cleared online bit and the
+    // state decremented ahead of invocation (cpuhp_next_state).
+    assert_eq!(OBSERVED_ONLINE.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        OBSERVED_HOTPLUG_STATE.load(Ordering::SeqCst),
+        (slub::cpuhp::CPUHP_SLUB_DEAD - 1) as usize
+    );
+    assert_eq!(TEARDOWN_CALLS.load(Ordering::SeqCst), 1);
+    // Rollback starts above the failed state; its own startup is not rerun.
+    assert_eq!(ROLLBACK_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(FAILED_STARTUP_CALLS.load(Ordering::SeqCst), 0);
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_ONLINE);
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
+    assert_eq!(state.cpuhp.rollback_error[1], None);
+
+    // The transient failure can be retried through the same registered
+    // callback; success completes the offline transition.
+    cpuhp_offline(&mut state, &mut model, &zonelist, 1).unwrap();
+    assert_eq!(TEARDOWN_CALLS.load(Ordering::SeqCst), 2);
+    assert_eq!(ROLLBACK_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_OFFLINE);
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.last_error[1], None);
+}
+
+static ALWAYS_ROLLBACK_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn always_failing_teardown(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    Err(SlabError::DeferredQueueOverflow)
+}
+
+fn always_failing_startup(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    ALWAYS_ROLLBACK_CALLS.fetch_add(1, Ordering::SeqCst);
+    Err(SlabError::SheafDeferQueueOverflow)
+}
+
+#[test]
+fn cpuhp_rollback_failure_keeps_both_errors_observable() {
+    ALWAYS_ROLLBACK_CALLS.store(0, Ordering::SeqCst);
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD,
+            Some("always-fails"),
+            Some(always_failing_startup),
+            Some(always_failing_teardown),
+        )
+        .unwrap();
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD + 1,
+            Some("rollback-fails"),
+            Some(always_failing_startup),
+            None,
+        )
+        .unwrap();
+
+    assert_eq!(
+        cpuhp_offline(&mut state, &mut model, &zonelist, 1),
+        Err(SlabError::CpuhpRollbackFailed)
+    );
+    assert_eq!(ALWAYS_ROLLBACK_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        state.cpuhp.last_error[1],
+        Some(SlabError::DeferredQueueOverflow)
+    );
+    assert_eq!(
+        state.cpuhp.rollback_error[1],
+        Some(SlabError::SheafDeferQueueOverflow)
+    );
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_ONLINE);
+    assert!(!state.cpu_online[1]);
+}
+
+static REENTRANT_RESULTS: AtomicUsize = AtomicUsize::new(0);
+
+fn reentrant_callback(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    let mut seen = 0;
+    if matches!(
+        cpuhp_offline(state, model, zonelist, cpu),
+        Err(SlabError::CpuhpTransitionActive)
+    ) {
+        seen |= 1;
+    }
+    if matches!(
+        state.cpuhp.setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD + 1,
+            Some("nested-registration"),
+            None,
+            None,
+        ),
+        Err(SlabError::CpuhpRegistrationDuringTransition)
+    ) {
+        seen |= 2;
+    }
+    REENTRANT_RESULTS.store(seen, Ordering::SeqCst);
+    Err(SlabError::RcuQueueOverflow)
+}
+
+#[test]
+fn cpuhp_reentry_is_rejected_without_corrupting_transition() {
+    REENTRANT_RESULTS.store(0, Ordering::SeqCst);
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD,
+            Some("reentrant"),
+            None,
+            Some(reentrant_callback),
+        )
+        .unwrap();
+
+    assert_eq!(
+        cpuhp_offline(&mut state, &mut model, &zonelist, 1),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(REENTRANT_RESULTS.load(Ordering::SeqCst), 3);
+    assert!(!state.cpuhp.transition_active());
+    assert!(!state.cpuhp.is_registered(slub::cpuhp::CPUHP_SLUB_DEAD + 1));
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_ONLINE);
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
 }

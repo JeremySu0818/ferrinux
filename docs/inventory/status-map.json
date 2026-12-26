@@ -194,6 +194,7 @@
         "docs/evidence/vma-boundaries/",
         "docs/evidence/cache-shrink/",
         "docs/evidence/reclaim/",
+        "docs/evidence/offline-cpuhp/",
         "docs/evidence/review-5680aba/",
         "docs/evidence/mb5c-memblock-20261217/",
         "tests/golden/ferrinux-mb5c-reg.log",

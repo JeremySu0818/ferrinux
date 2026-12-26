@@ -939,3 +939,13 @@ kconfig = ["CONFIG_SLUB", "CONFIG_SMP", "CONFIG_TREE_RCU"]
 status = "partial-model"
 deviations = ["External enqueue remains bounded. Nested overflow uses detached slab links. Task-gated GP with local SLUB queue and serialized flush. Large frees retain the model buddy-first error path."]
 evidence = ["docs/evidence/repair/", "rust/mm/slub/tests/rcu_tests.rs", "rust/mm/slub/tests/flush_tests.rs", "docs/evidence/reclaim/", "docs/evidence/review-5680aba/"]
+
+[[unit]]
+id = "offline-cpuhp"
+upstream = ["kernel/cpu.c:935-1005 (CPUHP state walk and callback ranges) + kernel/cpu.c:2288-2323 (fixed callback storage) + include/linux/cpuhotplug.h:57-246 (state values) + mm/slub.c:4206-4266,8796-8797 (SLUB callbacks and registration) + arch/x86/kernel/smpboot.c:1349-1372 (x86 online-mask removal)"]
+symbols = ["CpuhpRegistry", "cpuhp_offline", "register_slub_cpuhp", "slub_cpu_dead"]
+rust = ["rust/mm/slub/src/cpuhp.rs", "rust/mm/slub/src/flush.rs", "rust/mm/slub/src/init_chain.rs", "rust/mm/slub/src/sheaf.rs"]
+kconfig = ["CONFIG_SLUB", "CONFIG_SMP", "CONFIG_HOTPLUG_CPU", "CONFIG_X86_64"]
+status = "partial-model"
+deviations = ["SLUB-context fixed-state registry only; no live payload CPU-offline caller; dynamic states, full architecture rollback/online-mask restoration, and generic non-SLUB callbacks remain open"]
+evidence = ["docs/evidence/offline-cpuhp/", "tools/oracle/offline/", "rust/mm/slub/tests/flush_tests.rs", "rust/mm/slub/tests/init_chain_tests.rs"]

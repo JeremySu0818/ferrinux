@@ -1,9 +1,56 @@
 # CPUHP_SLUB_DEAD lifecycle callbacks (offline)
 
+## Current recheck — 2026-12-26
+
+The dependency register remains **`recheck`**. The current increment adds a
+real fixed-state CPUHP registry and serialized offline dispatcher in
+`rust/mm/slub/src/cpuhp.rs`, with typed Rust callback pointers, per-CPU
+hotplug state, registration errors, rollback error retention, and a
+serialized-transition guard against callback reentry. The raw
+`slub_cpu_dead` callback no longer changes `cpu_online` or checks
+registration; `register_slub_cpuhp` installs the real adapters during
+`kmem_cache_init`, and the init chain records (rather than propagates) the
+pinned registration return, which upstream ignores.
+
+Current verification:
+
+- `cargo test --workspace --locked` and `cargo test --release --locked -p
+  slub` pass; `cargo fmt --check -p slub` and Clippy are clean.
+- The 22 flush tests and 15 init-chain tests pass, including duplicate and
+  invalid registration, callback-visible online/state values, rollback,
+  rollback failure, retry, and rejected callback reentry.
+- `tools/oracle/offline/run_cpuhp_core.sh` passes: the frozen C fragments
+  and Rust production registry agree on registration and rollback traces.
+- The six-scenario offline differential passes, including the new `h`
+  serialized-transition records; all 25 shared reclaim scenarios remain
+  byte-identical.
+- Miri passes the five new CPUHP tests with the existing intentional fixture
+  leaks ignored, and passes the registration-only test without that flag.
+  The initial leak-check failure is retained as `miri-offline-cpuhp.log.gz`.
+- Payload build and `xtask verify` pass. The `offline-cpuhp-20261226b`
+  QEMU 11.1.4 matrix passed **20/20**, all boots reaching the model; image
+  SHA-256 `947e20ce1606f50397e8db6e8aa84bb92d94158be6241c362ffb73f3ae488128`.
+  Raw artifacts are in this directory: `verify-offline-h-final-20261226.log.gz`,
+  `reclaim-raw-d-final-20261226.log.gz`, `cpuhp-core-reproducer-final.log`,
+  the final Miri and workspace logs, and `matrix-offline-cpuhp-20261226b-*`.
+  The earlier `offline-cpuhp-20261226a` build and matrix are retained as
+  superseded attempts.
+
+Remaining gaps (no closure claim): there is no live payload CPU-offline
+caller yet; full `stop_machine`/AP-idle/architecture rollback and online-mask
+restoration are not implemented; dynamic CPUHP states and a generic
+non-SLUB callback registry remain open; model-only SLUB drain failures still
+need a matching C-oracle failure/unwind case. `workers` and `flush` also
+remain `recheck`. The boot matrix does not establish hotplug behavior.
+
+## Historical record (superseded)
+
 Part of the `offline` obligation (dependency register, needs
-`smp`). The register's work item — "Register lifecycle callbacks
-and exercise `__pcs_flush_all_cpu` with populated sheaves" — is
-implemented and CLOSED by the differential acceptance below.
+`smp`). At the historical revision below, the register's work item —
+"Register lifecycle callbacks and exercise `__pcs_flush_all_cpu` with
+populated sheaves" — was implemented and closed by the differential
+acceptance recorded here. That record is preserved for lineage, not as
+current acceptance.
 
 ## Upstream branch (pin v7.3.9)
 
@@ -90,13 +137,13 @@ and the multi-node `slub_cpu_setup` barn loop stay out of slice;
 the `flush` recheck (all-online-CPU drain before node shrink)
 consumes this unit.
 
-## Acceptance offline
+## Historical acceptance offline (superseded)
 
 Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
 Revision 3897a1d33f60919563d60fc5605f76b0a9fe1564
 Command tools/oracle/offline/run.sh
 Log docs/evidence/offline-cpuhp/verify-offline-closure.log
-Gaps none
+Historical result only; the current recheck gaps are listed above.
 
 Upstream mm/slub.c:4255-4266 slub_cpu_dead
 Implementation rust/mm/slub/src/flush.rs:104-136 __pcs_flush_all_cpu

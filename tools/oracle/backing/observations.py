@@ -109,6 +109,12 @@ def op_record(line):
     if tok[0] == "D":  # the cpuhp DEAD callback (offline drain leg)
         cpu = int(tok[1])
         return {"rec": "op-D", "cpu": cpu}, {"op": "D", "cpu": cpu}
+    if tok[0] == "h":  # serialized CPUHP offline observation
+        cpu, online, state, ret = map(int, tok[1:5])
+        event = {"rec": "op-h", "cpu": cpu, "online": online,
+                 "state": state, "ret": ret}
+        return event, {"op": "h", "cpu": cpu, "online": online,
+                       "state": state, "ret": ret}
     if tok[0] == "R":  # the rcu_free promotion seed (offline leg)
         name, cpu = tok[1], int(tok[2])
         return ({"rec": "op-R", "cache": name, "cpu": cpu},
@@ -128,7 +134,7 @@ def main():
     blocks = [{"ops": [], "state": []} for _ in cases]
     k, seen_state = 0, False
     for ln in lines:
-        if ln[0] in "OZPUTDR":
+        if ln[0] in "OZPUTDRh":
             if seen_state:
                 k += 1
                 seen_state = False

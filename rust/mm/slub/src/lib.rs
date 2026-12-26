@@ -43,6 +43,7 @@
 
 pub mod boot;
 pub mod cache;
+pub mod cpuhp;
 pub mod create;
 pub mod defer;
 pub mod flush;

@@ -876,14 +876,15 @@ pub struct SlubState {
     pub current_cpu: usize,
     /// The deferred RCU callback queue (grace periods).
     pub rcu: crate::rcu::RcuQueue,
-    /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain —
-    /// cpu-online state is owned by the cpuhp core, out of slice like
-    /// the `cpuhp_slub_dead_registered` flag; the differential corpus
-    /// scripts it like [`SlubState::current_cpu`]: boot = all
-    /// possible cpus online, the `D <cpu>` leg marks the dead one
-    /// after the `slub_cpu_dead` teardown). The flush/shrink drivers
-    /// iterate this set; `deferred_work_barrier` iterates every
-    /// POSSIBLE cpu.
+    /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
+    /// The serialized [`crate::cpuhp::cpuhp_offline`] transition owns
+    /// changes to this mask; the raw SLUB teardown callback does not.
+    /// The differential corpus scripts it like
+    /// [`SlubState::current_cpu`]: boot = all possible cpus online.  The
+    /// shared `D <cpu>` mirror record clears the bit after the raw callback;
+    /// the distinct `h <cpu>` record clears it before registered dispatch.
+    /// The flush/shrink drivers iterate this set;
+    /// `deferred_work_barrier` iterates every POSSIBLE cpu.
     pub cpu_online: [bool; NR_POSSIBLE_CPUS],
     /// The `DEFINE_PER_CPU(struct slub_flush_work, slub_flush)`
     /// (slub.c:521): the per-cpu flush work slot — the pin's
@@ -909,13 +910,12 @@ pub struct SlubState {
     /// The `kmem_cache_node` global (the node-struct cache — slub.c:
     /// 8748-8749 — the same c.4 wiring).
     pub kmem_cache_node_id: u32,
-    /// The `CPUHP_SLUB_DEAD` cpuhp state registration (the
-    /// `cpuhp_setup_state_nocalls(CPUHP_SLUB_DEAD, "slub:dead", ...)`
-    /// side effect — slub.c:8796-8797, init_chain step 13). Once set,
-    /// the cpuhp core may invoke the callbacks
-    /// [`slub_cpu_setup`](crate::flush::slub_cpu_setup) and
-    /// [`slub_cpu_dead`](crate::flush::slub_cpu_dead).
-    pub cpuhp_slub_dead_registered: bool,
+    /// The fixed CPUHP callback table and per-CPU transition state.  Init
+    /// chain step 13 registers `CPUHP_SLUB_DEAD` with the real
+    /// [`crate::flush::slub_cpu_setup`] and
+    /// [`crate::flush::slub_cpu_dead`] adapters; dispatch goes through
+    /// [`crate::cpuhp::cpuhp_offline`].
+    pub cpuhp: crate::cpuhp::CpuhpRegistry,
 }
 
 impl SlubState {
@@ -949,8 +949,9 @@ impl SlubState {
             kmem_cache_id: crate::init_chain::CACHE_NONE,
             kmem_cache_node_id: crate::init_chain::CACHE_NONE,
             // The CPUHP_SLUB_DEAD state is registered at step 13 of
-            // the chain (slub.c:8796-8797) — unset at entry.
-            cpuhp_slub_dead_registered: false,
+            // the chain (slub.c:8796-8797) — the fixed table is empty at
+            // entry and the per-CPU snapshot matches `cpu_online`.
+            cpuhp: crate::cpuhp::CpuhpRegistry::new(),
         }
     }
 }

@@ -25,7 +25,7 @@ use buddy::{
 use memblock::RegionList;
 use slub::cache::KmemCacheArgs;
 use slub::create::kmem_cache_create;
-use slub::flush::slub_cpu_dead;
+use slub::flush::{cpuhp_offline, slub_cpu_dead};
 use slub::free::{kmem_cache_free, kmem_cache_free_bulk};
 use slub::geometry::OrderConfig;
 use slub::init_chain::kmem_cache_init;
@@ -187,6 +187,12 @@ enum Rec {
     /// drain the dead cpu's sheaves from EVERY cache (the production
     /// [`slub_cpu_dead`] — the pin's lock-free dead-cpu walk).
     CpuDead {
+        cpu: u32,
+    },
+    /// `h <cpu>` — the distinct serialized CPUHP offline observation.
+    /// Unlike `D`, this drives the production `cpuhp_offline` registry and
+    /// reports the resulting online bit, hotplug state, and checked result.
+    CpuhpObserve {
         cpu: u32,
     },
     /// M-B.24 offline — the kfree_rcu-sheaf promotion SEED
@@ -444,6 +450,28 @@ fn parse_scenarios(path: &str) -> Vec<Vec<Rec>> {
                     lineno + 1
                 );
                 scenarios.last_mut().unwrap().push(Rec::CpuDead { cpu });
+            }
+            "h" => {
+                let cpu: u32 = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("h cpu, line {}", lineno + 1))
+                    .parse()
+                    .unwrap();
+                assert!(
+                    (cpu as usize) < NR_POSSIBLE_CPUS,
+                    "h cpu {} >= NR_POSSIBLE_CPUS (line {})",
+                    cpu,
+                    lineno + 1
+                );
+                assert!(
+                    scenarios.last().is_some(),
+                    "h before any S (line {})",
+                    lineno + 1
+                );
+                scenarios
+                    .last_mut()
+                    .unwrap()
+                    .push(Rec::CpuhpObserve { cpu });
             }
             "R" => {
                 // M-B.24 offline — the rcu_free promotion seed
@@ -901,14 +929,24 @@ fn run_scenario(recs: Vec<Rec>) -> String {
                         o_lines.push(format!("T {cpu}"));
                     }
                     Rec::CpuDead { cpu } => {
-                        // M-B.24 offline — the CPUHP_SLUB_DEAD
-                        // teardown through the PRODUCTION caller
-                        // (registration: the init chain's step 13;
-                        // the unregistered gate stays a flush_tests
-                        // pin — every corpus scenario inits first).
+                        // M-B.24 offline — the raw CPUHP_SLUB_DEAD
+                        // teardown through the PRODUCTION callback.  The
+                        // init chain's step 13 registers that callback;
+                        // the distinct h record below drives the core.
                         slub_cpu_dead(&mut state, &mut model, &zonelist, cpu as usize)
                             .unwrap_or_else(|e| panic!("D {cpu}: {e:?}"));
+                        // The shared D record models the raw callback plus
+                        // the harness's subsequent online-mask update.  The
+                        // distinct h record below exercises cpuhp_offline.
+                        state.cpu_online[cpu as usize] = false;
                         o_lines.push(format!("D {cpu}"));
+                    }
+                    Rec::CpuhpObserve { cpu } => {
+                        cpuhp_offline(&mut state, &mut model, &zonelist, cpu as usize)
+                            .unwrap_or_else(|e| panic!("h {cpu}: {e:?}"));
+                        let online = state.cpu_online[cpu as usize] as u32;
+                        let hotplug_state = state.cpuhp.cpu_state[cpu as usize];
+                        o_lines.push(format!("h {cpu} {online} {hotplug_state} 0"));
                     }
                     Rec::RcuSeed { name, cpu } => {
                         // The pin's __kfree_rcu_sheaf promotion

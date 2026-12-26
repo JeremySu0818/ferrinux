@@ -24,9 +24,9 @@
 #      state records + the O/D/R/T op echoes).
 #   4. cargo test runs the SAME mirror machinery
 #      (rust/mm/slub/tests/slub_init_oracle_dump.rs, generic-corpus
-#      mode via FERRINUX_SLUBINIT_SCENARIOS) — the D record drives the
-#      PRODUCTION slub::flush::slub_cpu_dead (the registration gate
-#      armed by the mirror's init chain step 13).
+#      mode via FERRINUX_SLUBINIT_SCENARIOS) — D drives the raw
+#      slub::flush::slub_cpu_dead callback, while h drives the production
+#      cpuhp_offline registry and records its post-transition state.
 #   5. cmp the two dumps (fail-loud full diff).
 #   6. observations.py converts EACH dump into the JSONL the context
 #      verifier compares ($FERRINUX_LINUX_OBSERVATIONS /
@@ -120,3 +120,5 @@ python3 tools/oracle/backing/observations.py "$CORPUS" "$OUT/c-dump.txt" \
 python3 tools/oracle/backing/observations.py "$CORPUS" "$OUT/rust-dump.txt" \
 	"${FERRINUX_RUST_OBSERVATIONS:-$OUT/rust-observations.jsonl}"
 echo "== PASS =="
+# run_cpuhp_core.sh separately checks the frozen CPUHP registration and
+# rollback fragments against the Rust production registry regressions.

@@ -1,0 +1,4 @@
+register=0 duplicate=-16 invalid=-22 next=0
+down cpu=0 state=9
+up cpu=0 state=11
+ret=-11 state=235 target=235 bringup=1 rollback=1

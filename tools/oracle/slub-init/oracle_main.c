@@ -3045,7 +3045,11 @@ static inline void cache_random_seq_destroy(struct kmem_cache *cachep)
 static inline int sysfs_slab_add(struct kmem_cache *s) { (void)s; return 0; }
 static inline void debugfs_slab_add(struct kmem_cache *s) { (void)s; }
 
-enum { CPUHP_SLUB_DEAD = 0 };	/* cpuhotplug.h:71 (harness-internal) */
+enum {
+	CPUHP_OFFLINE = 0,
+	CPUHP_SLUB_DEAD = 10,
+	CPUHP_ONLINE = 235
+};	/* include/linux/cpuhotplug.h values at the pin */
 /* M-B.24 offline — the registration CAPTURES the callbacks (the
  * frozen slub.c kmem_cache_init :8797 installs them); the D record
  * invokes the captured teardown (the FROZEN slub_cpu_dead, generated
@@ -3058,9 +3062,59 @@ static int slub_cpu_setup(unsigned int cpu) { (void)cpu; return 0; }
 static int slub_cpu_dead(unsigned int cpu);
 static int (*h_cpuhp_startup)(unsigned int);
 static int (*h_cpuhp_teardown)(unsigned int);
+static bool h_cpuhp_registered;
+static int h_cpuhp_state[NR_CPU_IDS] = {
+	[0 ... NR_CPU_IDS - 1] = CPUHP_ONLINE
+};
+static int h_cpuhp_last_ret;
 #define cpuhp_setup_state_nocalls(state, name, startup, teardown) \
-	({ (void)(state); (void)(name); h_cpuhp_startup = (startup); \
-	   h_cpuhp_teardown = (teardown); 0; })
+	({ int __state = (state); const char *__name = (name); int __ret = 0; \
+	   if (__state <= CPUHP_OFFLINE || __state >= CPUHP_ONLINE || !__name) \
+		   __ret = -EINVAL; \
+	   else if (h_cpuhp_registered) \
+		   __ret = -EBUSY; \
+	   else { \
+		   h_cpuhp_registered = true; \
+		   h_cpuhp_startup = (startup); \
+		   h_cpuhp_teardown = (teardown); \
+	   } \
+	   __ret; })
+
+/* The serialized x86 online-to-offline transition used by the optional
+ * h observation record.  native_cpu_disable has cleared the
+ * online bit before this control-CPU callback range.  The harness has
+ * one registered fixed step; an unregistered step is skipped. */
+static int h_cpuhp_offline(unsigned int cpu)
+{
+	int previous, ret = 0;
+
+	if (cpu >= nr_cpu_ids)
+		return -EINVAL;
+	previous = h_cpuhp_state[cpu];
+	h_cpu_online_mask &= ~(1UL << cpu);
+	if (previous <= CPUHP_OFFLINE) {
+		h_cpuhp_last_ret = 0;
+		return 0;
+	}
+	if (previous > CPUHP_SLUB_DEAD && h_cpuhp_registered &&
+	    h_cpuhp_teardown) {
+		/* cpuhp_next_state decrements before the callback. */
+		h_cpuhp_state[cpu] = CPUHP_SLUB_DEAD - 1;
+		ret = h_cpuhp_teardown(cpu);
+		if (ret) {
+			/* No other fixed callback is registered in this
+			 * harness.  The failed state's startup is not rerun;
+			 * the online mask remains cleared. */
+			h_cpuhp_state[cpu] = previous;
+		} else {
+			h_cpuhp_state[cpu] = CPUHP_OFFLINE;
+		}
+	} else {
+		h_cpuhp_state[cpu] = CPUHP_OFFLINE;
+	}
+	h_cpuhp_last_ret = ret;
+	return ret;
+}
 
 /* node.h:158-173 — the MEMORY_HOTPLUG-off stub family. */
 struct notifier_block {
@@ -4659,14 +4713,31 @@ static void harness_run_rec(const struct harness_rec *r,
 				r->count);
 			abort();
 		}
-		/* M-B.38: the dead cpu LEAVES the online set (the pin
-		 * runs this teardown on an already-offline cpu — the
-		 * flush_all_cpus_locked/flush_rcu_sheaves_on_cache
-		 * iterations must never route work to it). */
+		/* D is the raw callback plus the harness's subsequent mask
+		 * update.  The distinct h record exercises the core transition. */
 		h_cpu_online_mask &= ~(1UL << r->count);
 		harness_check_conservation(scen_name);
 		fprintf(harness_dump, "D %u\n", r->count);
 		break;
+
+	case 'h': {
+		/* Serialized CPUHP offline observation.  The result is checked
+		 * before it is published; online/state are measured afterwards. */
+		if (r->count >= nr_cpu_ids) {
+			fprintf(stderr, "FATAL: h cpu %u >= nr_cpu_ids %u\n",
+				r->count, nr_cpu_ids);
+			abort();
+		}
+		if (h_cpuhp_offline(r->count) != 0) {
+			fprintf(stderr, "FATAL: h %u returned nonzero\n", r->count);
+			abort();
+		}
+		harness_check_conservation(scen_name);
+		fprintf(harness_dump, "h %u %d %d %d\n", r->count,
+			!!(h_cpu_online_mask & (1UL << r->count)),
+			h_cpuhp_state[r->count], h_cpuhp_last_ret);
+		break;
+	}
 
 	case 'R': {
 		/* M-B.24 offline — the kfree_rcu-sheaf promotion SEED
@@ -5093,6 +5164,14 @@ int main(int argc, char **argv)
 			 * that cpu's sheaves across the registry. */
 			if (sscanf(line + 1, "%u", &r->count) != 1) {
 				fprintf(stderr, "FATAL: bad D: %s", line);
+				abort();
+			}
+			break;
+
+		case 'h':
+			/* Serialized CPUHP offline observation (h <cpu>). */
+			if (sscanf(line + 1, "%u", &r->count) != 1) {
+				fprintf(stderr, "FATAL: bad h: %s", line);
 				abort();
 			}
 			break;

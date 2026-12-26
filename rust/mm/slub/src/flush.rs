@@ -26,15 +26,13 @@
 //! family `flush_rcu_sheaf`/`flush_rcu_sheaves_on_cache`/
 //! `deferred_work_barrier`/`flush_all_rcu_sheaves`, and the
 //! memory-offline sweep `slab_mem_going_offline_callback`. The
-//! cpu-hotplug side landed:
-//! [`slub_cpu_dead`] is the `CPUHP_SLUB_DEAD` teardown callback
-//! driving `__pcs_flush_all_cpu` across the cache registry (the
-//! cpuhp core's dispatch is out of the window — init_chain step
-//! 13 models the registration as
-//! [`SlubState::cpuhp_slub_dead_registered`]). The `cache_has_sheaves` gate
-//! (`sheaf_capacity != 0`) is applied at entry, as in the
-//! upstream callers. A failed spare flush or a rejected
-//! `rcu_free` handoff returns the detached sheaves to their
+//! cpu-hotplug side: [`slub_cpu_dead`] is the raw `CPUHP_SLUB_DEAD`
+//! teardown callback driving `__pcs_flush_all_cpu` across the cache
+//! registry.  [`crate::cpuhp`] owns fixed-state registration and the
+//! serialized offline dispatch; init_chain step 13 installs the real
+//! callback adapters.  The `cache_has_sheaves` gate (`sheaf_capacity != 0`)
+//! is applied at entry, as in the upstream callers.  A failed spare flush
+//! or a rejected `rcu_free` handoff returns the detached sheaves to their
 //! pcs slots (the retention rule, see [`crate::rcu`]).
 
 use buddy::BuddyObjModel;
@@ -47,6 +45,8 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use workqueue::{Work, WorkqueueError, WorkqueueState};
+
+pub use crate::cpuhp::cpuhp_offline;
 
 use crate::free::sheaf_flush_main;
 use crate::rcu::RcuKind;
@@ -864,6 +864,12 @@ pub fn slub_cpu_setup(_cpu: usize) -> Result<(), SlabError> {
 /// the CPU is not executing, so no sheaf lock is taken (the
 /// upstream :3081 comment).
 ///
+/// This raw callback deliberately does NOT change `cpu_online` or check
+/// registration. Those are CPUHP-core concerns: the pinned callback has
+/// neither operation, and x86 has already cleared the online bit before
+/// this control-CPU callback runs. Use [`cpuhp_offline`] for the serialized
+/// lifecycle transition.
+///
 /// Upstream cannot fail (every callee is void); the model `Err`
 /// paths are the bounded queues (`RcuQueueOverflow`, the flush
 /// charging) and the out-of-range CPU (checked before any
@@ -879,17 +885,41 @@ pub fn slub_cpu_dead(
     zonelist: &[usize],
     cpu: usize,
 ) -> Result<(), SlabError> {
-    if !state.cpuhp_slub_dead_registered {
-        return Err(SlabError::SlubCpuhpNotRegistered);
-    }
     if cpu >= NR_POSSIBLE_CPUS {
         return Err(SlabError::CpuOutOfRange(cpu));
     }
-    // CPUHP_SLUB_DEAD runs after the core has removed the CPU
-    // from the online set. A failed drain must not schedule it.
-    state.cpu_online[cpu] = false;
     for id in (0..state.registry.len()).rev() {
         __pcs_flush_all_cpu(state, model, zonelist, id as u32, cpu)?;
     }
     Ok(())
+}
+
+fn slub_cpu_setup_callback(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    slub_cpu_setup(cpu)
+}
+
+fn slub_cpu_dead_callback(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    slub_cpu_dead(state, model, zonelist, cpu)
+}
+
+/// `cpuhp_setup_state_nocalls(CPUHP_SLUB_DEAD, "slub:dead",
+/// slub_cpu_setup, slub_cpu_dead)` (slub.c:8796-8797), with the real
+/// callback adapters installed in the fixed CPUHP registry.
+pub fn register_slub_cpuhp(state: &mut SlubState) -> Result<(), SlabError> {
+    state.cpuhp.setup_state_nocalls(
+        crate::cpuhp::CPUHP_SLUB_DEAD,
+        Some("slub:dead"),
+        Some(slub_cpu_setup_callback),
+        Some(slub_cpu_dead_callback),
+    )
 }
