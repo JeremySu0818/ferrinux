@@ -1,9 +1,9 @@
 # Bound deferred-vfree per-CPU state (workers, partial)
 
 Reference: Linux `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` (v7.3.9).
-Implementation line: `1ed49aa165d521e8b3b73561ae8bfdced872dcca` plus the
-staged stride/provenance correction. This is not an acceptance record for
-`workers` or `flush`.
+Implementation commit: `9b9182efc67ad28f22174e053c3639e3c77b56a1`.
+Verified differential revision: `9b9182efc67ad28f22174e053c3639e3c77b56a1`.
+This is not an acceptance record for `workers` or `flush`.
 
 ## Prediction and mismatch
 
@@ -55,6 +55,11 @@ owned array predicts draining a different list.
   QEMU 11.1.4 matrix passed **20/20 checks**, all boots reaching the model.
   Image SHA-256: `6d7628991139a4831d55675ffe7bf001407a27f17d2a778a4dc20b392c992809`.
   See `matrix-final-summary.txt` and `matrix-final-logs.tar.gz`.
+- `python3 tools/tests/context.py --verify workers
+  docs/evidence/workers-bound/verify-workers.log -- tools/oracle/workqueue/run.sh`
+  passed at `9b9182efc67ad28f22174e053c3639e3c77b56a1`: the committed harness
+  independently ran both sides and matched all internal and external
+  observations. See `verify-workers.log`.
 
 ## Open gates
 

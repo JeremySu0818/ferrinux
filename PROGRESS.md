@@ -6,8 +6,10 @@
 **Active ID `workers`** is the direct unresolved prerequisite of `flush`.
 The queued SLUB flush driver and paused-queue differential are committed at
 `c108c25556df36fffb760e878a971542abf660f1`; the formal 25-scenario verifier
-passed at that revision, and the final `flush-queue-20261226c` QEMU 11.1.4
-matrix passed 20/20. `flush`, `offline`, and `workers` remain `recheck`.
+passed at that revision. The deferred-vfree stride/provenance correction is
+committed at `9b9182efc67ad28f22174e053c3639e3c77b56a1`, whose committed
+workqueue verifier also passed. `flush`, `offline`, and `workers` remain
+`recheck`.
 
 Blocked flush on workers <real delayed_vfree_work dispatch through mapped
 per-CPU storage and completion before teardown>
@@ -19,7 +21,9 @@ the padded-stride regression passes normal, release, and Miri checks. The
 stride-corrected `workers-stride2-20261226a` matrix passed **20/20** with all
 boots reaching the model. The final whole-allocation-bind
 `workers-final-20261226a` matrix also passed **20/20** with all boots reaching
-the model. Do not queue vfree during the silent pre-scheduler boot window.
+the model (image SHA-256 `6d7628991139a4831d55675ffe7bf001407a27f17d2a778a4dc20b392c992809`).
+The committed verifier log is `docs/evidence/workers-bound/verify-workers.log`.
+Do not queue vfree during the silent pre-scheduler boot window.
 A real system workqueue owner and a live deferred-free caller remain open, as
 are the area-table model bound and real SMP scheduling. Do not claim closure
 from serialized fixtures. No push, publication, or deployment.
