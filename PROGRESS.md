@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `9f9153a5bed7eb2159414f2b6fbec968ebd7e6cc`.
+Implementation revision `384e1336591e0ca1f74c15653f9d2a4703826626`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. The live-record and shared-detach increments make the two
@@ -18,7 +18,8 @@ pass, and the SMP/reclaim/slub-init/offline differentials pass. Full buddy
 formatter diagnostics are unchanged from the clean baseline. An optimized
 inline-asm register collision found by the release run is fixed and retained in
 evidence. See `docs/evidence/smp-locking/README.md` for commands, raw logs and
-limits.
+limits. Payload build and `xtask verify` pass; the QEMU matrix and final
+six-target Miri pool are pending.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
