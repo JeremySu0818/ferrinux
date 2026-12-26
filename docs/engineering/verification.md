@@ -109,7 +109,7 @@ run):
 ```sh
 python3 tools/tests/run_miri.py -p slub \
   -t sheaf_tests -t defer_tests -t freelist_atomic_tests \
-  -t smp_ownership_tests --log-dir /tmp/opencode/miri-slub-final
+  -t smp_ownership_tests -t flush_tests -t lock_tests --log-dir /tmp/opencode/miri-slub-final
 ```
 
 The runner preserves `MIRIFLAGS` (the default is the existing
@@ -119,7 +119,9 @@ partition tests within a target: Miri/nextest per-test recompilation and the
 associated cross-test race blind spot would change the validation semantics.
 The pool overlaps independent targets only; an individual target remains
 single-actual-CPU bound. A host `--list` pass and exact observed-test/count checks prevent a subset or
-warning-interrupted test from passing silently. All targets run, and raw logs,
+warning-interrupted test from passing silently. A target must pass every listed
+test. Empty suites and any ignored tests fail the gate, even when the child
+process exits successfully. All targets run, and raw logs,
 `summary.txt`, and `results.json` are retained. The default bounds workers by target count, CPU affinity
 and one slot per 4 GiB of available memory (minimum one, fallback cap two
 without memory data). Use `--jobs` or `FERRINUX_MIRI_JOBS` to override it. See

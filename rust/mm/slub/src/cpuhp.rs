@@ -286,13 +286,13 @@ fn cpuhp_offline_inner(
     while current > CPUHP_OFFLINE {
         // cpuhp_next_state returns the callback state in `current` but
         // leaves st->state at current - 1 while that callback runs.
+        let step = current;
         current -= 1;
-        state.cpuhp.cpu_state[cpu] = current - 1;
-        if let Some(callback) = state.cpuhp.callback(current, false) {
+        state.cpuhp.cpu_state[cpu] = current;
+        if let Some(callback) = state.cpuhp.callback(step, false) {
             if let Err(error) = callback(state, model, zonelist, cpu) {
                 state.cpuhp.last_error[cpu] = Some(error);
-                return match rollback_after_failure(state, model, zonelist, cpu, previous, current)
-                {
+                return match rollback_after_failure(state, model, zonelist, cpu, previous, step) {
                     Ok(()) => Err(error),
                     Err(_) => Err(SlabError::CpuhpRollbackFailed),
                 };

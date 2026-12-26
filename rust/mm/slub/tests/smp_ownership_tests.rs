@@ -57,14 +57,59 @@ fn node_and_barn_shared_owner_words_are_independent() {
     let mut state = SlubState::new();
     let cache = state.registry.insert(KmemCache::new_zero()).unwrap();
     assert!(state.node_trylock_shared(cache, 2));
-    assert_eq!(state.ownership.node[cache as usize].get(), 2);
+    assert_eq!(state.node_lists[cache as usize].list_lock.shared_owner(), 2);
     assert!(!state.node_trylock_shared(cache, 3));
     state.node_unlock_shared(cache, 2).unwrap();
-    assert_eq!(state.ownership.node[cache as usize].get(), UNLOCKED_OWNER);
+    assert_eq!(
+        state.node_lists[cache as usize].list_lock.shared_owner(),
+        UNLOCKED_OWNER
+    );
 
     assert!(state.barn_trylock_shared(cache, 3));
-    assert_eq!(state.ownership.barn[cache as usize].get(), 3);
+    assert_eq!(state.barns[cache as usize].lock.shared_owner(), 3);
     assert!(!state.barn_trylock_shared(cache, 2));
     state.barn_unlock_shared(cache, 3).unwrap();
-    assert_eq!(state.ownership.barn[cache as usize].get(), UNLOCKED_OWNER);
+    assert_eq!(
+        state.barns[cache as usize].lock.shared_owner(),
+        UNLOCKED_OWNER
+    );
+}
+
+#[test]
+fn shared_and_serialized_entries_exclude_each_other() {
+    let mut state = SlubState::new();
+    let cache = state.registry.insert(KmemCache::new_zero()).unwrap();
+    let i = cache as usize;
+    assert!(state.sheaf_trylock_shared(cache, 0, 1));
+    assert!(!state.sheaf_trylock(cache));
+    assert_eq!(state.sheaf_trylock_irqsave(cache), None);
+    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert!(state.cpus[0].interrupts_enabled);
+    state.sheaf_unlock_shared(cache, 0, 1).unwrap();
+    let saved = state.sheaf_trylock_irqsave(cache).unwrap();
+    assert!(!state.sheaf_trylock_shared(cache, 0, 1));
+    assert!(state.sheaf_unlock_shared(cache, 0, 0).is_err());
+    state.sheaf_unlock_irqrestore(cache, saved).unwrap();
+
+    assert!(state.node_trylock_shared(cache, 1));
+    assert!(state.barn_trylock_shared(cache, 1));
+    assert_eq!(state.node_lists[i].trylock_irqsave(), None);
+    assert_eq!(state.barns[i].trylock_irqsave(), None);
+    assert_eq!(
+        state.node_lists[i].lock_irqsave(),
+        Err(SlabError::LocalLockContended)
+    );
+    assert_eq!(
+        state.barns[i].lock_irqsave(),
+        Err(SlabError::LocalLockContended)
+    );
+    state.node_unlock_shared(cache, 1).unwrap();
+    state.barn_unlock_shared(cache, 1).unwrap();
+    let node = state.node_lists[i].lock_irqsave().unwrap();
+    let barn = state.barns[i].lock_irqsave().unwrap();
+    assert!(!state.node_trylock_shared(cache, 1));
+    assert!(!state.barn_trylock_shared(cache, 1));
+    state.node_lists[i].unlock_irqrestore(node).unwrap();
+    state.barns[i].unlock_irqrestore(barn).unwrap();
+    assert!(state.node_unlock_shared(cache, UNLOCKED_OWNER).is_err());
 }

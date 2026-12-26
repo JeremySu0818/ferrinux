@@ -69,6 +69,16 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
         self.assertEqual(run_miri.parse_observed_tests(output), ("first", "second"))
         self.assertEqual(run_miri.parse_result_counts(output), (1, 0, 1))
 
+    def test_rejects_all_ignored_partial_ignored_and_empty_runs(self):
+        for names, passed, ignored in [(("a",), 0, 1), (("a", "b"), 1, 1), ((), 0, 0)]:
+            with self.subTest(names=names):
+                error = run_miri.result_error(names, names, passed, 0, ignored)
+                self.assertIn("required tests did not run", error)
+                result = run_miri.TargetResult(
+                    "example", 0, 0.0, names, names, passed, 0, ignored, Path("example.log")
+                )
+                self.assertFalse(result.ok)
+
     def test_warning_interrupted_test_is_observed(self):
         output = """test first ... ok
 test second ... warning: integer-to-pointer cast

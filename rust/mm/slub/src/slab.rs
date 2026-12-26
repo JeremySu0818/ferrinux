@@ -420,7 +420,7 @@ impl CacheRegistry {
 /// no array and no capacity: coverage is the memmap's
 /// (`__add_partial`/`remove_partial` slub.c:3603-3630; the pin cannot
 /// fail a partial add). Single node → one NodeLists (node 0).
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct NodeLists {
     /// The `n->partial` head's forward boundary (first member;
     /// [`crate::slabmem::PARTIAL_NULL`] = `list_empty`).
@@ -463,7 +463,7 @@ impl NodeLists {
     /// lock, disabling interrupts; returns the saved state. Fails
     /// loud if already held (a spinlock would deadlock).
     pub fn lock_irqsave(&mut self) -> Result<bool, SlabError> {
-        if self.list_lock.held {
+        if self.list_lock.busy() {
             return Err(SlabError::LocalLockContended);
         }
         self.list_lock.held = true;
@@ -476,7 +476,7 @@ impl NodeLists {
     /// `spin_trylock_irqsave(&n->list_lock, flags)`: acquire without
     /// blocking; `None` = declined, with no state changed.
     pub fn trylock_irqsave(&mut self) -> Option<bool> {
-        if self.list_lock.held {
+        if self.list_lock.busy() {
             return None;
         }
         self.list_lock.held = true;

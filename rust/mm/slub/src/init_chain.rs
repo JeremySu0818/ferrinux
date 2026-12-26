@@ -110,9 +110,7 @@ use crate::sheaf::{
     self, __alloc_empty_sheaf, init_percpu_sheaves, new_slab, Barn, SlabAllocContext, SlubState,
     KMALLOC_CACHE_MISSING, NR_POSSIBLE_CPUS,
 };
-use crate::slab::{
-    build_slab_freelist, NodeLists, SlabError, SlabObjIter, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
-};
+use crate::slab::{build_slab_freelist, SlabError, SlabObjIter, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 
 // ---------------------------------------------------------------------------
 // The init-window constants.
@@ -581,12 +579,10 @@ pub fn bootstrap(
 
     // 3. the state move (the per_node/cpu_sheaves/barn pointer-copy
     //    counterpart — recorded) + the reset of the dead static slot.
-    state.node_lists[s_id as usize] = state.node_lists[static_id as usize];
+    state.node_lists[s_id as usize] = core::mem::take(&mut state.node_lists[static_id as usize]);
     state.cache_sheaves[s_id as usize] = state.cache_sheaves[static_id as usize];
-    state.barns[s_id as usize] = state.barns[static_id as usize];
-    state.node_lists[static_id as usize] = NodeLists::new();
+    state.barns[s_id as usize] = core::mem::take(&mut state.barns[static_id as usize]);
     state.cache_sheaves[static_id as usize] = sheaf::CacheSheaves::ZERO;
-    state.barns[static_id as usize] = Barn::new();
 
     // The RE-PARENT walk (slub.c:8651-8657): the moved partial list's
     // slabs → cache_id = s_id. (The baseline walks n->partial under

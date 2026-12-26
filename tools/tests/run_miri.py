@@ -63,7 +63,8 @@ class TargetResult:
             self.returncode == 0
             and not self.error
             and Counter(self.expected) == Counter(self.observed)
-            and self.failed == 0
+            and self.failed == self.ignored == 0
+            and self.passed == len(self.expected) > 0
         )
 
 
@@ -163,6 +164,8 @@ def result_error(
         return "test-set mismatch; duplicate test execution"
     if passed + failed + ignored != len(expected):
         return f"result count mismatch: {passed}+{failed}+{ignored} != {len(expected)}"
+    if ignored or not passed:
+        return f"required tests did not run: passed={passed}, ignored={ignored}"
     return ""
 
 

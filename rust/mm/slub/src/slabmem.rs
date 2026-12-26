@@ -199,8 +199,8 @@ pub struct FreelistSnapshot {
 /// cast over a `PageObj`.
 #[repr(C, align(16))]
 pub struct FreelistCounters {
-    pub freelist: AtomicU64,
-    pub counters: AtomicU64,
+    freelist: AtomicU64,
+    counters: AtomicU64,
 }
 
 /// Raw x86-64 `lock cmpxchg16b` operation.  The pointer is used only for the
@@ -282,12 +282,14 @@ impl FreelistCounters {
         }
     }
 
-    /// Read both words with acquire ordering.
+    /// A no-change CAS returns the observed pair even on mismatch.
+    /// This uses the same access width or fallback lock as every writer.
     pub fn snapshot(&self) -> FreelistSnapshot {
-        FreelistSnapshot {
-            freelist: self.freelist.load(Ordering::Acquire),
-            counters: self.counters.load(Ordering::Acquire),
-        }
+        let zero = FreelistSnapshot {
+            freelist: 0,
+            counters: 0,
+        };
+        self.compare_exchange(zero, zero).err().unwrap_or(zero)
     }
 
     /// `try_cmpxchg_freelist`: atomically replace the pair only if it still
@@ -347,20 +349,18 @@ pub(crate) fn pair_snapshot(
     })
 }
 
-/// Atomic snapshot through `AtomicU64::from_mut` for compare-exchange and
-/// retry paths.  No record-to-atomic type cast is formed.
+/// Use the record CAS to observe both words at a single instant.
 pub fn pair_snapshot_mut(
     model: &mut BuddyObjModel<'_>,
     base_pfn: u64,
 ) -> Result<FreelistSnapshot, SlabError> {
-    gate(model, base_pfn)?;
-    let page = head_mut(model, base_pfn)?;
-    let freelist = AtomicU64::from_mut(&mut page.index);
-    let counters = AtomicU64::from_mut(&mut page.private);
-    Ok(FreelistSnapshot {
-        freelist: freelist.load(Ordering::Acquire),
-        counters: counters.load(Ordering::Acquire),
-    })
+    let zero = FreelistSnapshot {
+        freelist: 0,
+        counters: 0,
+    };
+    Ok(compare_exchange_freelist(model, base_pfn, zero, zero)?
+        .err()
+        .unwrap_or(zero))
 }
 
 /// Compare and exchange the actual record pair.  The outer error is a

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Per-CPU sheaf locks and shared ownership cells.
 //!
-//! The serialized `held` flag and preemption/IRQ accounting retain the
-//! existing single-threaded model.  `SharedOwner` provides real atomic owner
-//! identity for concurrent lock operations and owner-aware migration; it is
-//! stored separately from the lock records so no shared `u64`/`usize` field
-//! is cast to an atomic type.
-
-use core::sync::atomic::{AtomicUsize, Ordering};
-
+//! Serialized acquisition needs exclusive access to the lock. Shared
+//! callers may race each other, but cannot enter while that borrow is
+//! live. Check the other mode on entry because ownership outlives the
+//! borrow used to acquire it.
+pub use crate::ownership::SharedOwner;
 use crate::slab::SlabError;
 
 /// Owner value used for an unlocked lock.  CPU owner IDs start at zero.
@@ -42,21 +39,41 @@ impl CpuState {
 }
 
 /// One `local_trylock_t` (the per-cache `cpu_sheaves->lock`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct CpuLock {
     pub held: bool,
+    shared: SharedOwner,
 }
 
 impl CpuLock {
     /// The unlocked initial state (`local_trylock_init`).
     pub const fn new() -> Self {
-        Self { held: false }
+        Self {
+            held: false,
+            shared: SharedOwner::new(),
+        }
+    }
+
+    pub(crate) fn busy(&self) -> bool {
+        self.held || self.shared_owner() != UNLOCKED_OWNER
+    }
+
+    pub fn shared_owner(&self) -> usize {
+        self.shared.get()
+    }
+
+    pub(crate) fn trylock_shared(&self, owner: usize) -> bool {
+        !self.held && self.shared.trylock(owner)
+    }
+
+    pub(crate) fn unlock_shared(&self, owner: usize) -> Result<(), SlabError> {
+        self.shared.unlock(owner)
     }
 
     /// `local_trylock()`: acquire without blocking.  On success preemption
     /// is disabled; on failure (already held) nothing changes.
     pub fn trylock(&mut self, cpu: &mut CpuState) -> bool {
-        if self.held {
+        if self.busy() {
             return false;
         }
         self.held = true;
@@ -67,7 +84,7 @@ impl CpuLock {
     /// `local_trylock_irqsave()`: as `trylock`, also disabling interrupts
     /// and returning the saved enabled state.
     pub fn trylock_irqsave(&mut self, cpu: &mut CpuState) -> Option<bool> {
-        if self.held {
+        if self.busy() {
             return None;
         }
         self.held = true;
@@ -114,54 +131,5 @@ impl CpuLock {
         self.unlock(cpu)?;
         cpu.interrupts_enabled = saved_enabled;
         Ok(())
-    }
-}
-
-/// An actual atomic owner cell used by shared lock operations.
-#[derive(Debug)]
-pub struct SharedOwner {
-    owner: AtomicUsize,
-}
-
-impl SharedOwner {
-    /// Unlocked owner cell.
-    pub const fn new() -> Self {
-        Self {
-            owner: AtomicUsize::new(UNLOCKED_OWNER),
-        }
-    }
-
-    /// Current owner identity.
-    pub fn get(&self) -> usize {
-        self.owner.load(Ordering::Acquire)
-    }
-
-    /// Set the owner during serialized lock acquisition/release.
-    pub(crate) fn set(&self, owner: usize) {
-        self.owner.store(owner, Ordering::Release);
-    }
-
-    /// Atomically acquire `owner` if the cell is unlocked.
-    pub fn trylock(&self, owner: usize) -> bool {
-        if owner == UNLOCKED_OWNER {
-            return false;
-        }
-        self.owner
-            .compare_exchange(UNLOCKED_OWNER, owner, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-    }
-
-    /// Atomically release `owner`, failing if another owner holds the cell.
-    pub fn unlock(&self, owner: usize) -> Result<(), SlabError> {
-        self.owner
-            .compare_exchange(owner, UNLOCKED_OWNER, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| ())
-            .map_err(|_| SlabError::LocalUnlockUnheld)
-    }
-}
-
-impl Default for SharedOwner {
-    fn default() -> Self {
-        Self::new()
     }
 }

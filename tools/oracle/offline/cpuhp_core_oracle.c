@@ -256,5 +256,13 @@ int main(void)
     printf("ret=%d state=%d target=%d bringup=%d rollback=%d\n",
            ret, states[0].state, states[0].target, states[0].bringup,
            states[0].rollback);
+    /* The first callback is the starting state itself, even on a
+     * partial down transition. Reuse the registered failing callback. */
+    states[0] = (struct cpuhp_cpu_state) {
+        .state = CPUHP_SLUB_DEAD, .target = CPUHP_SLUB_DEAD, .fail = CPUHP_INVALID,
+    };
+    ret = cpuhp_down_callbacks(0, &states[0], CPUHP_OFFLINE);
+    printf("start=10 ret=%d state=%d target=%d\n",
+           ret, states[0].state, states[0].target);
     return 0;
 }

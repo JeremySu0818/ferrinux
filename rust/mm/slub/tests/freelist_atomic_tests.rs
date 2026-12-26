@@ -66,3 +66,22 @@ fn update_pair_retries_with_fresh_snapshots() {
     assert_eq!(previous, vec![snap(0, 0), snap(1, 1)]);
     assert_eq!(pair.snapshot(), snap(2, 2));
 }
+
+#[test]
+fn concurrent_snapshots_never_mix_generations() {
+    let pair = Arc::new(FreelistCounters::new(0, 0));
+    let writer = pair.clone();
+    let thread = std::thread::spawn(move || {
+        for i in 0..150 {
+            writer
+                .compare_exchange(snap(i, i), snap(i + 1, i + 1))
+                .unwrap();
+        }
+    });
+    for _ in 0..500 {
+        let value = pair.snapshot();
+        assert_eq!(value.freelist, value.counters);
+    }
+    thread.join().unwrap();
+    assert_eq!(pair.snapshot(), snap(150, 150));
+}

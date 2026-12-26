@@ -419,7 +419,7 @@ impl CacheSheaves {
 /// `s->per_node[node].barn` pointer — NULL until the c.4 bootstrap
 /// allocates it; the `__pcs_replace_empty_main` backs off on it).
 /// `sheaf_partial` → the c.3 flush family (stays [`SHEAF_NONE`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Barn {
     /// The barn allocated (the c.4 `bootstrap_cache_sheaves`/
     /// `bootstrap_kmalloc_sheaves` set it — the kmalloc'd
@@ -484,7 +484,7 @@ impl Barn {
     /// already held (a spinlock would deadlock — the NodeLists
     /// `list_lock` convention).
     pub fn lock_irqsave(&mut self) -> Result<bool, SlabError> {
-        if self.lock.held {
+        if self.lock.busy() {
             return Err(SlabError::LocalLockContended);
         }
         self.lock.held = true;
@@ -499,7 +499,7 @@ impl Barn {
     /// `else if (!spin_trylock_irqsave(...))` decline — NULL /
     /// `-EBUSY`).
     pub fn trylock_irqsave(&mut self) -> Option<bool> {
-        if self.lock.held {
+        if self.lock.busy() {
             return None;
         }
         self.lock.held = true;
@@ -869,10 +869,6 @@ pub struct SlubState {
     /// The per-CPU interrupt/preemption state the locks manipulate
     /// (`local_*` act on the CURRENT cpu's accounting).
     pub cpus: [crate::lock::CpuState; NR_POSSIBLE_CPUS],
-    /// Atomic owner cells for shared lock operations.  Serialized lock
-    /// records remain unchanged; these cells are updated by the sheaf lock
-    /// wrappers and by the shared node/barn entry points.
-    pub ownership: crate::ownership::Ownership,
     /// The CURRENT cpu (the `get_cpu`/migration context the frozen
     /// `this_cpu_ptr` resolves against). Production runs single-CPU
     /// at boot (BSP_CPU); the smp differential corpus switches it
@@ -939,17 +935,17 @@ impl SlubState {
             sheaf_pool: SheafPool::new(),
             kmalloc_maps: KmallocSheafMaps::new(),
             gfp_allowed_mask: gfp::GFP_ALLOWED_MASK_BOOT,
-            node_lists: [NodeLists::new(); CACHE_CAP],
-            barns: [Barn::new(); CACHE_CAP],
+            node_lists: [const { NodeLists::new() }; CACHE_CAP],
+            barns: [const { Barn::new() }; CACHE_CAP],
             cache_sheaves: [CacheSheaves::ZERO; CACHE_CAP],
-            sheaf_locks: [[crate::lock::CpuLock::new(); NR_POSSIBLE_CPUS]; CACHE_CAP],
+            sheaf_locks: [const { [const { crate::lock::CpuLock::new() }; NR_POSSIBLE_CPUS] };
+                CACHE_CAP],
             cpus: [
                 crate::lock::CpuState::with_owner(0),
                 crate::lock::CpuState::with_owner(1),
                 crate::lock::CpuState::with_owner(2),
                 crate::lock::CpuState::with_owner(3),
             ],
-            ownership: crate::ownership::Ownership::new(),
             current_cpu: BSP_CPU,
             restore_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
@@ -986,20 +982,18 @@ impl SlubState {
         let current = self.current_cpu;
         let owner = self.cpus[current].owner;
         let blocked = self.cpus[current].preempt_depth != 0
-            || self.sheaf_locks.iter().enumerate().any(|(cache, locks)| {
-                locks.iter().enumerate().any(|(lock_cpu, lock)| {
-                    lock.held || self.ownership.sheaf[cache][lock_cpu].get() == owner
-                })
+            || self.sheaf_locks.iter().any(|locks| {
+                locks
+                    .iter()
+                    .any(|lock| lock.held || lock.shared_owner() == owner)
             })
-            || self.node_lists.iter().enumerate().any(|(cache, node)| {
+            || self.node_lists.iter().any(|node| {
                 node.list_lock.held
                     || node.preempt_depth != 0
-                    || self.ownership.node[cache].get() == owner
+                    || node.list_lock.shared_owner() == owner
             })
-            || self.barns.iter().enumerate().any(|(cache, barn)| {
-                barn.lock.held
-                    || barn.preempt_depth != 0
-                    || self.ownership.barn[cache].get() == owner
+            || self.barns.iter().any(|barn| {
+                barn.lock.held || barn.preempt_depth != 0 || barn.lock.shared_owner() == owner
             });
         if blocked {
             return Err(SlabError::CpuMigrationBlocked(current));
@@ -1066,25 +1060,19 @@ impl SlubState {
     pub fn sheaf_lock(&mut self, cache_id: u32) -> Result<(), SlabError> {
         let cpu = self.current_cpu;
         self.sheaf_locks[cache_id as usize][cpu].lock(&mut self.cpus[cpu])?;
-        self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
         Ok(())
     }
 
     /// `local_trylock` on the CURRENT cpu's sheaf lock of the cache.
     pub fn sheaf_trylock(&mut self, cache_id: u32) -> bool {
         let cpu = self.current_cpu;
-        let acquired = self.sheaf_locks[cache_id as usize][cpu].trylock(&mut self.cpus[cpu]);
-        if acquired {
-            self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
-        }
-        acquired
+        self.sheaf_locks[cache_id as usize][cpu].trylock(&mut self.cpus[cpu])
     }
 
     /// `local_unlock` on the CURRENT cpu's sheaf lock of the cache.
     pub fn sheaf_unlock(&mut self, cache_id: u32) -> Result<(), SlabError> {
         let cpu = self.current_cpu;
         self.sheaf_locks[cache_id as usize][cpu].unlock(&mut self.cpus[cpu])?;
-        self.ownership.sheaf[cache_id as usize][cpu].set(crate::lock::UNLOCKED_OWNER);
         Ok(())
     }
 
@@ -1095,7 +1083,7 @@ impl SlubState {
         if cache_id as usize >= self.registry.len() || lock_cpu >= NR_POSSIBLE_CPUS {
             return false;
         }
-        self.ownership.sheaf[cache_id as usize][lock_cpu].trylock(owner)
+        self.sheaf_locks[cache_id as usize][lock_cpu].trylock_shared(owner)
     }
 
     /// Shared unlock on a specific per-CPU sheaf lock.
@@ -1111,7 +1099,7 @@ impl SlubState {
         if lock_cpu >= NR_POSSIBLE_CPUS {
             return Err(SlabError::CpuOutOfRange(lock_cpu));
         }
-        self.ownership.sheaf[cache_id as usize][lock_cpu].unlock(owner)
+        self.sheaf_locks[cache_id as usize][lock_cpu].unlock_shared(owner)
     }
 
     /// Shared trylock on a node-list owner cell.
@@ -1119,7 +1107,9 @@ impl SlubState {
         if cache_id as usize >= self.registry.len() {
             return false;
         }
-        self.ownership.node[cache_id as usize].trylock(owner)
+        self.node_lists[cache_id as usize]
+            .list_lock
+            .trylock_shared(owner)
     }
 
     /// Shared unlock on a node-list owner cell.
@@ -1127,7 +1117,9 @@ impl SlubState {
         if cache_id as usize >= self.registry.len() {
             return Err(SlabError::CacheIdOutOfRange(cache_id));
         }
-        self.ownership.node[cache_id as usize].unlock(owner)
+        self.node_lists[cache_id as usize]
+            .list_lock
+            .unlock_shared(owner)
     }
 
     /// Shared trylock on a barn owner cell.
@@ -1135,7 +1127,7 @@ impl SlubState {
         if cache_id as usize >= self.registry.len() {
             return false;
         }
-        self.ownership.barn[cache_id as usize].trylock(owner)
+        self.barns[cache_id as usize].lock.trylock_shared(owner)
     }
 
     /// Shared unlock on a barn owner cell.
@@ -1143,17 +1135,13 @@ impl SlubState {
         if cache_id as usize >= self.registry.len() {
             return Err(SlabError::CacheIdOutOfRange(cache_id));
         }
-        self.ownership.barn[cache_id as usize].unlock(owner)
+        self.barns[cache_id as usize].lock.unlock_shared(owner)
     }
 
     /// `local_trylock_irqsave` on the CURRENT cpu's sheaf lock.
     pub fn sheaf_trylock_irqsave(&mut self, cache_id: u32) -> Option<bool> {
         let cpu = self.current_cpu;
-        let saved = self.sheaf_locks[cache_id as usize][cpu].trylock_irqsave(&mut self.cpus[cpu]);
-        if saved.is_some() {
-            self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
-        }
-        saved
+        self.sheaf_locks[cache_id as usize][cpu].trylock_irqsave(&mut self.cpus[cpu])
     }
 
     /// `local_unlock_irqrestore` on the CURRENT cpu's sheaf lock.
@@ -1165,7 +1153,6 @@ impl SlubState {
         let cpu = self.current_cpu;
         self.sheaf_locks[cache_id as usize][cpu]
             .unlock_irqrestore(&mut self.cpus[cpu], saved_enabled)?;
-        self.ownership.sheaf[cache_id as usize][cpu].set(crate::lock::UNLOCKED_OWNER);
         Ok(())
     }
 }

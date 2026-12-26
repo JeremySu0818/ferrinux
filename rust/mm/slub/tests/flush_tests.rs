@@ -1213,3 +1213,47 @@ fn cpu_migration_dual_failure_retains_callback_error() {
     state.sheaf_unlock(cache).unwrap();
     state.migrate_to(0).unwrap();
 }
+
+#[test]
+fn flush_respects_shared_owner_and_retries() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (cache, objs) = setup_slab(&mut state, &mut model, 950, 2);
+    let main = fill_sheaf(&mut state, cache, &objs[..1]);
+    state.cache_sheaves[cache as usize].percpu[0].main = main;
+    assert!(state.sheaf_trylock_shared(cache, 0, 1));
+    assert_eq!(
+        slub::flush::flush_all_cpus_locked(&mut state, &mut model, &[ZONE_DMA], cache),
+        Err(SlabError::LocalLockContended)
+    );
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
+    assert_eq!(slabmem::inuse(&model, 950).unwrap(), 2);
+    state.sheaf_unlock_shared(cache, 0, 1).unwrap();
+    slub::flush::flush_all_cpus_locked(&mut state, &mut model, &[ZONE_DMA], cache).unwrap();
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+    assert_eq!(slabmem::inuse(&model, 950).unwrap(), 1);
+}
+
+#[test]
+fn cpuhp_tears_down_starting_state() {
+    use slub::cpuhp::CPUHP_SLUB_DEAD;
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            CPUHP_SLUB_DEAD,
+            Some("start"),
+            None,
+            Some(always_failing_teardown),
+        )
+        .unwrap();
+    state.cpuhp.cpu_state[1] = CPUHP_SLUB_DEAD;
+    assert_eq!(
+        cpuhp_offline(&mut state, &mut model, &[ZONE_DMA], 1),
+        Err(SlabError::DeferredQueueOverflow)
+    );
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_SLUB_DEAD);
+    assert_eq!(state.cpuhp.target[1], CPUHP_SLUB_DEAD);
+    assert!(state.cpuhp.rollback[1]);
+}

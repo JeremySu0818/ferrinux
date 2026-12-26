@@ -1,6 +1,53 @@
 # SMP locking legs of the SLUB slice
 
-## Current recheck — optimistic refill return and conflict fallback
+## Review of a817e93
+
+The `smp`, `offline` and downstream rows remain in recheck.
+[Raw results](review-a817e93.tar.gz) include scratch probes and failing logs
+under `fx-review/before-*`. Append each probe to the corresponding integration
+test in a disposable copy of a817e93 and select `review_`. Use Miri with
+`-Zmiri-preemption-rate=0.1` for the pair probe.
+
+- A shared sheaf owner could lose its object and lock to a serialized flush.
+  The original release then failed. Each non-copyable `CpuLock` now carries
+  its own owner cell. Exclusive access protects serialized entry and shared
+  callers compete by CAS. Sheaf, node and barn tests check both directions.
+  Flush retains the object on contention and drains it after release.
+- Two loads returned (0, 1) while the writer published only equal words.
+  Private pair fields and a zero-to-zero CAS give snapshots the same width
+  and synchronization as updates. A mismatch supplies both observed words.
+  The record path retains the live-head check and existing alignment invariant.
+  The threaded test uses separate pair storage. Miri exercises the locked
+  fallback. Native tests cover the runtime-selected path. Ordinary record
+  readers still require serialized access.
+- Starting at CPUHP_SLUB_DEAD skipped teardown and returned success. The
+  pinned C walk selects step 10, exposes 9 during teardown and restores
+  state and target to 10 on failure (-11). See `cpuhp.log` and the Rust
+  starting-state regression. Live hotplug and full rollback remain open.
+- Install `ignored.rs` as the scratch SLUB test `review_ignored.rs` and run
+  the parallel runner with that target. The child exits zero with one ignored
+  test. The old runner passed. The updated runner fails. See `negative/`
+  and `runner-tests.log` for the fixture and ten runner checks.
+
+[Workspace run](workspace-review-a817e93.log.gz) passed 1,849 tests. SLUB
+passed 241 tests in each profile, formatting and Clippy with warnings denied.
+The SMP, offline, reclaim and slub-init oracle scripts passed. The
+`smp-review-20261227a` build passed xtask verification and all 20 QEMU checks.
+All eight boots reached the model on their first attempt. The archive includes
+the matrix output and build log. Build warning counts match the prior build.
+Boot checks cannot establish concurrent execution or IRQ exclusion.
+
+The six complete Miri targets passed 84/84 with zero ignored. The runner
+recorded 1,128.417 seconds for sheaf_tests, the longest target. Existing
+integer-to-pointer warnings remain. The default gate ignores leaks.
+
+```sh
+python3 tools/tests/run_miri.py -p slub -t sheaf_tests -t defer_tests \
+  -t flush_tests -t freelist_atomic_tests -t smp_ownership_tests -t lock_tests \
+  --log-dir /tmp/fx-review/miri
+```
+
+## Previous recheck — optimistic refill return and conflict fallback
 
 The `smp` row remains **`recheck`**. This increment replaces the direct
 `__slab_try_return_freelist` writes with the pinned one-attempt operation:

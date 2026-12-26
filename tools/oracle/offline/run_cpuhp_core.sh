@@ -22,6 +22,7 @@ diff -u "$HERE/cpuhp_core_oracle.expected" "$OUT/actual"
 cat "$OUT/actual"
 (
     cd "$ROOT/rust"
+    cargo test --locked -p slub --test flush_tests cpuhp_tears_down_starting_state -- --exact
     cargo test --locked -p slub --test flush_tests \
         cpuhp_failure_restores_state_and_retries_without_rerunning_failed_startup -- --exact
     cargo test --locked -p slub --test flush_tests \
