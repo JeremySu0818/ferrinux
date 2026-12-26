@@ -146,7 +146,11 @@ see `debug-page-type.log.gz`, `release-page-type.log.gz`,
 `payload-build-page-type.log.gz`, `payload-verify-page-type.log.gz`,
 `matrix-page-type-q1114.log.gz`, and `matrix-page-type-q1114-logs.tar.gz`.
 The image SHA-256 is `a592af50a070dec951b9efe73edf593f5cc9a94d7f541988e55309cbaa4d7e4a`.
-The final six-target Miri pool for this revision is still pending.
+The final six-target Miri pool for page-type revision
+`ed435acce43065259031823d802196034c919cdb` passed **88/88** with zero ignored
+(`page-type-complete-summary.txt`, `page-type-complete-results.json`, and
+`page-type-complete-logs.tar.gz`).  The later IRQ ownership revision has its
+own focused 4/4 Miri result; it does not inherit this pool as proof.
 
 Atomic membership does not itself provide slab reclamation or extend lifetime;
 real scheduler/IRQ integration, other non-pair fields, and CPU hotplug remain

@@ -22,7 +22,8 @@ limits. Payload build/`xtask verify`, the pinned-QEMU **20/20** matrix, and the
 final six-target Miri pool (**87/87**, zero ignored) pass for the preceding
 revision. A page-type membership increment now passes 245 SLUB tests in each
 profile, 1,853 workspace tests, 8/8 focused Miri, and a pinned-QEMU **20/20**
-matrix; its final six-target pool is pending. An IRQ-work ownership increment
+matrix; its final six-target pool passed **88/88** for revision `ed435ac`.
+An IRQ-work ownership increment
 now passes 4/4 focused Miri, 245 SLUB tests in each profile, 1,856 workspace
 tests, and a pinned-QEMU **20/20** matrix; deferred queue/sheaf ownership remains
 open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
