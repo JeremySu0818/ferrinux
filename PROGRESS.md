@@ -24,6 +24,14 @@ A real system workqueue owner and a live deferred-free caller remain open, as
 are the area-table model bound and real SMP scheduling. Do not queue vfree
 during the silent pre-scheduler boot window.
 
+The deferred-vfree scheduling-failure path now preserves the added chain and
+uses wrapper-local retry state instead of dropping the first area.  The new
+recovery and same-address regressions pass, as do the full workspace,
+release, Miri, payload verification, and the `workers-recovery-20261226a`
+QEMU 11.1.4 matrix (**20/20**, image SHA-256
+`e7cec4c3246bc570fdd5be186196d74685e281f7a7388ffedffa632a4558e252`).
+The real system workqueue owner and live vmalloc producer/caller remain open.
+
 Additional offline recheck (not an active-ID transition): the fixed-state
 CPUHP registry and serialized dispatcher are implemented in
 `rust/mm/slub/src/cpuhp.rs`; raw `slub_cpu_dead` no longer owns the online

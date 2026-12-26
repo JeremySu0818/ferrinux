@@ -1,0 +1,18 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh workers-recovery-20261226a
+Image SHA256: e7cec4c3246bc570fdd5be186196d74685e281f7a7388ffedffa632a4558e252
+QEMU: 11.1.4
+
+MATRIX workers-recovery-20261226a pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-recovery-20261226a-logs.tar.gz.
+Readable ledger: matrix-recovery-20261226a-attempts.txt.
+This image includes deferred-vfree scheduling-failure ownership recovery.
+The matrix verifies the boot image only; it does not establish a live vfree caller.

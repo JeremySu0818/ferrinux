@@ -48,6 +48,12 @@
 //!   per-cpu array membership search (the array is the contiguous
 //!   `DEFINE_PER_CPU` region; a foreign `w` fails loud — the pin
 //!   cannot express that corruption case).
+//! - `schedule_work` is infallible upstream.  The substrate's model-only
+//!   queue errors leave the newly added chain intact and record a wrapper-
+//!   local retry address; a later call retries scheduling without duplicating
+//!   nodes.  Recovery returns `false` (it was not a first add), while ordinary
+//!   coalescing and the intentional cancelled-work/stuck-list behavior are
+//!   unchanged.  The retry marker is wrapper state, not a C layout field.
 
 use core::cell::Cell;
 use core::sync::atomic::Ordering;
@@ -98,6 +104,11 @@ pub struct VfreeDeferredState<const N: usize, const A: usize> {
     /// The `vfree` :3504-3507 `WARN(1, "Trying to vfree()
     /// nonexistent vm area (%p)")` counter.
     pub nonexistent_warn: Cell<u64>,
+    /// Model-only recovery state for a failed first scheduling attempt.
+    /// This is wrapper state, not part of the C `vfree_deferred` layout.
+    /// It distinguishes a rejected schedule from the intentional
+    /// cancelled-work/stuck-list semantics below.
+    schedule_retry: [Cell<Option<u64>>; N],
     /// The vbq loop (:5549-5551) ran (the `init_llist_head` +
     /// `INIT_WORK` stores).
     pub vbq_inited: bool,
@@ -120,6 +131,7 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
             freed_areas: Cell::new(0),
             freed_pages: Cell::new(0),
             nonexistent_warn: Cell::new(0),
+            schedule_retry: [const { Cell::new(None) }; N],
             vbq_inited: false,
         }
     }
@@ -139,6 +151,12 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
     #[allow(unsafe_code)]
     pub unsafe fn bind_percpu(&mut self, percpu: *mut VfreeDeferred, stride: usize) {
         assert!(!self.vbq_inited, "cannot rebind initialized vfree state");
+        assert!(
+            self.schedule_retry
+                .iter()
+                .all(|retry| retry.get().is_none()),
+            "cannot rebind vfree state with scheduling recovery pending"
+        );
         assert!(stride >= core::mem::size_of::<VfreeDeferred>());
         assert!(stride.is_multiple_of(core::mem::align_of::<VfreeDeferred>()));
         for cpu in 0..N {
@@ -198,6 +216,10 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
     /// same helper for the owned-array convenience path.
     pub fn vbq_init_cpu(&mut self, cpu: usize, func: u64) {
         assert!(cpu < N, "vfree cpu out of range");
+        assert!(
+            self.schedule_retry[cpu].get().is_none(),
+            "cannot reinitialize vfree state with scheduling recovery pending"
+        );
         let p = &mut self.percpu_mut(cpu);
         assert!(
             !p.wq.work_pending() && (p.list.first.load(Ordering::Relaxed) == 0),
@@ -251,6 +273,35 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
         Some(taken)
     }
 
+    /// Complete one scheduling attempt while preserving the model's
+    /// first-adder return convention.  Initial adds return `true` even when
+    /// the substrate reports that work was already pending/disabled; recovery
+    /// attempts return `false` because they did not perform a first add.
+    #[allow(unsafe_code)]
+    fn queue_deferred(
+        &self,
+        st: &WorkqueueState<N>,
+        cpu: usize,
+        addr: u64,
+        initial_add: bool,
+    ) -> Result<bool, WorkqueueError> {
+        let work = core::ptr::from_ref(&self.percpu(cpu).wq).cast_mut();
+        match unsafe { st.queue_work(work) } {
+            Ok(_) => {
+                self.schedule_retry[cpu].set(None);
+                Ok(initial_add)
+            }
+            Err(error) => {
+                if initial_add {
+                    // The list addition remains live.  A later call can
+                    // retry scheduling without losing or duplicating it.
+                    self.schedule_retry[cpu].set(Some(addr));
+                }
+                Err(error)
+            }
+        }
+    }
+
     /// `vfree_atomic(addr)` (vmalloc.c:3424-3439): the raw_cpu_ptr'd
     /// per-cpu `p` (the current cpu — the smp row's percpu identity
     /// via the workqueue state); `if (addr && llist_add(
@@ -260,7 +311,10 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
     /// `queue_work(system_percpu_wq, …)`), so any number of frees
     /// before the worker runs coalesce into ONE queued work item.
     /// Returns whether this add made the first scheduling attempt,
-    /// including when the work was disabled or already pending.
+    /// including when the work was disabled or already pending.  A recovery
+    /// attempt after a model-only scheduling rejection returns `false`;
+    /// the preserved chain and its retry state make that attempt observable
+    /// through the workqueue rather than changing the pinned return meaning.
     ///
     /// # Safety
     /// A nonzero address must be an aligned writable mapping for at
@@ -300,23 +354,35 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
             // :3437 `if (addr && …)` — the NULL leg: no-op.
             return Ok(false);
         }
+        let retry = self.schedule_retry[cpu].get();
+        if retry == Some(addr) {
+            // The first addition is still on the list.  Retry the same
+            // scheduling attempt without inserting a duplicate node.
+            return self.queue_deferred(st, cpu, addr, false);
+        }
+        if retry.is_some() {
+            // A different area may join the preserved chain.  Do not add
+            // it twice if a previous recovery attempt already added it.
+            let already_pending = unsafe { self.pending_iter(cpu) }.any(|pending| pending == addr);
+            if !already_pending {
+                unsafe { self.percpu(cpu).list.add(addr as usize as *mut LlistNode) };
+            }
+            return self.queue_deferred(st, cpu, addr, false);
+        }
+
         let added = unsafe { self.percpu(cpu).list.add(addr as usize as *mut LlistNode) };
         if added {
             // :3438 `schedule_work(&p->wq);`. SAFETY: the embedded
             // `wq` is a live, pinned Work (the per-cpu instance
             // outlives the queue — the C's static per-cpu storage;
             // `WorkqueueState`'s pinning contract covers the
-            // addresses IT stores).
-            if let Err(err) =
-                unsafe { st.queue_work(core::ptr::from_ref(&self.percpu(cpu).wq).cast_mut()) }
-            {
-                // The first add owned the entire list. No other producer
-                // can interleave in the serialized model.
-                self.percpu(cpu).list.del_all();
-                return Err(err);
-            }
-            return Ok(true);
+            // addresses IT stores).  On a model-only rejection the list
+            // remains owned by the deferred chain and `queue_deferred`
+            // records the recovery address.
+            return self.queue_deferred(st, cpu, addr, true);
         }
+        // No scheduling recovery is pending: this is the pin's ordinary
+        // coalescing or cancelled-work/stuck-list leg.
         Ok(false)
     }
 
@@ -349,6 +415,9 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
         // until its own vfree — the pin's contract; the next word
         // is the linkage itself).
         let mut llnode = self.percpu(cpu).list.del_all();
+        // The worker now owns the detached chain; any scheduling recovery
+        // marker is complete and must not survive into the next list.
+        self.schedule_retry[cpu].set(None);
         while !llnode.is_null() {
             let t = unsafe { (*llnode).next() };
             // :3414 `vfree(llnode);` — the node address IS the

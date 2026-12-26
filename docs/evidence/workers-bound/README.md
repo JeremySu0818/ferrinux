@@ -61,6 +61,28 @@ owned array predicts draining a different list.
   independently ran both sides and matched all internal and external
   observations. See `verify-workers.log`.
 
+## Scheduling-failure ownership recovery
+
+The first-add queueing error path previously called `llist_del_all` and
+dropped the new area from the deferred chain.  The distinguishing case is
+an injected pool-lock failure followed by a different `vfree_atomic` area:
+the first area must remain pending and coalesce into the recovery work item.
+The current implementation keeps wrapper-local `schedule_retry` state (not
+a C layout field), preserves the chain on rejection, avoids duplicate nodes
+on same-address or repeated recovery, and clears the marker when the worker
+detaches the chain.  Recovery returns `false` because it is not a first add;
+ordinary coalescing and cancelled-work/stuck-list behavior are unchanged.
+
+The regression `failed_first_add_preserves_chain_for_recovery` failed before
+the fix (empty chain) and now verifies both areas are freed exactly once.
+`rejected_first_add_can_retry` also verifies same-address retry without a
+duplicate.  The final `workers-recovery-20261226a` image passed `xtask verify`
+and its QEMU 11.1.4 matrix passed **20/20**, all boots reaching the model;
+image SHA-256 `e7cec4c3246bc570fdd5be186196d74685e281f7a7388ffedffa632a4558e252`.
+See `matrix-recovery-20261226a-summary.txt` and the recovery logs in this
+directory. These results do not supply the missing live system-queue owner
+or vmalloc producer/caller.
+
 ## Open gates
 
 A real system workqueue owner and a live deferred-free caller remain open;

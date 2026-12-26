@@ -382,8 +382,35 @@ fn rejected_first_add_can_retry() {
         .with_pool_lock(1, || unsafe { vf.vfree_atomic(st, addr) })
         .unwrap();
     assert_eq!(result, Err(workqueue::WorkqueueError::LockDiscipline));
-    assert!(pending(vf, 0).is_empty());
-    assert!(unsafe { vf.vfree_atomic(st, addr) }.unwrap());
+    // The rejected schedule leaves the first area owned by the deferred
+    // chain; retrying the same address does not duplicate its node.
+    assert_eq!(pending(vf, 0), vec![addr]);
+    assert!(!unsafe { vf.vfree_atomic(st, addr) }.unwrap());
     assert_eq!(st.worker_run(0), Ok(1));
     assert_eq!(vf.freed_pages.get(), 1);
+}
+
+#[test]
+fn failed_first_add_preserves_chain_for_recovery() {
+    let _g = lock();
+    let (st, vf) = fresh();
+    let first = make_area(vf, 1);
+    let second = make_area(vf, 2);
+
+    let result = st
+        .with_pool_lock(1, || unsafe { vf.vfree_atomic(st, first) })
+        .unwrap();
+    assert_eq!(result, Err(workqueue::WorkqueueError::LockDiscipline));
+    assert_eq!(pending(vf, 0), vec![first]);
+    assert!(worklist(st, 0).is_empty());
+
+    // A different area coalesces into the preserved chain and retries the
+    // scheduling attempt rather than losing the first area.
+    assert!(!unsafe { vf.vfree_atomic(st, second) }.unwrap());
+    assert_eq!(pending(vf, 0), vec![second, first]);
+    assert_eq!(worklist(st, 0), vec![wq_addr(vf, 0) as u64]);
+    assert_eq!(st.worker_run(0), Ok(1));
+    assert_eq!(vf.freed_areas.get(), 2);
+    assert_eq!(vf.freed_pages.get(), 3);
+    assert!(pending(vf, 0).is_empty());
 }
