@@ -83,7 +83,7 @@ pub fn is_slab(model: &BuddyObjModel<'_>, base_pfn: u64) -> bool {
     model
         .memmap
         .page(base_pfn)
-        .is_some_and(|p| p.page_type == PGTY_SLAB)
+        .is_some_and(|p| p.page_type() == PGTY_SLAB)
 }
 
 /// The membership gate (fail-loud carrier [`SlabError::SlabNotFound`]
@@ -915,7 +915,7 @@ pub fn init_slab(
         .memmap
         .page(base_pfn)
         .ok_or(SlabError::PfnUnbacked(base_pfn))?;
-    if existing.page_type == PGTY_SLAB {
+    if existing.page_type() == PGTY_SLAB {
         return Err(SlabError::DuplicatePfn(base_pfn));
     }
     let start_addr = base_pfn << PAGE_SHIFT;
@@ -944,7 +944,7 @@ pub fn init_slab(
         .memmap
         .page_mut(base_pfn)
         .ok_or(SlabError::PfnUnbacked(base_pfn))?
-        .page_type = PGTY_SLAB;
+        .set_page_type(PGTY_SLAB);
     Ok(())
 }
 
@@ -976,7 +976,7 @@ pub fn for_each_slab(model: &BuddyObjModel<'_>, f: &mut impl FnMut(u64)) {
         let base = p << buddy::PFN_SECTION_SHIFT;
         for i in 0..buddy::PAGES_PER_SECTION {
             if let Some(pg) = model.memmap.page(base + i) {
-                if pg.page_type == PGTY_SLAB {
+                if pg.page_type() == PGTY_SLAB {
                     f(base + i);
                 }
             }

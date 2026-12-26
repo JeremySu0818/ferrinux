@@ -160,11 +160,11 @@ fn page_state_semantics() {
     p.clear_reserved();
     assert!(!p.is_reserved());
     // buddy type + the collision guards.
-    p.page_type = PAGE_TYPE_NONE; // the initialized-page state
+    p.set_page_type(PAGE_TYPE_NONE); // the initialized-page state
     assert!(p.set_buddy().is_ok());
     assert!(p.is_buddy());
     assert!(p.set_buddy().is_ok()); // idempotent (the C guard leg)
-    p.page_type = 0xf5 << 24; // PGTY_slab — a foreign type
+    p.set_page_type(0xf5 << 24); // PGTY_slab — a foreign type
     assert_eq!(p.set_buddy(), Err(buddy::ObjError::SetBuddyCollision));
     assert_eq!(p.clear_buddy(), Err(buddy::ObjError::ClearBuddyCollision));
     // init_single_page: zero + links + refcount 1 + mapcount -1 + the
@@ -176,7 +176,7 @@ fn page_state_semantics() {
     q.init_single_page(7, 0, 0, 0xABCD_0000);
     assert_eq!(q.page_private(), 0);
     assert_eq!(q.ref_count(), 1);
-    assert_eq!(q.page_type, PAGE_TYPE_NONE);
+    assert_eq!(q.page_type(), PAGE_TYPE_NONE);
     assert_eq!(q.next, 0xABCD_0000);
     assert_eq!(q.prev, 0xABCD_0000);
     assert_eq!(q.zonenum(), 0);
@@ -494,7 +494,7 @@ fn buddy_set_collision_on_live_state() {
     // A reserved page carrying a foreign page_type must refuse the
     // buddy type (the VM_BUG collider stays live through the model).
     let mut p = PageObj {
-        page_type: 0xf4 << 24, // PGTY_hugetlb
+        page_type: core::sync::atomic::AtomicU32::new(0xf4 << 24), // PGTY_hugetlb
         ..Default::default()
     };
     assert_eq!(p.set_buddy(), Err(buddy::ObjError::SetBuddyCollision));

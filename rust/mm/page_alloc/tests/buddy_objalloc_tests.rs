@@ -564,7 +564,7 @@ fn seed_and_mark_guards() {
     // The mark is REAL state: the flag + the page_type stay NONE.
     let pg = fx.model.memmap.page(100).unwrap();
     assert_eq!(pg.flags & PG_LRU, PG_LRU);
-    assert_eq!(pg.page_type, buddy::PAGE_TYPE_NONE);
+    assert_eq!(pg.page_type(), buddy::PAGE_TYPE_NONE);
 }
 
 // ---------------------------------------------------------------------------

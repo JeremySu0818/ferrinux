@@ -121,6 +121,37 @@ These boots do not establish real SMP scheduling, IRQ interleaving, non-pair
 record conversion, or CPU-hotplug execution.  Those gaps and the sheaf
 ownership redesign remain open; `smp` stays **recheck**.
 
+## Atomic page-type membership — 2026-12-27
+
+`PageObj::page_type` is now an `AtomicU32`; `reset_mapcount` is the shared
+buddy-free operation used by `free_pages_prepare`, and the SLUB membership
+readers and architecture callers use explicit atomic loads/stores.  The pin's
+`page_slab` uses `data_race(page->page_type >> 24)`, so this is the matching
+representation rather than a new announcement-only guard.
+
+The distinguishing input is a live `PGTY_SLAB` record read concurrently with
+`reset_mapcount()` to `PAGE_TYPE_NONE`.  The old plain read/write is a data
+race and was deliberately not executed under the safety gate.  The regression
+uses a two-barrier handshake to observe `is_slab == true` before reset and
+`false` after reset, then performs concurrent reset/read loops.  The focused
+Miri target passes **8/8** with zero ignored (`page-type-miri-summary.txt`,
+`page-type-miri-results.json`, and `page-type-miri.log.gz`).
+
+SLUB debug and release each pass **245 tests**, the staged workspace gate passes
+**1,853 tests**, and the buddy suite passes **154 tests**.  SMP, reclaim,
+slub-init, and offline differentials pass.  Payload build/`xtask verify` and
+the pinned-QEMU matrix pass **20/20**, with all eight boots reaching the model;
+see `debug-page-type.log.gz`, `release-page-type.log.gz`,
+`workspace-page-type-staged.log.gz`, `buddy-page-type.log.gz`,
+`payload-build-page-type.log.gz`, `payload-verify-page-type.log.gz`,
+`matrix-page-type-q1114.log.gz`, and `matrix-page-type-q1114-logs.tar.gz`.
+The image SHA-256 is `a592af50a070dec951b9efe73edf593f5cc9a94d7f541988e55309cbaa4d7e4a`.
+The final six-target Miri pool for this revision is still pending.
+
+Atomic membership does not itself provide slab reclamation or extend lifetime;
+real scheduler/IRQ integration, other non-pair fields, and CPU hotplug remain
+open, and `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

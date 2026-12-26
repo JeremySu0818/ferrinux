@@ -19,8 +19,11 @@ formatter diagnostics are unchanged from the clean baseline. An optimized
 inline-asm register collision found by the release run is fixed and retained in
 evidence. See `docs/evidence/smp-locking/README.md` for commands, raw logs and
 limits. Payload build/`xtask verify`, the pinned-QEMU **20/20** matrix, and the
-final six-target Miri pool (**87/87**, zero ignored) pass. The default QEMU
-11.2.0 ATAPI-drift attempt is retained as an environment failure, not a payload
+final six-target Miri pool (**87/87**, zero ignored) pass for the preceding
+revision. A page-type membership increment now passes 245 SLUB tests in each
+profile, 1,853 workspace tests, 8/8 focused Miri, and a pinned-QEMU **20/20**
+matrix; its final six-target pool is pending. The default QEMU 11.2.0
+ATAPI-drift attempt is retained as an environment failure, not a payload
 regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record

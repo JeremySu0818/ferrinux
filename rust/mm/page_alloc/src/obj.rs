@@ -53,7 +53,7 @@
 //!   `memmap_base + pfn * 64` and head links hold the zone object's
 //!   own address — see [`crate::objfree`] for the slot resolution.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// mm_types.h struct page size under the reference config (the DWARF
 /// pin above).
@@ -134,8 +134,9 @@ pub struct PageObj {
     /// trylock_free_pages llist order is the same slot).  SLUB reuses
     /// this word as its counters, so it is atomic as well.
     pub private: AtomicU64,
-    /// union { unsigned int page_type; atomic_t _mapcount; }.
-    pub page_type: u32,
+    /// union { unsigned int page_type; atomic_t _mapcount; }.  The SLUB
+    /// membership read is racy in the pin, so this word is atomic here too.
+    pub page_type: AtomicU32,
     /// atomic_t _refcount.
     pub ref_count: u32,
     /// The alignment padding (mm_types.h _struct_page_alignment).
@@ -151,7 +152,7 @@ impl Default for PageObj {
             mapping: 0,
             index: AtomicU64::new(0),
             private: AtomicU64::new(0),
-            page_type: 0,
+            page_type: AtomicU32::new(0),
             ref_count: 0,
             _pad: 0,
         }
@@ -255,10 +256,23 @@ impl PageObj {
         self.private.store(v, Ordering::Relaxed);
     }
 
+    /// Atomic `page_type` read, matching the pin's racy membership observation.
+    #[inline]
+    pub fn page_type(&self) -> u32 {
+        self.page_type.load(Ordering::Relaxed)
+    }
+
+    /// Atomic `page_type` store.  Lifecycle ownership and reclamation remain
+    /// caller responsibilities; this operation only makes the word access safe.
+    #[inline]
+    pub fn set_page_type(&self, value: u32) {
+        self.page_type.store(value, Ordering::Release);
+    }
+
     /// `PageBuddy` (page-flags.h PAGE_TYPE_OPS(Buddy, buddy, buddy)).
     #[inline]
     pub fn is_buddy(&self) -> bool {
-        self.page_type >> 24 == PGTY_BUDDY >> 24
+        self.page_type() >> 24 == PGTY_BUDDY >> 24
     }
 
     /// `__SetPageBuddy` (PAGE_TYPE_OPS): already-buddy is a no-op; a
@@ -268,10 +282,10 @@ impl PageObj {
         if self.is_buddy() {
             return Ok(());
         }
-        if self.page_type != PAGE_TYPE_NONE {
+        if self.page_type() != PAGE_TYPE_NONE {
             return Err(ObjError::SetBuddyCollision);
         }
-        self.page_type = PGTY_BUDDY;
+        self.set_page_type(PGTY_BUDDY);
         Ok(())
     }
 
@@ -279,13 +293,13 @@ impl PageObj {
     /// VM_BUG collider — LIVE).
     #[inline]
     pub fn clear_buddy(&mut self) -> Result<(), ObjError> {
-        if self.page_type == PAGE_TYPE_NONE {
+        if self.page_type() == PAGE_TYPE_NONE {
             return Ok(());
         }
         if !self.is_buddy() {
             return Err(ObjError::ClearBuddyCollision);
         }
-        self.page_type = PAGE_TYPE_NONE;
+        self.set_page_type(PAGE_TYPE_NONE);
         Ok(())
     }
 
@@ -325,8 +339,8 @@ impl PageObj {
     /// `page_mapcount_reset` / the `__free_pages_prepare` type reset
     /// (page_alloc.c:1418-1421): a typed page resets to UINT_MAX.
     #[inline]
-    pub fn reset_mapcount(&mut self) {
-        self.page_type = PAGE_TYPE_NONE;
+    pub fn reset_mapcount(&self) {
+        self.set_page_type(PAGE_TYPE_NONE);
     }
 
     /// `__init_single_page` (mm_init.c:595-613): zero the metadata
@@ -343,7 +357,7 @@ impl PageObj {
         *self = PageObj::default();
         self.set_links(zone, nid);
         self.init_ref_count();
-        self.page_type = PAGE_TYPE_NONE;
+        self.set_page_type(PAGE_TYPE_NONE);
         self.next = self_addr;
         self.prev = self_addr;
         let _ = pfn; // the SECTION_IN_PAGE_FLAGS leg is dead (VMEMMAP).

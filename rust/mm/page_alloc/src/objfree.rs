@@ -1019,8 +1019,8 @@ impl<'a> BuddyObjModel<'a> {
             .ok_or(BuddyObjError::PfnOutOfRange { pfn })?;
         // folio_test_anon false (no anon pages at boot); the
         // page_has_type reset (:1418-1421):
-        if head.page_type != PAGE_TYPE_NONE {
-            head.page_type = PAGE_TYPE_NONE;
+        if head.page_type() != PAGE_TYPE_NONE {
+            head.reset_mapcount();
         }
         // page_cpupid_reset_last: LAST_CPUPID width 0 → dead.
         head.prep_free_flags();

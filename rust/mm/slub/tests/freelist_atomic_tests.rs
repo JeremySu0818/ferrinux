@@ -239,3 +239,46 @@ fn detach_caller_never_exposes_torn_pair() {
     });
     assert_eq!(record.snapshot(), final_pair);
 }
+
+#[test]
+fn slab_membership_read_is_atomic_with_buddy_reset() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    slabmem::init_slab(&mut model, LIVE_PFN, 0, 0, LIVE_OBJECTS, 64, 32).unwrap();
+    assert!(slabmem::is_slab(&model, LIVE_PFN));
+
+    let model_ref = &model;
+    let start = Arc::new(Barrier::new(2));
+    let initial_read = Arc::new(Barrier::new(2));
+    let reset_done = Arc::new(Barrier::new(2));
+    std::thread::scope(|scope| {
+        let writer_start = start.clone();
+        let writer_initial_read = initial_read.clone();
+        let writer_reset_done = reset_done.clone();
+        scope.spawn(move || {
+            writer_start.wait();
+            writer_initial_read.wait();
+            let page = model_ref.memmap.page(LIVE_PFN).unwrap();
+            page.reset_mapcount();
+            writer_reset_done.wait();
+            for _ in 0..150 {
+                page.reset_mapcount();
+            }
+        });
+        start.wait();
+        // The writer is waiting at initial_read, so this observes the live
+        // slab before the reset.  The second barrier then guarantees the
+        // reset has completed before the following observation.
+        assert!(slabmem::is_slab(model_ref, LIVE_PFN));
+        initial_read.wait();
+        reset_done.wait();
+        assert!(!slabmem::is_slab(model_ref, LIVE_PFN));
+        for _ in 0..500 {
+            let _ = slabmem::is_slab(model_ref, LIVE_PFN);
+        }
+    });
+
+    // The reset is the buddy-free operation used by free_pages_prepare.
+    // Atomic membership does not itself extend the slab's lifetime.
+    assert!(!slabmem::is_slab(&model, LIVE_PFN));
+}
