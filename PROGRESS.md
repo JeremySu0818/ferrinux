@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `384e1336591e0ca1f74c15653f9d2a4703826626`.
+Implementation revision `5e32efa1a06022c475fbe96cbcdb1664b929b3b5`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. The live-record and shared-detach increments make the two
@@ -31,12 +31,14 @@ failure, not a payload regression.
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
-Caller audit: `__slab_free`, optimistic return, and partial-node allocation
-still require `&mut SlubState`/`&mut BuddyObjModel` for freepointer and
-node-list/sheaf ownership; no further pair-only shared caller is safe without
-an ownership redesign. Next, design that split and integrate real per-CPU
-scheduler/IRQ execution, while auditing non-pair record reads. Do not close
-`smp` from host tests or the boot matrix alone.
+Caller audit: the shared `IrqWork` pending transition is now atomic, but
+`__slab_free`, optimistic return, and partial-node allocation still require
+`&mut SlubState`/`&mut BuddyObjModel` for freepointer and node-list/sheaf
+ownership; deferred object/sheaf queues need the same ownership redesign.
+No further pair-only shared caller is safe without that redesign. Next, design
+that split and integrate real per-CPU scheduler/IRQ execution, while auditing
+non-pair record reads. Do not close `smp` from host tests or the boot matrix
+alone.
 
 `workers` also remains `recheck`: commit `777018d498ac3e2df15b19463dd2074ddc78b3ab`
 preserves deferred-vfree ownership on scheduling failure, but the real system
