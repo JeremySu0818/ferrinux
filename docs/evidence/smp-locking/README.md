@@ -62,6 +62,7 @@ remain open.  The `smp` dependency row stays **recheck**.
 
 ## Shared detach caller — 2026-12-27
 
+Follow-up implementation revision `9f9153a5bed7eb2159414f2b6fbec968ebd7e6cc`.
 The follow-up makes `freelist_detach` (the `get_freelist_nofreeze` mirror) take
 a shared `BuddyObjModel` borrow.  It still performs only the pair snapshot/CAS
 and returns the detached chain; it does not invent sheaf, scheduler, or IRQ
