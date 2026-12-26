@@ -91,6 +91,36 @@ see the corresponding `*-differential-detach.log.gz` files.  Real scheduler,
 IRQ, non-pair record, hotplug, and payload-matrix gaps remain open, and `smp`
 stays **recheck**.
 
+## Final payload and Miri verification — 2026-12-27
+
+The final six-target Miri run
+`MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' python3
+tools/tests/run_miri.py -p slub -t sheaf_tests -t defer_tests -t
+freelist_atomic_tests -t smp_ownership_tests -t flush_tests -t lock_tests
+--log-dir /tmp/opencode/miri-smp-final-complete` passed **87/87**, with zero
+ignored.  See `miri-smp-final-complete-summary.txt`,
+`miri-smp-final-complete-results.json`, and
+`miri-smp-final-complete-logs.tar.gz`.
+
+The first matrix invocation used the host's QEMU **11.2.0** and failed all
+eight boots with `FERRINUX-PANIC-MODEL: portprobe device-drift out of model
+0x2`; those attempts are preserved in `matrix-smp-live-record-qemu11.2.0.log.gz`
+and `matrix-smp-live-record-qemu11.2.0-logs.tar.gz`.  This is the documented
+ATAPI identity drift, not a payload regression.  Repeating the matrix with the
+same immutable image and the pinned binary
+`FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64`
+passed **20/20**; all eight boots reached the model on their first attempt.  See
+`matrix-smp-live-record-q1114.log.gz` and
+`matrix-smp-live-record-q1114-logs.tar.gz`.  The image SHA-256 remained
+`34b66a7982aa92179b928f490c69eb2e8839966946b592d3cedede0f36a258cd`.
+Target Clippy has the same 36 warnings as the clean baseline (25 in
+`kernel-x86-64`); the host Clippy invocation is inapplicable to this `no_std`
+crate and is retained only as an environment record.
+
+These boots do not establish real SMP scheduling, IRQ interleaving, non-pair
+record conversion, or CPU-hotplug execution.  Those gaps and the sheaf
+ownership redesign remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

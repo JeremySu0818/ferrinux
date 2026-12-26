@@ -199,6 +199,8 @@
         "docs/evidence/smp-locking/review-a817e93.tar.gz",
         "docs/evidence/smp-locking/live-record-miri-summary.txt",
         "docs/evidence/smp-locking/detach-miri-summary.txt",
+        "docs/evidence/smp-locking/miri-smp-final-complete-summary.txt",
+        "docs/evidence/smp-locking/matrix-smp-live-record-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/live-record-two-load-miri.log.gz",
         "docs/evidence/smp-locking/detach-two-load-miri.log.gz",
         "docs/evidence/smp-locking/release-after-asm-fix.log.gz",

@@ -18,8 +18,10 @@ pass, and the SMP/reclaim/slub-init/offline differentials pass. Full buddy
 formatter diagnostics are unchanged from the clean baseline. An optimized
 inline-asm register collision found by the release run is fixed and retained in
 evidence. See `docs/evidence/smp-locking/README.md` for commands, raw logs and
-limits. Payload build and `xtask verify` pass; the QEMU matrix and final
-six-target Miri pool are pending.
+limits. Payload build/`xtask verify`, the pinned-QEMU **20/20** matrix, and the
+final six-target Miri pool (**87/87**, zero ignored) pass. The default QEMU
+11.2.0 ATAPI-drift attempt is retained as an environment failure, not a payload
+regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
