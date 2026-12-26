@@ -594,10 +594,7 @@ pub fn set_freelist_head(
 /// `get_freelist_nofreeze(s, slab, &count)` (slub.c:4448-4465 —
 /// `new.freelist = NULL`, `new.inuse = objects`, `count =
 /// old.objects - old.inuse`). Returns `(head, count)`.
-pub fn freelist_detach(
-    model: &mut BuddyObjModel<'_>,
-    base_pfn: u64,
-) -> Result<(i32, u32), SlabError> {
+pub fn freelist_detach(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<(i32, u32), SlabError> {
     gate(model, base_pfn)?;
     let mut expected = pair_snapshot_mut(model, base_pfn)?;
     loop {

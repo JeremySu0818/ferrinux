@@ -1222,7 +1222,7 @@ fn sh8_free_core() {
     // remove_partial carries the clear_node_partial_state pair (B4b).
     lists.remove_partial(&mut model, 602).unwrap();
     let i602 = 602;
-    slabmem::freelist_detach(&mut model, i602).unwrap();
+    slabmem::freelist_detach(&model, i602).unwrap();
     assert_eq!(slabmem::freelist_head(&model, i602).unwrap(), -1);
     let mut chain602 = [0u32; 64];
     for (i, c) in chain602.iter_mut().enumerate().take(62) {
@@ -1368,7 +1368,7 @@ fn try_return_conflict_preserves_pair_and_restores_lock() {
     state.node_lists[a as usize]
         .remove_partial(&mut model, base)
         .unwrap();
-    let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
+    let (head, count) = slabmem::freelist_detach(&model, base).unwrap();
     assert_eq!((head, count), (2, 62));
     let stale = slabmem::pair_snapshot_mut(&model, base).unwrap();
 
@@ -1419,7 +1419,7 @@ fn free_refill_remainder_restores_detached_chain() {
     state.node_lists[a as usize]
         .remove_partial(&mut model, base)
         .unwrap();
-    let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
+    let (head, count) = slabmem::freelist_detach(&model, base).unwrap();
     assert_eq!((head, count), (2, 62));
     assert_eq!(
         free_refill_remainder(&mut state, &mut model, a, base, head, 0),

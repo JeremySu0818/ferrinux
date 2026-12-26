@@ -298,7 +298,7 @@ fn s2_freelist_ops() {
     // freelist_detach (get_freelist_nofreeze — slub.c:4448: the whole
     // chain detaches; new.inuse = objects; count = objects - inuse).
     slabmem::set_inuse(&mut model, base, 4).unwrap();
-    let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
+    let (head, count) = slabmem::freelist_detach(&model, base).unwrap();
     assert_eq!(head, 3);
     assert_eq!(count, 12, "16 - 4");
     assert_eq!(

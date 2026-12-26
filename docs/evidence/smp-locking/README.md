@@ -60,6 +60,36 @@ scheduling or IRQ interleaving.  Non-pair record fields, live scheduler
 callers, CPU hotplug execution, and the payload boot matrix for this increment
 remain open.  The `smp` dependency row stays **recheck**.
 
+## Shared detach caller — 2026-12-27
+
+The follow-up makes `freelist_detach` (the `get_freelist_nofreeze` mirror) take
+a shared `BuddyObjModel` borrow.  It still performs only the pair snapshot/CAS
+and returns the detached chain; it does not invent sheaf, scheduler, or IRQ
+state.  The new regression starts with `(freelist=3, inuse=5, objects=16)` and
+repeatedly calls the production detach operation through a shared model
+reference while a copied record view reads.  Only `(3, {5,16})` and the final
+`(-1, {16,16})` pairs are legal observations.
+
+Applying the same `live-record-two-load.patch.gz` mutation and running
+`MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' cargo +nightly
+miri test --locked -p slub --test freelist_atomic_tests
+detach_caller_never_exposes_torn_pair -- --exact` fails with a torn snapshot
+`freelist=-1, counters=1048581` (the final head with the initial counters);
+see `detach-two-load-miri.log.gz`.  The production target passes **7/7** with
+zero ignored using `tools/tests/run_miri.py -p slub -t freelist_atomic_tests
+--log-dir /tmp/opencode/miri-smp-detach-final`; see `detach-miri-summary.txt`,
+`detach-miri-results.json`, and `detach-miri.log.gz`.
+
+`cargo test --locked -p slub` and `cargo test --release --locked -p slub` each
+pass **244 tests**; the staged workspace gate passes **1,852 tests**.
+Clippy and formatting pass.  Raw logs are `debug-detach.log.gz`,
+`release-detach.log.gz`, `clippy-detach.log.gz`, and
+`workspace-detach-staged.log.gz`.
+The SMP, reclaim, slub-init (2,583 lines), and offline CPUHP differentials pass;
+see the corresponding `*-differential-detach.log.gz` files.  Real scheduler,
+IRQ, non-pair record, hotplug, and payload-matrix gaps remain open, and `smp`
+stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

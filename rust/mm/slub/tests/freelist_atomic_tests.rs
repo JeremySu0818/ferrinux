@@ -193,3 +193,49 @@ fn record_readers_never_mix_generations() {
 
     assert_eq!(record.snapshot(), snap(150, packed(150, LIVE_OBJECTS)));
 }
+
+#[test]
+fn detach_caller_never_exposes_torn_pair() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    slabmem::init_slab(&mut model, LIVE_PFN, 0, 0, LIVE_OBJECTS, 64, 32).unwrap();
+    slabmem::set_freelist_head(&mut model, LIVE_PFN, 3).unwrap();
+    slabmem::set_inuse(&mut model, LIVE_PFN, 5).unwrap();
+    let record = FreelistRecord::from_model(&model, LIVE_PFN).unwrap();
+    let initial = record.snapshot();
+    let final_pair = snap(u64::MAX, packed(LIVE_OBJECTS, LIVE_OBJECTS));
+    assert_eq!(initial, snap(3, packed(5, LIVE_OBJECTS)));
+
+    let model_ref = &model;
+    let reader = record;
+    let start = Arc::new(Barrier::new(2));
+    std::thread::scope(|scope| {
+        let writer_start = start.clone();
+        let writer = scope.spawn(move || {
+            writer_start.wait();
+            let mut results = Vec::new();
+            for _ in 0..150 {
+                results.push(slabmem::freelist_detach(model_ref, LIVE_PFN).unwrap());
+            }
+            results
+        });
+        start.wait();
+        for _ in 0..500 {
+            let value = reader.snapshot();
+            assert!(value == initial || value == final_pair, "{value:?}");
+            assert_eq!(
+                slabmem::objects_record(&reader, LIVE_PFN).unwrap(),
+                LIVE_OBJECTS
+            );
+            let inuse = slabmem::inuse_record(&reader, LIVE_PFN).unwrap();
+            assert!(inuse == 5 || inuse == LIVE_OBJECTS);
+            let head = slabmem::freelist_head_record(&reader, LIVE_PFN).unwrap();
+            assert!(head == 3 || head == -1);
+        }
+
+        let results = writer.join().unwrap();
+        assert_eq!(results[0], (3, 11));
+        assert!(results[1..].iter().all(|result| *result == (-1, 0)));
+    });
+    assert_eq!(record.snapshot(), final_pair);
+}

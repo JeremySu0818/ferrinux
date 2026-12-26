@@ -1,0 +1,4 @@
+MIRI PARALLEL package=slub jobs=1
+freelist_atomic_tests: rc=0 seconds=2.582 passed=7 failed=0 ignored=0 log=/tmp/opencode/miri-smp-detach-final/freelist_atomic_tests.log
+TOTAL passed=7 failed=0 ignored=0 expected=7
+RESULT PASS
