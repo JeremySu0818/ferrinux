@@ -63,6 +63,8 @@ owned array predicts draining a different list.
 
 ## Scheduling-failure ownership recovery
 
+Implementation and tested revision: `777018d498ac3e2df15b19463dd2074ddc78b3ab`.
+
 The first-add queueing error path previously called `llist_del_all` and
 dropped the new area from the deferred chain.  The distinguishing case is
 an injected pool-lock failure followed by a different `vfree_atomic` area:

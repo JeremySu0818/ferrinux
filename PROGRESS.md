@@ -24,8 +24,9 @@ A real system workqueue owner and a live deferred-free caller remain open, as
 are the area-table model bound and real SMP scheduling. Do not queue vfree
 during the silent pre-scheduler boot window.
 
-The deferred-vfree scheduling-failure path now preserves the added chain and
-uses wrapper-local retry state instead of dropping the first area.  The new
+Commit `777018d498ac3e2df15b19463dd2074ddc78b3ab` preserves the deferred-vfree
+scheduling-failure chain and uses wrapper-local retry state instead of dropping
+the first area.  The new
 recovery and same-address regressions pass, as do the full workspace,
 release, Miri, payload verification, and the `workers-recovery-20261226a`
 QEMU 11.1.4 matrix (**20/20**, image SHA-256
