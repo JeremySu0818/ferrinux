@@ -183,6 +183,31 @@ with zero ignored (`irq-owner-complete-summary.txt`,
 Deferred queue ownership, real scheduler/IRQ execution, other non-pair record
 fields, and CPU hotplug remain open; `smp` stays **recheck**.
 
+## Locked deferred queue ownership — 2026-12-27
+
+`DeferredWork` now protects its queue state with an acquire/release lock and
+uses owned delivery batches.  Object entries remain owned until their free
+succeeds; a failed sheaf hand-off retains its processing owner across newer
+arrivals.  `begin_delivery`/`finish_delivery` expose the same election used by
+`run_deferred_work`.  This is a queue ownership fix, not a claim that
+`SlubState` or the sheaf allocator is shared.
+
+Real-thread regressions drain 64 objects from four producers exactly once and
+verify failed-sheaf retention across new arrivals.  The defer suite passes
+**26 tests** natively and **26/26** under Miri (`defer-locked-miri-summary.txt`,
+`defer-locked-miri-results.json`, and `defer-locked-miri.log.gz`).  SLUB debug
+and release each pass **247 tests**, and the staged workspace gate passes
+**1,858 tests**.  SMP, reclaim, slub-init, and offline differentials pass.  Payload
+build/`xtask verify` and the pinned-QEMU matrix pass **20/20**; see
+`debug-locked-queue.log.gz`, `release-locked-queue.log.gz`,
+`workspace-locked-queue-staged.log.gz`, `payload-build-locked-queue.log.gz`,
+`payload-verify-locked-queue.log.gz`, `matrix-locked-queue-q1114.log.gz`, and
+`matrix-locked-queue-q1114-logs.tar.gz`.  The image SHA-256 is
+`a2332c937fbdb3b10c319ecb2d4a4a7e2ab9b90fc65b7082f4973e994d11bbbb`.
+The full six-target Miri pool for this revision is pending.  Real scheduler,
+IRQ execution, other non-pair record fields, and CPU hotplug remain open; `smp`
+stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

@@ -14,7 +14,9 @@ use buddy::{
 };
 use memblock::RegionList;
 use slub::cache::KmemCache;
-use slub::defer::{defer_free, defer_rcu_sheaf, kfree_nolock, run_deferred_work, DEFER_QUEUE_CAP};
+use slub::defer::{
+    defer_free, defer_rcu_sheaf, kfree_nolock, run_deferred_work, DeferredWork, DEFER_QUEUE_CAP,
+};
 use slub::free::__kfree_rcu_sheaf;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
@@ -25,6 +27,9 @@ use slub::slab::{
     SLAB_FREE_NOLOCK,
 };
 use slub::slabmem;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 type Model = BuddyObjModel<'static>;
 const ZONE_BASE: u64 = 0x3000_0000_0000;
@@ -712,4 +717,76 @@ fn rejected_object_retains_remaining_work_on_target_cpu() {
     assert_eq!(state.deferred[1].sheaf_pending_len(), 1);
     assert!(state.deferred[1].irq_work_queued());
     assert_eq!(slabmem::inuse(&model, 908).unwrap(), 2);
+}
+
+#[test]
+fn shared_object_queue_hands_off_every_entry() {
+    let work = Arc::new(DeferredWork::new());
+    let completed = Arc::new(AtomicUsize::new(0));
+    let mut producers = Vec::new();
+    for producer in 0..4u64 {
+        let work = work.clone();
+        let completed = completed.clone();
+        producers.push(std::thread::spawn(move || {
+            for i in 0..16u64 {
+                work.llist_add(0, producer * 16 + i).unwrap();
+            }
+            completed.fetch_add(1, Ordering::SeqCst);
+        }));
+    }
+
+    // Elect the sole delivery consumer after the first producer publishes
+    // work.  All subsequent draining uses the production batch cursor.
+    while !work.irq_work_queued() {
+        std::thread::yield_now();
+    }
+    assert!(work.begin_delivery());
+
+    let mut seen = HashSet::new();
+    while completed.load(Ordering::SeqCst) < 4 || work.pending_len() != 0 {
+        work.begin_object_batch();
+        let mut n = 0;
+        while let Some(entry) = work.take_object_for_delivery() {
+            assert!(seen.insert(entry.1), "duplicate object handoff");
+            n += 1;
+            work.finish_object_delivery();
+        }
+        if n == 0 {
+            std::thread::yield_now();
+        }
+    }
+    for producer in producers {
+        producer.join().unwrap();
+    }
+
+    assert_eq!(seen.len(), DEFER_QUEUE_CAP);
+    for object in 0..DEFER_QUEUE_CAP as u64 {
+        assert!(seen.contains(&object), "missing object {object}");
+    }
+    assert_eq!(work.pending_len(), 0);
+    if work.irq_work_queued() {
+        assert!(work.begin_delivery());
+    }
+    work.finish_delivery();
+    assert!(!work.irq_work_queued());
+}
+
+#[test]
+fn shared_sheaf_processing_retains_owner_across_new_arrivals() {
+    let work = Arc::new(DeferredWork::new());
+    work.llist_add_sheaf(0, 7).unwrap();
+    let first = work.take_sheaf_for_delivery().unwrap();
+    assert_eq!(first, (0, 7));
+    assert_eq!(work.sheaf_pending_len(), 1);
+
+    // A failed hand-off leaves the processing owner in place.  A newer
+    // arrival cannot displace it or be lost.
+    work.llist_add_sheaf(0, 8).unwrap();
+    assert_eq!(work.take_sheaf_for_delivery().unwrap(), first);
+    assert_eq!(work.sheaf_pending_len(), 2);
+    work.finish_sheaf_delivery();
+    assert_eq!(work.take_sheaf_for_delivery().unwrap(), (0, 8));
+    work.finish_sheaf_delivery();
+    assert_eq!(work.sheaf_pending_len(), 0);
+    assert!(work.take_sheaf_for_delivery().is_none());
 }

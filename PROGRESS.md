@@ -26,20 +26,23 @@ matrix; its final six-target pool passed **88/88** for revision `ed435ac`.
 An IRQ-work ownership increment
 now passes 4/4 focused Miri, 245 SLUB tests in each profile, 1,856 workspace
 tests, and a pinned-QEMU **20/20** matrix; its full six-target Miri pool passed **88/88** for revision `5e32efa`.
-Deferred queue/sheaf ownership remains open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
+A locked deferred queue increment now passes 247 SLUB tests in each profile,
+1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
+its full six-target pool is pending. `SlubState` and sheaf allocator ownership
+remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
 failure, not a payload regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
-Caller audit: the shared `IrqWork` pending transition is now atomic, but
-`__slab_free`, optimistic return, and partial-node allocation still require
-`&mut SlubState`/`&mut BuddyObjModel` for freepointer and node-list/sheaf
-ownership; deferred object/sheaf queues need the same ownership redesign.
-No further pair-only shared caller is safe without that redesign. Next, design
-that split and integrate real per-CPU scheduler/IRQ execution, while auditing
-non-pair record reads. Do not close `smp` from host tests or the boot matrix
-alone.
+Caller audit: the shared `IrqWork` pending transition and locked `DeferredWork`
+queue are implemented, but `__slab_free`, optimistic return, and partial-node
+allocation still require `&mut SlubState`/`&mut BuddyObjModel` for freepointer
+and node-list/sheaf ownership. The scheduler and sheaf allocator need the same
+ownership redesign; no further pair-only shared caller is safe without it.
+Next, design that split and integrate real per-CPU scheduler/IRQ execution,
+while auditing non-pair record reads. Do not close `smp` from host tests or the
+boot matrix alone.
 
 `workers` also remains `recheck`: commit `777018d498ac3e2df15b19463dd2074ddc78b3ab`
 preserves deferred-vfree ownership on scheduling failure, but the real system

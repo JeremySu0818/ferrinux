@@ -46,6 +46,8 @@
 //! loud instead of dropping work silently.
 
 use buddy::BuddyObjModel;
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::free::{can_free_to_pcs, free_to_pcs};
 use crate::rcu::RcuKind;
@@ -57,44 +59,97 @@ use crate::slab::{object_index, SlabError};
 /// rcu_sheaves queues share the bound value, not the storage.
 pub const DEFER_QUEUE_CAP: usize = 64;
 
-/// The BSP-model `deferred_percpu_work` (slub.c:4113-4127) for ONE
-/// cpu — `SlubState::deferred` carries one per possible cpu.
-#[derive(Debug)]
-pub struct DeferredWork {
-    /// `dpw->objects` pending, most recently deferred at the end
-    /// (drain pops from the end: `llist_add` prepend order).
+/// The mutable queue state.  It is never accessed without the queue lock.
+struct DeferredQueueState {
     queue: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     len: usize,
-    /// `dpw->rcu_sheaves` pending as `(cache_id, sheaf_id)`, most
-    /// recently deferred at the end (the same prepend order).
     sheaves: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
     slen: usize,
-    /// The ONE `irq_work` of this instance — queued by the FIRST
-    /// `llist_add` of ANY queue (shared flag, slub.c:6536/6580/
-    /// 6296).
+    /// A sheaf removed from the active list but not yet successfully
+    /// handed to RCU.  Keeping it here preserves ownership on failure.
+    processing_sheaf: Option<(u32, u32)>,
+    /// The object batch detached for the current delivery.  Entries stay
+    /// owned here until their individual free succeeds.
+    objects_processing: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
+    objects_processing_len: usize,
+    objects_processing_index: usize,
+}
+
+/// The BSP-model `deferred_percpu_work` (slub.c:4113-4127) for ONE
+/// cpu — `SlubState::deferred` carries one per possible cpu.
+///
+/// Queue state is protected by `lock`; the IRQ-work flags remain atomic.
+/// Drain results and sheaf identities are copied, so no reference into
+/// `state` escapes a locked operation.
+pub struct DeferredWork {
+    state: UnsafeCell<DeferredQueueState>,
+    lock: AtomicBool,
     work: irq_work::IrqWork,
 }
 
+// SAFETY: `state` is accessed only while `lock` is held by `guard`.
+// Every public operation returns an owned value, never a reference into
+// `state`; `work` is atomic and lock acquisition/release provides the
+// required ordering.  Thus shared references cannot alias a mutable queue
+// state or expose an unprotected reference to it.
+#[allow(unsafe_code)]
+unsafe impl Sync for DeferredWork {}
+
+struct DeferredGuard<'a> {
+    work: &'a DeferredWork,
+}
+
+impl Drop for DeferredGuard<'_> {
+    fn drop(&mut self) {
+        self.work.lock.store(false, Ordering::Release);
+    }
+}
+
+#[allow(unsafe_code)]
 impl DeferredWork {
     pub const fn new() -> Self {
         Self {
-            queue: [None; DEFER_QUEUE_CAP],
-            len: 0,
-            sheaves: [None; DEFER_QUEUE_CAP],
-            slen: 0,
+            state: UnsafeCell::new(DeferredQueueState {
+                queue: [None; DEFER_QUEUE_CAP],
+                len: 0,
+                sheaves: [None; DEFER_QUEUE_CAP],
+                slen: 0,
+                processing_sheaf: None,
+                objects_processing: [None; DEFER_QUEUE_CAP],
+                objects_processing_len: 0,
+                objects_processing_index: 0,
+            }),
+            lock: AtomicBool::new(false),
             work: irq_work::IrqWork::new(),
         }
     }
 
-    /// The number of objects awaiting `deferred_percpu_work_fn`.
-    pub fn pending_len(&self) -> usize {
-        self.len
+    fn guard(&self) -> DeferredGuard<'_> {
+        while self
+            .lock
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            core::hint::spin_loop();
+        }
+        DeferredGuard { work: self }
     }
 
-    /// The number of sheaves awaiting the `rcu_sheaves` drain leg
-    /// (slub.c:6550-6552).
+    /// The number of objects awaiting `deferred_percpu_work_fn`.
+    pub fn pending_len(&self) -> usize {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &*self.state.get() };
+        state.len + (state.objects_processing_len - state.objects_processing_index)
+    }
+
+    /// The number of sheaves awaiting the `rcu_sheaves` drain leg,
+    /// including the entry currently owned by delivery.
     pub fn sheaf_pending_len(&self) -> usize {
-        self.slen
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &*self.state.get() };
+        state.slen + usize::from(state.processing_sheaf.is_some())
     }
 
     /// Whether the `irq_work` is queued (a drain is owed).
@@ -102,17 +157,30 @@ impl DeferredWork {
         self.work.pending()
     }
 
+    /// Elect the sole delivery consumer for this per-CPU work item.
+    pub fn begin_delivery(&self) -> bool {
+        self.work.begin()
+    }
+
+    /// Complete the elected delivery while preserving a concurrent re-claim.
+    pub fn finish_delivery(&self) {
+        self.work.finish();
+    }
+
     /// `llist_add(head + s->offset, &dpw->objects)` (slub.c:6565):
     /// prepend the object; returns true iff the list was empty,
     /// which is the `irq_work_queue` condition. Fail-loud on
     /// overflow.
-    pub fn llist_add(&mut self, cache_id: u32, object: u64) -> Result<bool, SlabError> {
-        if self.len >= DEFER_QUEUE_CAP {
+    pub fn llist_add(&self, cache_id: u32, object: u64) -> Result<bool, SlabError> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.len >= DEFER_QUEUE_CAP {
             return Err(SlabError::DeferredQueueOverflow);
         }
-        let was_empty = self.len == 0;
-        self.queue[self.len] = Some((cache_id, object));
-        self.len += 1;
+        let was_empty = state.len == 0;
+        state.queue[state.len] = Some((cache_id, object));
+        state.len += 1;
         if was_empty {
             self.work.claim();
         }
@@ -123,60 +191,111 @@ impl DeferredWork {
     /// (slub.c:6296): prepend the sheaf; returns true iff the list
     /// was empty, which is the `irq_work_queue` condition. Fail-loud
     /// on overflow.
-    pub fn llist_add_sheaf(&mut self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
-        if self.slen >= DEFER_QUEUE_CAP {
+    pub fn llist_add_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.slen >= DEFER_QUEUE_CAP {
             return Err(SlabError::SheafDeferQueueOverflow);
         }
-        let was_empty = self.slen == 0;
-        self.sheaves[self.slen] = Some((cache_id, sheaf_id));
-        self.slen += 1;
+        let was_empty = state.slen == 0;
+        state.sheaves[state.slen] = Some((cache_id, sheaf_id));
+        state.slen += 1;
         if was_empty {
             self.work.claim();
         }
         Ok(was_empty)
     }
 
-    /// `llist_del_all(&dpw->objects)` (slub.c:6524): detach the
-    /// whole list in the PIN'S HANDOFF ORDER — the llist head
-    /// (`llist_add` prepends, so the head is the MOST RECENT
-    /// deferral) comes out FIRST: `out[0]` is the newest,
-    /// `out[n-1]` the oldest.
-    /// The `irq_work` flag is NOT touched here — the DELIVERY (the
-    /// irq-work machinery) clears the queued state BEFORE the body
-    /// runs (see [`run_deferred_work`]).
-    fn del_all(&mut self) -> ([Option<(u32, u64)>; DEFER_QUEUE_CAP], usize) {
-        let n = self.len;
-        let mut out = [None; DEFER_QUEUE_CAP];
-        while self.len > 0 {
-            self.len -= 1;
-            out[n - self.len - 1] = self.queue[self.len].take();
+    /// Detach the active object list into the owned delivery batch.  A
+    /// previous failed batch is resumed instead of being replaced.  The
+    /// caller must hold the delivery election from `IrqWork::begin`.
+    pub fn begin_object_batch(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.objects_processing_len != 0 {
+            return;
         }
-        (out, n)
+        let n = state.len;
+        for i in 0..n {
+            state.objects_processing[n - 1 - i] = state.queue[i].take();
+        }
+        state.queue = [None; DEFER_QUEUE_CAP];
+        state.len = 0;
+        state.objects_processing_len = n;
+        state.objects_processing_index = 0;
     }
 
-    /// Peek the most recently deferred sheaf (the `llist_del_all`
-    /// head order: the drain is most-recent-first).
-    fn last_sheaf(&self) -> Option<(u32, u32)> {
-        if self.slen == 0 {
-            None
-        } else {
-            self.sheaves[self.slen - 1]
+    /// Peek the current object in the owned delivery batch.  The index
+    /// advances only after a successful free.
+    pub fn take_object_for_delivery(&self) -> Option<(u32, u64)> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &*self.state.get() };
+        if state.objects_processing_index >= state.objects_processing_len {
+            return None;
+        }
+        state.objects_processing[state.objects_processing_index]
+    }
+
+    /// Record a successful object free and advance the batch cursor.
+    pub fn finish_object_delivery(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.objects_processing_index < state.objects_processing_len {
+            state.objects_processing_index += 1;
+        }
+        if state.objects_processing_index == state.objects_processing_len {
+            state.objects_processing = [None; DEFER_QUEUE_CAP];
+            state.objects_processing_len = 0;
+            state.objects_processing_index = 0;
         }
     }
 
-    /// Detach the most recently deferred sheaf (paired with
-    /// [`last_sheaf`](Self::last_sheaf): the entry is removed only
-    /// AFTER its `call_rcu` succeeds — the model's ownership
-    /// discipline, [`crate::rcu`]'s retention convention).
-    fn pop_sheaf(&mut self) {
-        self.slen -= 1;
-        self.sheaves[self.slen] = None;
+    /// Take the next sheaf owned by delivery.  A failed hand-off leaves
+    /// `processing_sheaf` set, so the next delivery retries that same
+    /// entry before touching newer active entries.
+    pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u32)> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.processing_sheaf.is_some() {
+            return state.processing_sheaf;
+        }
+        if state.slen == 0 {
+            return None;
+        }
+        state.slen -= 1;
+        let entry = state.sheaves[state.slen].take();
+        state.processing_sheaf = entry;
+        entry
+    }
+
+    /// Complete a successful RCU hand-off and release its processing
+    /// ownership.  On error the caller does not call this, retaining the
+    /// entry for the next delivery.
+    pub fn finish_sheaf_delivery(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        unsafe { (*self.state.get()).processing_sheaf = None };
     }
 }
 
 impl Default for DeferredWork {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl core::fmt::Debug for DeferredWork {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Do not inspect `state` without its lock.  The atomic work flags
+        // are sufficient for this diagnostic view.
+        f.debug_struct("DeferredWork")
+            .field("work", &self.work)
+            .finish()
     }
 }
 
@@ -235,7 +354,7 @@ pub fn run_deferred_work(
     _zonelist: &[usize],
 ) -> Result<(usize, usize), SlabError> {
     let cpu = state.current_cpu;
-    if !state.deferred[cpu].work.begin() {
+    if !state.deferred[cpu].begin_delivery() {
         return Ok((0, 0));
     }
     let irq = core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false);
@@ -244,7 +363,7 @@ pub fn run_deferred_work(
     if result.is_err() {
         work.claim();
     }
-    work.finish();
+    state.deferred[cpu].finish_delivery();
     state.cpus[cpu].interrupts_enabled = irq;
     result
 }
@@ -254,11 +373,10 @@ fn deferred_percpu_work_fn(
     model: &mut BuddyObjModel<'_>,
 ) -> Result<(usize, usize), SlabError> {
     let cpu = state.current_cpu;
-    let (drained, n) = state.deferred[cpu].del_all();
-    for (index, entry) in drained[..n].iter().enumerate() {
+    state.deferred[cpu].begin_object_batch();
+    let mut object_count = 0usize;
+    while let Some((cache_id, object)) = state.deferred[cpu].take_object_for_delivery() {
         let result = (|| {
-            let entry = entry.as_ref().expect("dense deferred list");
-            let (cache_id, object) = *entry;
             let base_pfn = virt_to_slab(model, object)?;
             let s = cache_snapshot(state, cache_id)?;
             let obj_idx = object_index(base_pfn, s.size, object)?;
@@ -279,26 +397,24 @@ fn deferred_percpu_work_fn(
                 },
             )
         })();
-        if let Err(err) = result {
-            // __slab_free rejects RCU saturation before publishing
-            // the freelist. Retain this object and the older suffix
-            // in original stack order, leaving completed frees alone.
-            let work = &mut state.deferred[cpu];
-            for entry in drained[index..n].iter().rev() {
-                work.queue[work.len] = *entry;
-                work.len += 1;
+        match result {
+            Ok(()) => {
+                state.deferred[cpu].finish_object_delivery();
+                object_count += 1;
             }
-            return Err(err);
+            // The current entry and the rest of the owned batch remain
+            // queued for the next delivery; completed frees stay done.
+            Err(err) => return Err(err),
         }
     }
     // The `rcu_sheaves` leg (slub.c:6550-6552): newest first.
     let mut sheaf_count = 0usize;
-    while let Some((cache_id, sheaf_id)) = state.deferred[cpu].last_sheaf() {
+    while let Some((cache_id, sheaf_id)) = state.deferred[cpu].take_sheaf_for_delivery() {
         state.rcu.call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))?;
-        state.deferred[cpu].pop_sheaf();
+        state.deferred[cpu].finish_sheaf_delivery();
         sheaf_count += 1;
     }
-    Ok((n, sheaf_count))
+    Ok((object_count, sheaf_count))
 }
 
 /// `kfree_nolock(object)` (slub.c:6903-6960): the NMI/IRQ-safe
