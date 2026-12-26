@@ -22,7 +22,7 @@
 
 use buddy::{
     zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
-    NR_SECTION_ROOTS, PAGES_PER_SECTION, SECTION_MAP_SIZE, ZONE_DMA, ZONE_DMA32,
+    NR_SECTION_ROOTS, ZONE_DMA, ZONE_DMA32,
 };
 use memblock::RegionList;
 use slub::cache::{calculate_min_partial, KmemCache, SLAB_KMALLOC};
@@ -75,7 +75,6 @@ type Model = BuddyObjModel<'static>;
 /// convention — links are address-compared, never dereferenced; the
 /// arena blocks are REAL — leaked-heap sparse).
 const ZONE_BASE: u64 = 0x3000_0000_0000;
-const PMD_ALIGN: u64 = 2 << 20;
 
 /// The sparse host backing (the buddy dump-fixture pattern,
 /// DELIBERATELY duplicated per test file — witness independence).
@@ -90,31 +89,17 @@ fn page_window() -> buddy::PageData<'static> {
 }
 
 fn sparse_backing(memory: &RegionList) -> SectionTable<'static> {
-    let max_pfn = memory
-        .iter()
-        .map(|r| (r.base + r.size) >> 12)
-        .max()
-        .unwrap_or(0);
-    let nsec = max_pfn.div_ceil(PAGES_PER_SECTION).max(1);
-    let need = NR_SECTION_ROOTS * 8
-        + (nsec as usize + 4) * SECTION_MAP_SIZE as usize
-        + (nsec as usize) * 64
-        + 65536;
-    let mut backing = vec![0u64; need.div_ceil(8) + PMD_ALIGN as usize / 8];
-    let raw = backing.as_mut_ptr() as u64;
-    let base = (raw + PMD_ALIGN - 1) & !(PMD_ALIGN - 1);
-    std::mem::forget(backing);
-    // SAFETY (test): leaked buffer, sized `need + 2 MiB`; the roots
-    // slice and the bump cursor regions are disjoint; base is
-    // 2 MiB-aligned.
-    let roots = unsafe { core::slice::from_raw_parts_mut(base as *mut u64, NR_SECTION_ROOTS) };
+    // Keep frequently read roots and usage metadata separate from the
+    // per-page writes in Miri's allocation-local race tracking. Each
+    // sparse request owns a fresh, pinned, zeroed allocation. Rounding
+    // up consumes at most align - 1 bytes of the extra space.
+    let roots = Box::leak(vec![0u64; NR_SECTION_ROOTS].into_boxed_slice());
     let memmaps = Box::leak(vec![MemmapSpan::ZERO; 64].into_boxed_slice());
-    let mut cursor = base + (NR_SECTION_ROOTS * 8) as u64;
-    let mut alloc = move |size: u64, align: u64, _min: u64| -> u64 {
-        cursor = (cursor + align - 1) & !(align - 1);
-        let a = cursor;
-        cursor += size;
-        a
+    let mut alloc = |size: u64, align: u64, _min: u64| -> u64 {
+        assert!(align.is_power_of_two());
+        let len = usize::try_from(size.checked_add(align - 1).unwrap()).unwrap();
+        let backing = Box::leak(vec![0u8; len].into_boxed_slice());
+        (backing.as_mut_ptr() as u64).next_multiple_of(align)
     };
     let mut table = SectionTable::new(roots, memmaps);
     table

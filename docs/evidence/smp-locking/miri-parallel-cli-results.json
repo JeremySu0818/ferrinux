@@ -1,0 +1,108 @@
+{
+  "package": "slub",
+  "jobs": 2,
+  "targets": [
+    {
+      "target": "defer_tests",
+      "returncode": 0,
+      "seconds": 62.21417454699986,
+      "expected_tests": [
+        "defer_free_overflow_fails_loud",
+        "defer_free_queues_irq_work_only_on_first_add",
+        "deferred_free_restores_node_list_lock_and_irq",
+        "deferred_work_is_per_cpu",
+        "kfree_nolock_cache_mismatch_fails_loud",
+        "kfree_nolock_defers_under_lock_contention",
+        "kfree_nolock_fast_path_pushes_to_main",
+        "kfree_nolock_null_and_unknown_are_noops",
+        "kfree_rcu_sheaf_bootstrap_barn_get",
+        "kfree_rcu_sheaf_bootstrap_empty_spare_takeover",
+        "kfree_rcu_sheaf_declines_without_sheaves",
+        "kfree_rcu_sheaf_detach_direct_callrcu_arm",
+        "kfree_rcu_sheaf_detach_irqs_defer_arm",
+        "kfree_rcu_sheaf_trylock_decline_fails",
+        "objects_drain_order_is_llist_newest_first",
+        "partial_take_trylock_decline_preserves_state",
+        "rcu_sheaves_and_objects_share_the_irq_work",
+        "rcu_sheaves_drain_order_is_llist_newest_first",
+        "record_cmpxchg_conflict_returns_current_pair",
+        "rejected_full_sheaf_keeps_prior_entries_and_unlocks",
+        "rejected_object_retains_remaining_work_on_target_cpu",
+        "requeue_after_delivery",
+        "sheaf_queue_overflow_fails_loud",
+        "sheaves_leg_retention_on_rcu_overflow"
+      ],
+      "observed_tests": [
+        "defer_free_overflow_fails_loud",
+        "defer_free_queues_irq_work_only_on_first_add",
+        "deferred_free_restores_node_list_lock_and_irq",
+        "deferred_work_is_per_cpu",
+        "kfree_nolock_cache_mismatch_fails_loud",
+        "kfree_nolock_defers_under_lock_contention",
+        "kfree_nolock_fast_path_pushes_to_main",
+        "kfree_nolock_null_and_unknown_are_noops",
+        "kfree_rcu_sheaf_bootstrap_barn_get",
+        "kfree_rcu_sheaf_bootstrap_empty_spare_takeover",
+        "kfree_rcu_sheaf_declines_without_sheaves",
+        "kfree_rcu_sheaf_detach_direct_callrcu_arm",
+        "kfree_rcu_sheaf_detach_irqs_defer_arm",
+        "kfree_rcu_sheaf_trylock_decline_fails",
+        "objects_drain_order_is_llist_newest_first",
+        "partial_take_trylock_decline_preserves_state",
+        "rcu_sheaves_and_objects_share_the_irq_work",
+        "rcu_sheaves_drain_order_is_llist_newest_first",
+        "record_cmpxchg_conflict_returns_current_pair",
+        "rejected_full_sheaf_keeps_prior_entries_and_unlocks",
+        "rejected_object_retains_remaining_work_on_target_cpu",
+        "requeue_after_delivery",
+        "sheaf_queue_overflow_fails_loud",
+        "sheaves_leg_retention_on_rcu_overflow"
+      ],
+      "passed": 24,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-small-main-j2-fixed/defer_tests.log",
+      "error": ""
+    },
+    {
+      "target": "freelist_atomic_tests",
+      "returncode": 0,
+      "seconds": 0.6633101129846182,
+      "expected_tests": [
+        "conflict_returns_the_observed_pair",
+        "contended_pair_has_exactly_one_winner",
+        "update_pair_retries_with_fresh_snapshots"
+      ],
+      "observed_tests": [
+        "conflict_returns_the_observed_pair",
+        "contended_pair_has_exactly_one_winner",
+        "update_pair_retries_with_fresh_snapshots"
+      ],
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-small-main-j2-fixed/freelist_atomic_tests.log",
+      "error": ""
+    },
+    {
+      "target": "smp_ownership_tests",
+      "returncode": 0,
+      "seconds": 0.8463497270131484,
+      "expected_tests": [
+        "migration_checks_the_current_owners_lock",
+        "node_and_barn_shared_owner_words_are_independent",
+        "shared_owner_acquire_has_one_winner"
+      ],
+      "observed_tests": [
+        "migration_checks_the_current_owners_lock",
+        "node_and_barn_shared_owner_words_are_independent",
+        "shared_owner_acquire_has_one_winner"
+      ],
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-small-main-j2-fixed/smp_ownership_tests.log",
+      "error": ""
+    }
+  ]
+}

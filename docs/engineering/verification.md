@@ -100,6 +100,31 @@ establish coverage.
 | Interface or configuration | Vary representation, permissions, feature selection and error precedence through a real consumer. |
 | Oracle or runner changes | Feed a known divergence, missing case and failed process. Verify rejection and retention of diagnostics. |
 
+### Parallel Miri targets
+
+For multiple integration targets, use the build-once runner rather than a
+serial sequence of Cargo Miri commands (choose a fresh log directory for each
+run):
+
+```sh
+python3 tools/tests/run_miri.py -p slub \
+  -t sheaf_tests -t defer_tests -t freelist_atomic_tests \
+  -t smp_ownership_tests --log-dir /tmp/opencode/miri-slub-final
+```
+
+The runner preserves `MIRIFLAGS` (the default is the existing
+`-Zmiri-ignore-leaks` gate), builds all artifacts once, and invokes each
+JSON run-info artifact directly with `cargo-miri runner`. It does not filter or
+partition tests within a target: Miri/nextest per-test recompilation and the
+associated cross-test race blind spot would change the validation semantics.
+The pool overlaps independent targets only; an individual target remains
+single-actual-CPU bound. A host `--list` pass and exact observed-test/count checks prevent a subset or
+warning-interrupted test from passing silently. All targets run, and raw logs,
+`summary.txt`, and `results.json` are retained. The default bounds workers by target count, CPU affinity
+and one slot per 4 GiB of available memory (minimum one, fallback cap two
+without memory data). Use `--jobs` or `FERRINUX_MIRI_JOBS` to override it. See
+`docs/evidence/smp-locking/miri-parallel.md` for measurements and limitations.
+
 ## Full acceptance
 
 Requires complete baseline coverage and Rust kernel logic, audited exceptions,

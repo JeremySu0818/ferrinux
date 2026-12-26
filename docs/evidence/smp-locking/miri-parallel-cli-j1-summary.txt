@@ -1,0 +1,6 @@
+MIRI PARALLEL package=slub jobs=1
+defer_tests: rc=0 seconds=79.767 passed=24 failed=0 ignored=0 log=/tmp/opencode/miri-small-main-j1/defer_tests.log
+freelist_atomic_tests: rc=0 seconds=0.795 passed=3 failed=0 ignored=0 log=/tmp/opencode/miri-small-main-j1/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=1.000 passed=3 failed=0 ignored=0 log=/tmp/opencode/miri-small-main-j1/smp_ownership_tests.log
+TOTAL passed=30 failed=0 ignored=0 expected=30
+RESULT PASS

@@ -13,6 +13,11 @@ boots reaching the model; image SHA-256
 `847ce74e8c77535c794efc4488564bd9ab45dc08a5b689813fe3e2aa34fd3a64`.
 These are partial results, not `smp` closure.
 
+Miri now runs independent targets concurrently and allocates sparse test
+backing per request. The four full targets passed 49/49 on this revision's
+source and 51/51 with pending SLUB edits. See
+`docs/evidence/smp-locking/miri-parallel.md` for timings and limitations.
+
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, read-side atomic
 conversion for every record reader, and CPU-hotplug execution>
 

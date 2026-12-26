@@ -71,8 +71,10 @@ completeness and build assumptions. Inspect commands before running them.
 Keep inputs identical, logs separate and build outputs disposable. Add probes
 only in scratch. For example, from the exported Rust workspace use
 `cargo test --release --locked -p NAME` for profile-dependent behavior and
-`cargo +nightly miri test --locked -p NAME --test TEST` for applicable host
-paths. Apply [verification](verification.md) across all applicable dimensions.
+`cargo +nightly miri test --locked -p NAME --test TEST` for one applicable host
+path, or `python3 tools/tests/run_miri.py` with every required `--target` for a
+build-once parallel target pool. Apply [verification](verification.md) across
+all applicable dimensions.
 Leave receipts, working trees, register and operator files untouched.
 
 ## Closure review
