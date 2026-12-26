@@ -1163,3 +1163,53 @@ fn cpuhp_reentry_is_rejected_without_corrupting_transition() {
     assert!(!state.cpu_online[1]);
     assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
 }
+
+#[test]
+fn cpu_migration_rejects_locked_cpu_and_scoped_switch_restores() {
+    let mut state = SlubState::new();
+    let cache = state.registry.insert(test_cache("migrate", 4)).unwrap();
+    state.sheaf_lock(cache).unwrap();
+
+    assert_eq!(state.migrate_to(1), Err(SlabError::CpuMigrationBlocked(0)));
+    assert_eq!(state.current_cpu, 0);
+    assert!(state.sheaf_locks[cache as usize][0].held);
+    state.sheaf_unlock(cache).unwrap();
+
+    let value = state
+        .with_cpu(1, |state| {
+            assert_eq!(state.current_cpu, 1);
+            Ok(7)
+        })
+        .unwrap();
+    assert_eq!(value, 7);
+    assert_eq!(state.current_cpu, 0);
+
+    let error = state
+        .with_cpu(1, |_| -> Result<(), SlabError> {
+            Err(SlabError::RcuQueueOverflow)
+        })
+        .unwrap_err();
+    assert_eq!(error, SlabError::RcuQueueOverflow);
+    assert_eq!(state.current_cpu, 0);
+}
+
+#[test]
+fn cpu_migration_dual_failure_retains_callback_error() {
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache("migrate-dual", 4))
+        .unwrap();
+
+    let result = state.with_cpu(1, |state| -> Result<(), SlabError> {
+        state.sheaf_lock(cache).unwrap();
+        Err(SlabError::RcuQueueOverflow)
+    });
+    assert_eq!(result, Err(SlabError::CpuMigrationBlocked(1)));
+    assert_eq!(state.migration_error(), Some(SlabError::RcuQueueOverflow));
+    assert_eq!(state.current_cpu, 1);
+
+    // Clean up the intentionally abandoned lock before reusing the state.
+    state.sheaf_unlock(cache).unwrap();
+    state.migrate_to(0).unwrap();
+}

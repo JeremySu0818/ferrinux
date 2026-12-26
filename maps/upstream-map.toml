@@ -949,3 +949,13 @@ kconfig = ["CONFIG_SLUB", "CONFIG_SMP", "CONFIG_HOTPLUG_CPU", "CONFIG_X86_64"]
 status = "partial-model"
 deviations = ["SLUB-context fixed-state registry only; no live payload CPU-offline caller; dynamic states, full architecture rollback/online-mask restoration, and generic non-SLUB callbacks remain open"]
 evidence = ["docs/evidence/offline-cpuhp/", "tools/oracle/offline/", "rust/mm/slub/tests/flush_tests.rs", "rust/mm/slub/tests/init_chain_tests.rs"]
+
+[[unit]]
+id = "smp-migration"
+upstream = ["mm/slub.c:4055-4182 (flush callback CPU contexts) + mm/slub.c:6581-6588 (deferred work barrier) + include/linux/local_lock_internal.h (preemption-disabled local locks)"]
+symbols = ["SlubState::migrate_to", "SlubState::with_cpu", "run_flush_callback", "deferred_work_barrier"]
+rust = ["rust/mm/slub/src/sheaf.rs", "rust/mm/slub/src/flush.rs", "rust/mm/slub/src/lock.rs"]
+kconfig = ["CONFIG_SLUB", "CONFIG_SMP", "CONFIG_PREEMPT"]
+status = "partial-model"
+deviations = ["Serialized lock ownership only; real SMP scheduling, per-CPU owner tags, IRQ interleaving, atomic freelist retries, and hotplug execution remain open"]
+evidence = ["docs/evidence/smp-locking/", "rust/mm/slub/tests/flush_tests.rs", "tools/oracle/smp/"]

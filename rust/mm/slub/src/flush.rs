@@ -714,9 +714,7 @@ unsafe fn run_flush_callback(w: *mut Work, handler: FlushHandler) {
 
     let result = unsafe {
         let state = &mut *state_ptr;
-        let previous_cpu = state.current_cpu;
-        state.current_cpu = context.cpu;
-        let result = match handler {
+        state.with_cpu(context.cpu, |state| match handler {
             FlushHandler::Sheaves => {
                 let model = &mut *model_ptr.cast::<BuddyObjModel<'_>>();
                 let zonelist = if context.zonelist_len == 0 {
@@ -727,9 +725,7 @@ unsafe fn run_flush_callback(w: *mut Work, handler: FlushHandler) {
                 flush_cpu_sheaves(state, model, zonelist, cache_id)
             }
             FlushHandler::RcuSheaves => flush_rcu_sheaf(state, cache_id),
-        };
-        state.current_cpu = previous_cpu;
-        result
+        })
     };
     if let Err(error) = result {
         unsafe {
@@ -779,12 +775,10 @@ pub fn deferred_work_barrier(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<(), SlabError> {
-    let prev_cpu = state.current_cpu;
     for cpu in 0..NR_POSSIBLE_CPUS {
-        state.current_cpu = cpu;
-        let result = crate::defer::run_deferred_work(state, model, zonelist);
-        state.current_cpu = prev_cpu;
-        result?;
+        state.with_cpu(cpu, |state| {
+            crate::defer::run_deferred_work(state, &mut *model, zonelist)
+        })?;
     }
     Ok(())
 }

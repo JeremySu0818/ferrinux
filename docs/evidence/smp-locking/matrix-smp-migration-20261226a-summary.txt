@@ -1,0 +1,17 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh smp-migration-20261226a
+Image SHA256: c9bf5d536d7ccec1748216abb6f1126dffce9dad7407ffd657fe9bd1c83f4d4e
+QEMU: 11.1.4
+
+MATRIX smp-migration-20261226a pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-smp-migration-20261226a-logs.tar.gz.
+Readable ledger: matrix-smp-migration-20261226a-attempts.txt.
+This image includes checked scoped CPU migration; it does not establish real SMP scheduling.

@@ -1,5 +1,28 @@
 # SMP locking legs of the SLUB slice
 
+## Current recheck — checked scoped CPU migration
+
+The `smp` row remains **`recheck`**. The current increment adds
+`SlubState::migrate_to` and `SlubState::with_cpu`, and replaces the flush
+callback and deferred-work barrier's raw `current_cpu` assignments with
+scoped migration. Migration rejects a CPU with sheaf, node-list, barn, or
+preemption ownership instead of switching underneath a lock. Normal scoped
+calls restore the previous CPU; callback errors propagate. If callback
+failure and restoration failure coincide, the original error is retained in
+`SlubState::migration_error` and the restoration error is returned.
+
+The two new regressions cover locked-CPU rejection, normal restoration,
+callback-error propagation, and dual failure. All 24 flush tests, the SMP,
+offline, and reclaim differentials, workspace/release tests, Clippy, and
+Miri pass. The `smp-migration-20261226a` payload passed `xtask verify` and
+its QEMU 11.1.4 matrix passed **20/20**, all boots reaching the model; image
+SHA-256 `c9bf5d536d7ccec1748216abb6f1126dffce9dad7407ffd657fe9bd1c83f4d4e`.
+Raw artifacts are in this directory. Real SMP scheduling, lock-owner tags,
+IRQ interleaving, atomic freelist retries, and CPU-hotplug execution remain
+open; the boot matrix does not close them.
+
+## Historical locking record
+
 Part of the `smp` obligation (dependency register). This record
 covers the locking disciplines: IRQ exclusion around node list
 operations, the sheaf-lock trylock/blocking split, lock ordering
@@ -111,13 +134,13 @@ Gates: 187 `slub` (23 suites) + 1732 workspace tests, `clippy -p
 slub --all-targets` clean, host + payload checks green
 (2026-12-24).
 
-## Acceptance smp
+## Historical acceptance smp (superseded)
 
 Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
 Revision 0151786f42719ed55057c271564947b28a6f693a
 Command tools/oracle/smp/run.sh
 Log docs/evidence/smp-locking/verify-smp-closure.log
-Gaps none
+Historical result only; current recheck gaps are listed above.
 
 Upstream mm/slub.c:5971-6089 __pcs_replace_full_main
 Implementation rust/mm/slub/src/free.rs:313-432 __pcs_replace_full_main

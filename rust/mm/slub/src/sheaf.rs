@@ -874,6 +874,10 @@ pub struct SlubState {
     /// at boot (BSP_CPU); the smp differential corpus switches it
     /// (the T record) to exercise the per-cpu sheaf identity.
     pub current_cpu: usize,
+    /// The original callback error when a scoped CPU migration could not
+    /// restore the previous CPU because the callback left ownership behind.
+    /// Wrapper state for failure observation, not a C per-CPU field.
+    migration_error: core::cell::Cell<Option<SlabError>>,
     /// The deferred RCU callback queue (grace periods).
     pub rcu: crate::rcu::RcuQueue,
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
@@ -937,6 +941,7 @@ impl SlubState {
             sheaf_locks: [[crate::lock::CpuLock::new(); NR_POSSIBLE_CPUS]; CACHE_CAP],
             cpus: [crate::lock::CpuState::new(); NR_POSSIBLE_CPUS],
             current_cpu: BSP_CPU,
+            migration_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
             cpu_online: [true; NR_POSSIBLE_CPUS],
             slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
@@ -953,6 +958,67 @@ impl SlubState {
             // entry and the per-CPU snapshot matches `cpu_online`.
             cpuhp: crate::cpuhp::CpuhpRegistry::new(),
         }
+    }
+}
+
+impl SlubState {
+    /// Migrate the modeled execution context to `cpu` only when no lock or
+    /// preemption-disabled section owns the current CPU.  The model's node
+    /// and barn spinlocks are serialized, so any held instance blocks the
+    /// switch; real SMP owner tags remain a separate open obligation.
+    pub fn migrate_to(&mut self, cpu: usize) -> Result<(), SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        if cpu == self.current_cpu {
+            return Ok(());
+        }
+        let current = self.current_cpu;
+        let blocked = self.cpus[current].preempt_depth != 0
+            || self.sheaf_locks.iter().any(|locks| locks[current].held)
+            || self
+                .node_lists
+                .iter()
+                .any(|node| node.list_lock.held || node.preempt_depth != 0)
+            || self
+                .barns
+                .iter()
+                .any(|barn| barn.lock.held || barn.preempt_depth != 0);
+        if blocked {
+            return Err(SlabError::CpuMigrationBlocked(current));
+        }
+        self.current_cpu = cpu;
+        Ok(())
+    }
+
+    /// Run `f` in `cpu` and restore the previous CPU on every ordinary
+    /// return.  If the callback itself fails and restoration also fails,
+    /// the callback error is retained in [`Self::migration_error`] and the
+    /// restoration error is returned; neither failure is suppressed.
+    pub fn with_cpu<T>(
+        &mut self,
+        cpu: usize,
+        f: impl FnOnce(&mut Self) -> Result<T, SlabError>,
+    ) -> Result<T, SlabError> {
+        self.migration_error.set(None);
+        let previous = self.current_cpu;
+        self.migrate_to(cpu)?;
+        let result = f(self);
+        let restore = self.migrate_to(previous);
+        match (result, restore) {
+            (Ok(value), Ok(())) => Ok(value),
+            (Err(error), Ok(())) => Err(error),
+            (Ok(_), Err(error)) => Err(error),
+            (Err(original), Err(restore)) => {
+                self.migration_error.set(Some(original));
+                Err(restore)
+            }
+        }
+    }
+
+    /// The original error retained by a dual-failure scoped migration.
+    pub fn migration_error(&self) -> Option<SlabError> {
+        self.migration_error.get()
     }
 }
 

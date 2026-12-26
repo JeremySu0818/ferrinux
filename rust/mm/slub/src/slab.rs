@@ -249,6 +249,10 @@ pub enum SlabError {
     SheafDeferQueueOverflow,
     /// A CPU index outside `NR_POSSIBLE_CPUS`.
     CpuOutOfRange(usize),
+    /// A CPU migration was requested while the current CPU owns a lock or
+    /// preemption-disabled section.  The current CPU and ownership are
+    /// unchanged.
+    CpuMigrationBlocked(usize),
     /// A CPUHP state outside the fixed registrable range (`-EINVAL`).
     CpuhpInvalidState(i32),
     /// A null CPUHP state name (`-EINVAL`).
