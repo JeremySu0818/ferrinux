@@ -32,6 +32,7 @@ use buddy::{BuddyObjError, BuddyObjModel};
 use crate::cache::{KmemCache, SLAB_RECLAIM_ACCOUNT};
 use crate::geometry::{KmemCacheOrderObjects, PAGE_SHIFT, PAGE_SIZE};
 use crate::gfp;
+use workqueue::WorkqueueError;
 
 // ---------------------------------------------------------------------------
 // The bounds (the design parameters — §3.13 point 8; fail-loud).
@@ -109,6 +110,10 @@ pub enum SlabError {
     /// A buddy-model error passthrough (`get_page_from_freelist` /
     /// `free_page` — the model's internal invariants).
     Buddy(BuddyObjError),
+    /// A workqueue invariant or scheduling error on the SLUB flush
+    /// workqueue. The upstream `flush_work` caller is void; this carrier
+    /// keeps the model's fail-loud failures observable to its callers.
+    Workqueue(WorkqueueError),
     /// The pfn has no memmap record (section not present) — every
     /// `slabmem` accessor's validity argument violated (B4a).
     PfnUnbacked(u64),
@@ -269,6 +274,12 @@ pub enum SlabError {
 impl From<BuddyObjError> for SlabError {
     fn from(e: BuddyObjError) -> Self {
         SlabError::Buddy(e)
+    }
+}
+
+impl From<WorkqueueError> for SlabError {
+    fn from(e: WorkqueueError) -> Self {
+        SlabError::Workqueue(e)
     }
 }
 

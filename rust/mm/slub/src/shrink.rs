@@ -7,9 +7,9 @@
 //! `__GFP_ZERO` added (plus the slab-object zeroing).
 //! `__kmem_cache_shrink` = `flush_all(s)` +
 //! `__kmem_cache_do_shrink(s)`: the online-CPU drain
-//! `flush_all_cpus_locked` (the workqueue FLATTENED —
-//! docs/design/flush-recheck.md §5), then the barn
-//! shrink and the partial-list rebuild. The shrink
+//! `flush_all_cpus_locked` queues and then flushes each selected
+//! per-CPU work item, then the barn shrink and the partial-list
+//! rebuild run only after those waits complete. The shrink
 //! discards empty partial slabs and promotes the
 //! nearly-full ones (`free <= SHRINK_PROMOTE_MAX`) to
 //! the head of the partial list, most-full first.
@@ -267,10 +267,9 @@ pub fn __kmem_cache_do_shrink(
 /// `__kmem_cache_shrink(s)` (slub.c:8529-8533) +
 /// `kmem_cache_shrink` (slab_common.c:618): flush all
 /// per-CPU sheaves, then shrink. The flush is the real
-/// `flush_all` → `flush_all_cpus_locked` online-CPU drain
-/// (the workqueue flattened); a capacity-0 cache skips
-/// every cpu through the `has_pcs_used` gate, so no
-/// separate capacity gate is needed here.
+/// `flush_all` → `flush_all_cpus_locked` online-CPU queue/flush
+/// driver; a capacity-0 cache skips every cpu through the
+/// `has_pcs_used` gate, so no separate capacity gate is needed here.
 pub fn kmem_cache_shrink(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,

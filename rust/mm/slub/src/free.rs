@@ -35,8 +35,8 @@
 //! plus call_rcu and main flush; the dead-CPU form without the
 //! lock) together with the `slub_cpu_dead` cpuhp caller (the
 //! `CPUHP_SLUB_DEAD` registry walk — the offline unit). The
-//! `flush_all_cpus_locked` workqueue driver remains out of
-//! slice (no workqueue/sysfs).
+//! `flush_all_cpus_locked` workqueue driver now queues and flushes
+//! through [`crate::flush`]; workqueue sysfs remains out of slice.
 //!
 //! DEFERRED (recorded — the consumer/out-of-slice inventory; the
 //! M-B.13f.4c line-verified reachability — design §3.16):
@@ -673,12 +673,11 @@ pub fn __sheaf_flush_main_batch(
 /// `sheaf_flush_main(s)` (slub.c:2946-2958) — the full main flush
 /// (the lock → batch → loop while remaining).
 ///
-/// The in-slice caller: NONE (the baseline's caller — `pcs_flush_all`
-/// slub.c:3048-3073 (:3072) ← `slub_flush_work_fn` :4067-4074 ←
-/// `flush_all_cpus_locked` :4077-4105 — the workqueue/sysfs flush
-/// path, out of slice — the M-B.13f.4c line-verified reachability,
-/// recorded). The mechanism modeled (the flush family completeness —
-/// `sheaf_try_flush_main` shares the batch).
+/// The in-slice caller: `pcs_flush_all` (slub.c:3048-3073 (:3072))
+/// ← `flush_cpu_sheaves` :4064-4075 ← `flush_all_cpus_locked`
+/// :4077-4105, through the queued workqueue path. Workqueue sysfs
+/// remains out of slice. The mechanism modeled (the flush family
+/// completeness — `sheaf_try_flush_main` shares the batch).
 pub fn sheaf_flush_main(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,

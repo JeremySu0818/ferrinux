@@ -890,7 +890,7 @@ pub struct SlubState {
     /// `slub_flush_work` (slub.c:514-517). `skip` carries the
     /// `flush_all_cpus_locked` `has_pcs_used` decision beyond the
     /// driver's return (the corpus's drain witness).
-    pub slub_flush: [crate::flush::SlubFlushWork; NR_POSSIBLE_CPUS],
+    pub slub_flush: [crate::flush::SlubFlushWorkSlot; NR_POSSIBLE_CPUS],
     /// The `DEFINE_PER_CPU deferred_percpu_work` (slub.c:4123-4127):
     /// one instance per possible cpu (the `this_cpu_ptr` resolution
     /// indexes [`SlubState::current_cpu`]) — the kfree_nolock and
@@ -939,7 +939,7 @@ impl SlubState {
             current_cpu: BSP_CPU,
             rcu: crate::rcu::RcuQueue::new(),
             cpu_online: [true; NR_POSSIBLE_CPUS],
-            slub_flush: [crate::flush::SlubFlushWork::NEW; NR_POSSIBLE_CPUS],
+            slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
             deferred: [const { crate::defer::DeferredWork::new() }; NR_POSSIBLE_CPUS],
             // The c.4 init-window defaults (the baseline's globals at
             // the kmem_cache_init entry: slab_state DOWN — slab.h:390;

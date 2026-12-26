@@ -1476,6 +1476,26 @@ impl<const N: usize> WorkqueueState<N> {
         }
     }
 
+    /// Construct a named per-CPU workqueue with the baseline's default
+    /// `max_active`. This is the `alloc_workqueue` subset needed by SLUB's
+    /// `flushwq`: the queue remains per-CPU and non-BH, while the caller
+    /// supplies its name and flags before the state is published.
+    ///
+    /// The returned state still must be pinned at its final address with
+    /// [`WorkqueueState::init_pinned`] before any queue operation.
+    pub fn new_percpu(name: &[u8], flags: u32) -> Self {
+        assert!(flags & crate::WQ_PERCPU != 0);
+        assert!(flags & (crate::WQ_BH | crate::WQ_UNBOUND) == 0);
+        let this = Self::new_system_percpu();
+        let mut state = this.inner.borrow_mut();
+        state.wq.name = copy_cstr::<WQ_NAME_LEN>(name);
+        state.wq.flags = flags;
+        state.wq.max_active = crate::WQ_DFL_ACTIVE;
+        state.wq.saved_max_active = crate::WQ_DFL_ACTIVE;
+        drop(state);
+        this
+    }
+
     /// Initialize the intrusive heads exactly once at their final address.
     pub fn init_pinned(self: Pin<&Self>) {
         let mut state = self.inner.borrow_mut();

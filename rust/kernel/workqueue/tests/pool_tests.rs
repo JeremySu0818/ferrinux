@@ -391,6 +391,31 @@ fn max_active_throttle_and_activate() {
     assert_eq!(st.view().pwqs[0].nr_active, 0);
 }
 
+/// The SLUB `alloc_workqueue` subset preserves the exact name, flags,
+/// default active limit, and explicit per-CPU dispatch.
+#[test]
+fn named_percpu_queue_preserves_slub_configuration_and_dispatch() {
+    let _g = lock();
+    let owner = Box::leak(Box::new(Box::pin(WorkqueueState::<N>::new_percpu(
+        b"slub_flushwq",
+        WQ_PERCPU | WQ_MEM_RECLAIM,
+    ))));
+    owner.as_ref().init_pinned();
+    let st = owner.as_ref().get_ref();
+    assert_eq!(&st.view().wq.name[..12], b"slub_flushwq");
+    assert_eq!(st.view().wq.flags, WQ_PERCPU | WQ_MEM_RECLAIM);
+    assert_eq!(st.view().wq.max_active, WQ_DFL_ACTIVE);
+    assert_eq!(st.view().wq.saved_max_active, WQ_DFL_ACTIVE);
+
+    clear_log();
+    let w = work_slot(exec_a as *const () as u64);
+    // SAFETY: the work and queue are leaked for the complete test.
+    assert!(unsafe { st.queue_work_on(2, w) }.unwrap());
+    assert_eq!(worklist(st, 2), vec![w as *mut Work as u64]);
+    assert_eq!(st.worker_run(2), Ok(1));
+    assert_eq!(log_tags(), vec![(TAG_A, w as *mut Work as u64)]);
+}
+
 /// WORK_CPU_UNBOUND resolves to the CURRENT cpu (the per-cpu wq leg
 /// :2361-2366): the work lands on the current cpu's pool.
 #[test]

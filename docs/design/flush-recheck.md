@@ -3,6 +3,18 @@
 Historical predictions for the first flush experiment. The [repair record](../evidence/repair/README.md)
 supersedes its barrier model, coverage limits and prerequisite status.
 
+## Current recheck update (2026-12-26)
+
+The flattened first loop described below has been replaced by a real
+per-CPU `WorkqueueState` queue/flush batch in `rust/mm/slub/src/flush.rs`.
+The second loop now waits through `flush_work` before shrink or the offline
+sweep proceeds. Host paused-worker, failure/retry, Miri, workspace, image,
+and QEMU 11.1.4 evidence is collected in
+[flush-queue](../evidence/flush-queue/README.md). The sections below remain
+historical design context. Real SMP worker/hotplug scheduling, dynamic
+`flushwq` allocation failure, and a paused-queue C differential are still
+open; this update does not close the dependency rows.
+
 ## 1. The pin's contract (d88db0af mm/slub.c, mm/slab_common.c)
 
 `pcs_flush_all(s)` (slub.c:3048-3073): `local_lock`; detach
@@ -217,12 +229,10 @@ byte-identical (ops never appear in them); debug==release==C.
 ## 5. Out of slice (recorded, not narrowed)
 
 - The REAL workqueue machinery (`flushwq`, `queue_work_on`,
-  `flush_work`, `flush_lock`, `cpus_read_lock`): the harness
-  FLATTENS the driver (run-to-completion per op, in cpu order —
-  the single-threaded model's documented discipline; the workqueue
-  port's own row: `workers` is CLOSED for the DELAYED_WORK shape,
-  the flushwq allocator driver is this harness's stand-in, recorded
-  here as the fidelity bound).
+  `flush_work`, `flush_lock`, `cpus_read_lock`): HISTORICAL flattening
+  is superseded by the current update above. The queued driver now uses
+  `WorkqueueState`; actual SMP scheduling, dynamic allocator failure,
+  and the remaining hotplug interleavings are still open fidelity bounds.
 - `rcu_barrier` vs the modeled advance-to-quiescence (no callback
   re-arming across barriers in the corpus; the real
   `rcu_barrier`'s `rcu_barrier_func` IPI round is the rcu row's

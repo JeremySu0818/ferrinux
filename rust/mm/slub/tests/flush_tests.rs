@@ -631,6 +631,101 @@ fn flush_all_cpus_locked_drains_online_skips_unused_and_dead() {
 }
 
 #[test]
+fn flush_batch_pauses_workers_and_dead_cpu_drains_separately() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, objs) = setup_slab(&mut state, &mut model, 968, 4);
+    let main0 = fill_sheaf(&mut state, a, &objs[..1]);
+    let main2 = fill_sheaf(&mut state, a, &objs[1..2]);
+    let main3 = fill_sheaf(&mut state, a, &objs[2..3]);
+    state.cache_sheaves[a as usize].percpu[0].main = main0;
+    state.cache_sheaves[a as usize].percpu[2].main = main2;
+    state.cache_sheaves[a as usize].percpu[3].main = main3;
+    state.cpu_online[3] = false;
+    state.cpuhp_slub_dead_registered = true;
+
+    // SAFETY: the batch is flushed before these borrows end. No worker
+    // is driven outside this batch while it is paused.
+    let batch =
+        unsafe { slub::flush::queue_flush_all_cpus_locked(&mut state, &mut model, &zonelist, a) }
+            .unwrap();
+
+    assert!(batch.queued(0));
+    assert!(!batch.queued(1), "the unused CPU is skipped");
+    assert!(batch.queued(2));
+    assert!(!batch.queued(3), "the dead CPU is not in the online loop");
+    assert!(batch.state().slub_flush[0].slot.work.work_pending());
+    assert!(batch.state().slub_flush[2].slot.work.work_pending());
+    assert_eq!(batch.state().current_cpu, 0, "queueing does not switch CPU");
+    assert_eq!(batch.state().sheaf_pool.get(main0).unwrap().size, 1);
+    assert_eq!(batch.state().sheaf_pool.get(main2).unwrap().size, 1);
+    assert_eq!(batch.state().sheaf_pool.get(main3).unwrap().size, 1);
+    assert_eq!(slabmem::inuse(batch.model(), 968).unwrap(), 4);
+
+    batch.flush().unwrap();
+
+    assert_eq!(state.current_cpu, 0, "the worker context is restored");
+    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 0);
+    assert_eq!(state.sheaf_pool.get(main2).unwrap().size, 0);
+    assert_eq!(state.sheaf_pool.get(main3).unwrap().size, 1);
+    assert_eq!(slabmem::inuse(&model, 968).unwrap(), 2);
+    assert!(!state.slub_flush[0].slot.work.work_pending());
+    assert!(!state.slub_flush[2].slot.work.work_pending());
+
+    // CPUHP_SLUB_DEAD owns the removed CPU's separate drain. It must
+    // not be replayed by the online flush batch.
+    slub_cpu_dead(&mut state, &mut model, &zonelist, 3).unwrap();
+    assert_eq!(state.sheaf_pool.get(main3).unwrap().size, 0);
+    assert_eq!(slabmem::inuse(&model, 968).unwrap(), 1);
+}
+
+#[test]
+fn flush_batch_error_cancels_later_workers_and_retries() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, objs) = setup_slab(&mut state, &mut model, 970, 4);
+    let main0 = fill_sheaf(&mut state, a, &objs[..1]);
+    let bad_spare = fill_sheaf(&mut state, a, &[ZONE_BASE + 900 * 4096]);
+    let rcu0 = fill_sheaf(&mut state, a, &objs[1..2]);
+    let main2 = fill_sheaf(&mut state, a, &objs[2..3]);
+    state.cache_sheaves[a as usize].percpu[0].main = main0;
+    state.cache_sheaves[a as usize].percpu[0].spare = bad_spare;
+    state.cache_sheaves[a as usize].percpu[0].rcu_free = rcu0;
+    state.cache_sheaves[a as usize].percpu[2].main = main2;
+
+    // SAFETY: the batch is consumed by `flush`, including its error
+    // cleanup, before the borrowed objects are released.
+    let batch =
+        unsafe { slub::flush::queue_flush_all_cpus_locked(&mut state, &mut model, &zonelist, a) }
+            .unwrap();
+    assert!(batch.queued(0) && batch.queued(2));
+    assert!(
+        matches!(batch.flush(), Err(SlabError::SlabNotFound(_))),
+        "the invalid spare fails in the CPU0 worker"
+    );
+
+    assert!(!state.slub_flush[0].slot.work.work_pending());
+    assert!(!state.slub_flush[2].slot.work.work_pending());
+    assert_eq!(state.sheaf_pool.get(main2).unwrap().size, 1);
+    let pcs = &state.cache_sheaves[a as usize].percpu[0];
+    assert_eq!(pcs.spare, bad_spare);
+    assert_eq!(pcs.rcu_free, rcu0);
+    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 1);
+
+    // Repair the fixture's invalid detached slots, then retry through
+    // the production caller. Both online CPUs must drain exactly once.
+    state.cache_sheaves[a as usize].percpu[0].spare = SHEAF_NONE;
+    state.cache_sheaves[a as usize].percpu[0].rcu_free = SHEAF_NONE;
+    slub::flush::flush_all_cpus_locked(&mut state, &mut model, &zonelist, a).unwrap();
+    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 0);
+    assert_eq!(state.sheaf_pool.get(main2).unwrap().size, 0);
+    assert!(!state.slub_flush[0].slot.work.work_pending());
+    assert!(!state.slub_flush[2].slot.work.work_pending());
+}
+
+#[test]
 fn flush_rcu_sheaves_on_cache_is_unconditional_and_keeps_skip() {
     let mut model = seeded_model();
     let mut state = SlubState::new();

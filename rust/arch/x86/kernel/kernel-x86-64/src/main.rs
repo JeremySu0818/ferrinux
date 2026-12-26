@@ -7033,6 +7033,12 @@ fn mb24_start_kernel_window() {
     {
         panic_model_boot_window();
     }
+
+    // kmem_cache_init_late (init/main.c:1133): publish SLUB's named
+    // per-CPU flush workqueue after the timekeeping window. This is
+    // silent on success; dynamic allocation failure remains the recorded
+    // model gap, not a fabricated allocation result.
+    slub::flush::kmem_cache_init_late();
 }
 
 /// M-B.25: the console announce pair (golden L116-117; design

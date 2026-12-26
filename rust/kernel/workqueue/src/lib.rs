@@ -266,9 +266,18 @@ pub const WORK_OFFQ_BH: u64 = 1 << WORK_OFFQ_FLAG_SHIFT;
 /// sentinel. The model passes this sentinel and resolves it to
 /// current_cpu (the per-cpu wq leg, __queue_work:2361-2366).
 pub const WORK_CPU_UNBOUND: usize = usize::MAX;
-/// `WQ_PERCPU` (workqueue.h:42 via the wq_flags enum :363): 1 << 8 —
+/// `WQ_BH` (workqueue.h:372): bottom-half execution. The current
+/// pool model rejects this construction path.
+pub const WQ_BH: u32 = 1 << 0;
+/// `WQ_UNBOUND` (workqueue.h:373): unbound execution. The current
+/// pool model rejects this construction path.
+pub const WQ_UNBOUND: u32 = 1 << 1;
+/// `WQ_PERCPU` (workqueue.h:406 via the wq_flags enum :363): 1 << 8 —
 /// the system_percpu_wq flag (workqueue.c:8244).
 pub const WQ_PERCPU: u32 = 1 << 8;
+/// `WQ_MEM_RECLAIM` (workqueue.h:375): the queue may be used for
+/// memory reclaim. SLUB's `flushwq` combines this with `WQ_PERCPU`.
+pub const WQ_MEM_RECLAIM: u32 = 1 << 3;
 /// `WQ_MAX_ACTIVE` (workqueue.h — the wq_flags-adjacent enum): 2048.
 pub const WQ_MAX_ACTIVE: i32 = 2048;
 /// `WQ_DFL_ACTIVE` (workqueue.h): WQ_MAX_ACTIVE / 2 = 1024 — the

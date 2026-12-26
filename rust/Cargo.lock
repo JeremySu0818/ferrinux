@@ -408,6 +408,7 @@ dependencies = [
  "memblock",
  "rcu",
  "task",
+ "workqueue",
  "xarray",
 ]
 

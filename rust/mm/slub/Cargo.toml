@@ -14,6 +14,7 @@ bench = false
 irq-work = { path = "../../kernel/irq_work" }
 rcu = { path = "../../kernel/rcu" }
 task = { path = "../../kernel/task" }
+workqueue = { path = "../../kernel/workqueue" }
 # M-B.13: the slab pages come from the buddy allocator (alloc_slab_page
 # → alloc_pages → buddy); the cache init runs over the seeded buddy
 # model (the M-B.11d-d D21 handoff).
