@@ -32,11 +32,12 @@ use slub::kmalloc::KmallocCacheType;
 use slub::sheaf::{
     __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main, __slab_free,
     __slab_try_return_freelist, alloc_from_pcs, build_detached_freelist, free_empty_sheaf,
-    get_from_partial, get_from_partial_node, init_percpu_sheaves, kmalloc_charge,
-    kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc, new_slab,
-    refill_sheaf, sheaf_flush_unused, size_mul, Barn, DetachedFreelist, SlubState,
-    GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT, GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK,
-    NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
+    free_refill_remainder, get_from_partial, get_from_partial_node, init_percpu_sheaves,
+    kmalloc_charge, kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc,
+    new_slab, refill_sheaf, sheaf_flush_unused, size_mul, try_return_freelist_with_snapshot, Barn,
+    DetachedFreelist, SlubState, GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT, GFP_RECLAIM_MASK,
+    GFP_SLAB_BUG_MASK, NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
+    SHEAF_POOL_CAP,
 };
 use slub::slab::{
     alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
@@ -1202,7 +1203,15 @@ fn sh8_free_core() {
     // (non-NULL) → FALSE (the dead path — recorded). ---
     let chain = [5u32, 6];
     assert!(
-        !__slab_try_return_freelist(&mut state, &mut model, a, 602, &chain).unwrap(),
+        !__slab_try_return_freelist(
+            &mut state,
+            &mut model,
+            a,
+            602,
+            chain[0] as i32,
+            chain.len() as u32,
+        )
+        .unwrap(),
         "the freelist non-NULL gate"
     );
     // The TRUE path (the refill scenario): the collection equivalent
@@ -1219,7 +1228,10 @@ fn sh8_free_core() {
     for (i, c) in chain602.iter_mut().enumerate().take(62) {
         *c = (i + 2) as u32; // the chain 2→3→...→63
     }
-    assert!(__slab_try_return_freelist(&mut state, &mut model, a, 602, &chain602[..62]).unwrap());
+    assert!(
+        __slab_try_return_freelist(&mut state, &mut model, a, 602, chain602[0] as i32, 62,)
+            .unwrap()
+    );
     let e = slab_view(&model, i602);
     assert_eq!(e.inuse, 2);
     assert_eq!(e.freelist_head, 2);
@@ -1328,6 +1340,113 @@ fn sh8_free_core() {
     assert_eq!(lists.partial_len(), 5);
     assert_eq!(lists.partial_at(&model, 0).unwrap(), 604);
     assert_eq!(lists.partial_at(&model, 4).unwrap(), 602);
+}
+
+#[test]
+fn try_return_conflict_preserves_pair_and_restores_lock() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 700, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let base = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let mut out = [0u64; 64];
+    take_from_slab(&mut state, &mut model, a, base, &mut out, 2);
+
+    // Model the refill collection: remove the slab from the partial list
+    // and detach its whole freelist, leaving the object links intact.
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, base)
+        .unwrap();
+    let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
+    assert_eq!((head, count), (2, 62));
+    let stale = slabmem::pair_snapshot_mut(&mut model, base).unwrap();
+
+    // A concurrent free installs a different one-object freelist and
+    // counter pair after our snapshot.  The optimistic return must not
+    // overwrite either word or re-add the slab to the partial list.
+    slabmem::set_freepointer(&mut model, base, 64, 0, 3, -1).unwrap();
+    slabmem::set_freelist_head(&mut model, base, 3).unwrap();
+    slabmem::set_inuse(&mut model, base, 63).unwrap();
+    let before = slabmem::pair_snapshot_mut(&mut model, base).unwrap();
+    let partial_len = state.node_lists[a as usize].partial_len();
+
+    assert!(!try_return_freelist_with_snapshot(
+        &mut state, &mut model, a, base, head, count, stale,
+    )
+    .unwrap());
+    assert_eq!(
+        slabmem::pair_snapshot_mut(&mut model, base).unwrap(),
+        before
+    );
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 3);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 63);
+    assert!(!slabmem::on_partial(&model, base).unwrap());
+    let lists = &state.node_lists[a as usize];
+    assert_eq!(lists.partial_len(), partial_len);
+    assert!(!lists.list_lock.held);
+    assert!(lists.irq_enabled);
+    assert_eq!(lists.preempt_depth, 0);
+}
+
+#[test]
+fn free_refill_remainder_restores_detached_chain() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 701, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let base = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let mut out = [0u64; 64];
+    take_from_slab(&mut state, &mut model, a, base, &mut out, 2);
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, base)
+        .unwrap();
+    let (head, count) = slabmem::freelist_detach(&mut model, base).unwrap();
+    assert_eq!((head, count), (2, 62));
+    assert_eq!(
+        free_refill_remainder(&mut state, &mut model, a, base, head, 0),
+        Err(SlabError::FreelistEmpty)
+    );
+
+    free_refill_remainder(&mut state, &mut model, a, base, head, count).unwrap();
+
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 2);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 2);
+    assert!(slabmem::on_partial(&model, base).unwrap());
+    for object in 2..=63 {
+        let expected = if object == 63 { -1 } else { object as i32 + 1 };
+        assert_eq!(
+            slabmem::get_freepointer(&model, base, 64, 0, object).unwrap(),
+            expected
+        );
+    }
+    let lists = &state.node_lists[a as usize];
+    assert_eq!(lists.partial_len(), 1);
+    assert_eq!(lists.partial_at(&model, 0).unwrap(), base);
+    assert!(!lists.list_lock.held);
+    assert!(lists.irq_enabled);
+    assert_eq!(lists.preempt_depth, 0);
 }
 
 // ===========================================================================

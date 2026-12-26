@@ -1,0 +1,19 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh smp-try-return-20261226a
+Image SHA256: 1abeb616640ce5b9a858a8d0d6c76e7fb3890a1557719738cc2f606ad6940b20
+QEMU: 11.1.4
+
+MATRIX smp-try-return-20261226a pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-smp-try-return-20261226a-logs.tar.gz.
+Readable ledger: matrix-smp-try-return-20261226a-attempts.txt.
+This image includes the one-attempt optimistic refill return and its
+head-to-tail fallback. The matrix verifies the boot image only; it does not
+establish full SMP behavior or close the smp dependency row.

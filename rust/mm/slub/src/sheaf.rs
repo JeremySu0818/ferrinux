@@ -1720,61 +1720,124 @@ pub fn __slab_free(
 }
 
 /// `__slab_try_return_freelist(s, n, slab, head, cnt)`
-/// (slub.c:5764-5799) — the optimistic freelist return (the refill
+/// (slub.c:5764-5791) — the optimistic freelist return (the refill
 /// leftover).
 ///
-/// The baseline flow (cited): `old.freelist = slab->freelist`;
-/// `old.freelist` non-NULL → false (the gate); `new.freelist = head;
-/// new.inuse -= cnt`; the lock + the cmpxchg update; `add_partial(n,
-/// slab, ADD_TO_TAIL)`; true.
-///
-/// The model: the chain = the head-first index sequence (the caller
-/// walks it); the single-threaded update. RECORDED: in the single-
-/// threaded refill the slab's freelist is always NULL (just detached
-/// via `get_freelist_nofreeze`) → the gate always passes → the
-/// `__slab_free` fallback in `__refill_objects_node` is DEAD (the
-/// summary decision — recorded at the call site).
+/// The baseline reads one old pair, declines if its freelist is non-NULL,
+/// then takes `n->list_lock` and makes ONE freelist update attempt.  A
+/// conflict unlocks and returns false; only a successful update is followed
+/// by `add_partial(..., ADD_TO_TAIL)`.  In particular, this is not a retry
+/// loop and it does not rewrite the detached chain's links.
 pub fn __slab_try_return_freelist(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
-    chain: &[u32],
+    head: i32,
+    cnt: u32,
 ) -> Result<bool, SlabError> {
-    let s = cache_snapshot(state, cache_id)?;
-    let (stride, offset) = (s.size, s.offset);
-    let old_freelist = crate::slabmem::freelist_head(model, base_pfn)?;
-    if old_freelist != -1 {
+    cache_snapshot(state, cache_id)?;
+    let old = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
+    try_return_freelist_with_snapshot(state, model, cache_id, base_pfn, head, cnt, old)
+}
+
+/// Snapshot-form of [`__slab_try_return_freelist`].  The caller supplies the
+/// old pair it read; a stale pair produces the pinned conflict result
+/// (`false`) without changing the record or partial list.  This is the
+/// reusable operation used by the wrapper and by callers that already hold
+/// an old snapshot; it is deliberately not a retry loop.
+pub fn try_return_freelist_with_snapshot(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    base_pfn: u64,
+    head: i32,
+    cnt: u32,
+    old: crate::slabmem::FreelistSnapshot,
+) -> Result<bool, SlabError> {
+    cache_snapshot(state, cache_id)?;
+    if old.freelist as i64 as i32 != -1 {
         return Ok(false);
     }
-    let inuse = crate::slabmem::inuse(model, base_pfn)?;
-    let cnt = chain.len() as u32;
-    let new_inuse = if inuse < cnt {
+
+    let (inuse, objects, frozen) = crate::slabmem::counters(old.counters);
+    if inuse < cnt {
         return Err(SlabError::InuseUnderflow(inuse, cnt));
-    } else {
-        inuse - cnt
+    }
+    let new_inuse = inuse - cnt;
+    if head < -1 || (head == -1 && cnt != 0) {
+        return Err(SlabError::FreelistEmpty);
+    }
+    if head >= 0 {
+        let idx = head as u32;
+        let current_objects = crate::slabmem::objects(model, base_pfn)?;
+        if idx >= current_objects || idx as usize >= MAX_OBJS_PER_SLAB {
+            return Err(SlabError::ObjectIndexOutOfRange(idx));
+        }
+    }
+
+    let desired = crate::slabmem::FreelistSnapshot {
+        freelist: head as i64 as u64,
+        counters: crate::slabmem::pack_counters(new_inuse, objects, frozen),
     };
-    // The chain write (head-first; the tail's next = the old freelist
-    //  head = -1 — the gate).
-    for i in 0..chain.len().saturating_sub(1) {
-        crate::slabmem::set_freepointer(
-            model,
-            base_pfn,
-            stride,
-            offset,
-            chain[i],
-            chain[i + 1] as i32,
-        )?;
+    let lists = &mut state.node_lists[cache_id as usize];
+    let saved = lists.lock_irqsave()?;
+    let result = (|| match crate::slabmem::compare_exchange_freelist(model, base_pfn, old, desired)?
+    {
+        Ok(()) => {
+            lists.add_partial_tail_locked(model, base_pfn)?;
+            Ok(true)
+        }
+        Err(_) => Ok(false),
+    })();
+    let unlock = lists.unlock_irqrestore(saved);
+    match (result, unlock) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+        (Err(original), Err(restore)) => {
+            state.restore_error.set(Some(original));
+            Err(restore)
+        }
     }
-    if let Some(&last) = chain.last() {
-        crate::slabmem::set_freepointer(model, base_pfn, stride, offset, last, -1)?;
+}
+
+/// Free the remainder of a detached refill chain after the optimistic
+/// try-return declines.  The caller has already copied the prefix out of the
+/// chain; this helper walks the remaining head-first links, reverses them
+/// into [`DetachedFreelist`]'s take order, and transfers the whole remainder
+/// to [`__slab_free`].  It is the Rust owner of the fallback at
+/// `mm/slub.c:7408-7412`.
+pub fn free_refill_remainder(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    base_pfn: u64,
+    head: i32,
+    count: u32,
+) -> Result<(), SlabError> {
+    let s = cache_snapshot(state, cache_id)?;
+    if count == 0 {
+        return Err(SlabError::FreelistEmpty);
     }
-    crate::slabmem::set_freelist_head(model, base_pfn, chain[0] as i32)?;
-    crate::slabmem::set_inuse(model, base_pfn, new_inuse)?;
-    // add_partial(n, slab, ADD_TO_TAIL) + set_node_partial_state (the
-    // pair rides inside, B4b).
-    state.node_lists[cache_id as usize].add_partial_tail(model, base_pfn)?;
-    Ok(true)
+    if count as usize > MAX_OBJS_PER_SLAB {
+        return Err(SlabError::ObjectsOverflow(count));
+    }
+    let mut df = DetachedFreelist::NONE;
+    df.cache_id = cache_id;
+    df.base_pfn = base_pfn;
+    df.chain_len = count;
+    let mut cur = head;
+    for i in 0..count as usize {
+        if cur < 0 {
+            return Err(SlabError::FreelistEmpty);
+        }
+        df.chain[count as usize - 1 - i] = cur as u32;
+        if i + 1 < count as usize {
+            cur = crate::slabmem::get_freepointer(model, base_pfn, s.size, s.offset, cur as u32)?;
+        }
+    }
+    __slab_free(state, model, df)
 }
 
 /// `__kmem_cache_free_bulk(s, size, p)` (slub.c:7312-7330) — the
@@ -2132,9 +2195,8 @@ pub fn refill_sheaf(
 ///    freeptr` (init_on_free off → no-op, recorded).
 /// 3. the leftover (`count`): `__slab_try_return_freelist(s, n, slab,
 ///    head, count)` → true → `break` (the slab back on partial TAIL);
-///    false → the tail walk + `__slab_free` (DEAD single-threaded —
-///    the freelist is NULL after the detach → the gate always passes —
-///    recorded at [`__slab_try_return_freelist`]).
+///    false → the tail walk + `__slab_free` (the conflict fallback, which
+///    preserves the remaining chain and ownership).
 /// 4. `refilled >= max` → break.
 /// 5. the splice tail: `!list_empty(&pc.slabs)` → the lock +
 ///    `set_node_partial_state` for each + `list_splice_tail(&pc.slabs,
@@ -2179,23 +2241,17 @@ pub fn __refill_objects_node(
             count -= 1;
         }
         if count != 0 {
-            // The leftover: walk the chain (the links intact — the
-            //  detach cleared only the head + the inuse).
-            let mut chain = [0u32; MAX_OBJS_PER_SLAB];
-            let mut cur = head as u32;
-            for (i, slot) in chain.iter_mut().enumerate().take(count as usize) {
-                *slot = cur;
-                if i + 1 < count as usize {
-                    cur =
-                        crate::slabmem::get_freepointer(model, pfn, s.size, s.offset, cur)? as u32;
-                }
-            }
-            // __slab_try_return_freelist(s, n, slab, head, count).
-            if __slab_try_return_freelist(state, model, cache_id, pfn, &chain[..count as usize])? {
+            // The leftover chain is still linked: the detach cleared only
+            // the slab head and inuse.  The optimistic return uses its head
+            // and count directly and does not rewrite those links.
+            if __slab_try_return_freelist(state, model, cache_id, pfn, head, count)? {
                 break;
             }
-            // [The __slab_free fallback — DEAD single-threaded
-            //  (recorded at __slab_try_return_freelist).]
+
+            // A conflict (or a concurrent free that made the slab non-full)
+            // takes the pinned fallback.  The helper transfers the complete
+            // remainder instead of dropping it when the optimistic CAS fails.
+            free_refill_remainder(state, model, cache_id, pfn, head, count)?;
         }
         if refilled >= max_objects {
             break;

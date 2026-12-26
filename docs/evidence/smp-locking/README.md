@@ -1,6 +1,52 @@
 # SMP locking legs of the SLUB slice
 
-## Current recheck — atomic freelist and SMP ownership model
+## Current recheck — optimistic refill return and conflict fallback
+
+The `smp` row remains **`recheck`**. This increment replaces the direct
+`__slab_try_return_freelist` writes with the pinned one-attempt operation:
+the wrapper reads the old pair, the reusable snapshot core takes
+`n->list_lock`, performs one freelist CAS, and adds the slab to the partial
+TAIL only after success. A stale pair returns `false` without changing the
+pair or list, and every exit restores the saved IRQ/preemption state.
+`free_refill_remainder` now implements the pinned fallback by walking the
+remaining head-first chain, reversing it into `DetachedFreelist` take order,
+and transferring it to `__slab_free` instead of dropping leftover objects.
+`pair_snapshot_mut` also checks slab membership before reading the record.
+
+The regressions cover a stale-pair conflict with unchanged pair/list state,
+zero-count rejection, exact restoration of all 62 detached links, and lock/IRQ
+balance. The exact-source SLUB suite (21 sheaf tests), **1,845 workspace
+tests**, release tests, Clippy, and the SMP/offline/reclaim/init
+differentials pass. The `smp-try-return-20261226a` payload passed `xtask
+verify` and its QEMU 11.1.4 matrix passed **20/20**, all boots reaching the
+model; image SHA-256
+`1abeb616640ce5b9a858a8d0d6c76e7fb3890a1557719738cc2f606ad6940b20`.
+Raw artifacts are in this directory. Real SMP scheduling, IRQ interleaving,
+read-side atomic conversion for every record reader, and CPU-hotplug execution
+remain open. The stale-snapshot regression is a deterministic conflict model,
+not a threaded SMP proof; the boot matrix does not close these gaps.
+
+### Final verification on base 29638f4
+
+The full four-target run in `miri-full-20261227.tar.gz` under
+`ferrinux-miri-oc-complete` passed 51/51 with the refill changes.
+The first workspace rerun is in `workspace-refill-29638f4.log.gz`.
+The fallback test originally checked objects 2 through 62 and missed the
+terminal link. Extending the range through 63 checks the final -1 directly.
+Only this assertion changed after the full Miri run. From rust/ the focused
+rerun passed with the existing integer-to-pointer warnings.
+
+```sh
+MIRIFLAGS=-Zmiri-ignore-leaks cargo +nightly miri test --locked -p slub --test sheaf_tests -- --exact free_refill_remainder_restores_detached_chain
+```
+
+The `*-refill-tail-29638f4.log.gz` logs cover the focused Miri run,
+1,845 workspace tests and 237 release SLUB tests. Format and Clippy passed.
+The existing matrix covers the unchanged payload. The conflict and fallback
+tests exercise separate transitions. A concurrent reader of the live record
+during a conflicting refill remains unverified.
+
+## Previous increment — atomic freelist and SMP ownership model
 
 The `smp` row remains **`recheck`**. This increment adds:
 

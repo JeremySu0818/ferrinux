@@ -353,6 +353,7 @@ pub fn pair_snapshot_mut(
     model: &mut BuddyObjModel<'_>,
     base_pfn: u64,
 ) -> Result<FreelistSnapshot, SlabError> {
+    gate(model, base_pfn)?;
     let page = head_mut(model, base_pfn)?;
     let freelist = AtomicU64::from_mut(&mut page.index);
     let counters = AtomicU64::from_mut(&mut page.private);
