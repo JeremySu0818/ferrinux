@@ -5,6 +5,9 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+extern crate std;
+
 use core::sync::atomic::{fence, AtomicU32, Ordering};
 
 // include/linux/smp_types.h
@@ -35,20 +38,33 @@ impl IrqWork {
         self.0.load(Ordering::Acquire) & BUSY != 0
     }
 
-    /// The local consumer has detached the entry. New claims can now
-    /// schedule a later execution while this one is busy.
-    pub fn begin(&mut self) -> bool {
-        let flags = self.0.load(Ordering::Relaxed);
-        if flags & PENDING == 0 {
-            return false;
+    /// Atomically detach the pending entry for one local consumer.  New
+    /// claims can schedule a later execution while this one is busy.  The
+    /// CAS makes the ownership transition safe for shared flag access; the
+    /// per-CPU work list still has exactly one delivery owner.
+    pub fn begin(&self) -> bool {
+        let mut flags = self.0.load(Ordering::Relaxed);
+        loop {
+            if flags & PENDING == 0 {
+                return false;
+            }
+            match self.0.compare_exchange(
+                flags,
+                flags & !PENDING,
+                Ordering::SeqCst,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    fence(Ordering::SeqCst);
+                    return true;
+                }
+                Err(actual) => flags = actual,
+            }
         }
-        self.0.store(flags & !PENDING, Ordering::Relaxed);
-        fence(Ordering::SeqCst);
-        true
     }
 
     /// Preserve a concurrent re-claim. Only the running owner completes.
-    pub fn finish(&mut self) {
+    pub fn finish(&self) {
         let _ = self.0.compare_exchange(
             CSD_TYPE_IRQ_WORK | BUSY,
             CSD_TYPE_IRQ_WORK,
@@ -60,7 +76,7 @@ impl IrqWork {
 
 #[test]
 fn coalesce_and_reclaim_during_callback() {
-    let mut work = IrqWork::new();
+    let work = IrqWork::new();
     assert!(!work.begin());
     assert!(work.claim());
     assert!(!work.claim());
@@ -69,6 +85,73 @@ fn coalesce_and_reclaim_during_callback() {
     assert!(work.claim());
     work.finish();
     assert!(work.busy() && work.pending());
+    assert!(work.begin());
+    work.finish();
+    assert!(!work.busy() && !work.pending());
+}
+
+#[cfg(test)]
+use std::sync::{Arc, Barrier};
+#[cfg(test)]
+use std::vec::Vec;
+
+#[test]
+fn shared_claim_has_one_publisher() {
+    let work = Arc::new(IrqWork::new());
+    let mut threads = Vec::new();
+    for _ in 0..8 {
+        let work = work.clone();
+        threads.push(std::thread::spawn(move || work.claim()));
+    }
+    let winners = threads
+        .into_iter()
+        .map(|thread| thread.join().unwrap())
+        .filter(|winner| *winner)
+        .count();
+    assert_eq!(winners, 1);
+    assert!(work.pending() && work.busy());
+    assert!(work.begin());
+    work.finish();
+    assert!(!work.pending() && !work.busy());
+}
+
+#[test]
+fn shared_begin_has_exactly_one_consumer() {
+    let work = Arc::new(IrqWork::new());
+    assert!(work.claim());
+    let mut threads = Vec::new();
+    for _ in 0..4 {
+        let work = work.clone();
+        threads.push(std::thread::spawn(move || work.begin()));
+    }
+    let winners = threads
+        .into_iter()
+        .map(|thread| thread.join().unwrap())
+        .filter(|winner| *winner)
+        .count();
+    assert_eq!(winners, 1);
+    work.finish();
+    assert!(!work.pending() && !work.busy());
+}
+
+#[test]
+fn shared_reclaim_is_preserved_until_next_delivery() {
+    let work = Arc::new(IrqWork::new());
+    assert!(work.claim());
+    assert!(work.begin());
+
+    let claimed = Arc::new(Barrier::new(2));
+    let claimer = work.clone();
+    let thread_claimed = claimed.clone();
+    let thread = std::thread::spawn(move || {
+        assert!(claimer.claim());
+        thread_claimed.wait();
+    });
+    claimed.wait();
+    work.finish();
+    thread.join().unwrap();
+    assert!(work.busy() && work.pending());
+
     assert!(work.begin());
     work.finish();
     assert!(!work.busy() && !work.pending());

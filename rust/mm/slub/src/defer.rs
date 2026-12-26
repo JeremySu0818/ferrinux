@@ -240,7 +240,7 @@ pub fn run_deferred_work(
     }
     let irq = core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false);
     let result = deferred_percpu_work_fn(state, model);
-    let work = &mut state.deferred[cpu].work;
+    let work = &state.deferred[cpu].work;
     if result.is_err() {
         work.claim();
     }

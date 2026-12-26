@@ -152,6 +152,30 @@ Atomic membership does not itself provide slab reclamation or extend lifetime;
 real scheduler/IRQ integration, other non-pair fields, and CPU hotplug remain
 open, and `smp` stays **recheck**.
 
+## IRQ ownership transition — 2026-12-27
+
+`IrqWork::begin` now clears `PENDING` with an atomic compare-exchange so two
+shared consumers cannot both enter the callback.  `finish` remains the pin's
+compare-exchange that preserves a concurrent re-claim, and both operations
+take `&self`; `run_deferred_work` uses the shared finish receiver.  The
+per-CPU work-list owner is still required, and this does not make the deferred
+object/sheaf queues or sheaf state shared.
+
+Real-thread regressions cover one publisher, exactly one begin consumer, and
+re-claim preservation through two deliveries.  The `irq-work` Miri target
+passes **4/4** with zero ignored (`irq-work-miri.log.gz`).  SLUB debug and
+release each pass **245 tests**, and the staged workspace gate passes **1,856 tests**.
+SMP, reclaim, slub-init, and offline differentials pass.  Payload build and
+`xtask verify` pass, and the pinned-QEMU matrix passes **20/20** with all eight
+boots reaching the model; see `debug-irq-owner.log.gz`,
+`release-irq-owner.log.gz`, `workspace-irq-owner-staged.log.gz`,
+`payload-build-irq-owner.log.gz`, `payload-verify-irq-owner.log.gz`,
+`matrix-irq-owner-q1114.log.gz`, and `matrix-irq-owner-q1114-logs.tar.gz`.
+The image SHA-256 is
+`4f9bc526ae6a06179dd6dcdb7b91d27684d5f809f1029f0cab5cc5242aebb534`.
+Deferred queue ownership, real scheduler/IRQ execution, other non-pair record
+fields, and CPU hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.
