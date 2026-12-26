@@ -177,6 +177,9 @@ boots reaching the model; see `debug-irq-owner.log.gz`,
 `matrix-irq-owner-q1114.log.gz`, and `matrix-irq-owner-q1114-logs.tar.gz`.
 The image SHA-256 is
 `4f9bc526ae6a06179dd6dcdb7b91d27684d5f809f1029f0cab5cc5242aebb534`.
+The full six-target Miri pool for revision `5e32efa` also passed **88/88**
+with zero ignored (`irq-owner-complete-summary.txt`,
+`irq-owner-complete-results.json`, and `irq-owner-complete-logs.tar.gz`).
 Deferred queue ownership, real scheduler/IRQ execution, other non-pair record
 fields, and CPU hotplug remain open; `smp` stays **recheck**.
 

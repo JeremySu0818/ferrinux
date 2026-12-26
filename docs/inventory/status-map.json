@@ -204,6 +204,8 @@
         "docs/evidence/smp-locking/page-type-complete-summary.txt",
         "docs/evidence/smp-locking/page-type-complete-logs.tar.gz",
         "docs/evidence/smp-locking/irq-work-miri.log.gz",
+        "docs/evidence/smp-locking/irq-owner-complete-summary.txt",
+        "docs/evidence/smp-locking/irq-owner-complete-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-page-type-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-irq-owner-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-smp-live-record-q1114-logs.tar.gz",
