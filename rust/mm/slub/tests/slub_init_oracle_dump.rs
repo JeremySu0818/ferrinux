@@ -211,6 +211,11 @@ enum Rec {
     Shrink {
         name: String,
     },
+    /// M-B.38 flush — `p <name>`: observe the queued interval before
+    /// the second loop drains each selected work item.
+    PauseFlush {
+        name: String,
+    },
     /// M-B.38 flush — `r`: flush_all_rcu_sheaves (the barrier driver).
     FlushRcuSheaves,
     /// M-B.38 flush — `o`: slab_mem_going_offline_callback.
@@ -538,6 +543,20 @@ fn parse_scenarios(path: &str) -> Vec<Vec<Rec>> {
                     lineno + 1
                 );
                 scenarios.last_mut().unwrap().push(Rec::IrqDelivery);
+            }
+            "p" => {
+                // M-B.38 flush — paused flush_all observation
+                // (p <name>).
+                let name = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("p name, line {}", lineno + 1))
+                    .to_string();
+                assert!(
+                    scenarios.last().is_some(),
+                    "p before any S (line {})",
+                    lineno + 1
+                );
+                scenarios.last_mut().unwrap().push(Rec::PauseFlush { name });
             }
             "s" => {
                 // M-B.38 flush — the kmem_cache_shrink driver
@@ -1014,6 +1033,42 @@ fn run_scenario(recs: Vec<Rec>) -> String {
                         .unwrap_or_else(|e| panic!("M: run_deferred_work: {e:?}"));
                         o_lines.push(format!("M {objs} {sheaves}"));
                         o_lines.push(dpw_record(&state));
+                    }
+                    Rec::PauseFlush { name } => {
+                        // M-B.38 — observe the same queued interval as
+                        // the C harness's flush_work-entry observer.
+                        let cache_id = cache_id_by_name(&state, &name);
+                        o_lines.push(format!("p {name}"));
+                        // SAFETY: the batch is consumed by the observed
+                        // flush before the scenario releases its borrows.
+                        let batch = unsafe {
+                            slub::flush::queue_flush_all_cpus_locked(
+                                &mut state,
+                                &mut model,
+                                &zonelist,
+                                cache_id,
+                            )
+                        }
+                        .unwrap_or_else(|e| panic!("p {name}: {e:?}"));
+                        batch
+                            .flush_with_observer(|state, cpu| {
+                                let pcs = &state.cache_sheaves[cache_id as usize].percpu[cpu];
+                                let size = |id| {
+                                    state
+                                        .sheaf_pool
+                                        .get(id)
+                                        .map(|sheaf| sheaf.size)
+                                        .unwrap_or(0)
+                                };
+                                o_lines.push(format!(
+                                    "p {} 1 {} {} {}",
+                                    cpu,
+                                    size(pcs.main),
+                                    size(pcs.spare),
+                                    size(pcs.rcu_free)
+                                ));
+                            })
+                            .unwrap_or_else(|e| panic!("p {name}: {e:?}"));
                     }
                     Rec::Shrink { name } => {
                         // M-B.38 — kmem_cache_shrink through the

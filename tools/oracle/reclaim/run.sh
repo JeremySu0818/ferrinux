@@ -1,7 +1,6 @@
 #!/bin/bash
-# M-B.25 — the RECLAIM sheaf-flush + callback-pressure harness (register
-# row "reclaim": "RcuQueue, flush_rcu_free and sheaf callbacks. Preserve
-# pending work and ownership on overflow, callback failure and requeue.").
+# The RECLAIM/IRQ/FLUSH differential harness. It covers the reclaim and
+# irq callback-pressure rows and the M-B.38 paused-queue flush observation.
 #
 # Pipeline (the slub-init/backing oracle precedent — the UNMODIFIED
 # frozen fragments + the harness main, run over
@@ -23,10 +22,9 @@
 #      $FERRINUX_RUST_OBSERVATIONS).
 #
 # Environment (the context.py --verify contract):
-#   FERRINUX_ID                 "reclaim" or "irq" (the 15-scenario
-#                               corpus carries the M-B.37 `defer`
-#                               family — the irq row's differential
-#                               proof — beside the 9 reclaim legs)
+#   FERRINUX_ID                 "reclaim", "irq", or "flush" (the corpus
+#                               carries the M-B.37 `defer` family and the
+#                               M-B.38 paused-queue/flush differential)
 #   FERRINUX_REFERENCE          the 40-hex pin commit (cross-checked
 #                               against the reference tree's HEAD)
 #   FERRINUX_REVISION           the revision under verification (log)
@@ -48,8 +46,8 @@ CORPUS="$HERE/scenarios.txt"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/ferrinux-reclaim.XXXXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
 
-if [ -n "${FERRINUX_ID:-}" ] && [ "$FERRINUX_ID" != "reclaim" ] && [ "$FERRINUX_ID" != "irq" ]; then
-	echo "FATAL: this harness verifies the 'reclaim' and 'irq' rows (got $FERRINUX_ID)" >&2
+if [ -n "${FERRINUX_ID:-}" ] && [ "$FERRINUX_ID" != "reclaim" ] && [ "$FERRINUX_ID" != "irq" ] && [ "$FERRINUX_ID" != "flush" ]; then
+	echo "FATAL: this harness verifies the 'reclaim', 'irq', and 'flush' rows (got $FERRINUX_ID)" >&2
 	exit 1
 fi
 if [ -n "${FERRINUX_REFERENCE:-}" ]; then

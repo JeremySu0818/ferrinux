@@ -1,0 +1,18 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh flush-queue-20261226c
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA256: 0307fcc3dfa764c96db23196b07929c5353221e4198d51f24d38d9bde73f1970
+QEMU: 11.1.4
+
+MATRIX flush-queue-20261226c pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-final-logs.tar.gz (complete run_matrix.sh output directory,
+including boot logs, runner receipts, attempts, and comparison reports).
+Readable ledger: matrix-final-attempts.txt.

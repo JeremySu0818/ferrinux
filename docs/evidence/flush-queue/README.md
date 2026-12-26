@@ -75,25 +75,39 @@ caller.
 - `MIRIFLAGS=-Zmiri-ignore-leaks cargo +nightly miri test --locked -p slub
   --test flush_tests`: 17 passed. The fixture intentionally leaks its backing
   allocations; existing integer/exposed-provenance warnings remain visible.
-- `python3 tools/tests/context.py --exercise docs/evidence/flush-queue/workspace.log.gz`:
+  The final full-suite log is `flush-miri-final.log.gz`.
+- `python3 tools/tests/context.py --exercise docs/evidence/flush-queue/workspace-final.log.gz`:
   **1824 passed**, exit 0. The original compressed log is retained beside this
-  record.
+  record; earlier workspace logs are preserved as intermediate attempts.
 - `FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
-  cargo run --locked -p xtask -- build --milestone flush-queue-20261226a
-  --record build-record-flush-queue-20261226a.json`: build succeeded.
+  cargo run --locked -p xtask -- build --milestone flush-queue-20261226c
+  --record build-record-flush-queue-20261226c.json`: final build succeeded.
 - `FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
-  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin`: verify
-  succeeded. Image SHA-256:
-  `c91addb1a6acb406cb8b5581ac36368fabb92fd7f09e9d9ac5e5191900385f35`.
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin`: final
+  verify succeeded. Image SHA-256:
+  `0307fcc3dfa764c96db23196b07929c5353221e4198d51f24d38d9bde73f1970`.
 - `FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
-  bash tools/tests/run_matrix.sh flush-queue-20261226a`: **20/20 checks passed**,
-  with one attempt and `reached-model` for every boot. See `matrix-summary.txt`,
-  `matrix-attempts.txt`, and the complete raw `matrix-logs.tar.gz` archive.
+  bash tools/tests/run_matrix.sh flush-queue-20261226c`: **20/20 checks passed**,
+  with one attempt and `reached-model` for every boot. See
+  `matrix-final-summary.txt`, `matrix-final-attempts.txt`, and the complete raw
+  `matrix-final-logs.tar.gz` archive. The earlier a/b images and records remain
+  as intermediate attempts; `c` is the final source snapshot.
+- `FERRINUX_ID=flush bash tools/oracle/reclaim/run.sh`: **25 scenarios passed**,
+  with byte-identical C and Rust dumps and identical Linux/Rust JSONL. The new
+  `fl-paused-queue` case records pending `1`, main `27`, spare `0`, and RCU `0`
+  on CPUs 0, 1, and 2, with no CPU 3 paused witness. See `differential.log` and
+  the compressed `linux-observations.jsonl.gz` / `rust-observations.jsonl.gz`.
+  The legacy slub-init (22), backing (4), SMP (7), offline (6), workqueue (19),
+  and RCU (14) runners also passed. A deliberate inline mutation of the C
+  queue stub changed the paused main size from `27` to `0` and was rejected;
+  the restored queued stub passed the differential again. The Rust observer
+  runs at each individual `flush_work` entry, and the paused scenario also
+  passed under Miri (`paused-queue-miri.log.gz` and dump archive).
 
 ## Open gates / next action
 
-Real SMP worker scheduling and CPU-hotplug interleavings, dynamic `flushwq`
-allocation failure, and a C differential for the paused queue interval remain
-unobserved. `flush`, `workers`, and `offline` stay `recheck`. Next:
-independently review the staged diff, update the tested revision, and commit
-locally without pushing.
+Real SMP worker scheduling and CPU-hotplug interleavings and dynamic `flushwq`
+allocation failure remain unobserved. The paused-queue C differential is now
+covered by the case above. `flush`, `workers`, and `offline` stay `recheck`.
+Next: run the final staged workspace/review gates and commit this differential
+unit locally without pushing.

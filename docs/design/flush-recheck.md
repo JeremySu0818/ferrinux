@@ -11,9 +11,10 @@ The second loop now waits through `flush_work` before shrink or the offline
 sweep proceeds. Host paused-worker, failure/retry, Miri, workspace, image,
 and QEMU 11.1.4 evidence is collected in
 [flush-queue](../evidence/flush-queue/README.md). The sections below remain
-historical design context. Real SMP worker/hotplug scheduling, dynamic
-`flushwq` allocation failure, and a paused-queue C differential are still
-open; this update does not close the dependency rows.
+historical design context. The paused-queue C differential is now covered by
+`fl-paused-queue`; real SMP worker/hotplug scheduling and dynamic `flushwq`
+allocation failure are still open, so this update does not close the dependency
+rows.
 
 ## 1. The pin's contract (d88db0af mm/slub.c, mm/slab_common.c)
 

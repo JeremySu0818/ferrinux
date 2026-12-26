@@ -8,6 +8,8 @@ tools/oracle/slub-init/oracle_main.c) into the JSONL observations the context
 verifier compares (tools/tests/context.py observations(): one object
 per input, exactly {"input","internal","external"}, internal.path =
 the ordered measured records INCLUDING the failed transitions).
+The lowercase p records are the paused flush_all operation echo and its
+per-CPU pending/sheaf witnesses.
 
 X reports dispatched callbacks or -1 for a blocked wait. W identifies survivors.
 
@@ -145,6 +147,17 @@ def op_record(line):
         if n < 0:
             raise ValueError(f"invalid dispatch count: {line!r}")
         return {"rec": "op-X", "dispatched": n}, {"op": "X", "dispatched": n}
+    if tok[0] == "p":  # M-B.38 paused flush_all observation
+        if len(tok) == 2:  # operation echo: p <cache>
+            name = tok[1]
+            return ({"rec": "op-p", "cache": name},
+                    {"op": "p", "cache": name})
+        if len(tok) == 6:  # paused witness: p <cpu> <pending> <main> <spare> <rcu>
+            cpu, pending, main, spare, rcu = map(int, tok[1:])
+            event = {"rec": "paused", "cpu": cpu, "pending": pending,
+                     "main": main, "spare": spare, "rcu_free": rcu}
+            return event, {"op": "p-state", **event}
+        raise ValueError(f"invalid paused flush record: {line!r}")
     if tok[0] == "s":  # M-B.38 flush — the kmem_cache_shrink driver:
         # ret = the pin's "a node still holds slabs" leg; drained =
         # the online cpus the has_pcs_used gate did NOT skip (the
@@ -181,7 +194,7 @@ def main():
     blocks = [{"ops": [], "state": []} for _ in cases]
     k, seen_state = 0, False
     for ln in lines:
-        if ln[0] in "OZPUTDRXYMsro":
+        if ln[0] in "OZPUTDRXYMsrop":
             if seen_state:
                 k += 1
                 seen_state = False

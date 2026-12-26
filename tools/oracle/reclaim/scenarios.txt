@@ -110,8 +110,10 @@
 # (tools/oracle/slub-init/oracle_main.c: ops s =
 # kmem_cache_shrink (echo "s <name> <ret> <drained-online-cpus>"),
 # r = flush_all_rcu_sheaves (echo "r <rcu-dispatched>" + D record),
-# o = slab_mem_going_offline_callback (echo "o <ret>"); the D op now
-# also marks the cpu OFFLINE for the for_each_online_cpu legs). The
+# o = slab_mem_going_offline_callback (echo "o <ret>");
+# p <cache> = flush_all with a harness observer at each flush_work entry,
+#     emitting p <cpu> <pending> <main> <spare> <rcu_free> before the handler.
+# The D op now also marks the cpu OFFLINE for the for_each_online_cpu legs). The
 # BUDDY FIXTURE upgrade (same commit): free_frozen now runs the pin's
 # __free_one_page merge loop + the alloc side __rmqueue_smallest
 # (ascending scan + expand) over a PageBuddy order table — the queue
@@ -4105,3 +4107,75 @@ C plain128 128 800 0 0 0 0
 A plain128 60
 f plain128 0
 o
+
+# fl-paused-queue — one allocation on each CPU, CPU 3 offline through the
+# real dead callback, then a paused flush on the three online CPUs. The
+# expected paused witnesses are main=27, spare=0, rcu_free=0 on CPUs 0..2.
+S fl-paused-queue flush
+B 1000 0 0
+B 1001 0 0
+B 1002 0 0
+B 1003 0 0
+B 1004 0 0
+B 1005 0 0
+B 1006 0 0
+B 1007 0 0
+B 1008 0 0
+B 2000 1 0
+B 2002 1 0
+B 2004 1 0
+B 2006 1 0
+B 2008 1 0
+B 2010 1 0
+B 3200 0 0
+B 3201 0 0
+B 3202 0 0
+B 3203 0 0
+B 3204 0 0
+B 3205 0 0
+B 3206 0 0
+B 3207 0 0
+B 3208 0 0
+B 3209 0 0
+B 3210 0 0
+B 3211 0 0
+B 3212 0 0
+B 3213 0 0
+B 3214 0 0
+B 3215 0 0
+B 3216 0 0
+B 3217 0 0
+B 3218 0 0
+B 3219 0 0
+B 3220 0 0
+B 3221 0 0
+B 3222 0 0
+B 3223 0 0
+B 3224 0 0
+B 3225 0 0
+B 3226 0 0
+B 3227 0 0
+B 3228 0 0
+B 3229 0 0
+B 3230 0 0
+B 3231 0 0
+B 3232 0 0
+B 3233 0 0
+B 3234 0 0
+B 3235 0 0
+B 3236 0 0
+B 3237 0 0
+B 3238 0 0
+B 3239 0 0
+I
+C dfr460 460 0 0 0 0 0
+T 3
+A dfr460 1
+T 2
+A dfr460 1
+T 1
+A dfr460 1
+T 0
+A dfr460 1
+D 3
+p dfr460

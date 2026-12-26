@@ -117,6 +117,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [faux-dev](faux-dev/README.md)
 - [fixed-events](fixed-events/README.md)
 - [flush](flush/)
+- [flush-queue](flush-queue/README.md)
 - [foundation-audit](foundation-audit/README.md)
 - [fs-access](fs-access/README.md)
 - [fs-attr-privs](fs-attr-privs/README.md)

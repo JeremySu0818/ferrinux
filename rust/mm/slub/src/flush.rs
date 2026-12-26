@@ -484,7 +484,18 @@ impl<'s, 'm, 'a, 'z> FlushBatch<'s, 'm, 'a, 'z> {
 
     /// Second upstream loop: wait for every selected work item before
     /// returning. The workqueue, not this driver, invokes the handler.
-    pub fn flush(mut self) -> Result<(), SlabError> {
+    pub fn flush(self) -> Result<(), SlabError> {
+        self.flush_with_observer(|_, _| {})
+    }
+
+    /// Second upstream loop with an observation immediately before each
+    /// pending `flush_work`. The observer runs after earlier handlers have
+    /// finished, matching the C harness's per-work entry witness and making
+    /// cross-CPU ordering visible instead of precomputing all witnesses.
+    pub fn flush_with_observer(
+        mut self,
+        mut observer: impl FnMut(&SlubState, usize),
+    ) -> Result<(), SlabError> {
         for cpu in 0..NR_POSSIBLE_CPUS {
             if !self.online[cpu] {
                 continue;
@@ -499,6 +510,12 @@ impl<'s, 'm, 'a, 'z> FlushBatch<'s, 'm, 'a, 'z> {
                     core::ptr::addr_of_mut!(self.callback_error).expose_provenance();
                 core::ptr::addr_of_mut!((*self.state).slub_flush[cpu].slot.work)
             };
+            if unsafe { &*work_ptr }.work_pending() {
+                // SAFETY: the batch holds the exclusive state borrow and
+                // no worker is executing at this observer point. The
+                // shared reference is limited to the observer call.
+                observer(unsafe { &*self.state }, cpu);
+            }
             let result = unsafe { flush_wq().flush_work(work_ptr) };
             if let Some(error) = self.callback_error.get() {
                 return Err(error);
@@ -623,8 +640,15 @@ pub fn flush_all_cpus_locked(
     // SAFETY: the batch is private to this call and is consumed by
     // `flush` before any borrowed object can be released. Its Drop
     // path cleans up queued work on an error return.
-    let batch =
-        unsafe { FlushBatch::queue(state, Some(model), Some(zonelist), cache_id, FlushHandler::Sheaves) }?;
+    let batch = unsafe {
+        FlushBatch::queue(
+            state,
+            Some(model),
+            Some(zonelist),
+            cache_id,
+            FlushHandler::Sheaves,
+        )
+    }?;
     batch.flush()
 }
 
@@ -738,7 +762,8 @@ unsafe extern "C" fn flush_rcu_sheaf_work(w: *mut Work) {
 pub fn flush_rcu_sheaves_on_cache(state: &mut SlubState, cache_id: u32) -> Result<(), SlabError> {
     // SAFETY: the private batch is consumed before the state borrow
     // ends. RCU's handler needs no model or zonelist context.
-    let batch = unsafe { FlushBatch::queue(state, None, None, cache_id, FlushHandler::RcuSheaves) }?;
+    let batch =
+        unsafe { FlushBatch::queue(state, None, None, cache_id, FlushHandler::RcuSheaves) }?;
     batch.flush()
 }
 

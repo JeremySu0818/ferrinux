@@ -3868,14 +3868,12 @@ void h_local_unlock_irqrestore(local_trylock_t *l, unsigned long f, int line)
 
 /* ------------------------------------------------------------------ */
 /* M-B.38 (flush row): the flush/shrink family env (design             */
-/* flush-recheck.md §3/§5). The workqueue is FLATTENED (the harness is */
-/* single-threaded): queue_work_on runs the handler immediately ON the */
-/* target cpu (save/switch/restore h_cpu — the handler's this_cpu_ptr  */
-/* and local_lock legs then land on the right per-cpu slot, and the    */
-/* pin's queue-loop-then-flush-loop reduces to run-in-cpu-order);      */
-/* flush_work is a no-op (the work already ran). flush_lock,           */
-/* cpus_read_lock/lockdep legs: single-threaded no-ops (the mutex and  */
-/* spinlock stub precedents above).                                   */
+/* flush-recheck.md §3/§5). The harness keeps a small per-CPU queue:   */
+/* queue_work_on only publishes the work, and flush_work switches to   */
+/* the target cpu and runs its handler. This preserves the pin's two   */
+/* loops without executing in the queue loop. The optional p observer  */
+/* dumps the paused state at flush_work entry; it does not change the  */
+/* operation. flush_lock, cpus_read_lock/lockdep legs remain no-ops.   */
 /* ------------------------------------------------------------------ */
 struct work_struct {
 	void (*func)(struct work_struct *work);
@@ -3884,22 +3882,49 @@ struct work_struct {
 
 struct workqueue_struct;		/* opaque — flushwq is never read */
 static struct workqueue_struct *flushwq;
+static struct work_struct *h_queued[NR_CPU_IDS];
+static int h_pause_observe;
+static FILE *harness_dump;
+
+static int h_queued_cpu(struct work_struct *work)
+{
+	int cpu;
+
+	for (cpu = 0; cpu < NR_CPU_IDS; cpu++)
+		if (h_queued[cpu] == work)
+			return cpu;
+	return -1;
+}
+
+static void h_pause_dump(int cpu);
 
 static inline bool queue_work_on(int cpu, struct workqueue_struct *wq,
 				 struct work_struct *work)
 {
-	int prev = h_cpu;
-
 	(void)wq;
-	h_cpu = cpu;		/* the work runs ON cpu (the flatten) */
-	work->func(work);
-	h_cpu = prev;
+	if (cpu < 0 || cpu >= NR_CPU_IDS || h_queued[cpu] ||
+	    h_queued_cpu(work) >= 0)
+		return false;
+	h_queued[cpu] = work;
 	return true;
 }
 
 static inline bool flush_work(struct work_struct *work)
 {
-	(void)work;		/* it ran at queue time (the flatten) */
+	int cpu = h_queued_cpu(work);
+	int prev;
+
+	if (cpu < 0)
+		return false;
+	if (h_pause_observe)
+		h_pause_dump(cpu);
+	/* process_one_work clears PENDING before calling the handler;
+	 * clearing the harness queue entry here also permits a requeue. */
+	h_queued[cpu] = NULL;
+	prev = h_cpu;
+	h_cpu = cpu;
+	work->func(work);
+	h_cpu = prev;
 	return true;
 }
 
@@ -3913,6 +3938,24 @@ struct slub_flush_work {
 };
 static struct mutex flush_lock;
 static struct slub_flush_work slub_flush[NR_CPU_IDS];
+
+/* The p operation's paused-memory witness. NULL sheaf slots read as
+ * zero here; the final S dump uses its own -1 NULL representation. */
+static void h_pause_dump(int cpu)
+{
+	struct kmem_cache *s = per_cpu(slub_flush, cpu).s;
+	struct slub_percpu_sheaves *pcs;
+
+	if (!s || !s->cpu_sheaves) {
+		fprintf(stderr, "FATAL: paused flush has no cache/sheaves\n");
+		abort();
+	}
+	pcs = per_cpu_ptr(s->cpu_sheaves, cpu);
+	fprintf(harness_dump, "p %d 1 %u %u %u\n", cpu,
+		pcs->main ? pcs->main->size : 0,
+		pcs->spare ? pcs->spare->size : 0,
+		pcs->rcu_free ? pcs->rcu_free->size : 0);
+}
 
 /* slub.c:8451 — the frozen __kmem_cache_do_shrink's bucket count
  * (verbatim constant). */
@@ -4806,6 +4849,20 @@ static void harness_run_rec(const struct harness_rec *r,
 		break;
 	}
 
+	case 'p': {
+		/* Observe the queued interval without changing flush_all's
+		 * operation: the harness flush_work stub emits one p-state
+		 * record per selected CPU immediately before its handler. */
+		struct kmem_cache *s = harness_cache_by_name(r->name);
+
+		fprintf(harness_dump, "p %s\n", r->name);
+		h_pause_observe = 1;
+		flush_all(s);
+		h_pause_observe = 0;
+		harness_check_conservation(scen_name);
+		break;
+	}
+
 	case 's': {
 		/* M-B.38 (flush row) — kmem_cache_shrink: the frozen
 		 * __kmem_cache_shrink body = the flattened flush_all
@@ -5064,6 +5121,14 @@ int main(int argc, char **argv)
 			 * (s <cache>). */
 			if (sscanf(line + 1, "%63s", r->name) < 1) {
 				fprintf(stderr, "FATAL: bad s: %s", line);
+				abort();
+			}
+			break;
+
+		case 'p':
+			/* paused flush_all observation (p <cache>) */
+			if (sscanf(line + 1, "%63s", r->name) < 1) {
+				fprintf(stderr, "FATAL: bad p: %s", line);
 				abort();
 			}
 			break;
