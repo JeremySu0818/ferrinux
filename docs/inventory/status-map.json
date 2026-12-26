@@ -202,6 +202,7 @@
         "docs/evidence/smp-locking/live-record-two-load-miri.log.gz",
         "docs/evidence/smp-locking/detach-two-load-miri.log.gz",
         "docs/evidence/smp-locking/release-after-asm-fix.log.gz",
+        "dist/build-record-smp-live-record-20261227.json",
         "docs/evidence/review-5680aba/",
         "docs/evidence/mb5c-memblock-20261217/",
         "tests/golden/ferrinux-mb5c-reg.log",

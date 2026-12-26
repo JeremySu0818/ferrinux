@@ -29481,8 +29481,8 @@ fn mb11_buddy_free_path(
                     | page.next
                     | page.prev
                     | page.mapping
-                    | page.index
-                    | page.private
+                    | page.index.load(core::sync::atomic::Ordering::Relaxed)
+                    | page.private.load(core::sync::atomic::Ordering::Relaxed)
                     | (page.page_type as u64)
                     | (page.ref_count as u64)
                     | page._pad
@@ -29582,7 +29582,12 @@ fn mb11_buddy_free_path(
                         panic_model_f3b_gate(b"res-lost", pfn, page.flags, page.page_type as u64);
                     }
                     if page.is_buddy() {
-                        panic_model_f3b_gate(b"res-buddy", pfn, page.flags, page.private);
+                        panic_model_f3b_gate(
+                            b"res-buddy",
+                            pfn,
+                            page.flags,
+                            page.private.load(core::sync::atomic::Ordering::Relaxed),
+                        );
                     }
                 }
                 pfn += 1;
