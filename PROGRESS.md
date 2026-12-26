@@ -23,9 +23,12 @@ limits.
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
-Next, integrate the shared record view and shared CAS operation into actual
-per-CPU sheaf scheduler/IRQ callers and audit the remaining non-pair record
-reads. Do not close `smp` from host tests or the boot matrix alone.
+Caller audit: `__slab_free`, optimistic return, and partial-node allocation
+still require `&mut SlubState`/`&mut BuddyObjModel` for freepointer and
+node-list/sheaf ownership; no further pair-only shared caller is safe without
+an ownership redesign. Next, design that split and integrate real per-CPU
+scheduler/IRQ execution, while auditing non-pair record reads. Do not close
+`smp` from host tests or the boot matrix alone.
 
 `workers` also remains `recheck`: commit `777018d498ac3e2df15b19463dd2074ddc78b3ab`
 preserves deferred-vfree ownership on scheduling failure, but the real system
