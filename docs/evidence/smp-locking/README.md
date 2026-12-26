@@ -2,8 +2,9 @@
 
 ## Live record atomic readers — 2026-12-27
 
-Base revision `99d54e2acb420de6e8ce7e942e4e85080485fedb`; pinned Linux
-`d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`.  This increment changes the two
+Reproduction base revision `99d54e2acb420de6e8ce7e942e4e85080485fedb`;
+implementation revision `c35abd9a7bb7b0aceeb363c04cb3a8d83db76c91`; pinned
+Linux `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`.  This increment changes the two
 `PageObj` union words reused by SLUB to atomic words without changing their
 offsets, and adds a shared `FreelistRecord` view over the same live record.
 Single-word `objects`/`inuse`/`frozen`/`freelist_head` readers use atomic

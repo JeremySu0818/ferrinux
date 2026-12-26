@@ -2,6 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
+Implementation revision `c35abd9a7bb7b0aceeb363c04cb3a8d83db76c91`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. The live-record increment makes the two SLUB-overlaid `PageObj`
@@ -34,7 +35,7 @@ CPU-hotplug caller and full architecture rollback remain open. `flush` stays
 `recheck`; no fixture or boot matrix is being used to close any row.
 
 ```sh
-python3 tools/tests/context.py smp mm/slab.h:82-149 rust/mm/slub/src/slabmem.rs:339-458 rust/mm/slub/tests/freelist_atomic_tests.rs:1-87
+python3 tools/tests/context.py smp mm/slab.h:82-149 rust/mm/slub/src/slabmem.rs:351-458 rust/mm/slub/tests/freelist_atomic_tests.rs:80-195
 ```
 
 Operator authorized pushing this review and its ancestors to origin/main.
