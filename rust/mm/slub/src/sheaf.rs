@@ -869,6 +869,10 @@ pub struct SlubState {
     /// The per-CPU interrupt/preemption state the locks manipulate
     /// (`local_*` act on the CURRENT cpu's accounting).
     pub cpus: [crate::lock::CpuState; NR_POSSIBLE_CPUS],
+    /// Atomic owner cells for shared lock operations.  Serialized lock
+    /// records remain unchanged; these cells are updated by the sheaf lock
+    /// wrappers and by the shared node/barn entry points.
+    pub ownership: crate::ownership::Ownership,
     /// The CURRENT cpu (the `get_cpu`/migration context the frozen
     /// `this_cpu_ptr` resolves against). Production runs single-CPU
     /// at boot (BSP_CPU); the smp differential corpus switches it
@@ -877,7 +881,7 @@ pub struct SlubState {
     /// The original callback error when a scoped CPU migration could not
     /// restore the previous CPU because the callback left ownership behind.
     /// Wrapper state for failure observation, not a C per-CPU field.
-    migration_error: core::cell::Cell<Option<SlabError>>,
+    restore_error: core::cell::Cell<Option<SlabError>>,
     /// The deferred RCU callback queue (grace periods).
     pub rcu: crate::rcu::RcuQueue,
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
@@ -939,9 +943,15 @@ impl SlubState {
             barns: [Barn::new(); CACHE_CAP],
             cache_sheaves: [CacheSheaves::ZERO; CACHE_CAP],
             sheaf_locks: [[crate::lock::CpuLock::new(); NR_POSSIBLE_CPUS]; CACHE_CAP],
-            cpus: [crate::lock::CpuState::new(); NR_POSSIBLE_CPUS],
+            cpus: [
+                crate::lock::CpuState::with_owner(0),
+                crate::lock::CpuState::with_owner(1),
+                crate::lock::CpuState::with_owner(2),
+                crate::lock::CpuState::with_owner(3),
+            ],
+            ownership: crate::ownership::Ownership::new(),
             current_cpu: BSP_CPU,
-            migration_error: core::cell::Cell::new(None),
+            restore_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
             cpu_online: [true; NR_POSSIBLE_CPUS],
             slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
@@ -963,9 +973,9 @@ impl SlubState {
 
 impl SlubState {
     /// Migrate the modeled execution context to `cpu` only when no lock or
-    /// preemption-disabled section owns the current CPU.  The model's node
-    /// and barn spinlocks are serialized, so any held instance blocks the
-    /// switch; real SMP owner tags remain a separate open obligation.
+    /// preemption-disabled section owned by the current owner blocks the
+    /// switch.  Serialized `held` flags remain authoritative for the existing
+    /// model; shared owner cells distinguish another CPU's ownership.
     pub fn migrate_to(&mut self, cpu: usize) -> Result<(), SlabError> {
         if cpu >= NR_POSSIBLE_CPUS {
             return Err(SlabError::CpuOutOfRange(cpu));
@@ -974,16 +984,23 @@ impl SlubState {
             return Ok(());
         }
         let current = self.current_cpu;
+        let owner = self.cpus[current].owner;
         let blocked = self.cpus[current].preempt_depth != 0
-            || self.sheaf_locks.iter().any(|locks| locks[current].held)
-            || self
-                .node_lists
-                .iter()
-                .any(|node| node.list_lock.held || node.preempt_depth != 0)
-            || self
-                .barns
-                .iter()
-                .any(|barn| barn.lock.held || barn.preempt_depth != 0);
+            || self.sheaf_locks.iter().enumerate().any(|(cache, locks)| {
+                locks.iter().enumerate().any(|(lock_cpu, lock)| {
+                    lock.held || self.ownership.sheaf[cache][lock_cpu].get() == owner
+                })
+            })
+            || self.node_lists.iter().enumerate().any(|(cache, node)| {
+                node.list_lock.held
+                    || node.preempt_depth != 0
+                    || self.ownership.node[cache].get() == owner
+            })
+            || self.barns.iter().enumerate().any(|(cache, barn)| {
+                barn.lock.held
+                    || barn.preempt_depth != 0
+                    || self.ownership.barn[cache].get() == owner
+            });
         if blocked {
             return Err(SlabError::CpuMigrationBlocked(current));
         }
@@ -993,14 +1010,14 @@ impl SlubState {
 
     /// Run `f` in `cpu` and restore the previous CPU on every ordinary
     /// return.  If the callback itself fails and restoration also fails,
-    /// the callback error is retained in [`Self::migration_error`] and the
+    /// the callback error is retained in [`Self::restore_error`] and the
     /// restoration error is returned; neither failure is suppressed.
     pub fn with_cpu<T>(
         &mut self,
         cpu: usize,
         f: impl FnOnce(&mut Self) -> Result<T, SlabError>,
     ) -> Result<T, SlabError> {
-        self.migration_error.set(None);
+        self.restore_error.set(None);
         let previous = self.current_cpu;
         self.migrate_to(cpu)?;
         let result = f(self);
@@ -1010,15 +1027,15 @@ impl SlubState {
             (Err(error), Ok(())) => Err(error),
             (Ok(_), Err(error)) => Err(error),
             (Err(original), Err(restore)) => {
-                self.migration_error.set(Some(original));
+                self.restore_error.set(Some(original));
                 Err(restore)
             }
         }
     }
 
     /// The original error retained by a dual-failure scoped migration.
-    pub fn migration_error(&self) -> Option<SlabError> {
-        self.migration_error.get()
+    pub fn restore_error(&self) -> Option<SlabError> {
+        self.restore_error.get()
     }
 }
 
@@ -1048,25 +1065,95 @@ impl SlubState {
     /// (blocking upstream; the model fails loud if already held).
     pub fn sheaf_lock(&mut self, cache_id: u32) -> Result<(), SlabError> {
         let cpu = self.current_cpu;
-        self.sheaf_locks[cache_id as usize][cpu].lock(&mut self.cpus[cpu])
+        self.sheaf_locks[cache_id as usize][cpu].lock(&mut self.cpus[cpu])?;
+        self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
+        Ok(())
     }
 
     /// `local_trylock` on the CURRENT cpu's sheaf lock of the cache.
     pub fn sheaf_trylock(&mut self, cache_id: u32) -> bool {
         let cpu = self.current_cpu;
-        self.sheaf_locks[cache_id as usize][cpu].trylock(&mut self.cpus[cpu])
+        let acquired = self.sheaf_locks[cache_id as usize][cpu].trylock(&mut self.cpus[cpu]);
+        if acquired {
+            self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
+        }
+        acquired
     }
 
     /// `local_unlock` on the CURRENT cpu's sheaf lock of the cache.
     pub fn sheaf_unlock(&mut self, cache_id: u32) -> Result<(), SlabError> {
         let cpu = self.current_cpu;
-        self.sheaf_locks[cache_id as usize][cpu].unlock(&mut self.cpus[cpu])
+        self.sheaf_locks[cache_id as usize][cpu].unlock(&mut self.cpus[cpu])?;
+        self.ownership.sheaf[cache_id as usize][cpu].set(crate::lock::UNLOCKED_OWNER);
+        Ok(())
+    }
+
+    /// Shared trylock on a specific per-CPU sheaf lock.  The lock index and
+    /// owner are explicit so concurrent callers do not need to share the
+    /// serialized `SlubState` or its preemption accounting.
+    pub fn sheaf_trylock_shared(&self, cache_id: u32, lock_cpu: usize, owner: usize) -> bool {
+        if cache_id as usize >= self.registry.len() || lock_cpu >= NR_POSSIBLE_CPUS {
+            return false;
+        }
+        self.ownership.sheaf[cache_id as usize][lock_cpu].trylock(owner)
+    }
+
+    /// Shared unlock on a specific per-CPU sheaf lock.
+    pub fn sheaf_unlock_shared(
+        &self,
+        cache_id: u32,
+        lock_cpu: usize,
+        owner: usize,
+    ) -> Result<(), SlabError> {
+        if cache_id as usize >= self.registry.len() {
+            return Err(SlabError::CacheIdOutOfRange(cache_id));
+        }
+        if lock_cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(lock_cpu));
+        }
+        self.ownership.sheaf[cache_id as usize][lock_cpu].unlock(owner)
+    }
+
+    /// Shared trylock on a node-list owner cell.
+    pub fn node_trylock_shared(&self, cache_id: u32, owner: usize) -> bool {
+        if cache_id as usize >= self.registry.len() {
+            return false;
+        }
+        self.ownership.node[cache_id as usize].trylock(owner)
+    }
+
+    /// Shared unlock on a node-list owner cell.
+    pub fn node_unlock_shared(&self, cache_id: u32, owner: usize) -> Result<(), SlabError> {
+        if cache_id as usize >= self.registry.len() {
+            return Err(SlabError::CacheIdOutOfRange(cache_id));
+        }
+        self.ownership.node[cache_id as usize].unlock(owner)
+    }
+
+    /// Shared trylock on a barn owner cell.
+    pub fn barn_trylock_shared(&self, cache_id: u32, owner: usize) -> bool {
+        if cache_id as usize >= self.registry.len() {
+            return false;
+        }
+        self.ownership.barn[cache_id as usize].trylock(owner)
+    }
+
+    /// Shared unlock on a barn owner cell.
+    pub fn barn_unlock_shared(&self, cache_id: u32, owner: usize) -> Result<(), SlabError> {
+        if cache_id as usize >= self.registry.len() {
+            return Err(SlabError::CacheIdOutOfRange(cache_id));
+        }
+        self.ownership.barn[cache_id as usize].unlock(owner)
     }
 
     /// `local_trylock_irqsave` on the CURRENT cpu's sheaf lock.
     pub fn sheaf_trylock_irqsave(&mut self, cache_id: u32) -> Option<bool> {
         let cpu = self.current_cpu;
-        self.sheaf_locks[cache_id as usize][cpu].trylock_irqsave(&mut self.cpus[cpu])
+        let saved = self.sheaf_locks[cache_id as usize][cpu].trylock_irqsave(&mut self.cpus[cpu]);
+        if saved.is_some() {
+            self.ownership.sheaf[cache_id as usize][cpu].set(self.cpus[cpu].owner);
+        }
+        saved
     }
 
     /// `local_unlock_irqrestore` on the CURRENT cpu's sheaf lock.
@@ -1077,7 +1164,9 @@ impl SlubState {
     ) -> Result<(), SlabError> {
         let cpu = self.current_cpu;
         self.sheaf_locks[cache_id as usize][cpu]
-            .unlock_irqrestore(&mut self.cpus[cpu], saved_enabled)
+            .unlock_irqrestore(&mut self.cpus[cpu], saved_enabled)?;
+        self.ownership.sheaf[cache_id as usize][cpu].set(crate::lock::UNLOCKED_OWNER);
+        Ok(())
     }
 }
 
@@ -1500,20 +1589,19 @@ pub fn __slab_free(
     let s = cache_snapshot(state, df.cache_id)?;
     let (stride, offset) = (s.size, s.offset);
     let base_pfn = df.base_pfn;
-    let old_freelist = crate::slabmem::freelist_head(model, base_pfn)?;
-    let was_full = old_freelist == -1;
-    let inuse = crate::slabmem::inuse(model, base_pfn)?;
-    let objects = crate::slabmem::objects(model, base_pfn)?;
-    let new_inuse = if inuse < df.cnt() {
-        return Err(SlabError::InuseUnderflow(inuse, df.cnt()));
+    let initial = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
+    let initial_was_full = initial.freelist as i64 as i32 == -1;
+    let (initial_inuse, _, _) = crate::slabmem::counters(initial.counters);
+    let initial_new_inuse = if initial_inuse < df.cnt() {
+        return Err(SlabError::InuseUnderflow(initial_inuse, df.cnt()));
     } else {
-        inuse - df.cnt()
+        initial_inuse - df.cnt()
     };
 
     // In this exclusive model a full callback queue must reject a discard
     // before the freelist and node accounting transfer ownership.
-    if new_inuse == 0
-        && (was_full || crate::slabmem::on_partial(model, base_pfn)?)
+    if initial_new_inuse == 0
+        && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)
         && state.node_lists[df.cache_id as usize].partial_len() as u32 >= s.min_partial
         && s.flags & crate::cache::SLAB_TYPESAFE_BY_RCU != 0
         && !state.rcu.can_defer_slab()
@@ -1521,60 +1609,112 @@ pub fn __slab_free(
         return Err(SlabError::RcuQueueOverflow);
     }
 
-    // 2. the chain merge (the set_freepointer discipline — head-first).
+    // The detached chain's internal links are built once.  The tail link is
+    // rebuilt on every cmpxchg attempt because a conflict changes the old
+    // freelist head.
     let chain_len = df.chain_len as usize;
     for i in 0..chain_len.saturating_sub(1) {
         let obj = df.chain[chain_len - 1 - i];
         let nxt = df.chain[chain_len - 2 - i];
         crate::slabmem::set_freepointer(model, base_pfn, stride, offset, obj, nxt as i32)?;
     }
-    crate::slabmem::set_freepointer(model, base_pfn, stride, offset, df.tail(), old_freelist)?;
-    crate::slabmem::set_freelist_head(model, base_pfn, df.head() as i32)?;
-    crate::slabmem::set_inuse(model, base_pfn, new_inuse)?;
 
-    // [The cmpxchg retry loop — single-threaded: direct apply
-    //  (recorded). system_has_freelist_aba/__CMPXCHG_DOUBLE — the
-    //  fast-mode variant: outcome-equivalent single-threaded
-    //  (recorded).]
-
-    // 3./4. the list-lock decision.
-    let mut took_lock = false;
+    let lists = &mut state.node_lists[df.cache_id as usize];
+    let mut lock_taken = false;
+    let mut saved_irq = false;
+    let mut was_full = initial_was_full;
     let mut on_node_partial = false;
-    if new_inuse == 0 || was_full {
-        // n = get_node(s, slab_nid(slab) ≡ 0); the speculative lock;
-        //  the on_node_partial read.
-        on_node_partial = crate::slabmem::on_partial(model, base_pfn)?;
-        took_lock = true;
+    let mut new_inuse = initial_new_inuse;
+    let mut objects = crate::slabmem::objects(model, base_pfn)?;
+
+    loop {
+        if lock_taken {
+            lists.unlock_irqrestore(saved_irq)?;
+            lock_taken = false;
+        }
+
+        let attempt = (|| {
+            let old = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
+            was_full = old.freelist as i64 as i32 == -1;
+            let (inuse, old_objects, frozen) = crate::slabmem::counters(old.counters);
+            objects = old_objects;
+            if inuse < df.cnt() {
+                return Err(SlabError::InuseUnderflow(inuse, df.cnt()));
+            }
+            new_inuse = inuse - df.cnt();
+            crate::slabmem::set_freepointer(
+                model,
+                base_pfn,
+                stride,
+                offset,
+                df.tail(),
+                old.freelist as i64 as i32,
+            )?;
+
+            if new_inuse == 0 || was_full {
+                // The pin acquires the node-list lock inside each retry and
+                // releases it at the top of the next attempt on conflict.
+                saved_irq = lists.lock_irqsave()?;
+                lock_taken = true;
+                on_node_partial = crate::slabmem::on_partial(model, base_pfn)?;
+            }
+            let desired = crate::slabmem::FreelistSnapshot {
+                freelist: df.head() as i64 as u64,
+                counters: crate::slabmem::pack_counters(new_inuse, objects, frozen),
+            };
+            match crate::slabmem::compare_exchange_freelist(model, base_pfn, old, desired)? {
+                Ok(()) => Ok(true),
+                Err(_) => Ok(false),
+            }
+        })();
+        match attempt {
+            Ok(true) => break,
+            Ok(false) => continue,
+            Err(error) => {
+                if lock_taken {
+                    if let Err(restore) = lists.unlock_irqrestore(saved_irq) {
+                        state.restore_error.set(Some(error));
+                        return Err(restore);
+                    }
+                }
+                return Err(error);
+            }
+        }
     }
 
-    if !took_lock {
-        // The slab was already partial and non-empty → no list
-        //  manipulation (the common partial→partial free).
+    if !lock_taken {
+        // The slab was already partial and non-empty → no list manipulation.
         return Ok(());
     }
     if !was_full && !on_node_partial {
-        // Partial but off the list → no manipulation.
+        lists.unlock_irqrestore(saved_irq)?;
         return Ok(());
     }
 
-    // 5./6. the list state machine.
-    let lists = &mut state.node_lists[df.cache_id as usize];
-    if new_inuse == 0 && lists.partial_len() as u32 >= s.min_partial {
-        // slab_empty:
-        if !was_full {
-            // remove_partial (list_del + clear_node_partial_state —
-            // the pair rides inside, B4b).
-            lists.remove_partial(model, df.base_pfn)?;
+    let slab_empty = new_inuse == 0 && lists.partial_len() as u32 >= s.min_partial;
+    let result = (|| {
+        if slab_empty {
+            if !was_full {
+                lists.remove_partial_locked(model, base_pfn)?;
+            }
+            lists.dec_slabs(objects);
+        } else if was_full {
+            lists.add_partial_tail_locked(model, base_pfn)?;
         }
-        // discard_slab (slub.c:3571-3575 — dec_slabs_node + free_slab).
-        lists.dec_slabs(objects);
-        crate::rcu::free_slab_deferred(state, model, df.cache_id, df.base_pfn)?;
-        return Ok(());
+        Ok(())
+    })();
+    let unlock = lists.unlock_irqrestore(saved_irq);
+    match (result, unlock) {
+        (Ok(()), Ok(())) => {}
+        (Err(error), Ok(())) => return Err(error),
+        (Ok(()), Err(error)) => return Err(error),
+        (Err(original), Err(restore)) => {
+            state.restore_error.set(Some(original));
+            return Err(restore);
+        }
     }
-    if was_full {
-        // The objects left in the slab; it was full → add to partial
-        // (set_node_partial_state rides inside).
-        lists.add_partial_tail(model, df.base_pfn)?;
+    if slab_empty {
+        crate::rcu::free_slab_deferred(state, model, df.cache_id, base_pfn)?;
     }
     Ok(())
 }
@@ -1805,33 +1945,73 @@ pub fn get_from_partial_node(
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
 ) -> Result<Option<u64>, SlabError> {
+    get_from_partial_node_with_flags(state, model, cache_id, true)
+}
+
+/// Flags-aware form of [`get_from_partial_node`].  `allow_spin` selects the
+/// pin's blocking versus trylock node-list acquisition leg.
+pub fn get_from_partial_node_with_flags(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    allow_spin: bool,
+) -> Result<Option<u64>, SlabError> {
     let s = cache_snapshot(state, cache_id)?;
     let lists = &mut state.node_lists[cache_id as usize];
     // 1. the racy gate.
     if lists.partial_len() == 0 {
         return Ok(None);
     }
-    // 2. the HEAD slab take.
-    let pfn = lists.partial_at(&*model, 0)?;
-    let old_freelist = crate::slabmem::freelist_head(model, pfn)?;
-    if old_freelist == -1 {
-        // The invariant: on-partial ⟹ non-NULL freelist (the flow
-        //  discipline — fail-loud).
-        return Err(SlabError::FreelistEmpty);
+    let saved = if allow_spin {
+        lists.lock_irqsave()?
+    } else {
+        match lists.trylock_irqsave() {
+            Some(saved) => saved,
+            None => return Ok(None),
+        }
+    };
+
+    let result = (|| {
+        // 2. the HEAD slab take.  Each conflict gets a fresh snapshot and a
+        // newly computed freepointer/counters pair.
+        let pfn = lists.partial_at(&*model, 0)?;
+        let mut expected = crate::slabmem::pair_snapshot_mut(model, pfn)?;
+        let (old_head, new_head) = loop {
+            let old_head = expected.freelist as i64 as i32;
+            if old_head == -1 {
+                return Err(SlabError::FreelistEmpty);
+            }
+            let new_head =
+                crate::slabmem::get_freepointer(model, pfn, s.size, s.offset, old_head as u32)?;
+            let (inuse, objects, frozen) = crate::slabmem::counters(expected.counters);
+            let desired = crate::slabmem::FreelistSnapshot {
+                freelist: new_head as i64 as u64,
+                counters: crate::slabmem::pack_counters(inuse + 1, objects, frozen),
+            };
+            match crate::slabmem::compare_exchange_freelist(model, pfn, expected, desired)? {
+                Ok(()) => break (old_head, new_head),
+                Err(actual) => expected = actual,
+            }
+        };
+        let object = object_address(pfn, s.size, old_head as u32);
+        if new_head == -1 {
+            // remove_partial(n, slab) — the slab became full (the
+            // clear_node_partial_state pair rides inside).
+            lists.remove_partial_locked(model, pfn)?;
+        }
+        Ok(Some(object))
+    })();
+
+    let unlock = lists.unlock_irqrestore(saved);
+    match (result, unlock) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+        (Err(original), Err(restore)) => {
+            state.restore_error.set(Some(original));
+            Err(restore)
+        }
     }
-    let new_freelist =
-        crate::slabmem::get_freepointer(model, pfn, s.size, s.offset, old_freelist as u32)?;
-    let inuse = crate::slabmem::inuse(model, pfn)?;
-    // [The cmpxchg retry — single-threaded: direct apply (recorded).]
-    crate::slabmem::set_inuse(model, pfn, inuse + 1)?;
-    crate::slabmem::set_freelist_head(model, pfn, new_freelist)?;
-    let object = object_address(pfn, s.size, old_freelist as u32);
-    if new_freelist == -1 {
-        // remove_partial(n, slab) — the slab became full (the
-        // clear_node_partial_state pair rides inside).
-        lists.remove_partial(model, pfn)?;
-    }
-    Ok(Some(object))
 }
 
 /// `get_from_partial(s, node, flags, ac)` (slub.c:4031-4045) — the
@@ -1857,13 +2037,26 @@ pub fn get_from_partial(
     node: i32,
     gfp: u32,
 ) -> Result<Option<u64>, SlabError> {
+    get_from_partial_with_flags(state, model, cache_id, node, gfp, true)
+}
+
+/// Flags-aware form of [`get_from_partial`], including the node-list lock
+/// acquisition mode from `ac->alloc_flags`.
+pub fn get_from_partial_with_flags(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    node: i32,
+    gfp: u32,
+    allow_spin: bool,
+) -> Result<Option<u64>, SlabError> {
     let searchnode = if node == NUMA_NO_NODE {
         NUMA_MEM_ID
     } else {
         node
     };
     check_node(searchnode)?;
-    let object = get_from_partial_node(state, model, cache_id)?;
+    let object = get_from_partial_node_with_flags(state, model, cache_id, allow_spin)?;
     if object.is_some() || (node != NUMA_NO_NODE && (gfp & gfp::GFP_THISNODE) != 0) {
         return Ok(object);
     }
@@ -2459,7 +2652,9 @@ pub fn ___slab_alloc(
             trynode_flags |= gfp::GFP_NOWARN | gfp::GFP_THISNODE;
         }
         // 3. the partial search.
-        if let Some(object) = get_from_partial(state, model, cache_id, node, trynode_flags)? {
+        if let Some(object) =
+            get_from_partial_with_flags(state, model, cache_id, node, trynode_flags, allow_spin)?
+        {
             return Ok(Some(object));
         }
         // 4. the new slab.

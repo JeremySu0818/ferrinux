@@ -473,6 +473,19 @@ impl NodeLists {
         Ok(saved)
     }
 
+    /// `spin_trylock_irqsave(&n->list_lock, flags)`: acquire without
+    /// blocking; `None` = declined, with no state changed.
+    pub fn trylock_irqsave(&mut self) -> Option<bool> {
+        if self.list_lock.held {
+            return None;
+        }
+        self.list_lock.held = true;
+        self.preempt_depth = self.preempt_depth.saturating_add(1);
+        let saved = self.irq_enabled;
+        self.irq_enabled = false;
+        Some(saved)
+    }
+
     /// `spin_unlock_irqrestore(&n->list_lock, flags)`.
     pub fn unlock_irqrestore(&mut self, saved_enabled: bool) -> Result<(), SlabError> {
         if !self.list_lock.held {
@@ -580,14 +593,21 @@ impl NodeLists {
         base_pfn: u64,
     ) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
-        let result = (|| {
-            self.list_add(model, base_pfn, true)?;
-            crate::slabmem::set_on_partial(model, base_pfn, true)?;
-            self.nr_partial += 1;
-            Ok(())
-        })();
+        let result = self.add_partial_impl(model, base_pfn, true);
         self.unlock_irqrestore(saved)?;
         result
+    }
+
+    fn add_partial_impl(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        base_pfn: u64,
+        head: bool,
+    ) -> Result<(), SlabError> {
+        self.list_add(model, base_pfn, head)?;
+        crate::slabmem::set_on_partial(model, base_pfn, true)?;
+        self.nr_partial += 1;
+        Ok(())
     }
 
     /// `add_partial(n, slab, ADD_TO_TAIL)` (the `__add_partial` TAIL
@@ -600,14 +620,18 @@ impl NodeLists {
         base_pfn: u64,
     ) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
-        let result = (|| {
-            self.list_add(model, base_pfn, false)?;
-            crate::slabmem::set_on_partial(model, base_pfn, true)?;
-            self.nr_partial += 1;
-            Ok(())
-        })();
+        let result = self.add_partial_impl(model, base_pfn, false);
         self.unlock_irqrestore(saved)?;
         result
+    }
+
+    /// Caller-held TAIL form for `__slab_free`.
+    pub(crate) fn add_partial_tail_locked(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        base_pfn: u64,
+    ) -> Result<(), SlabError> {
+        self.add_partial_impl(model, base_pfn, false)
     }
 
     /// `remove_partial(n, slab)` (slub.c:3622-3630 — `list_del` +
@@ -623,26 +647,41 @@ impl NodeLists {
         base_pfn: u64,
     ) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
-        let result = (|| {
-            let mut prev = crate::slabmem::PARTIAL_NULL;
-            let mut cur = self.partial_first;
-            loop {
-                match crate::slabmem::resolve_list_link(model, cur)? {
-                    None => return Err(SlabError::SlabNotFound(base_pfn)),
-                    Some(p) if p == base_pfn => break,
-                    Some(p) => {
-                        prev = p;
-                        cur = crate::slabmem::list_next(model, p)?;
-                    }
-                }
-            }
-            self.list_del(model, prev, base_pfn)?;
-            crate::slabmem::set_on_partial(model, base_pfn, false)?;
-            self.nr_partial -= 1;
-            Ok(())
-        })();
+        let result = self.remove_partial_impl(model, base_pfn);
         self.unlock_irqrestore(saved)?;
         result
+    }
+
+    fn remove_partial_impl(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        base_pfn: u64,
+    ) -> Result<(), SlabError> {
+        let mut prev = crate::slabmem::PARTIAL_NULL;
+        let mut cur = self.partial_first;
+        loop {
+            match crate::slabmem::resolve_list_link(model, cur)? {
+                None => return Err(SlabError::SlabNotFound(base_pfn)),
+                Some(p) if p == base_pfn => break,
+                Some(p) => {
+                    prev = p;
+                    cur = crate::slabmem::list_next(model, p)?;
+                }
+            }
+        }
+        self.list_del(model, prev, base_pfn)?;
+        crate::slabmem::set_on_partial(model, base_pfn, false)?;
+        self.nr_partial -= 1;
+        Ok(())
+    }
+
+    /// Caller-held form for `__slab_free` and the partial-node take path.
+    pub(crate) fn remove_partial_locked(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        base_pfn: u64,
+    ) -> Result<(), SlabError> {
+        self.remove_partial_impl(model, base_pfn)
     }
 
     /// The bulk collection move: `list_bulk_move_tail(&pc->slabs,

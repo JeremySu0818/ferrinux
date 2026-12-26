@@ -1206,7 +1206,7 @@ fn cpu_migration_dual_failure_retains_callback_error() {
         Err(SlabError::RcuQueueOverflow)
     });
     assert_eq!(result, Err(SlabError::CpuMigrationBlocked(1)));
-    assert_eq!(state.migration_error(), Some(SlabError::RcuQueueOverflow));
+    assert_eq!(state.restore_error(), Some(SlabError::RcuQueueOverflow));
     assert_eq!(state.current_cpu, 1);
 
     // Clean up the intentionally abandoned lock before reusing the state.

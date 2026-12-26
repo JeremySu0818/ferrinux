@@ -1,29 +1,31 @@
 # SMP locking legs of the SLUB slice
 
-## Current recheck — checked scoped CPU migration
+## Current recheck — atomic freelist and SMP ownership model
 
-Implementation and tested revision: `44ac3c93b5f2006e33fdabb28fc78acc9f854131`.
+The `smp` row remains **`recheck`**. This increment adds:
 
-The `smp` row remains **`recheck`**. The current increment adds
-`SlubState::migrate_to` and `SlubState::with_cpu`, and replaces the flush
-callback and deferred-work barrier's raw `current_cpu` assignments with
-scoped migration. Migration rejects a CPU with sheaf, node-list, barn, or
-preemption ownership instead of switching underneath a lock. Normal scoped
-calls restore the previous CPU; callback errors propagate. If callback
-failure and restoration failure coincide, the original error is retained in
-`SlubState::migration_error` and the restoration error is returned.
+- `FreelistCounters` and `update_freelist_pair`, using `lock cmpxchg16b` on
+  x86-64 with a locked atomic fallback for Miri/other targets. Record-backed
+  access uses `AtomicU64::from_mut`, not an unsafe record-to-atomic cast.
+- Retry loops in `__slab_free` and partial-node allocation that rebuild the
+  tail link and counters from each conflict snapshot. Node-list locking uses
+  caller-held variants, and every error path releases an acquired lock.
+- `SharedOwner` atomic ownership cells for sheaf, node-list, and barn locks,
+  plus owner-aware `SlubState::migrate_to`/`with_cpu` transitions and
+  restoration-error retention.
 
-The two new regressions cover locked-CPU rejection, normal restoration,
-callback-error propagation, and dual failure. All 24 flush tests, the SMP,
-offline, and reclaim differentials, workspace/release tests, Clippy, and
-Miri pass. The `smp-migration-20261226a` payload passed `xtask verify` and
-its QEMU 11.1.4 matrix passed **20/20**, all boots reaching the model; image
-SHA-256 `c9bf5d536d7ccec1748216abb6f1126dffce9dad7407ffd657fe9bd1c83f4d4e`.
-Raw artifacts are in this directory. Real SMP scheduling, lock-owner tags,
-IRQ interleaving, atomic freelist retries, and CPU-hotplug execution remain
-open. The freelist cmpxchg path remains a direct single-threaded apply; a
-contention proof needs a shared atomic execution model. The boot matrix does
-not close these gaps.
+The regressions cover real-thread CAS contention and retry, record-level
+conflict snapshots, owner acquisition and wrong-owner release, locked-CPU
+migration, dual failure, trylock decline, and lock/IRQ balance. All 24 flush
+tests, 23 deferred-work tests, three ownership tests, and three atomic-pair
+tests pass, along with SMP/offline/reclaim/init differentials, workspace and
+release tests, Clippy, and Miri. The `smp-atomic-final-20261226a` payload
+passed `xtask verify` and its QEMU 11.1.4 matrix passed **20/20**, all boots
+reaching the model; image SHA-256
+`847ce74e8c77535c794efc4488564bd9ab45dc08a5b689813fe3e2aa34fd3a64`.
+Raw artifacts are in this directory. Real SMP scheduling, IRQ interleaving,
+read-side atomic conversion for every record reader, and CPU-hotplug execution
+remain open; the boot matrix does not close these gaps.
 
 ## Historical locking record
 

@@ -216,6 +216,60 @@ fn kfree_nolock_defers_under_lock_contention() {
 }
 
 #[test]
+fn partial_take_trylock_decline_preserves_state() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, _objs) = setup_with_objects(&mut state, &mut model, 914, 2);
+    let saved = state.node_lists[a as usize].lock_irqsave().unwrap();
+    let before_head = slabmem::freelist_head(&model, 914).unwrap();
+    let before_inuse = slabmem::inuse(&model, 914).unwrap();
+
+    assert_eq!(
+        slub::sheaf::get_from_partial_node_with_flags(&mut state, &mut model, a, false).unwrap(),
+        None
+    );
+    assert_eq!(slabmem::freelist_head(&model, 914).unwrap(), before_head);
+    assert_eq!(slabmem::inuse(&model, 914).unwrap(), before_inuse);
+    state.node_lists[a as usize]
+        .unlock_irqrestore(saved)
+        .unwrap();
+}
+
+#[test]
+fn deferred_free_restores_node_list_lock_and_irq() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 915, 1);
+    let zonelist = [ZONE_DMA];
+    defer_free(&mut state, a, objs[0]).unwrap();
+    let interrupts = state.cpus[0].interrupts_enabled;
+
+    run_deferred_work(&mut state, &mut model, &zonelist).unwrap();
+    assert!(!state.node_lists[a as usize].list_lock.held);
+    assert_eq!(state.node_lists[a as usize].preempt_depth, 0);
+    assert_eq!(state.cpus[0].interrupts_enabled, interrupts);
+}
+
+#[test]
+fn record_cmpxchg_conflict_returns_current_pair() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (_a, _main, _objs) = setup_with_objects(&mut state, &mut model, 916, 2);
+    let expected = slabmem::pair_snapshot_mut(&mut model, 916).unwrap();
+    let desired = slub::slabmem::FreelistSnapshot {
+        freelist: 0,
+        counters: expected.counters,
+    };
+    slabmem::set_freelist_head(&mut model, 916, 77).unwrap();
+
+    let conflict = slabmem::compare_exchange_freelist(&mut model, 916, expected, desired)
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(conflict.freelist as i64 as i32, 77);
+    assert_eq!(slabmem::freelist_head(&model, 916).unwrap(), 77);
+}
+
+#[test]
 fn defer_free_queues_irq_work_only_on_first_add() {
     let mut state = SlubState::new();
     assert!(defer_free(&mut state, 0, object_address(910, 64, 0)).unwrap());

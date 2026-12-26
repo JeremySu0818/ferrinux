@@ -39,9 +39,14 @@
 //! (internal.h:764-777) — written by the buddy's __GFP_COMP prep
 //! (page_alloc.c:1901-1902; [`crate::slab`] `alloc_slab_page`).
 
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
 use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
 use crate::slab::{object_address, object_index, SlabError, MAX_OBJS_PER_SLAB};
 use buddy::{BuddyObjModel, PageData, PageObj, PGTY_SLAB};
+
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+use core::arch::asm;
 
 /// slub.c:197 `SL_partial = PG_workingset` — the node-partial-list
 /// membership flag (set_pair `set_node_partial_state`, slub.c:3596-3600).
@@ -163,7 +168,7 @@ pub fn set_cache_id(
 
 /// The counters word split (`struct freelist_counters`,
 /// mm/slab.h:82-97): `(inuse, objects, frozen)`.
-fn counters(word: u64) -> (u32, u32, bool) {
+pub(crate) fn counters(word: u64) -> (u32, u32, bool) {
     (
         (word & 0xffff) as u32,
         ((word >> 16) & 0x7fff) as u32,
@@ -171,29 +176,281 @@ fn counters(word: u64) -> (u32, u32, bool) {
     )
 }
 
-fn pack_counters(inuse: u32, objects: u32, frozen: bool) -> u64 {
+pub(crate) fn pack_counters(inuse: u32, objects: u32, frozen: bool) -> u64 {
     u64::from(inuse & 0xffff)
         | (u64::from(objects & 0x7fff) << 16)
         | if frozen { SL_FROZEN } else { 0 }
 }
 
+/// A plain snapshot of the pinned 16-byte `freelist_counters` pair.
+/// `freelist` is the model's sign-extended object-index encoding and
+/// `counters` is the packed inuse/objects/frozen word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FreelistSnapshot {
+    pub freelist: u64,
+    pub counters: u64,
+}
+
+/// A standalone 16-byte atomic freelist/counter pair.
+///
+/// The fields are atomic so a shared pair can be compared and exchanged by
+/// multiple execution contexts.  Record-backed operation uses
+/// `AtomicU64::from_mut` on the two record words directly; this type is not
+/// cast over a `PageObj`.
+#[repr(C, align(16))]
+pub struct FreelistCounters {
+    pub freelist: AtomicU64,
+    pub counters: AtomicU64,
+}
+
+/// Raw x86-64 `lock cmpxchg16b` operation.  The pointer is used only for the
+/// assembly memory operand; no Rust reference to the record overlay is formed.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[allow(unsafe_code)]
+unsafe fn compare_exchange_raw(
+    pair: *const FreelistCounters,
+    expected: FreelistSnapshot,
+    desired: FreelistSnapshot,
+) -> Result<(), FreelistSnapshot> {
+    let mut actual_lo = expected.freelist;
+    let mut actual_hi = expected.counters;
+    let success: u8;
+    // SAFETY: the caller supplies a live, 16-byte-aligned pair.  RBX is
+    // preserved around the instruction because LLVM reserves it for
+    // inline-asm operands.  RAX/RDX return the failed old pair.
+    unsafe {
+        asm!(
+            "push rbx",
+            "mov rbx, {new_lo}",
+            "lock cmpxchg16b [{ptr}]",
+            "sete sil",
+            "pop rbx",
+            ptr = in(reg) pair,
+            new_lo = in(reg) desired.freelist,
+            in("rcx") desired.counters,
+            inlateout("rax") expected.freelist => actual_lo,
+            inlateout("rdx") expected.counters => actual_hi,
+            out("sil") success,
+        );
+    }
+    if success != 0 {
+        Ok(())
+    } else {
+        Err(FreelistSnapshot {
+            freelist: actual_lo,
+            counters: actual_hi,
+        })
+    }
+}
+
+/// Locked all-or-nothing fallback shared by standalone pairs and record
+/// fields accessed through `AtomicU64::from_mut`.
+fn compare_exchange_locked_words(
+    freelist: &AtomicU64,
+    counters: &AtomicU64,
+    expected: FreelistSnapshot,
+    desired: FreelistSnapshot,
+) -> Result<(), FreelistSnapshot> {
+    static LOCK: AtomicBool = AtomicBool::new(false);
+    while LOCK
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        core::hint::spin_loop();
+    }
+    let current = FreelistSnapshot {
+        freelist: freelist.load(Ordering::Acquire),
+        counters: counters.load(Ordering::Acquire),
+    };
+    let result = if current == expected {
+        freelist.store(desired.freelist, Ordering::Release);
+        counters.store(desired.counters, Ordering::Release);
+        Ok(())
+    } else {
+        Err(current)
+    };
+    LOCK.store(false, Ordering::Release);
+    result
+}
+
+impl FreelistCounters {
+    /// Construct a pair for host-side atomic tests and early record setup.
+    pub const fn new(freelist: u64, counters: u64) -> Self {
+        Self {
+            freelist: AtomicU64::new(freelist),
+            counters: AtomicU64::new(counters),
+        }
+    }
+
+    /// Read both words with acquire ordering.
+    pub fn snapshot(&self) -> FreelistSnapshot {
+        FreelistSnapshot {
+            freelist: self.freelist.load(Ordering::Acquire),
+            counters: self.counters.load(Ordering::Acquire),
+        }
+    }
+
+    /// `try_cmpxchg_freelist`: atomically replace the pair only if it still
+    /// equals `expected`.  On conflict, return the pair observed by the
+    /// failed operation so the caller can rebuild its next transaction.
+    ///
+    /// x86-64 uses the pin's `cmpxchg16b` fast path.  Miri and targets without
+    /// that instruction use a locked atomic fallback; it preserves the same
+    /// all-or-nothing pair transition without claiming to be lock-free.
+    #[allow(unsafe_code)]
+    pub fn compare_exchange(
+        &self,
+        expected: FreelistSnapshot,
+        desired: FreelistSnapshot,
+    ) -> Result<(), FreelistSnapshot> {
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
+        if has_cmpxchg16b() {
+            // SAFETY: `self` is a live, 16-byte-aligned FreelistCounters.
+            return unsafe { compare_exchange_raw(core::ptr::from_ref(self), expected, desired) };
+        }
+
+        self.compare_exchange_locked(expected, desired)
+    }
+
+    /// Portable all-or-nothing fallback for Miri and targets without
+    /// `cmpxchg16b`.  The lock is only a fallback execution mechanism; the
+    /// pair itself remains atomic for observers.
+    fn compare_exchange_locked(
+        &self,
+        expected: FreelistSnapshot,
+        desired: FreelistSnapshot,
+    ) -> Result<(), FreelistSnapshot> {
+        compare_exchange_locked_words(&self.freelist, &self.counters, expected, desired)
+    }
+}
+
+/// x86-64 CPUID.1 ECX.CX16 (bit 13), used to select the same fast/slow
+/// split as the pin's `system_has_freelist_aba()`.
+#[cfg(all(target_arch = "x86_64", not(miri)))]
+fn has_cmpxchg16b() -> bool {
+    // CPUID leaf 1 is always present on x86-64 and has no side effects
+    // beyond returning feature bits.
+    let leaf = core::arch::x86_64::__cpuid(1);
+    leaf.ecx & (1 << 13) != 0
+}
+
+/// Serialized read of the record pair.  This path does not create an atomic
+/// overlay and is used only while the model is exclusively accessed.
+pub(crate) fn pair_snapshot(
+    model: &BuddyObjModel<'_>,
+    base_pfn: u64,
+) -> Result<FreelistSnapshot, SlabError> {
+    let page = head(model, base_pfn)?;
+    Ok(FreelistSnapshot {
+        freelist: page.index,
+        counters: page.private,
+    })
+}
+
+/// Atomic snapshot through `AtomicU64::from_mut` for compare-exchange and
+/// retry paths.  No record-to-atomic type cast is formed.
+pub fn pair_snapshot_mut(
+    model: &mut BuddyObjModel<'_>,
+    base_pfn: u64,
+) -> Result<FreelistSnapshot, SlabError> {
+    let page = head_mut(model, base_pfn)?;
+    let freelist = AtomicU64::from_mut(&mut page.index);
+    let counters = AtomicU64::from_mut(&mut page.private);
+    Ok(FreelistSnapshot {
+        freelist: freelist.load(Ordering::Acquire),
+        counters: counters.load(Ordering::Acquire),
+    })
+}
+
+/// Compare and exchange the actual record pair.  The outer error is a
+/// record-validity failure; the inner error is a contention snapshot that
+/// the caller must use for its next retry.
+#[allow(unsafe_code)]
+pub fn compare_exchange_freelist(
+    model: &mut BuddyObjModel<'_>,
+    base_pfn: u64,
+    expected: FreelistSnapshot,
+    desired: FreelistSnapshot,
+) -> Result<Result<(), FreelistSnapshot>, SlabError> {
+    gate(model, base_pfn)?;
+    let page = head_mut(model, base_pfn)?;
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    if has_cmpxchg16b() {
+        // SAFETY: the record is live and its first pair word is 16-byte
+        // aligned.  The pointer is used only for the assembly memory operand.
+        return Ok(unsafe {
+            compare_exchange_raw(
+                core::ptr::addr_of_mut!(page.index).cast(),
+                expected,
+                desired,
+            )
+        });
+    }
+    let freelist = AtomicU64::from_mut(&mut page.index);
+    let counters = AtomicU64::from_mut(&mut page.private);
+    Ok(compare_exchange_locked_words(
+        freelist, counters, expected, desired,
+    ))
+}
+
+/// Retry a freelist/counter transaction until its compare-exchange wins.
+/// The closure is called again with each conflict snapshot, allowing the
+/// caller to rebuild the tail link and counters instead of replaying a stale
+/// write.  The successful call returns the previous pair for the consumer's
+/// object/identity observation.
+pub fn update_freelist_pair<E>(
+    pair: &FreelistCounters,
+    mut desired: impl FnMut(FreelistSnapshot) -> Result<FreelistSnapshot, E>,
+) -> Result<FreelistSnapshot, E> {
+    let mut expected = pair.snapshot();
+    loop {
+        let next = desired(expected)?;
+        match pair.compare_exchange(expected, next) {
+            Ok(()) => return Ok(expected),
+            Err(actual) => expected = actual,
+        }
+    }
+}
+
+#[allow(unsafe_code)]
+fn store_freelist(
+    model: &mut BuddyObjModel<'_>,
+    base_pfn: u64,
+    value: u64,
+) -> Result<(), SlabError> {
+    let page = head_mut(model, base_pfn)?;
+    AtomicU64::from_mut(&mut page.index).store(value, Ordering::Release);
+    Ok(())
+}
+
+#[allow(unsafe_code)]
+fn store_counters(
+    model: &mut BuddyObjModel<'_>,
+    base_pfn: u64,
+    value: u64,
+) -> Result<(), SlabError> {
+    let page = head_mut(model, base_pfn)?;
+    AtomicU64::from_mut(&mut page.private).store(value, Ordering::Release);
+    Ok(())
+}
+
 /// `slab->objects` (`allocate_slab`, slub.c:3485).
 pub fn objects(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<u32, SlabError> {
     gate(model, base_pfn)?;
-    Ok(counters(head(model, base_pfn)?.private).1)
+    Ok(counters(pair_snapshot(model, base_pfn)?.counters).1)
 }
 
 /// `slab->inuse` (the counters word).
 pub fn inuse(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<u32, SlabError> {
     gate(model, base_pfn)?;
-    Ok(counters(head(model, base_pfn)?.private).0)
+    Ok(counters(pair_snapshot(model, base_pfn)?.counters).0)
 }
 
 /// The counters word's `frozen` bit (SL_frozen — the `frozen()`
 /// read on the `struct slab` overlay).
 pub fn frozen(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<bool, SlabError> {
     gate(model, base_pfn)?;
-    Ok(counters(head(model, base_pfn)?.private).2)
+    Ok(counters(pair_snapshot(model, base_pfn)?.counters).2)
 }
 
 /// `slab->inuse = count` (`alloc_from_new_slab`, slub.c:4506).
@@ -203,10 +460,9 @@ pub fn set_inuse(
     inuse: u32,
 ) -> Result<(), SlabError> {
     gate(model, base_pfn)?;
-    let e = head_mut(model, base_pfn)?;
-    let (_, objects, frozen) = counters(e.private);
-    e.private = pack_counters(inuse, objects, frozen);
-    Ok(())
+    let snapshot = pair_snapshot(model, base_pfn)?;
+    let (_, objects, frozen) = counters(snapshot.counters);
+    store_counters(model, base_pfn, pack_counters(inuse, objects, frozen))
 }
 
 /// `slab->freelist` — the head as the model's object-index encoding
@@ -216,7 +472,7 @@ pub fn set_inuse(
 /// record, docs/design/backing-owned-pages.md §4).
 pub fn freelist_head(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<i32, SlabError> {
     gate(model, base_pfn)?;
-    Ok(head(model, base_pfn)?.index as i64 as i32)
+    Ok(pair_snapshot(model, base_pfn)?.freelist as i64 as i32)
 }
 
 /// The freelist head set (`build_slab_freelist`,
@@ -227,8 +483,7 @@ pub fn set_freelist_head(
     head_idx: i32,
 ) -> Result<(), SlabError> {
     gate(model, base_pfn)?;
-    head_mut(model, base_pfn)?.index = head_idx as i64 as u64;
-    Ok(())
+    store_freelist(model, base_pfn, head_idx as i64 as u64)
 }
 
 /// `get_freelist_nofreeze(s, slab, &count)` (slub.c:4448-4465 —
@@ -239,12 +494,20 @@ pub fn freelist_detach(
     base_pfn: u64,
 ) -> Result<(i32, u32), SlabError> {
     gate(model, base_pfn)?;
-    let e = head_mut(model, base_pfn)?;
-    let head_idx = e.index as i64 as i32;
-    let (inuse_now, objs, frozen) = counters(e.private);
-    e.index = -1i64 as u64;
-    e.private = pack_counters(objs, objs, frozen);
-    Ok((head_idx, objs - inuse_now))
+    let mut expected = pair_snapshot_mut(model, base_pfn)?;
+    loop {
+        let (inuse_now, objs, frozen) = counters(expected.counters);
+        let desired = FreelistSnapshot {
+            freelist: -1i64 as u64,
+            counters: pack_counters(objs, objs, frozen),
+        };
+        match compare_exchange_freelist(model, base_pfn, expected, desired)? {
+            Ok(()) => {
+                return Ok((expected.freelist as i64 as i32, objs - inuse_now));
+            }
+            Err(actual) => expected = actual,
+        }
+    }
 }
 
 /// `slab_test_node_partial` / the list-membership flag (SL_partial).
@@ -566,14 +829,20 @@ pub fn init_slab(
     // (B4a record leg appended by the migration; the PG_head/order
     // compound marks were written by the buddy alloc — this function
     // only carries the SLUB-owned fields and the tag.)
-    let e = model
+    {
+        let e = model
+            .memmap
+            .page_mut(base_pfn)
+            .ok_or(SlabError::PfnUnbacked(base_pfn))?;
+        e.next = (cache_id as u64) << 1;
+    }
+    store_freelist(model, base_pfn, -1i64 as u64)?;
+    store_counters(model, base_pfn, pack_counters(0, objects, false))?;
+    model
         .memmap
         .page_mut(base_pfn)
-        .ok_or(SlabError::PfnUnbacked(base_pfn))?;
-    e.next = (cache_id as u64) << 1;
-    e.index = -1i64 as u64;
-    e.private = pack_counters(0, objects, false);
-    e.page_type = PGTY_SLAB;
+        .ok_or(SlabError::PfnUnbacked(base_pfn))?
+        .page_type = PGTY_SLAB;
     Ok(())
 }
 

@@ -1,39 +1,42 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! The per-CPU sheaf lock: `local_trylock` / `local_lock` with
-//! IRQ-save semantics (include/linux/local_lock_internal.h,
-//! mm/slub.c `cpu_sheaves->lock`).
+//! Per-CPU sheaf locks and shared ownership cells.
 //!
-//! Upstream the lock is a `local_trylock_t` per `kmem_cache`:
-//! acquisition disables preemption, `local_lock_irqsave` also
-//! disables interrupts and returns the saved state for
-//! `local_unlock_irqrestore`. The fast paths (`free_to_pcs`,
-//! `__free_to_pcs_batch`) use the trylock and decline (return
-//! false / 0) when another CPU or an IRQ handler holds it.
-//!
-//! This model is single-CPU: the held flag plus the per-CPU
-//! preemption/IRQ accounting are real state, and the trylock
-//! genuinely declines while held (tests simulate a competing
-//! holder by acquiring the lock first). The `&mut` discipline of
-//! `SlubState` still serializes callers; the lock adds the
-//! contention outcome the `&mut` alone cannot express.
+//! The serialized `held` flag and preemption/IRQ accounting retain the
+//! existing single-threaded model.  `SharedOwner` provides real atomic owner
+//! identity for concurrent lock operations and owner-aware migration; it is
+//! stored separately from the lock records so no shared `u64`/`usize` field
+//! is cast to an atomic type.
+
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::slab::SlabError;
 
-/// The per-CPU interrupt/preemption state the lock manipulates.
+/// Owner value used for an unlocked lock.  CPU owner IDs start at zero.
+pub const UNLOCKED_OWNER: usize = usize::MAX;
+
+/// The per-CPU interrupt/preemption state and owner identity.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CpuState {
     /// Whether interrupts are enabled on this CPU.
     pub interrupts_enabled: bool,
     /// The preemption nesting depth (0 = preemptible).
     pub preempt_depth: u32,
+    /// Owner identity used by shared lock operations.
+    pub owner: usize,
 }
 
 impl CpuState {
-    /// A CPU with interrupts enabled and preemption on.
+    /// A CPU with interrupts enabled, preemption on, and owner zero.
     pub const fn new() -> Self {
+        Self::with_owner(0)
+    }
+
+    /// Construct CPU state with a distinct owner identity.
+    pub const fn with_owner(owner: usize) -> Self {
         Self {
             interrupts_enabled: true,
             preempt_depth: 0,
+            owner,
         }
     }
 }
@@ -50,9 +53,8 @@ impl CpuLock {
         Self { held: false }
     }
 
-    /// `local_trylock()`: acquire without blocking. On success
-    /// preemption is disabled; on failure (already held) nothing
-    /// changes and the caller must decline the fast path.
+    /// `local_trylock()`: acquire without blocking.  On success preemption
+    /// is disabled; on failure (already held) nothing changes.
     pub fn trylock(&mut self, cpu: &mut CpuState) -> bool {
         if self.held {
             return false;
@@ -62,8 +64,8 @@ impl CpuLock {
         true
     }
 
-    /// `local_trylock_irqsave()`: as `trylock`, also disabling
-    /// interrupts and returning the saved enabled state.
+    /// `local_trylock_irqsave()`: as `trylock`, also disabling interrupts
+    /// and returning the saved enabled state.
     pub fn trylock_irqsave(&mut self, cpu: &mut CpuState) -> Option<bool> {
         if self.held {
             return None;
@@ -75,8 +77,8 @@ impl CpuLock {
         Some(saved)
     }
 
-    /// `local_lock()`: acquire or fail loud (the single-threaded
-    /// model cannot block; a held lock here is reentrancy).
+    /// `local_lock()`: acquire or fail loud (the single-threaded model
+    /// cannot block; a held lock here is reentrancy).
     pub fn lock(&mut self, cpu: &mut CpuState) -> Result<(), SlabError> {
         if !self.trylock(cpu) {
             return Err(SlabError::LocalLockContended);
@@ -84,8 +86,8 @@ impl CpuLock {
         Ok(())
     }
 
-    /// `local_lock_irqsave()`: blocking form of the IRQ-save
-    /// trylock; returns the saved interrupt state.
+    /// `local_lock_irqsave()`: blocking form of the IRQ-save trylock;
+    /// returns the saved interrupt state.
     pub fn lock_irqsave(&mut self, cpu: &mut CpuState) -> Result<bool, SlabError> {
         self.trylock_irqsave(cpu)
             .ok_or(SlabError::LocalLockContended)
@@ -102,8 +104,8 @@ impl CpuLock {
         Ok(())
     }
 
-    /// `local_unlock_irqrestore()`: release and restore the
-    /// interrupt state saved by `trylock_irqsave`/`lock_irqsave`.
+    /// `local_unlock_irqrestore()`: release and restore the interrupt state
+    /// saved by `trylock_irqsave`/`lock_irqsave`.
     pub fn unlock_irqrestore(
         &mut self,
         cpu: &mut CpuState,
@@ -112,5 +114,54 @@ impl CpuLock {
         self.unlock(cpu)?;
         cpu.interrupts_enabled = saved_enabled;
         Ok(())
+    }
+}
+
+/// An actual atomic owner cell used by shared lock operations.
+#[derive(Debug)]
+pub struct SharedOwner {
+    owner: AtomicUsize,
+}
+
+impl SharedOwner {
+    /// Unlocked owner cell.
+    pub const fn new() -> Self {
+        Self {
+            owner: AtomicUsize::new(UNLOCKED_OWNER),
+        }
+    }
+
+    /// Current owner identity.
+    pub fn get(&self) -> usize {
+        self.owner.load(Ordering::Acquire)
+    }
+
+    /// Set the owner during serialized lock acquisition/release.
+    pub(crate) fn set(&self, owner: usize) {
+        self.owner.store(owner, Ordering::Release);
+    }
+
+    /// Atomically acquire `owner` if the cell is unlocked.
+    pub fn trylock(&self, owner: usize) -> bool {
+        if owner == UNLOCKED_OWNER {
+            return false;
+        }
+        self.owner
+            .compare_exchange(UNLOCKED_OWNER, owner, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    /// Atomically release `owner`, failing if another owner holds the cell.
+    pub fn unlock(&self, owner: usize) -> Result<(), SlabError> {
+        self.owner
+            .compare_exchange(owner, UNLOCKED_OWNER, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| ())
+            .map_err(|_| SlabError::LocalUnlockUnheld)
+    }
+}
+
+impl Default for SharedOwner {
+    fn default() -> Self {
+        Self::new()
     }
 }

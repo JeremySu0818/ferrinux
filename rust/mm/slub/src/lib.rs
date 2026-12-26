@@ -57,6 +57,7 @@ pub mod kmalloc_api;
 pub mod ksize;
 pub mod large;
 pub mod lock;
+pub mod ownership;
 pub mod pool;
 pub mod rcu;
 pub mod sheaf;
