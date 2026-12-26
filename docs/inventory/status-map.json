@@ -210,6 +210,8 @@
         "docs/evidence/smp-locking/locked-queue-complete-summary.txt",
         "docs/evidence/smp-locking/locked-queue-complete-logs.tar.gz",
         "docs/evidence/smp-locking/shared-slub-miri-summary.txt",
+        "docs/evidence/smp-locking/shared-slub-complete-summary.txt",
+        "docs/evidence/smp-locking/shared-slub-complete-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-shared-slub-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-locked-queue-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-page-type-q1114-logs.tar.gz",

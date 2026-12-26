@@ -31,8 +31,8 @@ A locked deferred queue increment now passes 247 SLUB tests in each profile,
 its full six-target pool passed **90/90** for revision `2bfce4b`.
 A serialized `SharedSlub` ownership foundation now passes 248 SLUB tests in
 each profile, 1,859 workspace tests, 27/27 focused Miri, and a pinned-QEMU
-**20/20** matrix; its full six-target pool is pending. It is serialized, not
-SMP. `SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
+**20/20** matrix; its full six-target pool passed **91/91** for revision `c12c17f`. It is
+serialized, not SMP. `SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
 failure, not a payload regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record

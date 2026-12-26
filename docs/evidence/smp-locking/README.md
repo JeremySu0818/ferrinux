@@ -231,7 +231,9 @@ matrix pass **20/20**; see `debug-shared-slub.log.gz`,
 `matrix-shared-slub-q1114.log.gz`, and `matrix-shared-slub-q1114-logs.tar.gz`.
 The image SHA-256 is
 `d64c5150f762f7062f861f373c12023dc1f0846b84916f6a7a8fd82a2a310425`.
-The full six-target Miri pool for this revision is pending.  Per-CPU parallel
+The full six-target Miri pool for revision `c12c17f` passed **91/91** with
+zero ignored (`shared-slub-complete-summary.txt`,
+`shared-slub-complete-results.json`, and `shared-slub-complete-logs.tar.gz`).  Per-CPU parallel
 scheduler execution, sheaf allocator ownership, other non-pair record fields,
 and CPU hotplug remain open; `smp` stays **recheck**.
 
