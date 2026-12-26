@@ -77,8 +77,12 @@ pub struct VmAreaModel {
 /// release accounting. `N` = nr_cpu_ids, `A` = the area table
 /// capacity.
 pub struct VfreeDeferredState<const N: usize, const A: usize> {
-    /// The per-cpu instances (index = cpu).
+    /// The owned per-cpu instances used by host fixtures. A payload may
+    /// instead bind the mapped per-cpu array with [`Self::bind_percpu`].
     pub percpu: [VfreeDeferred; N],
+    /// Exposed address of an externally owned per-cpu array; zero selects
+    /// the owned array. Integer storage preserves the state's auto traits.
+    external_percpu: usize,
     /// The modeled `vmap_area`/`vm_struct` table (the
     /// `remove_vm_area` domain — module reductions).
     areas: [Cell<VmAreaModel>; A],
@@ -106,6 +110,7 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
         };
         Self {
             percpu: [const { VfreeDeferred::new() }; N],
+            external_percpu: 0,
             areas: [const { Cell::new(ZERO_AREA) }; A],
             freed_areas: Cell::new(0),
             freed_pages: Cell::new(0),
@@ -114,15 +119,77 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
         }
     }
 
+    /// Bind an externally owned, stationary per-cpu array. The caller
+    /// must keep it alive and at a fixed address until this state is no
+    /// longer used and every queued work item has completed or been
+    /// cancelled. Binding is only permitted before `vbq_init` so a live
+    /// queue cannot be rebound underneath its workers.
+    ///
+    /// # Safety
+    /// The array must satisfy the same per-CPU storage and work-item
+    /// lifetime contract as the owned array, including all embedded
+    /// `Work` entries and their callback storage.
+    #[allow(unsafe_code)]
+    pub unsafe fn bind_percpu(&mut self, percpu: &mut [VfreeDeferred; N]) {
+        assert!(!self.vbq_inited, "cannot rebind initialized vfree state");
+        for p in self.percpu() {
+            assert!(
+                !p.wq.work_pending() && (p.list.first.load(Ordering::Relaxed) == 0),
+                "cannot rebind vfree state with pending work or areas"
+            );
+        }
+        self.external_percpu = core::ptr::from_mut(percpu).expose_provenance();
+    }
+
+    #[allow(unsafe_code)]
+    fn percpu(&self) -> &[VfreeDeferred; N] {
+        if self.external_percpu == 0 {
+            &self.percpu
+        } else {
+            // SAFETY: `bind_percpu` requires the external array to remain
+            // alive and stationary for this state's entire use.
+            unsafe {
+                &*core::ptr::with_exposed_provenance::<[VfreeDeferred; N]>(self.external_percpu)
+            }
+        }
+    }
+
+    #[allow(unsafe_code)]
+    fn percpu_mut(&mut self) -> &mut [VfreeDeferred; N] {
+        if self.external_percpu == 0 {
+            &mut self.percpu
+        } else {
+            // SAFETY: same external-array lifetime contract as `percpu`.
+            unsafe {
+                &mut *core::ptr::with_exposed_provenance_mut::<[VfreeDeferred; N]>(
+                    self.external_percpu,
+                )
+            }
+        }
+    }
+
+    /// Initialize one per-CPU deferred list and its work item. The payload
+    /// calls this in its original per-CPU loop order; `vbq_init` uses the
+    /// same helper for the owned-array convenience path.
+    pub fn vbq_init_cpu(&mut self, cpu: usize, func: u64) {
+        assert!(cpu < N, "vfree cpu out of range");
+        let p = &mut self.percpu_mut()[cpu];
+        assert!(
+            !p.wq.work_pending() && (p.list.first.load(Ordering::Relaxed) == 0),
+            "cannot reinitialize nonempty vfree state"
+        );
+        p.list.init(); // init_llist_head (:5550)
+        p.wq.init_work(func); // INIT_WORK (:5551)
+    }
+
     /// The vbq loop's deferred leg (vmalloc.c:5549-5551 for each
     /// possible cpu): `init_llist_head(&p->list)` + `INIT_WORK(
     /// &p->wq, delayed_vfree_work)`. `func` is the pin's `_func`
     /// operand (the model stores the executor's dispatch trampoline;
     /// the payload stores the real `delayed_vfree_work`).
     pub fn vbq_init(&mut self, func: u64) {
-        for p in self.percpu.iter_mut() {
-            p.list.init(); // init_llist_head (:5550)
-            p.wq.init_work(func); // INIT_WORK (:5551)
+        for cpu in 0..N {
+            self.vbq_init_cpu(cpu, func);
         }
         self.vbq_inited = true;
     }
@@ -208,7 +275,7 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
             // :3437 `if (addr && …)` — the NULL leg: no-op.
             return Ok(false);
         }
-        let added = unsafe { self.percpu[cpu].list.add(addr as usize as *mut LlistNode) };
+        let added = unsafe { self.percpu()[cpu].list.add(addr as usize as *mut LlistNode) };
         if added {
             // :3438 `schedule_work(&p->wq);`. SAFETY: the embedded
             // `wq` is a live, pinned Work (the per-cpu instance
@@ -216,11 +283,11 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
             // `WorkqueueState`'s pinning contract covers the
             // addresses IT stores).
             if let Err(err) =
-                unsafe { st.queue_work(core::ptr::from_ref(&self.percpu[cpu].wq).cast_mut()) }
+                unsafe { st.queue_work(core::ptr::from_ref(&self.percpu()[cpu].wq).cast_mut()) }
             {
                 // The first add owned the entire list. No other producer
                 // can interleave in the serialized model.
-                self.percpu[cpu].list.del_all();
+                self.percpu()[cpu].list.del_all();
                 return Err(err);
             }
             return Ok(true);
@@ -250,13 +317,13 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
         // :3410 container_of — the membership identity (a foreign w
         // is memory corruption; fail loud).
         let cpu = (0..N)
-            .find(|&i| core::ptr::addr_of!(self.percpu[i].wq) == w)
+            .find(|&i| core::ptr::addr_of!(self.percpu()[i].wq) == w)
             .expect("delayed_vfree_work: foreign work pointer");
         // :3413 `llist_del_all(&p->list)` + the safe walk. SAFETY:
         // the chain's nodes are the pinned areas (each stays valid
         // until its own vfree — the pin's contract; the next word
         // is the linkage itself).
-        let mut llnode = self.percpu[cpu].list.del_all();
+        let mut llnode = self.percpu()[cpu].list.del_all();
         while !llnode.is_null() {
             let t = unsafe { (*llnode).next() };
             // :3414 `vfree(llnode);` — the node address IS the
@@ -314,13 +381,13 @@ impl<const N: usize, const A: usize> VfreeDeferredState<N, A> {
                           // llist_for_each_safe over aliased areas).
     pub unsafe fn pending_iter(&self, cpu: usize) -> PendingIter {
         PendingIter {
-            next: self.percpu[cpu].list.first.load(Ordering::Relaxed),
+            next: self.percpu()[cpu].list.first.load(Ordering::Relaxed),
         }
     }
 
     /// The current work item's data word (observation leg).
     pub fn work_data(&self, cpu: usize) -> u64 {
-        self.percpu[cpu].wq.data()
+        self.percpu()[cpu].wq.data()
     }
 }
 

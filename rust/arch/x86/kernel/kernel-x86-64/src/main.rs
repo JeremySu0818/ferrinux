@@ -3785,6 +3785,12 @@ static MB18F_VMAP_BLOCK_QUEUE: vmalloc::VmapBlockQueue = vmalloc::VmapBlockQueue
 #[link_section = ".data..percpu"]
 static MB18F_VFREE_DEFERRED: vmalloc::VfreeDeferred = vmalloc::VfreeDeferred::new();
 
+// The deferred-vfree area registry is model state, not a per-CPU template.
+// Its per-CPU list/work array is bound to the mapped instances below; the
+// bounded area table remains the recorded model capacity, not a Linux limit.
+static mut MB18F_VFREE_STATE: vmalloc::vfree::VfreeDeferredState<4, 16> =
+    vmalloc::vfree::VfreeDeferredState::new();
+
 /// M-B.17b inc 2c: the qnodes per-cpu variable — the qspinlock slowpath's
 /// MCS nodes (qspinlock.c:80 DEFINE_PER_CPU_ALIGNED(struct qnode,
 /// qnodes[_Q_MAX_NODES]) — 4 × 16 = 64 bytes, ____cacheline_aligned =
@@ -6083,26 +6089,16 @@ fn panic_model_percpu_setup() -> ! {
     halt_forever()
 }
 
-/// M-B.18f.4c boundary: `delayed_vfree_work` (vmalloc.c:3408-3416 —
-/// container_of + llist_del_all + the vfree() loop over the deferred
-/// list). The vbq loop's INIT_WORK leg (:5551) only STORES this
-/// function's pointer (the loop never CALLS it — the C's INIT_WORK
-/// chain, workqueue.h:302-312, is pure stores); the body belongs to
-/// the vfree unit (the trigger: the first vfree_atomic caller running
-/// the real workqueue machinery). Payload: the panic model — an
-/// actual handler firing before the vfree unit lands is a sequencing
-/// violation; fail-loud (the repo precedent — no fake body).
-unsafe extern "C" fn delayed_vfree_work_model(_w: *mut workqueue::Work) -> ! {
-    panic_model_delayed_vfree_work()
-}
-
-/// M-B.18f.4c: the delayed_vfree_work model sentinel (UNREACHABLE on
-/// a correct boot — the per-cpu work is never queued pre-scheduler).
-fn panic_model_delayed_vfree_work() -> ! {
-    record(|co| {
-        co.bytes(b"FERRINUX-PANIC-MODEL: delayed_vfree_work fired\n");
-    });
-    halt_forever()
+/// `delayed_vfree_work` (vmalloc.c:3408-3415): the real worker body.
+/// The vbq loop only stores this pointer during the silent boot window;
+/// a later `vfree_atomic` caller queues it through the bound per-CPU
+/// state. No vfree is queued by the boot itself.
+unsafe extern "C" fn delayed_vfree_work_model(w: *mut workqueue::Work) {
+    // SAFETY: the payload binds MB18F_VFREE_STATE to the mapped per-CPU
+    // array before INIT_WORK publishes this callback. The array and its
+    // area registry remain live for the whole kernel boot.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_VFREE_STATE) };
+    unsafe { state.delayed_vfree_work(w) };
 }
 
 /// M-B.18f.4c: the vbq loop body — the per-cpu vmap_block_queue/
@@ -6138,9 +6134,28 @@ fn mb18f4_vbq_init() {
         // 4u32` :percpu setup — the golden -smp 4; the payload pins
         // nr_cpu_ids = 4, the slub NR_CPU_IDS precedent).
         let num_possible = 4u32;
-        // The INIT_WORK func operand (:5551): the delayed_vfree_work
-        // MODEL pointer (the store-only leg — see the model's docs).
+        // The INIT_WORK func operand (:5551): the real delayed_vfree_work
+        // dispatch trampoline. Bind the area state to the mapped per-CPU
+        // array before publishing it; the array is contiguous in the f.3
+        // embed chunk, which is checked rather than assumed.
         let func = delayed_vfree_work_model as *const () as u64;
+        let vfree_state = &mut *core::ptr::addr_of_mut!(MB18F_VFREE_STATE);
+        let vfree_base =
+            state
+                .layout
+                .per_cpu_ptr(core::ptr::addr_of!(MB18F_VFREE_DEFERRED), state.delta, 0)
+                as *mut vmalloc::VfreeDeferred;
+        for cpu in 0..num_possible {
+            let p = state.layout.per_cpu_ptr(
+                core::ptr::addr_of!(MB18F_VFREE_DEFERRED),
+                state.delta,
+                cpu,
+            ) as *mut vmalloc::VfreeDeferred;
+            if p != vfree_base.add(cpu as usize) {
+                panic_model_vbq_init();
+            }
+        }
+        vfree_state.bind_percpu(&mut *(vfree_base as *mut [vmalloc::VfreeDeferred; 4]));
 
         for cpu in 0..num_possible {
             // vbq = &per_cpu(vmap_block_queue, i) (:5546).
@@ -6153,21 +6168,17 @@ fn mb18f4_vbq_init() {
             (*vbq).lock.spin_lock_init();
             // INIT_LIST_HEAD(&vbq->free) (:5548 — the self-link).
             (*vbq).free.init();
-            // p = &per_cpu(vfree_deferred, i) (:5549).
-            let p = state.layout.per_cpu_ptr(
-                core::ptr::addr_of!(MB18F_VFREE_DEFERRED),
-                state.delta,
-                cpu,
-            ) as *mut vmalloc::VfreeDeferred;
-            // init_llist_head(&p->list) (:5550 — first := NULL).
-            (*p).list.init();
-            // INIT_WORK(&p->wq, delayed_vfree_work) (:5551 — data :=
-            // WORK_STRUCT_NO_POOL + the entry self-link + the func).
-            (*p).wq.init_work(func);
+            // The bound state resolves p = &per_cpu(vfree_deferred, i)
+            // (:5549) and initializes its list and work item.
+            // init_llist_head(&p->list) + INIT_WORK(&p->wq,
+            // delayed_vfree_work) (:5550-5551), through the bound state so
+            // the callback and the mapped per-CPU instance share storage.
+            vfree_state.vbq_init_cpu(cpu as usize, func);
             // xa_init(&vbq->vmap_blocks) (:5552 — xa_init_flags 0:
             // the spin val 0 + flags 0 + head NULL).
             (*vbq).vmap_blocks.init();
         }
+        vfree_state.vbq_inited = true;
 
         // The boot verification pass — the loop's stores re-read and
         // pinned (silent on success).

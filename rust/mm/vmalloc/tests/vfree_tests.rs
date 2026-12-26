@@ -14,7 +14,7 @@
 
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use vmalloc::vfree::VfreeDeferredState;
+use vmalloc::{vfree::VfreeDeferredState, VfreeDeferred};
 use workqueue::{Work, WorkqueueState};
 
 const N: usize = 4; // nr_cpu_ids (the golden -smp 4)
@@ -272,6 +272,45 @@ fn flush_completes_before_teardown() {
     assert_eq!(pending(vf, 0), Vec::<u64>::new());
     assert_eq!(worklist(st, 0), Vec::<u64>::new(), "barrier self-drained");
     assert!(!vf.percpu[0].wq.work_pending());
+}
+
+#[test]
+fn bound_percpu_state_completes_through_mapped_storage() {
+    let _g = lock();
+    let (st, _owned) = fresh();
+    let vf = Box::leak(Box::new(VfreeDeferredState::<N, A>::new()));
+    let external = Box::leak(Box::new([
+        VfreeDeferred::new(),
+        VfreeDeferred::new(),
+        VfreeDeferred::new(),
+        VfreeDeferred::new(),
+    ]));
+    // SAFETY: the leaked array remains stationary for the entire test,
+    // and binding happens before any work is initialized or queued.
+    unsafe { vf.bind_percpu(external) };
+    vf.vbq_init(delayed_vfree_work as *const () as u64);
+    VF.store(
+        vf as *const _ as *mut VfreeDeferredState<N, A>,
+        Ordering::SeqCst,
+    );
+
+    let a1 = make_area(vf, 2);
+    let a2 = make_area(vf, 3);
+    unsafe { vf.vfree_atomic(st, a1) }.unwrap();
+    unsafe { vf.vfree_atomic(st, a2) }.unwrap();
+    let work = core::ptr::from_ref(&external[0].wq).cast_mut();
+    assert_eq!(worklist(st, 0), vec![work as u64]);
+    assert_eq!(
+        vf.freed_areas.get(),
+        0,
+        "the paused worker released nothing"
+    );
+
+    assert!(unsafe { st.flush_work(work) }.unwrap());
+    assert_eq!(vf.freed_areas.get(), 2);
+    assert_eq!(vf.freed_pages.get(), 5);
+    assert!(pending(vf, 0).is_empty());
+    assert!(!external[0].wq.work_pending());
 }
 
 /// `cancel_work_sync` (:4562) removes only the WORK — the deferred
