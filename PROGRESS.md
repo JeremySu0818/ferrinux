@@ -25,8 +25,10 @@ the model (image SHA-256 `6d7628991139a4831d55675ffe7bf001407a27f17d2a778a4dc20b
 The committed verifier log is `docs/evidence/workers-bound/verify-workers.log`.
 Do not queue vfree during the silent pre-scheduler boot window.
 A real system workqueue owner and a live deferred-free caller remain open, as
-are the area-table model bound and real SMP scheduling. Do not claim closure
-from serialized fixtures. No push, publication, or deployment.
+are the area-table model bound and real SMP scheduling. The evidence-only
+commit `7bb6b36` records the successful committed verifier. Next: inspect and
+implement the `offline` CPUHP lifecycle dispatch prerequisite without closing
+`workers` from serialized fixtures. No push, publication, or deployment.
 
 ```sh
 python3 tools/tests/context.py workers mm/vmalloc.c:3408-3439 rust/mm/vmalloc/src/vfree.rs:187-270 rust/mm/vmalloc/tests/vfree_tests.rs:248-275
