@@ -21,6 +21,7 @@ use slub::free::__kfree_rcu_sheaf;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::rcu::RcuKind;
+use slub::shared::SharedSlub;
 use slub::sheaf::{new_slab, SlubState, SHEAF_NONE};
 use slub::slab::{
     alloc_from_new_slab, object_address, object_index, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
@@ -789,4 +790,39 @@ fn shared_sheaf_processing_retains_owner_across_new_arrivals() {
     work.finish_sheaf_delivery();
     assert_eq!(work.sheaf_pending_len(), 0);
     assert!(work.take_sheaf_for_delivery().is_none());
+}
+
+#[test]
+fn shared_slub_serializes_producers_and_delivery() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 914, 4);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    let completed = Arc::new(AtomicUsize::new(0));
+    let mut producers = Vec::new();
+    for object in objs.iter().copied() {
+        let shared = shared.clone();
+        let completed = completed.clone();
+        producers.push(std::thread::spawn(move || {
+            shared.defer_free(a, object).unwrap();
+            completed.fetch_add(1, Ordering::SeqCst);
+        }));
+    }
+
+    let zonelist = [ZONE_DMA];
+    let mut freed = 0;
+    while completed.load(Ordering::SeqCst) < 4 || shared.pending_len() != 0 {
+        let (object_count, _) = shared.run_deferred_work(&zonelist).unwrap();
+        freed += object_count;
+        if object_count == 0 {
+            std::thread::yield_now();
+        }
+    }
+    for producer in producers {
+        producer.join().unwrap();
+    }
+
+    assert_eq!(freed, 4);
+    assert_eq!(shared.pending_len(), 0);
+    assert_eq!(shared.sheaf_pending_len(), 0);
 }

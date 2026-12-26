@@ -60,6 +60,7 @@ pub mod lock;
 pub mod ownership;
 pub mod pool;
 pub mod rcu;
+pub mod shared;
 pub mod sheaf;
 pub mod shrink;
 pub mod slab;

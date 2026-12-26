@@ -1,0 +1,4 @@
+MIRI PARALLEL package=slub jobs=1
+defer_tests: rc=0 seconds=38.328 passed=27 failed=0 ignored=0 log=/tmp/opencode/miri-slub-shared-slub/defer_tests.log
+TOTAL passed=27 failed=0 ignored=0 expected=27
+RESULT PASS

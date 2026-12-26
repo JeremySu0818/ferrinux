@@ -210,6 +210,31 @@ zero ignored (`locked-queue-complete-summary.txt`,
 IRQ execution, other non-pair record fields, and CPU hotplug remain open; `smp`
 stays **recheck**.
 
+## Serialized shared SLUB owner — 2026-12-27
+
+`SharedSlub` owns `SlubState` and its buddy model under one acquire/release
+lock and calls the unchanged production defer and drain operations.  No
+reference into either object escapes a method; errors and unwinding release
+the lock while retaining ownership.  This is a serialized ownership
+foundation, not an SMP scheduler or a claim of parallel execution.
+
+A real-thread regression runs four producers and the delivery consumer,
+freeing every object exactly once and leaving both queues empty.  The defer
+suite passes **27 tests** natively and **27/27** under Miri
+(`shared-slub-miri-summary.txt`, `shared-slub-miri-results.json`, and
+`shared-slub-miri.log.gz`).  SLUB debug and release each pass **248 tests**,
+and the staged workspace gate passes **1,859 tests**.  SMP, reclaim, slub-init, and
+offline differentials pass.  Payload build/`xtask verify` and the pinned-QEMU
+matrix pass **20/20**; see `debug-shared-slub.log.gz`,
+`release-shared-slub.log.gz`, `workspace-shared-slub-staged.log.gz`,
+`payload-build-shared-slub.log.gz`, `payload-verify-shared-slub.log.gz`,
+`matrix-shared-slub-q1114.log.gz`, and `matrix-shared-slub-q1114-logs.tar.gz`.
+The image SHA-256 is
+`d64c5150f762f7062f861f373c12023dc1f0846b84916f6a7a8fd82a2a310425`.
+The full six-target Miri pool for this revision is pending.  Per-CPU parallel
+scheduler execution, sheaf allocator ownership, other non-pair record fields,
+and CPU hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

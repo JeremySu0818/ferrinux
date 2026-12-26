@@ -29,16 +29,20 @@ tests, and a pinned-QEMU **20/20** matrix; its full six-target Miri pool passed 
 A locked deferred queue increment now passes 247 SLUB tests in each profile,
 1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
 its full six-target pool passed **90/90** for revision `2bfce4b`.
-`SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
+A serialized `SharedSlub` ownership foundation now passes 248 SLUB tests in
+each profile, 1,859 workspace tests, 27/27 focused Miri, and a pinned-QEMU
+**20/20** matrix; its full six-target pool is pending. It is serialized, not
+SMP. `SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
 failure, not a payload regression.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
-Caller audit: the shared `IrqWork` pending transition and locked `DeferredWork`
-queue are implemented, but `__slab_free`, optimistic return, and partial-node
-allocation still require `&mut SlubState`/`&mut BuddyObjModel` for freepointer
-and node-list/sheaf ownership. The scheduler and sheaf allocator need the same
+Caller audit: the shared `IrqWork` pending transition, locked `DeferredWork`
+queue, and serialized `SharedSlub` owner are implemented, but `__slab_free`,
+optimistic return, and partial-node allocation still require `&mut SlubState`/
+`&mut BuddyObjModel` for freepointer and node-list/sheaf ownership. Per-CPU
+parallel scheduler execution and sheaf allocator ownership need the same
 ownership redesign; no further pair-only shared caller is safe without it.
 Next, design that split and integrate real per-CPU scheduler/IRQ execution,
 while auditing non-pair record reads. Do not close `smp` from host tests or the
