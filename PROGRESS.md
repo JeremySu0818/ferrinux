@@ -14,8 +14,12 @@ per-CPU storage and completion before teardown>
 
 The bound-state regression now covers queued execution/completion through
 mapped per-CPU storage, and the payload uses the real delayed-vfree handler.
-The `workers-bound-20261226a` image is built; its matrix and final gates are
-being checked. Do not queue vfree during the silent pre-scheduler boot window.
+The binding now uses base-plus-unit-stride with whole-allocation provenance;
+the padded-stride regression passes normal, release, and Miri checks. The
+stride-corrected `workers-stride2-20261226a` matrix passed **20/20** with all
+boots reaching the model. The final whole-allocation-bind
+`workers-final-20261226a` matrix also passed **20/20** with all boots reaching
+the model. Do not queue vfree during the silent pre-scheduler boot window.
 A real system workqueue owner and a live deferred-free caller remain open, as
 are the area-table model bound and real SMP scheduling. Do not claim closure
 from serialized fixtures. No push, publication, or deployment.

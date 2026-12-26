@@ -6136,8 +6136,9 @@ fn mb18f4_vbq_init() {
         let num_possible = 4u32;
         // The INIT_WORK func operand (:5551): the real delayed_vfree_work
         // dispatch trampoline. Bind the area state to the mapped per-CPU
-        // array before publishing it; the array is contiguous in the f.3
-        // embed chunk, which is checked rather than assumed.
+        // base and unit stride before publishing it; each pointer is
+        // checked against base + cpu * unit_size rather than assuming a
+        // contiguous Rust array.
         let func = delayed_vfree_work_model as *const () as u64;
         let vfree_state = &mut *core::ptr::addr_of_mut!(MB18F_VFREE_STATE);
         let vfree_base =
@@ -6145,17 +6146,20 @@ fn mb18f4_vbq_init() {
                 .layout
                 .per_cpu_ptr(core::ptr::addr_of!(MB18F_VFREE_DEFERRED), state.delta, 0)
                 as *mut vmalloc::VfreeDeferred;
+        let unit_size = state.layout.unit_size as usize;
         for cpu in 0..num_possible {
             let p = state.layout.per_cpu_ptr(
                 core::ptr::addr_of!(MB18F_VFREE_DEFERRED),
                 state.delta,
                 cpu,
             ) as *mut vmalloc::VfreeDeferred;
-            if p != vfree_base.add(cpu as usize) {
+            let expected = vfree_base.cast::<u8>().add(cpu as usize * unit_size)
+                as *mut vmalloc::VfreeDeferred;
+            if p != expected {
                 panic_model_vbq_init();
             }
         }
-        vfree_state.bind_percpu(&mut *(vfree_base as *mut [vmalloc::VfreeDeferred; 4]));
+        vfree_state.bind_percpu(vfree_base, unit_size);
 
         for cpu in 0..num_possible {
             // vbq = &per_cpu(vmap_block_queue, i) (:5546).

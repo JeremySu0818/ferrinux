@@ -279,27 +279,25 @@ fn bound_percpu_state_completes_through_mapped_storage() {
     let _g = lock();
     let (st, _owned) = fresh();
     let vf = Box::leak(Box::new(VfreeDeferredState::<N, A>::new()));
-    let external = Box::leak(Box::new([
-        VfreeDeferred::new(),
-        VfreeDeferred::new(),
-        VfreeDeferred::new(),
-        VfreeDeferred::new(),
-    ]));
-    // SAFETY: the leaked array remains stationary for the entire test,
-    // and binding happens before any work is initialized or queued.
-    unsafe { vf.bind_percpu(external) };
+    let external = Box::leak(Box::new([const { VfreeDeferred::new() }; 8]));
+    // SAFETY: the leaked storage remains stationary for the entire test,
+    // and binding happens before any work is initialized or queued. The
+    // padded stride models the payload's per-CPU unit layout.
+    let stride = 2 * core::mem::size_of::<VfreeDeferred>();
+    unsafe { vf.bind_percpu(external.as_mut_ptr(), stride) };
     vf.vbq_init(delayed_vfree_work as *const () as u64);
     VF.store(
         vf as *const _ as *mut VfreeDeferredState<N, A>,
         Ordering::SeqCst,
     );
 
+    st.set_current_cpu(1);
     let a1 = make_area(vf, 2);
     let a2 = make_area(vf, 3);
     unsafe { vf.vfree_atomic(st, a1) }.unwrap();
     unsafe { vf.vfree_atomic(st, a2) }.unwrap();
-    let work = core::ptr::from_ref(&external[0].wq).cast_mut();
-    assert_eq!(worklist(st, 0), vec![work as u64]);
+    let work = core::ptr::from_ref(&external[2].wq).cast_mut();
+    assert_eq!(worklist(st, 1), vec![work as u64]);
     assert_eq!(
         vf.freed_areas.get(),
         0,
@@ -309,8 +307,8 @@ fn bound_percpu_state_completes_through_mapped_storage() {
     assert!(unsafe { st.flush_work(work) }.unwrap());
     assert_eq!(vf.freed_areas.get(), 2);
     assert_eq!(vf.freed_pages.get(), 5);
-    assert!(pending(vf, 0).is_empty());
-    assert!(!external[0].wq.work_pending());
+    assert!(pending(vf, 1).is_empty());
+    assert!(!external[2].wq.work_pending());
 }
 
 /// `cancel_work_sync` (:4562) removes only the WORK — the deferred

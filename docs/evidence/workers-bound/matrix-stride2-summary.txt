@@ -1,0 +1,16 @@
+Command: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh workers-stride2-20261226a
+Image SHA256: e2265e55b0a5d4639802e7fef0a8466d54468b5dc5a6c187e666dd78ad9fe25c
+QEMU: 11.1.4
+
+MATRIX workers-stride2-20261226a pass=20 fail=0 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+Raw archive: matrix-stride2-logs.tar.gz. Readable ledger: matrix-stride2-attempts.txt.
+This is the stride-corrected intermediate image; the final whole-allocation-bind image is tracked separately.

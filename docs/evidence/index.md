@@ -361,4 +361,5 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [vfs-range](vfs-range/README.md)
 - [vma-boundaries](vma-boundaries/README.md)
 - [walk-range](walk-range/README.md)
+- [workers-bound](workers-bound/README.md)
 - [workqueue-oracle](workqueue-oracle/README.md)
