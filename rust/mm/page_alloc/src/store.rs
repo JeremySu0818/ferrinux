@@ -85,8 +85,9 @@ impl<'a> PageArena<'a> {
         // PAGES_PER_SECTION)` (the coding arithmetic), every slot is
         // 64-byte-strided from an aligned base (PageObj align 16).
         // Non-atomic fields remain exclusive-alias-free through the &mut
-        // accessors below; SLUB's index/private words are atomic and may
-        // be read through the shared record view.
+        // accessors below.  The atomic index/private/page_type/ref_count
+        // words may be accessed through shared references; SLUB's shared
+        // record view uses the first two words for its pair transaction.
         #[allow(unsafe_code)]
         Some(unsafe { &*(a as *const PageObj) })
     }

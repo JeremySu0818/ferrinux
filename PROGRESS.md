@@ -29,11 +29,13 @@ tests, and a pinned-QEMU **20/20** matrix; its full six-target Miri pool passed 
 A locked deferred queue increment now passes 247 SLUB tests in each profile,
 1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
 its full six-target pool passed **90/90** for revision `2bfce4b`.
-A serialized `SharedSlub` ownership foundation now passes 248 SLUB tests in
-each profile, 1,859 workspace tests, 27/27 focused Miri, and a pinned-QEMU
-**20/20** matrix; its full six-target pool passed **91/91** for revision `c12c17f`. It is
-serialized, not SMP. `SlubState` and sheaf allocator ownership remain open. The default QEMU 11.2.0 ATAPI-drift attempt is retained as an environment
-failure, not a payload regression.
+`SharedSlub` remains serialized, not SMP (91/91 full Miri for `c12c17f`).
+`PageObj::ref_count` is signed `AtomicI32` with relaxed accessors; buddy
+debug/release pass 155 tests each, focused Miri passes 1/1, the staged
+workspace gate passes 1,860 tests, and the payload matrix passes 20/20.
+The broader buddy-object Miri caller pool is pending. Runtime refcount RMW,
+per-CPU scheduling, sheaf ownership, other non-pair fields, and hotplug
+remain open; QEMU 11.2.0 ATAPI drift is an environment failure.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

@@ -1,0 +1,22 @@
+{
+  "package": "buddy",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "page_refcount_tests",
+      "returncode": 0,
+      "seconds": 0.5240416589986125,
+      "expected_tests": [
+        "shared_refcount_access_is_atomic_without_layout_change"
+      ],
+      "observed_tests": [
+        "shared_refcount_access_is_atomic_without_layout_change"
+      ],
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-buddy-page-refcount-i32/page_refcount_tests.log",
+      "error": ""
+    }
+  ]
+}

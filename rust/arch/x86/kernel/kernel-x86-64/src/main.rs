@@ -29484,7 +29484,7 @@ fn mb11_buddy_free_path(
                     | page.index.load(core::sync::atomic::Ordering::Relaxed)
                     | page.private.load(core::sync::atomic::Ordering::Relaxed)
                     | (page.page_type() as u64)
-                    | (page.ref_count as u64)
+                    | (u64::from(page.ref_count() as u32))
                     | page._pad
                     != 0
                 {

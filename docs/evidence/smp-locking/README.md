@@ -237,6 +237,55 @@ zero ignored (`shared-slub-complete-summary.txt`,
 scheduler execution, sheaf allocator ownership, other non-pair record fields,
 and CPU hotplug remain open; `smp` stays **recheck**.
 
+## Atomic signed page refcount — 2026-12-27
+
+The pin declares `atomic_t _refcount` (a signed `int`) in
+`include/linux/mm_types.h:184-185`.  `page_ref_count` uses relaxed
+`atomic_read`, while `set_page_count`/`init_page_count` use relaxed
+`atomic_set` (`include/linux/page_ref.h:65-68,115-133` and
+`include/linux/atomic/atomic-instrumented.h:20-68`).  The Rust mirror now
+uses `AtomicI32` at the same offset 52, with `i32` accessors and relaxed
+loads/stores; the architecture dirty-zero reader uses the accessor.  The
+64-byte/16-byte-aligned `PageObj` layout is unchanged.
+
+The pre-change shared-setter probe fails with Rust `E0596`
+(`page-refcount-shared-setter-before.log.gz`); the corrected probe prints
+`shared-refcount=-1` (`page-refcount-shared-setter-after.log.gz`).  A
+source-derived C11 atomic harness around the actual pinned `page_ref.h`
+observes `init=1`, `set7=7`, and `set_minus1=-1`; the corrected Rust output
+matches those observations (`page-refcount-signedness-diff.txt`,
+`page-refcount-linux-observations.txt`, and
+`page-refcount-rust-observations.txt`).  The earlier unsigned observation
+(`page-refcount-rust-unsigned-observations.txt`) is retained as the
+superseded counterexample, not as final evidence.  The harness archive is
+`page-refcount-oracle.tar.gz`; its C11 shim models atomic operations, while
+machine ordering is separately pinned by the x86 atomic source and the
+host concurrency claim is limited to Miri.
+
+The focused regression passes **1/1** under Miri with zero ignored
+(`page-refcount-miri-summary.txt`, `page-refcount-miri-results.json`, and
+`page-refcount-miri.log.gz`).  Buddy debug and release each pass **155
+tests**, and buddy Clippy passes (`buddy-debug-page-refcount.log.gz`,
+`buddy-release-page-refcount.log.gz`, and
+`buddy-clippy-page-refcount.log.gz`).  Buddy-free and buddy-alloc C/object
+differentials pass **558** and **260** dump lines respectively; SMP,
+reclaim, slub-init, and offline differentials also pass.  Payload build and
+`xtask verify` pass, and the pinned-QEMU matrix passes **20/20** with all
+boots reaching the model on the first attempt.  The image SHA-256 is
+`b9696ba0b2266609c7fa76d2cb5bb131d87ae25a038a574c38ea372289c7463e`;
+see `payload-build-page-refcount.log.gz`,
+`payload-verify-page-refcount.log.gz`, `matrix-page-refcount-q1114.log.gz`,
+and `matrix-page-refcount-q1114-logs.tar.gz`.
+
+The staged workspace gate passes **1,860 tests** across 349 targets with
+only the known unrelated warnings (`workspace-page-refcount-gate.log.gz`).
+The broader buddy-object Miri caller pool is pending.  Runtime refcount
+add/sub/freeze transitions, other non-pair
+record fields, real per-CPU scheduling, and CPU hotplug remain open; `smp`
+stays **recheck**.  A direct host `cargo check -p kernel-x86-64` is not a
+valid no_std payload gate (it reports the existing unwinding-panic error);
+the xtask payload build and verification above are the applicable gates.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

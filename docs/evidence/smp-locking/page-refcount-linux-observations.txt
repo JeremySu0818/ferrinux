@@ -1,0 +1,6 @@
+init=1
+set7=7
+set_minus1=-1
+add2=3
+sub3=0
+dec_and_test=0 count=-1

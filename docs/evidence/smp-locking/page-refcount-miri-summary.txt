@@ -1,0 +1,4 @@
+MIRI PARALLEL package=buddy jobs=1
+page_refcount_tests: rc=0 seconds=0.524 passed=1 failed=0 ignored=0 log=/tmp/opencode/miri-buddy-page-refcount-i32/page_refcount_tests.log
+TOTAL passed=1 failed=0 ignored=0 expected=1
+RESULT PASS

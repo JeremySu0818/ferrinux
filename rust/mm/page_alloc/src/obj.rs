@@ -40,20 +40,20 @@
 //!
 //! # Recorded reductions (AGENTS.md functional-first, F.2 discipline)
 //!
-//! - Single-thread boot: the C flag/refcount ATOMIC operations
-//!   (test_set_bit, atomic_set/inc/… reduce to their plain single-
-//!   stepper semantics. All consistency CHECKS stay live as fail-loud
-//!   [`ObjError`] results (the C VM_BUG_ON_PAGE colliders, e.g.
-//!   `__SetPageBuddy` over a non-empty page_type).  The two union words
-//!   reused by SLUB are `AtomicU64` in this mirror so its shared record
-//!   view can perform the pinned pair transaction without changing the
-//!   C layout.
+//! - Boot-only flag operations retain their exclusive-access reduction.
+//!   All consistency CHECKS stay live as fail-loud [`ObjError`] results
+//!   (the C VM_BUG_ON_PAGE colliders, e.g. `__SetPageBuddy` over a
+//!   non-empty page_type).  The two union words reused by SLUB are
+//!   `AtomicU64`, `page_type` is `AtomicU32`, and the signed `ref_count`
+//!   is `AtomicI32`, so shared readers and writers use the pin's relaxed
+//!   atomic operations without changing the C layout.  Runtime refcount
+//!   add/sub/freeze transitions remain a separate caller-integration gap.
 //! - The buddy_list link slots store IDENTITY ADDRESSES (u64) exactly
 //!   as C stores the `struct list_head *`: page-to-page links hold
 //!   `memmap_base + pfn * 64` and head links hold the zone object's
 //!   own address — see [`crate::objfree`] for the slot resolution.
 
-use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 
 /// mm_types.h struct page size under the reference config (the DWARF
 /// pin above).
@@ -137,8 +137,10 @@ pub struct PageObj {
     /// union { unsigned int page_type; atomic_t _mapcount; }.  The SLUB
     /// membership read is racy in the pin, so this word is atomic here too.
     pub page_type: AtomicU32,
-    /// atomic_t _refcount.
-    pub ref_count: u32,
+    /// atomic_t _refcount (a signed int).  The word is atomic so shared
+    /// readers and writers have the pin's relaxed atomic semantics without
+    /// changing its offset or width.
+    pub ref_count: AtomicI32,
     /// The alignment padding (mm_types.h _struct_page_alignment).
     pub _pad: u64,
 }
@@ -153,7 +155,7 @@ impl Default for PageObj {
             index: AtomicU64::new(0),
             private: AtomicU64::new(0),
             page_type: AtomicU32::new(0),
-            ref_count: 0,
+            ref_count: AtomicI32::new(0),
             _pad: 0,
         }
     }
@@ -318,21 +320,23 @@ impl PageObj {
         self.page_private()
     }
 
-    /// `page_ref_count` (the plain read — the single-thread reduction).
+    /// `page_ref_count` (`atomic_read`, relaxed ordering).
     #[inline]
-    pub fn ref_count(&self) -> u32 {
-        self.ref_count
+    pub fn ref_count(&self) -> i32 {
+        self.ref_count.load(Ordering::Relaxed)
     }
 
-    /// `set_page_count` (page_ref.h).
+    /// `set_page_count` (`atomic_set`, relaxed ordering).  The atomic word
+    /// permits shared access; the caller still owns page lifetime and any
+    /// higher-level refcount protocol.
     #[inline]
-    pub fn set_ref_count(&mut self, v: u32) {
-        self.ref_count = v;
+    pub fn set_ref_count(&self, v: i32) {
+        self.ref_count.store(v, Ordering::Relaxed);
     }
 
     /// `init_page_count` (mm.h: `set_page_count(page, 1)`).
     #[inline]
-    pub fn init_ref_count(&mut self) {
+    pub fn init_ref_count(&self) {
         self.set_ref_count(1);
     }
 
