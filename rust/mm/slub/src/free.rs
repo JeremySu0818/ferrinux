@@ -744,6 +744,23 @@ pub fn sheaf_try_flush_main(
 /// 4. else `__slab_free(s, slab, object, object, 1, addr)` (the
 ///    single-object chain — head = tail = object) + [stat(FREE_SLOWPATH)
 ///    — dead].
+pub(crate) fn try_free_to_pcs(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    base_pfn: u64,
+    object: u64,
+) -> Result<bool, SlabError> {
+    if can_free_to_pcs(model, base_pfn)?
+        && free_to_pcs(state, model, zonelist, cache_id, object, true)?
+    {
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
 pub fn slab_free(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -754,9 +771,7 @@ pub fn slab_free(
 ) -> Result<(), SlabError> {
     // 1./2. [the hooks — dead/≡true (recorded).]
     // 3. the fast path.
-    if can_free_to_pcs(model, base_pfn)?
-        && free_to_pcs(state, model, zonelist, cache_id, object, true)?
-    {
+    if try_free_to_pcs(state, model, zonelist, cache_id, base_pfn, object)? {
         return Ok(());
     }
     // 4. the slow path: the single-object detached chain.

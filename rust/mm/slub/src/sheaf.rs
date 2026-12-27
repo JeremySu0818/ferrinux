@@ -877,7 +877,7 @@ pub struct SlubState {
     /// The original callback error when a scoped CPU migration could not
     /// restore the previous CPU because the callback left ownership behind.
     /// Wrapper state for failure observation, not a C per-CPU field.
-    restore_error: core::cell::Cell<Option<SlabError>>,
+    pub(crate) restore_error: core::cell::Cell<Option<SlabError>>,
     /// The deferred RCU callback queue (grace periods).
     pub rcu: crate::rcu::RcuQueue,
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
@@ -1546,6 +1546,46 @@ pub fn build_detached_freelist(
     Ok(same)
 }
 
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
+impl sealed::Sealed for SlubState {}
+
+/// The state fields needed by the slab-free and deferred-release operations.
+/// Serialized and shared owners implement the same operations without
+/// duplicating their memory-path logic. The sealed supertrait prevents
+/// external implementations with inconsistent cache/node ownership.
+pub trait SlabFreeState: sealed::Sealed {
+    fn cache_snapshot(&self, cache_id: u32) -> Result<KmemCache, SlabError>;
+    fn node_lists(&mut self) -> &mut [NodeLists; CACHE_CAP];
+    fn rcu(&mut self) -> &mut crate::rcu::RcuQueue;
+    fn vmstat(&mut self) -> &mut SlabVmstat;
+    fn record_restore_error(&self, error: SlabError);
+}
+
+impl SlabFreeState for SlubState {
+    fn cache_snapshot(&self, cache_id: u32) -> Result<KmemCache, SlabError> {
+        cache_snapshot(self, cache_id)
+    }
+
+    fn node_lists(&mut self) -> &mut [NodeLists; CACHE_CAP] {
+        &mut self.node_lists
+    }
+
+    fn rcu(&mut self) -> &mut crate::rcu::RcuQueue {
+        &mut self.rcu
+    }
+
+    fn vmstat(&mut self) -> &mut SlabVmstat {
+        &mut self.vmstat
+    }
+
+    fn record_restore_error(&self, error: SlabError) {
+        self.restore_error.set(Some(error));
+    }
+}
+
 /// `__slab_free(s, slab, head, tail, cnt, addr)` (slub.c:5801-5905) —
 /// the free state machine.
 ///
@@ -1573,12 +1613,12 @@ pub fn build_detached_freelist(
 /// The model: the chain write = the index-space links (head-first —
 /// the take-order chain reversed; the tail's next = the old freelist
 /// head); the `slab_nid` ≡ 0.
-pub fn __slab_free(
-    state: &mut SlubState,
+pub fn __slab_free<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     df: DetachedFreelist,
 ) -> Result<(), SlabError> {
-    let s = cache_snapshot(state, df.cache_id)?;
+    let s = state.cache_snapshot(df.cache_id)?;
     let (stride, offset) = (s.size, s.offset);
     let base_pfn = df.base_pfn;
     let initial = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
@@ -1600,7 +1640,7 @@ pub fn __slab_free(
         crate::slabmem::set_freepointer(model, base_pfn, stride, offset, obj, nxt as i32)?;
     }
 
-    let lists = &mut state.node_lists[df.cache_id as usize];
+    let lists = &mut state.node_lists()[df.cache_id as usize];
     let mut lock_taken = false;
     let mut saved_irq = false;
     let mut was_full = initial_was_full;
@@ -1654,7 +1694,7 @@ pub fn __slab_free(
             Err(error) => {
                 if lock_taken {
                     if let Err(restore) = lists.unlock_irqrestore(saved_irq) {
-                        state.restore_error.set(Some(error));
+                        state.record_restore_error(error);
                         return Err(restore);
                     }
                 }
@@ -1689,7 +1729,7 @@ pub fn __slab_free(
         (Err(error), Ok(())) => return Err(error),
         (Ok(()), Err(error)) => return Err(error),
         (Err(original), Err(restore)) => {
-            state.restore_error.set(Some(original));
+            state.record_restore_error(original);
             return Err(restore);
         }
     }

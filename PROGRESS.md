@@ -10,11 +10,12 @@ See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
 
 Legacy Miri `413660b342f8` failed after free_tests 20/20; RCU/shrink remain
 unverified. Partial evidence is saved and the job acknowledged. Commit
-`aaad2dab` landed fast-path allocation with an independent pool guard and a
-120-line/10-allocation pinned-C differential plus a wrong-CPU negative control;
-serialized replacement remains open. Final-snapshot Miri `c7c3fa0a238d` passed
-41/41 with matching inputs; the repository harness passed 41 tests. New long
-jobs use `jobs.py start`.
+`aaad2dab` landed fast-path allocation. The staged slow-free increment adds
+node/model guards and a 116-line/3-free pinned-C differential plus a skip-free
+control; serialized replacement remains open. Workspace 1,882 and SLUB 270 per
+profile passed. Final-snapshot Miri `e0c90ff111e5` passed 43/43 with matching
+inputs; final-snapshot Miri `c7c3fa0a238d` and the repository harness passed
+41 tests. New long jobs use `jobs.py start`.
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial

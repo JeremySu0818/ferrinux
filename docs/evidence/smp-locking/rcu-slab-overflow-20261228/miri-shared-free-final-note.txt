@@ -1,0 +1,8 @@
+Job e0c90ff111e5: exit 0; matches_index=true.
+HEAD: 29f68ae28935b54cad25b018ed9fcf3b558ade5f
+Snapshot: f116c3398f54d88f2aab42712af00c2d9ce28885d8e932bb35d179d13d72554d
+MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1
+Target: defer_tests; expected 43, observed 43 passed, 0 failed, 0 ignored.
+Runner: 115.273s; raw libtest: 169.47s; RESULT PASS.
+Repository harness: 41 tests in 8.737s, OK.
+Raw evidence: miri-shared-free-final.* and harness-shared-free.log.gz.

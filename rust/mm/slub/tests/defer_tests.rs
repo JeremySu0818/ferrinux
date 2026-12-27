@@ -1288,3 +1288,73 @@ fn shared_empty_main_uses_existing_replacement() {
     assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 1);
     assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 1);
 }
+
+fn setup_slow_free_fixture(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
+    let (a, main0, objects) = setup_with_objects(state, model, 940, 64);
+    let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.sheaf_pool.get_mut(main0).unwrap().objects[0] = objects[0];
+    state.sheaf_pool.get_mut(main0).unwrap().size = 1;
+    state.sheaf_pool.get_mut(main1).unwrap().objects[0] = objects[1];
+    state.sheaf_pool.get_mut(main1).unwrap().size = 1;
+    state.cache_sheaves[a as usize].percpu[1].main = main1;
+    slabmem::set_pfmemalloc(&mut *model, 940).unwrap();
+    (a, main0, main1, objects)
+}
+
+#[test]
+fn shared_slow_free_and_fast_allocation_preserve_ownership() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, main0, main1, objects) = setup_slow_free_fixture(&mut state, &mut model);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    let start = Arc::new(Barrier::new(2));
+    let free_shared = shared.clone();
+    let free_start = start.clone();
+    let free_object = objects[2];
+    let free_thread = std::thread::spawn(move || {
+        free_start.wait();
+        free_shared
+            .kmem_cache_free_on_cpu(0, a, &[ZONE_DMA], free_object)
+            .unwrap();
+    });
+    let alloc_shared = shared.clone();
+    let alloc_start = start.clone();
+    let alloc_thread = std::thread::spawn(move || {
+        alloc_start.wait();
+        alloc_shared
+            .alloc_from_pcs_on_cpu(
+                1,
+                a,
+                &[ZONE_DMA],
+                GFP_KERNEL,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap()
+    });
+    free_thread.join().unwrap();
+    assert_eq!(alloc_thread.join().unwrap(), Some(objects[1]));
+
+    assert_eq!(
+        shared.slab_observation_on_cpu(a, 940).unwrap(),
+        (63, true, 1, 940)
+    );
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 1);
+    assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 0);
+    assert_eq!(shared.percpu_sheaves_on_cpu(a, 1).unwrap().0, main1);
+    assert_eq!(shared.percpu_sheaves_on_cpu(a, 0).unwrap().0, main0);
+}
+
+#[test]
+fn shared_free_fast_path_pushes_to_main() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, main, objects) = setup_with_objects(&mut state, &mut model, 941, 1);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    shared
+        .kmem_cache_free_on_cpu(0, a, &[ZONE_DMA], objects[0])
+        .unwrap();
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 1);
+    assert_eq!(shared.percpu_sheaves_on_cpu(a, 0).unwrap().0, main);
+    assert_eq!(shared.slab_observation_on_cpu(a, 941).unwrap().0, 1);
+}

@@ -116,3 +116,31 @@ logs, reproducer, and patch are under
 Miri `defer_tests` passed **41/41 with `matches_index=true`**, and the repository
 harness passed 41 tests. Live per-CPU scheduler/IRQ execution and the remaining
 node/barn/model split remain open.
+
+## Slow-free field split — 2026-12-28
+
+`SharedSlub::kmem_cache_free_on_cpu` retains the serialized PCS fast check and
+uses a field-split `SharedFreeState` for the slow path. A node guard owns
+node lists, RCU, vmstat, and restore-error state; an independent model guard
+owns the buddy model. The generalized `SlabFreeState` interface reuses the
+existing `__slab_free` and deferred-release logic rather than duplicating it.
+A lock-held pinned-C differential matched **116 dump lines, 10 allocations,
+and 3 frees**; a disposable skip-slow-free mutant diverged in `inuse` and
+partial-list membership. SLUB debug/release passed **270 tests each**, and the
+staged workspace gate passed **1,882 tests**. Final-snapshot Miri job `e0c90ff111e5` passed **43/43 with
+`matches_index=true`**, and the repository harness passed 41 tests. Live
+scheduler/IRQ execution and the remaining replacement/ownership work stay open.
+A compile-fail probe also confirmed that
+an external `SlabFreeState` implementation is rejected by the sealed supertrait
+(`sealed-trait-misuse.log.gz`).
+
+## Optimistic-return next case
+
+`__slab_try_return_freelist` and `try_return_freelist_with_snapshot` can use
+the same sealed state interface and node/model guards as the slow free. The
+distinguishing fixture is a full slab with a detached leftover chain while a
+concurrent free changes the old freelist pair: the pin makes one CAS attempt,
+returns `false` on conflict without changing the record or partial list, and
+adds the slab at the partial TAIL only after success. A shared implementation
+must preserve that one-attempt behavior and the node-lock/IRQ restoration on
+both outcomes; it must not turn the operation into `__slab_free`'s retry loop.

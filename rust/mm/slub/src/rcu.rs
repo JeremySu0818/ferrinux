@@ -18,10 +18,10 @@
 
 use buddy::BuddyObjModel;
 
-use crate::cache::{KmemCache, SLAB_TYPESAFE_BY_RCU};
+use crate::cache::SLAB_TYPESAFE_BY_RCU;
 use crate::sheaf::{
-    free_empty_sheaf, sheaf_flush_unused, SlubState, MAX_EMPTY_SHEAVES, MAX_FULL_SHEAVES,
-    SHEAF_NONE,
+    free_empty_sheaf, sheaf_flush_unused, SlabFreeState, SlubState, MAX_EMPTY_SHEAVES,
+    MAX_FULL_SHEAVES, SHEAF_NONE,
 };
 use crate::slab::{free_slab, SlabError};
 use crate::slabmem::{self, PARTIAL_NULL};
@@ -267,27 +267,27 @@ pub fn rcu_free_sheaf_nobarn(
 }
 
 /// `rcu_free_slab` (slub.c:3548): the deferred `__free_slab`.
-pub fn rcu_free_slab(
-    state: &mut SlubState,
+pub fn rcu_free_slab<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
 ) -> Result<(), SlabError> {
-    let cache: KmemCache = *state.registry.get(cache_id)?;
-    free_slab(model, &mut state.vmstat, &cache, base_pfn)
+    let cache = state.cache_snapshot(cache_id)?;
+    free_slab(model, state.vmstat(), &cache, base_pfn)
 }
 
 /// `free_slab` (slub.c:3554): `SLAB_TYPESAFE_BY_RCU` slabs are
 /// deferred through `call_rcu`; others are freed immediately.
-pub fn free_slab_deferred(
-    state: &mut SlubState,
+pub fn free_slab_deferred<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
 ) -> Result<(), SlabError> {
-    let flags = state.registry.get(cache_id)?.flags;
+    let flags = state.cache_snapshot(cache_id)?.flags;
     if flags & SLAB_TYPESAFE_BY_RCU != 0 {
-        state.rcu.defer_slab(model, base_pfn, cache_id)
+        state.rcu().defer_slab(model, base_pfn, cache_id)
     } else {
         rcu_free_slab(state, model, cache_id, base_pfn)
     }
