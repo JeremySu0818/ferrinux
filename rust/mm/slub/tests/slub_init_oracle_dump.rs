@@ -1052,7 +1052,7 @@ fn run_scenario(recs: Vec<Rec>) -> String {
                         // irqsave section (the harness's
                         // lock-internal masking stays the frozen
                         // code's own).
-                        state.cpus[state.current_cpu].interrupts_enabled = on;
+                        state.cpus[state.current_cpu].set_interrupts_enabled(on);
                         o_lines.push(format!("Y {}", on as u32));
                     }
                     Rec::IrqDelivery => {

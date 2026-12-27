@@ -28,6 +28,13 @@ disposable ordering probe passes: 24 sheaf tests, 260 SLUB tests per profile,
 is unverified after a bounded SIGTERM timeout (`discard-order-miri-timeout.txt`);
 the focused `sh8_free_core` Miri regression passed 1/1 in 67.81s.
 
+The per-CPU IRQ word is now sequential-consistency atomic; the elected
+delivery owner restores and releases it under the shared read guard, while
+whole-state/model mutation remains write-guarded. The frozen snapshot passes
+35 defer tests, 260 SLUB tests per profile, and 1,872 workspace tests;
+differentials and payload build/verify pass (`24df746f…4c37`). Its Miri pool
+and QEMU matrix are pending.
+
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial
 allocation (`scheduler-ownership-next.md`). The distinguishing case is same-cache two-CPU alloc/free with

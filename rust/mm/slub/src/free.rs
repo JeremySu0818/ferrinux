@@ -402,7 +402,7 @@ pub fn __kfree_rcu_sheaf(
         // Commit the final object only when the destination has room.
         // Exclusive access keeps that reservation valid through publication.
         let full = size + 1 == capacity;
-        let defer = !allow_spin && !state.cpus[cpu].interrupts_enabled;
+        let defer = !allow_spin && !state.cpus[cpu].interrupts_enabled();
         if full {
             if defer && state.deferred[cpu].sheaf_pending_len() >= crate::defer::DEFER_QUEUE_CAP {
                 return Err(SlabError::SheafDeferQueueOverflow);

@@ -616,6 +616,30 @@ full-pool coverage remains unverified, not a pass or failure.  Real parallel
 scheduler execution, sheaf ownership, runtime refcount RMW, other non-pair
 fields, and hotplug remain open; `smp` stays **recheck**.
 
+## Per-CPU atomic IRQ ownership — 2026-12-28
+
+`CpuState::interrupts_enabled` is now an atomic word with sequential-
+consistency ordering.  Serialized callers use the `&mut self` setter;
+only the elected delivery owner uses the crate-private atomic replace and
+restore operations.  `SharedSlub` restores IRQ state and releases the active
+delivery owner in one read-guard scope, while whole-state/model mutation
+remains write-guarded.  `SharedSlub::interrupts_enabled_on_cpu` provides a
+safe per-CPU observation without exposing a mutable reference.
+
+The distinguishing case is explicit delivery on one CPU while a producer or
+observer on another CPU accesses the shared owner: the IRQ word remains
+per-CPU and the global `current_cpu` is not changed.  The existing explicit
+CPU delivery regression now checks both CPUs' saved IRQ states and invalid
+CPU handling.  The frozen source passes **35 defer tests**, **260 SLUB tests
+in each of debug and release**, and **1,872 workspace tests** across 349
+targets (`workspace-atomic-irq-v2-gate.log.gz`).  SMP, reclaim, slub-init,
+and offline differentials pass.  Payload build and `xtask verify` pass with
+image SHA-256 `24df746f335b6d5b1bc282290ba5c3617062d18e30d2afcd40fc97433a0d4c37`.
+The final six-target Miri pool and pinned-QEMU matrix are still running;
+earlier payload/Miri artifacts for superseded snapshots are not claimed here.
+Real parallel scheduler execution, sheaf ownership, runtime refcount RMW,
+other non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

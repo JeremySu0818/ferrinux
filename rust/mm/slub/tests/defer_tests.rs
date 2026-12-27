@@ -234,12 +234,12 @@ fn deferred_free_restores_node_list_lock_and_irq() {
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 915, 1);
     let zonelist = [ZONE_DMA];
     defer_free(&mut state, a, objs[0]).unwrap();
-    let interrupts = state.cpus[0].interrupts_enabled;
+    let interrupts = state.cpus[0].interrupts_enabled();
 
     run_deferred_work(&mut state, &mut model, &zonelist).unwrap();
     assert!(!state.node_lists[a as usize].list_lock.held);
     assert_eq!(state.node_lists[a as usize].preempt_depth, 0);
-    assert_eq!(state.cpus[0].interrupts_enabled, interrupts);
+    assert_eq!(state.cpus[0].interrupts_enabled(), interrupts);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn kfree_rcu_sheaf_detach_irqs_defer_arm() {
     let mut state = SlubState::new();
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 909, 4);
     let zonelist = [ZONE_DMA];
-    state.cpus[0].interrupts_enabled = false;
+    state.cpus[0].set_interrupts_enabled(false);
     let s1 = state.sheaf_pool.alloc(a, 4).unwrap();
     state.cache_sheaves[a as usize].percpu[0].rcu_free = s1;
     for o in &objs {
@@ -656,7 +656,7 @@ fn rejected_full_sheaf_keeps_prior_entries_and_unlocks() {
         let (a, _, objs) = setup_with_objects(&mut state, &mut model, 908, 4);
         let id = state.sheaf_pool.alloc(a, 4).unwrap();
         state.cache_sheaves[a as usize].percpu[0].rcu_free = id;
-        state.cpus[0].interrupts_enabled = !irq_off;
+        state.cpus[0].set_interrupts_enabled(!irq_off);
         let cap = if irq_off {
             DEFER_QUEUE_CAP
         } else {
@@ -937,21 +937,21 @@ fn explicit_cpu_delivery_restores_context_and_retains_failure() {
     let zonelist = [ZONE_DMA];
     state.current_cpu = 1;
     defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap();
-    let saved_irq = state.cpus[0].interrupts_enabled;
+    let saved_irq = state.cpus[0].interrupts_enabled();
 
     assert_eq!(
         run_deferred_work_on_cpu(&mut state, &mut model, 0, &zonelist).unwrap(),
         (1, 0)
     );
     assert_eq!(state.current_cpu, 1);
-    assert_eq!(state.cpus[0].interrupts_enabled, saved_irq);
+    assert_eq!(state.cpus[0].interrupts_enabled(), saved_irq);
     assert_eq!(state.deferred[0].pending_len(), 0);
 
     defer_free_on_cpu(&mut state, 0, a, 0xdead_beef).unwrap();
-    let saved_irq = state.cpus[0].interrupts_enabled;
+    let saved_irq = state.cpus[0].interrupts_enabled();
     assert!(run_deferred_work_on_cpu(&mut state, &mut model, 0, &zonelist).is_err());
     assert_eq!(state.current_cpu, 1);
-    assert_eq!(state.cpus[0].interrupts_enabled, saved_irq);
+    assert_eq!(state.cpus[0].interrupts_enabled(), saved_irq);
     assert_eq!(state.deferred[0].pending_len(), 1);
     assert!(state.deferred[0].irq_work_queued());
     assert_eq!(
@@ -967,6 +967,8 @@ fn shared_explicit_cpu_delivery_restores_context() {
     let mut state = SlubState::new();
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 918, 2);
     state.current_cpu = 1;
+    state.cpus[0].set_interrupts_enabled(true);
+    state.cpus[1].set_interrupts_enabled(false);
     let shared = Arc::new(SharedSlub::new(state, model));
     shared.defer_free_on_cpu(0, a, objs[0]).unwrap();
     shared.defer_free(a, objs[1]).unwrap();
@@ -977,6 +979,12 @@ fn shared_explicit_cpu_delivery_restores_context() {
     );
     assert_eq!(shared.pending_len_on_cpu(0).unwrap(), 0);
     assert_eq!(shared.pending_len_on_cpu(1).unwrap(), 1);
+    assert!(shared.interrupts_enabled_on_cpu(0).unwrap());
+    assert!(!shared.interrupts_enabled_on_cpu(1).unwrap());
+    assert_eq!(
+        shared.interrupts_enabled_on_cpu(NR_POSSIBLE_CPUS),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
     // CPU 0 delivery leaves the CPU 1 entry and execution context intact.
     assert_eq!(shared.pending_len(), 1);
     assert_eq!(

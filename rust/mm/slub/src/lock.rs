@@ -7,7 +7,7 @@
 //! borrow used to acquire it.
 pub use crate::ownership::SharedOwner;
 use crate::slab::SlabError;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Owner value used for an unlocked lock.  CPU owner IDs start at zero.
 pub const UNLOCKED_OWNER: usize = usize::MAX;
@@ -15,8 +15,10 @@ pub const UNLOCKED_OWNER: usize = usize::MAX;
 /// The per-CPU interrupt/preemption state and owner identity.
 #[derive(Debug)]
 pub struct CpuState {
-    /// Whether interrupts are enabled on this CPU.
-    pub interrupts_enabled: bool,
+    /// Whether interrupts are enabled on this CPU.  The word is atomic so
+    /// the elected delivery owner can save and restore it through a shared
+    /// read guard; serialized callers use the `&mut self` setter below.
+    interrupts_enabled: AtomicBool,
     /// The preemption nesting depth (0 = preemptible).
     pub preempt_depth: AtomicU32,
     /// Owner identity used by shared lock operations.
@@ -32,10 +34,31 @@ impl CpuState {
     /// Construct CPU state with a distinct owner identity.
     pub const fn with_owner(owner: usize) -> Self {
         Self {
-            interrupts_enabled: true,
+            interrupts_enabled: AtomicBool::new(true),
             preempt_depth: AtomicU32::new(0),
             owner,
         }
+    }
+
+    /// Read the per-CPU interrupt-enabled word with acquire ordering.
+    pub fn interrupts_enabled(&self) -> bool {
+        self.interrupts_enabled.load(Ordering::SeqCst)
+    }
+
+    /// Set the interrupt-enabled word during a serialized IRQ transition.
+    pub fn set_interrupts_enabled(&mut self, enabled: bool) {
+        self.interrupts_enabled.store(enabled, Ordering::SeqCst);
+    }
+
+    /// Atomically replace the word for the elected delivery owner and return
+    /// the saved state.  Whole-state/model mutation remains separately guarded.
+    pub(crate) fn replace_interrupts_enabled(&self, enabled: bool) -> bool {
+        self.interrupts_enabled.swap(enabled, Ordering::SeqCst)
+    }
+
+    /// Restore the saved word for the elected delivery owner.
+    pub(crate) fn restore_interrupts_enabled(&self, enabled: bool) {
+        self.interrupts_enabled.store(enabled, Ordering::SeqCst);
     }
 
     /// Read the preemption nesting depth with relaxed ordering.
@@ -76,7 +99,7 @@ impl CpuState {
 impl Default for CpuState {
     fn default() -> Self {
         Self {
-            interrupts_enabled: false,
+            interrupts_enabled: AtomicBool::new(false),
             preempt_depth: AtomicU32::new(0),
             owner: 0,
         }
@@ -134,8 +157,8 @@ impl CpuLock {
         }
         self.held = true;
         cpu.add_preempt_depth();
-        let saved = cpu.interrupts_enabled;
-        cpu.interrupts_enabled = false;
+        let saved = cpu.interrupts_enabled();
+        cpu.set_interrupts_enabled(false);
         Some(saved)
     }
 
@@ -174,7 +197,7 @@ impl CpuLock {
         saved_enabled: bool,
     ) -> Result<(), SlabError> {
         self.unlock(cpu)?;
-        cpu.interrupts_enabled = saved_enabled;
+        cpu.set_interrupts_enabled(saved_enabled);
         Ok(())
     }
 }

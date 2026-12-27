@@ -31,10 +31,10 @@ fn irqsave_save_and_restore() {
     let mut cpu = CpuState::new();
     let saved = lock.trylock_irqsave(&mut cpu).unwrap();
     assert!(saved, "interrupts were enabled");
-    assert!(!cpu.interrupts_enabled, "interrupts disabled");
+    assert!(!cpu.interrupts_enabled(), "interrupts disabled");
     assert!(lock.trylock_irqsave(&mut cpu).is_none(), "contended");
     lock.unlock_irqrestore(&mut cpu, saved).unwrap();
-    assert!(cpu.interrupts_enabled, "saved state restored");
+    assert!(cpu.interrupts_enabled(), "saved state restored");
     assert_eq!(cpu.preempt_depth(), 0);
 }
 
@@ -42,11 +42,11 @@ fn irqsave_save_and_restore() {
 fn irqsave_restore_when_interrupts_were_off() {
     let mut lock = CpuLock::new();
     let mut cpu = CpuState::new();
-    cpu.interrupts_enabled = false;
+    cpu.set_interrupts_enabled(false);
     let saved = lock.lock_irqsave(&mut cpu).unwrap();
     assert!(!saved);
     lock.unlock_irqrestore(&mut cpu, saved).unwrap();
-    assert!(!cpu.interrupts_enabled, "stays off: restore, not enable");
+    assert!(!cpu.interrupts_enabled(), "stays off: restore, not enable");
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn nested_preempt_depth() {
 #[test]
 fn default_cpu_state_preserves_disabled_interrupts() {
     let cpu = CpuState::default();
-    assert!(!cpu.interrupts_enabled);
+    assert!(!cpu.interrupts_enabled());
     assert_eq!(cpu.preempt_depth(), 0);
     assert_eq!(cpu.owner, 0);
 }

@@ -33,9 +33,10 @@ pub struct SharedSlub<'a> {
 // SAFETY: `state` and `model` are mutably accessed only under the write
 // guard.  The read guard only accesses deferred queues, atomic
 // preemption/IRQ state, and `current_cpu` while whole-state mutation is
-// excluded, and no reference into either object escapes.  Writer exclusion
-// and reader counts prevent aliasing with whole-state mutation, including
-// on error and unwind paths.
+// excluded; IRQ-word writes are restricted to the elected delivery owner,
+// and no reference into either object escapes.  Writer exclusion and reader
+// counts prevent aliasing with whole-state mutation, including on error and
+// unwind paths.
 #[allow(unsafe_code)]
 unsafe impl Sync for SharedSlub<'_> {}
 
@@ -117,8 +118,8 @@ impl Drop for ReadGuard<'_> {
 }
 
 /// Restores IRQ state and completes delivery on every exit, including
-/// unwinding.  Scoped operation guards drop before this guard, so cleanup
-/// can reacquire the read/write locks without aliasing them.
+/// unwinding.  Scoped operation guards drop before cleanup reacquires the
+/// read guard; the elected owner retains the atomic IRQ word through restore.
 struct DeliveryCleanup<'a, 'b> {
     shared: &'a SharedSlub<'b>,
     cpu: usize,
@@ -141,21 +142,16 @@ impl Drop for DeliveryCleanup<'_, '_> {
             // owner until the IRQ state has been restored.
             state.deferred[self.cpu].finish_irq_work();
         }
-        // Drop the read guard before requesting the write guard.  This keeps
-        // cleanup order identical to the pinned drain while avoiding a
-        // reader/writer wait cycle.  A new delivery cannot elect itself while
-        // the owner is retained here.
-        {
-            let _guard = self.shared.guard();
-            // SAFETY: `_guard` excludes whole-state mutation during cleanup.
-            let state = unsafe { &mut *self.shared.state.get() };
-            state.cpus[self.cpu].interrupts_enabled = self.saved_irq;
-        }
+        // Restore the atomic per-CPU IRQ word and release the delivery owner
+        // in one read-guard scope.  The active owner prevents a new election
+        // between those two operations; whole-state/model mutation remains
+        // separately write-guarded.
         {
             let _guard = self.shared.read_guard();
             // SAFETY: `_guard` excludes whole-state mutation while the active
-            // owner is released after the IRQ restoration.
+            // owner restores IRQ state and is then released.
             let state = unsafe { &*self.shared.state.get() };
+            state.cpus[self.cpu].restore_interrupts_enabled(self.saved_irq);
             state.deferred[self.cpu].release_delivery();
         }
     }
@@ -253,10 +249,11 @@ impl<'a> SharedSlub<'a> {
             cpu
         };
         let saved_irq = {
-            let _guard = self.guard();
-            // SAFETY: `_guard` excludes readers during the IRQ transition.
-            let state = unsafe { &mut *self.state.get() };
-            core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false)
+            let _guard = self.read_guard();
+            // SAFETY: the elected delivery owner performs the atomic IRQ
+            // transition; other readers cannot elect a second delivery.
+            let state = unsafe { &*self.state.get() };
+            state.cpus[cpu].replace_interrupts_enabled(false)
         };
         let mut cleanup = DeliveryCleanup {
             shared: self,
@@ -391,6 +388,19 @@ impl<'a> SharedSlub<'a> {
         // is atomic and the queue remains alive for this borrow.
         let state = unsafe { &*self.state.get() };
         Ok(state.deferred[cpu].irq_work_queued())
+    }
+
+    /// Interrupt-enabled state on an explicit CPU.  The atomic word can be
+    /// observed while the elected delivery owner is active.
+    pub fn interrupts_enabled_on_cpu(&self, cpu: usize) -> Result<bool, SlabError> {
+        let _guard = self.read_guard();
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        // SAFETY: `_guard` keeps whole-state mutation excluded; the IRQ word
+        // is atomic and remains alive for this borrow.
+        let state = unsafe { &*self.state.get() };
+        Ok(state.cpus[cpu].interrupts_enabled())
     }
 
     /// Preemption nesting depth on an explicit CPU.

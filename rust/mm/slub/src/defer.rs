@@ -452,13 +452,13 @@ fn run_deferred_work_inner(
     if !state.deferred[cpu].begin_delivery() {
         return Ok((0, 0));
     }
-    let irq = core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false);
+    let irq = state.cpus[cpu].replace_interrupts_enabled(false);
     let result = deferred_percpu_work_fn(state, model, cpu);
     if result.is_err() {
         state.deferred[cpu].rearm_delivery();
     }
     state.deferred[cpu].finish_irq_work();
-    state.cpus[cpu].interrupts_enabled = irq;
+    state.cpus[cpu].restore_interrupts_enabled(irq);
     state.deferred[cpu].release_delivery();
     result
 }
