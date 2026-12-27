@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `75acd616f1c5019ca4ed3c754b6a18f7d5fc2cf4`.
+Implementation revision `60c6ab51b5462b2871f4560df7c0f9e612d1227b`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. Earlier atomic/shared-delivery increments are committed through
@@ -13,7 +13,8 @@ Partial bulk collection now holds the node lock across scan/move, supports
 frozen snapshot passes 24 sheaf tests, 258 SLUB tests in each profile, and
 1,870 workspace tests; differentials and payload build/verify pass
 (`baba81c3…558e`). The pinned-QEMU matrix passed 20/20 with one bounded
-`flag256` retry; the final six-target Miri pool is pending.
+`flag256` retry; the full six-target Miri pool passed **101/101** with zero
+ignored.
 `object_free_corpus` Miri remains unverified. Runtime refcount RMW, parallel
 scheduling/sheaf ownership, other non-pair fields, and hotplug remain open.
 QEMU 11.2 drift is environmental.

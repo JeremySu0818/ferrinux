@@ -12,6 +12,8 @@ The server restart cancelled these commands; they are not passing tests:
 A separate sheaf-only attempt was stopped with SIGTERM (exit 143) when it was
 replaced by the full pool; it also supplies no passing result.
 
-The fresh full-pool retry uses /tmp/opencode/miri-partial-bulk-final-pool-r1.
+The fresh full-pool retry used /tmp/opencode/miri-partial-bulk-final-pool-r1
+and completed **101/101** with zero ignored; see
+`partial-bulk-final-pool-summary.txt` and `partial-bulk-final-pool-results.json`.
 No result from the cancelled attempts is claimed. The earlier object_free_corpus
 Miri evidence gap remains open.

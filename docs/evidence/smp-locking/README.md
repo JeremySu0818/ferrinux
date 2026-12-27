@@ -544,11 +544,13 @@ model, not a live SMP wait.  The pinned-QEMU matrix passed **20/20**;
 the model (`matrix-partial-bulk-final-q1114.log.gz`,
 `matrix-partial-bulk-final-q1114-logs.tar.gz`, and
 `qemu-partial-bulk-final-q1114-logs.tar.gz`).  The final six-target Miri pool
-(including all 24 sheaf tests) is still running after the server-restart
-cancellations; see `miri-partial-bulk-cancelled.txt`.  Earlier payload/Miri
-artifacts for superseded source snapshots are not claimed here.  Real
-parallel scheduler execution, sheaf ownership, runtime refcount RMW, other
-non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+passed **101/101** with zero ignored (`partial-bulk-final-pool-summary.txt`,
+`partial-bulk-final-pool-results.json`, `partial-bulk-final-pool-logs.tar.gz`,
+and `partial-bulk-final-pool.log.gz`).  Earlier server-restart cancellations
+are recorded in `miri-partial-bulk-cancelled.txt` and are not counted as
+passes.  Real parallel scheduler execution, sheaf ownership, runtime
+refcount RMW, other non-pair fields, and hotplug remain open; `smp` stays
+**recheck**.
 
 ## Review of a817e93
 
