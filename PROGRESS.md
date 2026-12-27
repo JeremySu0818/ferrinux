@@ -29,7 +29,7 @@ is unverified after a bounded SIGTERM timeout (`discard-order-miri-timeout.txt`)
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial
-allocation. The distinguishing case is same-cache two-CPU alloc/free with
+allocation (`scheduler-ownership-next.md`). The distinguishing case is same-cache two-CPU alloc/free with
 independent sheaves and a node-partial update. QEMU 11.2 drift is environmental.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
