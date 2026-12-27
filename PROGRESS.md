@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `caecc755bc11a576b7723673eb7ec5ab7e0df8ba`.
+Implementation revision `7a3ef8f1331e404543d82cae8d79a379b4c65d95`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. Earlier increments through `75acd61` passed 98/98 Miri and a
@@ -32,8 +32,8 @@ The per-CPU IRQ word is now sequential-consistency atomic; the elected
 delivery owner restores and releases it under the shared read guard, while
 whole-state/model mutation remains write-guarded. The frozen snapshot passes
 35 defer tests, 260 SLUB tests per profile, and 1,872 workspace tests;
-differentials and payload build/verify pass (`24df746f…4c37`). Its Miri pool
-and QEMU matrix are pending.
+differentials and payload build/verify pass (`24df746f…4c37`). Its QEMU matrix
+passed 20/20 with one bounded `reg2048` retry; its Miri pool is pending.
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial
