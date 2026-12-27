@@ -1,0 +1,17 @@
+{
+  "id": "7c60b2a45c3a",
+  "state": "passed",
+  "started": 1798410300.1286774,
+  "head": "ba4703c8374c080b8475f2d28bc5f31596f90d4b",
+  "snapshot": "ec0a7110da4b32604c224b1db2bbe1394db9ef6db544b2947e8aefad11e39b65",
+  "why": "Validate shared partial collection under Miri",
+  "work": "Audit the next shared refill caller and model-only observation gap",
+  "resume": "Inspect the target count, raw log, and staged input identity",
+  "command": "python3 tools/tests/run_miri.py -p slub -t smp_partial_collection --jobs 1 --log-dir /tmp/opencode/ferrinux-partial-focused.jq8KVIhQ/miri",
+  "log": "/tmp/opencode/ferrinux-partial-focused.jq8KVIhQ/runner.log",
+  "miriflags": "-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1",
+  "pid": 656418,
+  "exit": 0,
+  "ended": 1798410306.7176301,
+  "matches_index": true
+}

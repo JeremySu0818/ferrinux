@@ -1,0 +1,22 @@
+{
+  "package": "slub",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "smp_partial_collection",
+      "returncode": 0,
+      "seconds": 3.3221904470046866,
+      "expected_tests": [
+        "shared_partial_prefix_and_slow_free_preserve_ownership"
+      ],
+      "observed_tests": [
+        "shared_partial_prefix_and_slow_free_preserve_ownership"
+      ],
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/ferrinux-partial-focused.jq8KVIhQ/miri/smp_partial_collection.log",
+      "error": ""
+    }
+  ]
+}

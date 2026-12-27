@@ -1,0 +1,4 @@
+MIRI PARALLEL package=slub jobs=1
+smp_partial_collection: rc=0 seconds=3.322 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-partial-focused.jq8KVIhQ/miri/smp_partial_collection.log
+TOTAL passed=1 failed=0 ignored=0 expected=1
+RESULT PASS

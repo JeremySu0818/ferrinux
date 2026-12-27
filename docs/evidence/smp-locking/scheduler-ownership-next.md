@@ -178,9 +178,12 @@ operations hold the node guard, so this is a vacuous control for independent
 model concurrency; a model-only caller or observer remains required. This is
 not an SMP closure result. A separate wrong-prefix mutant that moved only one
 slab failed at `pc.len` 1 versus 2 (`partial-wrong-prefix.log.gz` and `.patch`),
-confirming the functional prefix observation. Final-snapshot Miri for this
-increment has not run;
-preliminary job `17df357afa65` has a stale snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
+confirming the functional prefix observation. Focused final-snapshot Miri job
+`7c60b2a45c3a` passed `smp_partial_collection` **1/1** with exit 0 and
+`matches_index=true`; raw evidence is `miri-partial-focused-*.gz`,
+`miri-partial-focused-results.json`, and `miri-partial-focused-job.json`. The
+full SMP pool, including sheaf/defer, remains required. Preliminary job
+`17df357afa65` has a stale snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
 wrapper, so a direct pinned-C differential for that wrapper remains open.
 Live scheduler/IRQ execution and the remaining refill/replacement ownership
 work stay open.
