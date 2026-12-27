@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `fd5c6b6f30650686705ed9af5a9c214289faf0f1`.
+Implementation revision `caecc755bc11a576b7723673eb7ec5ab7e0df8ba`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. Earlier atomic/shared-delivery increments are committed through
@@ -32,6 +32,14 @@ list lock, matching the pin; the disposable before/after ordering probe passes.
 The frozen snapshot passes 24 sheaf tests, 260 SLUB tests in each profile,
 and 1,872 workspace tests; differentials and payload build/verify pass
 (`ec91d578…c4b9`). Its Miri pool and QEMU matrix are pending.
+
+Read-only next audit: `SharedSlub` still serializes the whole state/model.
+The next split must give per-CPU sheaf/CPU ownership separate guards from
+shared node-list and buddy-model ownership; `__slab_free`, optimistic return,
+and partial allocation need explicit freepointer-backing and node/sheaf
+ownership. A same-cache two-CPU alloc/free with independent sheaves and a
+node-partial update is the distinguishing case. The discard Miri pool, QEMU
+matrix, and direct `object_free_corpus` Miri shell are still running.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
