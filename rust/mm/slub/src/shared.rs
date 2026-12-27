@@ -12,8 +12,8 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::defer::{
     defer_free_on_cpu as defer_free_on_cpu_impl,
-    defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl,
-    run_deferred_work_on_cpu as run_deferred_work_on_cpu_impl,
+    defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl, deliver_object as deliver_object_impl,
+    deliver_sheaf as deliver_sheaf_impl,
 };
 use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
 use crate::slab::SlabError;
@@ -116,6 +116,41 @@ impl Drop for ReadGuard<'_> {
     }
 }
 
+/// Restores IRQ state and completes delivery on every exit, including
+/// unwinding.  Scoped operation guards drop before this guard, so cleanup
+/// can reacquire the read/write locks without aliasing them.
+struct DeliveryCleanup<'a, 'b> {
+    shared: &'a SharedSlub<'b>,
+    cpu: usize,
+    saved_irq: bool,
+    rearm: bool,
+}
+
+#[allow(unsafe_code)]
+impl Drop for DeliveryCleanup<'_, '_> {
+    fn drop(&mut self) {
+        {
+            let _guard = self.shared.read_guard();
+            // SAFETY: `_guard` excludes whole-state mutation; the queue's own
+            // lock and atomic IRQ work protect completion and re-arming.
+            let state = unsafe { &*self.shared.state.get() };
+            if self.rearm {
+                state.deferred[self.cpu].rearm_delivery();
+            }
+            state.deferred[self.cpu].finish_delivery();
+        }
+        // Drop the read guard before requesting the write guard.  This keeps
+        // cleanup order identical to the pinned drain while avoiding a
+        // reader/writer wait cycle.
+        {
+            let _guard = self.shared.guard();
+            // SAFETY: `_guard` excludes whole-state mutation during cleanup.
+            let state = unsafe { &mut *self.shared.state.get() };
+            state.cpus[self.cpu].interrupts_enabled = self.saved_irq;
+        }
+    }
+}
+
 #[allow(unsafe_code)]
 impl<'a> SharedSlub<'a> {
     pub fn new(state: SlubState, model: BuddyObjModel<'a>) -> Self {
@@ -182,36 +217,128 @@ impl<'a> SharedSlub<'a> {
         defer_rcu_sheaf_on_cpu_impl(unsafe { &*self.state.get() }, cpu, cache_id, sheaf_id)
     }
 
+    /// Drain one explicit CPU's deferred work while allowing producers to
+    /// enqueue between entries.  Queue operations use the read guard;
+    /// whole-state/model mutations use the write guard for one entry only.
+    fn run_deferred_work_shared(
+        &self,
+        cpu: Option<usize>,
+        _zonelist: &[usize],
+    ) -> Result<(usize, usize), SlabError> {
+        let cpu = {
+            let _guard = self.read_guard();
+            // SAFETY: `_guard` excludes whole-state mutation; delivery
+            // election and queue access use the queue's own lock/atomic work.
+            let state = unsafe { &*self.state.get() };
+            let cpu = match cpu {
+                Some(cpu) => cpu,
+                None => state.current_cpu,
+            };
+            if cpu >= NR_POSSIBLE_CPUS {
+                return Err(SlabError::CpuOutOfRange(cpu));
+            }
+            if !state.deferred[cpu].begin_delivery() {
+                return Ok((0, 0));
+            }
+            cpu
+        };
+        let saved_irq = {
+            let _guard = self.guard();
+            // SAFETY: `_guard` excludes readers during the IRQ transition.
+            let state = unsafe { &mut *self.state.get() };
+            core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false)
+        };
+        let mut cleanup = DeliveryCleanup {
+            shared: self,
+            cpu,
+            saved_irq,
+            rearm: true,
+        };
+        {
+            let _guard = self.read_guard();
+            // SAFETY: `_guard` excludes whole-state mutation while the owned
+            // delivery batch is detached.
+            let state = unsafe { &*self.state.get() };
+            state.deferred[cpu].begin_object_batch();
+        }
+        let mut object_count = 0usize;
+        let mut sheaf_count = 0usize;
+        let result = (|| -> Result<(), SlabError> {
+            loop {
+                let entry = {
+                    let _guard = self.read_guard();
+                    // SAFETY: `_guard` excludes whole-state mutation while
+                    // the current owned entry is observed.
+                    let state = unsafe { &*self.state.get() };
+                    state.deferred[cpu].take_object_for_delivery()
+                };
+                let Some((cache_id, object)) = entry else {
+                    break;
+                };
+                {
+                    let _guard = self.guard();
+                    // SAFETY: `_guard` grants exclusive state/model access
+                    // for this single production free operation.
+                    let state = unsafe { &mut *self.state.get() };
+                    let model = unsafe { &mut *self.model.get() };
+                    deliver_object_impl(state, model, cache_id, object)?;
+                }
+                {
+                    let _guard = self.read_guard();
+                    // SAFETY: `_guard` excludes whole-state mutation while
+                    // the completed entry is retired from the owned batch.
+                    let state = unsafe { &*self.state.get() };
+                    state.deferred[cpu].finish_object_delivery();
+                }
+                object_count += 1;
+            }
+            loop {
+                let entry = {
+                    let _guard = self.read_guard();
+                    // SAFETY: `_guard` excludes whole-state mutation while
+                    // the next sheaf ownership is transferred.
+                    let state = unsafe { &*self.state.get() };
+                    state.deferred[cpu].take_sheaf_for_delivery()
+                };
+                let Some((cache_id, sheaf_id)) = entry else {
+                    break;
+                };
+                {
+                    let _guard = self.guard();
+                    // SAFETY: `_guard` grants exclusive state access for the
+                    // single RCU enqueue operation.
+                    let state = unsafe { &mut *self.state.get() };
+                    deliver_sheaf_impl(state, cache_id, sheaf_id)?;
+                }
+                {
+                    let _guard = self.read_guard();
+                    // SAFETY: `_guard` excludes whole-state mutation while
+                    // the successful RCU hand-off is completed.
+                    let state = unsafe { &*self.state.get() };
+                    state.deferred[cpu].finish_sheaf_delivery();
+                }
+                sheaf_count += 1;
+            }
+            Ok(())
+        })();
+        cleanup.rearm = result.is_err();
+        result.map(|_| (object_count, sheaf_count))
+    }
+
     /// Deliver deferred work through the unchanged production drain operation.
     pub fn run_deferred_work(&self, zonelist: &[usize]) -> Result<(usize, usize), SlabError> {
-        let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this access.
-        let cpu = unsafe { &*self.state.get() }.current_cpu;
-        // SAFETY: `_guard` still holds the shared state/model lock for the call.
-        run_deferred_work_on_cpu_impl(
-            unsafe { &mut *self.state.get() },
-            unsafe { &mut *self.model.get() },
-            cpu,
-            zonelist,
-        )
+        self.run_deferred_work_shared(None, zonelist)
     }
 
     /// Deliver deferred work on an explicit CPU through the production
-    /// drain operation.  The context guard restores the previous CPU on
-    /// every exit while the shared state/model lock remains held.
+    /// drain operation.  Producers may enqueue between entries; the previous
+    /// global CPU context is never changed.
     pub fn run_deferred_work_on_cpu(
         &self,
         cpu: usize,
         zonelist: &[usize],
     ) -> Result<(usize, usize), SlabError> {
-        let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this call.
-        run_deferred_work_on_cpu_impl(
-            unsafe { &mut *self.state.get() },
-            unsafe { &mut *self.model.get() },
-            cpu,
-            zonelist,
-        )
+        self.run_deferred_work_shared(Some(cpu), zonelist)
     }
 
     /// Number of objects awaiting delivery on the current CPU.

@@ -478,6 +478,41 @@ sheaf allocator ownership, runtime refcount RMW transitions, other
 non-pair record fields, and CPU hotplug remain open; `smp` stays
 **recheck**.
 
+## Shared deferred delivery with per-entry lock release — 2026-12-27
+
+`SharedSlub` delivery now detaches owned batches under the read guard and
+performs each state/model mutation under the write guard for one entry,
+releasing it between entries so producers can enqueue.  The target CPU is
+resolved and delivery is elected in the same read-guard scope; the global
+`current_cpu` is never changed.  `DeliveryCleanup` restores IRQ state and
+finishes or re-arms delivery on success, error, and unwind.  It drops the
+read guard before requesting the write guard, preserving the pinned
+operation order without a reader/writer wait cycle.  Existing wrappers use
+this path, and object/sheaf operations are shared production helpers.
+
+The defer suite passes **33 tests** natively.  SLUB debug and release each
+pass **255 tests**, and the staged workspace gate passes **1,867 tests**
+across 349 targets (`workspace-shared-delivery-v3-gate.log.gz`).  SMP,
+reclaim, slub-init, and offline differentials pass.  Payload build and
+`xtask verify` pass; the image SHA-256 is
+`8db67c55c0e30afff6f34912f7c20c61a9d682cf0fcc9a8b39714da19708a694`.
+See `debug-shared-delivery-v3.log.gz`, `release-shared-delivery-v3.log.gz`,
+`slub-clippy-shared-delivery-v3.log.gz`,
+`payload-build-shared-delivery-v3.log.gz`, and
+`payload-verify-shared-delivery-v3.log.gz`.
+
+The pinned-QEMU matrix passed **20/20**; `flag512` required the harness's
+bounded second PIT-calibration attempt, and every boot reached the model
+(`matrix-shared-delivery-v3-q1114.log.gz` and
+`matrix-shared-delivery-v3-q1114-logs.tar.gz`).  The complete six-target
+Miri pool for this revision passed **98/98** with zero ignored
+(`shared-delivery-v3-complete-summary.txt`,
+`shared-delivery-v3-complete-results.json`, and
+`shared-delivery-v3-complete-logs.tar.gz`).  Parallel scheduler execution,
+sheaf allocator ownership, runtime refcount RMW transitions, other
+non-pair record fields, and CPU hotplug remain open; `smp` stays
+**recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

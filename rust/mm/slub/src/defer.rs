@@ -164,6 +164,11 @@ impl DeferredWork {
         self.work.begin()
     }
 
+    /// Re-arm irq_work after a failed delivery while retaining queued work.
+    pub fn rearm_delivery(&self) {
+        self.work.claim();
+    }
+
     /// Complete the elected delivery while preserving a concurrent re-claim.
     pub fn finish_delivery(&self) {
         self.work.finish();
@@ -355,49 +360,17 @@ pub fn defer_rcu_sheaf(
     defer_rcu_sheaf_on_cpu(state, cpu, cache_id, sheaf_id)
 }
 
-/// Restores the execution CPU when a scoped deferred-work call exits.
-/// The guard owns the exclusive state borrow; the closure receives only a
-/// reborrow and returns an owned result, so no state reference escapes.
-struct CurrentCpuRestore<'a> {
-    state: &'a mut SlubState,
-    previous: usize,
-}
-
-impl Drop for CurrentCpuRestore<'_> {
-    fn drop(&mut self) {
-        self.state.current_cpu = self.previous;
-    }
-}
-
-/// Run a deferred-work operation in an explicit CPU context.  The guard
-/// restores the previous context on every ordinary return and on unwind.
-fn with_current_cpu(
-    state: &mut SlubState,
-    cpu: usize,
-    f: impl FnOnce(&mut SlubState) -> Result<(usize, usize), SlabError>,
-) -> Result<(usize, usize), SlabError> {
-    require_cpu(cpu)?;
-    let previous = state.current_cpu;
-    state.current_cpu = cpu;
-    let restore = CurrentCpuRestore { state, previous };
-    let result = f(&mut *restore.state);
-    drop(restore);
-    result
-}
-
-/// `run_deferred_work` for an explicit `this_cpu_ptr` target.  The existing
-/// drain operation runs with that CPU selected and the previous context is
-/// restored on success, error, and unwind.  This is a serialized context
-/// scope, not a CPU migration or parallel scheduler.
+/// `run_deferred_work` for an explicit `this_cpu_ptr` target.  Queue and IRQ
+/// state are selected by `cpu`; the global `current_cpu` is not changed.
+/// This keeps producer contexts independent while delivery remains serialized.
 pub fn run_deferred_work_on_cpu(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     cpu: usize,
     zonelist: &[usize],
 ) -> Result<(usize, usize), SlabError> {
-    with_current_cpu(state, cpu, |state| {
-        run_deferred_work_inner(state, model, zonelist)
-    })
+    require_cpu(cpu)?;
+    run_deferred_work_inner(state, model, cpu, zonelist)
 }
 
 /// `deferred_percpu_work_fn(work)` (slub.c:6509-6555) as the
@@ -420,8 +393,8 @@ pub fn run_deferred_work_on_cpu(
 /// infallible) and the queued flag is RE-ARMED (the model's
 /// deviation: the pin cannot fail, so no pin state re-queues —
 /// without the re-arm the surviving entries would never deliver).
-/// `run_deferred_work` on the CURRENT cpu.  The explicit-CPU helper owns
-/// the context guard, so existing callers use the same restoration path.
+/// `run_deferred_work` on the CURRENT cpu.  Existing callers use the same
+/// explicit-CPU queue and IRQ path without changing the global context.
 pub fn run_deferred_work(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -434,52 +407,63 @@ pub fn run_deferred_work(
 fn run_deferred_work_inner(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
+    cpu: usize,
     _zonelist: &[usize],
 ) -> Result<(usize, usize), SlabError> {
-    let cpu = state.current_cpu;
     if !state.deferred[cpu].begin_delivery() {
         return Ok((0, 0));
     }
     let irq = core::mem::replace(&mut state.cpus[cpu].interrupts_enabled, false);
-    let result = deferred_percpu_work_fn(state, model);
-    let work = &state.deferred[cpu].work;
+    let result = deferred_percpu_work_fn(state, model, cpu);
     if result.is_err() {
-        work.claim();
+        state.deferred[cpu].rearm_delivery();
     }
     state.deferred[cpu].finish_delivery();
     state.cpus[cpu].interrupts_enabled = irq;
     result
 }
 
+/// Deliver one detached object through the production free operation.
+pub fn deliver_object(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    object: u64,
+) -> Result<(), SlabError> {
+    let base_pfn = virt_to_slab(model, object)?;
+    let s = cache_snapshot(state, cache_id)?;
+    let obj_idx = object_index(base_pfn, s.size, object)?;
+    // `set_freepointer(s, x, NULL)`: the llist link must not survive into
+    // the freelist (upstream: avoid false "Freepointer corruption" detection).
+    crate::slabmem::set_freepointer(model, base_pfn, s.size, s.offset, obj_idx, -1)?;
+    let mut chain = [0u32; crate::slab::MAX_OBJS_PER_SLAB];
+    chain[0] = obj_idx;
+    __slab_free(
+        state,
+        model,
+        DetachedFreelist {
+            cache_id,
+            base_pfn,
+            chain,
+            chain_len: 1,
+        },
+    )
+}
+
+/// Enqueue one detached sheaf through the production RCU operation.
+pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u32) -> Result<(), SlabError> {
+    state.rcu.call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
+}
+
 fn deferred_percpu_work_fn(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
+    cpu: usize,
 ) -> Result<(usize, usize), SlabError> {
-    let cpu = state.current_cpu;
     state.deferred[cpu].begin_object_batch();
     let mut object_count = 0usize;
     while let Some((cache_id, object)) = state.deferred[cpu].take_object_for_delivery() {
-        let result = (|| {
-            let base_pfn = virt_to_slab(model, object)?;
-            let s = cache_snapshot(state, cache_id)?;
-            let obj_idx = object_index(base_pfn, s.size, object)?;
-            // `set_freepointer(s, x, NULL)`: the llist link must not
-            // survive into the freelist (upstream: avoid false
-            // "Freepointer corruption" detection).
-            crate::slabmem::set_freepointer(model, base_pfn, s.size, s.offset, obj_idx, -1)?;
-            let mut chain = [0u32; crate::slab::MAX_OBJS_PER_SLAB];
-            chain[0] = obj_idx;
-            __slab_free(
-                state,
-                model,
-                DetachedFreelist {
-                    cache_id,
-                    base_pfn,
-                    chain,
-                    chain_len: 1,
-                },
-            )
-        })();
+        let result = deliver_object(state, model, cache_id, object);
         match result {
             Ok(()) => {
                 state.deferred[cpu].finish_object_delivery();
@@ -493,7 +477,7 @@ fn deferred_percpu_work_fn(
     // The `rcu_sheaves` leg (slub.c:6550-6552): newest first.
     let mut sheaf_count = 0usize;
     while let Some((cache_id, sheaf_id)) = state.deferred[cpu].take_sheaf_for_delivery() {
-        state.rcu.call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))?;
+        deliver_sheaf(state, cache_id, sheaf_id)?;
         state.deferred[cpu].finish_sheaf_delivery();
         sheaf_count += 1;
     }

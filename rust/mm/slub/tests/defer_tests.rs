@@ -927,18 +927,20 @@ fn explicit_cpu_delivery_restores_context_and_retains_failure() {
 fn shared_explicit_cpu_delivery_restores_context() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
-    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 918, 1);
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 918, 2);
     state.current_cpu = 1;
     let shared = Arc::new(SharedSlub::new(state, model));
     shared.defer_free_on_cpu(0, a, objs[0]).unwrap();
+    shared.defer_free(a, objs[1]).unwrap();
 
     assert_eq!(
         shared.run_deferred_work_on_cpu(0, &[ZONE_DMA]).unwrap(),
         (1, 0)
     );
     assert_eq!(shared.pending_len_on_cpu(0).unwrap(), 0);
-    // The previous execution context is restored after delivery.
-    assert_eq!(shared.pending_len(), 0);
+    assert_eq!(shared.pending_len_on_cpu(1).unwrap(), 1);
+    // CPU 0 delivery leaves the CPU 1 entry and execution context intact.
+    assert_eq!(shared.pending_len(), 1);
     assert_eq!(
         shared.run_deferred_work_on_cpu(NR_POSSIBLE_CPUS, &[ZONE_DMA]),
         Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
