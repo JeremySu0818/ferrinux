@@ -1,0 +1,52 @@
+--- /home/jeremy/ferrinux/rust/mm/slub/tests/smp_partial_collection.rs	2026-12-28 06:32:02.013037905 +0800
++++ /tmp/opencode/ferrinux-refill-conflict/rust/mm/slub/tests/smp_partial_collection.rs	2026-12-28 06:38:18.680356761 +0800
+@@ -426,3 +426,49 @@
+         (false, true, 0)
+     );
+ }
++
++#[test]
++fn scratch_shared_refill_conflict_uses_remainder_fallback() {
++    std::thread::Builder::new()
++        .stack_size(64 * 1024 * 1024)
++        .spawn(|| {
++            let (state, model, fixture) = setup();
++            let cache = fixture.cache;
++            let first = fixture.partial[0];
++            let second = fixture.partial[1];
++            slabmem::scratch_arm_conflict_on_detach();
++            let shared = SharedSlub::new(state, model);
++            let mut p = [0u64; 1];
++
++            assert_eq!(
++                shared
++                    .refill_objects_node_shared(cache, &mut p, 1, 1)
++                    .unwrap(),
++                1
++            );
++            let (state, model) = shared.into_inner();
++            assert_eq!(p[0], object_address(first, 64, 1));
++            assert_eq!(slabmem::inuse(&model, first).unwrap(), 1);
++            assert!(!slabmem::on_partial(&model, first).unwrap());
++            assert_eq!(state.node_lists[cache as usize].partial_len(), 2);
++            assert_eq!(state.node_lists[cache as usize].partial_head(), second);
++            assert_eq!(slabmem::freelist_head(&model, first).unwrap(), 2);
++            for object in 2..=63 {
++                let expected = if object == 63 { 0 } else { (object + 1) as i32 };
++                assert_eq!(
++                    slabmem::get_freepointer(&model, first, 64, 0, object).unwrap(),
++                    expected
++                );
++            }
++            assert_eq!(
++                slabmem::get_freepointer(&model, first, 64, 0, 0).unwrap(),
++                -1
++            );
++            assert!(!state.node_lists[cache as usize].list_lock.held);
++            assert!(state.node_lists[cache as usize].irq_enabled);
++            assert_eq!(state.node_lists[cache as usize].preempt_depth, 0);
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++}

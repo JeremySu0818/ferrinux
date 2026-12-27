@@ -222,6 +222,11 @@ The remaining distinguishing case is an optimistic conflict during a shared
 node refill. Verify that the detached remainder takes `free_refill_remainder`,
 not `__slab_free`'s retry loop, and that copied, returned, freed, and still-owned
 object sets and any RCU continuation retain their owners. A trylock decline must
-leave the main size, output buffer, and partial chain unchanged. The full
-`refill_objects` wrapper and the unlocked empty-sheaf replacement window remain
-separate serialized fallbacks, not evidence of live SMP ownership.
+leave the main size, output buffer, and partial chain unchanged. A scratch-only
+one-shot CAS conflict plus a valid concurrent free passed with the expected
+remainder chain and `inuse=1`; skipping the fallback failed with `inuse=63`.
+See `refill-conflict-scratch.md` and its logs/patches. This is not a production
+hook or live SMP proof; a real interleaving regression and direct pinned-C
+differential remain open. The full `refill_objects` wrapper and the unlocked
+empty-sheaf replacement window remain separate serialized fallbacks, not
+evidence of live SMP ownership.

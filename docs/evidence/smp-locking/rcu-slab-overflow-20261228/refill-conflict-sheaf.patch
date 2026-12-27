@@ -1,0 +1,20 @@
+--- /home/jeremy/ferrinux/rust/mm/slub/src/sheaf.rs	2026-12-28 06:31:29.225530942 +0800
++++ /tmp/opencode/ferrinux-refill-conflict/rust/mm/slub/src/sheaf.rs	2026-12-28 06:38:24.738635392 +0800
+@@ -1860,7 +1860,7 @@
+             cur = crate::slabmem::get_freepointer(model, base_pfn, s.size, s.offset, cur as u32)?;
+         }
+     }
+-    __slab_free(state, model, df)
++    Ok(())
+ }
+ 
+ /// `__kmem_cache_free_bulk(s, size, p)` (slub.c:7312-7330) — the
+@@ -2323,7 +2323,7 @@
+         crate::slabmem::set_list_next(model, pfn, buddy::LIST_POISON1)?;
+         crate::slabmem::set_list_prev(model, pfn, buddy::LIST_POISON2)?;
+         // get_freelist_nofreeze — the whole-chain detach (c.1).
+-        let (head, count) = crate::slabmem::freelist_detach(model, pfn)?;
++        let (head, count) = crate::slabmem::scratch_detach_with_concurrent_free(model, pfn)?;
+         let mut head = head;
+         let mut count = count;
+         while count != 0 && refilled < max_objects {

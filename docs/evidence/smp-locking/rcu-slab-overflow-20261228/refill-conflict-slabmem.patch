@@ -1,0 +1,54 @@
+--- /home/jeremy/ferrinux/rust/mm/slub/src/slabmem.rs	2026-12-27 05:57:10.056859358 +0800
++++ /tmp/opencode/ferrinux-refill-conflict/rust/mm/slub/src/slabmem.rs	2026-12-28 06:37:54.901263136 +0800
+@@ -43,6 +43,15 @@
+ 
+ use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
+ use crate::slab::{object_address, object_index, SlabError, MAX_OBJS_PER_SLAB};
++
++static SCRATCH_CAS_CONFLICT: AtomicBool = AtomicBool::new(false);
++static SCRATCH_ARM_ON_DETACH: AtomicBool = AtomicBool::new(false);
++
++/// Scratch-only fault injection for the refill conflict regression.
++pub fn scratch_arm_conflict_on_detach() {
++    SCRATCH_CAS_CONFLICT.store(false, Ordering::SeqCst);
++    SCRATCH_ARM_ON_DETACH.store(true, Ordering::SeqCst);
++}
+ use buddy::{BuddyObjModel, PageData, PageObj, PGTY_SLAB};
+ 
+ #[cfg(all(target_arch = "x86_64", not(miri)))]
+@@ -453,7 +462,11 @@
+     expected: FreelistSnapshot,
+     desired: FreelistSnapshot,
+ ) -> Result<Result<(), FreelistSnapshot>, SlabError> {
+-    Ok(FreelistRecord::from_model(model, base_pfn)?.compare_exchange(expected, desired))
++    let record = FreelistRecord::from_model(model, base_pfn)?;
++    if SCRATCH_CAS_CONFLICT.swap(false, Ordering::SeqCst) {
++        return Ok(Err(record.snapshot()));
++    }
++    Ok(record.compare_exchange(expected, desired))
+ }
+ 
+ /// Retry a freelist/counter transaction until its compare-exchange wins.
+@@ -612,6 +625,22 @@
+     }
+ }
+ 
++/// Scratch-only detach variant that models a valid concurrent free and a
++/// one-shot conflict on the following optimistic-return CAS.
++pub fn scratch_detach_with_concurrent_free(
++    model: &mut BuddyObjModel<'_>,
++    base_pfn: u64,
++) -> Result<(i32, u32), SlabError> {
++    let result = freelist_detach(model, base_pfn)?;
++    if SCRATCH_ARM_ON_DETACH.swap(false, Ordering::SeqCst) {
++        set_freepointer(model, base_pfn, 64, 0, 0, -1)?;
++        set_freelist_head(model, base_pfn, 0)?;
++        set_inuse(model, base_pfn, 63)?;
++        SCRATCH_CAS_CONFLICT.store(true, Ordering::SeqCst);
++    }
++    Ok(result)
++}
++
+ /// `slab_test_node_partial` / the list-membership flag (SL_partial).
+ pub fn on_partial(model: &BuddyObjModel<'_>, base_pfn: u64) -> Result<bool, SlabError> {
+     gate(model, base_pfn)?;
