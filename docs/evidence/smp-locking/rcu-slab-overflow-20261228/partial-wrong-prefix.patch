@@ -1,0 +1,11 @@
+--- /home/jeremy/ferrinux/rust/mm/slub/src/sheaf.rs	2026-12-28 06:13:47.128862708 +0800
++++ /tmp/opencode/ferrinux-partial-wrong-prefix/rust/mm/slub/src/sheaf.rs	2026-12-28 06:24:17.684711745 +0800
+@@ -2038,7 +2038,7 @@
+         // 4. The list_bulk_move_tail and the scan's SL_partial clears
+         // commit together under the lock already held here.
+         if visits > 0 {
+-            lists.bulk_move_partial_prefix_locked(model, pc, visits, true)?;
++            lists.bulk_move_partial_prefix_locked(model, pc, 1, true)?;
+         }
+         Ok(pc.total_free > 0)
+     })();

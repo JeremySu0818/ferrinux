@@ -176,7 +176,10 @@ that removed only `model_guard` from `with_shared_free_state` still passed
 natively (`partial-model-guard-mutant.log.gz` and `.patch`). Both shared
 operations hold the node guard, so this is a vacuous control for independent
 model concurrency; a model-only caller or observer remains required. This is
-not an SMP closure result. Final-snapshot Miri for this increment has not run;
+not an SMP closure result. A separate wrong-prefix mutant that moved only one
+slab failed at `pc.len` 1 versus 2 (`partial-wrong-prefix.log.gz` and `.patch`),
+confirming the functional prefix observation. Final-snapshot Miri for this
+increment has not run;
 preliminary job `17df357afa65` has a stale snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
 wrapper, so a direct pinned-C differential for that wrapper remains open.
 Live scheduler/IRQ execution and the remaining refill/replacement ownership
