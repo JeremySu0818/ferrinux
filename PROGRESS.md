@@ -12,10 +12,11 @@ Legacy Miri `413660b342f8` failed; RCU/shrink remain unverified. Commit
 `537b67fc` landed partial collection. The staged node-refill increment
 generalizes node-level refill over `SlabFreeState` and adds shared entries and
 a regression. Workspace 1,886 and SLUB 274 per profile passed; four pinned
-oracles passed. Prior focused/defer/small Miri results are historical; final
-Miri for this candidate is required. The model-guard mutant remained
-native-green, so independent model concurrency is unverified. Details:
-`docs/evidence/smp-locking/scheduler-ownership-next.md`.
+oracles passed. Current Miri `e9d926078356` passed 45/45 (2 partial/refill +
+43 defer) and `1edd6c79c096` passed 45/45 small targets, all with matching
+inputs. Sheaf Miri remains required; preliminary `17df357afa65` is stale. The
+model-guard mutant remained native-green, so independent model concurrency is
+unverified. Details: `docs/evidence/smp-locking/scheduler-ownership-next.md`.
 
 Next: verify shared refill conflict fallback and the unlocked replacement
 window, then audit non-pair readers and live scheduler/IRQ callers. The

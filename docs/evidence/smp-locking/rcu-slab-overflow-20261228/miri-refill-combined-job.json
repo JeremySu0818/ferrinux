@@ -1,0 +1,17 @@
+{
+  "id": "e9d926078356",
+  "state": "passed",
+  "started": 1798410849.074064,
+  "head": "6f45d32bd86875945720a96121dff3abc2dd20b7",
+  "snapshot": "eedd8a6b33dab853ef10a259f1eeab9486867e98c000a727d3c2489e5fa00e4a",
+  "why": "Validate shared node refill and deferred ownership under Miri",
+  "work": "Review shared conflict fallback and model-only observation requirements",
+  "resume": "Inspect both target counts, raw logs, and staged input identity",
+  "command": "python3 tools/tests/run_miri.py -p slub -t smp_partial_collection -t defer_tests --jobs 1 --log-dir /tmp/opencode/ferrinux-refill-miri-small.2zqJZbBr/miri",
+  "log": "/tmp/opencode/ferrinux-refill-miri-small.2zqJZbBr/runner.log",
+  "miriflags": "-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1",
+  "pid": 689966,
+  "exit": 0,
+  "ended": 1798411005.8838625,
+  "matches_index": true
+}

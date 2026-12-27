@@ -209,11 +209,12 @@ partial tail, producing the expected `[second, third, first]` and subsequent
 workspace gate passed **1,886 tests**; SLUB debug and release each passed
 **274 tests**, and 25 repeated scheduling runs passed. Formatting and Clippy
 passed. Pinned init (**22 scenarios**), SMP (**7**), reclaim (**25**), and
-offline (**6**) differential harnesses remained byte-identical. Final-snapshot
-Miri for this candidate is still required; the earlier focused, defer, and small
-batch results belong to the prior Rust snapshot and are not claimed here. A
-direct shared conflict differential and independent model concurrency remain
-open.
+offline (**6**) differential harnesses remained byte-identical. Current Miri
+job `e9d926078356` passed **45/45** (2 partial/refill + 43 defer), and small
+batch `1edd6c79c096` passed **45/45**, both with `matches_index=true`; evidence
+is in `miri-refill-combined-*` and `miri-refill-small-targets-*`. Sheaf Miri
+remains required; preliminary job `17df357afa65` is stale. A direct shared
+conflict differential and independent model concurrency remain open.
 
 ## Shared refill conflict next case
 

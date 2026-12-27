@@ -1,0 +1,5 @@
+MIRI PARALLEL package=slub jobs=1
+smp_partial_collection: rc=0 seconds=5.969 passed=2 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri-small.2zqJZbBr/miri/smp_partial_collection.log
+defer_tests: rc=0 seconds=147.408 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri-small.2zqJZbBr/miri/defer_tests.log
+TOTAL passed=45 failed=0 ignored=0 expected=45
+RESULT PASS
