@@ -33,7 +33,7 @@ its full six-target pool passed **90/90** for revision `2bfce4b`.
 uses relaxed `AtomicI32`; explicit-CPU defer entry points select queues
 without changing `current_cpu`. Buddy/SLUB debug+release pass 155/250
 tests, focused Miri passes 1/1 and 29/29, workspace passes 1,862, and
-payload matrix passes 20/20. Full `object_free_corpus` Miri remains
+payload matrix passes 20/20; full SLUB Miri passes **93/93** for `013c263`. Full `object_free_corpus` Miri remains
 unverified; runtime refcount RMW, parallel scheduling/sheaf ownership,
 other non-pair fields, and hotplug remain open. QEMU 11.2 drift is
 environmental.

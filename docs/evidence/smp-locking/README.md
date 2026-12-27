@@ -323,10 +323,12 @@ See `debug-explicit-cpu.log.gz`, `release-explicit-cpu.log.gz`,
 `payload-verify-explicit-cpu.log.gz`, `matrix-explicit-cpu-q1114.log.gz`,
 and `matrix-explicit-cpu-q1114-logs.tar.gz`.
 
-The full six-target SLUB Miri pool was not rerun for this increment and
-remains open.  Parallel scheduler execution, sheaf allocator ownership,
-runtime refcount RMW transitions, other non-pair record fields, and CPU
-hotplug remain open; `smp` stays **recheck**.
+The full six-target SLUB Miri pool for revision `013c263` passed **93/93**
+with zero ignored (`explicit-cpu-complete-summary.txt`,
+`explicit-cpu-complete-results.json`, and
+`explicit-cpu-complete-logs.tar.gz`).  Parallel scheduler execution, sheaf
+allocator ownership, runtime refcount RMW transitions, other non-pair
+record fields, and CPU hotplug remain open; `smp` stays **recheck**.
 
 ## Review of a817e93
 
