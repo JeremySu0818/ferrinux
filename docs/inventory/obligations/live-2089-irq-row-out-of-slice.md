@@ -20,6 +20,9 @@ of the oracle (never silently dropped):
   defer.rs module), and the corpus `W` op's `fail:` fallback is
   FATAL. Closing it needs the kvfree_rcu batching subsystem as
   its own unit.
+- [Deferred queue recheck](../../evidence/smp-locking/README.md) covers
+  whole sheaf batches and object and sheaf wakeups across retries.
+  Live IRQ delivery and unbounded queue storage remain open.
 - Local irq_work claim, pending, busy and requeue run under a serialized
   owner. Delivery still uses scripted M or synchronous flush. Verify x86
   self-IPI, sysvec_irq_work, raised-list drain and irq_work_sync under

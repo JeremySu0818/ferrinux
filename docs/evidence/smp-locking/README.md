@@ -1,5 +1,67 @@
 # SMP locking legs of the SLUB slice
 
+## Deferred queue retries and batch boundaries, 2026-12-28
+
+Base `a60767b308e00cd44d6ac54653820a6ec79b88a8`, Linux
+`d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`. The
+[archive](queue-a60767b.tar.gz) includes the two original probes, their
+debug and release failures, and a replay script for a disposable Rust copy.
+Run `bash /path/to/fx28/replay.sh` at its root. The script appends the probes
+to the copied integration test. Run `bash /path/to/fx28/pin-batch.sh` from
+the project root to reproduce the list experiment with pinned llist helpers.
+
+- After node lock contention, IRQ election consumes the retry and subsequent
+  object's coalesced wakeup. The old path returned one success and then zero
+  while one object remained pending. Resuming an owned batch now reclaims
+  IRQ work under the queue lock when the producer list is nonempty. The
+  regression checks which slab is discarded on each pass. Its initial check
+  looked for a live empty slab despite min_partial being zero. The corrected
+  check observes removal and verifies that the second slab stays live until
+  its own pass.
+- Linux mm/slub.c:6552 detaches the entire sheaf list after object delivery.
+  Inserting 3 after detaching 2 and 1 yields 2,1 on this pass and 3 on the
+  next, with a fresh wakeup. The former single-entry handoff returned 3
+  before 1. The new stack swaps under the queue lock on the first peek per
+  election. A failed RCU handoff leaves its entry and tail in the owned
+  stack. The retry test now crosses an actual election before draining the
+  subsequent arrival. Both serialized and shared consumers use this path.
+
+The pinned experiment checks list ordering and the empty-list predicate.
+Failure retry is specific to the fallible Rust model. The queue capacity,
+scripted delivery, batched kvfree and real interrupt integration remain open.
+
+The [initial workspace run](workspace-queue-a60767b.log.gz) and
+[handoff wrapper run](workspace-queue-final-a60767b.log.gz) each passed 1,874
+tests. The [final staged run](workspace-handoff-a60767b.log.gz) passed
+1,875 including the new independent sheaf retry target. SLUB debug and release passed 262 each. Clippy flagged unnecessary
+mutable references at ten test call sites, including eight pre-existing
+uses. Removing them left the production inputs unchanged. Formatting and
+Clippy with warnings denied then passed. The SMP, offline, reclaim and
+SLUB init oracle runners passed. The verified `smp-queue-20261228a` image
+passed all 20 matrix checks on QEMU 11.1.4 on the first attempts. The image
+digest was checked again after boot. Build warnings match the prior IRQ build.
+
+Run `python3 -B -m unittest discover -s tools/tests -p 'test_*.py'` to check
+the harness. All 39 tests passed, including an in-flight staging change,
+nonzero exit propagation, restart discovery, exclusive logging, acknowledgement
+and cleanup limits. The new handoff wrapper also ran the final defer suite
+on an isolated staged checkout (37/37 under Miri), and replayed both original
+probes successfully in both profiles. Notification delivery depends on the
+host background shell. No external model was started for these tests.
+
+The `--slub-smp --list-targets` preview selects the original six complete
+targets plus `smp_sheaf_retry`. The new target fills the producer stack on
+a second thread while an old batch is outstanding. Its initial test expected
+the object overflow error. The sheaf-specific error is required and now
+checked. The corrected case passed in debug, release and Miri. The original
+suites are intact. The runner change adds target selection only.
+
+Miri ran with `-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1`.
+Five complete target logs contain 81 passes. The separate final defer run
+rechecks 37 of those after the borrow cleanup. The independent target brings
+the count to 82 passes across six completed targets, zero ignored.
+The partial sheaf log is excluded from these totals.
+
 ## Live record atomic readers — 2026-12-27
 
 Reproduction base revision `99d54e2acb420de6e8ce7e942e4e85080485fedb`;

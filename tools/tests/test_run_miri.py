@@ -10,6 +10,26 @@ import run_miri
 
 
 class MiriRunnerTests(unittest.TestCase):
+    def test_smp_discovers_independent_targets_and_keeps_baseline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("smp_ownership_tests.rs", "smp_next.rs", "smp_later.rs", "other.rs"):
+                (root / name).touch()
+            self.assertEqual(run_miri.slub_smp_targets(root), [
+                "sheaf_tests", "defer_tests", "freelist_atomic_tests",
+                "smp_ownership_tests", "flush_tests", "lock_tests", "smp_later", "smp_next",
+            ])
+
+    def test_smp_rejects_missing_wrong_or_duplicate_selection(self):
+        import contextlib
+        import io
+        for args in (["-p", "slub"], ["-p", "buddy", "--slub-smp"],
+                     ["-p", "slub", "--slub-smp", "-t", "sheaf_tests"]):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    run_miri.main([*args, "--list-targets"])
+                self.assertEqual(error.exception.code, 2)
+
     def test_artifacts_follow_running_target_not_output_order(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

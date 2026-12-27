@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise the installed check against disposable repositories and real indexes."""
 import gzip
+import json
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -65,7 +67,8 @@ class ContextTests(unittest.TestCase):
         skill = "docs/engineering/ferrinux-impl"
         shutil.copytree(ROOT / skill, self.root / skill)
         git(self.root, "add", skill)
-        for path in ("tools/tests/context.py", "tools/tests/dependencies.py", "tools/tests/impl.py"):
+        for path in ("tools/tests/context.py", "tools/tests/dependencies.py",
+                     "tools/tests/impl.py", "tools/tests/jobs.py"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, self.root / path)
             git(self.root, "add", path)
@@ -128,6 +131,73 @@ class ContextTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn(reason, run.stderr)
 
+    def job(self, *args, ok=True):
+        result = subprocess.run(["python3", "tools/tests/jobs.py", *args], cwd=self.root,
+                                text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_background_handoff(self):
+        self.stage("rust/a.rs", "staged")
+        (self.root / "rust/a.rs").write_text("unstaged")
+        log = self.root.parent / "output.log"
+        args = ["python3", "tools/tests/jobs.py", "run", "--rust-snapshot", "--log", str(log),
+                "--why", "check snapshot", "--work", "trace callers", "--resume", "review error",
+                "--", "python3", "-c", "import sys; input(); print(open('rust/a.rs').read()); sys.exit(9)"]
+        with subprocess.Popen(args, cwd=self.root, text=True, stdout=subprocess.PIPE,
+                              stdin=subprocess.PIPE) as proc:
+            try:
+                job = proc.stdout.readline().split()[0]
+                self.assertIn("continue trace callers", self.context())
+                self.job("ack", job, ok=False)
+                self.assertTrue(json.loads(self.job("show", job))["matches_index"])
+                self.stage("rust/a.rs", "later")
+            finally:
+                output, _ = proc.communicate("go\n", timeout=15)
+        self.assertEqual(proc.returncode, 9)
+        self.assertEqual(log.read_text(), "staged\n")
+        self.assertIn("failed(9)", output)
+        self.assertIn("review error", output)
+        self.assertIn("review error", self.context())
+        info = json.loads(self.job("show", job))
+        self.assertFalse(info["matches_index"])
+        self.assertEqual(info["exit"], 9)
+        self.assertFalse((self.root / ".git/ferrinux-jobs" / job / "source").exists())
+        self.job("ack", job)
+        self.assertNotIn(job, self.context())
+        self.assertTrue(log.exists())
+
+    def test_interrupted_and_expired_handoffs(self):
+        root = self.root / ".git/ferrinux-jobs"
+        now = time.time()
+        for i in range(16):
+            folder = root / f"{i:012x}"
+            folder.mkdir(parents=True)
+            job = dict(id=folder.name, started=now - 100, head=self.head, why="probe",
+                       work="work", resume="resume", log="outside", snapshot="live",
+                       ended=now - i, state="passed")
+            if i == 0:
+                job.pop("ended")
+                job["state"] = "running"
+                (folder / "source").mkdir()
+            (folder / "job.json").write_text(json.dumps(job))
+        self.assertIn("interrupted", self.context())
+        self.assertEqual(len(list(root.iterdir())), 12)
+        self.assertFalse((root / "000000000000/source").exists())
+        for record in root.glob("*/job.json"):
+            job = json.loads(record.read_text())
+            job["ended"] = now - 49 * 3600
+            record.write_text(json.dumps(job))
+        self.assertFalse(self.job("list"))
+        self.assertFalse(list(root.iterdir()))
+
+    def test_job_log_is_exclusive(self):
+        args = ["run", "--log", "result", "--why", "check", "--work", "design",
+                "--resume", "inspect", "--", "echo", "once"]
+        self.assertIn("passed", self.job(*args))
+        self.assertIn("launch-error", self.job(*args, ok=False))
+        self.assertEqual((self.root / "result").read_text(), "once\n")
+
     def test_refresh_after_commit(self):
         self.stage("rust/a.rs", "changed")
         self.reject("Missing current context")
@@ -146,6 +216,11 @@ class ContextTests(unittest.TestCase):
         git(self.root, "commit", "-qm", "implementation")
         self.stage("rust/a.rs", "next")
         self.reject("Missing current context")
+
+    def test_new_case_reminds_the_next_session_about_target_placement(self):
+        self.load()
+        self.stage("rust/mm/slub/tests/smp_next.rs", "#[test]\nfn next_case() {}")
+        self.assertIn("--slub-smp --list-targets", self.context("--skills"))
 
     def test_risk_delivery(self):
         self.load(assess=False)

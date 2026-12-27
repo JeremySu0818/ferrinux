@@ -134,6 +134,10 @@ def skills(git, receipt, head, ref, extra=None, review=False):
             print("Profile-sensitive change. Compare release and debug effects in affected crates.")
         if re.search(r"repr\s*\(|align_of|size_of|extern|ioctl|syscall|endian|_bytes\(", rust):
             print("Interface change. Check target layout, bytes and errors through a real caller.")
+        if re.search(r"^\+\s*#\[test\]", rust, re.M):
+            print("New test: group independent expensive cases in separate Cargo targets. "
+                  "Keep shared race checks together. For SLUB SMP use tests/smp_<topic>.rs "
+                  "and check python3 tools/tests/run_miri.py -p slub --slub-smp --list-targets.")
         print("Risk pages:", ", ".join(sorted(required)) or "none",
               "— inspect indirect callers and add missed risks.")
         sys.stdout.flush()

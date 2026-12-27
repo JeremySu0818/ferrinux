@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 import impl
+import jobs
 from dependencies import ROOT, TRACKER, parse, reach
 
 REF = ROOT.parent / "ferrinux-ref/linux"
@@ -62,6 +63,7 @@ def load(key, upstream, rust, test, head, receipt):
     affected = reach(rows, [key])
     for name in START:
         print((ROOT / name).read_text())
+    jobs.report()
     print("Active obligation", key)
     for name in sorted(affected | rows[key][1]):
         state, needs, gate = rows[name]

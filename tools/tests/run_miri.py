@@ -301,6 +301,17 @@ def make_log_dir(argument: str | None) -> Path:
     return Path(tempfile.mkdtemp(prefix="miri-parallel-", dir=temporary_root))
 
 
+# Keep the original targets mandatory even if a file disappears.
+SLUB_SMP = ("sheaf_tests", "defer_tests", "freelist_atomic_tests",
+            "smp_ownership_tests", "flush_tests", "lock_tests")
+
+
+def slub_smp_targets(directory: Path) -> list[str]:
+    names = {path.stem for path in directory.iterdir()
+             if path.is_file() and path.name.startswith("smp_") and path.suffix == ".rs"}
+    return [*SLUB_SMP, *sorted(names.difference(SLUB_SMP))]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-p", "--package", required=True)
@@ -308,9 +319,13 @@ def main(argv: list[str] | None = None) -> int:
         "-t",
         "--target",
         action="append",
-        required=True,
+        default=[],
         help="integration test target; repeat for every target in the gate",
     )
+    parser.add_argument("--slub-smp", action="store_true",
+                        help="include all baseline SLUB SMP targets and tests/smp_*.rs")
+    parser.add_argument("--list-targets", action="store_true",
+                        help="print the selected targets and exit without running tests")
     parser.add_argument("--cargo", default=os.environ.get("CARGO", "cargo"))
     parser.add_argument("--toolchain", default="nightly")
     parser.add_argument(
@@ -326,9 +341,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Miri flags for both the build and direct runner (default: %(default)s)",
     )
     args = parser.parse_args(argv)
-    targets = list(dict.fromkeys(args.target))
-    if len(targets) != len(args.target):
+    targets = args.target
+    if args.slub_smp:
+        if args.package != "slub":
+            parser.error("--slub-smp requires -p slub")
+        targets = slub_smp_targets(RUST_DIR / "mm/slub/tests") + targets
+    if not targets:
+        parser.error("supply --target or --slub-smp")
+    if len(set(targets)) != len(targets):
         parser.error("duplicate --target; each target must be requested once")
+    if args.list_targets:
+        print(*targets, sep="\n")
+        return 0
     jobs = args.jobs
     if jobs is None:
         cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1

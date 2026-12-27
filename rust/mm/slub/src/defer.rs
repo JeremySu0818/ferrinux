@@ -67,9 +67,11 @@ struct DeferredQueueState {
     len: usize,
     sheaves: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
     slen: usize,
-    /// A sheaf removed from the active list but not yet successfully
-    /// handed to RCU.  Keeping it here preserves ownership on failure.
-    processing_sheaf: Option<(u32, u32)>,
+    // Detach once per delivery at the start of the sheaf leg, after objects.
+    // On failure the remaining stack belongs to the next retry.
+    sheaf_batch: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
+    batch_len: usize,
+    sheaf_started: bool,
     /// The object batch detached for the current delivery.  Entries stay
     /// owned here until their individual free succeeds.
     objects_processing: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
@@ -118,7 +120,9 @@ impl DeferredWork {
                 len: 0,
                 sheaves: [None; DEFER_QUEUE_CAP],
                 slen: 0,
-                processing_sheaf: None,
+                sheaf_batch: [None; DEFER_QUEUE_CAP],
+                batch_len: 0,
+                sheaf_started: false,
                 objects_processing: [None; DEFER_QUEUE_CAP],
                 objects_processing_len: 0,
                 objects_processing_index: 0,
@@ -154,7 +158,7 @@ impl DeferredWork {
         let _guard = self.guard();
         // SAFETY: `_guard` holds the queue lock for this access.
         let state = unsafe { &*self.state.get() };
-        state.slen + usize::from(state.processing_sheaf.is_some())
+        state.slen + state.batch_len
     }
 
     /// Whether the `irq_work` is queued (a drain is owed).
@@ -174,6 +178,7 @@ impl DeferredWork {
             return false;
         }
         state.delivery_active = true;
+        state.sheaf_started = false;
         true
     }
 
@@ -261,6 +266,11 @@ impl DeferredWork {
         // SAFETY: `_guard` holds the queue lock for this access.
         let state = unsafe { &mut *self.state.get() };
         if state.objects_processing_len != 0 {
+            // Election consumed the coalesced wakeup for both the retry
+            // and any arrivals. This pass can only drain the retry.
+            if state.len != 0 {
+                self.work.claim();
+            }
             return;
         }
         let n = state.len;
@@ -300,32 +310,36 @@ impl DeferredWork {
         }
     }
 
-    /// Take the next sheaf owned by delivery.  A failed hand-off leaves
-    /// `processing_sheaf` set, so the next delivery retries that same
-    /// entry before touching newer active entries.
+    /// The elected consumer detaches the entire list on its first peek
+    /// (slub.c:6552). Later arrivals stay on the active list for a new IRQ.
     pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u32)> {
         let _guard = self.guard();
-        // SAFETY: `_guard` holds the queue lock for this access.
+        // SAFETY: the queue lock protects both stacks and the batch boundary.
         let state = unsafe { &mut *self.state.get() };
-        if state.processing_sheaf.is_some() {
-            return state.processing_sheaf;
+        if !state.sheaf_started {
+            state.sheaf_started = true;
+            if state.batch_len == 0 {
+                core::mem::swap(&mut state.sheaves, &mut state.sheaf_batch);
+                state.batch_len = core::mem::take(&mut state.slen);
+            } else if state.slen != 0 {
+                // As with objects, the retry consumed the arrivals' wakeup.
+                self.work.claim();
+            }
         }
-        if state.slen == 0 {
-            return None;
-        }
-        state.slen -= 1;
-        let entry = state.sheaves[state.slen].take();
-        state.processing_sheaf = entry;
-        entry
+        let top = state.batch_len.checked_sub(1)?;
+        state.sheaf_batch[top]
     }
 
-    /// Complete a successful RCU hand-off and release its processing
-    /// ownership.  On error the caller does not call this, retaining the
-    /// entry for the next delivery.
+    /// Retire only the successful RCU hand-off. An error retains the
+    /// current sheaf and every older entry in the detached list.
     pub fn finish_sheaf_delivery(&self) {
         let _guard = self.guard();
-        // SAFETY: `_guard` holds the queue lock for this access.
-        unsafe { (*self.state.get()).processing_sheaf = None };
+        // SAFETY: the queue lock protects the detached stack.
+        let state = unsafe { &mut *self.state.get() };
+        if state.batch_len != 0 {
+            state.batch_len -= 1;
+            state.sheaf_batch[state.batch_len] = None;
+        }
     }
 }
 

@@ -197,6 +197,7 @@
         "docs/evidence/offline-cpuhp/",
         "docs/evidence/smp-locking/",
         "docs/evidence/smp-locking/review-a817e93.tar.gz",
+        "docs/evidence/smp-locking/queue-a60767b.tar.gz",
         "docs/evidence/smp-locking/live-record-miri-summary.txt",
         "docs/evidence/smp-locking/detach-miri-summary.txt",
         "docs/evidence/smp-locking/miri-smp-final-complete-summary.txt",

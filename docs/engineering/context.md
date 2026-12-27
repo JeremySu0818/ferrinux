@@ -54,6 +54,50 @@ python3 tools/tests/context.py --review
 python3 tools/tests/context.py --check
 ```
 
+## Running tests while working
+
+Check [when to run full suites](verification.md#when-to-run-full-suites)
+and reuse matching work before launching another job.
+Launch long commands with `tools/tests/jobs.py run` in the tool's **background
+shell**. In OpenCode use the shell's background option. Keep the wrapper in
+that shell's foreground so the normal completion event carries the job ID,
+result and next action. A trailing shell `&` would notify on launch. Supply
+a purpose, an independent task to do now, a result-specific follow-up and
+a fresh log path. See [the Miri example](verification.md#parallel-miri-targets).
+
+On launch, continue the named implementation, caller research or review in
+the same turn. Keep working through independent tasks. Do not end a turn,
+loop on status, or kill a progressing suite just because it is slow. If the
+next step depends on a pending result, first look for independent work.
+If none is possible, record that dependency and wait for notification.
+For a suspected hang, compare the last test, log progress, CPU time and
+prior durations. Preserve diagnostics and the reason for any interruption.
+Incomplete runs leave their gates open.
+
+On notification or context reload, run `python3 tools/tests/jobs.py show ID`.
+Inspect the exit status and raw evidence. Check counts, skipped cases and
+input identity before using a result. Resume the recorded follow-up and
+preserve required evidence before `python3 tools/tests/jobs.py ack ID`.
+A changed snapshot needs fresh verification for the affected claim.
+After an interrupted shell, check the process and logs before retrying.
+`context.py` and `jobs.py list` recover the handoff even if notification
+was lost. The wrapper does not start or contact a model.
+
+`--rust-snapshot` exports the staged Rust tree and Miri runner to a private
+directory. Stage every intended input before launch. Use absolute external
+log paths. Keep build outputs inside the snapshot. The digest covers the
+exported Git entries. `matches_index` compares those entries only. Check
+unstaged changes, flags and toolchains separately. Without this flag the
+job runs in the live repository. Respect any shared paths, including dist/
+and the workspace gate, until that job completes.
+
+Per-worktree metadata under the Git path `ferrinux-jobs` has no history.
+Each record is limited to 8 KiB at launch. Completion removes the checkout.
+Next access detects abandoned jobs by lock release, removes stale checkouts
+and prunes finished records to 12 entries and 48 hours. Active jobs never
+expire. Acknowledgement removes the record immediately and leaves the
+separate raw logs untouched. Keep secrets out of arguments and notes.
+
 ## Read-only audit
 
 Read the [scope map](ferrinux-impl/references/scope.md) before selecting risks.

@@ -41,6 +41,31 @@ then check which objects remain after a nested enqueue. Use pinned code for
 the decisive reference transition. If omitting a required branch leaves the
 observations unchanged, add a distinguishing case or keep the gate open.
 
+## When to run full suites
+
+- **During edits**, reproduce the failure and exercise the affected path,
+  its neighboring control and the caller. Use a focused Miri case for quick
+  feedback on an unsafe change. Finish related edits, formatting, lint fixes
+  and cheap checks before launching expensive suites.
+- **Before launch**, check `python3 tools/tests/jobs.py list` and existing
+  evidence. Reuse an in-flight run or verified result for identical inputs.
+  Compare the actual sources and dependencies, test set, runner, toolchain,
+  configuration, flags and seeds. A branch name or passing count alone is
+  insufficient. Keep working on independent tasks while a matching job runs.
+- **At a stable candidate**, run each required full gate once. A targeted
+  probe cannot satisfy a full gate. Preserve all cases and concurrency checks.
+  The group command below selects the SLUB SMP suite. Adding a
+  progress note or collecting evidence does not trigger it.
+- **After a change**, identify which results it invalidates. Retest the
+  affected targets. For example, changing only a defer test requires a fresh
+  defer target. A shared allocator change can invalidate every consumer.
+  If impact is uncertain, cover the full affected set. Preserve the workspace
+  hook's exact HEAD and staged input requirements and all closure rules.
+- **For documentation or evidence only**, run documentation and review
+  checks. Do not repeat Miri, payload builds or boot matrices unless their
+  inputs changed, evidence is missing for a required claim or a discrepancy
+  needs investigation. An interrupted run remains unverified.
+
 ## Per change
 
 1. Trace pinned callers, data layouts, configuration, synchronization and
@@ -61,7 +86,8 @@ observations unchanged, add a distinguishing case or keep the gate open.
 ```sh
 cargo run --locked -p xtask -- build --milestone "$label" --record "build-record-$label.json"
 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
-bash tools/tests/run_matrix.sh "$label"
+FERRINUX_QEMU="$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64" \
+  bash tools/tests/run_matrix.sh "$label"
 ```
 
    Keep the image immutable throughout the matrix. Require all 20 checks,
@@ -102,14 +128,31 @@ establish coverage.
 
 ### Parallel Miri targets
 
-For multiple integration targets, use the build-once runner rather than a
-serial sequence of Cargo Miri commands (choose a fresh log directory for each
-run):
+Each independent expensive group should be a separate integration target.
+For SLUB SMP put it directly in `rust/mm/slub/tests/smp_<topic>.rs`.
+Use small fixtures when they exercise the full contract. Keep cases that
+need the same process to expose shared state races together. Preserve
+existing full suites including `sheaf_tests`. A new page-heavy case there
+repeats a 65,536-page setup. Check the new group in the native test list
+and with `python3 tools/tests/run_miri.py -p slub --slub-smp --list-targets`.
+This preview runs no tests. The group keeps the original six required
+targets and includes every direct `smp_*.rs` test. Add explicit `-t` options
+for affected targets outside the group. Use the appropriate package for
+other crates.
+
+Stage the intended Rust inputs. Use the build-once runner for multiple
+integration targets in a [background shell](context.md#running-tests-while-working).
+Adapt the handoff fields to the actual work.
 
 ```sh
-python3 tools/tests/run_miri.py -p slub \
-  -t sheaf_tests -t defer_tests -t freelist_atomic_tests \
-  -t smp_ownership_tests -t flush_tests -t lock_tests --log-dir /tmp/opencode/miri-slub-final
+run=$(mktemp -d)
+export MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1'
+python3 tools/tests/jobs.py run --rust-snapshot \
+  --why 'Check SLUB ownership and IRQ retries under Miri' \
+  --work 'Trace the next independent allocator caller against the pin' \
+  --resume 'Inspect every target log and count, compare the staged snapshot' \
+  --log "$run/runner.log" -- python3 tools/tests/run_miri.py -p slub \
+  --slub-smp --log-dir "$run/miri"
 ```
 
 The runner preserves `MIRIFLAGS` (the default is the existing
@@ -117,6 +160,9 @@ The runner preserves `MIRIFLAGS` (the default is the existing
 JSON run-info artifact directly with `cargo-miri runner`. It does not filter or
 partition tests within a target: Miri/nextest per-test recompilation and the
 associated cross-test race blind spot would change the validation semantics.
+Check memory and active jobs before raising concurrency. A single sheaf
+process exceeded 10 GiB RSS here. The 4 GiB estimate below can be low.
+Prioritize unrelated work over duplicating a running target.
 The pool overlaps independent targets only; an individual target remains
 single-actual-CPU bound. A host `--list` pass and exact observed-test/count checks prevent a subset or
 warning-interrupted test from passing silently. A target must pass every listed

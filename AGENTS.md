@@ -60,7 +60,36 @@ No remote creation, push, publication or deployment without authorization.
 
 Work autonomously. Check official docs, specifications, patches and mailing lists
 against the pin as needed. Record blockers, try alternatives, work during tests
-and retrieve results. Ask only for indispensable decisions or permissions.
+and retrieve results. [Test affected paths first](docs/engineering/verification.md#when-to-run-full-suites).
+Run full suites once per stable candidate. Check existing jobs and evidence
+before launching. Documentation and evidence alone do not trigger fresh Miri.
+Put independent expensive Miri cases in separate integration targets.
+Keep race-sensitive groups together. Preserve existing suites. For SLUB SMP
+use `rust/mm/slub/tests/smp_<topic>.rs`. Check discovery with
+`python3 tools/tests/run_miri.py -p slub --slub-smp --list-targets`.
+Use `--slub-smp` for the full group and `-t NAME` for a focused run.
+
+For long tests use the [temporary handoff](docs/engineering/context.md#running-tests-while-working)
+in a background shell. Continue independent implementation or research immediately.
+Use the host background shell without a trailing `&`. Adapt this example
+to the affected test, independent task and required checks.
+
+```sh
+d=$(mktemp -d)
+python3 tools/tests/jobs.py run --rust-snapshot --log "$d/run.log" \
+  --why 'Validate deferred frees' --work 'Trace the next caller' \
+  --resume 'Check counts, skips and source identity' -- \
+  python3 tools/tests/run_miri.py -p slub -t defer_tests --log-dir "$d/miri"
+```
+
+Stage intended Rust inputs first. The snapshot exports staged rust/ and
+the Miri runner. Omit `--rust-snapshot` for live commands. Startup lists
+jobs automatically. On notification or resume, use
+`python3 tools/tests/jobs.py show ID`, inspect logs and input identity, then follow up. After preserving
+evidence run `python3 tools/tests/jobs.py ack ID` to clear the handoff.
+Never cancel a progressing suite for elapsed time alone. A missing result
+stays unverified. Resume independent work while tests run.
+Ask only for indispensable decisions or permissions.
 Update PROGRESS after meaningful results, decisions or blockers and before context
 loss or termination. Keep detail separately. Commit small verified units locally.
 

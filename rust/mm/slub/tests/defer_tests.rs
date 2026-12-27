@@ -780,20 +780,29 @@ fn shared_object_queue_hands_off_every_entry() {
 fn shared_sheaf_processing_retains_owner_across_new_arrivals() {
     let work = Arc::new(DeferredWork::new());
     work.llist_add_sheaf(0, 7).unwrap();
+    assert!(work.begin_delivery());
     let first = work.take_sheaf_for_delivery().unwrap();
     assert_eq!(first, (0, 7));
     assert_eq!(work.sheaf_pending_len(), 1);
 
     // A failed hand-off leaves the processing owner in place.  A newer
     // arrival cannot displace it or be lost.
-    work.llist_add_sheaf(0, 8).unwrap();
+    work.rearm_delivery();
+    work.finish_delivery();
+    assert!(work.llist_add_sheaf(0, 8).unwrap());
+    assert!(work.begin_delivery());
     assert_eq!(work.take_sheaf_for_delivery().unwrap(), first);
     assert_eq!(work.sheaf_pending_len(), 2);
     work.finish_sheaf_delivery();
+    assert!(work.take_sheaf_for_delivery().is_none());
+    work.finish_delivery();
+    assert!(work.begin_delivery());
     assert_eq!(work.take_sheaf_for_delivery().unwrap(), (0, 8));
     work.finish_sheaf_delivery();
     assert_eq!(work.sheaf_pending_len(), 0);
     assert!(work.take_sheaf_for_delivery().is_none());
+    work.finish_delivery();
+    assert!(!work.irq_work_queued());
 }
 
 #[test]
@@ -874,8 +883,8 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
     state.current_cpu = 1;
     state.cpus[0].set_preempt_depth(3);
 
-    assert!(defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap());
-    assert!(!defer_free_on_cpu(&mut state, 0, a, objs[1]).unwrap());
+    assert!(defer_free_on_cpu(&state, 0, a, objs[0]).unwrap());
+    assert!(!defer_free_on_cpu(&state, 0, a, objs[1]).unwrap());
     assert_eq!(state.current_cpu, 1);
     assert_eq!(state.cpus[0].preempt_depth(), 3);
     assert_eq!(state.cpus[1].preempt_depth(), 0);
@@ -883,19 +892,19 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
     assert_eq!(state.deferred[1].pending_len(), 0);
 
     let id = state.sheaf_pool.alloc(a, 4).unwrap();
-    assert!(defer_rcu_sheaf_on_cpu(&mut state, 0, a, id).unwrap());
+    assert!(defer_rcu_sheaf_on_cpu(&state, 0, a, id).unwrap());
     assert_eq!(state.deferred[0].sheaf_pending_len(), 1);
     assert_eq!(
-        defer_free_on_cpu(&mut state, NR_POSSIBLE_CPUS, a, objs[0]),
+        defer_free_on_cpu(&state, NR_POSSIBLE_CPUS, a, objs[0]),
         Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
     );
     assert_eq!(state.cpus[0].preempt_depth(), 3);
 
     for i in 0..(DEFER_QUEUE_CAP - 2) {
-        defer_free_on_cpu(&mut state, 0, a, 0x1000 + i as u64).unwrap();
+        defer_free_on_cpu(&state, 0, a, 0x1000 + i as u64).unwrap();
     }
     assert_eq!(
-        defer_free_on_cpu(&mut state, 0, a, 0xdead),
+        defer_free_on_cpu(&state, 0, a, 0xdead),
         Err(SlabError::DeferredQueueOverflow)
     );
     assert_eq!(state.deferred[0].pending_len(), DEFER_QUEUE_CAP);
@@ -936,7 +945,7 @@ fn explicit_cpu_delivery_restores_context_and_retains_failure() {
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 917, 1);
     let zonelist = [ZONE_DMA];
     state.current_cpu = 1;
-    defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap();
+    defer_free_on_cpu(&state, 0, a, objs[0]).unwrap();
     let saved_irq = state.cpus[0].interrupts_enabled();
 
     assert_eq!(
@@ -947,7 +956,7 @@ fn explicit_cpu_delivery_restores_context_and_retains_failure() {
     assert_eq!(state.cpus[0].interrupts_enabled(), saved_irq);
     assert_eq!(state.deferred[0].pending_len(), 0);
 
-    defer_free_on_cpu(&mut state, 0, a, 0xdead_beef).unwrap();
+    defer_free_on_cpu(&state, 0, a, 0xdead_beef).unwrap();
     let saved_irq = state.cpus[0].interrupts_enabled();
     assert!(run_deferred_work_on_cpu(&mut state, &mut model, 0, &zonelist).is_err());
     assert_eq!(state.current_cpu, 1);
@@ -1053,4 +1062,64 @@ fn shared_explicit_object_producers_are_atomic() {
         assert!(shared.irq_work_queued_on_cpu(cpu).unwrap());
         assert_eq!(shared.preempt_depth_on_cpu(cpu).unwrap(), 0);
     }
+}
+
+#[test]
+fn object_retry_preserves_wakeup_for_new_batch() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _, first) = setup_with_objects(&mut state, &mut model, 917, 1);
+    let (b, _, next) = setup_with_objects(&mut state, &mut model, 918, 1);
+    let irq = state.node_lists[a as usize].lock_irqsave().unwrap();
+    defer_free_on_cpu(&state, 0, a, first[0]).unwrap();
+    assert_eq!(
+        run_deferred_work_on_cpu(&mut state, &mut model, 0, &[ZONE_DMA]),
+        Err(SlabError::LocalLockContended)
+    );
+    state.node_lists[a as usize].unlock_irqrestore(irq).unwrap();
+    assert!(defer_free_on_cpu(&state, 0, b, next[0]).unwrap());
+    for remaining in [1, 0] {
+        assert_eq!(
+            run_deferred_work_on_cpu(&mut state, &mut model, 0, &[ZONE_DMA]),
+            Ok((1, 0))
+        );
+        assert_eq!(state.deferred[0].pending_len(), remaining);
+        assert_eq!(state.deferred[0].irq_work_queued(), remaining != 0);
+        // min_partial is zero, so each last free discards its own slab.
+        assert_eq!(
+            slub::slabmem::inuse(&model, 917),
+            Err(SlabError::SlabNotFound(917))
+        );
+        assert_eq!(
+            slub::slabmem::inuse(&model, 918),
+            if remaining == 1 {
+                Ok(1)
+            } else {
+                Err(SlabError::SlabNotFound(918))
+            }
+        );
+    }
+}
+
+#[test]
+fn sheaf_detach_excludes_arrivals_until_next_delivery() {
+    let work = DeferredWork::new();
+    work.llist_add_sheaf(0, 1).unwrap();
+    assert!(work.begin_delivery());
+    // Arrival during the object leg still belongs to this sheaf batch.
+    assert!(!work.llist_add_sheaf(0, 2).unwrap());
+    assert_eq!(work.take_sheaf_for_delivery(), Some((0, 2)));
+    assert!(work.llist_add_sheaf(0, 3).unwrap());
+    assert_eq!(work.sheaf_pending_len(), 3);
+    work.finish_sheaf_delivery();
+    assert_eq!(work.take_sheaf_for_delivery(), Some((0, 1)));
+    work.finish_sheaf_delivery();
+    assert_eq!(work.take_sheaf_for_delivery(), None);
+    work.finish_delivery();
+    assert!(work.begin_delivery());
+    assert_eq!(work.take_sheaf_for_delivery(), Some((0, 3)));
+    work.finish_sheaf_delivery();
+    work.finish_delivery();
+    assert_eq!(work.sheaf_pending_len(), 0);
+    assert!(!work.irq_work_queued());
 }
