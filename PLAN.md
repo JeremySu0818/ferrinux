@@ -7,7 +7,7 @@ procedure once. Check the working tree, recent commits and reference HEAD.
 
 ```sh
 git status --short -- . ':(top,exclude)prompts/**'
-git log -3 --oneline -- . ':(top,exclude)prompts/**'
+git log -3 --format=fuller -- . ':(top,exclude)prompts/**'
 git -C ../ferrinux-ref/linux rev-parse HEAD
 ```
 

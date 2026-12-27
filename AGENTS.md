@@ -13,7 +13,14 @@ AGENTS.md, PROGRESS.md (state) and PLAN.md (order). For migration, one run of
 `python3 tools/tests/context.py` supplies all three plus source. Read its full
 output here before editing. Repeat on every new ID and HEAD change. Never
 redirect, truncate or substitute summaries. Follow [the workflow](docs/engineering/context.md)
-and keep pre-commit enabled. Verify inventory claims. History has no authority.
+and keep pre-commit enabled. Verify inventory claims. History has no authority
+over engineering decisions.
+
+## Commits
+
+Before each commit or amend, [read recent and relevant messages in full](docs/engineering/context.md#commit-messages).
+Never use `--oneline` or equivalents. Require Conventional Commits with
+`type(scope): description`, a blank line and a body explaining what and why.
 
 ## Operator-only files
 

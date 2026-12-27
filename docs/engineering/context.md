@@ -46,12 +46,54 @@ run `git config --local core.hooksPath .githooks` on a fresh checkout.
 6. Inspect the full staged diff excluding operator files. Run --review for
    the independent pass by the same agent. Read all three review pages. Challenge
    conclusions against the gate and raw evidence before --check. Repeat after
-   each staging change. Review binds staged object IDs and modes. Commit
-   implementation and tests before any closure commit.
+   each staging change. Review binds staged object IDs and modes. Follow
+   [Commit messages](#commit-messages) for each commit. Commit implementation
+   and tests before any closure commit.
 
 ```sh
 python3 tools/tests/context.py --review
 python3 tools/tests/context.py --check
+```
+
+## Commit messages
+
+Before writing each message, including amendments, read the latest three
+commits and recent commits for the affected paths in full. Run both commands
+from the root, replacing the example path with the paths under review.
+
+```sh
+git log -3 --format=fuller -- . ':(top,exclude)prompts/**'
+git log -3 --format=fuller -- rust/mm/slub/ ':(top,exclude)prompts/**'
+```
+
+For new paths, look at the parent subsystem. If fewer commits exist, read
+the available ones. Never use `--oneline`, subject-only formats or truncated
+messages. Use history for terminology and scope. Check technical claims
+against the staged diff, pinned source and actual verification results.
+
+Every commit, including documentation and evidence, must follow Conventional
+Commits with a scope and body. Write in English.
+
+- Use `type(scope): description`. Choose a type such as `feat`, `fix`, `test`,
+  `docs`, `refactor` or `chore`. Name the affected subsystem or tool in the
+  scope, reusing established names such as `slub`, `page-alloc` or `repo`.
+  Start the description with an imperative verb and name the specific change.
+- Leave a blank line, then explain the problem, the decision and its effect.
+  Keep decisive branch conditions, ownership rules and pinned Linux symbols
+  or line ranges where they explain the choice. A file list or a restated
+  title is insufficient.
+- Report relevant checks and their limits. Distinguish completed tests from
+  retries, skips, timeouts and pending work. For evidence-only commits, say
+  what the result establishes and what remains open.
+
+Example from a focused verification run
+
+```text
+docs(slub): record discard-order sh8 Miri pass
+
+The focused sh8_free_core regression passed under Miri (1/1 in 67.81s).
+This covers discard ordering only. The earlier group run remains
+incomplete.
 ```
 
 ## Running tests while working
