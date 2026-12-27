@@ -2,6 +2,7 @@
 """Exercise the installed check against disposable repositories and real indexes."""
 import gzip
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -136,6 +137,65 @@ class ContextTests(unittest.TestCase):
                                 text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result.stdout
+
+    def test_detached_handoff_does_not_hold_shell_or_wake_stopped_session(self):
+        self.load()
+        # Only a fake local CLI receives notifications. The test blocks until
+        # the launcher has returned and the context reader observed its work.
+        cli = self.root / "opencode"
+        cli.write_text("""#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+if sys.argv[2] == "GET":
+    print(json.dumps(dict(data=dict(id="ses_test", location=dict(directory=os.getcwd())))))
+elif sys.argv[2] == "POST":
+    assert sys.argv[3] == "/api/session/ses_test/synthetic"
+    with Path("messages").open("a") as stream:
+        print(sys.argv[-1], file=stream)
+""")
+        cli.chmod(0o755)
+        env = dict(os.environ, OPENCODE_SESSION_ID="ses_test",
+                   PATH=str(self.root) + os.pathsep + os.environ["PATH"])
+        log = self.root.parent / "result"
+        stop = self.root.parent / "continue"
+        args = ["python3", "tools/tests/jobs.py", "start", "--rust-snapshot",
+                "--log", str(log), "--why", "private test detail", "--work", "trace next caller",
+                "--resume", "check rejection", "--", "python3", "-c",
+                "import pathlib,sys,time\nfor i in range(300):\n"
+                " if pathlib.Path(sys.argv[1]).exists(): sys.exit(17)\n time.sleep(.05)", str(stop)]
+        try:
+            result = subprocess.run(args, cwd=self.root, env=env, capture_output=True,
+                                    check=True, timeout=6, text=True)
+            job = result.stdout.split()[0]
+            self.assertIn("LAUNCHED ONLY", result.stdout)
+            self.assertIn("trace next caller", self.context("--skills"))
+            self.job("ack", job, ok=False)
+        finally:
+            stop.touch()
+        inbox = self.root / "messages"
+        for _ in range(100):
+            if inbox.exists() and len(inbox.read_text().splitlines()) == 2:
+                break
+            time.sleep(.05)
+        messages = [json.loads(line) for line in inbox.read_text().splitlines()]
+        self.assertEqual([m["delivery"] for m in messages], ["queue", "steer"])
+        for message in messages:
+            self.assertIs(message["resume"], False)
+            self.assertIn(job, message["text"])
+            self.assertNotIn("private test detail", message["text"])
+        self.assertEqual(json.loads(self.job("show", job))["exit"], 17)
+        self.assertIn("failed(17)", self.context())
+        self.job("ack", job)
+
+    def test_detached_launch_error_does_not_report_success(self):
+        args = ["python3", "tools/tests/jobs.py", "start", "--log", "log",
+                "--why", "check", "--work", "design", "--resume", "inspect",
+                "--", "./no-such-program"]
+        result = subprocess.run(args, cwd=self.root, capture_output=True, timeout=6,
+                                env=dict(os.environ, OPENCODE_SESSION_ID=""), text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("launch-error", result.stdout)
+        self.assertNotIn("LAUNCHED ONLY", result.stdout)
 
     def test_background_handoff(self):
         self.stage("rust/a.rs", "staged")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Short-lived handoffs for long-running foreground commands in background shells."""
+"""Run verification synchronously or hand it to a detached worker."""
 import argparse
 import fcntl
 import hashlib
@@ -124,6 +124,54 @@ def checkout(folder, entries):
     return source
 
 
+def notify(job, *, finished):
+    """Leave one continuation and one receipt in the originating local inbox."""
+    session = os.getenv("OPENCODE_SESSION_ID", "")
+    if not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
+        return
+    route = "/api/session/" + session
+    try:
+        response = subprocess.check_output(["opencode", "api", "GET", route], cwd=ROOT,
+                                           timeout=3, stderr=subprocess.DEVNULL)
+        info = json.loads(response)["data"]
+        if info["id"] != session or Path(info["location"]["directory"]).resolve() != ROOT:
+            return
+        job_id = job["id"]
+        if finished:
+            action = f"Job {job_id} {job['state']}. Inspect the exit, raw logs and tested inputs."
+        else:
+            action = (f"Job {job_id} runs independently. If still running, do the recorded "
+                      "work now. Continue with the next independent caller or counterexample. "
+                      "Do not end the turn to wait or repeat status checks.")
+        # Never forward commands, user notes or log contents. Never wake a stopped session.
+        payload = dict(text=f"{action} See python3 tools/tests/jobs.py show {job_id}.",
+                       delivery="steer" if finished else "queue", resume=False)
+        subprocess.run(["opencode", "api", "POST", route + "/synthetic", "-d", json.dumps(payload)],
+                       cwd=ROOT, timeout=3, check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        # Local records remain authoritative even if the host goes away.
+        return
+
+
+def start():
+    # stdout is a one-line launch handshake. No host shell streams or stdin
+    # remain connected to the test. The worker owns the job lock and result.
+    worker = subprocess.Popen([sys.executable, __file__, "_worker", *sys.argv[2:]],
+                              start_new_session=True, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    with worker.stdout as pipe:
+        line = pipe.readline()
+    if not line:
+        raise ValueError("Worker exited before launch. Check jobs.py list and the log.")
+    job = json.loads(line)
+    print(summary(job))
+    if job["state"] != "running":
+        raise ValueError(job.get("error", "Launch failed"))
+    print("LAUNCHED ONLY. Do the recorded work now. Do not wait or poll.")
+    return 0
+
+
 def run(args, command):
     root = store()
     root.mkdir(mode=0o700, exist_ok=True)
@@ -144,7 +192,9 @@ def run(args, command):
             folder.mkdir()
             fd = owner.enter_context(locked(folder))
             save(folder, job)
-        print(summary(job), flush=True)
+        detached = args.action == "_worker"
+        if not detached:
+            print(summary(job), flush=True)
         try:
             with args.log.open("xb") as out:
                 cwd = checkout(folder, entries) if entries is not None else ROOT
@@ -152,17 +202,32 @@ def run(args, command):
                 if entries is not None:
                     env["CARGO_TARGET_DIR"] = str(cwd / "rust/target")
                 # The child keeps the job lock if its wrapper is interrupted.
-                result = subprocess.run(command, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT,
-                                        pass_fds=(fd,))
-            rc = result.returncode
-            job.update(state="passed" if rc == 0 else "failed", exit=rc)
+                process = subprocess.Popen(command, cwd=cwd, env=env, stdout=out,
+                                           stderr=subprocess.STDOUT, pass_fds=(fd,))
         except (OSError, subprocess.CalledProcessError) as error:
             job.update(state="launch-error", error=str(error)[:500])
             rc = 1
+            if detached:
+                print(json.dumps(job), flush=True)
+        else:
+            if detached:
+                job["pid"] = process.pid
+                save(folder, job)
+                try:
+                    print(json.dumps(job), flush=True)
+                except BrokenPipeError:
+                    pass  # A lost launcher must not lose the child's receipt.
+                if process.poll() is None:
+                    notify(job, finished=False)
+            rc = process.wait()
+            job.update(state="passed" if rc == 0 else "failed", exit=rc)
         job.update(ended=time.time())
         save(folder, job)
         discard_snapshot(folder)
-    print(summary(job), flush=True)
+    if detached:
+        notify(job, finished=True)
+    else:
+        print(summary(job), flush=True)
     with locked(root):
         collect(root)
     return rc if rc >= 0 else 128 - rc
@@ -171,23 +236,26 @@ def run(args, command):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    launch = sub.add_parser("run")
+    launch = argparse.ArgumentParser(add_help=False)
     for name in ("why", "work", "resume"):
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--log", type=Path, required=True)
     launch.add_argument("--rust-snapshot", action="store_true",
                         help="run from isolated staged rust/ and tools/tests/run_miri.py")
     launch.add_argument("command", nargs=argparse.REMAINDER)
+    sub.add_parser("run", parents=[launch], help="wait and return the actual test exit code")
+    sub.add_parser("start", parents=[launch], help="detach and return after launch only")
+    sub.add_parser("_worker", parents=[launch])
     sub.add_parser("list")
     for name in ("show", "ack"):
         sub.add_parser(name).add_argument("id")
     args = parser.parse_args()
-    if args.action == "run":
+    if args.action in ("run", "start", "_worker"):
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if not command or any(not value.strip() or len(value) > 240 or not value.isprintable()
                               for value in (args.why, args.work, args.resume)):
             parser.error("Supply a command and three short, single-line handoff fields")
-        return run(args, command)
+        return start() if args.action == "start" else run(args, command)
     if args.action == "list":
         report()
     elif not ID.fullmatch(args.id):

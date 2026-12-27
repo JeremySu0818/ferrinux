@@ -77,25 +77,24 @@ use `rust/mm/slub/tests/smp_<topic>.rs`. Check discovery with
 Use `--slub-smp` for the full group and `-t NAME` for a focused run.
 
 For long tests use the [temporary handoff](docs/engineering/context.md#running-tests-while-working)
-in a background shell. Continue independent implementation or research immediately.
-Use the host background shell without a trailing `&`. Adapt this example
-to the affected test, independent task and required checks.
+via a short foreground shell. Use `start` without shell background mode or
+a trailing `&`. It returns on launch. Immediately do the named work, then
+the next independent task. Never end a goal turn to await a shell, poll
+for status, or repeat review without a change.
 
 ```sh
 d=$(mktemp -d)
-python3 tools/tests/jobs.py run --rust-snapshot --log "$d/run.log" \
+python3 tools/tests/jobs.py start --rust-snapshot --log "$d/run.log" \
   --why 'Validate deferred frees' --work 'Trace the next caller' \
   --resume 'Check counts, skips and source identity' -- \
   python3 tools/tests/run_miri.py -p slub -t defer_tests --log-dir "$d/miri"
 ```
 
-Stage intended Rust inputs first. The snapshot exports staged rust/ and
-the Miri runner. Omit `--rust-snapshot` for live commands. Startup lists
-jobs automatically. On notification or resume, use
-`python3 tools/tests/jobs.py show ID`, inspect logs and input identity, then follow up. After preserving
-evidence run `python3 tools/tests/jobs.py ack ID` to clear the handoff.
-Never cancel a progressing suite for elapsed time alone. A missing result
-stays unverified. Resume independent work while tests run.
+Stage intended Rust inputs first. Omit `--rust-snapshot` for live commands.
+Startup and --skills list jobs. On completion inspect
+`python3 tools/tests/jobs.py show ID`, raw logs and input identity. Preserve evidence before
+`python3 tools/tests/jobs.py ack ID`. A launch is never a pass. Never cancel
+a progressing suite for elapsed time alone. Missing results stay unverified.
 Ask only for indispensable decisions or permissions.
 Update PROGRESS after meaningful results, decisions or blockers and before context
 loss or termination. Keep detail separately. Commit small verified units locally.

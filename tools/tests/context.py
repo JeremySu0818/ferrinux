@@ -295,6 +295,7 @@ def main():
         ref = pin()
         loaded_ids(receipt, head, ref)
         if args.skills:
+            jobs.report()
             impl.skills(git, receipt, head, ref, extra=args.inputs)
         elif args.inputs:
             parser.error("--exercise takes one log path")

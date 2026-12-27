@@ -141,13 +141,13 @@ for affected targets outside the group. Use the appropriate package for
 other crates.
 
 Stage the intended Rust inputs. Use the build-once runner for multiple
-integration targets in a [background shell](context.md#running-tests-while-working).
+integration targets with a [detached worker](context.md#running-tests-while-working).
 Adapt the handoff fields to the actual work.
 
 ```sh
 run=$(mktemp -d)
 export MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1'
-python3 tools/tests/jobs.py run --rust-snapshot \
+python3 tools/tests/jobs.py start --rust-snapshot \
   --why 'Check SLUB ownership and IRQ retries under Miri' \
   --work 'Trace the next independent allocator caller against the pin' \
   --resume 'Inspect every target log and count, compare the staged snapshot' \

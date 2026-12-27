@@ -1,0 +1,8 @@
+Target: free_tests
+HEAD: 020d2e1dc62fbb4dda8183bfc3e45782ae4d7fdb
+MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1
+Expected host list: 20 tests, 0 benchmarks
+Observed Miri result: 20 passed; 0 failed; 0 ignored
+Libtest time: 83.88s
+Raw log: miri-free-tests.log.gz
+Host list: miri-free-tests.list.log.gz

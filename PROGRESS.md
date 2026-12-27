@@ -2,17 +2,17 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-**Active ID `smp`** remains the registered prerequisite of `workers` and stays
-**recheck**. Commit `e2472cc9` landed the focused RCU slab-overflow correction:
-`__slab_free` and shrink no longer reject a committed TYPESAFE discard at the
-inline queue cap; detached slabs use the FIFO continuation. The staged
-workspace gate passed 1,876 tests; SLUB debug/release passed 264 each,
-formatting, Clippy, and the SLUB-init/reclaim/SMP/offline pinned oracles.
+**Active ID `smp`** blocks `workers` and stays **recheck**. At `e2472cc9`,
+TYPESAFE slabs extend the FIFO at capacity during free and shrink.
+Workspace 1,876, SLUB 264 per profile, four oracles, Clippy and QEMU 20/20
+passed. Both overflow differentials and negative controls reproduced.
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
-Earlier QEMU/Miri results are historical; no new payload, Miri, or live-SMP
-verification followed.
-The previous atomic IRQ Miri run lost its shell. Historical discard and
-buddy corpus timeouts are incomplete. See the earlier evidence records.
+
+Legacy Miri job `413660b342f8` at `020d2e1d` passed free_tests 20/20.
+Evidence and caller audit are saved. Check its record for rcu_tests and
+shrink_tests. Avoid duplicates. Continue the ownership work now.
+New long jobs use `jobs.py start`. Detached handoff, exit propagation and
+mock inbox checks passed in the 41-test harness suite.
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial

@@ -67,6 +67,59 @@ offline passed **6 scenarios byte-identical**. Their complete logs are
 `oracle-slub-init.log.gz`, `oracle-reclaim.log.gz`, `oracle-smp.log.gz`, and
 `oracle-offline.log.gz`.
 
+## Payload and QEMU
+
+The corrected source built with:
+
+```sh
+cargo run --locked -p xtask -- build --milestone smp-rcu-overflow-20261228 \
+  --record build-record-smp-rcu-overflow-20261228.json
+cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+FERRINUX_QEMU=../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  bash tools/tests/run_matrix.sh smp-rcu-overflow-20261228
+```
+
+`dist/build-record-smp-rcu-overflow-20261228.json` records image SHA-256
+`e9abac6c78e622d58983f20e4a96eb14f7e0570822251193cf5e27297eb5885b`;
+the image digest was unchanged after the matrix. Image verification passed.
+The matrix passed **20/20 with zero failures and one attempt per boot**;
+all eight boots reached the model and emitted the completion sentinel.
+Raw evidence is `payload-build.log.gz`, `qemu-matrix.log.gz`, and
+`qemu-matrix-logs.tar.gz`.
+
+## Direct overflow differential
+
+A scratch corpus used a 1,024-byte TYPESAFE cache and 160 allocations across
+40 data slabs, with the sheaf lock pre-held during the bulk free. It produced
+**48 queued slab callbacks**, exceeding the 32-entry inline model array. The
+pinned C oracle and the Rust production mirror produced **530 identical dump
+lines** (`BYTE-IDENTICAL`), including all 48 `W slab` entries. The scenario,
+both dumps, complete log, and reproducer are retained as
+`overflow-scenarios.txt`, `oracle-overflow-c-dump.txt.gz`,
+`oracle-overflow-rust-dump.txt.gz`, `oracle-overflow.log.gz`, and
+`run-overflow-oracle.sh`.
+
+A second scratch corpus pre-filled the backlog and then shrank a TYPESAFE
+cache with an empty partial slab. It produced **52 queued slab callbacks** and
+**547 identical C/Rust dump lines**; the shrink echo was `s target512 0 1`.
+Its scenario, dumps, log, and reproducer are `shrink-overflow-scenarios.txt`,
+`oracle-shrink-overflow-c-dump.txt.gz`,
+`oracle-shrink-overflow-rust-dump.txt.gz`, `oracle-shrink-overflow.log.gz`, and
+`run-shrink-overflow-oracle.sh`.
+
+The positive case was also challenged with a disposable drop-on-overflow
+mutant. Linux retained 48 callbacks while the mutant retained 32; the oracle
+reported `DETECTED` and showed the 16-entry divergence (`530` versus `514`
+lines). The negative-control log, mutant dump, reproducer, and patch are
+`oracle-overflow-mutant.log.gz`, `oracle-overflow-mutant-rust-dump.txt.gz`,
+`run-mutant-oracle.sh`, and `overflow-mutant.patch.gz`.
+
+The shrink case had a matching negative control: reintroducing only a
+pre-detach capacity rejection made the disposable mirror fail at
+`s target512` with `RcuQueueOverflow` (exit 101), while the corrected mirror
+passed. Its log, reproducer, and patch are `oracle-shrink-overflow-mutant.log.gz`,
+`run-mutant-shrink-oracle.sh`, and `shrink-overflow-mutant.patch.gz`.
+
 ## Internal and external observations
 
 The free regression checks the actual freelist chain (`1 -> 0`), zero
@@ -83,9 +136,23 @@ allocation observes the released page. Existing pinned C/Rust oracle
 dumps agree on the covered allocation/free and callback sequences. No
 live SMP, IRQ-interleaving, or hardware execution claim is made here.
 
+## Replay and Miri handoff
+
+From this directory run each of the four `run-*.sh` scripts with Bash.
+They recreate the corpus, check it against the retained input and export
+only the Rust tree at `020d2e1d` to fresh temporary storage. Each negative
+control applies its own retained patch there. Replays produced 530 and
+547 matching lines. The free mutant delivered only 32 of 48 callbacks
+and the shrink mutant failed at `s target512` with RcuQueueOverflow.
+
+The staged free_tests log passed 20/20 under Miri with no skips. Job
+`413660b342f8` also requested rcu_tests and shrink_tests. This record
+makes no claim for those targets until their final receipts are checked.
+
 ## Remaining gaps
 
 Sheaf and deferred-queue capacity errors, real RCU quiescence, live
-per-CPU scheduler/IRQ callers, payload rebuild/QEMU, and Miri remain open
-for their respective rows. The `smp` ownership split and all original
-closure gates remain open.
+per-CPU scheduler/IRQ callers, and remaining Miri coverage stay open for their respective
+rows. Payload build/image verification and the pinned QEMU matrix passed
+as recorded above. The `smp` ownership split and all original closure
+gates remain open.

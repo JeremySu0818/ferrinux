@@ -100,12 +100,26 @@ incomplete.
 
 Check [when to run full suites](verification.md#when-to-run-full-suites)
 and reuse matching work before launching another job.
-Launch long commands with `tools/tests/jobs.py run` in the tool's **background
-shell**. In OpenCode use the shell's background option. Keep the wrapper in
-that shell's foreground so the normal completion event carries the job ID,
-result and next action. A trailing shell `&` would notify on launch. Supply
-a purpose, an independent task to do now, a result-specific follow-up and
-a fresh log path. See [the Miri example](verification.md#parallel-miri-targets).
+Use `tools/tests/jobs.py start` in a short foreground shell for long tests.
+Leave OpenCode shell background mode off and omit the trailing `&`. Supply
+a purpose, concrete independent work, a result-specific follow-up and a
+fresh log path. See [the Miri example](verification.md#parallel-miri-targets).
+
+The launcher waits for process creation. A detached worker owns the command,
+log, snapshot and final exit code. A successful launch proves only that the
+command started. `run` remains synchronous for scripts that require its exit
+status. Detached commands have no stdin and can outlive their launching
+shell. Closing the conversation does not cancel them.
+
+With `OPENCODE_SESSION_ID`, the worker checks the local CLI session's ID and
+working directory. It requests one queued continuation while the command
+runs and a completion notice on exit. Both use `resume=false` so an idle or
+stopped model is never started by a job. Only fixed instructions, job ID and
+status go to the inbox. Notifications are best effort. Startup and `--skills`
+recover the current state across sessions and CLI failures. If the recorded
+work is already done, move to the next independent operation in PROGRESS.md.
+A status query, repeated review of unchanged inputs or a progress message
+does not count as independent work.
 
 On launch, continue the named implementation, caller research or review in
 the same turn. Keep working through independent tasks. Do not end a turn,

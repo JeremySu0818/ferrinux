@@ -43,3 +43,6 @@ tests/logs/
 # Oracle harness build outputs (dumps + provenance are preserved as
 # evidence under docs/evidence/ and tools/oracle/e820/ respectively).
 tools/oracle/*/out/
+
+# Local conversation attachments
+/.codex-attachments/

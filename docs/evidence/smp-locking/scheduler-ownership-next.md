@@ -23,10 +23,14 @@ CPU's sheaf while another CPU mutates node or buddy state.
    for freepointer writes and buddy allocation/free.  A node-list guard must not
    be used as a substitute for the backing-byte ownership guard.
 
-The intended acquisition order is per-CPU sheaf lock, node-list lock, barn
-lock, then buddy/model guard, except where the pinned path explicitly drops and
-reacquires the sheaf lock for empty-sheaf allocation.  Every such drop needs an
-explicit reacquisition token so cleanup cannot unlock a different owner.
+When a caller holds the per-CPU sheaf lock, the intended acquisition order is
+per-CPU sheaf lock, node-list lock, barn lock, then buddy/model guard. The pin
+explicitly drops and reacquires that lock for empty-sheaf allocation; every
+such drop needs an explicit reacquisition token so cleanup cannot unlock a
+different owner. Refill entry points do not universally hold that lock: both
+`__pcs_replace_empty_main` and `kmem_cache_prefill_sheaf` drop it before
+refilling, so a per-CPU token is caller-dependent rather than a blanket
+refill precondition.
 
 ## Distinguishing case
 
@@ -38,13 +42,56 @@ node-partial chain, and no lost object or slot on trylock decline, overflow, or
 rejected RCU handoff.
 
 `__slab_free` and optimistic return need the node owner plus buddy/model guard.
-Partial-node allocation and refill need the per-CPU owner, node owner, and
-buddy/model guard in that order.  Owned deferred batches retain their entries
-on failure; IRQ restoration precedes delivery-owner release, and node/sheaf
-ownership is rolled back or retained explicitly on every error path.
+Partial collection and refill need the node owner plus buddy/model guard; a
+per-CPU owner is additionally required only on paths that actually hold the
+sheaf lock, such as `alloc_from_pcs`, not as a blanket refill precondition.
+Owned deferred batches retain their entries on failure; IRQ restoration
+precedes delivery-owner release, and node/sheaf ownership is rolled back or
+retained explicitly on every error path.
 
 ## Gate
 
 Do not close `smp` from this design or from host tests alone.  Closure requires
 live per-CPU scheduler/IRQ callers, independent internal memory-path and
 external differentials, failure injection, and the applicable Miri/VM evidence.
+
+## Source audit — 2026-12-28
+
+The pinned call sequence supplies the ownership boundaries for the next
+regression. `alloc_from_pcs` takes the per-CPU sheaf trylock at
+`mm/slub.c:4850`; an empty main enters `__pcs_replace_empty_main`, which
+uses barn operations at `:4749`/`:4764`, drops that lock at `:4768`, and
+reacquires it at `:4794`. Partial collection takes `n->list_lock` at
+`:3836-3839` and releases it at `:3884`. `__slab_free` takes the same node
+lock speculatively at `:5850`, then releases it before `discard_slab` at
+`:5902-5904`. Optimistic return takes the node lock at `:5781` and adds the
+slab at `:5788` only after a successful freelist update. The refill callers
+at `:4768`/`:4794` and `:5225`/`:5244` also confirm that the per-CPU lock is
+dropped before `refill_sheaf`; `refill_objects` itself takes no per-CPU lock.
+
+At this revision `SharedSlub` exposes deferred-queue and observation methods,
+but no shared `alloc_from_pcs`, `kmem_cache_free`, `__slab_free`, or
+partial-allocation entry point. The two-CPU case below is therefore a required
+production integration test, not evidence that a current shared caller already
+races. The existing `&mut SlubState`/`&mut BuddyObjModel` entry points remain
+serialized and must not be presented as SMP proof.
+
+### Distinguishing fixture and predictions
+
+Use one cache with two independent per-CPU main sheaves containing distinct
+object identities. CPU 0 collects a multi-slab node-partial prefix while CPU 1
+slow-frees an object from another slab and writes its freepointer. A wrong
+implementation that shares only the node-list guard but not the buddy/model
+owner can lose the freepointer write or duplicate a partial-list transition.
+
+The pin predicts: each CPU pops its own main-sheaf object once; the partial
+prefix moves exactly once in head order; the slow free links the freed object
+to the old freelist head; and no object or sheaf slot is lost. On a sheaf or
+node trylock decline, the corresponding main size and partial chain remain
+unchanged. On an optimistic-return conflict, the record and partial chain
+remain unchanged and the caller takes the fallback. On RCU handoff overflow,
+the detached slab and its queued order remain owned by the continuation.
+
+The next implementation must expose explicit per-CPU owner tokens and separate
+node/barn and buddy/model guards through those live callers. A serialized
+whole-state wrapper or a host-only replay cannot discharge this gate.
