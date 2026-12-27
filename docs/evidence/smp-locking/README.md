@@ -279,7 +279,12 @@ and `matrix-page-refcount-q1114-logs.tar.gz`.
 
 The staged workspace gate passes **1,860 tests** across 349 targets with
 only the known unrelated warnings (`workspace-page-refcount-gate.log.gz`).
-The broader buddy-object Miri caller pool is pending.  Runtime refcount
+The caller-pool attempts hit the 600s limit and then stalled in
+`object_free_corpus`; the preemption-disabled retry was also stopped.
+Full `buddy_obj_tests` Miri remains unverified (`page-refcount-callers-timeout-logs.tar.gz`,
+`page-refcount-callers-stuck-logs.tar.gz`, and
+`page-refcount-callers-no-preempt-logs.tar.gz`). The other three caller
+targets passed **1**, **16**, and **6** tests respectively.  Runtime refcount
 add/sub/freeze transitions, other non-pair
 record fields, real per-CPU scheduling, and CPU hotplug remain open; `smp`
 stays **recheck**.  A direct host `cargo check -p kernel-x86-64` is not a

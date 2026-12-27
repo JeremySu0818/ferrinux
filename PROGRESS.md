@@ -33,7 +33,8 @@ its full six-target pool passed **90/90** for revision `2bfce4b`.
 `PageObj::ref_count` is signed `AtomicI32` with relaxed accessors; buddy
 debug/release pass 155 tests each, focused Miri passes 1/1, the staged
 workspace gate passes 1,860 tests, and the payload matrix passes 20/20.
-The broader buddy-object Miri caller pool is pending. Runtime refcount RMW,
+Caller-pool Miri remains unverified in `object_free_corpus` after both
+preemption settings; the other three caller targets passed. Runtime refcount RMW,
 per-CPU scheduling, sheaf ownership, other non-pair fields, and hotplug
 remain open; QEMU 11.2.0 ATAPI drift is an environment failure.
 
