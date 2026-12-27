@@ -291,6 +291,43 @@ stays **recheck**.  A direct host `cargo check -p kernel-x86-64` is not a
 valid no_std payload gate (it reports the existing unwinding-panic error);
 the xtask payload build and verification above are the applicable gates.
 
+## Explicit-CPU defer ownership — 2026-12-27
+
+The pin resolves `this_cpu_ptr` to a per-CPU `deferred_percpu_work` and
+its local preemption state.  The Rust wrappers previously could select
+only the mutable global `current_cpu`.  `defer_free_on_cpu` and
+`defer_rcu_sheaf_on_cpu` now select the target queue and accounting
+directly; the current-CPU wrappers delegate to those same production
+helpers.  `SharedSlub` exposes the corresponding explicit-CPU operations
+and queue observations without changing `current_cpu`.  Its existing
+state/model lock remains serialized; this is not an SMP execution claim.
+
+The distinguishing case starts with `current_cpu = 1` and targets CPU 0.
+The regressions verify that CPU 0 receives the object/sheaf entries while
+CPU 1's current-queue observations remain empty, invalid CPUs fail with
+`CpuOutOfRange`, and object-queue overflow restores the target preemption
+depth.  The first sheaf add returns `true` because the sheaf queue itself
+was empty; the shared `IrqWork` claim handles the already-pending object
+work.  See `explicit-cpu-miri-summary.txt`,
+`explicit-cpu-miri-results.json`, and `explicit-cpu-miri.log.gz`.
+
+The defer suite passes **29 tests** natively and **29/29** under Miri
+with zero ignored.  SLUB debug and release each pass **250 tests**, and
+the staged workspace gate passes **1,862 tests** across 349 targets
+(`workspace-explicit-cpu-gate.log.gz`).  SMP, reclaim, slub-init, and
+offline differentials pass.  Payload build/`xtask verify` and the
+pinned-QEMU matrix pass **20/20**; the image SHA-256 is
+`442b289b11c16d1b212ac341a1ae2918f185684e36295571c44f3fe5a7720ec9`.
+See `debug-explicit-cpu.log.gz`, `release-explicit-cpu.log.gz`,
+`slub-clippy-explicit-cpu.log.gz`, `payload-build-explicit-cpu.log.gz`,
+`payload-verify-explicit-cpu.log.gz`, `matrix-explicit-cpu-q1114.log.gz`,
+and `matrix-explicit-cpu-q1114-logs.tar.gz`.
+
+The full six-target SLUB Miri pool was not rerun for this increment and
+remains open.  Parallel scheduler execution, sheaf allocator ownership,
+runtime refcount RMW transitions, other non-pair record fields, and CPU
+hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

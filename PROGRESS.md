@@ -29,14 +29,14 @@ tests, and a pinned-QEMU **20/20** matrix; its full six-target Miri pool passed 
 A locked deferred queue increment now passes 247 SLUB tests in each profile,
 1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
 its full six-target pool passed **90/90** for revision `2bfce4b`.
-`SharedSlub` remains serialized, not SMP (91/91 full Miri for `c12c17f`).
-`PageObj::ref_count` is signed `AtomicI32` with relaxed accessors; buddy
-debug/release pass 155 tests each, focused Miri passes 1/1, the staged
-workspace gate passes 1,860 tests, and the payload matrix passes 20/20.
-Caller-pool Miri remains unverified in `object_free_corpus` after both
-preemption settings; the other three caller targets passed. Runtime refcount RMW,
-per-CPU scheduling, sheaf ownership, other non-pair fields, and hotplug
-remain open; QEMU 11.2.0 ATAPI drift is an environment failure.
+`SharedSlub` remains serialized, not SMP. Signed `PageObj::ref_count`
+uses relaxed `AtomicI32`; explicit-CPU defer entry points select queues
+without changing `current_cpu`. Buddy/SLUB debug+release pass 155/250
+tests, focused Miri passes 1/1 and 29/29, workspace passes 1,862, and
+payload matrix passes 20/20. Full `object_free_corpus` Miri remains
+unverified; runtime refcount RMW, parallel scheduling/sheaf ownership,
+other non-pair fields, and hotplug remain open. QEMU 11.2 drift is
+environmental.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

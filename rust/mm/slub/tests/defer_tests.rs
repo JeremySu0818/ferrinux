@@ -15,14 +15,15 @@ use buddy::{
 use memblock::RegionList;
 use slub::cache::KmemCache;
 use slub::defer::{
-    defer_free, defer_rcu_sheaf, kfree_nolock, run_deferred_work, DeferredWork, DEFER_QUEUE_CAP,
+    defer_free, defer_free_on_cpu, defer_rcu_sheaf, defer_rcu_sheaf_on_cpu, kfree_nolock,
+    run_deferred_work, DeferredWork, DEFER_QUEUE_CAP,
 };
 use slub::free::__kfree_rcu_sheaf;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::rcu::RcuKind;
 use slub::shared::SharedSlub;
-use slub::sheaf::{new_slab, SlubState, SHEAF_NONE};
+use slub::sheaf::{new_slab, SlubState, NR_POSSIBLE_CPUS, SHEAF_NONE};
 use slub::slab::{
     alloc_from_new_slab, object_address, object_index, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
     SLAB_FREE_NOLOCK,
@@ -825,4 +826,67 @@ fn shared_slub_serializes_producers_and_delivery() {
     assert_eq!(freed, 4);
     assert_eq!(shared.pending_len(), 0);
     assert_eq!(shared.sheaf_pending_len(), 0);
+}
+
+#[test]
+fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 915, 2);
+    state.current_cpu = 1;
+    state.cpus[0].preempt_depth = 3;
+
+    assert!(defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap());
+    assert!(!defer_free_on_cpu(&mut state, 0, a, objs[1]).unwrap());
+    assert_eq!(state.current_cpu, 1);
+    assert_eq!(state.cpus[0].preempt_depth, 3);
+    assert_eq!(state.cpus[1].preempt_depth, 0);
+    assert_eq!(state.deferred[0].pending_len(), 2);
+    assert_eq!(state.deferred[1].pending_len(), 0);
+
+    let id = state.sheaf_pool.alloc(a, 4).unwrap();
+    assert!(defer_rcu_sheaf_on_cpu(&mut state, 0, a, id).unwrap());
+    assert_eq!(state.deferred[0].sheaf_pending_len(), 1);
+    assert_eq!(
+        defer_free_on_cpu(&mut state, NR_POSSIBLE_CPUS, a, objs[0]),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
+    assert_eq!(state.cpus[0].preempt_depth, 3);
+
+    for i in 0..(DEFER_QUEUE_CAP - 2) {
+        defer_free_on_cpu(&mut state, 0, a, 0x1000 + i as u64).unwrap();
+    }
+    assert_eq!(
+        defer_free_on_cpu(&mut state, 0, a, 0xdead),
+        Err(SlabError::DeferredQueueOverflow)
+    );
+    assert_eq!(state.deferred[0].pending_len(), DEFER_QUEUE_CAP);
+    assert_eq!(state.cpus[0].preempt_depth, 3);
+}
+
+#[test]
+fn shared_explicit_cpu_queues_are_isolated() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 916, 2);
+    state.current_cpu = 1;
+    let id = state.sheaf_pool.alloc(a, 4).unwrap();
+    let shared = Arc::new(SharedSlub::new(state, model));
+
+    assert!(shared.defer_free_on_cpu(0, a, objs[0]).unwrap());
+    assert!(!shared.defer_free_on_cpu(0, a, objs[1]).unwrap());
+    assert!(shared.defer_rcu_sheaf_on_cpu(0, a, id).unwrap());
+    assert_eq!(shared.pending_len_on_cpu(0).unwrap(), 2);
+    assert_eq!(shared.sheaf_pending_len_on_cpu(0).unwrap(), 1);
+    // The execution context remains CPU 1; neither queue was moved there.
+    assert_eq!(shared.pending_len(), 0);
+    assert_eq!(shared.sheaf_pending_len(), 0);
+    assert_eq!(
+        shared.pending_len_on_cpu(NR_POSSIBLE_CPUS),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
+    assert_eq!(
+        shared.sheaf_pending_len_on_cpu(NR_POSSIBLE_CPUS),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
 }

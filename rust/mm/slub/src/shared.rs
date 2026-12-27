@@ -10,10 +10,11 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::defer::{
-    defer_free as defer_free_impl, defer_rcu_sheaf as defer_rcu_sheaf_impl,
+    defer_free as defer_free_impl, defer_free_on_cpu as defer_free_on_cpu_impl,
+    defer_rcu_sheaf as defer_rcu_sheaf_impl, defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl,
     run_deferred_work as run_deferred_work_impl,
 };
-use crate::sheaf::SlubState;
+use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
 use crate::slab::SlabError;
 
 /// A shared owner for one `SlubState` and one buddy model.
@@ -72,11 +73,37 @@ impl<'a> SharedSlub<'a> {
         defer_free_impl(unsafe { &mut *self.state.get() }, cache_id, object)
     }
 
+    /// Queue an object on an explicit CPU through the production defer
+    /// operation.  The shared state/model lock still serializes the call;
+    /// this selects the queue without changing `current_cpu`.
+    pub fn defer_free_on_cpu(
+        &self,
+        cpu: usize,
+        cache_id: u32,
+        object: u64,
+    ) -> Result<bool, SlabError> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the shared state/model lock for this call.
+        defer_free_on_cpu_impl(unsafe { &mut *self.state.get() }, cpu, cache_id, object)
+    }
+
     /// Queue a sheaf through the unchanged production defer operation.
     pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
         let _guard = self.guard();
         // SAFETY: `_guard` holds the shared state/model lock for this call.
         defer_rcu_sheaf_impl(unsafe { &mut *self.state.get() }, cache_id, sheaf_id)
+    }
+
+    /// Queue a sheaf on an explicit CPU without changing `current_cpu`.
+    pub fn defer_rcu_sheaf_on_cpu(
+        &self,
+        cpu: usize,
+        cache_id: u32,
+        sheaf_id: u32,
+    ) -> Result<bool, SlabError> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the shared state/model lock for this call.
+        defer_rcu_sheaf_on_cpu_impl(unsafe { &mut *self.state.get() }, cpu, cache_id, sheaf_id)
     }
 
     /// Deliver deferred work through the unchanged production drain operation.
@@ -96,6 +123,28 @@ impl<'a> SharedSlub<'a> {
         // SAFETY: `_guard` holds the shared state/model lock for this access.
         let state = unsafe { &*self.state.get() };
         state.deferred[state.current_cpu].pending_len()
+    }
+
+    /// Number of objects awaiting delivery on an explicit CPU.
+    pub fn pending_len_on_cpu(&self, cpu: usize) -> Result<usize, SlabError> {
+        let _guard = self.guard();
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        // SAFETY: `_guard` holds the shared state/model lock for this access.
+        let state = unsafe { &*self.state.get() };
+        Ok(state.deferred[cpu].pending_len())
+    }
+
+    /// Number of sheaves awaiting delivery on an explicit CPU.
+    pub fn sheaf_pending_len_on_cpu(&self, cpu: usize) -> Result<usize, SlabError> {
+        let _guard = self.guard();
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        // SAFETY: `_guard` holds the shared state/model lock for this access.
+        let state = unsafe { &*self.state.get() };
+        Ok(state.deferred[cpu].sheaf_pending_len())
     }
 
     /// Number of sheaves awaiting delivery on the current CPU.

@@ -51,7 +51,9 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::free::{can_free_to_pcs, free_to_pcs};
 use crate::rcu::RcuKind;
-use crate::sheaf::{__slab_free, cache_snapshot, virt_to_slab, DetachedFreelist, SlubState};
+use crate::sheaf::{
+    __slab_free, cache_snapshot, virt_to_slab, DetachedFreelist, SlubState, NR_POSSIBLE_CPUS,
+};
 use crate::slab::{object_index, SlabError};
 
 /// The `deferred_percpu_work` queue bounds (the upstream lllists
@@ -299,33 +301,58 @@ impl core::fmt::Debug for DeferredWork {
     }
 }
 
-/// `defer_free(s, head)` (slub.c:6557-6568): link the object
-/// onto `deferred_percpu_work.objects` and queue the irq_work
-/// on the first add. The `guard(preempt)()` bracket is modeled
-/// on the CURRENT cpu's preemption depth. Returns whether the
-/// irq_work was queued.
-pub fn defer_free(state: &mut SlubState, cache_id: u32, object: u64) -> Result<bool, SlabError> {
-    // `guard(preempt)()`: preemption disabled across the llist_add.
-    let cpu = state.current_cpu;
+fn require_cpu(cpu: usize) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        Err(SlabError::CpuOutOfRange(cpu))
+    } else {
+        Ok(())
+    }
+}
+
+/// `defer_free(s, head)` for an explicit `this_cpu_ptr` target.  The
+/// object joins that CPU's `deferred_percpu_work.objects` queue and the
+/// first add queues its irq_work.  The preemption bracket uses the same
+/// target CPU and is restored on both success and overflow.
+pub fn defer_free_on_cpu(
+    state: &mut SlubState,
+    cpu: usize,
+    cache_id: u32,
+    object: u64,
+) -> Result<bool, SlabError> {
+    require_cpu(cpu)?;
     state.cpus[cpu].preempt_depth = state.cpus[cpu].preempt_depth.saturating_add(1);
     let queued = state.deferred[cpu].llist_add(cache_id, object);
     state.cpus[cpu].preempt_depth = state.cpus[cpu].preempt_depth.saturating_sub(1);
     queued
 }
 
-/// The `__kfree_rcu_sheaf` defer arm (slub.c:6294-6298):
-/// `if (llist_add(&rcu_sheaf->llnode, &dpw->rcu_sheaves))
-/// irq_work_queue(&dpw->work)`. NO `guard(preempt)` bracket (the
-/// leg runs under the `local_trylock` — unlike `defer_free`, the
-/// pin adds without an extra preemption disable). Returns whether
-/// the irq_work was queued.
+/// `defer_free(s, head)` (slub.c:6557-6568) on the CURRENT cpu.
+pub fn defer_free(state: &mut SlubState, cache_id: u32, object: u64) -> Result<bool, SlabError> {
+    let cpu = state.current_cpu;
+    defer_free_on_cpu(state, cpu, cache_id, object)
+}
+
+/// The `__kfree_rcu_sheaf` defer arm for an explicit `this_cpu_ptr`
+/// target.  No additional preemption disable is added, matching the pin.
+pub fn defer_rcu_sheaf_on_cpu(
+    state: &mut SlubState,
+    cpu: usize,
+    cache_id: u32,
+    sheaf_id: u32,
+) -> Result<bool, SlabError> {
+    require_cpu(cpu)?;
+    state.deferred[cpu].llist_add_sheaf(cache_id, sheaf_id)
+}
+
+/// The `__kfree_rcu_sheaf` defer arm (slub.c:6294-6298) on the CURRENT
+/// cpu.  The object and sheaf queues share the target CPU's irq_work.
 pub fn defer_rcu_sheaf(
     state: &mut SlubState,
     cache_id: u32,
     sheaf_id: u32,
 ) -> Result<bool, SlabError> {
     let cpu = state.current_cpu;
-    state.deferred[cpu].llist_add_sheaf(cache_id, sheaf_id)
+    defer_rcu_sheaf_on_cpu(state, cpu, cache_id, sheaf_id)
 }
 
 /// `deferred_percpu_work_fn(work)` (slub.c:6509-6555) as the
