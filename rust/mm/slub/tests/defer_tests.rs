@@ -31,7 +31,7 @@ use slub::slab::{
 use slub::slabmem;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
 
 type Model = BuddyObjModel<'static>;
 const ZONE_BASE: u64 = 0x3000_0000_0000;
@@ -943,4 +943,36 @@ fn shared_explicit_cpu_delivery_restores_context() {
         shared.run_deferred_work_on_cpu(NR_POSSIBLE_CPUS, &[ZONE_DMA]),
         Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
     );
+}
+
+#[test]
+fn shared_explicit_rcu_producers_are_atomic() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, _objects) = setup_with_objects(&mut state, &mut model, 919, 0);
+    let ids: Vec<u32> = (0..32)
+        .map(|_| state.sheaf_pool.alloc(a, 4).unwrap())
+        .collect();
+    let shared = Arc::new(SharedSlub::new(state, model));
+    let start = Arc::new(Barrier::new(NR_POSSIBLE_CPUS));
+    let mut threads = Vec::new();
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        let shared = shared.clone();
+        let start = start.clone();
+        let ids = ids[cpu * 8..(cpu + 1) * 8].to_vec();
+        threads.push(std::thread::spawn(move || {
+            start.wait();
+            for id in ids {
+                shared.defer_rcu_sheaf_on_cpu(cpu, a, id).unwrap();
+            }
+        }));
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        assert_eq!(shared.sheaf_pending_len_on_cpu(cpu).unwrap(), 8);
+        assert!(shared.irq_work_queued_on_cpu(cpu).unwrap());
+    }
 }

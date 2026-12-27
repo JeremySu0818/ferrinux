@@ -335,7 +335,7 @@ pub fn defer_free(state: &mut SlubState, cache_id: u32, object: u64) -> Result<b
 /// The `__kfree_rcu_sheaf` defer arm for an explicit `this_cpu_ptr`
 /// target.  No additional preemption disable is added, matching the pin.
 pub fn defer_rcu_sheaf_on_cpu(
-    state: &mut SlubState,
+    state: &SlubState,
     cpu: usize,
     cache_id: u32,
     sheaf_id: u32,

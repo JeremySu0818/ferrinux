@@ -371,6 +371,43 @@ sheaf allocator ownership, runtime refcount RMW transitions, other
 non-pair record fields, and CPU hotplug remain open; `smp` stays
 **recheck**.
 
+## Shared explicit-CPU RCU producers — 2026-12-27
+
+`SharedSlub` now uses a reader/writer lock.  Whole-state/model mutation and
+ deferred delivery use the write guard; explicit-CPU RCU-sheaf defer and
+per-CPU queue/IRQ observations use the read guard.  `DeferredWork`'s own
+lock protects queue state, and `IrqWork` remains atomic.  Object defer and
+whole-state delivery stay serialized; this is not a complete SMP scheduler.
+
+The distinguishing stress case starts four threads on four CPUs, with each
+thread queuing eight sheaves through the explicit production entry point.
+The regression checks that all 32 entries are retained exactly once and that
+each target queue has irq_work armed.  It is a race/atomicity regression,
+not a throughput or parallel-speedup proof.  See `defer_tests.rs` and the
+focused Miri result when complete.
+
+The defer suite passes **32 tests** natively.  SLUB debug and release each
+pass **253 tests**, and the staged workspace gate passes **1,865 tests**
+across 349 targets (`workspace-shared-rwlock-gate.log.gz`).  SMP, reclaim,
+slub-init, and offline differentials pass.  Payload build and `xtask verify`
+pass; the pinned-QEMU matrix passes **20/20**, with every boot reaching the
+model on the first attempt.  The image SHA-256 is
+`6b594869352d5e97eba395708d014fe61d462f4a7e0736c93648fe67c87c8afa`.
+See `debug-shared-rwlock.log.gz`, `release-shared-rwlock.log.gz`,
+`slub-clippy-shared-rwlock.log.gz`,
+`payload-build-shared-rwlock.log.gz`, `payload-verify-shared-rwlock.log.gz`,
+`matrix-shared-rwlock-q1114.log.gz`, and
+`matrix-shared-rwlock-q1114-logs.tar.gz`.
+
+The isolated four-CPU producer regression passes **1/1** under Miri
+(`shared-rwlock-producer-miri.log.gz`).  The complete six-target pool for
+this revision passed **96/96** with zero ignored
+(`shared-rwlock-complete-summary.txt`,
+`shared-rwlock-complete-results.json`, and
+`shared-rwlock-complete-logs.tar.gz`).  Parallel scheduler execution, sheaf
+allocator ownership, runtime refcount RMW transitions, other non-pair
+record fields, and CPU hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.
