@@ -513,6 +513,43 @@ sheaf allocator ownership, runtime refcount RMW transitions, other
 non-pair record fields, and CPU hotplug remain open; `smp` stays
 **recheck**.
 
+## Partial bulk collection lock scope — 2026-12-27
+
+The pin acquires `n->list_lock` before the `get_partial_node_bulk` scan,
+clears each visited slab's partial state, moves the collected prefix, and
+restores the lock and IRQ state.  The Rust implementation previously cleared
+`SL_partial` before the inner bulk move acquired that lock.  A held-lock
+regression therefore returned `LocalLockContended` after changing the flag;
+the failing trace is `partial-bulk-contention-before.log.gz`.
+
+`get_partial_node_bulk_with_flags` and `__refill_objects_node_with_flags`
+now implement the pin's blocking/trylock choice.  The scan is read-only under
+one node-lock hold; prefix and destination validation precedes the flag and
+link mutations.  The empty-partial early return leaves the caller's context
+untouched, and the counter scan uses one atomic snapshot with the pin's
+wrapping unsigned arithmetic.  The empty-context failing trace is
+`partial-bulk-empty-before.log.gz`; the fixed targeted and full sheaf logs are
+`partial-bulk-after.log.gz` and `sheaf-partial-bulk-final.log.gz`.
+
+The frozen source passes **24 sheaf tests**, **258 SLUB tests in each of
+debug and release**, and **1,870 workspace tests** across 349 targets
+(`workspace-partial-bulk-final-gate.log.gz`).  SMP, reclaim, slub-init, and
+offline differentials pass.  Payload build and `xtask verify` pass with image
+SHA-256 `baba81c3484b86191f0d8d0b18fdc3deb3a44cca9c55735b5aaad3d500de558e`.
+The ordinary payload refill wrapper retains the pin's blocking mode; the
+no-spin caller in remote-node `__refill_objects_any` remains unintegrated in
+the single-node model.  Blocking contention is still the existing serialized
+model, not a live SMP wait.  The pinned-QEMU matrix passed **20/20**;
+`flag256` used the harness's bounded second attempt, and every boot reached
+the model (`matrix-partial-bulk-final-q1114.log.gz`,
+`matrix-partial-bulk-final-q1114-logs.tar.gz`, and
+`qemu-partial-bulk-final-q1114-logs.tar.gz`).  The final six-target Miri pool
+(including all 24 sheaf tests) is still running after the server-restart
+cancellations; see `miri-partial-bulk-cancelled.txt`.  Earlier payload/Miri
+artifacts for superseded source snapshots are not claimed here.  Real
+parallel scheduler execution, sheaf ownership, runtime refcount RMW, other
+non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

@@ -684,17 +684,111 @@ impl NodeLists {
         self.remove_partial_impl(model, base_pfn)
     }
 
+    /// Validate a bulk prefix before any flag or link mutation.  The
+    /// returned boundaries are the first member, last member, and the
+    /// member following the range.  In particular, the destination and
+    /// the following link are validated before `list_bulk_move_tail`'s
+    /// writes, so a corrupt model cannot be left half-moved.
+    fn validate_bulk_move_partial_prefix(
+        &self,
+        model: &BuddyObjModel<'_>,
+        pc: &crate::sheaf::PartialBulkContext,
+        count: usize,
+    ) -> Result<(u64, u64, u64), SlabError> {
+        if count > self.nr_partial {
+            return Err(SlabError::DetachBeyondEnd(count, self.nr_partial));
+        }
+        if count == 0 {
+            return Ok((
+                crate::slabmem::PARTIAL_NULL,
+                crate::slabmem::PARTIAL_NULL,
+                crate::slabmem::PARTIAL_NULL,
+            ));
+        }
+        let first = match crate::slabmem::resolve_list_link(model, self.partial_first)? {
+            Some(p) => p,
+            None => return Err(SlabError::DetachBeyondEnd(count, 0)),
+        };
+        let mut last = first;
+        for _ in 1..count {
+            let nxt = crate::slabmem::list_next(model, last)?;
+            last = match crate::slabmem::resolve_list_link(model, nxt)? {
+                Some(p) => p,
+                None => return Err(SlabError::ListCorrupt(nxt)),
+            };
+        }
+        let after = crate::slabmem::list_next(model, last)?;
+        if after != crate::slabmem::PARTIAL_NULL {
+            crate::slabmem::resolve_list_link(model, after)?;
+        }
+        if pc.first != crate::slabmem::PARTIAL_NULL {
+            if pc.last == crate::slabmem::PARTIAL_NULL {
+                return Err(SlabError::ListCorrupt(pc.last));
+            }
+            crate::slabmem::resolve_list_link(model, pc.last)?;
+        }
+        Ok((first, last, after))
+    }
+
+    /// Caller-held form of the bulk collection move.  The validation is
+    /// completed before the optional SL_partial clears and the four
+    /// boundary writes.  `get_partial_node_bulk` holds `n->list_lock`
+    /// across its scan and calls this with `clear_partial_flags = true`;
+    /// the public wrapper retains the move-only operation.
+    pub(crate) fn bulk_move_partial_prefix_locked(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        pc: &mut crate::sheaf::PartialBulkContext,
+        count: usize,
+        clear_partial_flags: bool,
+    ) -> Result<(), SlabError> {
+        let (first, last, after) = self.validate_bulk_move_partial_prefix(model, pc, count)?;
+        if count == 0 {
+            return Ok(());
+        }
+        if clear_partial_flags {
+            let mut cur = first;
+            for _ in 0..count {
+                let pfn = match crate::slabmem::resolve_list_link(model, cur)? {
+                    Some(p) => p,
+                    None => return Err(SlabError::ListCorrupt(cur)),
+                };
+                crate::slabmem::set_on_partial(model, pfn, false)?;
+                cur = crate::slabmem::list_next(model, pfn)?;
+            }
+        }
+        // The four boundary links (`list_bulk_move_tail`): the partial
+        // head past the range, the pc tail into the range.  All targets
+        // were validated above while the node lock was held.
+        if after == crate::slabmem::PARTIAL_NULL {
+            self.partial_first = crate::slabmem::PARTIAL_NULL;
+            self.partial_last = crate::slabmem::PARTIAL_NULL;
+        } else {
+            self.partial_first = after;
+            crate::slabmem::set_list_prev(model, after, crate::slabmem::PARTIAL_NULL)?;
+        }
+        if pc.first == crate::slabmem::PARTIAL_NULL {
+            pc.first = first;
+        } else {
+            crate::slabmem::set_list_next(model, pc.last, first)?;
+            crate::slabmem::set_list_prev(model, first, pc.last)?;
+        }
+        pc.last = last;
+        crate::slabmem::set_list_next(model, last, crate::slabmem::PARTIAL_NULL)?;
+        pc.len += count;
+        self.nr_partial -= count;
+        Ok(())
+    }
+
     /// The bulk collection move: `list_bulk_move_tail(&pc->slabs,
     /// &first->slab_list, &last->slab_list)` (slub.c:3879-3881) applied
     /// to the `get_partial_node_bulk` scan's visited PREFIX (HEAD-order
-    /// scan → the visited range IS the prefix). The first `count`
+    /// scan → the visited range IS the prefix).  The first `count`
     /// members move onto the tail of `pc`'s chain with their links
-    /// INTACT (the bulk move touches only the four boundary links);
-    /// `n->nr_partial` decreases here (the pin does it at the scan's
-    /// `clear_node_partial_state`, slub.c:3868 — net-identical within
-    /// the single lock hold; the model's per-operation holds are
-    /// RECORDED). The SL_partial clears belong to the scan leg (the
-    /// pin's line). c.2.
+    /// INTACT; `n->nr_partial` decreases here (the pin does it at the
+    /// scan's `clear_node_partial_state`, slub.c:3868 — net-identical
+    /// within the single lock hold).  The SL_partial clears are performed
+    /// by the collection caller under the same lock hold.
     pub fn bulk_move_partial_prefix(
         &mut self,
         model: &mut BuddyObjModel<'_>,
@@ -702,48 +796,7 @@ impl NodeLists {
         count: usize,
     ) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
-        let result = (|| {
-            if count > self.nr_partial {
-                return Err(SlabError::DetachBeyondEnd(count, self.nr_partial));
-            }
-            if count == 0 {
-                return Ok(());
-            }
-            // Walk to the range's LAST member (count-th from the head).
-            let first = match crate::slabmem::resolve_list_link(model, self.partial_first)? {
-                Some(p) => p,
-                None => return Err(SlabError::DetachBeyondEnd(count, 0)),
-            };
-            let mut last = first;
-            for _ in 1..count {
-                let nxt = crate::slabmem::list_next(model, last)?;
-                last = match crate::slabmem::resolve_list_link(model, nxt)? {
-                    Some(p) => p,
-                    None => return Err(SlabError::ListCorrupt(nxt)),
-                };
-            }
-            let after = crate::slabmem::list_next(model, last)?;
-            // The four boundary links (`list_bulk_move_tail`): the
-            // partial head past the range, the pc tail into the range.
-            if after == crate::slabmem::PARTIAL_NULL {
-                self.partial_first = crate::slabmem::PARTIAL_NULL;
-                self.partial_last = crate::slabmem::PARTIAL_NULL;
-            } else {
-                self.partial_first = after;
-                crate::slabmem::set_list_prev(model, after, crate::slabmem::PARTIAL_NULL)?;
-            }
-            if pc.first == crate::slabmem::PARTIAL_NULL {
-                pc.first = first;
-            } else {
-                crate::slabmem::set_list_next(model, pc.last, first)?;
-                crate::slabmem::set_list_prev(model, first, pc.last)?;
-            }
-            pc.last = last;
-            crate::slabmem::set_list_next(model, last, crate::slabmem::PARTIAL_NULL)?;
-            pc.len += count;
-            self.nr_partial -= count;
-            Ok(())
-        })();
+        let result = self.bulk_move_partial_prefix_locked(model, pc, count, false);
         self.unlock_irqrestore(saved)?;
         result
     }

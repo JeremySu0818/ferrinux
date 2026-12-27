@@ -1,0 +1,17 @@
+Miri attempt cancellation record — 2026-12-27
+
+The server restart cancelled these commands; they are not passing tests:
+
+- MIRIFLAGS='-Zmiri-ignore-leaks' python3 tools/tests/run_miri.py -p buddy -t buddy_obj_tests --jobs 1 --log-dir /tmp/opencode/miri-buddy-obj-retry
+  state=cancelled (server restart)
+- MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' python3 tools/tests/run_miri.py -p slub -t sheaf_tests --jobs 1 --log-dir /tmp/opencode/miri-partial-bulk
+  state=cancelled (server restart)
+- MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' python3 tools/tests/run_miri.py -p slub -t sheaf_tests -t defer_tests -t freelist_atomic_tests -t smp_ownership_tests -t flush_tests -t lock_tests --jobs 3 --log-dir /tmp/opencode/miri-partial-bulk-final-pool
+  state=cancelled (server restart)
+
+A separate sheaf-only attempt was stopped with SIGTERM (exit 143) when it was
+replaced by the full pool; it also supplies no passing result.
+
+The fresh full-pool retry uses /tmp/opencode/miri-partial-bulk-final-pool-r1.
+No result from the cancelled attempts is claimed. The earlier object_free_corpus
+Miri evidence gap remains open.

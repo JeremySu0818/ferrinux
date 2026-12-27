@@ -30,14 +30,15 @@ use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::kmalloc::KmallocCacheType;
 use slub::sheaf::{
-    __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main, __slab_free,
-    __slab_try_return_freelist, alloc_from_pcs, build_detached_freelist, free_empty_sheaf,
-    free_refill_remainder, get_from_partial, get_from_partial_node, init_percpu_sheaves,
-    kmalloc_charge, kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc,
-    new_slab, refill_sheaf, sheaf_flush_unused, size_mul, try_return_freelist_with_snapshot, Barn,
-    DetachedFreelist, SlubState, GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT, GFP_RECLAIM_MASK,
-    GFP_SLAB_BUG_MASK, NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
-    SHEAF_POOL_CAP,
+    __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main,
+    __refill_objects_node_with_flags, __slab_free, __slab_try_return_freelist, alloc_from_pcs,
+    build_detached_freelist, free_empty_sheaf, free_refill_remainder, get_from_partial,
+    get_from_partial_node, get_partial_node_bulk, init_percpu_sheaves, kmalloc_charge,
+    kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc, new_slab,
+    refill_sheaf, sheaf_flush_unused, size_mul, try_return_freelist_with_snapshot, Barn,
+    DetachedFreelist, PartialBulkContext, SlubState, GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT,
+    GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK, NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP,
+    SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
 };
 use slub::slab::{
     alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
@@ -1024,6 +1025,117 @@ fn sh7_get_from_partial_node() {
         get_from_partial(&mut state, &mut model, a, 0, gfp::GFP_THISNODE).unwrap(),
         None
     );
+}
+
+#[test]
+fn partial_bulk_empty_preserves_caller_context() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    let mut pc = PartialBulkContext {
+        first: 0x1111,
+        last: 0x2222,
+        len: 3,
+        total_free: 4,
+    };
+
+    assert!(!get_partial_node_bulk(&mut state, &mut model, a, &mut pc, 0, 64).unwrap());
+    assert_eq!(pc.first, 0x1111);
+    assert_eq!(pc.last, 0x2222);
+    assert_eq!(pc.len, 3);
+    assert_eq!(pc.total_free, 4);
+}
+
+#[test]
+fn partial_bulk_contention_preserves_partial_state() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 800, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("partial slab");
+    let base = slab.base_pfn;
+    let mut out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, base, &mut out, 1);
+    assert!(slabmem::on_partial(&model, base).unwrap());
+    assert_eq!(state.node_lists[a as usize].partial_len(), 1);
+
+    // The node lock is already owned.  The blocking model form must
+    // reject before touching the list; the pre-fix implementation
+    // cleared SL_partial before its inner lock acquisition failed.
+    let saved = state.node_lists[a as usize].lock_irqsave().unwrap();
+    let mut pc = PartialBulkContext::new();
+    let result = get_partial_node_bulk(&mut state, &mut model, a, &mut pc, 0, 64);
+    assert_eq!(result, Err(SlabError::LocalLockContended));
+    assert!(
+        slabmem::on_partial(&model, base).unwrap(),
+        "contention must not clear the partial-membership bit"
+    );
+    assert_eq!(state.node_lists[a as usize].partial_len(), 1);
+    assert_eq!(pc.len, 0);
+    state.node_lists[a as usize]
+        .unlock_irqrestore(saved)
+        .unwrap();
+
+    // The neighboring control completes the real collection: the flag
+    // clears and prefix move happen under one lock hold, and the lock
+    // and IRQ accounting are restored before return.
+    let mut collected = PartialBulkContext::new();
+    assert!(get_partial_node_bulk(&mut state, &mut model, a, &mut collected, 0, 64).unwrap());
+    assert!(!slabmem::on_partial(&model, base).unwrap());
+    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
+    assert_eq!(collected.len, 1);
+    assert_eq!(collected.first, base);
+    assert!(!state.node_lists[a as usize].list_lock.held);
+    assert!(state.node_lists[a as usize].irq_enabled);
+    assert_eq!(state.node_lists[a as usize].preempt_depth, 0);
+}
+
+#[test]
+fn partial_bulk_trylock_decline_preserves_state_through_refill() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 801, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("partial slab");
+    let base = slab.base_pfn;
+    let mut out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, base, &mut out, 1);
+    assert!(slabmem::on_partial(&model, base).unwrap());
+
+    let saved = state.node_lists[a as usize].lock_irqsave().unwrap();
+    let mut refill = [0u64; 64];
+    let result =
+        __refill_objects_node_with_flags(&mut state, &mut model, a, &mut refill, 0, 64, false);
+    assert_eq!(result, Ok(0));
+    assert!(
+        slabmem::on_partial(&model, base).unwrap(),
+        "trylock decline must leave the slab on the partial list"
+    );
+    assert_eq!(state.node_lists[a as usize].partial_len(), 1);
+    assert!(refill.iter().all(|object| *object == 0));
+    state.node_lists[a as usize]
+        .unlock_irqrestore(saved)
+        .unwrap();
 }
 
 // ===========================================================================

@@ -1923,8 +1923,9 @@ impl Default for PartialBulkContext {
 ///
 /// The model: the visited range = the list PREFIX (HEAD-order scan —
 /// the mismatch flush dead → no range resets); the prefix moves onto
-/// the `pc` chain whole in [`NodeLists::bulk_move_partial_prefix`]
-/// (the `list_bulk_move_tail` counterpart — the links travel).
+/// the `pc` chain whole in the caller-held bulk-prefix operation
+/// (the `list_bulk_move_tail` counterpart — the links travel), with
+/// the SL_partial clears committed under the same node-lock hold.
 pub fn get_partial_node_bulk(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -1933,44 +1934,89 @@ pub fn get_partial_node_bulk(
     min_objects: u32,
     max_objects: u32,
 ) -> Result<bool, SlabError> {
+    get_partial_node_bulk_with_flags(state, model, cache_id, pc, min_objects, max_objects, true)
+}
+
+/// Flags-aware form of [`get_partial_node_bulk`].  The node lock is held
+/// across the complete scan, flag updates, and bulk move.  With
+/// `allow_spin = false`, a contended lock declines before any list or
+/// slab-flag mutation, matching the pin's `spin_trylock_irqsave` leg.
+pub fn get_partial_node_bulk_with_flags(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    pc: &mut PartialBulkContext,
+    min_objects: u32,
+    max_objects: u32,
+    allow_spin: bool,
+) -> Result<bool, SlabError> {
     let lists = &mut state.node_lists[cache_id as usize];
-    // 1. the racy gate.
+    // 1. the racy gate.  The pin returns before INIT_LIST_HEAD on this
+    // exit, so a caller-supplied context remains untouched.
     if lists.partial_len() == 0 {
-        pc.len = 0;
-        pc.total_free = 0;
         return Ok(false);
     }
-    // 2./3. the scan (`list_for_each_entry_safe` over the chain).
-    pc.first = crate::slabmem::PARTIAL_NULL;
-    pc.last = crate::slabmem::PARTIAL_NULL;
-    pc.len = 0;
-    pc.total_free = 0;
-    let mut visits = 0usize;
-    let mut cur = lists.partial_head();
-    while let Some(pfn) = crate::slabmem::resolve_list_link(model, cur)? {
-        // [pfmemalloc_match ≡ true (recorded) — the mismatch flush
-        //  (the first/last range resets) dead.]
-        let slab_free = crate::slabmem::objects(model, pfn)? - crate::slabmem::inuse(model, pfn)?;
-        // "we have already min and this would get us over the max"
-        if pc.total_free >= min_objects && pc.total_free + slab_free > max_objects {
-            break;
+    // INIT_LIST_HEAD(&pc->slabs) happens before lock acquisition in the
+    // pin.  Reset the model bookkeeping on the nonempty and trylock
+    // decline paths.
+    *pc = PartialBulkContext::new();
+    let saved = if allow_spin {
+        lists.lock_irqsave()?
+    } else {
+        match lists.trylock_irqsave() {
+            Some(saved) => saved,
+            None => return Ok(false),
         }
-        // clear_node_partial_state(n, slab) — the collection moves it
-        //  off the list (the FLAG leg here, per the pin's scan line;
-        //  the nr_partial-- leg rides the bulk move below).
-        crate::slabmem::set_on_partial(model, pfn, false)?;
-        visits += 1;
-        pc.total_free += slab_free;
-        cur = crate::slabmem::list_next(model, pfn)?;
-        if pc.total_free >= max_objects {
-            break;
+    };
+
+    let result = (|| {
+        // 2./3. Read-only scan under the node lock.  In particular, do
+        // not clear SL_partial until the complete prefix and all list
+        // boundaries have been validated by the locked move below.
+        let mut visits = 0usize;
+        let mut cur = lists.partial_head();
+        while let Some(pfn) = crate::slabmem::resolve_list_link(model, cur)? {
+            // [pfmemalloc_match ≡ true (recorded) — the mismatch flush
+            //  (the first/last range resets) dead.]
+            // READ_ONCE(slab->counters) is one word in the pin.  Take the
+            // same atomic pair snapshot rather than loading objects and
+            // inuse in separate transactions.
+            let snapshot = crate::slabmem::pair_snapshot(model, pfn)?;
+            let (inuse, objects, _) = crate::slabmem::counters(snapshot.counters);
+            let slab_free = objects.wrapping_sub(inuse);
+            // C's unsigned-int subtraction and addition wrap; preserve
+            // that arithmetic at the min/max decision rather than
+            // introducing a Rust debug-overflow difference.
+            let next_total = pc.total_free.wrapping_add(slab_free);
+            // "we have already min and this would get us over the max"
+            if pc.total_free >= min_objects && next_total > max_objects {
+                break;
+            }
+            visits += 1;
+            pc.total_free = next_total;
+            cur = crate::slabmem::list_next(model, pfn)?;
+            if pc.total_free >= max_objects {
+                break;
+            }
+        }
+        // 4. The list_bulk_move_tail and the scan's SL_partial clears
+        // commit together under the lock already held here.
+        if visits > 0 {
+            lists.bulk_move_partial_prefix_locked(model, pc, visits, true)?;
+        }
+        Ok(pc.total_free > 0)
+    })();
+
+    let unlock = lists.unlock_irqrestore(saved);
+    match (result, unlock) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+        (Err(original), Err(restore)) => {
+            state.restore_error.set(Some(original));
+            Err(restore)
         }
     }
-    // 4. the list_bulk_move_tail — the visited prefix onto `pc`.
-    if visits > 0 {
-        lists.bulk_move_partial_prefix(model, pc, visits)?;
-    }
-    Ok(pc.total_free > 0)
 }
 
 /// `get_from_partial_node(s, n, gfp_flags, ac)` (slub.c:3890-3949) —
@@ -2196,10 +2242,33 @@ pub fn __refill_objects_node(
     min_objects: u32,
     max_objects: u32,
 ) -> Result<u32, SlabError> {
+    __refill_objects_node_with_flags(state, model, cache_id, p, min_objects, max_objects, true)
+}
+
+/// Flags-aware form of [`__refill_objects_node`], including the pin's
+/// `allow_spin` node-list acquisition mode.  The ordinary refill wrapper
+/// above selects the blocking form used by `refill_objects`.
+pub fn __refill_objects_node_with_flags(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    p: &mut [u64],
+    min_objects: u32,
+    max_objects: u32,
+    allow_spin: bool,
+) -> Result<u32, SlabError> {
     let s = cache_snapshot(state, cache_id)?;
     let mut pc = PartialBulkContext::new();
     // 1. the collection.
-    if !get_partial_node_bulk(state, model, cache_id, &mut pc, min_objects, max_objects)? {
+    if !get_partial_node_bulk_with_flags(
+        state,
+        model,
+        cache_id,
+        &mut pc,
+        min_objects,
+        max_objects,
+        allow_spin,
+    )? {
         return Ok(0);
     }
     // 2./3./4. the collection loop (`list_for_each_entry_safe` over
