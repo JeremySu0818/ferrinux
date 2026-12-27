@@ -150,7 +150,35 @@ shared optimistic-return entries also remains open; the reclaim and SMP oracle
 controls do not exercise those entries. Live scheduler/IRQ execution and the
 remaining replacement/ownership work stay open.
 
-## Partial-refill next case
+## Partial-collection field split — 2026-12-28
+
+`get_partial_node_bulk` and `get_partial_node_bulk_with_flags` now use the
+sealed `SlabFreeState` interface instead of requiring whole `SlubState`.
+`SharedSlub` exposes both forms through `with_shared_free_state`, so the
+same scan, wrapping counter arithmetic, prefix validation, bulk move, and
+lock/IRQ restoration run under the independent node and buddy-model guards.
+A guarded `slab_list_links_on_cpu` observer keeps link inspection within those
+owners.
+
+The new `smp_partial_collection` regression uses two independent CPU main
+sheaves, a three-slab node-partial list, and a forced slow free. It checks
+distinct object identities, the exact two-slab detached prefix and NULL
+boundaries, the remaining node chain, slow-free counters, sheaf sizes, and
+lock/IRQ restoration. The test passed natively in debug and release and in 25
+repeated scheduling runs. The staged workspace gate passed **1,885 tests**;
+SLUB debug and release each passed **273 tests**. Pinned SMP (**7 scenarios**)
+and reclaim (**25 scenarios**) differential harnesses remained byte-identical.
+The final candidate receipts are `workspace-partial-shared-final.log.gz`,
+`slub-debug-partial-final.log.gz`, `slub-release-partial-final.log.gz`,
+`oracle-smp-partial-final.log.gz`, and `oracle-reclaim-partial-final.log.gz`;
+earlier `partial-shared` logs are superseded snapshots. Final-snapshot Miri
+for this increment has not run; preliminary job `17df357afa65` has a stale
+snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
+wrapper, so a direct pinned-C differential for that wrapper remains open.
+Live scheduler/IRQ execution and the remaining refill/replacement ownership
+work stay open.
+
+## Shared refill next case
 
 `refill_objects` and `__refill_objects_node` need the node and buddy/model
 owners for collection, detach, optimistic return, and fallback. A per-CPU owner

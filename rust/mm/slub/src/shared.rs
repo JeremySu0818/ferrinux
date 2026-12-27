@@ -20,8 +20,9 @@ use crate::free::try_free_to_pcs;
 use crate::lock::{CpuLock, CpuState};
 use crate::rcu::RcuQueue;
 use crate::sheaf::{
-    __slab_free, __slab_try_return_freelist, alloc_from_pcs, try_return_freelist_with_snapshot,
-    virt_to_slab, DetachedFreelist, SlabFreeState, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID,
+    __slab_free, __slab_try_return_freelist, alloc_from_pcs, get_partial_node_bulk,
+    get_partial_node_bulk_with_flags, try_return_freelist_with_snapshot, virt_to_slab,
+    DetachedFreelist, PartialBulkContext, SlabFreeState, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID,
     SHEAF_BOOTSTRAP, SHEAF_NONE,
 };
 use crate::slab::{
@@ -507,6 +508,44 @@ impl<'a> SharedSlub<'a> {
         })
     }
 
+    /// Collect a node-partial prefix through the field-split node/model owners.
+    /// The operation is the same production scan and bulk move as the serialized
+    /// entry; the guard helper supplies exclusive ownership of both inputs.
+    pub fn get_partial_node_bulk_shared(
+        &self,
+        cache_id: u32,
+        pc: &mut PartialBulkContext,
+        min_objects: u32,
+        max_objects: u32,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            get_partial_node_bulk(state, model, cache_id, pc, min_objects, max_objects)
+        })
+    }
+
+    /// Flags-aware shared partial collection. `allow_spin = false` preserves the
+    /// pin's trylock decline without changing the partial chain or slab flags.
+    pub fn get_partial_node_bulk_with_flags_shared(
+        &self,
+        cache_id: u32,
+        pc: &mut PartialBulkContext,
+        min_objects: u32,
+        max_objects: u32,
+        allow_spin: bool,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            get_partial_node_bulk_with_flags(
+                state,
+                model,
+                cache_id,
+                pc,
+                min_objects,
+                max_objects,
+                allow_spin,
+            )
+        })
+    }
+
     /// Observe node-list lock, IRQ, and preemption state under the node guard.
     pub fn node_lock_observation_on_cpu(
         &self,
@@ -542,6 +581,29 @@ impl<'a> SharedSlub<'a> {
         let on_partial = crate::slabmem::on_partial(unsafe { &*model_ptr }, base_pfn)?;
         let lists = unsafe { &*core::ptr::addr_of!((*state_ptr).node_lists[cache_id as usize]) };
         Ok((inuse, on_partial, lists.partial_len(), lists.partial_head()))
+    }
+
+    /// Observe one slab's list links under the node and model guards.  This is
+    /// a snapshot observation only; no link or model reference escapes.
+    pub fn slab_list_links_on_cpu(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+    ) -> Result<(u64, u64), SlabError> {
+        let _state_guard = self.read_guard();
+        let _node_guard = self.node_guard();
+        let _model_guard = self.model_guard();
+        let state_ptr = self.state.get();
+        let model_ptr = self.model.get();
+        // SAFETY: the read guard excludes whole-state writers, while the node
+        // and model guards keep the list and its backing record coherent.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let _ = registry.get(cache_id)?;
+        let model = unsafe { &*model_ptr };
+        Ok((
+            crate::slabmem::list_next(model, base_pfn)?,
+            crate::slabmem::list_prev(model, base_pfn)?,
+        ))
     }
 
     /// Observe one per-CPU main/spare pair under its shared lock owner.

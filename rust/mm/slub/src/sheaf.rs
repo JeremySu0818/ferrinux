@@ -1962,8 +1962,8 @@ impl Default for PartialBulkContext {
 /// the `pc` chain whole in the caller-held bulk-prefix operation
 /// (the `list_bulk_move_tail` counterpart — the links travel), with
 /// the SL_partial clears committed under the same node-lock hold.
-pub fn get_partial_node_bulk(
-    state: &mut SlubState,
+pub fn get_partial_node_bulk<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     pc: &mut PartialBulkContext,
@@ -1977,8 +1977,8 @@ pub fn get_partial_node_bulk(
 /// across the complete scan, flag updates, and bulk move.  With
 /// `allow_spin = false`, a contended lock declines before any list or
 /// slab-flag mutation, matching the pin's `spin_trylock_irqsave` leg.
-pub fn get_partial_node_bulk_with_flags(
-    state: &mut SlubState,
+pub fn get_partial_node_bulk_with_flags<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     pc: &mut PartialBulkContext,
@@ -1986,7 +1986,7 @@ pub fn get_partial_node_bulk_with_flags(
     max_objects: u32,
     allow_spin: bool,
 ) -> Result<bool, SlabError> {
-    let lists = &mut state.node_lists[cache_id as usize];
+    let lists = &mut state.node_lists()[cache_id as usize];
     // 1. the racy gate.  The pin returns before INIT_LIST_HEAD on this
     // exit, so a caller-supplied context remains untouched.
     if lists.partial_len() == 0 {
@@ -2049,7 +2049,7 @@ pub fn get_partial_node_bulk_with_flags(
         (Err(error), Ok(())) => Err(error),
         (Ok(_), Err(error)) => Err(error),
         (Err(original), Err(restore)) => {
-            state.restore_error.set(Some(original));
+            state.record_restore_error(original);
             Err(restore)
         }
     }
