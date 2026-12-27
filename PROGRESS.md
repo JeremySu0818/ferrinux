@@ -27,6 +27,12 @@ build/verify pass (`cdac5482…178`). Its QEMU matrix passed 20/20 with one
 bounded `reg512` retry; its full six-target Miri pool passed **103/103**
 with zero ignored.
 
+Empty-slab discard now decrements node counters after releasing the node
+list lock, matching the pin; the disposable before/after ordering probe passes.
+The frozen snapshot passes 24 sheaf tests, 260 SLUB tests in each profile,
+and 1,872 workspace tests; differentials and payload build/verify pass
+(`ec91d578…c4b9`). Its Miri pool and QEMU matrix are pending.
+
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 

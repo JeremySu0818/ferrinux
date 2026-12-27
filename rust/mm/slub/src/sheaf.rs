@@ -1684,7 +1684,6 @@ pub fn __slab_free(
             if !was_full {
                 lists.remove_partial_locked(model, base_pfn)?;
             }
-            lists.dec_slabs(objects);
         } else if was_full {
             lists.add_partial_tail_locked(model, base_pfn)?;
         }
@@ -1701,6 +1700,9 @@ pub fn __slab_free(
         }
     }
     if slab_empty {
+        // `discard_slab` runs after `spin_unlock_irqrestore` in the pin:
+        // dec_slabs_node is the first discard effect, followed by free_slab.
+        lists.dec_slabs(objects);
         crate::rcu::free_slab_deferred(state, model, df.cache_id, base_pfn)?;
     }
     Ok(())

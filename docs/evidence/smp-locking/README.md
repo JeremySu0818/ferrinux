@@ -585,6 +585,27 @@ snapshots are not claimed here.  Real parallel scheduler execution, sheaf
 ownership, runtime refcount RMW, other non-pair fields, and hotplug remain
 open; `smp` stays **recheck**.
 
+## Empty-slab discard ordering — 2026-12-28
+
+The pin's `__slab_free` empty-slab branch unlocks `n->list_lock` before
+`discard_slab` and `dec_slabs_node`.  Rust previously decremented the node
+counters before `unlock_irqrestore`.  A disposable instrumented `sh8_free_core`
+probe failed on that ordering (`slab-free-order-before.log.gz`) and passed
+after the decrement was moved to the post-unlock discard position
+(`slab-free-order-after.log.gz`); see `slab-free-order-probe.md` for the exact
+scratch-only observation and commands.
+
+The production change preserves list removal, IRQ restoration, and deferred
+free ordering.  The frozen source passes **24 sheaf tests**, **260 SLUB tests
+in each of debug and release**, and **1,872 workspace tests** across 349
+targets (`workspace-discard-order-gate.log.gz`).  SMP, reclaim, slub-init, and
+offline differentials pass.  Payload build and `xtask verify` pass with image
+SHA-256 `ec91d5789fbe5eb77f6f460f90f6828dd4deddcc3d82b3d8593443edc297c4b9`.
+The final six-target Miri pool and pinned-QEMU matrix are still running;
+earlier payload/Miri artifacts for superseded snapshots are not claimed here.
+Real parallel scheduler execution, sheaf ownership, runtime refcount RMW,
+other non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.
