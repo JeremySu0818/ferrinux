@@ -83,7 +83,7 @@ fn shared_and_serialized_entries_exclude_each_other() {
     assert!(state.sheaf_trylock_shared(cache, 0, 1));
     assert!(!state.sheaf_trylock(cache));
     assert_eq!(state.sheaf_trylock_irqsave(cache), None);
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
     assert!(state.cpus[0].interrupts_enabled);
     state.sheaf_unlock_shared(cache, 0, 1).unwrap();
     let saved = state.sheaf_trylock_irqsave(cache).unwrap();

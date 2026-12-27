@@ -2177,6 +2177,6 @@ fn sh13_alloc_from_pcs_lock_contention() {
         Some(0xBEEF)
     );
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
     assert!(!state.sheaf_locks[a as usize][0].held);
 }

@@ -269,7 +269,7 @@ fn defer_free_queues_irq_work_only_on_first_add() {
     assert_eq!(state.deferred[0].pending_len(), 2);
     assert!(state.deferred[0].irq_work_queued());
     // The preempt guard is balanced.
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
 }
 
 #[test]
@@ -574,7 +574,7 @@ fn sheaf_queue_overflow_fails_loud() {
         defer_rcu_sheaf(&mut state, 0, 999),
         Err(SlabError::SheafDeferQueueOverflow)
     );
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
 }
 
 /// The delivery's retention discipline (recorded model deviation —
@@ -834,13 +834,13 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
     let mut state = SlubState::new();
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 915, 2);
     state.current_cpu = 1;
-    state.cpus[0].preempt_depth = 3;
+    state.cpus[0].set_preempt_depth(3);
 
     assert!(defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap());
     assert!(!defer_free_on_cpu(&mut state, 0, a, objs[1]).unwrap());
     assert_eq!(state.current_cpu, 1);
-    assert_eq!(state.cpus[0].preempt_depth, 3);
-    assert_eq!(state.cpus[1].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 3);
+    assert_eq!(state.cpus[1].preempt_depth(), 0);
     assert_eq!(state.deferred[0].pending_len(), 2);
     assert_eq!(state.deferred[1].pending_len(), 0);
 
@@ -851,7 +851,7 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
         defer_free_on_cpu(&mut state, NR_POSSIBLE_CPUS, a, objs[0]),
         Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
     );
-    assert_eq!(state.cpus[0].preempt_depth, 3);
+    assert_eq!(state.cpus[0].preempt_depth(), 3);
 
     for i in 0..(DEFER_QUEUE_CAP - 2) {
         defer_free_on_cpu(&mut state, 0, a, 0x1000 + i as u64).unwrap();
@@ -861,7 +861,7 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
         Err(SlabError::DeferredQueueOverflow)
     );
     assert_eq!(state.deferred[0].pending_len(), DEFER_QUEUE_CAP);
-    assert_eq!(state.cpus[0].preempt_depth, 3);
+    assert_eq!(state.cpus[0].preempt_depth(), 3);
 }
 
 #[test]
@@ -974,5 +974,35 @@ fn shared_explicit_rcu_producers_are_atomic() {
     for cpu in 0..NR_POSSIBLE_CPUS {
         assert_eq!(shared.sheaf_pending_len_on_cpu(cpu).unwrap(), 8);
         assert!(shared.irq_work_queued_on_cpu(cpu).unwrap());
+    }
+}
+
+#[test]
+fn shared_explicit_object_producers_are_atomic() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 920, 32);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    let start = Arc::new(Barrier::new(NR_POSSIBLE_CPUS));
+    let mut threads = Vec::new();
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        let shared = shared.clone();
+        let start = start.clone();
+        let objects = objs[cpu * 8..(cpu + 1) * 8].to_vec();
+        threads.push(std::thread::spawn(move || {
+            start.wait();
+            for object in objects {
+                shared.defer_free_on_cpu(cpu, a, object).unwrap();
+            }
+        }));
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        assert_eq!(shared.pending_len_on_cpu(cpu).unwrap(), 8);
+        assert!(shared.irq_work_queued_on_cpu(cpu).unwrap());
+        assert_eq!(shared.preempt_depth_on_cpu(cpu).unwrap(), 0);
     }
 }

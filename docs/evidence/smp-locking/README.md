@@ -408,6 +408,40 @@ this revision passed **96/96** with zero ignored
 allocator ownership, runtime refcount RMW transitions, other non-pair
 record fields, and CPU hotplug remain open; `smp` stays **recheck**.
 
+## Atomic object producers and CPU defaults — 2026-12-27
+
+`CpuState::preempt_depth` is now an `AtomicU32` with relaxed CAS updates
+that preserve saturating increment/decrement behavior.  Explicit object
+defer uses the read guard, so object and RCU-sheaf producers can share
+per-CPU queue ownership while whole-state delivery remains exclusive.
+`CpuState::default()` continues to mean interrupts disabled, distinct from
+`CpuState::new()` with interrupts enabled; a dedicated regression covers
+that distinction.
+
+The four-CPU object-producer regression checks queue retention, irq_work
+arming, and zero restored preemption depth for every target CPU.  The defer
+suite passes **33 tests** natively and the lock suite passes **6 tests**.
+SLUB debug and release each pass **255 tests**, and the staged workspace
+gate passes **1,867 tests** across 349 targets
+(`workspace-atomic-default-gate.log.gz`).  SMP, reclaim, slub-init, and
+offline differentials pass.  Payload build and `xtask verify` pass; the
+pinned-QEMU matrix passes **20/20**, with every boot reaching the model on
+the first attempt.  The image SHA-256 is
+`fd409fc188d4df745d73b4e517e9593212fd33c964213d97ce7b3ef6c4c0d9c2`.
+See `debug-atomic-default.log.gz`, `release-atomic-default.log.gz`,
+`slub-clippy-atomic-default.log.gz`,
+`payload-build-atomic-default.log.gz`, `payload-verify-atomic-default.log.gz`,
+`matrix-atomic-default-q1114.log.gz`, and
+`matrix-atomic-default-q1114-logs.tar.gz`.
+
+The complete six-target Miri pool for this revision passed **98/98** with
+zero ignored (`atomic-default-complete-summary.txt`,
+`atomic-default-complete-results.json`, and
+`atomic-default-complete-logs.tar.gz`).  Parallel scheduler execution,
+sheaf allocator ownership, runtime refcount RMW transitions, other
+non-pair record fields, and CPU hotplug remain open; `smp` stays
+**recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

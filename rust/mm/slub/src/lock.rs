@@ -7,17 +7,18 @@
 //! borrow used to acquire it.
 pub use crate::ownership::SharedOwner;
 use crate::slab::SlabError;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 /// Owner value used for an unlocked lock.  CPU owner IDs start at zero.
 pub const UNLOCKED_OWNER: usize = usize::MAX;
 
 /// The per-CPU interrupt/preemption state and owner identity.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct CpuState {
     /// Whether interrupts are enabled on this CPU.
     pub interrupts_enabled: bool,
     /// The preemption nesting depth (0 = preemptible).
-    pub preempt_depth: u32,
+    pub preempt_depth: AtomicU32,
     /// Owner identity used by shared lock operations.
     pub owner: usize,
 }
@@ -32,8 +33,52 @@ impl CpuState {
     pub const fn with_owner(owner: usize) -> Self {
         Self {
             interrupts_enabled: true,
-            preempt_depth: 0,
+            preempt_depth: AtomicU32::new(0),
             owner,
+        }
+    }
+
+    /// Read the preemption nesting depth with relaxed ordering.
+    pub fn preempt_depth(&self) -> u32 {
+        self.preempt_depth.load(Ordering::Relaxed)
+    }
+
+    /// Set the preemption nesting depth with relaxed ordering.
+    pub fn set_preempt_depth(&self, value: u32) {
+        self.preempt_depth.store(value, Ordering::Relaxed);
+    }
+
+    pub(crate) fn add_preempt_depth(&self) {
+        self.update_preempt_depth(|value| value.saturating_add(1));
+    }
+
+    pub(crate) fn sub_preempt_depth(&self) {
+        self.update_preempt_depth(|value| value.saturating_sub(1));
+    }
+
+    fn update_preempt_depth(&self, update: impl Fn(u32) -> u32) {
+        let mut current = self.preempt_depth.load(Ordering::Relaxed);
+        loop {
+            let desired = update(current);
+            match self.preempt_depth.compare_exchange_weak(
+                current,
+                desired,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+impl Default for CpuState {
+    fn default() -> Self {
+        Self {
+            interrupts_enabled: false,
+            preempt_depth: AtomicU32::new(0),
+            owner: 0,
         }
     }
 }
@@ -77,7 +122,7 @@ impl CpuLock {
             return false;
         }
         self.held = true;
-        cpu.preempt_depth = cpu.preempt_depth.saturating_add(1);
+        cpu.add_preempt_depth();
         true
     }
 
@@ -88,7 +133,7 @@ impl CpuLock {
             return None;
         }
         self.held = true;
-        cpu.preempt_depth = cpu.preempt_depth.saturating_add(1);
+        cpu.add_preempt_depth();
         let saved = cpu.interrupts_enabled;
         cpu.interrupts_enabled = false;
         Some(saved)
@@ -117,7 +162,7 @@ impl CpuLock {
             return Err(SlabError::LocalUnlockUnheld);
         }
         self.held = false;
-        cpu.preempt_depth = cpu.preempt_depth.saturating_sub(1);
+        cpu.sub_preempt_depth();
         Ok(())
     }
 

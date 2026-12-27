@@ -1402,7 +1402,7 @@ fn sf12_bulk_alloc_and_try_flush_contention() {
     assert_eq!(p, [out[2], out[3]]);
     assert!(sheaf_try_flush_main(&mut state, &mut model, a).unwrap());
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
 }
 
 #[test]
@@ -1430,7 +1430,7 @@ fn sf11_sheaf_lock_contention_declines_fast_path() {
 
     // Simulate a competing holder (another CPU / IRQ handler).
     assert!(state.sheaf_trylock(a));
-    assert_eq!(state.cpus[0].preempt_depth, 1);
+    assert_eq!(state.cpus[0].preempt_depth(), 1);
     // free_to_pcs declines without pushing; the lock stays held.
     assert_eq!(
         free_to_pcs(&mut state, &mut model, &zonelist, a, out[0], true),
@@ -1444,14 +1444,15 @@ fn sf11_sheaf_lock_contention_declines_fast_path() {
 
     // Release: the fast path works again and the lock is balanced.
     state.sheaf_unlock(a).unwrap();
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
     assert_eq!(
         free_to_pcs(&mut state, &mut model, &zonelist, a, out[0], true),
         Ok(true)
     );
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
     assert_eq!(
-        state.cpus[0].preempt_depth, 0,
+        state.cpus[0].preempt_depth(),
+        0,
         "the unlock ran on the success path"
     );
 }
@@ -1593,7 +1594,7 @@ fn smp_slab_free_add_partial_balances_list_lock_and_irq() {
         !state.sheaf_locks[a as usize][0].held,
         "the trylock balanced"
     );
-    assert_eq!(state.cpus[0].preempt_depth, 0, "preemption back to base");
+    assert_eq!(state.cpus[0].preempt_depth(), 0, "preemption back to base");
 }
 
 #[test]
@@ -1666,7 +1667,7 @@ fn smp_slab_free_partial_add_beyond_old_cap_keeps_locks_balanced() {
         !state.sheaf_locks[a as usize][0].held,
         "the trylock balanced"
     );
-    assert_eq!(state.cpus[0].preempt_depth, 0);
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
     // The freelist merge applied in upstream's own order
     // (set_freepointer :5828 precedes add_partial :5886).
     assert_eq!(slabmem::inuse(&model, idx).unwrap(), 1);

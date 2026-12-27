@@ -13,13 +13,13 @@ fn trylock_acquire_contend_release() {
     assert!(!lock.held);
     assert!(lock.trylock(&mut cpu));
     assert!(lock.held);
-    assert_eq!(cpu.preempt_depth, 1, "preemption disabled");
+    assert_eq!(cpu.preempt_depth(), 1, "preemption disabled");
     // Contention: a second holder is declined, state unchanged.
     assert!(!lock.trylock(&mut cpu));
-    assert_eq!(cpu.preempt_depth, 1);
+    assert_eq!(cpu.preempt_depth(), 1);
     lock.unlock(&mut cpu).unwrap();
     assert!(!lock.held);
-    assert_eq!(cpu.preempt_depth, 0);
+    assert_eq!(cpu.preempt_depth(), 0);
     // Acquirable again.
     assert!(lock.trylock(&mut cpu));
     lock.unlock(&mut cpu).unwrap();
@@ -35,7 +35,7 @@ fn irqsave_save_and_restore() {
     assert!(lock.trylock_irqsave(&mut cpu).is_none(), "contended");
     lock.unlock_irqrestore(&mut cpu, saved).unwrap();
     assert!(cpu.interrupts_enabled, "saved state restored");
-    assert_eq!(cpu.preempt_depth, 0);
+    assert_eq!(cpu.preempt_depth(), 0);
 }
 
 #[test]
@@ -72,9 +72,17 @@ fn nested_preempt_depth() {
     let mut cpu = CpuState::new();
     assert!(a.trylock(&mut cpu));
     assert!(b.trylock(&mut cpu));
-    assert_eq!(cpu.preempt_depth, 2);
+    assert_eq!(cpu.preempt_depth(), 2);
     b.unlock(&mut cpu).unwrap();
-    assert_eq!(cpu.preempt_depth, 1);
+    assert_eq!(cpu.preempt_depth(), 1);
     a.unlock(&mut cpu).unwrap();
-    assert_eq!(cpu.preempt_depth, 0);
+    assert_eq!(cpu.preempt_depth(), 0);
+}
+
+#[test]
+fn default_cpu_state_preserves_disabled_interrupts() {
+    let cpu = CpuState::default();
+    assert!(!cpu.interrupts_enabled);
+    assert_eq!(cpu.preempt_depth(), 0);
+    assert_eq!(cpu.owner, 0);
 }

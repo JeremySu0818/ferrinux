@@ -981,7 +981,7 @@ impl SlubState {
         }
         let current = self.current_cpu;
         let owner = self.cpus[current].owner;
-        let blocked = self.cpus[current].preempt_depth != 0
+        let blocked = self.cpus[current].preempt_depth() != 0
             || self.sheaf_locks.iter().any(|locks| {
                 locks
                     .iter()

@@ -149,9 +149,10 @@ impl<'a> SharedSlub<'a> {
         cache_id: u32,
         object: u64,
     ) -> Result<bool, SlabError> {
-        let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this call.
-        defer_free_on_cpu_impl(unsafe { &mut *self.state.get() }, cpu, cache_id, object)
+        let _guard = self.read_guard();
+        // SAFETY: `_guard` keeps whole-state mutation excluded; the queue's
+        // own lock and the atomic preemption counter protect shared state.
+        defer_free_on_cpu_impl(unsafe { &*self.state.get() }, cpu, cache_id, object)
     }
 
     /// Queue a sheaf through the unchanged production defer operation.
@@ -246,6 +247,18 @@ impl<'a> SharedSlub<'a> {
         // is atomic and the queue remains alive for this borrow.
         let state = unsafe { &*self.state.get() };
         Ok(state.deferred[cpu].irq_work_queued())
+    }
+
+    /// Preemption nesting depth on an explicit CPU.
+    pub fn preempt_depth_on_cpu(&self, cpu: usize) -> Result<u32, SlabError> {
+        let _guard = self.read_guard();
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        // SAFETY: `_guard` keeps whole-state mutation excluded; the counter
+        // is atomic and remains alive for this borrow.
+        let state = unsafe { &*self.state.get() };
+        Ok(state.cpus[cpu].preempt_depth())
     }
 
     /// Number of sheaves awaiting delivery on the current CPU.

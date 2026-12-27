@@ -314,15 +314,15 @@ fn require_cpu(cpu: usize) -> Result<(), SlabError> {
 /// first add queues its irq_work.  The preemption bracket uses the same
 /// target CPU and is restored on both success and overflow.
 pub fn defer_free_on_cpu(
-    state: &mut SlubState,
+    state: &SlubState,
     cpu: usize,
     cache_id: u32,
     object: u64,
 ) -> Result<bool, SlabError> {
     require_cpu(cpu)?;
-    state.cpus[cpu].preempt_depth = state.cpus[cpu].preempt_depth.saturating_add(1);
+    state.cpus[cpu].add_preempt_depth();
     let queued = state.deferred[cpu].llist_add(cache_id, object);
-    state.cpus[cpu].preempt_depth = state.cpus[cpu].preempt_depth.saturating_sub(1);
+    state.cpus[cpu].sub_preempt_depth();
     queued
 }
 

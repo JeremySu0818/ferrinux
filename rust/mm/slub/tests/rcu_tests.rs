@@ -572,7 +572,7 @@ fn current_cpu_flush_locks_and_restores_its_own_slot() {
         Err(slub::slab::SlabError::RcuQueueOverflow)
     );
     assert_eq!(st.cache_sheaves[id as usize].percpu[1].rcu_free, saved);
-    assert_eq!(st.cpus[1].preempt_depth, 0);
+    assert_eq!(st.cpus[1].preempt_depth(), 0);
 }
 
 #[test]
