@@ -171,9 +171,13 @@ and reclaim (**25 scenarios**) differential harnesses remained byte-identical.
 The final candidate receipts are `workspace-partial-shared-final.log.gz`,
 `slub-debug-partial-final.log.gz`, `slub-release-partial-final.log.gz`,
 `oracle-smp-partial-final.log.gz`, and `oracle-reclaim-partial-final.log.gz`;
-earlier `partial-shared` logs are superseded snapshots. Final-snapshot Miri
-for this increment has not run; preliminary job `17df357afa65` has a stale
-snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
+earlier `partial-shared` logs are superseded snapshots. A disposable mutant
+that removed only `model_guard` from `with_shared_free_state` still passed
+natively (`partial-model-guard-mutant.log.gz` and `.patch`). Both shared
+operations hold the node guard, so this is a vacuous control for independent
+model concurrency; a model-only caller or observer remains required. This is
+not an SMP closure result. Final-snapshot Miri for this increment has not run;
+preliminary job `17df357afa65` has a stale snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
 wrapper, so a direct pinned-C differential for that wrapper remains open.
 Live scheduler/IRQ execution and the remaining refill/replacement ownership
 work stay open.

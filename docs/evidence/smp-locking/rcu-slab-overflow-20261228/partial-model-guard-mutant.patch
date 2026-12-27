@@ -1,0 +1,10 @@
+--- /home/jeremy/ferrinux/rust/mm/slub/src/shared.rs	2026-12-28 06:15:18.631034659 +0800
++++ /tmp/opencode/ferrinux-partial-mutant/rust/mm/slub/src/shared.rs	2026-12-28 06:22:59.442122604 +0800
+@@ -403,7 +403,6 @@
+     ) -> Result<T, SlabError> {
+         let _state_guard = self.read_guard();
+         let _node_guard = self.node_guard();
+-        let _model_guard = self.model_guard();
+         let state_ptr = self.state.get();
+         let model_ptr = self.model.get();
+         // SAFETY: the state read guard excludes whole-state writers. The node

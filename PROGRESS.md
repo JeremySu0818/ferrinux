@@ -8,14 +8,15 @@ Workspace 1,882, SLUB 270 per profile, four oracles, Clippy and QEMU 20/20
 passed. Both overflow differentials and negative controls reproduced.
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
 
-Legacy Miri `413660b342f8` failed; RCU/shrink remain unverified. Commits
-`fec05b2c` and `406d3e71` landed slow-free and optimistic return. The
-partial-collection increment generalizes `get_partial_node_bulk*`, adds shared
-node/model-guarded entries, and adds `smp_partial_collection`. Workspace
-1,885 and SLUB 273 per profile passed; pinned SMP/reclaim differentials passed.
-Miri `17df357afa65` is preliminary with a stale snapshot; final-snapshot Miri
-is required. Earlier results and new long-job instructions are in the
-evidence directory and `jobs.py`.
+Legacy Miri `413660b342f8` failed; RCU/shrink remain unverified. Commit
+`537b67fc` landed shared partial collection over `SlabFreeState`, with
+node/model-guarded entries and `smp_partial_collection`. Workspace 1,885 and
+SLUB 273 per profile passed; pinned SMP/reclaim differentials and the 41-test
+repository harness passed. Miri `17df357afa65` is preliminary with a stale
+snapshot; final-snapshot Miri is required. A disposable model-guard removal
+mutant remained native-green because both operations hold the node guard;
+independent model concurrency is unverified. Earlier results and long-job
+instructions are in the evidence directory and `jobs.py`.
 
 Next: generalize shared refill detach/optimistic fallback, then audit non-pair
 record readers and live scheduler/IRQ callers. The new regression checks
