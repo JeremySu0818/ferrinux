@@ -24,7 +24,8 @@ BUSY completion, IRQ restoration, and owner release are ordered to prevent
 stale cleanup overlap. The frozen snapshot passes 35 defer tests, 260 SLUB
 tests in each profile, and 1,872 workspace tests; differentials and payload
 build/verify pass (`cdac5482…178`). Its QEMU matrix passed 20/20 with one
-bounded `reg512` retry; its Miri pool is pending.
+bounded `reg512` retry; its full six-target Miri pool passed **103/103**
+with zero ignored.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

@@ -577,11 +577,13 @@ differentials pass.  Payload build and `xtask verify` pass with image SHA-256
 The pinned-QEMU matrix passed **20/20**; `reg512` used the harness's bounded
 second attempt, and every boot reached the model (`matrix-delivery-owner-q1114.log.gz`,
 `matrix-delivery-owner-q1114-logs.tar.gz`, and
-`qemu-delivery-owner-q1114-logs.tar.gz`).  The final six-target Miri pool is
-still running; earlier payload/Miri artifacts for superseded snapshots are not
-claimed here.  Real parallel scheduler execution, sheaf ownership, runtime
-refcount RMW, other non-pair fields, and hotplug remain open; `smp` stays
-**recheck**.
+`qemu-delivery-owner-q1114-logs.tar.gz`).  The final six-target Miri pool
+passed **103/103** with zero ignored (`delivery-owner-pool-summary.txt`,
+`delivery-owner-pool-results.json`, `delivery-owner-pool-logs.tar.gz`, and
+`delivery-owner-pool.log.gz`).  Earlier payload/Miri artifacts for superseded
+snapshots are not claimed here.  Real parallel scheduler execution, sheaf
+ownership, runtime refcount RMW, other non-pair fields, and hotplug remain
+open; `smp` stays **recheck**.
 
 ## Review of a817e93
 
