@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `3a5f945b334cbb4d61df40d88b9bbda960d3f3e5`.
+Implementation revision `013c263117c9081315c466ba6c0c338e9a228b42`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. The live-record and shared-detach increments make the two
