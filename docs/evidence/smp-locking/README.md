@@ -574,10 +574,14 @@ debug and release**, and **1,872 workspace tests** across 349 targets
 (`workspace-delivery-owner-gate.log.gz`).  SMP, reclaim, slub-init, and offline
 differentials pass.  Payload build and `xtask verify` pass with image SHA-256
 `cdac54821dbfeba24e317938a0d64ce2b2653bcde4e74f0c0f1f58e434f8b178`.
-The final six-target Miri pool and pinned-QEMU matrix are still running;
-earlier payload/Miri artifacts for superseded snapshots are not claimed here.
-Real parallel scheduler execution, sheaf ownership, runtime refcount RMW,
-other non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+The pinned-QEMU matrix passed **20/20**; `reg512` used the harness's bounded
+second attempt, and every boot reached the model (`matrix-delivery-owner-q1114.log.gz`,
+`matrix-delivery-owner-q1114-logs.tar.gz`, and
+`qemu-delivery-owner-q1114-logs.tar.gz`).  The final six-target Miri pool is
+still running; earlier payload/Miri artifacts for superseded snapshots are not
+claimed here.  Real parallel scheduler execution, sheaf ownership, runtime
+refcount RMW, other non-pair fields, and hotplug remain open; `smp` stays
+**recheck**.
 
 ## Review of a817e93
 

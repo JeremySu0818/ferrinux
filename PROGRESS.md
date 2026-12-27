@@ -2,7 +2,7 @@
 
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
-Implementation revision `60c6ab51b5462b2871f4560df7c0f9e612d1227b`.
+Implementation revision `fd5c6b6f30650686705ed9af5a9c214289faf0f1`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
 **recheck**. Earlier atomic/shared-delivery increments are committed through
@@ -23,7 +23,8 @@ Delivery election now excludes a reclaim until the active owner finishes;
 BUSY completion, IRQ restoration, and owner release are ordered to prevent
 stale cleanup overlap. The frozen snapshot passes 35 defer tests, 260 SLUB
 tests in each profile, and 1,872 workspace tests; differentials and payload
-build/verify pass (`cdac5482…178`). Its Miri pool and QEMU matrix are pending.
+build/verify pass (`cdac5482…178`). Its QEMU matrix passed 20/20 with one
+bounded `reg512` retry; its Miri pool is pending.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
@@ -47,7 +48,7 @@ CPU-hotplug caller and full architecture rollback remain open. `flush` stays
 `recheck`; no fixture or boot matrix is being used to close any row.
 
 ```sh
-python3 tools/tests/context.py smp mm/slub.c:3820-3887 rust/mm/slub/src/sheaf.rs:1929-2048 rust/mm/slub/tests/sheaf_tests.rs:1031-1139
+python3 tools/tests/context.py smp mm/slub.c:5801-5905 rust/mm/slub/src/sheaf.rs:1571-1690 rust/mm/slub/tests/free_tests.rs:1527-1598
 ```
 
 Operator authorized pushing this review and its ancestors to origin/main.
