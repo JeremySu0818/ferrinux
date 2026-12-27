@@ -11,8 +11,8 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::defer::{
-    defer_free as defer_free_impl, defer_free_on_cpu as defer_free_on_cpu_impl,
-    defer_rcu_sheaf as defer_rcu_sheaf_impl, defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl,
+    defer_free_on_cpu as defer_free_on_cpu_impl,
+    defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl,
     run_deferred_work_on_cpu as run_deferred_work_on_cpu_impl,
 };
 use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
@@ -31,10 +31,11 @@ pub struct SharedSlub<'a> {
 }
 
 // SAFETY: `state` and `model` are mutably accessed only under the write
-// guard.  The read guard only accesses `DeferredWork`'s internally locked
-// queue and atomic IRQ state, and no reference into either object escapes.
-// Writer exclusion and reader counts prevent aliasing with whole-state
-// mutation, including on error and unwind paths.
+// guard.  The read guard only accesses deferred queues, atomic
+// preemption/IRQ state, and `current_cpu` while whole-state mutation is
+// excluded, and no reference into either object escapes.  Writer exclusion
+// and reader counts prevent aliasing with whole-state mutation, including
+// on error and unwind paths.
 #[allow(unsafe_code)]
 unsafe impl Sync for SharedSlub<'_> {}
 
@@ -135,9 +136,12 @@ impl<'a> SharedSlub<'a> {
 
     /// Queue an object through the unchanged production defer operation.
     pub fn defer_free(&self, cache_id: u32, object: u64) -> Result<bool, SlabError> {
-        let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this call.
-        defer_free_impl(unsafe { &mut *self.state.get() }, cache_id, object)
+        let _guard = self.read_guard();
+        // SAFETY: `_guard` excludes whole-state mutation; the explicit helper
+        // uses only the atomic preemption counter and locked queue.
+        let state = unsafe { &*self.state.get() };
+        let cpu = state.current_cpu;
+        defer_free_on_cpu_impl(state, cpu, cache_id, object)
     }
 
     /// Queue an object on an explicit CPU through the production defer
@@ -157,9 +161,12 @@ impl<'a> SharedSlub<'a> {
 
     /// Queue a sheaf through the unchanged production defer operation.
     pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
-        let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this call.
-        defer_rcu_sheaf_impl(unsafe { &mut *self.state.get() }, cache_id, sheaf_id)
+        let _guard = self.read_guard();
+        // SAFETY: `_guard` excludes whole-state mutation; the queue's own
+        // lock and atomic IRQ work protect the shared operation.
+        let state = unsafe { &*self.state.get() };
+        let cpu = state.current_cpu;
+        defer_rcu_sheaf_on_cpu_impl(state, cpu, cache_id, sheaf_id)
     }
 
     /// Queue a sheaf on an explicit CPU without changing `current_cpu`.
@@ -209,7 +216,7 @@ impl<'a> SharedSlub<'a> {
 
     /// Number of objects awaiting delivery on the current CPU.
     pub fn pending_len(&self) -> usize {
-        let _guard = self.guard();
+        let _guard = self.read_guard();
         // SAFETY: `_guard` holds the shared state/model lock for this access.
         let state = unsafe { &*self.state.get() };
         state.deferred[state.current_cpu].pending_len()
@@ -263,7 +270,7 @@ impl<'a> SharedSlub<'a> {
 
     /// Number of sheaves awaiting delivery on the current CPU.
     pub fn sheaf_pending_len(&self) -> usize {
-        let _guard = self.guard();
+        let _guard = self.read_guard();
         // SAFETY: `_guard` holds the shared state/model lock for this access.
         let state = unsafe { &*self.state.get() };
         state.deferred[state.current_cpu].sheaf_pending_len()

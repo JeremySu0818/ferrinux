@@ -794,7 +794,7 @@ fn shared_sheaf_processing_retains_owner_across_new_arrivals() {
 }
 
 #[test]
-fn shared_slub_serializes_producers_and_delivery() {
+fn shared_producers_and_delivery_preserve_ownership() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
     let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 914, 4);

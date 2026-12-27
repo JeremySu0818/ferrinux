@@ -442,6 +442,42 @@ sheaf allocator ownership, runtime refcount RMW transitions, other
 non-pair record fields, and CPU hotplug remain open; `smp` stays
 **recheck**.
 
+## Current-CPU read-guarded producers — 2026-12-27
+
+`SharedSlub` current-CPU defer and pending readers now use the read guard
+as well as the explicit-CPU entry points.  The guard excludes whole-state
+mutation for the entire operation, so reading `current_cpu` through a
+shared state borrow does not require an atomic representation or a second
+lock.  Delivery still takes the write guard and remains serialized.
+The shared producer/delivery regression now exercises this ownership
+path rather than claiming that all production is serialized.
+
+The defer suite passes **33 tests** natively.  SLUB debug and release each
+pass **255 tests**, and the staged workspace gate passes **1,867 tests**
+across 349 targets (`workspace-current-read-guard-gate.log.gz`).  SMP,
+reclaim, slub-init, and offline differentials pass.  Payload build and
+`xtask verify` pass; the image SHA-256 is
+`663d19abac6178b91786821629b69631c89e5434d57fe6b865e6918d0520e1c9`.
+See `debug-current-read-guard.log.gz`, `release-current-read-guard.log.gz`,
+`slub-clippy-current-read-guard.log.gz`,
+`payload-build-current-read-guard.log.gz`, and
+`payload-verify-current-read-guard.log.gz`.
+
+The first matrix attempt failed **18/20** because the flag-512 boot was
+truncated before its SMP and Memory lines (`matrix-current-read-guard-failed-q1114.log.gz` and
+`matrix-current-read-guard-failed-q1114-logs.tar.gz`).  An identical-image
+single-boot retry contained those lines and passed both failed checks.  The
+fresh full matrix then passed **20/20** (`matrix-current-read-guard-retry-q1114.log.gz` and
+`matrix-current-read-guard-retry-q1114-logs.tar.gz`), with every boot
+reaching the model on the first attempt.  The complete six-target Miri pool
+for this revision passed **98/98** with zero ignored
+(`current-read-guard-complete-summary.txt`,
+`current-read-guard-complete-results.json`, and
+`current-read-guard-complete-logs.tar.gz`).  Parallel scheduler execution,
+sheaf allocator ownership, runtime refcount RMW transitions, other
+non-pair record fields, and CPU hotplug remain open; `smp` stays
+**recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.
