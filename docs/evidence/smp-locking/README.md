@@ -1,5 +1,8 @@
 # SMP locking legs of the SLUB slice
 
+The focused [RCU slab overflow correction](rcu-slab-overflow-20261228/README.md)
+records the 2026-12-28 detached-slab continuation fix and its remaining gates.
+
 ## Deferred queue retries and batch boundaries, 2026-12-28
 
 Base `a60767b308e00cd44d6ac54653820a6ec79b88a8`, Linux

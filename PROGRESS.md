@@ -3,15 +3,14 @@
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
-**recheck**. Against `a60767b`, object retries preserve the next batch's IRQ.
-RCU sheaves detach as a whole after objects and retain their order on failure.
-The new `smp_sheaf_retry` target checks overflow during a detached retry.
-Four differential suites and Clippy passed. The verified
-`smp-queue-20261228a` payload passed QEMU 20/20 on first attempts.
-This verification round is finished. Workspace passed 1,875 and harness
-tests 39. Six completed Miri targets passed 82/82. No rerun scheduled.
-See `docs/evidence/smp-locking/README.md` for evidence and limits.
-
+**recheck**. A focused RCU slab-overflow correction is in the candidate:
+`__slab_free` and shrink no longer reject a committed TYPESAFE discard at the
+inline queue cap; detached slabs use the FIFO continuation. The free and
+three-slab shrink regressions pass, as do SLUB debug/release (264 tests each),
+formatting, Clippy, and the SLUB-init/reclaim/SMP/offline pinned oracles.
+See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
+The earlier `smp-queue-20261228a` QEMU 20/20 and 82/82 Miri results are
+historical; this candidate has no new payload, Miri, or live-SMP verification.
 The previous atomic IRQ Miri run lost its shell. Historical discard and
 buddy corpus timeouts are incomplete. See the earlier evidence records.
 
@@ -34,7 +33,7 @@ Keep `workers`, `offline` and `flush` in recheck. Live system workqueue,
 vmalloc and CPU-hotplug producers and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp mm/slub.c:5801-5905 rust/mm/slub/src/sheaf.rs:1571-1690 rust/mm/slub/tests/free_tests.rs:1527-1598
+python3 tools/tests/context.py smp mm/slub.c:5801-5905 rust/mm/slub/src/sheaf.rs:1571-1690 rust/mm/slub/tests/free_tests.rs:1525-1595
 ```
 
 Keep future work local unless separately authorized.

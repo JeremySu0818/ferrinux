@@ -169,13 +169,14 @@ pub fn __kmem_cache_do_shrink(
     zonelist: &[usize],
     cache_id: u32,
 ) -> Result<i32, SlabError> {
-    let s = cache_snapshot(state, cache_id)?;
+    cache_snapshot(state, cache_id)?;
     barn_shrink(state, model, zonelist, cache_id)?;
 
-    // The read-only pre-pass (the committed gates, BEFORE any list
+    // The read-only pre-pass (the committed gate, BEFORE any list
     // mutation): the full-slab catcher (the pin's BUG_ON :8500 — the
-    // model rejects unchanged) and the RCU-queue headroom.
-    let mut empties = 0usize;
+    // model rejects unchanged).  RCU overflow is handled by the
+    // detached-slab continuation after each discard, not by rejecting
+    // the shrink before its list transition.
     {
         let lists = &state.node_lists[cache_id as usize];
         let mut cur = lists.partial_head();
@@ -184,16 +185,8 @@ pub fn __kmem_cache_do_shrink(
             if inuse >= crate::slabmem::objects(model, pfn)? {
                 return Err(SlabError::ShrinkFullSlabOnPartial(pfn));
             }
-            if inuse == 0 {
-                empties += 1;
-            }
             cur = crate::slabmem::list_next(model, pfn)?;
         }
-    }
-    if s.flags & crate::cache::SLAB_TYPESAFE_BY_RCU != 0
-        && empties > crate::rcu::RCU_QUEUE_CAP.saturating_sub(state.rcu.pending_len())
-    {
-        return Err(SlabError::RcuQueueOverflow);
     }
 
     // The surgery walk (`list_for_each_entry_safe` over the chain).

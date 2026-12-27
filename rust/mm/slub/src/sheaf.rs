@@ -1585,17 +1585,6 @@ pub fn __slab_free(
         initial_inuse - df.cnt()
     };
 
-    // In this exclusive model a full callback queue must reject a discard
-    // before the freelist and node accounting transfer ownership.
-    if initial_new_inuse == 0
-        && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)
-        && state.node_lists[df.cache_id as usize].partial_len() as u32 >= s.min_partial
-        && s.flags & crate::cache::SLAB_TYPESAFE_BY_RCU != 0
-        && !state.rcu.can_defer_slab()
-    {
-        return Err(SlabError::RcuQueueOverflow);
-    }
-
     // The detached chain's internal links are built once.  The tail link is
     // rebuilt on every cmpxchg attempt because a conflict changes the old
     // freelist head.

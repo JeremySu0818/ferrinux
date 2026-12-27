@@ -58,9 +58,8 @@ const RCU_DIVISOR: usize = 7;
 pub struct RcuQueue {
     pending: [Option<(RcuKind, u64)>; RCU_QUEUE_CAP],
     len: usize,
-    // A running sheaf can retire many slabs even when the FIFO is full.
-    // Like slab->rcu_head, each detached slab owns its own continuation.
-    dispatching: bool,
+    // A detached slab can arrive even when the inline FIFO is full.
+    // Like slab->rcu_head, each such slab owns its own continuation.
     first: u64,
     last: u64,
     linked: usize,
@@ -82,7 +81,6 @@ impl RcuQueue {
         Self {
             pending: [None; RCU_QUEUE_CAP],
             len: 0,
-            dispatching: false,
             first: PARTIAL_NULL,
             last: PARTIAL_NULL,
             linked: 0,
@@ -114,22 +112,20 @@ impl RcuQueue {
         self.len + self.linked
     }
 
-    pub(crate) fn can_defer_slab(&self) -> bool {
-        self.dispatching || self.pending_len() < RCU_QUEUE_CAP
-    }
-
     fn defer_slab(
         &mut self,
         model: &mut BuddyObjModel<'_>,
         pfn: u64,
         cache: u32,
     ) -> Result<(), SlabError> {
-        if self.len < RCU_QUEUE_CAP || !self.dispatching {
+        if self.linked == 0 && self.len < RCU_QUEUE_CAP {
             return self.call_rcu(RcuKind::Slab(pfn, cache));
         }
         // The slab is off the partial list. Its two link words now store
         // the next PFN and the awaited grace period until promoted to
-        // the FIFO.
+        // the FIFO.  Linux call_rcu() is infallible; a full inline array
+        // therefore extends the slab-owned chain instead of rejecting the
+        // already-committed free or losing the callback.
         slabmem::set_list_next(model, pfn, PARTIAL_NULL)?;
         let stamp = self.stamp();
         slabmem::set_list_prev(model, pfn, stamp)?;
@@ -365,7 +361,6 @@ fn dispatch_batch(
     let mut dispatched = 0usize;
     for _ in 0..done.min(quantum).min(limit) {
         let (kind, _) = state.rcu.pending[0].expect("dense RCU queue");
-        state.rcu.dispatching = true;
         let ran = match kind {
             RcuKind::Sheaf(sheaf_id, cache_id) => {
                 rcu_free_sheaf(state, model, zonelist, sheaf_id, cache_id)
@@ -377,7 +372,6 @@ fn dispatch_batch(
         };
         // On failure the failed callback and everything behind it
         // stay queued; the error stays loud for the next attempt.
-        state.rcu.dispatching = false;
         ran?;
         state.rcu.pop_completed(model)?;
         dispatched += 1;

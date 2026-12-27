@@ -12,9 +12,10 @@ barn shrink takes the partial sheaf first and both discard paths use
 free_slab, which selects RCU by cache flags. The imported work and
 existing __slab_free went straight to the final page release. Both new
 tests reproduced premature release (before.log.gz). Both paths now use
-free_slab_deferred. Direct shrink validates the list and queue capacity
-before detaching slabs, and uses stable counting by free slots to avoid a
-32 by 64 array of PFNs on the kernel stack.
+free_slab_deferred. Direct shrink validates the full-slab list before
+detaching slabs; detached TYPESAFE slab overflow uses the RCU continuation
+rather than a pre-detach queue-capacity rejection. The shrink-local chain
+remains record-linked rather than using a fixed PFN array.
 
 From rust/ run cargo test --locked -p slub (164 passed including seven
 shrink tests, slub.log.gz) and cargo clippy --locked -p slub --all-targets

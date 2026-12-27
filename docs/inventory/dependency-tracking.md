@@ -39,6 +39,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The 2026-12-28 detached-slab RCU overflow correction is recorded in
+  [the focused evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/README.md);
+  it does not close `smp`, `discard`, or `reclaim`, and sheaf/deferred
+  queue bounds remain separate recheck items.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

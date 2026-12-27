@@ -710,14 +710,12 @@ fn sf4_slab_free_and_entry() {
     );
 }
 
-/// The `discard` recheck against the retained-queue `reclaim`:
-/// the TYPESAFE last-object free through `kmem_cache_free` must
-/// reject on a full queue BEFORE the freelist/list/counter
-/// mutation (`__slab_free` capacity gate), then defer exactly
-/// once on the retry after a grace period, and release once at
-/// the next one.
+/// The TYPESAFE last-object free through `kmem_cache_free` must
+/// commit the freelist/list/counter transition even when the inline
+/// RCU queue is full.  The detached slab owns the continuation entry;
+/// its pages remain allocated until the grace period, then are reused.
 #[test]
-fn discard_typesafe_last_free_queue_full_rejects_then_defers_once() {
+fn discard_typesafe_last_free_queue_full_defers_once() {
     use slub::rcu::{synchronize_rcu, RcuKind, RCU_QUEUE_CAP};
     let mut model = seeded_model();
     seed_blocks(&mut model, 955, 1);
@@ -765,37 +763,36 @@ fn discard_typesafe_last_free_queue_full_rejects_then_defers_once() {
         let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
         state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, a)).unwrap();
     }
-    assert_eq!(
-        kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]),
-        Err(SlabError::RcuQueueOverflow)
-    );
-    // Nothing moved: the object is still in use, the slab is
-    // still on partial with its counters intact.
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
+    // The pin commits the free before free_slab() calls call_rcu().
+    // The second object is the new head and links to the first one.
     let e = slab_view(&model, idx);
-    assert_eq!(e.inuse, 1, "rejected before the freelist merge");
-    assert!(e.on_partial);
-    assert_eq!(state.node_lists[a as usize].partial_len(), 1);
-    assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs);
-    assert_eq!(state.vmstat.unreclaimable_b, charge);
+    assert_eq!(e.inuse, 0);
+    assert!(!e.on_partial);
+    assert_eq!(e.freelist_head, 1);
+    assert_eq!(slabmem::get_freepointer(&model, idx, 64, 0, 1).unwrap(), 0);
+    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
+    assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs - 1);
+    assert_eq!(
+        state.vmstat.unreclaimable_b, charge,
+        "RCU still owns the pages"
+    );
+    let pending = state
+        .rcu
+        .pending(&model)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(pending.len(), RCU_QUEUE_CAP + 1);
+    assert_eq!(pending.last().unwrap().0, RcuKind::Slab(idx, a));
 
-    // After the backlog drains (in blimit quanta, M-B.33) the
-    // retry defers the slab once; the following period releases it.
-    synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
+    // Drain the backlog in blimit quanta.  The continuation is
+    // dispatched exactly once, after the inline callbacks.
     while state.rcu.pending_len() != 0 {
         synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
     }
     assert_eq!(state.rcu.pending_len(), 0);
-    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
-    assert_eq!(state.rcu.pending_len(), 1, "deferred exactly once");
-    assert_eq!(state.node_lists[a as usize].partial_len(), 0, "detached");
-    assert_eq!(state.node_lists[a as usize].nr_slabs, 0);
-    assert!(slabmem::is_slab(&model, 955), "deferred release");
-    assert_eq!(state.vmstat.unreclaimable_b, charge, "still charged");
-
-    synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
     assert!(!slabmem::is_slab(&model, 955), "released once");
     assert_eq!(state.vmstat.unreclaimable_b, 0);
-    assert_eq!(state.rcu.pending_len(), 0);
 
     // Page reuse: the released order-0 block is the only free
     // seed, so the next `new_slab` re-takes exactly that pfn.

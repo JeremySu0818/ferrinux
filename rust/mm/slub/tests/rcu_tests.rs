@@ -627,20 +627,12 @@ fn nested_slab_callbacks_progress_at_capacity() {
             st.rcu.call_rcu(RcuKind::SheafNoBarn(x, id)).unwrap();
         }
         if direct {
-            // Outside callback dispatch the original capacity gate holds.
-            let result = slub::sheaf::sheaf_flush_unused(&mut st, &mut m, id, sh);
-            assert_eq!(result, Err(slub::slab::SlabError::RcuQueueOverflow));
-            assert_eq!(st.sheaf_pool.get(sh).unwrap().size, 1);
-            assert_eq!(slabmem::inuse(&m, pfns[0]).unwrap(), 1);
+            // Outside callback dispatch a full inline queue extends the
+            // slab-owned continuation; the flush does not need a retry.
+            slub::sheaf::sheaf_flush_unused(&mut st, &mut m, id, sh).unwrap();
+            assert_eq!(st.sheaf_pool.get(sh).unwrap().size, 0);
+            assert_eq!(slabmem::inuse(&m, pfns[0]).unwrap(), 0);
             assert_eq!(slabmem::inuse(&m, pfns[1]).unwrap(), 0);
-            synchronize_rcu(&mut st, &mut m, &[ZONE_DMA]).unwrap();
-            // M-B.33: one advance is a blimit quantum, so the
-            // flush-time deferral may ride a later batch; drain
-            // until THAT slab is freed, then the original pin.
-            while slabmem::is_slab(&m, *pfns.last().unwrap()) {
-                synchronize_rcu(&mut st, &mut m, &[ZONE_DMA]).unwrap();
-            }
-            assert!(!slabmem::is_slab(&m, pfns.pop().unwrap()));
             slub::rcu::rcu_free_sheaf_nobarn(&mut st, &mut m, &[ZONE_DMA], sh, id).unwrap();
         } else {
             synchronize_rcu(&mut st, &mut m, &[ZONE_DMA]).unwrap();
@@ -679,5 +671,8 @@ fn nested_slab_callbacks_progress_at_capacity() {
         }
         assert_eq!(st.rcu.pending_len(), 0);
         assert_eq!(st.vmstat.unreclaimable_b, 0);
+        for pfn in pfns {
+            assert!(!slabmem::is_slab(&m, pfn), "slab released exactly once");
+        }
     }
 }

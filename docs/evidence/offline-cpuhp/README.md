@@ -194,9 +194,10 @@ Failure the R seed against an rcu_free-busy or not-FULL-spare
 slot aborts fail-loud (observed in drafting); `D cpu` beyond
 `nr_cpu_ids` aborts (mirror: `CpuOutOfRange` checked before any
 mutation); the model-only Err family (`SlubCpuhpNotRegistered`,
-`RcuQueueOverflow`) is pinned in flush_tests — upstream cannot
-fail there (recorded; the mid-walk abort retains the failing
-cache's slots).
+`RcuQueueOverflow`) for sheaf/deferred handoffs is pinned in
+flush_tests — upstream cannot fail there (recorded; the mid-walk abort
+retains the failing cache's slots). Detached slab overflow uses the
+slab-owned RCU continuation instead.
 
 Internal both sides emit the identical record stream (Q/V/L/N/S
 state + the new W FIFO + the O/D/R/T echoes) — byte-identical
@@ -211,8 +212,8 @@ bypass semantics identical on both sides, conservation checks
 green after each D).
 
 Constants no new production constants: the harness `H_RCU_CAP`
-= the existing `RCU_QUEUE_CAP` 32 (mm/slub.c's unbounded queue is
-the recorded model bound); the fixture geometry (order-0 seeds
+= the existing `RCU_QUEUE_CAP` 32 inline bound for non-slab callbacks
+(detached slab continuations are record-linked); the fixture geometry (order-0 seeds
 3200..3310, the 28-slot kmalloc-256/512 sheaf charge) is the
 bs-grid profile cross-checked against the pin's
 `calculate_sheaf_capacity`.

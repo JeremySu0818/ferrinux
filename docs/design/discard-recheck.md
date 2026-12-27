@@ -24,12 +24,12 @@ the cycle rechecks run).
   `rcu_burst_dispatches_blimit_quanta` = all-Slab,
   `rc-quantum-carry/edge` = all-SheafNoBarn).
 - Shrink call legs (`free_partial`/`kmem_cache_shrink`) stay
-  unit-pinned (`shrink_defers_typesafe_pages_and_preserves_
-  ownership_on_queue_failure` with the `RCU_QUEUE_CAP - pending`
-  pre-check, `shrink_barn_flush_uses_the_same_typesafe_discard_
-  path`, `shrink_flush_overflow_retains_and_retries`) — the corpus
-  grammar has no shrink op; recorded slice boundary, not a gap in
-  the pin's consumer coverage.
+  unit-pinned (`shrink_defers_typesafe_pages_at_queue_capacity`,
+  `shrink_full_queue_preserves_all_discard_continuations`,
+  `shrink_barn_flush_uses_the_same_typesafe_discard_path`, and
+  `shrink_flush_overflow_retains_and_retries`) — detached slab overflow
+  uses the RCU continuation, while the corpus grammar has no shrink op;
+  recorded slice boundary, not a gap in the pin's consumer coverage.
 
 ## 2. Recheck audit (drift since the historical gate)
 
@@ -37,10 +37,11 @@ the cycle rechecks run).
   §discard) = the free_tests/shrink_tests units + the rc-bulk-
   defer-drain W/X leg — all re-passed unchanged under M-B.33/34
   (stamp-adapted in M-B.33, returned-count inert there).
-- No stale queue language found in free.rs/shrink.rs (the
-  capacity-gate comments describe count admission — still true
-  under stamps; the linked-slab leg absorbs only DISPATCH-time
-  excess, per the oracle_main.c bound note).
+- The 2026-12-28 correction removed the pre-commit and pre-detach slab
+  capacity rejections. Inline sheaf/deferred queues remain bounded;
+  detached slab overflow from every caller uses the slab-owned link
+  continuation. See
+  `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
 - Real gap: no corpus shape crossed the quantum with MIXED kinds
   INTERLEAVED INSIDE one quantum-sized batch. The model dispatches
   kinds through a `match` on `RcuKind`; the pin carries the arm

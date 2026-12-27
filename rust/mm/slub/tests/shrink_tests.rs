@@ -297,7 +297,7 @@ fn kmem_cache_shrink_flushes_then_shrinks() {
 }
 
 #[test]
-fn shrink_defers_typesafe_pages_and_preserves_ownership_on_queue_failure() {
+fn shrink_defers_typesafe_pages_at_queue_capacity() {
     use slub::rcu::{synchronize_rcu, RcuKind, RCU_QUEUE_CAP};
     for full in [false, true] {
         let mut model = seeded_model();
@@ -314,31 +314,79 @@ fn shrink_defers_typesafe_pages_and_preserves_ownership_on_queue_failure() {
         assert_ne!(charge, 0);
         if full {
             for _ in 0..RCU_QUEUE_CAP {
-                state.rcu.call_rcu(RcuKind::Slab(9999, id)).unwrap();
+                let sheaf = state.sheaf_pool.alloc(id, 4).unwrap();
+                state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, id)).unwrap();
             }
-            assert_eq!(
-                __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
-                Err(SlabError::RcuQueueOverflow)
-            );
-            assert_eq!(
-                state.node_lists[id as usize].partial_at(&model, 0).unwrap(),
-                3050
-            );
-            assert_eq!(state.node_lists[id as usize].nr_slabs, 1);
-            assert!(slabmem::on_partial(&model, idx).unwrap());
-            assert_eq!(state.vmstat.unreclaimable_b, charge);
-        } else {
-            assert_eq!(
-                __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
-                Ok(0)
-            );
-            assert_eq!(state.rcu.pending_len(), 1);
-            assert_eq!(state.vmstat.unreclaimable_b, charge);
-            assert!(!slabmem::on_partial(&model, idx).unwrap());
-            synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
-            assert!(slab_count(&model) == 0);
-            assert_eq!(state.vmstat.unreclaimable_b, 0);
         }
+        assert_eq!(
+            __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+            Ok(0)
+        );
+        assert_eq!(
+            state.rcu.pending_len(),
+            if full { RCU_QUEUE_CAP + 1 } else { 1 }
+        );
+        assert_eq!(state.vmstat.unreclaimable_b, charge);
+        assert!(!slabmem::on_partial(&model, idx).unwrap());
+        assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+        while state.rcu.pending_len() != 0 {
+            synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+        }
+        assert!(slab_count(&model) == 0);
+        assert_eq!(state.vmstat.unreclaimable_b, 0);
+    }
+}
+
+#[test]
+fn shrink_full_queue_preserves_all_discard_continuations() {
+    use slub::rcu::{synchronize_rcu, RcuKind, RCU_QUEUE_CAP};
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let mut cache = test_cache("shrink-rcu-multiple");
+    cache.flags |= slub::cache::SLAB_TYPESAFE_BY_RCU;
+    let id = state.registry.insert(cache).unwrap();
+    let pfns = [3070, 3071, 3072];
+    for pfn in pfns {
+        make_slab(&mut state, &mut model, id, pfn, 0);
+        state.node_lists[id as usize]
+            .add_partial(&mut model, pfn)
+            .unwrap();
+    }
+    for _ in 0..RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(id, 4).unwrap();
+        state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, id)).unwrap();
+    }
+    let charge = state.vmstat.unreclaimable_b;
+
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Ok(0)
+    );
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + pfns.len());
+    assert_eq!(state.vmstat.unreclaimable_b, charge);
+    let pending = state
+        .rcu
+        .pending(&model)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let expected: Vec<_> = pfns
+        .iter()
+        .map(|&pfn| (RcuKind::Slab(pfn, id), 1))
+        .collect();
+    assert_eq!(&pending[pending.len() - pfns.len()..], &expected);
+    for pfn in pfns {
+        assert!(slabmem::is_slab(&model, pfn));
+        assert!(!slabmem::on_partial(&model, pfn).unwrap());
+    }
+
+    while state.rcu.pending_len() != 0 {
+        synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    }
+    assert_eq!(slab_count(&model), 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+    for pfn in pfns {
+        assert!(!slabmem::is_slab(&model, pfn));
     }
 }
 

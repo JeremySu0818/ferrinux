@@ -74,21 +74,18 @@ claim for a truncated 0-byte log and is corrected by this record
 
 `discard` recheck against the retained queue (`kmem_cache_free`
 caller, the pfmemalloc slow path): the TYPESAFE last-object free
-rejects on a full queue before the freelist merge/list detach/
-`dec_slabs` (existing `__slab_free` capacity gate), retries into
-a single deferral after a grace period, releases exactly once at
-the next, and the page is re-taken by a later `new_slab`
-(reuse); the plain-cache discard ignores queue capacity and
-releases immediately (`discard_typesafe_last_free_queue_full_
-rejects_then_defers_once`, `discard_plain_last_free_ignores_full_
-queue` in free_tests; `after-discard-recheck-*.log`, 172 slub /
-1717 workspace). The failed-detach direction is structurally
-consistent (`remove_partial` precedes `dec_slabs`, both after
-the gate; no in-consistent-state input reaches it). The barn
-flush direction reuses the same deferred release and passes
-unchanged (`shrink_barn_flush_uses_the_same_typesafe_discard_
-gate`, `shrink_defers_typesafe_pages_and_preserves_ownership_on_
-queue_failure`).
+now commits the freelist merge/list detach/`dec_slabs` even at the
+inline queue cap, appends a slab-owned RCU continuation, releases
+exactly once after the grace period, and lets a later `new_slab`
+re-take the page. The plain-cache discard still releases immediately
+(`discard_typesafe_last_free_queue_full_defers_once`,
+`discard_plain_last_free_ignores_full_queue` in free_tests). Shrink
+uses the same continuation (`shrink_defers_typesafe_pages_at_queue_
+capacity`, `shrink_full_queue_preserves_all_discard_continuations`);
+the current reproduction and passing logs are in
+`../smp-locking/rcu-slab-overflow-20261228/README.md`. The earlier
+`after-discard-recheck-*.log` records are historical. Sheaf/deferred
+queue overflow retention remains a separate model-only bound.
 
 Open: the acceptance harness under `context.py --verify` has not
 been run; grace periods, SMP and all-CPU flush remain unverified

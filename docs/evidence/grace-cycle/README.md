@@ -2,6 +2,14 @@
 
 Historical evidence. [Reopened checks and current limits](../repair/README.md).
 
+> **Current correction (2026-12-28):** the historical acceptance text below
+> predates the slab-overflow fix. Its old
+> `discard_typesafe_last_free_queue_full_rejects_then_defers_once` name and
+> slab-capacity rejection statements are superseded by
+> [RCU slab overflow correction](../smp-locking/rcu-slab-overflow-20261228/README.md).
+> The historical logs are preserved; sheaf/deferred queue bounds and the
+> live SMP/RCU gates remain open.
+
 All three register rows of the cycle carry landed rechecks
 (grace: M-B.26..M-B.33; reclaim: M-B.34; discard: M-B.35) and every
 edge direction has been exercised: grace's machine consumes the
