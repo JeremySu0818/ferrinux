@@ -3,14 +3,14 @@
 **Incomplete.** Linux v7.3.9 at
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
-**recheck**. A focused RCU slab-overflow correction is in the candidate:
+**recheck**. Commit `e2472cc9` landed the focused RCU slab-overflow correction:
 `__slab_free` and shrink no longer reject a committed TYPESAFE discard at the
-inline queue cap; detached slabs use the FIFO continuation. The free and
-three-slab shrink regressions pass, as do SLUB debug/release (264 tests each),
+inline queue cap; detached slabs use the FIFO continuation. The staged
+workspace gate passed 1,876 tests; SLUB debug/release passed 264 each,
 formatting, Clippy, and the SLUB-init/reclaim/SMP/offline pinned oracles.
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
-The earlier `smp-queue-20261228a` QEMU 20/20 and 82/82 Miri results are
-historical; this candidate has no new payload, Miri, or live-SMP verification.
+Earlier QEMU/Miri results are historical; no new payload, Miri, or live-SMP
+verification followed.
 The previous atomic IRQ Miri run lost its shell. Historical discard and
 buddy corpus timeouts are incomplete. See the earlier evidence records.
 
