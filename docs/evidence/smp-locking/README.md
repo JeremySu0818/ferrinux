@@ -607,11 +607,13 @@ SHA-256 `ec91d5789fbe5eb77f6f460f90f6828dd4deddcc3d82b3d8593443edc297c4b9`.
 The pinned-QEMU matrix passed **20/20**; `reg2048` used the harness's bounded
 second attempt, and every boot reached the model (`matrix-discard-order-q1114.log.gz`,
 `matrix-discard-order-q1114-logs.tar.gz`, and
-`qemu-discard-order-q1114-logs.tar.gz`).  The final six-target Miri pool is
-still running; earlier payload/Miri artifacts for superseded snapshots are not
-claimed here.  Real parallel scheduler execution, sheaf ownership, runtime
-refcount RMW, other non-pair fields, and hotplug remain open; `smp` stays
-**recheck**.
+`qemu-discard-order-q1114-logs.tar.gz`).  The final six-target Miri pool was
+bounded by SIGTERM after an extended run; see `discard-order-miri-timeout.txt`,
+`discard-order-miri-timeout-logs.tar.gz`, and
+`discard-order-miri-timeout-runner.log.gz`.  Its coverage remains unverified,
+not a pass or failure.  Real parallel scheduler execution, sheaf ownership,
+runtime refcount RMW, other non-pair fields, and hotplug remain open; `smp`
+stays **recheck**.
 
 ## Review of a817e93
 

@@ -1,0 +1,18 @@
+Discard-order six-target Miri pool timeout — 2026-12-28
+
+Command:
+MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' \
+python3 tools/tests/run_miri.py -p slub -t sheaf_tests -t defer_tests \
+  -t freelist_atomic_tests -t smp_ownership_tests -t flush_tests -t lock_tests \
+  --jobs 3 --log-dir /tmp/opencode/miri-discard-order-pool
+
+The pool ran for an extended period without producing `summary.txt`; the
+remaining `sheaf_tests` target was still active while the other targets had
+finished.  It was bounded with SIGTERM (exit 143) so the scheduler/sheaf
+ownership redesign could proceed without an unbounded wait.
+
+No full-pool pass or failure is claimed.  The target logs are preserved in
+`discard-order-miri-timeout-logs.tar.gz`; the runner stream is
+`discard-order-miri-timeout-runner.log.gz`.  The discard-order change therefore
+has native, differential, payload, and QEMU evidence, but its six-target Miri
+coverage remains unverified.  `smp` stays **recheck**.

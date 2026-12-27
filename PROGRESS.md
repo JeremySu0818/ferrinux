@@ -5,43 +5,32 @@
 Implementation revision `caecc755bc11a576b7723673eb7ec5ab7e0df8ba`.
 
 **Active ID `smp`** remains the registered prerequisite of `workers` and stays
-**recheck**. Earlier atomic/shared-delivery increments are committed through
-`75acd61`; their final six-target Miri pool passed 98/98 and matrix 20/20.
+**recheck**. Earlier increments through `75acd61` passed 98/98 Miri and a
+20/20 matrix.
 
-Partial bulk collection now holds the node lock across scan/move, supports
-`allow_spin`, validates before mutation, and preserves empty contexts. The
-frozen snapshot passes 24 sheaf tests, 258 SLUB tests in each profile, and
-1,870 workspace tests; differentials and payload build/verify pass
-(`baba81c3…558e`). The pinned-QEMU matrix passed 20/20 with one bounded
-`flag256` retry; the full six-target Miri pool passed **101/101** with zero
-ignored.
-`object_free_corpus` Miri remains unverified after a bounded SIGTERM timeout
-(`object-free-corpus-timeout.txt`). Runtime refcount RMW, parallel
-scheduling/sheaf ownership, other non-pair fields, and hotplug remain open.
-QEMU 11.2 drift is environmental.
+Partial bulk collection holds the node lock across scan/move, supports
+`allow_spin`, and preserves empty contexts: 24 sheaf tests, 258 SLUB tests per
+profile, 1,870 workspace tests, differentials, and payload build/verify pass
+(`baba81c3…558e`); matrix 20/20 (`flag256` retry), Miri 101/101.
+`object_free_corpus` Miri is unverified after a bounded SIGTERM timeout
+(`object-free-corpus-timeout.txt`).
 
-Delivery election now excludes a reclaim until the active owner finishes;
-BUSY completion, IRQ restoration, and owner release are ordered to prevent
-stale cleanup overlap. The frozen snapshot passes 35 defer tests, 260 SLUB
-tests in each profile, and 1,872 workspace tests; differentials and payload
-build/verify pass (`cdac5482…178`). Its QEMU matrix passed 20/20 with one
-bounded `reg512` retry; its full six-target Miri pool passed **103/103**
-with zero ignored.
+Delivery election excludes reclaim until the active owner finishes; BUSY
+completion, IRQ restoration, and owner release prevent stale cleanup overlap:
+35 defer tests, 260 SLUB tests per profile, 1,872 workspace tests,
+differentials, and payload build/verify pass (`cdac5482…178`); matrix 20/20
+(`reg512` retry), Miri 103/103.
 
-Empty-slab discard now decrements node counters after releasing the node
-list lock, matching the pin; the disposable before/after ordering probe passes.
-The frozen snapshot passes 24 sheaf tests, 260 SLUB tests in each profile,
-and 1,872 workspace tests; differentials and payload build/verify pass
-(`ec91d578…c4b9`). Its QEMU matrix passed 20/20 with one bounded `reg2048`
-retry; its Miri pool is pending.
+Empty-slab discard decrements node counters after list-lock release; the
+disposable ordering probe passes: 24 sheaf tests, 260 SLUB tests per profile,
+1,872 workspace tests, differentials, and payload build/verify pass
+(`ec91d578…c4b9`); matrix 20/20 (`reg2048` retry). The full discard Miri pool
+is unverified after a bounded SIGTERM timeout (`discard-order-miri-timeout.txt`).
 
-Read-only next audit: `SharedSlub` still serializes the whole state/model.
-The next split must give per-CPU sheaf/CPU ownership separate guards from
-shared node-list and buddy-model ownership; `__slab_free`, optimistic return,
-and partial allocation need explicit freepointer-backing and node/sheaf
-ownership. A same-cache two-CPU alloc/free with independent sheaves and a
-node-partial update is the distinguishing case. The discard Miri pool, QEMU
-matrix, and direct `object_free_corpus` Miri shell are still running.
+Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
+buddy-model ownership for `__slab_free`, optimistic return, and partial
+allocation. The distinguishing case is same-cache two-CPU alloc/free with
+independent sheaves and a node-partial update. QEMU 11.2 drift is environmental.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
