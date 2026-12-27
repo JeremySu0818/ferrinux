@@ -12,8 +12,9 @@ Legacy Miri `413660b342f8` failed; RCU/shrink remain unverified. Commit
 `537b67fc` landed shared partial collection over `SlabFreeState`, with
 node/model-guarded entries and `smp_partial_collection`. Workspace 1,885 and
 SLUB 273 per profile passed; pinned SMP/reclaim differentials and the 41-test
-repository harness passed. Focused Miri `7c60b2a45c3a` passed 1/1 with
-matching inputs; the full SMP pool remains required. Preliminary Miri
+repository harness passed. Focused Miri `7c60b2a45c3a` passed 1/1; defer
+`9e82199e96ca` passed 43/43 and small SMP batch `c0de15ac6129` passed 45/45,
+all with matching inputs. Sheaf Miri remains required. Preliminary Miri
 `17df357afa65` has a stale snapshot. A disposable model-guard removal
 mutant remained native-green because both operations hold the node guard;
 independent model concurrency is unverified. Earlier results and long-job

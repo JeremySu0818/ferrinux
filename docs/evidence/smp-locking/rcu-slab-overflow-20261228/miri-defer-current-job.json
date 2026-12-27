@@ -1,0 +1,17 @@
+{
+  "id": "9e82199e96ca",
+  "state": "passed",
+  "started": 1798410367.8574443,
+  "head": "57b7f7e5726d5d748da37e6cce19933c108d88ac",
+  "snapshot": "ec0a7110da4b32604c224b1db2bbe1394db9ef6db544b2947e8aefad11e39b65",
+  "why": "Validate current shared ownership defer target under Miri",
+  "work": "Review the next refill caller and deferred ownership interactions",
+  "resume": "Inspect defer target counts, raw logs, and staged input identity",
+  "command": "python3 tools/tests/run_miri.py -p slub -t defer_tests --jobs 1 --log-dir /tmp/opencode/ferrinux-defer-current.6pkMb6I9/miri",
+  "log": "/tmp/opencode/ferrinux-defer-current.6pkMb6I9/runner.log",
+  "miriflags": "-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1",
+  "pid": 658313,
+  "exit": 0,
+  "ended": 1798410505.8794749,
+  "matches_index": true
+}

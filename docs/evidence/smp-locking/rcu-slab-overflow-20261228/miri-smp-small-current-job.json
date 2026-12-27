@@ -1,0 +1,17 @@
+{
+  "id": "c0de15ac6129",
+  "state": "passed",
+  "started": 1798410393.1691422,
+  "head": "57b7f7e5726d5d748da37e6cce19933c108d88ac",
+  "snapshot": "ec0a7110da4b32604c224b1db2bbe1394db9ef6db544b2947e8aefad11e39b65",
+  "why": "Validate remaining small SLUB SMP targets under Miri",
+  "work": "Review flush and lock ownership callers against the pin",
+  "resume": "Inspect every target count, raw log, and staged input identity",
+  "command": "python3 tools/tests/run_miri.py -p slub -t freelist_atomic_tests -t smp_ownership_tests -t flush_tests -t lock_tests -t smp_sheaf_retry --jobs 1 --log-dir /tmp/opencode/ferrinux-smp-small-current.re91YPoF/miri",
+  "log": "/tmp/opencode/ferrinux-smp-small-current.re91YPoF/runner.log",
+  "miriflags": "-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1",
+  "pid": 659395,
+  "exit": 0,
+  "ended": 1798410492.0904493,
+  "matches_index": true
+}

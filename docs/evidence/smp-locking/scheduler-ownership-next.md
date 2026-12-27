@@ -181,9 +181,12 @@ slab failed at `pc.len` 1 versus 2 (`partial-wrong-prefix.log.gz` and `.patch`),
 confirming the functional prefix observation. Focused final-snapshot Miri job
 `7c60b2a45c3a` passed `smp_partial_collection` **1/1** with exit 0 and
 `matches_index=true`; raw evidence is `miri-partial-focused-*.gz`,
-`miri-partial-focused-results.json`, and `miri-partial-focused-job.json`. The
-full SMP pool, including sheaf/defer, remains required. Preliminary job
-`17df357afa65` has a stale snapshot. The existing oracle corpora exercise the serialized mirror, not the new `SharedSlub`
+`miri-partial-focused-results.json`, and `miri-partial-focused-job.json`.
+Defer job `9e82199e96ca` passed **43/43**, and small SMP batch `c0de15ac6129`
+passed **45/45**, both with `matches_index=true`; evidence is in
+`miri-defer-current-*` and `miri-smp-small-current-*`. Sheaf Miri remains
+required. Preliminary job `17df357afa65` has a stale snapshot. The existing
+oracle corpora exercise the serialized mirror, not the new `SharedSlub`
 wrapper, so a direct pinned-C differential for that wrapper remains open.
 Live scheduler/IRQ execution and the remaining refill/replacement ownership
 work stay open.
