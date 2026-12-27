@@ -95,3 +95,24 @@ the detached slab and its queued order remain owned by the continuation.
 The next implementation must expose explicit per-CPU owner tokens and separate
 node/barn and buddy/model guards through those live callers. A serialized
 whole-state wrapper or a host-only replay cannot discharge this gate.
+
+## Fast-path ownership increment — 2026-12-28
+
+`SharedSlub::alloc_from_pcs_on_cpu` now implements the non-empty main-sheaf
+fast path with an explicit per-(cache, CPU) owner and preemption bracket. The
+only mutable state field on that path is `sheaf_pool`, protected by a separate
+writer guard; per-CPU records are read under their owner. Empty-main replacement
+still uses the existing whole-state write guard and `with_cpu`/`alloc_from_pcs`
+path. That fallback is deliberately not claimed lock-free: node/barn/model
+ownership and the unlocked replacement window remain open for the next split.
+Guarded observers expose main/spare IDs, main sizes, and lock ownership for
+failure inspection without returning the large owner objects by value. A
+scratch pinned-C differential exercised this new entry through the ordinary
+allocation sequence: **120 dump lines and 10 allocations were byte-identical**.
+A disposable wrong-CPU mutant diverged in object identities, slab counters, and
+per-CPU sheaf state, confirming the comparison is outcome-live. Scenario, dumps,
+logs, reproducer, and patch are under
+`rcu-slab-overflow-20261228/` with the `shared-alloc` prefix. Final-snapshot
+Miri `defer_tests` passed **41/41 with `matches_index=true`**, and the repository
+harness passed 41 tests. Live per-CPU scheduler/IRQ execution and the remaining
+node/barn/model split remain open.

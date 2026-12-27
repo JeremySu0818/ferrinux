@@ -1027,6 +1027,11 @@ impl SlubState {
         }
     }
 
+    /// Retain the original error when lock cleanup also fails.
+    pub(crate) fn set_restore_error(&self, error: SlabError) {
+        self.restore_error.set(Some(error));
+    }
+
     /// The original error retained by a dual-failure scoped migration.
     pub fn restore_error(&self) -> Option<SlabError> {
         self.restore_error.get()

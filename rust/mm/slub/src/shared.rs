@@ -15,28 +15,37 @@ use crate::defer::{
     defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl, deliver_object as deliver_object_impl,
     deliver_sheaf as deliver_sheaf_impl,
 };
-use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
-use crate::slab::SlabError;
+use crate::lock::{CpuLock, CpuState};
+use crate::sheaf::{
+    alloc_from_pcs, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID, SHEAF_BOOTSTRAP, SHEAF_NONE,
+};
+use crate::slab::{SlabError, NUMA_NO_NODE};
 
 /// A shared owner for one `SlubState` and one buddy model.
 ///
 /// Whole-state/model mutation uses the write guard; explicit per-CPU queue
-/// readers use the read guard and `DeferredWork`'s internal lock.  No
-/// reference into either object escapes a method, and error returns leave
-/// both objects owned by this wrapper for retry or teardown.
+/// readers use the read guard and `DeferredWork`'s internal lock. Fast
+/// per-CPU allocation additionally uses its lock owner and the independent
+/// sheaf-pool writer guard. No reference into either object escapes a method,
+/// and error returns leave both objects owned by this wrapper for retry or
+/// teardown.
 pub struct SharedSlub<'a> {
     state: UnsafeCell<SlubState>,
     model: UnsafeCell<BuddyObjModel<'a>>,
     lock: SharedLock,
+    pool_lock: SharedLock,
 }
 
-// SAFETY: `state` and `model` are mutably accessed only under the write
-// guard.  The read guard only accesses deferred queues, atomic
-// preemption/IRQ state, and `current_cpu` while whole-state mutation is
-// excluded; IRQ-word writes are restricted to the elected delivery owner,
-// and no reference into either object escapes.  Writer exclusion and reader
-// counts prevent aliasing with whole-state mutation, including on error and
-// unwind paths.
+// SAFETY: `model` is mutably accessed only under the write guard. Whole-state
+// mutation of `state` uses that guard too; the allocation fast path's only
+// mutable state field is `sheaf_pool`, protected by the independent pool
+// writer guard in addition to the state read guard. The read guard accesses
+// deferred queues and atomic preemption/IRQ state while whole-state mutation
+// is excluded. Per-CPU records are read under their explicit owner, and no
+// whole-state mutable reference is formed. IRQ-word writes are restricted to
+// the elected delivery owner, and no reference into either object escapes.
+// Writer exclusion and reader counts prevent aliasing with whole-state
+// mutation, including on error and unwind paths.
 #[allow(unsafe_code)]
 unsafe impl Sync for SharedSlub<'_> {}
 
@@ -117,6 +126,48 @@ impl Drop for ReadGuard<'_> {
     }
 }
 
+/// Owns one shared per-(cache, CPU) sheaf lock and its preemption bracket.
+/// Normal exits use `unlock` so an unlock error is not hidden; unwinding uses
+/// `Drop` to make a best-effort cleanup while the original panic is retained.
+struct SharedSheafLockGuard<'a> {
+    lock: &'a CpuLock,
+    cpu: &'a CpuState,
+    owner: usize,
+    active: bool,
+}
+
+impl<'a> SharedSheafLockGuard<'a> {
+    fn acquire(lock: &'a CpuLock, cpu: &'a CpuState, owner: usize) -> Option<Self> {
+        if !lock.trylock_shared(owner) {
+            return None;
+        }
+        cpu.add_preempt_depth();
+        Some(Self {
+            lock,
+            cpu,
+            owner,
+            active: true,
+        })
+    }
+
+    fn unlock(mut self) -> Result<(), SlabError> {
+        self.active = false;
+        let result = self.lock.unlock_shared(self.owner);
+        self.cpu.sub_preempt_depth();
+        result
+    }
+}
+
+impl Drop for SharedSheafLockGuard<'_> {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = self.lock.unlock_shared(self.owner);
+            self.cpu.sub_preempt_depth();
+            self.active = false;
+        }
+    }
+}
+
 /// Restores IRQ state and completes delivery on every exit, including
 /// unwinding.  Scoped operation guards drop before cleanup reacquires the
 /// read guard; the elected owner retains the atomic IRQ word through restore.
@@ -164,6 +215,7 @@ impl<'a> SharedSlub<'a> {
             state: UnsafeCell::new(state),
             model: UnsafeCell::new(model),
             lock: SharedLock::new(),
+            pool_lock: SharedLock::new(),
         }
     }
 
@@ -173,6 +225,187 @@ impl<'a> SharedSlub<'a> {
 
     fn read_guard(&self) -> ReadGuard<'_> {
         self.lock.read_acquire()
+    }
+
+    fn pool_guard(&self) -> SharedGuard<'_> {
+        self.pool_lock.write_acquire()
+    }
+
+    fn record_restore_error(&self, error: SlabError) {
+        let _guard = self.guard();
+        // SAFETY: the write guard excludes every reader and other writer;
+        // the restore-error cell is only changed under this guard.
+        unsafe { &*self.state.get() }.set_restore_error(error);
+    }
+
+    /// Allocate through the pinned per-CPU fast path, retaining the existing
+    /// serialized empty-main replacement as the slow-path fallback.
+    pub fn alloc_from_pcs_on_cpu(
+        &self,
+        cpu: usize,
+        cache_id: u32,
+        zonelist: &[usize],
+        gfp: u32,
+        alloc_flags: u32,
+        node: i32,
+    ) -> Result<Option<u64>, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        match self.try_alloc_from_pcs_fast(cpu, cache_id, node)? {
+            Some(object) => Ok(object),
+            None => {
+                let _guard = self.guard();
+                // SAFETY: the write guard excludes every reader and other
+                // writer, so both objects can be mutably borrowed for the
+                // existing replacement operation.
+                let state = unsafe { &mut *self.state.get() };
+                let model = unsafe { &mut *self.model.get() };
+                state.with_cpu(cpu, |state| {
+                    alloc_from_pcs(state, model, zonelist, cache_id, gfp, alloc_flags, node)
+                })
+            }
+        }
+    }
+
+    /// Try only the non-empty main-sheaf fast path. `Ok(None)` requests the
+    /// serialized replacement fallback; `Ok(Some(result))` is complete.
+    fn try_alloc_from_pcs_fast(
+        &self,
+        cpu: usize,
+        cache_id: u32,
+        node: i32,
+    ) -> Result<Option<Option<u64>>, SlabError> {
+        let mut restore_error = None;
+        let result = (|| -> Result<Option<Option<u64>>, SlabError> {
+            let _state_guard = self.read_guard();
+            let _pool_guard = self.pool_guard();
+            let state_ptr = self.state.get();
+            // SAFETY: the state read guard excludes whole-state writers and
+            // the pool writer guard excludes every other pool user. Registry
+            // and per-CPU records are read-only here. The per-(cache, CPU)
+            // owner excludes competing fast paths, and only `sheaf_pool` is
+            // mutably projected. No whole-state reference is formed.
+            if node != NUMA_NO_NODE && node != NUMA_MEM_ID {
+                return Ok(Some(None));
+            }
+            let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+            let _ = registry.get(cache_id)?;
+            let lock =
+                unsafe { &*core::ptr::addr_of!((*state_ptr).sheaf_locks[cache_id as usize][cpu]) };
+            let cpu_state = unsafe { &*core::ptr::addr_of!((*state_ptr).cpus[cpu]) };
+            let guard = match SharedSheafLockGuard::acquire(lock, cpu_state, cpu) {
+                Some(guard) => guard,
+                None => return Ok(Some(None)),
+            };
+            let operation = (|| -> Result<Option<u64>, SlabError> {
+                let pcs = unsafe {
+                    &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+                };
+                let main = pcs.main;
+                if main == SHEAF_NONE {
+                    return Err(SlabError::SheafIdInvalid(SHEAF_NONE));
+                }
+                let pool = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).sheaf_pool) };
+                let main_size = if main == SHEAF_BOOTSTRAP {
+                    0
+                } else {
+                    pool.get(main)?.size
+                };
+                if main_size == 0 {
+                    return Ok(None);
+                }
+                let object = {
+                    let sheaf = pool.get(main)?;
+                    sheaf.objects[(sheaf.size - 1) as usize]
+                };
+                pool.get_mut(main)?.size -= 1;
+                Ok(Some(object))
+            })();
+            let unlock = guard.unlock();
+            match (operation, unlock) {
+                (Ok(None), Ok(())) => Ok(None),
+                (Ok(None), Err(error)) => Err(error),
+                (Ok(Some(object)), Ok(())) => Ok(Some(Some(object))),
+                (Ok(Some(_)), Err(error)) => Err(error),
+                (Err(error), Ok(())) => Err(error),
+                (Err(original), Err(restore)) => {
+                    restore_error = Some(original);
+                    Err(restore)
+                }
+            }
+        })();
+        if let Some(original) = restore_error {
+            self.record_restore_error(original);
+        }
+        result
+    }
+
+    /// Observe one per-CPU main/spare pair under its shared lock owner.
+    pub fn percpu_sheaves_on_cpu(
+        &self,
+        cache_id: u32,
+        cpu: usize,
+    ) -> Result<(u32, u32), SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        let _state_guard = self.read_guard();
+        let state_ptr = self.state.get();
+        // SAFETY: the read guard excludes whole-state writers. The shared
+        // owner makes the per-CPU record coherent with replacement callers.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let _ = registry.get(cache_id)?;
+        let lock =
+            unsafe { &*core::ptr::addr_of!((*state_ptr).sheaf_locks[cache_id as usize][cpu]) };
+        let cpu_state = unsafe { &*core::ptr::addr_of!((*state_ptr).cpus[cpu]) };
+        let guard = SharedSheafLockGuard::acquire(lock, cpu_state, cpu)
+            .ok_or(SlabError::LocalLockContended)?;
+        let pcs = unsafe {
+            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+        };
+        let value = (pcs.main, pcs.spare);
+        guard.unlock()?;
+        Ok(value)
+    }
+
+    /// Observe a main sheaf's object count with the pool writer guard held.
+    pub fn main_size_on_cpu(&self, cache_id: u32, cpu: usize) -> Result<u32, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        let _state_guard = self.read_guard();
+        let _pool_guard = self.pool_guard();
+        let state_ptr = self.state.get();
+        // SAFETY: the read guard excludes whole-state writers and the pool
+        // guard excludes other pool users. The per-CPU record is read-only.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let _ = registry.get(cache_id)?;
+        let pcs = unsafe {
+            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+        };
+        let main = pcs.main;
+        if main == SHEAF_BOOTSTRAP {
+            return Ok(0);
+        }
+        let pool = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).sheaf_pool) };
+        Ok(pool.get(main)?.size)
+    }
+
+    /// Observe the atomic owner of one per-(cache, CPU) sheaf lock.
+    pub fn sheaf_owner_on_cpu(&self, cache_id: u32, cpu: usize) -> Result<usize, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        let _state_guard = self.read_guard();
+        let state_ptr = self.state.get();
+        // SAFETY: the read guard excludes whole-state writers and the owner
+        // word is atomic.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let _ = registry.get(cache_id)?;
+        let lock =
+            unsafe { &*core::ptr::addr_of!((*state_ptr).sheaf_locks[cache_id as usize][cpu]) };
+        Ok(lock.shared_owner())
     }
 
     /// Queue an object through the unchanged production defer operation.

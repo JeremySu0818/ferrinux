@@ -1,0 +1,7 @@
+Job bdf2d944ac64: exit 0; defer_tests 41 passed, 0 failed, 0 ignored.
+Job snapshot: 7e026ac60ee24fd6d07aae3daaacc4fdfd30eebb79df6c9cd1c149ab26219239
+Current staged snapshot: 89fd324befcd6859b85b610d459499ba8edd213432da5e9ab6d9f2b40500a7bf
+jobs.py show reported matches_index=false after a safety-comment restage.
+This result is preliminary and is not final snapshot verification. A fresh
+run is required on the exact current staged inputs. Raw logs and results are
+preserved as miri-shared-alloc-preliminary.*.

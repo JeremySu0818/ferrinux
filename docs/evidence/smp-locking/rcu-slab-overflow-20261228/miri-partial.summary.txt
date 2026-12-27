@@ -1,0 +1,15 @@
+Job: 413660b342f8
+State: failed, exit -15 (143), after 1420 seconds
+Launched HEAD: 020d2e1dc62fbb4dda8183bfc3e45782ae4d7fdb
+Current HEAD: 439fea1daf83e5b907248de8df906d55caf2077c
+Rust diff between those revisions: empty
+MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1
+
+free_tests: 20 passed, 0 failed, 0 ignored (complete; see miri-free-tests.summary.txt).
+rcu_tests: incomplete; no final libtest result. Four `ok` markers were observed;
+the last started test was nested_slab_callbacks_progress_at_capacity.
+Raw partial log: miri-rcu-tests-partial.log.gz.
+shrink_tests: did not start; only the 10-test host list was produced.
+Host list: miri-shrink-tests.list.log.gz.
+
+This is not a passing Miri result. RCU and shrink Miri remain unverified.

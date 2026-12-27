@@ -23,7 +23,7 @@ use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::rcu::RcuKind;
 use slub::shared::SharedSlub;
-use slub::sheaf::{new_slab, SlubState, NR_POSSIBLE_CPUS, SHEAF_NONE};
+use slub::sheaf::{new_slab, SlubState, GFP_KERNEL, NR_POSSIBLE_CPUS, SHEAF_NONE};
 use slub::slab::{
     alloc_from_new_slab, object_address, object_index, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
     SLAB_FREE_NOLOCK,
@@ -1122,4 +1122,169 @@ fn sheaf_detach_excludes_arrivals_until_next_delivery() {
     work.finish_delivery();
     assert_eq!(work.sheaf_pending_len(), 0);
     assert!(!work.irq_work_queued());
+}
+
+fn setup_two_cpu_sheaves(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
+    let (a, main0, objects) = setup_with_objects(state, model, 930, 4);
+    let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.sheaf_pool.get_mut(main0).unwrap().objects[..2].copy_from_slice(&objects[..2]);
+    state.sheaf_pool.get_mut(main0).unwrap().size = 2;
+    state.sheaf_pool.get_mut(main1).unwrap().objects[..2].copy_from_slice(&objects[2..]);
+    state.sheaf_pool.get_mut(main1).unwrap().size = 2;
+    state.cache_sheaves[a as usize].percpu[1].main = main1;
+    (a, main0, main1, objects)
+}
+
+#[test]
+fn shared_fast_allocation_uses_independent_cpu_sheaves() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, main0, main1, objects) = setup_two_cpu_sheaves(&mut state, &mut model);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    let start = Arc::new(Barrier::new(2));
+    let mut threads = Vec::new();
+    for cpu in 0..2usize {
+        let shared = shared.clone();
+        let start = start.clone();
+        threads.push(std::thread::spawn(move || {
+            start.wait();
+            let mut allocated = Vec::new();
+            for _ in 0..2 {
+                allocated.push(
+                    shared
+                        .alloc_from_pcs_on_cpu(
+                            cpu,
+                            a,
+                            &[ZONE_DMA],
+                            GFP_KERNEL,
+                            SLAB_ALLOC_DEFAULT,
+                            NUMA_NO_NODE,
+                        )
+                        .unwrap()
+                        .unwrap(),
+                );
+            }
+            allocated
+        }));
+    }
+    let cpu0 = threads.remove(0).join().unwrap();
+    let cpu1 = threads.remove(0).join().unwrap();
+    assert_eq!(cpu0, [objects[1], objects[0]]);
+    assert_eq!(cpu1, [objects[3], objects[2]]);
+
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 0);
+    assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 0);
+    assert_eq!(
+        shared.percpu_sheaves_on_cpu(a, 0).unwrap(),
+        (main0, SHEAF_NONE)
+    );
+    assert_eq!(
+        shared.percpu_sheaves_on_cpu(a, 1).unwrap(),
+        (main1, SHEAF_NONE)
+    );
+}
+
+#[test]
+fn shared_fast_allocation_decline_preserves_owner_and_size() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _, _, objects) = setup_two_cpu_sheaves(&mut state, &mut model);
+    assert!(state.sheaf_trylock_shared(a, 0, 99));
+    let shared = Arc::new(SharedSlub::new(state, model));
+
+    assert_eq!(
+        shared
+            .alloc_from_pcs_on_cpu(
+                0,
+                a,
+                &[ZONE_DMA],
+                GFP_KERNEL,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        shared
+            .alloc_from_pcs_on_cpu(
+                1,
+                a,
+                &[ZONE_DMA],
+                GFP_KERNEL,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap(),
+        Some(objects[3])
+    );
+
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 2);
+    assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 1);
+    assert_eq!(shared.sheaf_owner_on_cpu(a, 0).unwrap(), 99);
+}
+
+#[test]
+fn shared_allocation_validates_inputs_before_mutation() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _, _, _) = setup_two_cpu_sheaves(&mut state, &mut model);
+    let shared = Arc::new(SharedSlub::new(state, model));
+
+    assert_eq!(
+        shared.alloc_from_pcs_on_cpu(
+            NR_POSSIBLE_CPUS,
+            a,
+            &[ZONE_DMA],
+            GFP_KERNEL,
+            SLAB_ALLOC_DEFAULT,
+            NUMA_NO_NODE,
+        ),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
+    assert_eq!(
+        shared
+            .alloc_from_pcs_on_cpu(0, u32::MAX, &[ZONE_DMA], GFP_KERNEL, SLAB_ALLOC_DEFAULT, 5,)
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        shared.alloc_from_pcs_on_cpu(
+            0,
+            u32::MAX,
+            &[ZONE_DMA],
+            GFP_KERNEL,
+            SLAB_ALLOC_DEFAULT,
+            NUMA_NO_NODE,
+        ),
+        Err(SlabError::CacheIdOutOfRange(u32::MAX))
+    );
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 2);
+}
+
+#[test]
+fn shared_empty_main_uses_existing_replacement() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, main0, main1, objects) = setup_two_cpu_sheaves(&mut state, &mut model);
+    state.sheaf_pool.get_mut(main0).unwrap().size = 0;
+    state.cache_sheaves[a as usize].percpu[0].spare = main1;
+    let shared = Arc::new(SharedSlub::new(state, model));
+
+    assert_eq!(
+        shared
+            .alloc_from_pcs_on_cpu(
+                0,
+                a,
+                &[ZONE_DMA],
+                GFP_KERNEL,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap(),
+        Some(objects[3])
+    );
+    assert_eq!(shared.percpu_sheaves_on_cpu(a, 0).unwrap(), (main1, main0));
+    assert_eq!(shared.main_size_on_cpu(a, 0).unwrap(), 1);
+    assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 1);
 }

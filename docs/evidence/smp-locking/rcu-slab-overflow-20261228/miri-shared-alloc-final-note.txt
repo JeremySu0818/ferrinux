@@ -1,0 +1,8 @@
+Job c7c3fa0a238d: exit 0; matches_index=true.
+HEAD: 439fea1daf83e5b907248de8df906d55caf2077c
+Snapshot: 89fd324befcd6859b85b610d459499ba8edd213432da5e9ab6d9f2b40500a7bf
+MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1
+Target: defer_tests; expected 41, observed 41 passed, 0 failed, 0 ignored.
+Runner: 103.019s; raw libtest: 160.47s; RESULT PASS.
+Repository harness: 41 tests in 8.280s, OK.
+Raw evidence: miri-shared-alloc-final.* and harness-shared-alloc.log.gz.

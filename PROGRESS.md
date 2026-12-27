@@ -4,15 +4,16 @@
 `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in ../ferrinux-ref/linux.
 **Active ID `smp`** blocks `workers` and stays **recheck**. At `e2472cc9`,
 TYPESAFE slabs extend the FIFO at capacity during free and shrink.
-Workspace 1,876, SLUB 264 per profile, four oracles, Clippy and QEMU 20/20
+Workspace 1,880, SLUB 268 per profile, four oracles, Clippy and QEMU 20/20
 passed. Both overflow differentials and negative controls reproduced.
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
 
-Legacy Miri job `413660b342f8` at `020d2e1d` passed free_tests 20/20.
-Evidence and caller audit are saved. Check its record for rcu_tests and
-shrink_tests. Avoid duplicates. Continue the ownership work now.
-New long jobs use `jobs.py start`. Detached handoff, exit propagation and
-mock inbox checks passed in the 41-test harness suite.
+Legacy Miri `413660b342f8` failed after free_tests 20/20; RCU/shrink remain
+unverified. Partial evidence is saved and the job acknowledged. Fast-path
+allocation is staged with an independent pool guard and a 120-line/10-allocation
+pinned-C differential plus a wrong-CPU negative control; serialized replacement
+remains open. Final-snapshot Miri `c7c3fa0a238d` passed 41/41 with matching
+inputs; the repository harness passed 41 tests. New long jobs use `jobs.py start`.
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial
