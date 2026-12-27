@@ -287,6 +287,7 @@
         "docs/evidence/smp-locking/discard-order-miri-timeout.txt",
         "docs/evidence/smp-locking/discard-order-miri-timeout-logs.tar.gz",
         "docs/evidence/smp-locking/discard-order-miri-timeout-runner.log.gz",
+        "docs/evidence/smp-locking/discard-order-sh8-miri.log.gz",
         "docs/evidence/smp-locking/matrix-shared-slub-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-locked-queue-q1114-logs.tar.gz",
         "docs/evidence/smp-locking/matrix-page-type-q1114-logs.tar.gz",

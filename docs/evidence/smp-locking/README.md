@@ -610,10 +610,11 @@ second attempt, and every boot reached the model (`matrix-discard-order-q1114.lo
 `qemu-discard-order-q1114-logs.tar.gz`).  The final six-target Miri pool was
 bounded by SIGTERM after an extended run; see `discard-order-miri-timeout.txt`,
 `discard-order-miri-timeout-logs.tar.gz`, and
-`discard-order-miri-timeout-runner.log.gz`.  Its coverage remains unverified,
-not a pass or failure.  Real parallel scheduler execution, sheaf ownership,
-runtime refcount RMW, other non-pair fields, and hotplug remain open; `smp`
-stays **recheck**.
+`discard-order-miri-timeout-runner.log.gz`.  The focused `sh8_free_core` Miri
+regression passed **1/1 in 67.81s** (`discard-order-sh8-miri.log.gz`), but the
+full-pool coverage remains unverified, not a pass or failure.  Real parallel
+scheduler execution, sheaf ownership, runtime refcount RMW, other non-pair
+fields, and hotplug remain open; `smp` stays **recheck**.
 
 ## Review of a817e93
 

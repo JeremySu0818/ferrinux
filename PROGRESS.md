@@ -25,7 +25,8 @@ Empty-slab discard decrements node counters after list-lock release; the
 disposable ordering probe passes: 24 sheaf tests, 260 SLUB tests per profile,
 1,872 workspace tests, differentials, and payload build/verify pass
 (`ec91d578…c4b9`); matrix 20/20 (`reg2048` retry). The full discard Miri pool
-is unverified after a bounded SIGTERM timeout (`discard-order-miri-timeout.txt`).
+is unverified after a bounded SIGTERM timeout (`discard-order-miri-timeout.txt`);
+the focused `sh8_free_core` Miri regression passed 1/1 in 67.81s.
 
 Next audit: split per-CPU sheaf/CPU ownership from shared node-list and
 buddy-model ownership for `__slab_free`, optimistic return, and partial
