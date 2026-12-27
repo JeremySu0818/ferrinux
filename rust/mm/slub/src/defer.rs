@@ -355,6 +355,51 @@ pub fn defer_rcu_sheaf(
     defer_rcu_sheaf_on_cpu(state, cpu, cache_id, sheaf_id)
 }
 
+/// Restores the execution CPU when a scoped deferred-work call exits.
+/// The guard owns the exclusive state borrow; the closure receives only a
+/// reborrow and returns an owned result, so no state reference escapes.
+struct CurrentCpuRestore<'a> {
+    state: &'a mut SlubState,
+    previous: usize,
+}
+
+impl Drop for CurrentCpuRestore<'_> {
+    fn drop(&mut self) {
+        self.state.current_cpu = self.previous;
+    }
+}
+
+/// Run a deferred-work operation in an explicit CPU context.  The guard
+/// restores the previous context on every ordinary return and on unwind.
+fn with_current_cpu(
+    state: &mut SlubState,
+    cpu: usize,
+    f: impl FnOnce(&mut SlubState) -> Result<(usize, usize), SlabError>,
+) -> Result<(usize, usize), SlabError> {
+    require_cpu(cpu)?;
+    let previous = state.current_cpu;
+    state.current_cpu = cpu;
+    let restore = CurrentCpuRestore { state, previous };
+    let result = f(&mut *restore.state);
+    drop(restore);
+    result
+}
+
+/// `run_deferred_work` for an explicit `this_cpu_ptr` target.  The existing
+/// drain operation runs with that CPU selected and the previous context is
+/// restored on success, error, and unwind.  This is a serialized context
+/// scope, not a CPU migration or parallel scheduler.
+pub fn run_deferred_work_on_cpu(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cpu: usize,
+    zonelist: &[usize],
+) -> Result<(usize, usize), SlabError> {
+    with_current_cpu(state, cpu, |state| {
+        run_deferred_work_inner(state, model, zonelist)
+    })
+}
+
 /// `deferred_percpu_work_fn(work)` (slub.c:6509-6555) as the
 /// scripted IRQ-exit DELIVERY: when the work is queued (the pin's
 /// `irq_work` invariant — the fn runs from the work, which only
@@ -375,7 +420,18 @@ pub fn defer_rcu_sheaf(
 /// infallible) and the queued flag is RE-ARMED (the model's
 /// deviation: the pin cannot fail, so no pin state re-queues —
 /// without the re-arm the surviving entries would never deliver).
+/// `run_deferred_work` on the CURRENT cpu.  The explicit-CPU helper owns
+/// the context guard, so existing callers use the same restoration path.
 pub fn run_deferred_work(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+) -> Result<(usize, usize), SlabError> {
+    let cpu = state.current_cpu;
+    run_deferred_work_on_cpu(state, model, cpu, zonelist)
+}
+
+fn run_deferred_work_inner(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     _zonelist: &[usize],

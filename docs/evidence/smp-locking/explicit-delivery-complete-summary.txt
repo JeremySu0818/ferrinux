@@ -1,0 +1,9 @@
+MIRI PARALLEL package=slub jobs=3
+sheaf_tests: rc=0 seconds=1849.793 passed=21 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/sheaf_tests.log
+defer_tests: rc=0 seconds=80.128 passed=31 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/defer_tests.log
+freelist_atomic_tests: rc=0 seconds=3.664 passed=8 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=0.675 passed=4 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/smp_ownership_tests.log
+flush_tests: rc=0 seconds=78.384 passed=26 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/flush_tests.log
+lock_tests: rc=0 seconds=0.532 passed=5 failed=0 ignored=0 log=/tmp/opencode/miri-smp-explicit-delivery-complete/lock_tests.log
+TOTAL passed=95 failed=0 ignored=0 expected=95
+RESULT PASS

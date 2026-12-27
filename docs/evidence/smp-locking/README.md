@@ -330,6 +330,47 @@ with zero ignored (`explicit-cpu-complete-summary.txt`,
 allocator ownership, runtime refcount RMW transitions, other non-pair
 record fields, and CPU hotplug remain open; `smp` stays **recheck**.
 
+## Explicit-CPU delivery ownership — 2026-12-27
+
+`run_deferred_work_on_cpu` and `SharedSlub::run_deferred_work_on_cpu` now
+drain through the same explicit-CPU context as the defer entry points.
+A drop guard owns the exclusive `SlubState` borrow, reborrows it for the
+existing drain operation, and restores the previous CPU on success, error,
+and unwind.  Existing current-CPU wrappers delegate to this path, so the
+new operation is used by production callers rather than only by tests.
+The shared state/model lock remains serialized; this is not a parallel
+scheduler or a CPU-migration implementation.
+
+The success regression starts with `current_cpu = 1` and work on CPU 0,
+then verifies that CPU 0 is drained and CPU 1 is restored.  A failed
+unknown-object delivery verifies that the entry remains queued, irq_work
+is re-armed, and both IRQ and CPU state are restored.  Invalid CPUs fail
+with `CpuOutOfRange` without changing context.  See `defer_tests.rs` and
+the complete Miri artifacts below.
+
+The defer suite passes **31 tests** natively.  SLUB debug and release each
+pass **252 tests**, and the staged workspace gate passes **1,864 tests**
+across 349 targets (`workspace-explicit-delivery-gate.log.gz`).  SMP,
+reclaim, slub-init, and offline differentials pass.  Payload build and
+`xtask verify` pass; the pinned-QEMU matrix passes **20/20**.  `reg512`
+required the harness's bounded second PIT-calibration attempt, and every
+boot reached the model.  The image SHA-256 is
+`b1198ca0a2cc7b6fcaf081cafe8727a35f989f312bdbfe198d9d19e21dd59eff`.
+See `debug-explicit-delivery.log.gz`, `release-explicit-delivery.log.gz`,
+`slub-clippy-explicit-delivery.log.gz`,
+`payload-build-explicit-delivery.log.gz`,
+`payload-verify-explicit-delivery.log.gz`,
+`matrix-explicit-delivery-q1114.log.gz`, and
+`matrix-explicit-delivery-q1114-logs.tar.gz`.
+
+The complete six-target Miri pool for this revision passed **95/95** with
+zero ignored (`explicit-delivery-complete-summary.txt`,
+`explicit-delivery-complete-results.json`, and
+`explicit-delivery-complete-logs.tar.gz`).  Parallel scheduler execution,
+sheaf allocator ownership, runtime refcount RMW transitions, other
+non-pair record fields, and CPU hotplug remain open; `smp` stays
+**recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

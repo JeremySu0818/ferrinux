@@ -30,13 +30,13 @@ A locked deferred queue increment now passes 247 SLUB tests in each profile,
 1,858 workspace tests, 26/26 focused Miri, and a pinned-QEMU **20/20** matrix;
 its full six-target pool passed **90/90** for revision `2bfce4b`.
 `SharedSlub` remains serialized, not SMP. Signed `PageObj::ref_count`
-uses relaxed `AtomicI32`; explicit-CPU defer entry points select queues
-without changing `current_cpu`. Buddy/SLUB debug+release pass 155/250
-tests, focused Miri passes 1/1 and 29/29, workspace passes 1,862, and
-payload matrix passes 20/20; full SLUB Miri passes **93/93** for `013c263`. Full `object_free_corpus` Miri remains
-unverified; runtime refcount RMW, parallel scheduling/sheaf ownership,
-other non-pair fields, and hotplug remain open. QEMU 11.2 drift is
-environmental.
+uses relaxed `AtomicI32`; explicit-CPU defer and delivery entry points
+select queues/contexts with drop-guarded restoration. Buddy/SLUB
+debug+release pass 155/252 tests, focused Miri passes 1/1 and 31/31,
+workspace passes 1,864, payload matrix passes 20/20, and full SLUB Miri
+passes 95/95. Full `object_free_corpus` Miri remains unverified;
+runtime refcount RMW, parallel scheduling/sheaf ownership, other non-pair
+fields, and hotplug remain open. QEMU 11.2 drift is environmental.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

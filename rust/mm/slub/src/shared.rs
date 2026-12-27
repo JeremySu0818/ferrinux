@@ -12,7 +12,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use crate::defer::{
     defer_free as defer_free_impl, defer_free_on_cpu as defer_free_on_cpu_impl,
     defer_rcu_sheaf as defer_rcu_sheaf_impl, defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl,
-    run_deferred_work as run_deferred_work_impl,
+    run_deferred_work_on_cpu as run_deferred_work_on_cpu_impl,
 };
 use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
 use crate::slab::SlabError;
@@ -109,10 +109,31 @@ impl<'a> SharedSlub<'a> {
     /// Deliver deferred work through the unchanged production drain operation.
     pub fn run_deferred_work(&self, zonelist: &[usize]) -> Result<(usize, usize), SlabError> {
         let _guard = self.guard();
-        // SAFETY: `_guard` holds the shared state/model lock for this call.
-        run_deferred_work_impl(
+        // SAFETY: `_guard` holds the shared state/model lock for this access.
+        let cpu = unsafe { &*self.state.get() }.current_cpu;
+        // SAFETY: `_guard` still holds the shared state/model lock for the call.
+        run_deferred_work_on_cpu_impl(
             unsafe { &mut *self.state.get() },
             unsafe { &mut *self.model.get() },
+            cpu,
+            zonelist,
+        )
+    }
+
+    /// Deliver deferred work on an explicit CPU through the production
+    /// drain operation.  The context guard restores the previous CPU on
+    /// every exit while the shared state/model lock remains held.
+    pub fn run_deferred_work_on_cpu(
+        &self,
+        cpu: usize,
+        zonelist: &[usize],
+    ) -> Result<(usize, usize), SlabError> {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the shared state/model lock for this call.
+        run_deferred_work_on_cpu_impl(
+            unsafe { &mut *self.state.get() },
+            unsafe { &mut *self.model.get() },
+            cpu,
             zonelist,
         )
     }

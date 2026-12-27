@@ -16,7 +16,7 @@ use memblock::RegionList;
 use slub::cache::KmemCache;
 use slub::defer::{
     defer_free, defer_free_on_cpu, defer_rcu_sheaf, defer_rcu_sheaf_on_cpu, kfree_nolock,
-    run_deferred_work, DeferredWork, DEFER_QUEUE_CAP,
+    run_deferred_work, run_deferred_work_on_cpu, DeferredWork, DEFER_QUEUE_CAP,
 };
 use slub::free::__kfree_rcu_sheaf;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
@@ -887,6 +887,60 @@ fn shared_explicit_cpu_queues_are_isolated() {
     );
     assert_eq!(
         shared.sheaf_pending_len_on_cpu(NR_POSSIBLE_CPUS),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
+}
+
+#[test]
+fn explicit_cpu_delivery_restores_context_and_retains_failure() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 917, 1);
+    let zonelist = [ZONE_DMA];
+    state.current_cpu = 1;
+    defer_free_on_cpu(&mut state, 0, a, objs[0]).unwrap();
+    let saved_irq = state.cpus[0].interrupts_enabled;
+
+    assert_eq!(
+        run_deferred_work_on_cpu(&mut state, &mut model, 0, &zonelist).unwrap(),
+        (1, 0)
+    );
+    assert_eq!(state.current_cpu, 1);
+    assert_eq!(state.cpus[0].interrupts_enabled, saved_irq);
+    assert_eq!(state.deferred[0].pending_len(), 0);
+
+    defer_free_on_cpu(&mut state, 0, a, 0xdead_beef).unwrap();
+    let saved_irq = state.cpus[0].interrupts_enabled;
+    assert!(run_deferred_work_on_cpu(&mut state, &mut model, 0, &zonelist).is_err());
+    assert_eq!(state.current_cpu, 1);
+    assert_eq!(state.cpus[0].interrupts_enabled, saved_irq);
+    assert_eq!(state.deferred[0].pending_len(), 1);
+    assert!(state.deferred[0].irq_work_queued());
+    assert_eq!(
+        run_deferred_work_on_cpu(&mut state, &mut model, NR_POSSIBLE_CPUS, &zonelist),
+        Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
+    );
+    assert_eq!(state.current_cpu, 1);
+}
+
+#[test]
+fn shared_explicit_cpu_delivery_restores_context() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 918, 1);
+    state.current_cpu = 1;
+    let shared = Arc::new(SharedSlub::new(state, model));
+    shared.defer_free_on_cpu(0, a, objs[0]).unwrap();
+
+    assert_eq!(
+        shared.run_deferred_work_on_cpu(0, &[ZONE_DMA]).unwrap(),
+        (1, 0)
+    );
+    assert_eq!(shared.pending_len_on_cpu(0).unwrap(), 0);
+    // The previous execution context is restored after delivery.
+    assert_eq!(shared.pending_len(), 0);
+    assert_eq!(
+        shared.run_deferred_work_on_cpu(NR_POSSIBLE_CPUS, &[ZONE_DMA]),
         Err(SlabError::CpuOutOfRange(NR_POSSIBLE_CPUS))
     );
 }
