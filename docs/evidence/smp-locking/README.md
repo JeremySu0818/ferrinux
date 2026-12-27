@@ -552,6 +552,33 @@ passes.  Real parallel scheduler execution, sheaf ownership, runtime
 refcount RMW, other non-pair fields, and hotplug remain open; `smp` stays
 **recheck**.
 
+## Per-CPU delivery ownership handoff — 2026-12-28
+
+A reclaim during an active `deferred_percpu_work` callback could previously
+elect a second consumer: `DeferredWork::begin_delivery` delegated directly to
+`IrqWork::begin`, whose pending-bit transition does not exclude an already
+active owner.  Shared cleanup also finished that owner before restoring the
+CPU's IRQ state, allowing a stale restoration to overlap the next delivery.
+The failing regression is `delivery-election-before.log.gz`.
+
+`DeferredWork` now protects an active-delivery bit with its queue lock.  A
+reclaim cannot elect another consumer until the owner finishes.  Completion
+is split into `finish_irq_work` (the pin's BUSY transition), IRQ restoration,
+and `release_delivery`; both the direct drain and `SharedSlub::DeliveryCleanup`
+use that handoff, so the owner survives until IRQ restoration is complete.
+The fixed targeted and full defer logs are `delivery-election-after.log.gz`
+and `defer-delivery-owner.log.gz`.
+
+The frozen source passes **35 defer tests**, **260 SLUB tests in each of
+debug and release**, and **1,872 workspace tests** across 349 targets
+(`workspace-delivery-owner-gate.log.gz`).  SMP, reclaim, slub-init, and offline
+differentials pass.  Payload build and `xtask verify` pass with image SHA-256
+`cdac54821dbfeba24e317938a0d64ce2b2653bcde4e74f0c0f1f58e434f8b178`.
+The final six-target Miri pool and pinned-QEMU matrix are still running;
+earlier payload/Miri artifacts for superseded snapshots are not claimed here.
+Real parallel scheduler execution, sheaf ownership, runtime refcount RMW,
+other non-pair fields, and hotplug remain open; `smp` stays **recheck**.
+
 ## Review of a817e93
 
 The `smp`, `offline` and downstream rows remain in recheck.

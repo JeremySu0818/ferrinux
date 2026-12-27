@@ -75,6 +75,8 @@ struct DeferredQueueState {
     objects_processing: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     objects_processing_len: usize,
     objects_processing_index: usize,
+    /// Whether this per-CPU work item has an active delivery owner.
+    delivery_active: bool,
 }
 
 /// The BSP-model `deferred_percpu_work` (slub.c:4113-4127) for ONE
@@ -120,6 +122,7 @@ impl DeferredWork {
                 objects_processing: [None; DEFER_QUEUE_CAP],
                 objects_processing_len: 0,
                 objects_processing_index: 0,
+                delivery_active: false,
             }),
             lock: AtomicBool::new(false),
             work: irq_work::IrqWork::new(),
@@ -159,19 +162,55 @@ impl DeferredWork {
         self.work.pending()
     }
 
-    /// Elect the sole delivery consumer for this per-CPU work item.
+    /// Elect the sole delivery consumer for this per-CPU work item.  The
+    /// queue lock makes the active-owner check and the pending detach one
+    /// serialized election, including when a producer re-claims during a
+    /// callback.
     pub fn begin_delivery(&self) -> bool {
-        self.work.begin()
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        if state.delivery_active || !self.work.begin() {
+            return false;
+        }
+        state.delivery_active = true;
+        true
     }
 
     /// Re-arm irq_work after a failed delivery while retaining queued work.
     pub fn rearm_delivery(&self) {
+        let _guard = self.guard();
         self.work.claim();
     }
 
     /// Complete the elected delivery while preserving a concurrent re-claim.
     pub fn finish_delivery(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        assert!(state.delivery_active, "delivery finish without an owner");
         self.work.finish();
+        state.delivery_active = false;
+    }
+
+    /// Clear irq-work's BUSY transition without releasing the delivery
+    /// owner.  The owner remains responsible for restoring IRQ state before
+    /// [`DeferredWork::release_delivery`] permits the next election.
+    pub fn finish_irq_work(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        assert!(state.delivery_active, "irq-work finish without an owner");
+        self.work.finish();
+    }
+
+    /// Release the active owner after IRQ state has been restored.
+    pub fn release_delivery(&self) {
+        let _guard = self.guard();
+        // SAFETY: `_guard` holds the queue lock for this access.
+        let state = unsafe { &mut *self.state.get() };
+        assert!(state.delivery_active, "delivery release without an owner");
+        state.delivery_active = false;
     }
 
     /// `llist_add(head + s->offset, &dpw->objects)` (slub.c:6565):
@@ -418,8 +457,9 @@ fn run_deferred_work_inner(
     if result.is_err() {
         state.deferred[cpu].rearm_delivery();
     }
-    state.deferred[cpu].finish_delivery();
+    state.deferred[cpu].finish_irq_work();
     state.cpus[cpu].interrupts_enabled = irq;
+    state.deferred[cpu].release_delivery();
     result
 }
 

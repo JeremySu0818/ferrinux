@@ -137,16 +137,26 @@ impl Drop for DeliveryCleanup<'_, '_> {
             if self.rearm {
                 state.deferred[self.cpu].rearm_delivery();
             }
-            state.deferred[self.cpu].finish_delivery();
+            // Clear BUSY as the pin does, but retain the active delivery
+            // owner until the IRQ state has been restored.
+            state.deferred[self.cpu].finish_irq_work();
         }
         // Drop the read guard before requesting the write guard.  This keeps
         // cleanup order identical to the pinned drain while avoiding a
-        // reader/writer wait cycle.
+        // reader/writer wait cycle.  A new delivery cannot elect itself while
+        // the owner is retained here.
         {
             let _guard = self.shared.guard();
             // SAFETY: `_guard` excludes whole-state mutation during cleanup.
             let state = unsafe { &mut *self.shared.state.get() };
             state.cpus[self.cpu].interrupts_enabled = self.saved_irq;
+        }
+        {
+            let _guard = self.shared.read_guard();
+            // SAFETY: `_guard` excludes whole-state mutation while the active
+            // owner is released after the IRQ restoration.
+            let state = unsafe { &*self.shared.state.get() };
+            state.deferred[self.cpu].release_delivery();
         }
     }
 }

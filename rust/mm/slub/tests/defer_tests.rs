@@ -766,10 +766,13 @@ fn shared_object_queue_hands_off_every_entry() {
         assert!(seen.contains(&object), "missing object {object}");
     }
     assert_eq!(work.pending_len(), 0);
+    // Finish the active owner before electing any work reclaimed while the
+    // batch was draining; a second election must not overlap the first.
+    work.finish_delivery();
     if work.irq_work_queued() {
         assert!(work.begin_delivery());
+        work.finish_delivery();
     }
-    work.finish_delivery();
     assert!(!work.irq_work_queued());
 }
 
@@ -791,6 +794,41 @@ fn shared_sheaf_processing_retains_owner_across_new_arrivals() {
     work.finish_sheaf_delivery();
     assert_eq!(work.sheaf_pending_len(), 0);
     assert!(work.take_sheaf_for_delivery().is_none());
+}
+
+#[test]
+fn delivery_election_excludes_a_reclaim_until_finish() {
+    let work = Arc::new(DeferredWork::new());
+    work.llist_add(0, 1).unwrap();
+    assert!(work.begin_delivery());
+
+    // A failed delivery re-arms the same per-CPU work item.  The next
+    // execution must wait for the active owner to finish, not elect a
+    // second consumer over the first one's owned batch.
+    work.rearm_delivery();
+    assert!(!work.begin_delivery());
+
+    work.finish_delivery();
+    assert!(work.begin_delivery());
+    work.finish_delivery();
+    assert!(!work.irq_work_queued());
+}
+
+#[test]
+fn delivery_owner_survives_irq_finish_until_release() {
+    let work = Arc::new(DeferredWork::new());
+    work.llist_add(0, 1).unwrap();
+    assert!(work.begin_delivery());
+    work.rearm_delivery();
+
+    // BUSY may be cleared before IRQ restoration, as in irq_work_single,
+    // but the active owner must still block a second election until the
+    // restoration handoff has completed.
+    work.finish_irq_work();
+    assert!(!work.begin_delivery());
+    work.release_delivery();
+    assert!(work.begin_delivery());
+    work.finish_delivery();
 }
 
 #[test]

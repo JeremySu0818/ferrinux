@@ -19,6 +19,12 @@ ignored.
 scheduling/sheaf ownership, other non-pair fields, and hotplug remain open.
 QEMU 11.2 drift is environmental.
 
+Delivery election now excludes a reclaim until the active owner finishes;
+BUSY completion, IRQ restoration, and owner release are ordered to prevent
+stale cleanup overlap. The frozen snapshot passes 35 defer tests, 260 SLUB
+tests in each profile, and 1,872 workspace tests; differentials and payload
+build/verify pass (`cdac5482…178`). Its Miri pool and QEMU matrix are pending.
+
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
