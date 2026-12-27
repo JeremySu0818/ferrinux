@@ -284,7 +284,10 @@ The caller-pool attempts hit the 600s limit and then stalled in
 Full `buddy_obj_tests` Miri remains unverified (`page-refcount-callers-timeout-logs.tar.gz`,
 `page-refcount-callers-stuck-logs.tar.gz`, and
 `page-refcount-callers-no-preempt-logs.tar.gz`). The other three caller
-targets passed **1**, **16**, and **6** tests respectively.  Runtime refcount
+targets passed **1**, **16**, and **6** tests respectively.  A later direct
+`object_free_corpus` retry was also bounded by SIGTERM after about two hours
+of CPU without a result; see `object-free-corpus-timeout.txt` and
+`object-free-corpus-timeout.log.gz`.  Runtime refcount
 add/sub/freeze transitions, other non-pair
 record fields, real per-CPU scheduling, and CPU hotplug remain open; `smp`
 stays **recheck**.  A direct host `cargo check -p kernel-x86-64` is not a

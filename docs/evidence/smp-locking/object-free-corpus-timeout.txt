@@ -1,0 +1,15 @@
+object_free_corpus direct Miri timeout — 2026-12-28
+
+Command:
+MIRIFLAGS='-Zmiri-ignore-leaks' cargo +nightly miri test --locked -p buddy \
+  --test buddy_obj_tests object_free_corpus -- --exact
+
+The direct test ran for approximately two hours of CPU time without producing
+a test result while the required SLUB Miri pool was also active.  It was
+bounded with SIGTERM (exit 143) to avoid an unbounded retry and to let the
+SLUB pool make progress.  No pass or failure assertion is claimed from this
+attempt; the allocator result remains unverified.
+
+The preserved diagnostic stream is `object-free-corpus-timeout.log.gz`.
+This is a timeout record, not a Miri finding or a substitute for the missing
+coverage.

@@ -15,7 +15,8 @@ frozen snapshot passes 24 sheaf tests, 258 SLUB tests in each profile, and
 (`baba81c3…558e`). The pinned-QEMU matrix passed 20/20 with one bounded
 `flag256` retry; the full six-target Miri pool passed **101/101** with zero
 ignored.
-`object_free_corpus` Miri remains unverified. Runtime refcount RMW, parallel
+`object_free_corpus` Miri remains unverified after a bounded SIGTERM timeout
+(`object-free-corpus-timeout.txt`). Runtime refcount RMW, parallel
 scheduling/sheaf ownership, other non-pair fields, and hotplug remain open.
 QEMU 11.2 drift is environmental.
 
