@@ -191,15 +191,36 @@ wrapper, so a direct pinned-C differential for that wrapper remains open.
 Live scheduler/IRQ execution and the remaining refill/replacement ownership
 work stay open.
 
-## Shared refill next case
+## Shared node-refill field split — 2026-12-28
 
-`refill_objects` and `__refill_objects_node` need the node and buddy/model
-owners for collection, detach, optimistic return, and fallback. A per-CPU owner
-is required only when the caller actually holds the sheaf lock; refill entry
-points do not universally acquire it. The distinguishing fixture has two CPUs
-with independent main sheaves while one collects a node-partial prefix and the
-other slow-frees an object. Verify distinct object identities, a coherent
-partial chain, and retained leftover ownership on an optimistic conflict. A
-trylock decline must leave the main size and partial chain unchanged; the
-optimistic conflict must take the detached-remainder fallback rather than
-becoming `__slab_free`'s retry loop.
+`free_refill_remainder`, `__refill_objects_node`, and
+`__refill_objects_node_with_flags` now use the sealed `SlabFreeState` interface.
+`SharedSlub` exposes both node-level forms through `with_shared_free_state`, so
+collection, detach, optimistic return, remainder free, and the final partial
+splice reuse the pinned memory path under the node and buddy-model guards. The
+full `refill_objects` wrapper remains serialized because its new-slab fallback
+needs additional allocation state. The pin drops the per-CPU sheaf lock before
+`refill_sheaf`; no blanket per-CPU refill token is required.
+
+The `smp_partial_collection` regression now exercises both shared forms with
+`max=1`: one object is copied and each 62-object remainder returns to the
+partial tail, producing the expected `[second, third, first]` and subsequent
+`[third, first, second]` chains with restored lock/IRQ state. The staged
+workspace gate passed **1,886 tests**; SLUB debug and release each passed
+**274 tests**, and 25 repeated scheduling runs passed. Formatting and Clippy
+passed. Pinned init (**22 scenarios**), SMP (**7**), reclaim (**25**), and
+offline (**6**) differential harnesses remained byte-identical. Final-snapshot
+Miri for this candidate is still required; the earlier focused, defer, and small
+batch results belong to the prior Rust snapshot and are not claimed here. A
+direct shared conflict differential and independent model concurrency remain
+open.
+
+## Shared refill conflict next case
+
+The remaining distinguishing case is an optimistic conflict during a shared
+node refill. Verify that the detached remainder takes `free_refill_remainder`,
+not `__slab_free`'s retry loop, and that copied, returned, freed, and still-owned
+object sets and any RCU continuation retain their owners. A trylock decline must
+leave the main size, output buffer, and partial chain unchanged. The full
+`refill_objects` wrapper and the unlocked empty-sheaf replacement window remain
+separate serialized fallbacks, not evidence of live SMP ownership.

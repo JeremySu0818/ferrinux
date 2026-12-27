@@ -20,7 +20,8 @@ use crate::free::try_free_to_pcs;
 use crate::lock::{CpuLock, CpuState};
 use crate::rcu::RcuQueue;
 use crate::sheaf::{
-    __slab_free, __slab_try_return_freelist, alloc_from_pcs, get_partial_node_bulk,
+    __refill_objects_node, __refill_objects_node_with_flags, __slab_free,
+    __slab_try_return_freelist, alloc_from_pcs, get_partial_node_bulk,
     get_partial_node_bulk_with_flags, try_return_freelist_with_snapshot, virt_to_slab,
     DetachedFreelist, PartialBulkContext, SlabFreeState, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID,
     SHEAF_BOOTSTRAP, SHEAF_NONE,
@@ -539,6 +540,44 @@ impl<'a> SharedSlub<'a> {
                 model,
                 cache_id,
                 pc,
+                min_objects,
+                max_objects,
+                allow_spin,
+            )
+        })
+    }
+
+    /// Refill from the node-partial list through the field-split node/model
+    /// owners. The full `refill_objects` wrapper remains serialized because its
+    /// new-slab fallback needs additional allocation state.
+    pub fn refill_objects_node_shared(
+        &self,
+        cache_id: u32,
+        p: &mut [u64],
+        min_objects: u32,
+        max_objects: u32,
+    ) -> Result<u32, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            __refill_objects_node(state, model, cache_id, p, min_objects, max_objects)
+        })
+    }
+
+    /// Flags-aware shared node refill. `allow_spin = false` preserves the
+    /// pin's trylock decline before any detached-chain mutation.
+    pub fn refill_objects_node_with_flags_shared(
+        &self,
+        cache_id: u32,
+        p: &mut [u64],
+        min_objects: u32,
+        max_objects: u32,
+        allow_spin: bool,
+    ) -> Result<u32, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            __refill_objects_node_with_flags(
+                state,
+                model,
+                cache_id,
+                p,
                 min_objects,
                 max_objects,
                 allow_spin,

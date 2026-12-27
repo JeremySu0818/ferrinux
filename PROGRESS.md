@@ -9,34 +9,30 @@ passed. Both overflow differentials and negative controls reproduced.
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md`.
 
 Legacy Miri `413660b342f8` failed; RCU/shrink remain unverified. Commit
-`537b67fc` landed shared partial collection over `SlabFreeState`, with
-node/model-guarded entries and `smp_partial_collection`. Workspace 1,885 and
-SLUB 273 per profile passed; pinned SMP/reclaim differentials and the 41-test
-repository harness passed. Focused Miri `7c60b2a45c3a` passed 1/1; defer
-`9e82199e96ca` passed 43/43 and small SMP batch `c0de15ac6129` passed 45/45,
-all with matching inputs. Sheaf Miri remains required. Preliminary Miri
-`17df357afa65` has a stale snapshot. A disposable model-guard removal
-mutant remained native-green because both operations hold the node guard;
-independent model concurrency is unverified. Earlier results and long-job
-instructions are in the evidence directory and `jobs.py`.
+`537b67fc` landed partial collection. The staged node-refill increment
+generalizes node-level refill over `SlabFreeState` and adds shared entries and
+a regression. Workspace 1,886 and SLUB 274 per profile passed; four pinned
+oracles passed. Prior focused/defer/small Miri results are historical; final
+Miri for this candidate is required. The model-guard mutant remained
+native-green, so independent model concurrency is unverified. Details:
+`docs/evidence/smp-locking/scheduler-ownership-next.md`.
 
-Next: generalize shared refill detach/optimistic fallback, then audit non-pair
-record readers and live scheduler/IRQ callers. The new regression checks
-identities, links, and leftover ownership; it is not live SMP proof. See
-`docs/evidence/smp-locking/scheduler-ownership-next.md`; QEMU remains 11.1.4.
+Next: verify shared refill conflict fallback and the unlocked replacement
+window, then audit non-pair readers and live scheduler/IRQ callers. The
+regression is not live SMP proof; QEMU remains 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>
 
-Partial collection now has shared node/model guards. Refill detach/fallback,
-non-pair reads, and live scheduler/IRQ execution remain open; `smp` stays
-recheck until real execution is verified.
+Partial collection and node-level refill have shared node/model guards. Full
+refill fallback, conflict verification, non-pair reads, and live scheduler/IRQ
+remain open; `smp` stays recheck until real execution is verified.
 
 Keep `workers`, `offline` and `flush` in recheck. Live system workqueue,
 vmalloc and CPU-hotplug producers and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp mm/slub.c:3820-3887 rust/mm/slub/src/sheaf.rs:1943-2056 rust/mm/slub/tests/smp_partial_collection.rs:219-338
+python3 tools/tests/context.py smp mm/slub.c:7361-7430 rust/mm/slub/src/sheaf.rs:2252-2358 rust/mm/slub/tests/smp_partial_collection.rs:373-428
 ```
 
 Keep future work local unless separately authorized.

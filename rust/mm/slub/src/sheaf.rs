@@ -1831,15 +1831,15 @@ pub fn try_return_freelist_with_snapshot<S: SlabFreeState + ?Sized>(
 /// into [`DetachedFreelist`]'s take order, and transfers the whole remainder
 /// to [`__slab_free`].  It is the Rust owner of the fallback at
 /// `mm/slub.c:7408-7412`.
-pub fn free_refill_remainder(
-    state: &mut SlubState,
+pub fn free_refill_remainder<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
     head: i32,
     count: u32,
 ) -> Result<(), SlabError> {
-    let s = cache_snapshot(state, cache_id)?;
+    let s = state.cache_snapshot(cache_id)?;
     if count == 0 {
         return Err(SlabError::FreelistEmpty);
     }
@@ -2270,8 +2270,8 @@ pub fn refill_sheaf(
 /// 5. the splice tail: `!list_empty(&pc.slabs)` → the lock +
 ///    `set_node_partial_state` for each + `list_splice_tail(&pc.slabs,
 ///    &n->partial)` (the remaining collection back on partial TAIL).
-pub fn __refill_objects_node(
-    state: &mut SlubState,
+pub fn __refill_objects_node<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     p: &mut [u64],
@@ -2284,8 +2284,8 @@ pub fn __refill_objects_node(
 /// Flags-aware form of [`__refill_objects_node`], including the pin's
 /// `allow_spin` node-list acquisition mode.  The ordinary refill wrapper
 /// above selects the blocking form used by `refill_objects`.
-pub fn __refill_objects_node_with_flags(
-    state: &mut SlubState,
+pub fn __refill_objects_node_with_flags<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     p: &mut [u64],
@@ -2293,7 +2293,7 @@ pub fn __refill_objects_node_with_flags(
     max_objects: u32,
     allow_spin: bool,
 ) -> Result<u32, SlabError> {
-    let s = cache_snapshot(state, cache_id)?;
+    let s = state.cache_snapshot(cache_id)?;
     let mut pc = PartialBulkContext::new();
     // 1. the collection.
     if !get_partial_node_bulk_with_flags(
@@ -2352,7 +2352,7 @@ pub fn __refill_objects_node_with_flags(
     // 5. the splice tail: the remaining collection chain back on the
     //    partial TAIL (set_node_partial_state per slab + the
     //    list_splice_tail boundary relink — one lock hold inside).
-    let lists = &mut state.node_lists[cache_id as usize];
+    let lists = &mut state.node_lists()[cache_id as usize];
     lists.splice_partial_tail(model, &mut pc)?;
     Ok(refilled)
 }

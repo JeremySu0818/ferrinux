@@ -15,7 +15,7 @@ use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::shared::SharedSlub;
 use slub::sheaf::{new_slab, PartialBulkContext, SlubState, GFP_KERNEL, SHEAF_NONE};
-use slub::slab::{alloc_from_new_slab, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slab::{alloc_from_new_slab, object_address, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 use std::sync::{Arc, Barrier};
 
@@ -363,6 +363,63 @@ fn shared_partial_prefix_and_slow_free_preserve_ownership() {
             .slab_observation_on_cpu(cache, fixture.free_base)
             .unwrap(),
         (63, false, 0, null)
+    );
+    assert_eq!(
+        shared.node_lock_observation_on_cpu(cache).unwrap(),
+        (false, true, 0)
+    );
+}
+
+#[test]
+fn shared_node_refill_returns_leftover_to_partial_tail() {
+    let (state, model, fixture) = setup();
+    let shared = SharedSlub::new(state, model);
+    let cache = fixture.cache;
+    let first = fixture.partial[0];
+    let second = fixture.partial[1];
+    let third = fixture.partial[2];
+    let mut p = [0u64; 1];
+
+    assert_eq!(
+        shared
+            .refill_objects_node_with_flags_shared(cache, &mut p, 1, 1, true)
+            .unwrap(),
+        1
+    );
+    assert_eq!(p[0], object_address(first, 64, 1));
+    assert_eq!(
+        shared.slab_observation_on_cpu(cache, first).unwrap(),
+        (2, true, 3, second)
+    );
+    assert_eq!(shared.slab_observation_on_cpu(cache, second).unwrap().2, 3);
+    assert_eq!(shared.slab_observation_on_cpu(cache, third).unwrap().2, 3);
+
+    let null = slabmem::PARTIAL_NULL;
+    assert_eq!(
+        shared.slab_list_links_on_cpu(cache, second).unwrap(),
+        (third, null)
+    );
+    assert_eq!(
+        shared.slab_list_links_on_cpu(cache, third).unwrap(),
+        (first, second)
+    );
+    assert_eq!(
+        shared.slab_list_links_on_cpu(cache, first).unwrap(),
+        (null, third)
+    );
+
+    // The ordinary shared form repeats the operation on the new head and
+    // returns its leftover to the tail as well.
+    assert_eq!(
+        shared
+            .refill_objects_node_shared(cache, &mut p, 1, 1)
+            .unwrap(),
+        1
+    );
+    assert_eq!(p[0], object_address(second, 64, 1));
+    assert_eq!(
+        shared.slab_observation_on_cpu(cache, second).unwrap(),
+        (2, true, 3, third)
     );
     assert_eq!(
         shared.node_lock_observation_on_cpu(cache).unwrap(),
