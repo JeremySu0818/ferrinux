@@ -32,7 +32,8 @@ Empty-slab discard now decrements node counters after releasing the node
 list lock, matching the pin; the disposable before/after ordering probe passes.
 The frozen snapshot passes 24 sheaf tests, 260 SLUB tests in each profile,
 and 1,872 workspace tests; differentials and payload build/verify pass
-(`ec91d578…c4b9`). Its Miri pool and QEMU matrix are pending.
+(`ec91d578…c4b9`). Its QEMU matrix passed 20/20 with one bounded `reg2048`
+retry; its Miri pool is pending.
 
 Read-only next audit: `SharedSlub` still serializes the whole state/model.
 The next split must give per-CPU sheaf/CPU ownership separate guards from
