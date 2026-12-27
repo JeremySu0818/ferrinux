@@ -134,13 +134,31 @@ A compile-fail probe also confirmed that
 an external `SlabFreeState` implementation is rejected by the sealed supertrait
 (`sealed-trait-misuse.log.gz`).
 
-## Optimistic-return next case
+## Optimistic-return field split — 2026-12-28
 
-`__slab_try_return_freelist` and `try_return_freelist_with_snapshot` can use
-the same sealed state interface and node/model guards as the slow free. The
-distinguishing fixture is a full slab with a detached leftover chain while a
-concurrent free changes the old freelist pair: the pin makes one CAS attempt,
-returns `false` on conflict without changing the record or partial list, and
-adds the slab at the partial TAIL only after success. A shared implementation
-must preserve that one-attempt behavior and the node-lock/IRQ restoration on
-both outcomes; it must not turn the operation into `__slab_free`'s retry loop.
+`__slab_try_return_freelist` and `try_return_freelist_with_snapshot` now use
+the same sealed state interface as the slow free. `SharedSlub` exposes both
+wrapper and snapshot-form entries through `with_shared_free_state`, preserving
+one CAS attempt, TAIL insertion only after success, and node-lock/IRQ
+restoration on every outcome. The stale-snapshot regression verifies that a
+concurrent free leaves the pair and partial list unchanged; the success
+regression verifies TAIL re-add and lock restoration. SLUB debug/release passed
+**272 tests each**, and the staged workspace gate passed **1,884 tests**. Miri
+job `17df357afa65` is preliminary because the shared guard helper was restaged;
+a final-snapshot run is required. A direct pinned-C differential for the new
+shared optimistic-return entries also remains open; the reclaim and SMP oracle
+controls do not exercise those entries. Live scheduler/IRQ execution and the
+remaining replacement/ownership work stay open.
+
+## Partial-refill next case
+
+`refill_objects` and `__refill_objects_node` need the node and buddy/model
+owners for collection, detach, optimistic return, and fallback. A per-CPU owner
+is required only when the caller actually holds the sheaf lock; refill entry
+points do not universally acquire it. The distinguishing fixture has two CPUs
+with independent main sheaves while one collects a node-partial prefix and the
+other slow-frees an object. Verify distinct object identities, a coherent
+partial chain, and retained leftover ownership on an optimistic conflict. A
+trylock decline must leave the main size and partial chain unchanged; the
+optimistic conflict must take the detached-remainder fallback rather than
+becoming `__slab_free`'s retry loop.

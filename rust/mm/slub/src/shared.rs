@@ -20,8 +20,9 @@ use crate::free::try_free_to_pcs;
 use crate::lock::{CpuLock, CpuState};
 use crate::rcu::RcuQueue;
 use crate::sheaf::{
-    __slab_free, alloc_from_pcs, virt_to_slab, DetachedFreelist, SlabFreeState, SlubState,
-    NR_POSSIBLE_CPUS, NUMA_MEM_ID, SHEAF_BOOTSTRAP, SHEAF_NONE,
+    __slab_free, __slab_try_return_freelist, alloc_from_pcs, try_return_freelist_with_snapshot,
+    virt_to_slab, DetachedFreelist, SlabFreeState, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID,
+    SHEAF_BOOTSTRAP, SHEAF_NONE,
 };
 use crate::slab::{
     object_index, CacheRegistry, NodeLists, SlabError, SlabVmstat, CACHE_CAP, MAX_OBJS_PER_SLAB,
@@ -395,6 +396,35 @@ impl<'a> SharedSlub<'a> {
         result
     }
 
+    fn with_shared_free_state<T>(
+        &self,
+        f: impl FnOnce(&mut SharedFreeState<'_>, &mut BuddyObjModel<'_>) -> Result<T, SlabError>,
+    ) -> Result<T, SlabError> {
+        let _state_guard = self.read_guard();
+        let _node_guard = self.node_guard();
+        let _model_guard = self.model_guard();
+        let state_ptr = self.state.get();
+        let model_ptr = self.model.get();
+        // SAFETY: the state read guard excludes whole-state writers. The node
+        // guard owns node_lists/rcu/vmstat/restore_error and the model guard
+        // owns the buddy model. Each mutable field is projected separately;
+        // no whole-state mutable reference is formed.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let node_lists = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).node_lists) };
+        let rcu = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu) };
+        let vmstat = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).vmstat) };
+        let restore_error = unsafe { &*core::ptr::addr_of!((*state_ptr).restore_error) };
+        let mut free_state = SharedFreeState {
+            registry,
+            node_lists,
+            rcu,
+            vmstat,
+            restore_error,
+        };
+        let model = unsafe { &mut *model_ptr };
+        f(&mut free_state, model)
+    }
+
     /// Free through the pinned per-CPU entry, retaining the serialized fast
     /// check and using the field-split slow path when PCS return declines.
     pub fn kmem_cache_free_on_cpu(
@@ -429,43 +459,68 @@ impl<'a> SharedSlub<'a> {
     }
 
     fn slab_free_slow_on_cpu(&self, cache_id: u32, object: u64) -> Result<(), SlabError> {
+        self.with_shared_free_state(|free_state, model| {
+            let base_pfn = virt_to_slab(model, object)?;
+            let rec_cache = crate::slabmem::cache_id(model, base_pfn)?;
+            if rec_cache != cache_id {
+                return Err(SlabError::ObjectCacheMismatch(object, cache_id, rec_cache));
+            }
+            let s = free_state.cache_snapshot(cache_id)?;
+            let obj_idx = object_index(base_pfn, s.size, object)?;
+            let mut chain = [0; MAX_OBJS_PER_SLAB];
+            chain[0] = obj_idx;
+            let df = DetachedFreelist {
+                cache_id,
+                base_pfn,
+                chain,
+                chain_len: 1,
+            };
+            __slab_free(free_state, model, df)
+        })
+    }
+
+    /// Return a detached freelist through the field-split optimistic path.
+    pub fn try_return_freelist_shared(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+        head: i32,
+        cnt: u32,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            __slab_try_return_freelist(state, model, cache_id, base_pfn, head, cnt)
+        })
+    }
+
+    /// Snapshot-form of the field-split optimistic return. A stale pair
+    /// returns `false` without changing the record or partial list.
+    pub fn try_return_freelist_with_snapshot_shared(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+        head: i32,
+        cnt: u32,
+        old: crate::slabmem::FreelistSnapshot,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            try_return_freelist_with_snapshot(state, model, cache_id, base_pfn, head, cnt, old)
+        })
+    }
+
+    /// Observe node-list lock, IRQ, and preemption state under the node guard.
+    pub fn node_lock_observation_on_cpu(
+        &self,
+        cache_id: u32,
+    ) -> Result<(bool, bool, u32), SlabError> {
         let _state_guard = self.read_guard();
         let _node_guard = self.node_guard();
-        let _model_guard = self.model_guard();
         let state_ptr = self.state.get();
-        let model_ptr = self.model.get();
-        // SAFETY: the state read guard excludes whole-state writers. The node
-        // guard owns node_lists/rcu/vmstat/restore_error and the model guard
-        // owns the buddy model. Registry and per-CPU records are not mutably
-        // aliased here; each mutable field is projected separately.
-        let base_pfn = virt_to_slab(unsafe { &*model_ptr }, object)?;
-        let rec_cache = crate::slabmem::cache_id(unsafe { &*model_ptr }, base_pfn)?;
-        if rec_cache != cache_id {
-            return Err(SlabError::ObjectCacheMismatch(object, cache_id, rec_cache));
-        }
+        // SAFETY: the read guard excludes whole-state writers and the node
+        // guard protects list-lock state. The registry is read-only after init.
         let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
-        let node_lists = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).node_lists) };
-        let rcu = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu) };
-        let vmstat = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).vmstat) };
-        let restore_error = unsafe { &*core::ptr::addr_of!((*state_ptr).restore_error) };
-        let mut free_state = SharedFreeState {
-            registry,
-            node_lists,
-            rcu,
-            vmstat,
-            restore_error,
-        };
-        let s = free_state.cache_snapshot(cache_id)?;
-        let obj_idx = object_index(base_pfn, s.size, object)?;
-        let mut chain = [0; MAX_OBJS_PER_SLAB];
-        chain[0] = obj_idx;
-        let df = DetachedFreelist {
-            cache_id,
-            base_pfn,
-            chain,
-            chain_len: 1,
-        };
-        __slab_free(&mut free_state, unsafe { &mut *model_ptr }, df)
+        let _ = registry.get(cache_id)?;
+        let lists = unsafe { &*core::ptr::addr_of!((*state_ptr).node_lists[cache_id as usize]) };
+        Ok((lists.list_lock.held, lists.irq_enabled, lists.preempt_depth))
     }
 
     /// Observe slab counters and partial-list ownership under both guards.

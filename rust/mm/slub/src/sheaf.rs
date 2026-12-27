@@ -1751,15 +1751,15 @@ pub fn __slab_free<S: SlabFreeState + ?Sized>(
 /// conflict unlocks and returns false; only a successful update is followed
 /// by `add_partial(..., ADD_TO_TAIL)`.  In particular, this is not a retry
 /// loop and it does not rewrite the detached chain's links.
-pub fn __slab_try_return_freelist(
-    state: &mut SlubState,
+pub fn __slab_try_return_freelist<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
     head: i32,
     cnt: u32,
 ) -> Result<bool, SlabError> {
-    cache_snapshot(state, cache_id)?;
+    state.cache_snapshot(cache_id)?;
     let old = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
     try_return_freelist_with_snapshot(state, model, cache_id, base_pfn, head, cnt, old)
 }
@@ -1769,8 +1769,8 @@ pub fn __slab_try_return_freelist(
 /// (`false`) without changing the record or partial list.  This is the
 /// reusable operation used by the wrapper and by callers that already hold
 /// an old snapshot; it is deliberately not a retry loop.
-pub fn try_return_freelist_with_snapshot(
-    state: &mut SlubState,
+pub fn try_return_freelist_with_snapshot<S: SlabFreeState + ?Sized>(
+    state: &mut S,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
     base_pfn: u64,
@@ -1778,7 +1778,7 @@ pub fn try_return_freelist_with_snapshot(
     cnt: u32,
     old: crate::slabmem::FreelistSnapshot,
 ) -> Result<bool, SlabError> {
-    cache_snapshot(state, cache_id)?;
+    state.cache_snapshot(cache_id)?;
     if old.freelist as i64 as i32 != -1 {
         return Ok(false);
     }
@@ -1803,7 +1803,7 @@ pub fn try_return_freelist_with_snapshot(
         freelist: head as i64 as u64,
         counters: crate::slabmem::pack_counters(new_inuse, objects, frozen),
     };
-    let lists = &mut state.node_lists[cache_id as usize];
+    let lists = &mut state.node_lists()[cache_id as usize];
     let saved = lists.lock_irqsave()?;
     let result = (|| match crate::slabmem::compare_exchange_freelist(model, base_pfn, old, desired)?
     {
@@ -1819,7 +1819,7 @@ pub fn try_return_freelist_with_snapshot(
         (Err(error), Ok(())) => Err(error),
         (Ok(_), Err(error)) => Err(error),
         (Err(original), Err(restore)) => {
-            state.restore_error.set(Some(original));
+            state.record_restore_error(original);
             Err(restore)
         }
     }

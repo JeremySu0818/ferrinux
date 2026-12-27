@@ -29,6 +29,7 @@ use slub::cache::{calculate_min_partial, KmemCache, SLAB_KMALLOC};
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::kmalloc::KmallocCacheType;
+use slub::shared::SharedSlub;
 use slub::sheaf::{
     __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main,
     __refill_objects_node_with_flags, __slab_free, __slab_try_return_freelist, alloc_from_pcs,
@@ -44,6 +45,7 @@ use slub::slab::{
     alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
 };
 use slub::slabmem;
+use std::sync::Arc;
 
 /// B4a: the record view (replaces the deleted side-table snapshot) —
 /// the `struct slab` mirror fields read from the buddy memmap record
@@ -1452,6 +1454,75 @@ fn sh8_free_core() {
     assert_eq!(lists.partial_len(), 5);
     assert_eq!(lists.partial_at(&model, 0).unwrap(), 604);
     assert_eq!(lists.partial_at(&model, 4).unwrap(), 602);
+}
+
+fn setup_optimistic_shared(
+    state: &mut SlubState,
+    model: &mut Model,
+) -> (u32, u64, i32, u32, slabmem::FreelistSnapshot) {
+    seed_blocks(model, 700, 1);
+    let (a, _b) = setup_ab(state);
+    let base = new_slab(
+        state,
+        model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let mut out = [0u64; 64];
+    take_from_slab(state, model, a, base, &mut out, 2);
+    state.node_lists[a as usize]
+        .remove_partial(model, base)
+        .unwrap();
+    let (head, count) = slabmem::freelist_detach(model, base).unwrap();
+    let stale = slabmem::pair_snapshot_mut(model, base).unwrap();
+    (a, base, head, count, stale)
+}
+
+#[test]
+fn shared_try_return_adds_partial_tail() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, base, head, count, _stale) = setup_optimistic_shared(&mut state, &mut model);
+    let shared = Arc::new(SharedSlub::new(state, model));
+    assert!(shared
+        .try_return_freelist_shared(a, base, head, count)
+        .unwrap());
+    assert_eq!(
+        shared.slab_observation_on_cpu(a, base).unwrap(),
+        (2, true, 1, base)
+    );
+    assert_eq!(
+        shared.node_lock_observation_on_cpu(a).unwrap(),
+        (false, true, 0)
+    );
+}
+
+#[test]
+fn shared_try_return_conflict_preserves_pair_and_restores_lock() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, base, head, count, stale) = setup_optimistic_shared(&mut state, &mut model);
+    slabmem::set_freepointer(&mut model, base, 64, 0, 3, -1).unwrap();
+    slabmem::set_freelist_head(&mut model, base, 3).unwrap();
+    slabmem::set_inuse(&mut model, base, 63).unwrap();
+    let shared = Arc::new(SharedSlub::new(state, model));
+    assert!(!shared
+        .try_return_freelist_with_snapshot_shared(a, base, head, count, stale)
+        .unwrap());
+    assert_eq!(
+        shared.slab_observation_on_cpu(a, base).unwrap(),
+        (63, false, 0, slabmem::PARTIAL_NULL)
+    );
+    assert_eq!(
+        shared.node_lock_observation_on_cpu(a).unwrap(),
+        (false, true, 0)
+    );
 }
 
 #[test]
