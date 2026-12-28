@@ -279,7 +279,12 @@ in-tree stores are migrated. The default start-split operation returns
   `20ff700c16510e09906ea3b8ff0552ff904502083d311edc6d0f6665be7b7a12`.
   The workspace uses `mmap` with `test = false`; the focused scope logs remain
   the regression evidence. Full release workspace and affected Miri remain
-  pending. The `do_madvise` and `do_mlock` global merge callers remain follow-up.
+  `scope-release-workspace.log.gz` records job `a0f93b2454c0` at revision
+  `1031522f`: the full release workspace exited 0 with 1,954 passed tests, zero
+  failed and zero ignored. Its raw SHA-256 is
+  `1d6a32511af186091263762ae74da91b045b44e93ac2aa72c65ffee7bc8444f2`.
+  Affected Miri remains pending. The `do_madvise` and `do_mlock` global merge
+  callers remain follow-up.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent

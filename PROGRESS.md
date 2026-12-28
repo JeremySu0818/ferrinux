@@ -12,8 +12,9 @@ Earlier directional recovery has native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for VMA fixes through sticky
 merges and brk attributes; affected Miri remains pending. The range-scoped
 `do_mprotect` and permanent `replace_all` preflight regressions pass native
-debug/release; debug jobs `bcfcca4a90d9`/`06e0b84419a8` passed 1,954 tests.
-Miri admission remains blocked: 7,283 MiB available < 13,312 MiB required;
+debug/release; scoped jobs `bcfcca4a90d9`/`a0f93b2454c0` and preflight jobs
+`06e0b84419a8`/`5529cd483792` each passed 1,954 tests. Miri admission remains
+blocked: 7,283 MiB available < 13,312 MiB required;
 stale job `fb1867c92eb6` has `matches_index: false`. Full release,
 post-preflight failure injection, affected Miri, unmodeled merge attributes,
 and sibling global merge callers remain open. Allocator/VMA recovery is not

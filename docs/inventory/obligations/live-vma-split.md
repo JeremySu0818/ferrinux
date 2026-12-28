@@ -305,7 +305,10 @@ checks legitimate A/B merging and forced-free rollback. Native lib/integration
 debug and release suites and Clippy pass. Debug workspace job `bcfcca4a90d9`
 passed 1,954 tests with zero failures or ignores and matching staged Rust inputs;
 its raw log is `scope-workspace.log.gz`. Full release workspace and affected Miri
-remain open. The `do_madvise` and `do_mlock` global merge callers remain follow-up.
+remain open. Full release workspace job `a0f93b2454c0` passed 1,954 tests at
+committed revision `1031522f` with a clean source tree; its raw log is
+`scope-release-workspace.log.gz`. Affected Miri remains open. The `do_madvise`
+and `do_mlock` global merge callers remain follow-up.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed
