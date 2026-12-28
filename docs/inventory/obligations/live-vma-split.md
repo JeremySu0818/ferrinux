@@ -138,9 +138,10 @@ read-error audit is explicitly scoped as follows:
 - `do_mprotect`: the initial lookup, pre-mutation record preflight, coverage and
   post-split reads, `set`, and successful-path merge now use checked operations;
   write/remove failure atomicity remains open.
-- `do_brk`: checked preflight, initial lookup, grow iteration, and extend
-  reads/`set` now return `oldbrk` on backing read failure before mutation;
-  merge/write failure atomicity remains open.
+- `do_brk`: checked preflight, initial lookup, grow iteration, extend reads/`set`,
+  and `[base, newbrk)` intersection now reject overlap or backing read failure
+  with `oldbrk` before mutation; compatibility merge calls and write failure
+  atomicity remain open.
 - `do_mlock`: preflight, checked iteration and post-split reads, checked `set`,
   accounting after a successful write, and checked successful-path merge are
   implemented; split/write/merge failure atomicity remains open.
@@ -246,8 +247,18 @@ job `b9b85fbcab7a` passed 1,954 tests at revision `97348e22`; `do_brk` and early
 `do_mprotect` compatibility merge calls, rollback failure and dual-error ownership,
 and Miri verification remain open.
 
+A disposable-export `do_brk` overlap probe
+(`docs/evidence/directional-munmap-20261228/brk-overlap-read-before.log.gz`)
+showed an overlapping grow returning `0x3000` with A extended over B. The
+candidate now checks `[base, newbrk)` with the checked intersection API and
+returns `oldbrk` on overlap or backing read failure. The fixed regression is in
+`brk-overlap-read-after.log.gz`. Debug workspace job `1f211c36941e` passed 1,954
+tests with zero failures or ignores and matching staged Rust inputs; its raw log is
+`brk-overlap-workspace.log.gz`. The full release workspace, compatibility merge
+calls, and affected Miri verification remain open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,
-and merge-recovery fixes and currently has `matches_index: false`. Its result must not be used for the
+merge-recovery, and brk-overlap fixes and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.

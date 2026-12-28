@@ -1325,6 +1325,12 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
     if mm.map_count() > max_map_count {
         return oldbrk;
     }
+    // Do not extend over an existing mapping.  A backing read failure is also
+    // a failed grow and must leave the original brk and VMAs untouched.
+    match mm.try_find_vma_intersection(base, newbrk) {
+        Ok(Some(_)) | Err(_) => return oldbrk,
+        Ok(None) => {}
+    }
     // Extend the VMA ending exactly at `base`.
     let mut extend = None;
     for i in 0..mm.map_count() {

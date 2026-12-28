@@ -1808,4 +1808,77 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn brk_overlap_rejected_without_mutation() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(overlap: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    mm.insert(a).unwrap();
+                    let b = VmArea {
+                        vm_start: 0x2500,
+                        vm_end: 0x3500,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    if overlap {
+                        mm.insert(b).unwrap();
+                    }
+                    mm.brk = 0x2000;
+                    mm.start_brk = 0x1000;
+                    let result = crate::do_brk(&mut mm, 0x3000, crate::DEFAULT_MAX_MAP_COUNT);
+                    let brk_after = mm.brk;
+                    std::println!(
+                        "overlap={overlap} result={result:#x} brk_after={brk_after:#x} final_a={:?} final_b={:?}",
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    if overlap {
+                        assert_eq!(result, 0x2000);
+                        assert_eq!(brk_after, 0x2000);
+                        assert_eq!(mm.get(0), Some(a));
+                        assert_eq!(mm.get(1), Some(b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        assert_eq!(result, 0x3000);
+                        assert_eq!(brk_after, 0x3000);
+                        assert_eq!(mm.get(0).unwrap().vm_end, 0x3000);
+                        assert_eq!(mm.map_count(), 1);
+                    }
+                }
+                run(false, 937);
+                run(true, 938);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }

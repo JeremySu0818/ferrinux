@@ -199,6 +199,19 @@ in-tree stores are migrated. The default start-split operation returns
   `a468113a19d33eaa24df3657f6d93bb257b70e7d28894b7c07f5b5c227766ec2`.
   Affected Miri and live integration verification remain pending. `do_brk` and
   early `do_mprotect` compatibility merge calls remain follow-up work.
+- `brk-overlap-read-before.log.gz`: a disposable-export probe showed an
+  overlapping grow returning `0x3000` with A extended over B.
+  `brk-overlap-read-after.log.gz` verifies the fixed intersection check returns
+  `oldbrk` with both records unchanged and preserves the no-overlap control.
+  `brk-overlap-native-debug.log.gz` and `brk-overlap-native-release.log.gz` each
+  pass 46 integration tests; `brk-overlap-clippy.log.gz` passes.
+  `brk-overlap-fmt-base.log.gz` and `brk-overlap-fmt-final.log.gz` preserve the
+  pre-existing fmt failure at the exact base and candidate. `brk-overlap-workspace.log.gz`
+  records debug workspace job `1f211c36941e`: exit 0, 1,954 passed tests in 351
+  result blocks, zero failed and zero ignored, with both staged Rust blob identities
+  matching the index. Its raw SHA-256 is
+  `78f8a77cd13237d4f6899dee64e3f0589baed486c020369172b0991c4de62f28`.
+  The full release workspace and affected Miri runs remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
