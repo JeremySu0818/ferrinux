@@ -6,8 +6,8 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Local partial commits through `df0702aa941cddf84f6838005f915fdfcebe3e78`
-preserve verified units with the enabled hook. Release workspace, current Miri,
+Local partial commits include the deferred-preflight implementation and
+verification receipts with the enabled hook. Release workspace, current Miri,
 payload, and QEMU remain open.
 
 The committed candidate includes remainder restoration, oversize charging, and
@@ -17,8 +17,9 @@ Workspace `b2f66cf2ec87` passed 1,917 tests and clean native `0d1581700fd5`
 passed 305/profile at parent `0e9e426c1d` with identical Rust inputs; earlier
 receipts are historical. Affected targets and 41 harness tests pass. The stale-
 target native failure is retained as failed evidence. Workspace `148518959fa2`
-passed 1,917 tests with exact HEAD/input identity; release workspace, Miri
-(`free_tests`/`shrink_tests`), payload, and QEMU remain open on `df0702aa`.
+and retry `9335ac4678e4` passed 1,917 tests with exact HEAD/input identity;
+release workspace, Miri
+(`free_tests`/`shrink_tests`), payload, and QEMU remain open on the current HEAD.
 Older Miri `8b31651910f6` is historical; wait for safe memory. Immediate-
 free/barn/public-bulk recovery, prefill/Maple Tree, and SMP/IRQ/hotplug stay open.
 `smp` stays recheck; QEMU remains 11.1.4.

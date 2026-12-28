@@ -1,0 +1,9 @@
+Launcher attempt 288ba306bc88 failed before running tests, 2026-12-28.
+HEAD: 1f17dddeb46920a360b007de6f1887872cdfdf6c
+Exit: 1. The runner reported: Run python3 tools/tests/context.py --skills before
+proceeding: concurrency, failure-recovery. No workspace test log or test result
+was produced. The required risk pages were loaded and retry job 9335ac4678e4
+was launched with a fresh log path. This is a launcher prerequisite failure,
+not a source or test regression.
+Original runner log: workspace-head-1f17ddde-launch-failed.log
+Job record: workspace-head-1f17ddde-launch-failed-job.json
