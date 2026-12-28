@@ -1645,6 +1645,58 @@ pub(crate) fn validate_bulk_objects(
     Ok(())
 }
 
+/// Validate the lookups that `kmem_cache_free` performs before `slab_free`.
+/// Later free-path failures remain caller-owned; this only prevents an
+/// invalid charged object from being discovered after barn lists are detached.
+fn preflight_charged_object(model: &BuddyObjModel<'_>, sheaf: &Sheaf) -> Result<(), SlabError> {
+    if sheaf.charged_obj == 0 {
+        return Ok(());
+    }
+    let base = virt_to_slab(model, sheaf.charged_obj)?;
+    let recorded_cache = crate::slabmem::cache_id(model, base)?;
+    if recorded_cache != sheaf.mem_cache_id {
+        return Err(SlabError::ObjectCacheMismatch(
+            sheaf.charged_obj,
+            sheaf.mem_cache_id,
+            recorded_cache,
+        ));
+    }
+    Ok(())
+}
+
+/// Validate every barn sheaf before `barn_shrink` detaches any list. The
+/// partial and full entries are flushed, and the empty entries are released;
+/// validating all three keeps an invalid object from stranding barn ownership.
+pub(crate) fn preflight_barn_shrink(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    cache_id: u32,
+) -> Result<(), SlabError> {
+    let barn = &state.barns[cache_id as usize];
+    // The blocking barn lock is acquired before barn_shrink reads or detaches
+    // its lists. Do not let validation hide that fail-loud contention result.
+    if barn.lock.busy() {
+        return Err(SlabError::LocalLockContended);
+    }
+    let partial = (barn.sheaf_partial != SHEAF_NONE).then_some(barn.sheaf_partial);
+    for id in partial
+        .into_iter()
+        .chain(barn.full[..barn.full_len].iter().copied())
+        .chain(barn.empty[..barn.empty_len].iter().copied())
+    {
+        let sheaf = state.sheaf_pool.get(id)?;
+        validate_sheaf_flush_size(sheaf.size)?;
+        validate_bulk_objects(
+            state,
+            model,
+            cache_id,
+            &sheaf.objects[..sheaf.size as usize],
+        )?;
+        preflight_charged_object(model, sheaf)?;
+    }
+    Ok(())
+}
+
 /// `build_detached_freelist(s, size, p, df)` (slub.c:7248-7310) — the
 /// progressive slab-grouping scan.
 ///

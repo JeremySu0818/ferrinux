@@ -12,14 +12,13 @@ passed 1,918 tests in the release profile at `dc769f94` with zero failed or
 ignored cases; its raw log and identity receipt are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/`.
 Earlier debug/native receipts (`77792a197dfc`, 1,918 tests and 306/profile)
-are in that directory. A combined barn candidate is scratch-only at
-`/tmp/opencode/ferrinux-charged-probe`; its patch and evidence are in
-`/tmp/opencode/`. It passes affected 51/24/14/13 targets and full SLUB native
-308/308 in both profiles. It has not been promoted or verified live. A separate
-immediate-free scratch repro with `ZoneUninitialized` confirms loss of the slab
-record and node accounting after
-the final non-RCU free; a last-free preflight passes in scratch, but the shrink
-sibling and the full buddy-failure matrix remain open.
+are in that directory. The combined barn candidate is staged live; evidence is
+under `docs/evidence/smp-locking/rcu-slab-overflow-20261228/barn-preflight-20261228/`.
+Live affected 51/24/14/13 and full native 308/308 pass in both profiles;
+exact-HEAD debug workspace `d0cb71f43f42` passed 1,920 tests with matching
+staged identity. It is ready for local commit. A separate immediate-free
+scratch candidate also passes 308/308; its last-free and shrink regressions are
+covered, but the full buddy-failure matrix remains open.
 
 Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; raw evidence is
 archived under

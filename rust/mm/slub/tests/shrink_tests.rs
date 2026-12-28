@@ -521,3 +521,114 @@ fn shrink_defer_error_preserves_partial_surgery() {
     assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
     assert_eq!(state.node_lists[id as usize].total_objects, 0);
 }
+
+#[test]
+fn barn_shrink_invalid_full_sheaf_preserves_lists() {
+    use slub::shrink::barn_shrink;
+
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let cache = test_cache("barn-invalid-full");
+    let id = state.registry.insert(cache).unwrap();
+    make_slab(&mut state, &mut model, id, 3060, 1);
+    let sheaf = state.sheaf_pool.alloc(id, 4).unwrap();
+    let invalid = ZONE_BASE + 900 * 4096;
+    {
+        let entry = state.sheaf_pool.get_mut(sheaf).unwrap();
+        entry.objects[0] = invalid;
+        entry.size = 1;
+    }
+    state.barns[id as usize].allocated = true;
+    state.barns[id as usize].put_full_sheaf(sheaf).unwrap();
+
+    let saved = state.barns[id as usize].lock_irqsave().unwrap();
+    assert_eq!(
+        barn_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::LocalLockContended)
+    );
+    assert_eq!(state.barns[id as usize].nr_full(), 1);
+    state.barns[id as usize].unlock_irqrestore(saved).unwrap();
+
+    let result = barn_shrink(&mut state, &mut model, &[ZONE_DMA], id);
+    assert_eq!(result, Err(SlabError::SlabNotFound(invalid)));
+    assert_eq!(state.barns[id as usize].nr_full(), 1);
+    assert_eq!(state.barns[id as usize].nr_empty(), 0);
+    assert_eq!(
+        state.barns[id as usize].sheaf_partial,
+        slub::sheaf::SHEAF_NONE
+    );
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 1);
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().objects[0], invalid);
+
+    state.sheaf_pool.get_mut(sheaf).unwrap().objects[0] = slub::slab::slab_address(3060);
+    assert_eq!(barn_shrink(&mut state, &mut model, &[ZONE_DMA], id), Ok(()));
+    assert_eq!(state.barns[id as usize].nr_full(), 0);
+    assert!(state.sheaf_pool.get(sheaf).is_err());
+}
+
+#[test]
+fn barn_shrink_charged_object_failures_preserve_lists() {
+    use slub::shrink::barn_shrink;
+
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let id = state.registry.insert(test_cache("barn-charged")).unwrap();
+    let other = state
+        .registry
+        .insert(test_cache("barn-charged-other"))
+        .unwrap();
+    make_slab(&mut state, &mut model, id, 3060, 1);
+    let charged = slub::slab::slab_address(3060);
+    let main = state.sheaf_pool.alloc(id, 4).unwrap();
+    state.cache_sheaves[id as usize].percpu[0].main = main;
+    let sheaf = state.sheaf_pool.alloc(id, 4).unwrap();
+    {
+        let entry = state.sheaf_pool.get_mut(sheaf).unwrap();
+        entry.charged_obj = charged;
+        entry.mem_cache_id = other;
+        entry.size = 0;
+    }
+    state.barns[id as usize].allocated = true;
+    state.barns[id as usize].put_full_sheaf(sheaf).unwrap();
+
+    assert_eq!(
+        barn_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::ObjectCacheMismatch(charged, other, id))
+    );
+    assert_eq!(state.barns[id as usize].nr_full(), 1);
+    assert_eq!(state.barns[id as usize].nr_empty(), 0);
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().charged_obj, charged);
+
+    let invalid = ZONE_BASE + 901 * 4096;
+    {
+        let entry = state.sheaf_pool.get_mut(sheaf).unwrap();
+        entry.charged_obj = invalid;
+        entry.mem_cache_id = id;
+    }
+    assert_eq!(
+        barn_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::SlabNotFound(invalid))
+    );
+    assert_eq!(state.barns[id as usize].nr_full(), 1);
+    assert_eq!(state.barns[id as usize].nr_empty(), 0);
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().charged_obj, invalid);
+
+    {
+        let entry = state.sheaf_pool.get_mut(sheaf).unwrap();
+        entry.charged_obj = charged;
+        entry.mem_cache_id = id;
+    }
+    assert_eq!(barn_shrink(&mut state, &mut model, &[ZONE_DMA], id), Ok(()));
+    assert_eq!(state.barns[id as usize].nr_full(), 0);
+    assert!(state.sheaf_pool.get(sheaf).is_err());
+    // The fast free transfers ownership to the real main sheaf; the slab's
+    // inuse accounting stays unchanged until that sheaf is flushed.
+    assert_eq!(slabmem::inuse(&model, 3060).unwrap(), 1);
+    let main_entry = state.sheaf_pool.get(main).unwrap();
+    assert_eq!(main_entry.size, 1);
+    assert_eq!(main_entry.objects[0], charged);
+
+    assert_eq!(barn_shrink(&mut state, &mut model, &[ZONE_DMA], id), Ok(()));
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().objects[0], charged);
+}

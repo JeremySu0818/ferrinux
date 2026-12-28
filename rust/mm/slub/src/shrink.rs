@@ -86,6 +86,7 @@ pub fn barn_shrink(
     if !state.barns[cache_id as usize].allocated {
         return Ok(());
     }
+    crate::sheaf::preflight_barn_shrink(state, model, cache_id)?;
     let (full, full_len, empty, empty_len) = state.barns[cache_id as usize].take_all()?;
     // list_add puts the partial sheaf ahead of the detached full list.
     let partial = core::mem::replace(

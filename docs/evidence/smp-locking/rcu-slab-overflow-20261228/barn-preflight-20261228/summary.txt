@@ -1,0 +1,69 @@
+Combined barn shrink preflight, 2026-12-28.
+Base commit: 557eb8caf4ba27e8f87bc2ba44ac561780ac386a.
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+Exact staged patch: barn-preflight.patch.gz.
+
+Counterexamples and corrections:
+- A full barn sheaf with an invalid object previously reached take_all, which
+  cleared the barn lists before sheaf_flush_unused returned SlabNotFound. The
+  new preflight validates partial, full, and empty sheaf IDs, flush sizes, and
+  flush objects before detachment. The regression preserves list counts and
+  sheaf contents, then repairs the object and completes the free once.
+- With the barn lock held and an invalid full sheaf, validation initially
+  returned SlabNotFound before the existing LocalLockContended path. The
+  preflight now checks barn.lock.busy() before reading entries, preserving the
+  blocking-lock error precedence.
+- A sheaf with an invalid charged_obj previously lost its barn ownership in
+  free_empty_sheaf after detachment. The preflight now performs the same slab
+  lookup and cache-identity checks that kmem_cache_free makes before slab_free.
+  Later PCS/lock and other free-path failures remain open.
+
+Failing traces:
+- barn-invalid-before.log.gz: original invalid full object; nr_full changed
+  from 1 to 0.
+- barn-lock-before.log.gz: held lock plus invalid full object returned
+  SlabNotFound instead of LocalLockContended.
+- barn-charged-before.log.gz: invalid charged object; nr_full changed from 1
+  to 0.
+- barn-charged-comprehensive-before.log.gz: with only the charged helper
+  disabled, the cache-mismatch case lost the barn list.
+
+Passing focused and scratch traces:
+- barn-lock-after-debug.log.gz and barn-lock-after-release.log.gz: 1/1 each.
+- barn-charged-after-debug.log.gz: comprehensive charged-object regression.
+- barn-affected-scratch-debug.log.gz and barn-affected-scratch-release.log.gz:
+  sheaf 51, free 24, RCU 14, shrink 13; zero failed or ignored.
+- barn-full-scratch-debug.log.gz and barn-full-scratch-release.log.gz: 308/308
+  in each profile, zero failed or ignored. The first full attempt lacked the
+  scratch oracle scenario file and is retained separately as
+  barn-full-scratch-environment-failure.log.gz; the complete rerun exported the
+  input and passed.
+
+Live verification (fresh target /tmp/opencode/ferrinux-barn-live-target.eyA6Wz):
+- barn-live-affected-debug.log.gz and barn-live-affected-release.log.gz:
+  sheaf 51, free 24, RCU 14, shrink 13; zero failed or ignored.
+- barn-live-full-debug.log.gz and barn-live-full-release.log.gz: 308/308 in
+  each profile, zero failed or ignored.
+- barn-live-clippy.log.gz: clean. cargo fmt --check -p slub and the 41-test
+  repository harness also pass.
+
+Exact-HEAD debug workspace:
+- Job d0cb71f43f42 passed at 557eb8caf4 with exit 0.
+- workspace-debug.log.gz: 351 result lines, 1920 passed, zero failed or ignored.
+- Raw log SHA-256: e26027adce8237f32ffa5173558db667c1cedc5d568ab4a0d12a721c3b5c8fb8.
+- The embedded staged diff exactly matches the current index; both new barn
+  regressions report ok. See workspace-debug-summary.txt and
+  workspace-debug-job.json.
+
+Review limits and open gates:
+- barn_shrink has serialized &mut SlubState callers; no SharedSlub barn_shrink
+  caller exists. The held-lock regression covers error precedence, not live
+  SMP. Valid charged lookup/free paths are read-only until the real free.
+- Invalid objects are Rust fail-loud model injections. Pinned C has void
+  bulk/kfree corruption paths, so these are not direct-C differentials for
+  invalid inputs; the valid charged control exercises the real Rust consumer.
+- Later charged-free/PCS failures, immediate non-RCU __free_slab/buddy failures,
+  public-bulk remainder recovery, fresh current Miri plus free_tests and
+  shrink_tests, release workspace for this candidate, payload, QEMU, and live
+  SMP/IRQ/CPU-hotplug/direct-C differential remain open. The separate
+  immediate-free scratch candidate is not part of this commit.

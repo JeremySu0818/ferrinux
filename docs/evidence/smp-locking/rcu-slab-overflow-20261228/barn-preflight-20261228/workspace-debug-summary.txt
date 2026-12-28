@@ -1,0 +1,23 @@
+Exact-HEAD debug workspace job d0cb71f43f42: state passed, exit 0.
+HEAD: 557eb8caf4ba27e8f87bc2ba44ac561780ac386a
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-barn-workspace-target.bi8roW CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/barn-preflight-20261228/workspace-debug.log.gz
+Raw log: workspace-debug.log.gz
+Raw log SHA-256: e26027adce8237f32ffa5173558db667c1cedc5d568ab4a0d12a721c3b5c8fb8
+
+Workspace result: 351 result lines; 1920 passed; 0 failed; 0 ignored.
+No FAILED, panicked, error: test failed, or error: could not compile marker is
+present. The only warnings are the existing drivers-i2c done_after dead-code
+warning and mm/memblock unused-mut warning; no SLUB warning was emitted.
+Both barn_shrink_invalid_full_sheaf_preserves_lists and
+barn_shrink_charged_object_failures_preserve_lists report ok.
+
+Input identity: the log Base equals the inspected HEAD. Its embedded staged
+raw diff exactly matches the current index for rust/ and tools/tests/run_miri.py.
+The Rust worktree has no unstaged or untracked tested inputs. The operator-only
+prompts/ directory was excluded from status checks.
+
+Scope: exact-HEAD debug workspace verification for the combined barn candidate.
+Release workspace, fresh current Miri plus free_tests and shrink_tests, payload,
+QEMU, later charged-free failures, immediate-free recovery, public-bulk recovery,
+and live SMP/IRQ/CPU-hotplug/direct-C differential remain open.
