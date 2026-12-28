@@ -11,8 +11,8 @@ use mmap::slab_mm::{deserialize, serialize, SlabMmStruct};
 use mmap::{
     do_brk, do_madvise, do_mlock, do_mmap, do_mprotect, do_mremap, do_munlock, do_munmap,
     get_unmapped_area, mmap_region, remap_file_pages, MmStruct, VmArea, VmaStore, MADV_RANDOM,
-    MADV_REMOVE, MADV_SEQUENTIAL, MAP_ANONYMOUS, MAP_FIXED, MAP_PRIVATE, MAX_VMAS, MREMAP_MAYMOVE,
-    PROT_READ, PROT_WRITE, VM_READ,
+    MADV_REMOVE, MADV_SEQUENTIAL, MAP_ANONYMOUS, MAP_FIXED, MAP_PRIVATE, MAX_VMAS, MREMAP_FIXED,
+    MREMAP_MAYMOVE, PROT_READ, PROT_WRITE, VM_LOCKED, VM_READ,
 };
 use slub::cache::KmemCache;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
@@ -979,13 +979,72 @@ fn mremap_copy_then_source_split_matrix() {
                     assert_eq!(result, Ok(0x9000));
                     assert!(mm.find_vma_intersection(0x3000, 0x4000).is_none());
                 } else {
-                    // The model still reports the allocation error. The C
-                    // helper returns void, so only compare surviving state.
-                    assert_eq!(result, Err(-12));
+                    // move_vma returns the destination after a successful
+                    // copy even when best-effort source cleanup fails.
+                    assert_eq!(result, Ok(0x9000));
                     assert!(mm.find_vma_intersection(0x3000, 0x4000).is_some());
                 }
                 do_munmap(&mut mm, 0x1000, 0x9000).unwrap();
                 assert_eq!(mm.map_count(), 0);
+                for i in 0..u64::from(capacity) {
+                    mm.insert(vma((i + 1) << 12, (i + 2) << 12)).unwrap();
+                }
+                assert_eq!(mm.insert(vma(0x9000, 0xa000)), Err(-12));
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn mremap_move_cleanup_failure_returns_destination_and_preserves_accounting() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            for (fail, capacity) in [(0, 4), (1, 2), (2, 3)] {
+                let mut fixture = Fixture::default();
+                let mut model = fixture.seeded_model();
+                let mut mm = new_mm_with_capacity(&mut model, 750 + fail, capacity);
+                let mut source = vma(0x1000, 0x5000);
+                source.vm_flags |= VM_LOCKED;
+                mm.insert(source).unwrap();
+                mm.locked_vm = 4;
+                let result = do_mremap(
+                    &mut mm,
+                    0x3000,
+                    0x1000,
+                    0x1000,
+                    MREMAP_MAYMOVE | MREMAP_FIXED,
+                    0x9000,
+                );
+                let records = snapshot(&mm);
+                let pages: u64 = records
+                    .iter()
+                    .map(|v| (v.vm_end - v.vm_start) / mmap::PAGE_SIZE)
+                    .sum();
+                println!("move_locked fail={fail} result={result:?}");
+                print!(
+                    "move_locked_cleanup fail={fail} count={} total={pages} locked={}",
+                    mm.map_count(),
+                    mm.locked_vm
+                );
+                for v in &records {
+                    print!(" {},{},{}", v.vm_start, v.vm_end, v.vm_pgoff);
+                }
+                println!();
+                assert_eq!(result, Ok(0x9000));
+                assert_eq!(mm.find_vma(0x9000).unwrap().vm_pgoff, 2);
+                assert_eq!(pages, if fail == 0 { 4 } else { 5 });
+                assert_eq!(mm.locked_vm, pages);
+                if fail == 0 {
+                    assert!(mm.find_vma_intersection(0x3000, 0x4000).is_none());
+                } else {
+                    assert!(mm.find_vma_intersection(0x3000, 0x4000).is_some());
+                }
+                do_munmap(&mut mm, 0x1000, 0x9000).unwrap();
+                assert_eq!(mm.map_count(), 0);
+                assert_eq!(mm.locked_vm, 0);
                 for i in 0..u64::from(capacity) {
                     mm.insert(vma((i + 1) << 12, (i + 2) << 12)).unwrap();
                 }

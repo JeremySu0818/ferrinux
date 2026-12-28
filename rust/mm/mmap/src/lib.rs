@@ -1218,6 +1218,14 @@ fn copy_vma<S: VmaStore>(
     Ok(())
 }
 
+/// `unmap_source_vma()` is best effort: once the destination copy and its
+/// accounting are committed, a cleanup failure does not change `move_vma`'s
+/// destination result. Surviving source records and their lock charges remain
+/// attached; `do_munmap` updates charges only for records actually removed.
+fn unmap_source_vma<S: VmaStore>(mm: &mut S, addr: u64, len: u64) {
+    let _ = do_munmap(mm, addr, len);
+}
+
 // prep_move_vma rechecks headroom after any destination and tail
 // removals. Isolate a locked DONTUNMAP range before copying so clearing
 // its lock mask cannot affect pages on either side.
@@ -1253,8 +1261,8 @@ fn move_vma<S: VmaStore>(
     copy_vma(mm, vma, addr, target, new_len, keep)?;
     if keep {
         dontunmap_complete(mm, addr, old_len)?;
-    } else if old_len != 0 {
-        do_munmap(mm, addr, old_len)?;
+    } else {
+        unmap_source_vma(mm, addr, old_len);
     }
     Ok(())
 }

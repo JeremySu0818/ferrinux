@@ -173,8 +173,9 @@ read-error audit is explicitly scoped as follows:
   record write/release failure injection remains open.
 - `mmap_region` / `do_mmap_inner` / `do_mremap`: fixed-target and region
   intersection calls now use `try_find_vma_intersection`. Grow-in-place
-  `do_mremap` checks `set` before updating `locked_vm`; the move path’s partial
-  failure after target creation remains open.
+  `do_mremap` checks `set` before updating `locked_vm`; post-copy source cleanup
+  follows the pinned best-effort result, while later failure ownership and
+  `VM_ACCOUNT` accounting remain open.
 - Address selection (`get_unmapped_area`, `get_unmapped_area_32bit`): checked
   lookup and iteration return `None` on backing read failure; production callers
   map that failure to `-ENOMEM`.
@@ -485,11 +486,17 @@ the C differential and affected Miri before closure.
 
 The [pinned VMA comparison](../../evidence/directional-munmap-20261228/brk-protect/README.md)
 matches six directional unmap cases, twelve early limit checks (+4 or +5)
-and three post-copy cleanup states. The source-unmap return and commit
-accounting conflict remains. Fixed shrink now removes the tail before
-copying. Both fixed and hinted DONTUNMAP isolate locked subranges, clear
-the old lock mask and avoid double charging. Verify file and huge-page
-constraints, post-copy failures and real page-table moves separately.
+and three post-copy cleanup states. The [move-cleanup follow-up](../../evidence/directional-munmap-20261228/move-cleanup-20261229/README.md)
+also runs pinned `move_vma` with both source-split allocation failures and
+matches the destination return, surviving ranges, offsets, total pages and
+locked pages. Rust now uses best-effort source cleanup without rolling back
+the destination or double-charging it; a same-object retry and teardown
+control passes. The earlier source-unmap return conflict is resolved only for
+the represented VMA/locked-accounting path. Fixed shrink removes the tail
+before copying, and fixed/hinted DONTUNMAP isolate locked subranges, clear
+the old lock mask and avoid double charging. `VM_ACCOUNT` memory accounting,
+file and huge-page constraints, real page-table moves, live syscall behavior
+and affected Miri remain open.
 
 Fresh private anonymous mappings and new heap VMAs now carry explicit
 unfaulted state in both stores. Six pinned copy_vma cases match on object

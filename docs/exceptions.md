@@ -72,6 +72,9 @@ headers and direct access to Linux static VMA helpers. The runner builds
 only in a disposable export. No C object is linked into Ferrinux. Review
 the injection scope and observable fields in the
 [comparison record](evidence/directional-munmap-20261228/brk-protect/README.md).
+The later `move-cleanup-20261229` probe is the same disposable host-test
+category: its scratch userspace stubs and C fixture are not linked into
+Ferrinux or used as a production backend.
 
 ## Status
 

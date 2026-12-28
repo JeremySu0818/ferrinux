@@ -642,6 +642,15 @@ in-tree stores are migrated. The default start-split operation returns
 - The later [pinned comparison](brk-protect/README.md) exercises
   vm_area_dup failure in the Linux userspace harness. Full kernel
   execution of the move path remains open.
+- The [move-cleanup follow-up](move-cleanup-20261229/README.md) runs the pinned
+  `move_vma` body with first and second source-split allocation failures. It
+  matches the destination return, surviving ranges, offsets, total pages and
+  locked pages for all three cases after Rust adopts best-effort source cleanup.
+  The same-object retry and teardown control passes, as do 119 crate tests in
+  both profiles, Clippy, fmt and the stock 35-comparison oracle. Actual
+  page-table movement, `VM_ACCOUNT` memory accounting, live syscall execution
+  and affected Miri remain open; the earlier source-unmap conflict is superseded
+  only for the represented VMA/locked-accounting path.
 - Maple Tree, page-table, userfaultfd, and `MAP_FIXED` abort behavior remain
   unimplemented or unverified. Original-record write failure, release failure,
   dual-error cleanup ownership, and direct pool-inuse observation also remain

@@ -115,10 +115,11 @@ cleanup state and a failed child process. All were rejected.
   `mremap_copy_then_source_split_matrix` match on surviving ranges, count,
   mapped pages and offsets for both split failures and success. The helper
   invalidates its iterator on all three paths. Its return type is void.
-  The Rust caller reports -ENOMEM on split failure. Linux move_vma returns
-  the destination after successful copy even on that cleanup failure by
-  source inspection. This harness does not run move_vma, page-table moves,
-  vm_acct_memory or a syscall. Keep that result and accounting gap open.
+  The follow-up `../move-cleanup-20261229/README.md` runs the pinned
+  `move_vma` body with allocation failures and matches the destination
+  return and locked accounting after the Rust best-effort cleanup repair.
+  That userspace probe does not run real page-table moves, `vm_acct_memory`
+  or a syscall; those accounting and runtime effects remain open.
 
 `remap-before` and `remap-after` use `cargo test --locked -p mmap --no-fail-fast mremap`.
 The four failures cover a published destination before failed shrink,

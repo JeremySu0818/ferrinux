@@ -3400,6 +3400,9 @@ mod checked_read_tests {
         fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
             VmaStore::split_vma(&mut self.inner, idx, addr)
         }
+        fn split_vma_below(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+            VmaStore::split_vma_below(&mut self.inner, idx, addr)
+        }
         fn brk(&self) -> u64 {
             self.inner.brk
         }
@@ -3516,6 +3519,58 @@ mod checked_read_tests {
         );
         assert_eq!(store.inner.map_count, 1);
         assert_eq!(store.inner.vmas[0].unwrap().vm_start, 0x5000);
+    }
+
+    #[test]
+    fn mremap_source_cleanup_failure_can_retry_without_double_charge() {
+        let mut source = vma();
+        source.vm_flags |= crate::VM_LOCKED;
+        let mut inner = crate::MmStruct::default();
+        inner.vmas[0] = Some(source);
+        inner.map_count = 1;
+        inner.locked_vm = 4;
+        let mut store = FailSetStore::failing_remove(inner);
+        let flags = crate::MREMAP_FIXED | crate::MREMAP_MAYMOVE;
+        let first = crate::do_mremap(
+            &mut store,
+            0x3000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x9000,
+        );
+        std::println!(
+            "mremap_cleanup_first result={first:?} count={} locked={}",
+            store.inner.map_count,
+            store.inner.locked_vm
+        );
+        assert_eq!(first, Ok(0x9000));
+        assert_eq!(store.inner.map_count, 4);
+        assert_eq!(store.inner.locked_vm, 5);
+        assert!(store.inner.find_vma_intersection(0x3000, 0x4000).is_some());
+
+        store.fail_remove = false;
+        let retry = crate::do_mremap(
+            &mut store,
+            0x3000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x9000,
+        );
+        std::println!(
+            "mremap_cleanup_retry result={retry:?} count={} locked={}",
+            store.inner.map_count,
+            store.inner.locked_vm
+        );
+        assert_eq!(retry, Ok(0x9000));
+        assert_eq!(store.inner.map_count, 3);
+        assert_eq!(store.inner.locked_vm, 4);
+        assert!(store.inner.find_vma_intersection(0x3000, 0x4000).is_none());
+        assert_eq!(store.inner.find_vma(0x9000).unwrap().vm_pgoff, 2);
+        do_munmap(&mut store, 0x1000, 0x9000).unwrap();
+        assert_eq!(store.inner.map_count, 0);
+        assert_eq!(store.inner.locked_vm, 0);
     }
 
     #[test]
