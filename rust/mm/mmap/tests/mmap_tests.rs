@@ -436,6 +436,53 @@ fn do_mremap_check_prep_range_and_errcodes() {
     assert_eq!(mm.map_count, 0);
 }
 
+#[test]
+fn do_mremap_overlap_precedes_source_lookup() {
+    let mut mm = MmStruct::default();
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            0x1000,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            0x1000,
+        ),
+        Err(-22)
+    );
+    assert_eq!(mm.map_count, 0);
+
+    let mut mm = MmStruct::default();
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            0x1000,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            0x4000,
+        ),
+        Err(-14)
+    );
+    assert_eq!(mm.map_count, 0);
+
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            source,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            source,
+        ),
+        Err(-22)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+}
+
 fn mremap_source() -> (MmStruct, u64) {
     let mut mm = MmStruct::default();
     let addr = do_mmap(

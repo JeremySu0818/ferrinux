@@ -1060,6 +1060,13 @@ pub fn do_mremap<S: VmaStore>(
         if flags & MREMAP_DONTUNMAP != 0 && old_len != new_len {
             return Err(-22);
         }
+        // vrm_overlaps() uses the same wrapping unsigned-long arithmetic and
+        // runs before the source VMA lookup.
+        let end_old = addr.wrapping_add(old_len);
+        let end_new = new_addr.wrapping_add(new_len);
+        if end_old > new_addr && end_new > addr {
+            return Err(-22);
+        }
     }
     let mut vma_idx = None;
     for i in 0..mm.map_count() {

@@ -404,6 +404,14 @@ Clippy passes, and `checkprep-workspace.log.gz`/`checkprep-release-workspace.log
 each pass 1,960 tests at base `4860dbcc`. The broader remap audit, source-overlap
 behavior, runtime C differential, and affected Miri remain open.
 
+The `vrm_overlaps` follow-up adds the pinned wrapping range-overlap check before
+source lookup. Three scenarios cover an overlapping missing source (`-EINVAL`),
+a disjoint missing source (`-EFAULT`), and an existing-source overlap with no
+mutation. Native debug/release pass 26 lib and 53 integration tests each, Clippy
+passes, and `overlap-workspace.log.gz`/`overlap-release-workspace.log.gz` each
+pass 1,961 tests at base `ea1edbf2`. Fixed-target replacement behavior, the
+broader remap audit, runtime C differential, and affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

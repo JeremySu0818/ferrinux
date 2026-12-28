@@ -394,7 +394,27 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- `check_prep_vma` follow-up corrects range validation and errno behavior:
+- `vrm_overlaps` follow-up adds pinned wrapping source/target rejection before
+  source lookup: `overlap-before.log.gz` shows a missing-source overlap returning
+  `-EFAULT` instead of `-EINVAL`, with disjoint and existing-source controls
+  passing; `overlap-after.log.gz` passes all three probes and
+  `overlap-existing-after.log.gz` the full scratch crate. The production check
+  uses `wrapping_add` for both range ends during target-implying parameter
+  validation. `overlap-focused-debug.log.gz` and
+  `overlap-focused-release.log.gz` each pass 28 `mmap_tests` tests;
+  `overlap-integration-debug.log.gz` and `overlap-integration-release.log.gz`
+  each pass 53 integration tests; `overlap-lib-debug.log.gz` and
+  `overlap-lib-release.log.gz` each pass 26 lib tests; `overlap-clippy.log.gz`
+  passes. `overlap-workspace.log.gz` (debug) and
+  `overlap-release-workspace.log.gz` (release) each pass 1,961 tests with zero
+  failures and zero ignores; their raw SHA-256 values are
+  `a1341828836e31a4bab7262fb10b56d9f2d075f3bfeb674ed03b3a9db70c692b` and
+  `a0c0ec2892171a4c0a38733c4c810dd568cddd4d917bf74d8fbe3e4c49162111`.
+  `overlap-fmt-base.log.gz` and `overlap-fmt-candidate.log.gz` have the same 12
+  normalized pre-existing diff blocks. The broader remap audit, fixed-target
+  replacement behavior, runtime C differential, and affected Miri remain open.
+- `check_prep_vma` follow-up (superseded by the `vrm_overlaps` follow-up above)
+  corrects range validation and errno behavior:
   `checkprep-before-4.log.gz` records four divergences (missing VMA, no-resize
   and shrink beyond the VMA, and expansion errno), while
   `checkprep-after.log.gz` passes all four. `checkprep-existing-after.log.gz`
