@@ -55,6 +55,13 @@ log are `oversize-prefill-pool.patch` and `oversize-prefill-pool.log.gz` under
    objects `[A, B]` and size 2, it returns `B`, then `A`, then `NULL`, reducing
    size after each successful pop; `kmem_cache_sheaf_size` (`:5413-5416`) must
    observe those same sizes. The per-CPU main sheaf is not a fallback source.
+   If the main contains `C`, a naïve fallback returns `C` on the third call;
+   the pin instead returns `NULL` and leaves that main sheaf unchanged.
+   `mas_pop_node` (`lib/maple_tree.c:1012-1029`) then calls `memset(ret, ...)`
+   without a null check, so its valid precondition is a nonempty prefetched
+   sheaf guaranteed by `mas_alloc_nodes`. The Rust consumer must fail loudly
+   before that memset on an empty or failed allocation; it must not reproduce
+   the pin's invalid-null dereference.
 7. Repeated `mas_empty_nodes` cleanup is idempotent. The first call returns or
    frees the owned sheaf and single allocation, then clears both pointers
    (`lib/maple_tree.c:1089-1100`); a second call has no ownership and must not

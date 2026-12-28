@@ -1,0 +1,21 @@
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2613,3 +2613,18 @@
+     assert_eq!(df.chain_len, 0);
+     assert_eq!(p, [0]);
+ }
++#[test]
++fn scratch_sheaf_try_flush_error_after_unlock_preserves_error() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    let main = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.cache_sheaves[a as usize].percpu[0].main = main;
++    let bad = ZONE_BASE + 900 * 4096;
++    state.sheaf_pool.get_mut(main).unwrap().objects[0] = bad;
++    state.sheaf_pool.get_mut(main).unwrap().size = 1;
++    let result = slub::free::sheaf_try_flush_main(&mut state, &mut model, a);
++    assert_eq!(result, Err(SlabError::SlabNotFound(bad)));
++    assert!(!state.sheaf_locks[a as usize][0].held);
++    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
++}

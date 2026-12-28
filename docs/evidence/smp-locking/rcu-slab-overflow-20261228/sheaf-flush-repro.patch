@@ -1,0 +1,49 @@
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2613,3 +2613,46 @@
+     assert_eq!(df.chain_len, 0);
+     assert_eq!(p, [0]);
+ }
++#[test]
++fn scratch_sheaf_flush_rejects_excess_buffer() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
++    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.sheaf_pool.get_mut(sheaf).unwrap().size = SHEAF_CAP as u32 + 1;
++    assert_eq!(
++        sheaf_flush_unused(&mut state, &mut model, a, sheaf),
++        Err(SlabError::SheafCapacityTooLarge(SHEAF_CAP as u32 + 1))
++    );
++}
++
++#[test]
++fn scratch_sheaf_flush_rejects_size_above_capacity() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.sheaf_pool.get_mut(sheaf).unwrap().size = 5;
++    assert_eq!(
++        sheaf_flush_unused(&mut state, &mut model, a, sheaf),
++        Err(SlabError::InvalidInuse(5, 4))
++    );
++    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 5);
++}
++
++#[test]
++fn scratch_sheaf_flush_main_rejects_excess_buffer() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
++    let main = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.cache_sheaves[a as usize].percpu[0].main = main;
++    state.sheaf_pool.get_mut(main).unwrap().size = SHEAF_CAP as u32 + 1;
++    assert!(state.sheaf_trylock(a));
++    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
++    assert_eq!(result, Err(SlabError::SheafCapacityTooLarge(SHEAF_CAP as u32 + 1)));
++    assert_eq!(state.sheaf_pool.get(main).unwrap().size, SHEAF_CAP as u32 + 1);
++    state.sheaf_unlock(a).unwrap();
++}

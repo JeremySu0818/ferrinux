@@ -1,0 +1,13 @@
+Job 55b5a9394f50: state failed, exit 1; this is not a passing gate.
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-flush-bounds-20261228.log.gz
+HEAD: c60bd57d7805502bf263fb99f3937e2b5496815d
+The workspace run failed in rcu_tests: 7 passed and 6 failed. The failures were
+sync_rcu_nested_slab_free_waits_next_gp, flush_rcu_free_overflow_retry_defers_and_frees_once,
+nested_slab_callbacks_progress_at_capacity, sync_rcu_callback_failure_preserves_pending_fifo,
+barrier_leaves_nested_slab_for_next_gp, and rcu_sheaf_flush_rcu_free_deferred.
+They reported InvalidInuse(..., 0), caused by an incorrect cache-capacity guard
+in the initial flush validator. RCU fixtures use capacity-zero caches with valid
+manually allocated sheaves; the pin does not impose that guard.
+The validator was corrected to check only SHEAF_CAP. RCU tests now pass 13/13,
+and the final affected native targets pass. A fresh workspace run is required;
+this failed attempt remains unverified and is retained as evidence.

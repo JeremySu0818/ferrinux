@@ -1,0 +1,12 @@
+Job ac7377cf2a30: state passed, exit 0.
+HEAD: c60bd57d7805502bf263fb99f3937e2b5496815d
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-trylock-first-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1902 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 4c00b2860df217ba28da6ce1dec0b42fe02c0f4aa3e3764c476f60301d5b33b9
+Original log: workspace-trylock-first-20261228.log.gz
+Scope: trylock-first debug workspace gate. Full native crate, release
+workspace, full current SLUB Miri plus free_tests, payload, and QEMU remain
+required.

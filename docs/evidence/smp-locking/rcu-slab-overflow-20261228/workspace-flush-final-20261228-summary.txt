@@ -1,0 +1,11 @@
+Job 6a7068144f1f: state passed, exit 0.
+HEAD: c60bd57d7805502bf263fb99f3937e2b5496815d
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-flush-final-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1901 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 23d81a006ce338d3ca24eb457bee756e57b23ae0cb071abf915672e7797bf81f
+Original log: workspace-flush-final-20261228.log.gz
+Scope: this receipt covers the staged prevalidation version only. A trylock-first
+wrapper correction and its contention regression require a fresh workspace run.

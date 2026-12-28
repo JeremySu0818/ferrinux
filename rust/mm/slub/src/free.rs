@@ -75,8 +75,8 @@ use buddy::BuddyObjModel;
 use crate::gfp;
 use crate::sheaf::{
     __kmem_cache_free_bulk, __slab_free, alloc_empty_sheaf, build_detached_freelist,
-    cache_snapshot, free_empty_sheaf, sheaf_flush_unused, virt_to_slab, BarnReplaceResult,
-    DetachedFreelist, SlubState, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
+    cache_snapshot, free_empty_sheaf, sheaf_flush_unused, validate_sheaf_flush_size, virt_to_slab,
+    BarnReplaceResult, DetachedFreelist, SlubState, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
 };
 use crate::slab::{
     free_flags_allow_spinning, object_index, to_alloc_flags, SlabError, MAX_OBJS_PER_SLAB,
@@ -656,6 +656,22 @@ pub fn __pcs_replace_full_main(
 // The main-sheaf flush family (slub.c:2905-2982).
 // ---------------------------------------------------------------------------
 
+/// Resolve and validate the current main sheaf for the flush batch. Wrapper
+/// error cleanup uses finish_flush_batch so trylock-first ordering is preserved.
+fn main_flush_geometry(state: &SlubState, cache_id: u32) -> Result<(u32, u32), SlabError> {
+    let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
+    if main == SHEAF_NONE {
+        return Err(SlabError::SheafIdInvalid(SHEAF_NONE));
+    }
+    let size = if main == SHEAF_BOOTSTRAP {
+        0
+    } else {
+        state.sheaf_pool.get(main)?.size
+    };
+    validate_sheaf_flush_size(size)?;
+    Ok((main, size))
+}
+
 /// `__sheaf_flush_main_batch(s)` (slub.c:2918-2944) — the batched main
 /// flush.
 ///
@@ -679,15 +695,7 @@ pub fn __sheaf_flush_main_batch(
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
 ) -> Result<u32, SlabError> {
-    let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
-    if main == SHEAF_NONE {
-        return Err(SlabError::SheafIdInvalid(SHEAF_NONE));
-    }
-    let size = if main == SHEAF_BOOTSTRAP {
-        0
-    } else {
-        state.sheaf_pool.get(main)?.size
-    };
+    let (main, size) = main_flush_geometry(state, cache_id)?;
     let batch = if PCS_BATCH_MAX < size as usize {
         PCS_BATCH_MAX
     } else {
@@ -710,6 +718,21 @@ pub fn __sheaf_flush_main_batch(
     Ok(remaining as u32)
 }
 
+/// Finish a batch without changing trylock-first semantics. If the batch
+/// failed before its normal unlock, release the current CPU's lock; if it
+/// already released the lock, leave it untouched.
+fn finish_flush_batch(
+    state: &mut SlubState,
+    cache_id: u32,
+    result: Result<u32, SlabError>,
+) -> Result<u32, SlabError> {
+    let cpu = state.current_cpu;
+    if result.is_err() && state.sheaf_locks[cache_id as usize][cpu].held {
+        state.sheaf_unlock(cache_id)?;
+    }
+    result
+}
+
 /// `sheaf_flush_main(s)` (slub.c:2946-2958) — the full main flush
 /// (the lock → batch → loop while remaining).
 ///
@@ -727,7 +750,8 @@ pub fn sheaf_flush_main(
         // `local_lock` (blocking in upstream; the model fails loud
         // if the lock is already held).
         state.sheaf_lock(cache_id)?;
-        let remaining = __sheaf_flush_main_batch(state, model, cache_id)?;
+        let result = __sheaf_flush_main_batch(state, model, cache_id);
+        let remaining = finish_flush_batch(state, cache_id, result)?;
         if remaining == 0 {
             break;
         }
@@ -755,8 +779,11 @@ pub fn sheaf_try_flush_main(
             return Ok(ret);
         }
         ret = true;
-        // The batch releases the lock before the bulk free.
-        let remaining = __sheaf_flush_main_batch(state, model, cache_id)?;
+        // The batch releases the lock before the bulk free. On an early
+        // error, finish_flush_batch restores the lock without changing the
+        // trylock-first decline semantics.
+        let result = __sheaf_flush_main_batch(state, model, cache_id);
+        let remaining = finish_flush_batch(state, cache_id, result)?;
         if remaining == 0 {
             break;
         }

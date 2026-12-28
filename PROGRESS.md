@@ -6,17 +6,22 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-The candidate includes relock, detached-freelist bounds, and the promoted bulk
-partial-failure regression; see `docs/evidence/smp-locking/rcu-slab-overflow-20261228/`.
-Fresh debug workspace job `1430f3194546` passed 1,898 tests with an exact
-staged-input match. The promoted `free_tests` target passes 23/23 in debug and
-release; the two detached-input regressions also pass, with formatting,
-Clippy, and 41 repository tests. Earlier native and Miri receipts are
-historical. Older Miri job `1331f1ee2a9b` remains in `sheaf_tests`; the full
-native crate is deferred until memory is safe. Release workspace, full current
-SLUB Miri plus `free_tests`, payload, and QEMU remain required. The
-oversize-prefill representation remains open in the registered obligations.
-`smp` stays recheck; QEMU remains 11.1.4.
+Local partial commit `c60bd57d7805502bf263fb99f3937e2b5496815d` preserves this
+verified unit with the enabled hook. Full native crate, release workspace,
+current Miri, payload, and QEMU gates remain open.
+
+The working candidate includes fixed-buffer flush validation and trylock-first
+error cleanup; see `docs/evidence/smp-locking/rcu-slab-overflow-20261228/`.
+Failed workspace job `55b5a9394f50` exposed an incorrect capacity guard; it was
+removed after RCU tests passed 13/13. Fresh trylock-first workspace job
+`ac7377cf2a30` passed 1,902 tests with an exact staged-input match. Current
+affected targets pass `sheaf_tests` 38/38, `free_tests` 23/23, and RCU 13/13 in
+debug and release; the final flush, wrapper, and contention regressions also
+pass, with formatting, Clippy, and 41 repository tests. Older Miri job
+`1331f1ee2a9b` remains in `sheaf_tests`; the full native crate is deferred until
+memory is safe. Release workspace, full current SLUB Miri plus `free_tests`,
+payload, and QEMU remain required. The oversize-prefill representation remains
+open in the registered obligations. `smp` stays recheck; QEMU remains 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

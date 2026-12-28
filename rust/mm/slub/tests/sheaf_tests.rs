@@ -2613,3 +2613,80 @@ fn detached_freelist_rejects_short_output() {
     assert_eq!(df.chain_len, 0);
     assert_eq!(p, [0]);
 }
+
+#[test]
+fn sheaf_flush_rejects_excess_buffer() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
+    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.sheaf_pool.get_mut(sheaf).unwrap().size = SHEAF_CAP as u32 + 1;
+    assert_eq!(
+        sheaf_flush_unused(&mut state, &mut model, a, sheaf),
+        Err(SlabError::SheafCapacityTooLarge(SHEAF_CAP as u32 + 1))
+    );
+    assert_eq!(
+        state.sheaf_pool.get(sheaf).unwrap().size,
+        SHEAF_CAP as u32 + 1
+    );
+}
+
+#[test]
+fn sheaf_flush_main_rejects_excess_buffer() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
+    let main = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    state.sheaf_pool.get_mut(main).unwrap().size = SHEAF_CAP as u32 + 1;
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(
+        result,
+        Err(SlabError::SheafCapacityTooLarge(SHEAF_CAP as u32 + 1))
+    );
+    assert_eq!(
+        state.sheaf_pool.get(main).unwrap().size,
+        SHEAF_CAP as u32 + 1
+    );
+    state.sheaf_unlock(a).unwrap();
+}
+
+#[test]
+fn sheaf_try_flush_error_releases_lock() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
+    let main = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    state.sheaf_pool.get_mut(main).unwrap().size = SHEAF_CAP as u32 + 1;
+    let result = slub::free::sheaf_try_flush_main(&mut state, &mut model, a);
+    assert_eq!(
+        result,
+        Err(SlabError::SheafCapacityTooLarge(SHEAF_CAP as u32 + 1))
+    );
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    assert_eq!(
+        state.sheaf_pool.get(main).unwrap().size,
+        SHEAF_CAP as u32 + 1
+    );
+}
+
+#[test]
+fn sheaf_try_flush_contended_declines_before_validation() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = SHEAF_CAP as u32 + 1;
+    let main = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    state.sheaf_pool.get_mut(main).unwrap().size = SHEAF_CAP as u32 + 1;
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::sheaf_try_flush_main(&mut state, &mut model, a);
+    assert_eq!(result, Ok(false));
+    assert!(state.sheaf_locks[a as usize][0].held);
+    state.sheaf_unlock(a).unwrap();
+}

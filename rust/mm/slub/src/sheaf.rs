@@ -1354,6 +1354,17 @@ pub fn free_empty_sheaf(
     state.sheaf_pool.release(sheaf_id)
 }
 
+/// Validate the fixed buffer bound used by the flush family before any
+/// buffer access or size reduction. The pin does not impose a cache-capacity
+/// check on these paths; RCU and bootstrap fixtures can use capacity-zero
+/// caches with manually allocated sheaves.
+pub(crate) fn validate_sheaf_flush_size(size: u32) -> Result<(), SlabError> {
+    if size as usize > SHEAF_CAP {
+        return Err(SlabError::SheafCapacityTooLarge(size));
+    }
+    Ok(())
+}
+
 /// `sheaf_flush_unused(s, sheaf)` (slub.c:2984-2993) — the unused-
 /// object flush (the refill-failure path of
 /// `__pcs_replace_empty_main`).
@@ -1379,6 +1390,7 @@ pub fn sheaf_flush_unused(
     sheaf_id: u32,
 ) -> Result<(), SlabError> {
     let size = state.sheaf_pool.get(sheaf_id)?.size;
+    validate_sheaf_flush_size(size)?;
     if size == 0 {
         return Ok(());
     }
