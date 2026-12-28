@@ -11,9 +11,10 @@ Earlier native/workspace receipts are under
 `82d90e0fa156` passed 1,918 tests and debug workspace `2852a4862d57` passed 1,922.
 
 Earlier zone/order/RCU preflight gates passed; detailed receipts are linked below.
-Bulk fast-prefix cleanup passes 320 SLUB tests/profile; refill/public-bulk
+Bulk fast-prefix cleanup passes 320 SLUB tests/profile; refill/public-bulk/internal-flush
 preflights pass 321/322 per profile. Workspace results: 1,932 (`ddb87e8d084a`),
-1,933 (`75a7c5c0554a`), and 1,934 (`212d3a49f41e`). Prefetch/Maple Tree remain open.
+1,933 (`75a7c5c0554a`), 1,934 (`212d3a49f41e`), and internal-flush 1,934
+(`b8ff48943a7e`). Prefetch/Maple Tree remain open.
 Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
 

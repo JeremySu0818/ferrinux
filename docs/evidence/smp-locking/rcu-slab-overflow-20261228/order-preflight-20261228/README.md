@@ -234,5 +234,24 @@ profile** (`public-bulk-preflight-slub-debug.log.gz` and
 **1,934 tests** with 351 result blocks and matching staged identity
 (`workspace-public-bulk-continuation.log.gz`,
 `workspace-runner-212d3a49f41e.log.gz`, and
-`workspace-212d3a49f41e-job.json`). Later post-builder errors and direct internal
-flush/PCS fallback recovery remain open.
+`workspace-212d3a49f41e-job.json`). Later post-builder errors and other direct
+recovery paths remain open.
+
+## Internal flush continuation preflight
+
+The same fixture also calls `sheaf_flush_unused` with four objects ordered so
+an earlier group commits before the invalid deferred continuation is reached.
+The pre-fix trace in `internal-flush-continuation-before.log.gz` shows the
+failing slab at `inuse=2` and the sheaf reduced from four objects to three.
+The internal bulk and remainder-aware flush entries now validate existing
+continuations before the first group, preserving the sheaf's four objects and
+all slab/RCU state. The affected free, RCU, sheaf, shrink, flush, and defer
+targets pass in both profiles. The complete SLUB native suite passes **322 tests
+in each profile** (`internal-flush-preflight-slub-debug.log.gz` and
+`internal-flush-preflight-slub-release.log.gz`); formatting and Clippy are clean
+(`internal-flush-preflight-clippy.log.gz`). Debug workspace job `b8ff48943a7e`
+passed **1,934 tests** with 351 result blocks and matching staged identity
+(`workspace-internal-flush-continuation.log.gz`,
+`workspace-runner-b8ff48943a7e.log.gz`, and
+`workspace-b8ff48943a7e-job.json`). Later post-builder errors and other direct
+recovery paths remain open.

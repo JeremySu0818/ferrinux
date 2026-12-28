@@ -125,8 +125,8 @@ The public entry now also validates every existing slab-owned RCU continuation
 before the first group commits. `public_bulk_invalid_continuation_preserves_all_ownership`
 covers the former compaction trace and verifies the original `p`, slab inuse counts,
 slab count, and RCU pending count are unchanged. This is not a general rollback for
-later post-builder errors; the PCS slow-path fallback and direct internal flush
-callers still need their own recovery review.
+later post-builder errors. The internal bulk and remainder-aware flush entries now
+use the same preflight; other direct recovery paths still need review.
 
 The sibling bulk-allocation caller now has a live fast-prefix error cleanup:
 `bulk_alloc_slow_error_still_frees_fast_path_object` injects a corrupt partial-list

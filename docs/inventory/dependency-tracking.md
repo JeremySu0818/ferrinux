@@ -72,8 +72,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 - Public bulk entry validates all existing slab-owned RCU continuations before
   the first group. The invalid-chain regression preserves `p`, slab counters,
   slab count, and pending RCU work; native suites pass 322 tests/profile. Workspace
-  job `212d3a49f41e` passed 1,934 tests with matching staged identity. Later
-  post-builder errors and direct internal flush/PCS fallback remain open.
+  job `212d3a49f41e` passed 1,934 tests with matching staged identity. Internal
+  bulk and remainder-aware flush entries use the same guard; native suites pass
+  322 tests/profile. Workspace job `b8ff48943a7e` passed 1,934 tests with matching
+  staged identity. Later post-builder errors and other direct recovery paths
+  remain open.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

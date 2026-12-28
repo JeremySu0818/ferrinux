@@ -2273,6 +2273,9 @@ pub fn __kmem_cache_free_bulk(
     p: &mut [u64],
 ) -> Result<(), SlabError> {
     validate_bulk_objects(state, model, cache_id, p)?;
+    // Reject an invalid existing continuation before the first internal group
+    // can commit.  Flush and PCS fallback callers share this ownership boundary.
+    state.rcu.validate_continuations(model)?;
     let mut size = p.len();
     while size != 0 {
         size = free_bulk_group(state, model, cache_id, p, size)?;
@@ -2325,6 +2328,10 @@ pub(crate) fn __kmem_cache_free_bulk_with_remainder(
     p: &mut [u64],
     remaining: &mut usize,
 ) -> Result<(), SlabError> {
+    // The remainder-aware flush family has the same pre-commit boundary as the
+    // public entry: validate existing continuations before changing the sheaf,
+    // slab records, or queued ownership.
+    state.rcu.validate_continuations(model)?;
     let mut size = p.len();
     *remaining = size;
     while size != 0 {

@@ -2533,6 +2533,17 @@ fn public_bulk_invalid_continuation_preserves_all_ownership() {
     for object in continuation_out {
         kmem_cache_free(&mut state, &mut model, &zonelist, a, object).unwrap();
     }
+    let flush = state.sheaf_pool.alloc(a, 4).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(flush).unwrap();
+        sheaf.objects[..4].copy_from_slice(&[
+            committed_out[0],
+            committed_out[1],
+            committed_out[2],
+            failing_out[0],
+        ]);
+        sheaf.size = 4;
+    }
     model
         .memmap
         .page_mut(continuation_pfn)
@@ -2551,6 +2562,9 @@ fn public_bulk_invalid_continuation_preserves_all_ownership() {
     let original_failing_inuse = slabmem::inuse(&model, failing_pfn).unwrap();
     let original_nr_slabs = state.node_lists[a as usize].nr_slabs;
     let original_pending = state.rcu.pending_len();
+    let original_flush_size = state.sheaf_pool.get(flush).unwrap().size;
+    let mut original_flush_objects = [0u64; 4];
+    original_flush_objects.copy_from_slice(&state.sheaf_pool.get(flush).unwrap().objects[..4]);
     let result = kmem_cache_free_bulk(&mut state, &mut model, a, &mut p);
     assert_eq!(result, Err(SlabError::SlabNotFound(continuation_pfn)));
     let observed = (
@@ -2566,6 +2580,37 @@ fn public_bulk_invalid_continuation_preserves_all_ownership() {
             original_p,
             original_committed_inuse,
             original_failing_inuse,
+            original_nr_slabs,
+            original_pending,
+        )
+    );
+
+    let flush_result = slub::sheaf::sheaf_flush_unused(&mut state, &mut model, a, flush);
+    assert_eq!(flush_result, Err(SlabError::SlabNotFound(continuation_pfn)));
+    let flush_objects = {
+        let sheaf = state.sheaf_pool.get(flush).unwrap();
+        [
+            sheaf.objects[0],
+            sheaf.objects[1],
+            sheaf.objects[2],
+            sheaf.objects[3],
+        ]
+    };
+    let flush_observed = (
+        slabmem::inuse(&model, committed_pfn).unwrap(),
+        slabmem::inuse(&model, failing_pfn).unwrap(),
+        state.sheaf_pool.get(flush).unwrap().size,
+        flush_objects,
+        state.node_lists[a as usize].nr_slabs,
+        state.rcu.pending_len(),
+    );
+    assert_eq!(
+        flush_observed,
+        (
+            original_committed_inuse,
+            original_failing_inuse,
+            original_flush_size,
+            original_flush_objects,
             original_nr_slabs,
             original_pending,
         )
