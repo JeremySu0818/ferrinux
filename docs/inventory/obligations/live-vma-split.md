@@ -445,6 +445,16 @@ failure and passing candidate/base checks are preserved. File-specific
 restrictions, capacity preflight, later failure ownership, the source-unmap
 conflict, runtime C differential, and affected Miri remain open.
 
+The map-count preflight follow-up applies the pinned early headroom arithmetic
+using the model's `MAX_VMAS` limit: `+2` normally and `+5` with `DONTUNMAP`,
+before destination unmap. Regressions cover 62/63/64 and 59/60 boundaries with
+rejected records unchanged. Native debug/release pass 27 lib and 59 integration
+tests each, Clippy is clean (the earlier warning is retained), and
+`capacity-workspace.log.gz`/`capacity-release-workspace.log.gz` each pass 1,967
+tests at base `3a71ed78`. Live `max_map_count` sysctl mapping, file-specific
+restrictions, later failure ownership, the source-unmap conflict, runtime C
+differential, and affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

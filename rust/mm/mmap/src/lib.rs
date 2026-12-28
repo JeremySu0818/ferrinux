@@ -1165,6 +1165,10 @@ pub fn do_mremap<S: VmaStore>(
             return Err(-22);
         }
     }
+    let required_headroom = if flags & MREMAP_DONTUNMAP != 0 { 5 } else { 2 };
+    if mm.map_count() > MAX_VMAS - required_headroom {
+        return Err(-12);
+    }
     if flags & MREMAP_FIXED != 0 && old_len == new_len {
         return remap_move_fixed(mm, addr, old_len, new_addr, flags & MREMAP_DONTUNMAP != 0);
     }

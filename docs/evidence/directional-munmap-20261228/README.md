@@ -394,7 +394,29 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- Zero-length remap follow-up rejects private wrapped-zero duplication before
+- Map-count preflight follow-up adds the pinned early headroom arithmetic before
+  destination unmap, using the model's `MAX_VMAS` limit: `capacity-before.log.gz`
+  shows a count-63 move succeeding after unmap instead of returning `-ENOMEM`;
+  `capacity-after-scratch-2.log.gz` passes the `+2` boundaries 62/63/64 and the
+  `DONTUNMAP +5` boundaries 59/60, with rejected records unchanged;
+  `capacity-existing-after.log.gz` is the full scratch crate pass. Production
+  requires `map_count + 2` headroom, or `map_count + 5` with `DONTUNMAP`, before
+  mutation. `capacity-focused-debug.log.gz` and
+  `capacity-focused-release.log.gz` each pass 34 `mmap_tests` tests;
+  `capacity-integration-debug.log.gz` and `capacity-integration-release.log.gz`
+  each pass 59 integration tests; `capacity-lib-debug.log.gz` and
+  `capacity-lib-release.log.gz` each pass 27 lib tests. `capacity-clippy.log.gz`
+  is clean; the earlier warning is retained in `capacity-clippy-warning.log.gz`.
+  `capacity-workspace.log.gz` (debug) and `capacity-release-workspace.log.gz`
+  (release) each pass 1,967 tests with zero failures and zero ignores; their raw
+  SHA-256 values are `83ba61d5de79732720eade8b1fcc5e9f205f0e9386429321227d343063e6f951`
+  and `9ec7cd5a93e8f04f7f2701fbdee265203274aa391c8a4e3f6916abb5892e522b`.
+  `capacity-fmt-base.log.gz` and `capacity-fmt-candidate.log.gz` have the same 12
+  normalized pre-existing diff blocks. File-specific restrictions, live
+  `max_map_count` sysctl verification, later failure ownership, the source-unmap
+  conflict, runtime C differential, and affected Miri remain open.
+- Zero-length remap follow-up (superseded by the capacity follow-up above)
+  rejects private wrapped-zero duplication before
   mutation and allows shared duplication with best-effort source cleanup:
   `zero-old-len-before.log.gz` records four divergences, while
   `zero-old-len-after-scratch.log.gz` passes all four and

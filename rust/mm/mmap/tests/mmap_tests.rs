@@ -569,6 +569,40 @@ fn mremap_zero_source(shared: bool) -> (MmStruct, u64) {
     (mm, source)
 }
 
+fn mremap_full_mm(count: usize) -> MmStruct {
+    assert!((2..=MAX_VMAS).contains(&count));
+    let mut mm = MmStruct::default();
+    mm.vmas[0] = Some(VmArea {
+        vm_start: 0x1000,
+        vm_end: 0x2000,
+        vm_flags: VM_READ | VM_MAYREAD,
+        vm_pgoff: 1,
+        vm_file: 0,
+        allocated: true,
+    });
+    mm.vmas[1] = Some(VmArea {
+        vm_start: 0x4000,
+        vm_end: 0x5000,
+        vm_flags: VM_READ | VM_MAYREAD,
+        vm_pgoff: 2,
+        vm_file: 0,
+        allocated: true,
+    });
+    for i in 2..count {
+        let start = 0x10000 + (i as u64 - 2) * PAGE_SIZE;
+        mm.vmas[i] = Some(VmArea {
+            vm_start: start,
+            vm_end: start + PAGE_SIZE,
+            vm_flags: VM_READ | VM_MAYREAD,
+            vm_pgoff: i as u64,
+            vm_file: 0,
+            allocated: true,
+        });
+    }
+    mm.map_count = count;
+    mm
+}
+
 fn mremap_record(mm: &MmStruct, start: u64, end: u64) -> VmArea {
     mm.vmas[mm.find_vma_intersection(start, end).unwrap()].unwrap()
 }
@@ -837,6 +871,51 @@ fn do_mremap_zero_old_len_shared_and_private() {
     );
     assert_eq!(mm.map_count, 1);
     assert_eq!(mm.vmas[0], original);
+}
+
+#[test]
+fn do_mremap_map_count_preflight() {
+    for count in [62usize, 63, 64] {
+        let mut mm = mremap_full_mm(count);
+        let before = mm.vmas;
+        let result = do_mremap(
+            &mut mm,
+            0x1000,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            0x4000,
+        );
+        if count == 62 {
+            assert_eq!(result, Ok(0x4000));
+        } else {
+            assert_eq!(result, Err(-12));
+            assert_eq!(mm.map_count, count);
+            assert_eq!(mm.vmas, before);
+        }
+    }
+
+    for count in [59usize, 60] {
+        let mut mm = mremap_full_mm(count);
+        let before = mm.vmas;
+        let result = do_mremap(
+            &mut mm,
+            0x1000,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE | MREMAP_DONTUNMAP,
+            0x4000,
+        );
+        if count == 59 {
+            assert_eq!(result, Ok(0x4000));
+            assert_eq!(mm.map_count, count);
+            assert!(mm.find_vma_intersection(0x1000, 0x2000).is_some());
+        } else {
+            assert_eq!(result, Err(-12));
+            assert_eq!(mm.map_count, count);
+            assert_eq!(mm.vmas, before);
+        }
+    }
 }
 
 #[test]
