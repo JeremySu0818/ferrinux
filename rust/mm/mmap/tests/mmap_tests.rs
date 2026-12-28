@@ -388,13 +388,52 @@ fn do_mremap_param_gates() {
         ),
         Err(-22)
     );
-    // No VMA at addr: -EINVAL.
+    // No VMA at addr: -EFAULT.
     assert_eq!(
         do_mremap(&mut mm, 0x6000_0000, PAGE_SIZE, PAGE_SIZE, 0, 0),
-        Err(-22)
+        Err(-14)
     );
-    // old_len past the VMA end: -EINVAL.
-    assert_eq!(do_mremap(&mut mm, a, 0x5000, PAGE_SIZE, 0, 0), Err(-22));
+    // A shrink may cross the VMA end; only the overlapping suffix is removed.
+    assert_eq!(do_mremap(&mut mm, a, 0x5000, PAGE_SIZE, 0, 0), Ok(a));
+    assert_eq!(mm.find_vma(a).unwrap().vm_end, a + PAGE_SIZE);
+    assert_eq!(mm.map_count, 1);
+}
+
+#[test]
+fn do_mremap_check_prep_range_and_errcodes() {
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(&mut mm, source, 2 * PAGE_SIZE, 2 * PAGE_SIZE, 0, 0),
+        Ok(source)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(&mut mm, source, 2 * PAGE_SIZE, 3 * PAGE_SIZE, 0, 0),
+        Err(-14)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(&mut mm, source, 2 * PAGE_SIZE, PAGE_SIZE, 0, 0),
+        Ok(source)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+
+    let mut mm = MmStruct::default();
+    assert_eq!(
+        do_mremap(&mut mm, 0x1000, PAGE_SIZE, PAGE_SIZE, 0, 0),
+        Err(-14)
+    );
+    assert_eq!(mm.map_count, 0);
 }
 
 fn mremap_source() -> (MmStruct, u64) {

@@ -394,7 +394,29 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- Final remap target-validation candidate (five regressions) also ignores a
+- `check_prep_vma` follow-up corrects range validation and errno behavior:
+  `checkprep-before-4.log.gz` records four divergences (missing VMA, no-resize
+  and shrink beyond the VMA, and expansion errno), while
+  `checkprep-after.log.gz` passes all four. `checkprep-existing-after.log.gz`
+  retains the old assertion failure and `checkprep-existing-after-2.log.gz`
+  the corrected full scratch pass. The production patch skips the bounds check
+  for non-target shrink/no-resize operations, uses the shrink-adjusted length
+  for target remaps, and returns `-EFAULT` for missing VMAs and reached bounds
+  failures. `checkprep-focused-debug.log.gz` and
+  `checkprep-focused-release.log.gz` each pass 27 `mmap_tests` tests;
+  `checkprep-integration-debug.log.gz` and
+  `checkprep-integration-release.log.gz` each pass 52 integration tests;
+  `checkprep-lib-debug.log.gz` and `checkprep-lib-release.log.gz` each pass 26
+  lib tests; `checkprep-clippy.log.gz` passes. `checkprep-workspace.log.gz`
+  (debug) and `checkprep-release-workspace.log.gz` (release) each pass 1,960
+  tests with zero failures and zero ignores; their raw SHA-256 values are
+  `bb1fb589abaa9de93764bc9a1b872635b2a2fd905e64756cad24ca0211aaa78b` and
+  `f367e407b8bbea45d6be65c9aa45f2a4030c04d8b97aea373b6b1d6508b67206`.
+  `checkprep-fmt-base.log.gz` and `checkprep-fmt-candidate.log.gz` have the same
+  12 normalized pre-existing diff blocks. The broader remap audit, source-overlap
+  behavior, runtime C differential, and affected Miri remain open.
+- Remap target-validation candidate (five regressions; superseded by the
+  `check_prep_vma` follow-up above) also ignores a
   MAYMOVE-only hint when choosing a move target, matching `vrm_set_new_addr()`;
   `remap-target-final-hint-before.log.gz` shows the pre-fix hint allocation,
   `remap-target-final-hint-fixture.log.gz` retains the incorrect expected-address

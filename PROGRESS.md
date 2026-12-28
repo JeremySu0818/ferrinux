@@ -9,9 +9,9 @@ operation and a stale-pair regression with a no-conflict control.
 Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Earlier directional recovery has native debug/release and Clippy passes.
-The remap target-validation fix adds five regressions; its native debug/release
-pass 26 lib and 51 integration tests each, Clippy passes, and debug/release
-workspace gates pass 1,959 tests. Earlier VMA workspace gates passed 1,954 tests.
+The remap target/check_prep fixes add six regression tests; native debug/release
+pass 26 lib and 52 integration tests each, Clippy passes, and debug/release
+workspace gates pass 1,960 tests. Earlier VMA workspace gates passed 1,954 tests.
 Miri admission remains blocked: 5,280 MiB available < 13,312 MiB required;
 stale job `fb1867c92eb6` failed with SIGKILL and has `matches_index: false`.
 Post-preflight failure injection, affected Miri, unmodeled merge attributes,

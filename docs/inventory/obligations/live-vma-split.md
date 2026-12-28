@@ -394,6 +394,16 @@ runs are intermediate and superseded. The broader `check_prep_vma`/remap audit,
 source-overlap behavior, runtime C differential, and affected Miri remain open;
 the move-path partial failure is unchanged.
 
+The follow-up `check_prep_vma` correction skips the range bound for non-target
+shrink/no-resize operations, uses the shrink-adjusted length for target remaps,
+and returns `-EFAULT` for missing VMAs and reached bounds failures. Four
+scenarios cover no-resize and shrink beyond the VMA, expansion errno, and a
+missing VMA; the existing shrink-past-end assertion was corrected to the pinned
+successful trim. Native debug/release pass 26 lib and 52 integration tests each,
+Clippy passes, and `checkprep-workspace.log.gz`/`checkprep-release-workspace.log.gz`
+each pass 1,960 tests at base `4860dbcc`. The broader remap audit, source-overlap
+behavior, runtime C differential, and affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

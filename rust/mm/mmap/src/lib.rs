@@ -1071,10 +1071,16 @@ pub fn do_mremap<S: VmaStore>(
             break;
         }
     }
-    let vma_idx = vma_idx.ok_or(-22)?;
-    let vma = mm.try_get(vma_idx)?.ok_or(-22)?;
-    if old_len > vma.vm_end - addr {
-        return Err(-22);
+    let vma_idx = vma_idx.ok_or(-14)?;
+    let vma = mm.try_get(vma_idx)?.ok_or(-14)?;
+    // check_prep_vma() only performs the range bound when a new mapping or
+    // an explicit-target remap will be needed. Shrinks and no-resize
+    // requests without an implied target return before this check.
+    if new_len > old_len || implies_new_addr {
+        let check_old_len = if new_len < old_len { new_len } else { old_len };
+        if check_old_len > vma.vm_end - addr {
+            return Err(-14);
+        }
     }
     if new_len < old_len && !implies_new_addr {
         do_munmap(mm, addr + new_len, old_len - new_len)?;
