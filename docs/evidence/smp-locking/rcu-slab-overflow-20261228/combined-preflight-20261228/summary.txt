@@ -1,0 +1,66 @@
+Combined barn and immediate-free preflight, 2026-12-28.
+Base commit: 107f937807b7f3199ff2f68620e5015b20a73ce3.
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+Exact staged patch: combined-preflight.patch.gz.
+
+The immediate-free unit adds a read-only zone-initialized preflight before
+slab-record/accounting mutation and before the last-free discard, plus a
+non-RCU empty-slab preflight before barn or partial-list shrink surgery. It
+preserves the deferred RCU path and the previously committed barn preflight.
+Other buddy-free failure legs remain separate and open.
+
+Failing traces:
+- immediate-zone-probe.log.gz: final non-RCU free returned
+  Buddy(ZoneUninitialized), while the slab record, partial membership, node
+  counters, and vmstat were lost.
+- immediate-zone-before.log.gz: the proper last-free regression failed at the
+  first ownership assertion.
+- immediate-shrink-before.log.gz: shrink returned nr_slabs=0 instead of 1 after
+  the same injected zone failure.
+
+Passing focused traces:
+- immediate-zone-after-debug.log.gz and immediate-shrink-after-debug.log.gz:
+  both regressions pass after their respective preflights.
+
+Passing combined scratch traces:
+- combined-affected-scratch-debug.log.gz and combined-affected-scratch-release.log.gz:
+  free 25, RCU 14, sheaf 51, shrink 14, slab 22; zero failed or ignored.
+- combined-full-scratch-debug.log.gz and combined-full-scratch-release.log.gz:
+  310/310 in each profile, zero failed or ignored.
+
+Passing live verification (fresh target /tmp/opencode/ferrinux-combined-live-target.W1vYz0):
+- combined-live-affected-debug.log.gz and combined-live-affected-release.log.gz:
+  the same affected counts, including both immediate-free regressions and all
+  barn regressions.
+- combined-live-full-debug.log.gz and combined-live-full-release.log.gz: 310/310
+  in each profile, zero failed or ignored.
+- combined-live-clippy.log.gz: clean. cargo fmt --check -p slub and the 41-test
+  repository harness also pass. The five live Rust files are byte-identical to
+  the integrated scratch candidate.
+
+Workspace attempts:
+- workspace-debug-failed-a35cc885ca7a-*: prerequisite failure before Cargo ran;
+  patch fuzz left three .orig backups under rust/, triggering the staged-input
+  check. The backups were verified byte-identical to HEAD and removed before
+  retry. This was not a test run.
+- workspace-debug-retry.log.gz: job 2852a4862d57 passed at 107f9378 with exit 0.
+  It has 351 result lines, 1922 passed, zero failed or ignored. Raw log SHA-256:
+  add6613528d88266de7ef6aba69a61e2ba45180641ac5f348859314e21dba6ab.
+  Its embedded staged diff exactly matches the current index. See
+  workspace-debug-retry-summary.txt and workspace-debug-retry-job.json.
+
+Caller and review boundaries:
+- The immediate preflights are read-only and intentionally run before barn or
+  partial-list surgery so a zone failure cannot strand those transitions.
+- pool.rs calls free_slab directly; the zone preflight protects its record and
+  vmstat mutation, and pool fields are reset only after a successful free.
+  Later post-record buddy failures in pool and deferred RCU paths remain open.
+- Deferred RCU buddy failures, PCP/list/order/range failures, and failures after
+  free_pages_prepare metadata mutation are not closed by the zone-only check.
+- Invalid objects are Rust fail-loud model injections, not direct-C
+  differentials for invalid inputs. Serialized tests do not establish live SMP.
+
+Open gates: later buddy-free failure legs, fresh current Miri plus free_tests
+and shrink_tests, release workspace for this candidate, payload, QEMU, public
+bulk remainder recovery, prefill/Maple Tree, and live SMP/IRQ/CPU-hotplug/direct-C
+differential.

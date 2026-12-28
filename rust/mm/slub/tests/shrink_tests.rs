@@ -632,3 +632,42 @@ fn barn_shrink_charged_object_failures_preserve_lists() {
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
     assert_eq!(state.sheaf_pool.get(main).unwrap().objects[0], charged);
 }
+
+#[test]
+fn shrink_immediate_zone_failure_preserves_partial_surgery() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let id = state
+        .registry
+        .insert(test_cache("shrink-immediate-zone"))
+        .unwrap();
+    make_slab(&mut state, &mut model, id, 3060, 0);
+    state.node_lists[id as usize]
+        .add_partial(&mut model, 3060)
+        .unwrap();
+    model.zones[ZONE_DMA].initialized = false;
+    let zonelist = [ZONE_DMA];
+
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &zonelist, id),
+        Err(SlabError::Buddy(buddy::BuddyObjError::ZoneUninitialized {
+            zone: ZONE_DMA
+        }))
+    );
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[id as usize].total_objects, 64);
+    assert_eq!(state.node_lists[id as usize].partial_len(), 1);
+    assert!(slabmem::on_partial(&model, 3060).unwrap());
+    assert!(slabmem::is_slab(&model, 3060));
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+
+    model.zones[ZONE_DMA].initialized = true;
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &zonelist, id),
+        Ok(0)
+    );
+    assert_eq!(slab_count(&model), 0);
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.node_lists[id as usize].total_objects, 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}

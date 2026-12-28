@@ -1,0 +1,15 @@
+Failed workspace launch a35cc885ca7a (prerequisite failure, not a test run).
+HEAD: 107f937807b7f3199ff2f68620e5015b20a73ce3
+Exit: 1. The runner log contains only: Stage all tested source and tooling
+changes first. No Cargo test or workspace test result was produced.
+
+Cause: applying the immediate-free patch with fuzz left three untracked .orig
+backup files under rust/. Their SHA-256 values exactly match the corresponding
+HEAD files, confirming they are patch backups rather than user edits:
+- rust/mm/slub/src/sheaf.rs.orig
+- rust/mm/slub/src/shrink.rs.orig
+- rust/mm/slub/tests/shrink_tests.rs.orig
+
+The failed job JSON and runner log are preserved beside this summary. The
+backups were removed only after this identity check; the intended Rust changes
+remained staged. A fresh workspace log and target are required for the retry.

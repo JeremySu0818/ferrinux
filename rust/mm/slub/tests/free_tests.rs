@@ -2045,3 +2045,72 @@ fn discard_typesafe_defer_error_preserves_uncommitted_last_free() {
     assert_eq!(state.node_lists[a as usize].nr_slabs, 0);
     assert_eq!(state.node_lists[a as usize].total_objects, 0);
 }
+
+#[test]
+fn immediate_free_zone_failure_preserves_last_free() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 972, 1);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let mut c = test_cache(
+        "immediate-zone-failure",
+        64,
+        64,
+        0,
+        gfp::GFP_COMP,
+        oo(0, 2),
+        oo(0, 2),
+        4,
+    );
+    c.min_partial = 0;
+    let a = state.registry.insert(c).unwrap();
+    new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 972");
+    let mut out = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, 972, &mut out, 2);
+    slabmem::set_pfmemalloc(&mut model, 972).unwrap();
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[0]).unwrap();
+
+    model.zones[ZONE_DMA].initialized = false;
+    assert_eq!(
+        kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]),
+        Err(SlabError::Buddy(buddy::BuddyObjError::ZoneUninitialized {
+            zone: ZONE_DMA
+        }))
+    );
+    assert_eq!(slabmem::inuse(&model, 972).unwrap(), 1);
+    assert!(slabmem::on_partial(&model, 972).unwrap());
+    assert!(slabmem::is_slab(&model, 972));
+    assert_eq!(state.node_lists[a as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[a as usize].total_objects, 2);
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+
+    model.zones[ZONE_DMA].initialized = true;
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
+    assert!(!slabmem::is_slab(&model, 972));
+    assert_eq!(state.node_lists[a as usize].nr_slabs, 0);
+    assert_eq!(state.node_lists[a as usize].total_objects, 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+
+    let reuse = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("reused block 972");
+    assert_eq!(reuse.base_pfn, 972);
+}

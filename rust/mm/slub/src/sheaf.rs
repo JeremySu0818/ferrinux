@@ -1960,6 +1960,16 @@ pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
         state.rcu().validate_slab_defer(model, base_pfn)?;
     }
 
+    // An immediate discard has the same ownership boundary: validate the
+    // buddy zone before the freelist, partial list, or node counters change.
+    if s.flags & SLAB_TYPESAFE_BY_RCU == 0
+        && initial_new_inuse == 0
+        && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)
+        && state.node_lists()[df.cache_id as usize].partial_len() as u32 >= s.min_partial
+    {
+        crate::slab::preflight_free_page_zone(model, base_pfn)?;
+    }
+
     // The detached chain's internal links are built once.  The tail link is
     // rebuilt on every cmpxchg attempt because a conflict changes the old
     // freelist head.

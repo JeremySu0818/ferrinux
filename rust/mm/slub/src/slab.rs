@@ -1458,6 +1458,20 @@ pub fn alloc_from_new_slab(
 // __free_slab (slub.c:3522-3537) — the buddy return.
 // ---------------------------------------------------------------------------
 
+/// Validate the zone gate before any slab-record or accounting mutation.
+/// Other buddy-free failure legs have separate commit boundaries and remain
+/// caller-owned; this check only covers the zone-initialized injector.
+pub(crate) fn preflight_free_page_zone(
+    model: &BuddyObjModel<'_>,
+    base_pfn: u64,
+) -> Result<(), SlabError> {
+    let zone = model.page_zone(base_pfn).map_err(SlabError::Buddy)?;
+    if !model.zones[zone].initialized {
+        return Err(SlabError::Buddy(BuddyObjError::ZoneUninitialized { zone }));
+    }
+    Ok(())
+}
+
 /// `__free_slab(s, slab, allow_spin)` (slub.c:3522-3537) — the final
 /// slab-page return to the buddy.
 ///
@@ -1494,6 +1508,7 @@ pub fn free_slab(
     // `order = compound_order(page)` (slub.c:3525) — the PG_head
     // gate + the second page's order byte (the __GFP_COMP prep).
     let order = crate::slabmem::order(model, base_pfn)?;
+    preflight_free_page_zone(model, base_pfn)?;
 
     // [mm_account_reclaimed_pages — boot-time no-op (reclaim_state
     //  NULL — recorded).]

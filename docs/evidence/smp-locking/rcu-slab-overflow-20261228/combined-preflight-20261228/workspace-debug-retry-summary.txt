@@ -1,0 +1,25 @@
+Exact-HEAD debug workspace retry job 2852a4862d57: state passed, exit 0.
+HEAD: 107f937807b7f3199ff2f68620e5015b20a73ce3
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-combined-workspace-retry-target.B2n7rK CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/workspace-debug-retry.log.gz
+Raw log: workspace-debug-retry.log.gz
+Raw log SHA-256: add6613528d88266de7ef6aba69a61e2ba45180641ac5f348859314e21dba6ab
+
+Workspace result: 351 result lines; 1922 passed; 0 failed; 0 ignored.
+No FAILED, panicked, error: test failed, or error: could not compile marker is
+present. The only warnings are the existing drivers-i2c done_after dead-code
+warning and mm/memblock unused-mut warning; no SLUB warning was emitted.
+The immediate-free last-free and shrink regressions and both barn regressions
+report ok.
+
+Input identity: the log Base equals the inspected HEAD. Its embedded staged
+raw diff exactly matches the current index for rust/ and tools/tests/run_miri.py.
+The Rust worktree has no unstaged or untracked tested inputs. The operator-only
+prompts/ directory was excluded from status checks.
+
+Scope: exact-HEAD debug workspace verification for the combined barn and
+immediate-free candidate. The earlier a35cc885ca7a prerequisite failure is
+preserved separately; it was not a test run. Release workspace, fresh current
+Miri plus free_tests and shrink_tests, payload, QEMU, later buddy-free failure
+legs, public-bulk recovery, and live SMP/IRQ/CPU-hotplug/direct-C differential
+remain open.

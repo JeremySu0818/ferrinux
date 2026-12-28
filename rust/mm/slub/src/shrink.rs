@@ -176,6 +176,27 @@ fn preflight_deferred_discard(
     Ok(())
 }
 
+/// Validate immediate (non-RCU) empty-slab buddy zone gates before barn or
+/// partial-list surgery. Other buddy-free failure legs remain separate.
+fn preflight_immediate_discard(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    cache_id: u32,
+    flags: u32,
+) -> Result<(), SlabError> {
+    if flags & SLAB_TYPESAFE_BY_RCU != 0 {
+        return Ok(());
+    }
+    let mut cur = state.node_lists[cache_id as usize].partial_head();
+    while let Some(pfn) = crate::slabmem::resolve_list_link(model, cur)? {
+        if crate::slabmem::inuse(model, pfn)? == 0 {
+            crate::slab::preflight_free_page_zone(model, pfn)?;
+        }
+        cur = crate::slabmem::list_next(model, pfn)?;
+    }
+    Ok(())
+}
+
 /// `__kmem_cache_do_shrink(s)` (slub.c:8460-8527), single
 /// node: shrink the barn, then the partial-list SURGERY (B4b — the
 /// chain ops, no arrays): empty slabs `list_move` onto the discard
@@ -198,6 +219,7 @@ pub fn __kmem_cache_do_shrink(
 ) -> Result<i32, SlabError> {
     let cache = cache_snapshot(state, cache_id)?;
     preflight_deferred_discard(state, model, cache_id, cache.flags)?;
+    preflight_immediate_discard(state, model, cache_id, cache.flags)?;
     barn_shrink(state, model, zonelist, cache_id)?;
 
     // The read-only pre-pass (the committed gate, BEFORE any list
