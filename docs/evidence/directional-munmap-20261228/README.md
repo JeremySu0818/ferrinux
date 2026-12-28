@@ -394,6 +394,11 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
+- `miri-fb1867c92eb6/` preserves the failed stale Miri job's raw runner, build,
+  list, target, JSON, and summary streams. The target was SIGKILLed after 17
+  completed `ok` tests, one started-but-unfinished test, and one unreached
+  test. Its recorded snapshot has `matches_index: false`; it is not current
+  verification evidence. A fresh Miri snapshot remains required.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

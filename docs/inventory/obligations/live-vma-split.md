@@ -380,8 +380,11 @@ with a clean source tree; its raw log is `mprotect-checked-release-workspace.log
 Affected Miri verification remains open. The `do_brk` merge caller and prior
 mprotect write/split/merge rollback remain open.
 
-Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,
-merge-recovery, and brk-overlap fixes and currently has `matches_index: false`. Its result must not be used for the
-latest inputs. A fresh Miri snapshot is required after memory admission becomes
-available.
+Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
+`mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
+and brk-overlap fixes and has `matches_index: false`. It failed with target
+SIGKILL after 17 completed tests, one started-but-unfinished test, and one
+unreached test; its raw artifacts are under
+`docs/evidence/directional-munmap-20261228/miri-fb1867c92eb6/`. Its result must
+not be used for the latest inputs. A fresh Miri snapshot is required after
+memory admission becomes available.
