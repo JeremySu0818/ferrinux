@@ -16,8 +16,9 @@ tests per profile for their snapshots. The combined affected targets pass in
 both profiles; debug workspace `1ebf8c9ff83c` passed 1,926 tests. The live
 alignment/range candidate passes 27 free, 15 RCU, 51 sheaf, 17 shrink, and 22
 slab tests in both profiles; full native job `84890fc8d4e6` passed 316 tests
-per profile; debug workspace `e8f54db0c432` passed 1,928 tests. A merged PCP
-scratch candidate also passes focused and affected tests but is not promoted.
+per profile; debug workspace `e8f54db0c432` passed 1,928 tests. The merged PCP candidate also passes focused and affected tests; full native job
+`79ac3d8adceb` passed 318 tests per profile; debug workspace `1b31ae23362a`
+passed 1,930 tests.
 Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
 

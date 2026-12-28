@@ -120,5 +120,17 @@ passes the deferred callback and production enqueue regressions;
 old `Ok`/ownership-loss outcomes. The affected scratch targets passed 28 free,
 16 RCU, 51 sheaf, 17 shrink, and 22 slab tests in both profiles
 (`merged-pcp-affected-debug.log.gz` and `merged-pcp-affected-release.log.gz`).
-This candidate is not promoted to the live tree; combined-error precedence,
-full native/workspace verification, and the remaining gates stay open.
+The candidate is now in the live tree with focused and affected regressions,
+including combined order/PCP and zone/PCP precedence (`merged-pcp-zone-precedence.log.gz`
+and `merged-pcp-zone-free-debug.log.gz`). Full native job `153dc6ac6215` passed
+**318 tests in each profile** (`native-merged-pcp-passed-153dc6ac6215.log.gz` and
+`native-merged-pcp-passed-153dc6ac6215-job.json`). Debug workspace job
+`720eff319ae4` passed **1,930 tests** (`workspace-merged-pcp.log.gz`,
+`workspace-runner-720eff319ae4.log.gz`, and `workspace-720eff319ae4-job.json`).
+The live zone/PCP regression was then revalidated: native job `79ac3d8adceb`
+passed **318 tests in each profile** (`native-pcp-amended-passed-79ac3d8adceb.log.gz`
+and `native-pcp-amended-passed-79ac3d8adceb-job.json`), and debug workspace job
+`1b31ae23362a` passed **1,930 tests** (`workspace-pcp-amended.log.gz`,
+`workspace-runner-1b31ae23362a.log.gz`, and `workspace-1b31ae23362a-job.json`).
+Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
+remain open.

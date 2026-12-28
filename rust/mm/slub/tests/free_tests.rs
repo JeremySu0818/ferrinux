@@ -2081,6 +2081,7 @@ fn immediate_free_zone_failure_preserves_last_free() {
     kmem_cache_free(&mut state, &mut model, &zonelist, a, out[0]).unwrap();
 
     model.zones[ZONE_DMA].initialized = false;
+    model.pcp.lens[0] = 1;
     assert_eq!(
         kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]),
         Err(SlabError::Buddy(buddy::BuddyObjError::ZoneUninitialized {
@@ -2094,6 +2095,7 @@ fn immediate_free_zone_failure_preserves_last_free() {
     assert_eq!(state.node_lists[a as usize].total_objects, 2);
     assert_eq!(state.vmstat.unreclaimable_b, 4096);
 
+    model.pcp.lens[0] = 0;
     model.zones[ZONE_DMA].initialized = true;
     kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
     assert!(!slabmem::is_slab(&model, 972));
@@ -2153,6 +2155,8 @@ fn immediate_free_order_failure_preserves_last_free() {
     let nr_slabs = state.node_lists[a as usize].nr_slabs;
     let head_flags = model.memmap.page(0).unwrap().flags;
     let second_flags = model.memmap.page(1).unwrap().flags;
+    // The order error takes precedence over a full PCP list.
+    model.pcp.lens[0] = 1;
 
     model.memmap.page_mut(0).unwrap().flags |= buddy::PG_HEAD;
     let second = model.memmap.page_mut(1).unwrap();
@@ -2171,6 +2175,7 @@ fn immediate_free_order_failure_preserves_last_free() {
     assert_eq!(state.vmstat.unreclaimable_b, charge);
     assert_eq!(state.rcu.pending_len(), 0);
 
+    model.pcp.lens[0] = 0;
     model.memmap.page_mut(0).unwrap().flags = head_flags;
     model.memmap.page_mut(1).unwrap().flags = second_flags;
     kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
@@ -2256,6 +2261,67 @@ fn deferred_order_enqueue_preserves_last_free() {
         slub::rcu::synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
     }
     assert!(!slabmem::is_slab(&model, 0));
+    assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs - 1);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}
+
+#[test]
+fn deferred_pcp_enqueue_preserves_last_free() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 956, 1);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let mut c = test_cache(
+        "deferred-pcp-enqueue",
+        64,
+        64,
+        SLAB_TYPESAFE_BY_RCU,
+        gfp::GFP_COMP,
+        oo(0, 2),
+        oo(0, 2),
+        4,
+    );
+    c.min_partial = 0;
+    let a = state.registry.insert(c).unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 956");
+    assert_eq!(slab.base_pfn, 956);
+    let mut out = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, 956, &mut out, 2);
+    slabmem::set_pfmemalloc(&mut model, 956).unwrap();
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[0]).unwrap();
+    let charge = state.vmstat.unreclaimable_b;
+    let nr_slabs = state.node_lists[a as usize].nr_slabs;
+
+    model.pcp.lens[0] = 1;
+    assert_eq!(
+        kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]),
+        Err(SlabError::Buddy(buddy::BuddyObjError::PcpOverflow))
+    );
+    let view = slab_view(&model, 956);
+    assert_eq!(view.inuse, 1);
+    assert!(view.on_partial);
+    assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs);
+    assert_eq!(state.node_lists[a as usize].total_objects, 2);
+    assert_eq!(state.vmstat.unreclaimable_b, charge);
+    assert_eq!(state.rcu.pending_len(), 0);
+
+    model.pcp.lens[0] = 0;
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, out[1]).unwrap();
+    assert_eq!(state.rcu.pending_len(), 1);
+    while state.rcu.pending_len() != 0 {
+        slub::rcu::synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
+    }
+    assert!(!slabmem::is_slab(&model, 956));
     assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs - 1);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }

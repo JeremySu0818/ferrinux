@@ -104,8 +104,8 @@ Evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/`.
 The zone/order preflight now covers immediate non-RCU `__free_slab`, deferred
 enqueue/callback, and shrink, with last-free and shrink repair/retry and block
-reuse. PCP capacity, list/post-prepare, and later charged-free/PCS failures
-remain open; alignment/range is covered by the live candidate and its
+reuse. List/post-prepare and later charged-free/PCS failures remain open;
+alignment/range and PCP capacity are covered by the live candidate and its
 native/debug-workspace evidence. Barn invalid-object and charged-lookup
 preflight is also covered; it does not close all barn failure recovery. Evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`

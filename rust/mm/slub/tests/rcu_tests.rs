@@ -784,3 +784,49 @@ fn deferred_order_failure_preserves_slab_and_retry() {
     assert_eq!(state.rcu.pending_len(), 0);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }
+
+#[test]
+fn deferred_slab_pcp_failure_preserves_ownership() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let alloc = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("slab");
+    assert_eq!(alloc.base_pfn, 800);
+    free_slab_deferred(&mut state, &mut model, id, 800).unwrap();
+    assert_eq!(state.rcu.pending_len(), 1);
+
+    model.pcp.lens[0] = 1;
+    assert_eq!(
+        synchronize_rcu(&mut state, &mut model, &zonelist),
+        Err(slub::slab::SlabError::Buddy(
+            buddy::BuddyObjError::PcpOverflow
+        ))
+    );
+    assert!(slabmem::is_slab(&model, 800));
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+    assert_eq!(state.rcu.pending_len(), 1);
+
+    model.pcp.lens[0] = 0;
+    assert_eq!(synchronize_rcu(&mut state, &mut model, &zonelist), Ok(1));
+    assert!(!slabmem::is_slab(&model, 800));
+    assert_eq!(state.rcu.pending_len(), 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}

@@ -1458,9 +1458,9 @@ pub fn alloc_from_new_slab(
 // __free_slab (slub.c:3522-3537) — the buddy return.
 // ---------------------------------------------------------------------------
 
-/// Validate the zone and order gates before any slab-record or accounting
-/// mutation. Other buddy-free failure legs have separate commit boundaries
-/// and remain caller-owned.
+/// Validate the zone, order, alignment, range, and PCP gates before any
+/// slab-record or accounting mutation. Other buddy-free failure legs have
+/// separate commit boundaries and remain caller-owned.
 pub(crate) fn preflight_free_page_zone(
     model: &BuddyObjModel<'_>,
     base_pfn: u64,
@@ -1491,6 +1491,26 @@ pub(crate) fn preflight_free_page_zone(
             pfn: base_pfn,
             zone,
         }));
+    }
+    if order <= buddy::PAGE_ALLOC_COSTLY_ORDER {
+        let mut mt = model.get_pfnblock_migratetype(base_pfn);
+        if mt >= buddy::MIGRATE_PCPTYPES {
+            mt = buddy::MIGRATE_MOVABLE;
+        }
+        let pindex = buddy::MIGRATE_PCPTYPES as usize * order as usize + mt as usize;
+        let Some(&len) = model.pcp.lens.get(pindex) else {
+            return Err(SlabError::Buddy(BuddyObjError::PfnOutOfRange {
+                pfn: base_pfn,
+            }));
+        };
+        let Some(list) = model.pcp.lists.get(pindex) else {
+            return Err(SlabError::Buddy(BuddyObjError::PfnOutOfRange {
+                pfn: base_pfn,
+            }));
+        };
+        if len >= list.len() {
+            return Err(SlabError::Buddy(BuddyObjError::PcpOverflow));
+        }
     }
     Ok(())
 }
