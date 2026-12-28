@@ -231,6 +231,17 @@ impl<'w, 'a: 'w> SlabMmStruct<'w, 'a> {
         true
     }
 
+    /// Restore the left record after a failed merge removal. The failed free
+    /// leaves the right object attached, so the original left record must be
+    /// rewritten to avoid overlapping VMAs.
+    fn rollback_record(&mut self, idx: usize, vma: VmArea) -> Result<(), i32> {
+        if self.set(idx, vma) {
+            Ok(())
+        } else {
+            Err(-12)
+        }
+    }
+
     /// Replace the record at slot `idx` (the `VmaStore` write).
     pub fn set(&mut self, idx: usize, vma: VmArea) -> bool {
         match self.slots.get(idx).copied().flatten() {
@@ -498,6 +509,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                     return Err(-12);
                 }
                 if !self.remove_at(i + 1) {
+                    self.rollback_record(i, a)?;
                     return Err(-12);
                 }
             } else {
@@ -641,6 +653,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                     return Err(-12);
                 }
                 if merge_next && !self.unmap(pi + 1) {
+                    self.rollback_record(pi, prev)?;
                     return Err(-12);
                 }
                 return Ok(start);
@@ -1644,6 +1657,152 @@ mod checked_read_tests {
                 std::println!("control={control:?} short={short:?}");
                 assert!(control.is_ok());
                 assert_eq!(short, Err(-12));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn madvise_merge_remove_failure_restores_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let advised_a = VmArea {
+                        vm_flags: a.vm_flags | crate::VM_DONTCOPY,
+                        ..a
+                    };
+                    let advised_b = VmArea {
+                        vm_flags: b.vm_flags | crate::VM_DONTCOPY,
+                        ..b
+                    };
+                    let result = crate::do_madvise(&mut mm, 0x1000, 0x2000, crate::MADV_DONTFORK);
+                    std::println!(
+                        "fail_free={fail_free} result={result:?} final_a={:?} final_b={:?}",
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    if fail_free {
+                        assert_eq!(result, Err(-12));
+                        assert_eq!(mm.get(0), Some(advised_a));
+                        assert_eq!(mm.get(1), Some(advised_b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        assert_eq!(result, Ok(()));
+                        assert_eq!(mm.map_count(), 1);
+                        assert_eq!(mm.get(0).unwrap().vm_end, 0x3000);
+                    }
+                }
+                run(false, 931);
+                run(true, 932);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn mmap_merge_remove_failure_restores_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x3000,
+                        vm_end: 0x4000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 2,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let result = crate::mmap_region(&mut mm, 0x2000, 0x3000, crate::VM_READ, 1, 0);
+                    std::println!(
+                        "fail_free={fail_free} result={result:?} final_a={:?} final_b={:?}",
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    if fail_free {
+                        assert_eq!(result, Err(-12));
+                        assert_eq!(mm.get(0), Some(a));
+                        assert_eq!(mm.get(1), Some(b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        assert_eq!(result, Ok(0x2000));
+                        assert_eq!(mm.map_count(), 1);
+                        assert_eq!(mm.get(0).unwrap().vm_end, 0x4000);
+                    }
+                }
+                run(false, 933);
+                run(true, 934);
             })
             .unwrap()
             .join()

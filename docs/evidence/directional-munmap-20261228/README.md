@@ -184,6 +184,18 @@ in-tree stores are migrated. The default start-split operation returns
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `637a557090f36e0e7c77508c76cf9efe5df9e8b5f6348d214121230a63466014`.
   Affected Miri and live integration verification remain pending.
+- `merge-remove-read-before.log.gz` and `merge-remove-read-bug.log.gz`: forcing
+  `pool.inuse = 0` made `remove_at` fail after a successful merge write, leaving
+  A extended over B. `merge-remove-read-after.log.gz` verifies the fixed rollback
+  restores the left record in both `do_madvise` and `mmap_region`, with successful
+  merge controls. `merge-native-debug.log.gz` and `merge-native-release.log.gz`
+  each pass 46 integration tests; `merge-clippy.log.gz` passes.
+  `merge-fmt-base.log.gz` and `merge-fmt-final.log.gz` preserve the pre-existing
+  fmt failure at the exact base and candidate. `merge-workspace.log.gz` records
+  job `c6d746e7201c`: exit 0, 1,954 passed tests in 351 result blocks, zero failed
+  and zero ignored, with the staged Rust blob identity matching the index. The
+  full release workspace and Miri runs for this caller remain pending. `do_brk`
+  and early `do_mprotect` compatibility merge calls remain follow-up work.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

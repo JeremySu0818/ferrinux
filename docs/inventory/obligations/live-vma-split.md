@@ -155,6 +155,10 @@ read-error audit is explicitly scoped as follows:
 - `remap_file_pages`: checked source and contiguous-range iteration now returns
   `-ENOMEM` on backing read failure; missing sources, holes, and file/flag
   mismatches retain `-EINVAL`.
+- Merge recovery (`try_merge_adjacent` / `insert_region`): failed removal now
+  restores the current left record; earlier completed merges may persist.
+  `do_brk` and early `do_mprotect` compatibility merge calls, rollback failure,
+  and dual-error ownership remain open.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
   methods still convert backing read failures to `None`; checked variants or an
   explicit error contract are required before those paths can be called
@@ -231,8 +235,19 @@ backing read failure. The fixed regression is in `remap-read-after.log.gz`.
 Debug workspace job `9ff22d407b13` and full release workspace job `9237f92f700c`
 passed 1,954 tests at revision `c202b3ba`; Miri verification remains open.
 
+A disposable-export merge probe
+(`docs/evidence/directional-munmap-20261228/merge-remove-read-bug.log.gz`) forced
+`pool.inuse = 0`, causing `remove_at` to fail after a successful merge write and
+leaving A extended over B. The candidate now restores the current left record on
+remove failure in both merge paths. The fixed regressions in
+`merge-remove-read-after.log.gz` cover `do_madvise` and `mmap_region` with
+successful controls. Debug workspace job `c6d746e7201c` passed 1,954 tests with
+matching staged inputs. `do_brk` and early `do_mprotect` compatibility merge
+calls, rollback failure and dual-error ownership, and Miri verification remain
+open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, `mprotect`, `brk`, `mlock`, address-selection, and `remap_file_pages`
-fixes and currently has `matches_index: false`. Its result must not be used for the
+intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,
+and merge-recovery fixes and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.
