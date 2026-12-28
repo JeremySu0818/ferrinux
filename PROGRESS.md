@@ -6,24 +6,26 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Local partial commits `c60bd57d7805502bf263fb99f3937e2b5496815d` and
-`3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb` preserve verified units with the
+Local partial commits `c60bd57d7805502bf263fb99f3937e2b5496815d`,
+`3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb`, and
+`c089c98a6dba09eeb7e57c1886d797b8ad94fec8` preserve verified units with the
 enabled hook. Release workspace, current Miri, payload, and QEMU remain open.
 
-The candidate shares remainder restoration across main and unused flushes,
-preserving untouched prefixes and original order; see
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`. Workspace `10c68acd3d04`
-passed 1,911 tests and native `9bea235d2abb` passed 299 in each profile with
-exact staged-input matches on the current snapshot; earlier receipts are
-historical. Affected targets pass `sheaf_tests` 47/47, `free_tests` 23/23, and
-RCU 13/13 in debug and release; formatting, Clippy, and 41 repository tests
-pass. Prefix/order, post-CAS, retry, and invalid-address regressions failed in
-scratch before their fixes and pass now. Miri `8b31651910f6` runs on an older
-snapshot; its `sheaf_tests` was progressing at about 11 GiB RSS at last
-inspection. Wait for it before release workspace or fresh Miri. Full current
-SLUB Miri plus `free_tests`, payload, and QEMU remain required. Oversize prefill
-and remaining post-commit failure injection stay registered. `smp` stays
-recheck; QEMU remains 11.1.4.
+The committed candidate shares remainder restoration across main and unused
+flushes. A new oversize charged-storage representation is staged, preserving the
+normal inline layout and exactly-once release; see
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`. Workspace `763dcb7b6da6`
+passed 1,914 tests and native `2c1b8c1628d0` passed 302 in each profile with
+exact staged-input matches on the representation and cleanup snapshot; earlier
+receipts are historical. Current affected targets pass `sheaf_tests` 50/50,
+`free_tests` 23/23, and RCU 13/13 in debug and release, including pool-overflow
+cleanup and retry; formatting, Clippy, and 41 repository tests pass. Miri
+`8b31651910f6` runs on an older snapshot; its `sheaf_tests` was progressing at
+about 11 GiB RSS at last inspection. Wait for it before release workspace or
+fresh Miri. Full current SLUB Miri plus `free_tests`, payload, and QEMU remain
+required. Oversize prefill and Maple Tree integration remain open pending safe
+bulk refill/free sinks and a real consumer. Other post-commit failure injection
+stays registered. `smp` stays recheck; QEMU remains 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

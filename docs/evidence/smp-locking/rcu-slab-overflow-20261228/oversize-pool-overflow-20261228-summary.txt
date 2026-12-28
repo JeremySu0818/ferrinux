@@ -1,0 +1,24 @@
+Oversize pool-overflow cleanup and retry regression, 2026-12-28.
+Base commit: c089c98a6dba09eeb7e57c1886d797b8ad94fec8.
+
+`oversize_pool_overflow_releases_charge` fills the sheaf pool while the source
+cache has a prefilled object, then requests a 65-object sheaf. The first attempt
+returns `SheafPoolOverflow` with no restore error and leaves the pool full. The
+charged object occurs exactly once on the source slab freelist. After freeing a
+filler slot, the same request succeeds and the new sheaf is released through
+`free_empty_sheaf`.
+
+The live regression and affected targets pass in `oversize-pool-overflow-live.log.gz`:
+sheaf_tests 50/50, free_tests 23/23, and rcu_tests 13/13 in debug and release,
+with zero failures and zero ignored tests. Formatting, Clippy, and 41 repository
+harness tests pass in `oversize-pool-overflow-checks.log.gz`. The exact test
+correction is `oversize-pool-overflow-live.patch.gz`; scratch before/after evidence
+is `oversize-pool-overflow-scratch.log.gz` and
+`oversize-pool-overflow-affected-scratch.log.gz`.
+
+Final verification: workspace job `763dcb7b6da6` passed 1,914 tests and native
+job `2c1b8c1628d0` passed 302 tests in debug and 302 in release, both with exact
+staged-input matches at hash `3ad25974b008f241d7fd7581b2cb21394a65f87d0a31a9d4d0e25ea6ab42c63e`.
+Release workspace, full current Miri plus free_tests, payload, QEMU, live SMP/IRQ,
+CPU hotplug, direct pinned-C differential, and the remaining prefill/Maple Tree
+integration remain open.

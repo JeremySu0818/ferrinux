@@ -257,6 +257,60 @@ impl Sheaf {
         mem_cache_id: 0,
         objects: [0; SHEAF_CAP],
     };
+
+    fn overflow_object_address(&self, index: usize) -> Result<u64, SlabError> {
+        if self.charged_obj == 0 {
+            return Err(SlabError::BackingOutOfRange(0, SIZEOF_VOID_P as usize));
+        }
+        let offset = (index as u64)
+            .checked_mul(SIZEOF_VOID_P as u64)
+            .and_then(|value| (SLAB_SHEAF_OBJECTS_OFFSET as u64).checked_add(value))
+            .ok_or(SlabError::BackingOutOfRange(
+                self.charged_obj,
+                SIZEOF_VOID_P as usize,
+            ))?;
+        self.charged_obj
+            .checked_add(offset)
+            .ok_or(SlabError::BackingOutOfRange(
+                self.charged_obj,
+                SIZEOF_VOID_P as usize,
+            ))
+    }
+
+    /// Read one object address without going beyond the normal inline array.
+    /// Oversize entries live in the charged sheaf-memory object's flexible
+    /// array, so their extent is checked by `slabmem` on every access.
+    pub fn object_at(&self, model: &BuddyObjModel<'_>, index: usize) -> Result<u64, SlabError> {
+        if index >= self.capacity as usize {
+            return Err(SlabError::ObjectIndexOutOfRange(index as u32));
+        }
+        if index < SHEAF_CAP {
+            return Ok(self.objects[index]);
+        }
+        let address = self.overflow_object_address(index)?;
+        let mut bytes = [0u8; 8];
+        crate::slabmem::read_into(model, address, &mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    /// Write one object address, preserving the normal inline representation
+    /// and using checked charged backing only for the oversize suffix.
+    pub fn set_object_at(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        index: usize,
+        value: u64,
+    ) -> Result<(), SlabError> {
+        if index >= self.capacity as usize {
+            return Err(SlabError::ObjectIndexOutOfRange(index as u32));
+        }
+        if index < SHEAF_CAP {
+            self.objects[index] = value;
+            return Ok(());
+        }
+        let address = self.overflow_object_address(index)?;
+        crate::slabmem::write_bytes(model, address, &value.to_le_bytes())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +364,10 @@ impl SheafPool {
         if capacity > SHEAF_CAP as u32 {
             return Err(SlabError::SheafCapacityTooLarge(capacity));
         }
+        self.alloc_slot(cache_id, capacity)
+    }
+
+    fn alloc_slot(&mut self, cache_id: u32, capacity: u32) -> Result<u32, SlabError> {
         for id in 0..SHEAF_POOL_CAP {
             if !self.sheafs[id].allocated {
                 self.sheafs[id] = Sheaf {
@@ -329,6 +387,17 @@ impl SheafPool {
             }
         }
         Err(SlabError::SheafPoolOverflow)
+    }
+
+    pub(crate) fn alloc_oversize(
+        &mut self,
+        cache_id: u32,
+        capacity: u32,
+    ) -> Result<u32, SlabError> {
+        if capacity <= SHEAF_CAP as u32 {
+            return Err(SlabError::SheafCapacityTooLarge(capacity));
+        }
+        self.alloc_slot(cache_id, capacity)
     }
 
     /// The slot get — fail-loud on the sentinels / out-of-range /
@@ -1258,7 +1327,10 @@ pub fn __alloc_empty_sheaf(
     }
 
     // 2. the sheaf size.
-    let sheaf_size = SLAB_SHEAF_OBJECTS_OFFSET + capacity * SIZEOF_VOID_P;
+    let sheaf_size = capacity
+        .checked_mul(SIZEOF_VOID_P)
+        .and_then(|objects| SLAB_SHEAF_OBJECTS_OFFSET.checked_add(objects))
+        .ok_or(SlabError::SheafCapacityTooLarge(capacity))?;
 
     // 3. the kmalloc charging (the __GFP_ZERO strip is the caller's —
     //    alloc_empty_sheaf; the charging adds __GFP_ZERO here).
@@ -1285,7 +1357,23 @@ pub fn __alloc_empty_sheaf(
     let ty = kmalloc_type_decode(gfp | gfp::GFP_ZERO);
     let idx = kmalloc_index_decode(sheaf_size);
     let mem_cache_id = state.kmalloc_maps.caches[ty as usize][idx as usize];
-    let id = state.sheaf_pool.alloc(cache_id, capacity)?;
+    let id = if capacity > SHEAF_CAP as u32 {
+        state.sheaf_pool.alloc_oversize(cache_id, capacity)
+    } else {
+        state.sheaf_pool.alloc(cache_id, capacity)
+    };
+    let id = match id {
+        Ok(id) => id,
+        Err(error) => {
+            if let Err(free_error) =
+                crate::free::kmem_cache_free(state, model, zonelist, mem_cache_id, charged_obj)
+            {
+                state.set_restore_error(error);
+                return Err(free_error);
+            }
+            return Err(error);
+        }
+    };
     {
         let sheaf = state.sheaf_pool.get_mut(id)?;
         sheaf.charged_obj = charged_obj;

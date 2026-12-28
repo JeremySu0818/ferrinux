@@ -1,0 +1,15 @@
+Job 763dcb7b6da6: state passed, exit 0.
+HEAD: c089c98a6dba09eeb7e57c1886d797b8ad94fec8
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-oversize-pool-overflow-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1914 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+The pool-overflow cleanup/retry regression and both earlier oversize
+regressions are present and report ok.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 3ad25974b008f241d7fd7581b2cb21394a65f87d0a31a9d4d0e25ea6ab42c63e
+Original log: workspace-oversize-pool-overflow-current-20261228.log.gz
+Scope: debug workspace gate for oversize pool-overflow cleanup and retry.
+Full native debug/release passed separately in job 2c1b8c1628d0 on the same
+inputs. Release workspace, full current SLUB Miri plus free_tests, payload,
+and QEMU remain required.

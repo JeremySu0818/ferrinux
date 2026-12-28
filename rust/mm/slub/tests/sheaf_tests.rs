@@ -3172,3 +3172,222 @@ fn kmem_cache_free_bulk_rejects_invalid_object_before_commit() {
     assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 3);
     assert_eq!(p, [invalid, out_b[0], out_b[1], out_b[2], out_a[0]]);
 }
+
+#[test]
+fn oversize_charged_storage_release_ownership() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 8);
+    let (a, b) = setup_ab(&mut state);
+    let k1k = state
+        .registry
+        .insert(test_cache(
+            "kmalloc-1k",
+            1024,
+            1024,
+            SLAB_KMALLOC,
+            gfp::GFP_COMP,
+            oo(0, 4),
+            oo(0, 4),
+            0,
+        ))
+        .unwrap();
+    state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][10] = k1k;
+    init_percpu_sheaves(&mut state, &mut model, &ZONELIST, b).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &ZONELIST, k1k).unwrap();
+    let sheaf_id = __alloc_empty_sheaf(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        GFP_KERNEL,
+        SLAB_ALLOC_DEFAULT,
+        65,
+    )
+    .unwrap()
+    .expect("oversize charging succeeds");
+    let (charged_obj, mem_cache_id) = {
+        let sheaf = state.sheaf_pool.get(sheaf_id).unwrap();
+        (sheaf.charged_obj, sheaf.mem_cache_id)
+    };
+    assert_ne!(charged_obj, 0);
+    assert_eq!(mem_cache_id, k1k);
+    let charged_pfn = slub::sheaf::virt_to_slab(&model, charged_obj).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(sheaf_id).unwrap();
+        sheaf
+            .set_object_at(&mut model, 0, 0x0102_0304_0506_0708)
+            .unwrap();
+        sheaf
+            .set_object_at(&mut model, 64, 0x1122_3344_5566_7788)
+            .unwrap();
+    }
+    {
+        let sheaf = state.sheaf_pool.get(sheaf_id).unwrap();
+        assert_eq!(sheaf.capacity, 65);
+        assert_eq!(sheaf.objects.len(), SHEAF_CAP);
+        assert_eq!(sheaf.object_at(&model, 0).unwrap(), 0x0102_0304_0506_0708);
+        assert_eq!(sheaf.object_at(&model, 64).unwrap(), 0x1122_3344_5566_7788);
+    }
+    free_empty_sheaf(&mut state, &mut model, &ZONELIST, sheaf_id).unwrap();
+    let cache = *state.registry.get(mem_cache_id).unwrap();
+    let charged_idx = slub::slab::object_index(charged_pfn, cache.size, charged_obj).unwrap();
+    let count_occurrences = |model: &buddy::BuddyObjModel<'_>| {
+        let mut current = slabmem::freelist_head(model, charged_pfn).unwrap();
+        let mut count = 0;
+        for _ in 0..64 {
+            if current < 0 {
+                break;
+            }
+            if current as u32 == charged_idx {
+                count += 1;
+            }
+            current = slabmem::get_freepointer(
+                model,
+                charged_pfn,
+                cache.size,
+                cache.offset,
+                current as u32,
+            )
+            .unwrap();
+        }
+        assert!(current < 0, "freelist did not terminate");
+        count
+    };
+    assert!(slabmem::is_slab(&model, charged_pfn));
+    assert_eq!(slabmem::inuse(&model, charged_pfn).unwrap(), 0);
+    assert!(slabmem::on_partial(&model, charged_pfn).unwrap());
+    assert_eq!(count_occurrences(&model), 1);
+    assert!(state.sheaf_pool.get(sheaf_id).is_err());
+    assert_eq!(
+        free_empty_sheaf(&mut state, &mut model, &ZONELIST, sheaf_id),
+        Err(SlabError::SheafIdInvalid(sheaf_id))
+    );
+    assert_eq!(count_occurrences(&model), 1);
+    assert_eq!(slabmem::inuse(&model, charged_pfn).unwrap(), 0);
+}
+
+#[test]
+fn oversize_size_overflow_fails_before_charge() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    let before = state.sheaf_pool.len();
+    assert_eq!(
+        __alloc_empty_sheaf(
+            &mut state,
+            &mut model,
+            &ZONELIST,
+            a,
+            GFP_KERNEL,
+            SLAB_ALLOC_DEFAULT,
+            u32::MAX,
+        ),
+        Err(SlabError::SheafCapacityTooLarge(u32::MAX))
+    );
+    assert_eq!(state.sheaf_pool.len(), before);
+}
+#[test]
+fn oversize_pool_overflow_releases_charge() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 8);
+    let (a, b) = setup_ab(&mut state);
+    let k1k = state
+        .registry
+        .insert(test_cache(
+            "kmalloc-1k",
+            1024,
+            1024,
+            SLAB_KMALLOC,
+            gfp::GFP_COMP,
+            oo(0, 4),
+            oo(0, 4),
+            0,
+        ))
+        .unwrap();
+    state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][10] = k1k;
+    init_percpu_sheaves(&mut state, &mut model, &ZONELIST, b).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &ZONELIST, k1k).unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        k1k,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, k1k, slab.base_pfn, &mut out, 1);
+    let main = state.sheaf_pool.alloc(k1k, 8).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out[0];
+        sheaf.size = 1;
+    }
+    state.cache_sheaves[k1k as usize].percpu[0].main = main;
+    while state.sheaf_pool.len() < SHEAF_POOL_CAP {
+        state.sheaf_pool.alloc(a, 1).unwrap();
+    }
+    let result = __alloc_empty_sheaf(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        GFP_KERNEL,
+        SLAB_ALLOC_DEFAULT,
+        65,
+    );
+    assert_eq!(result, Err(SlabError::SheafPoolOverflow));
+    assert_eq!(state.sheaf_pool.len(), SHEAF_POOL_CAP);
+    assert_eq!(state.restore_error(), None);
+    let cache = *state.registry.get(k1k).unwrap();
+    let charged_idx = slub::slab::object_index(slab.base_pfn, cache.size, out[0]).unwrap();
+    let count_occurrences = |model: &buddy::BuddyObjModel<'_>| {
+        let mut current = slabmem::freelist_head(model, slab.base_pfn).unwrap();
+        let mut count = 0;
+        for _ in 0..64 {
+            if current < 0 {
+                break;
+            }
+            if current as u32 == charged_idx {
+                count += 1;
+            }
+            current = slabmem::get_freepointer(
+                model,
+                slab.base_pfn,
+                cache.size,
+                cache.offset,
+                current as u32,
+            )
+            .unwrap();
+        }
+        assert!(current < 0, "freelist did not terminate");
+        count
+    };
+    assert_eq!(count_occurrences(&model), 1);
+    assert_eq!(slabmem::inuse(&model, slab.base_pfn).unwrap(), 0);
+    let filler = (0..SHEAF_POOL_CAP)
+        .find(|id| {
+            state
+                .sheaf_pool
+                .get(*id as u32)
+                .is_ok_and(|sheaf| sheaf.cache_id == a)
+        })
+        .unwrap();
+    state.sheaf_pool.release(filler as u32).unwrap();
+    let retry = __alloc_empty_sheaf(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        GFP_KERNEL,
+        SLAB_ALLOC_DEFAULT,
+        65,
+    );
+    let retry_id = retry.unwrap().expect("retry succeeds after freeing a slot");
+    free_empty_sheaf(&mut state, &mut model, &ZONELIST, retry_id).unwrap();
+}

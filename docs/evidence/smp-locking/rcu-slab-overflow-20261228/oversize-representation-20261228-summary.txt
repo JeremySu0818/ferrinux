@@ -1,0 +1,35 @@
+Oversize sheaf charged-storage representation and release ownership, 2026-12-28.
+Base commit: c089c98a6dba09eeb7e57c1886d797b8ad94fec8
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+
+The representation keeps the normal 64-entry inline array and uses the charged
+sheaf-memory object's flexible array for indices 64 and above. `__alloc_empty_sheaf`
+checks size arithmetic, allocates oversize pool slots only after charging, and
+frees the charge if slot allocation fails. `object_at`/`set_object_at` bounds-check
+indices and validate charged backing on every access. The normal `SheafPool::alloc`
+capacity rejection is unchanged.
+
+Regressions:
+- `oversize_charged_storage_release_ownership`: allocates a 65-object sheaf through
+  kmalloc-1k, reads/writes index 64, releases through `free_empty_sheaf`, verifies
+  the charged object occurs exactly once on the source slab freelist, and verifies
+  a second release fails without duplicating it.
+- `oversize_size_overflow_fails_before_charge`: `u32::MAX` capacity fails before
+  charging or changing pool state.
+
+The non-promoted scratch experiment and pop APIs remain separate; no Rust Maple
+Tree consumer exists yet. Full prefill/refill/return and Maple Tree integration
+remain open, including safe owned bulk refill/free access and pfmemalloc handling.
+
+Live affected run: `oversize-representation-live.log.gz`; both new regressions and
+all affected targets pass sheaf_tests 49/49, free_tests 23/23, rcu_tests 13/13 in
+debug and release with zero failures and zero ignored tests. Formatting, Clippy,
+and 41 repository harness tests pass in `oversize-representation-checks.log.gz`.
+The exact representation-only correction is `oversize-representation-live.patch.gz`.
+Scratch release ownership evidence is `oversize-release-owned-scratch.log.gz`.
+
+The representation-only affected run is superseded by the final cleanup snapshot:
+workspace job `763dcb7b6da6` passed 1,914 tests and native job `2c1b8c1628d0`
+passed 302 tests in each profile. Release workspace, full current Miri plus
+free_tests, payload, QEMU, live SMP/IRQ, CPU hotplug, direct pinned-C differential,
+and the remaining prefill/Maple Tree integration remain open.

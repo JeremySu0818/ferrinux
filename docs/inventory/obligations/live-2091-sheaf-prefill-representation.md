@@ -79,5 +79,26 @@ log are `oversize-prefill-pool.patch` and `oversize-prefill-pool.log.gz` under
 
 The representation must support oversize storage and pfmemalloc state without
 bypassing normal-sheaf bounds or silently changing the existing layout.
+
+The live representation now supports oversize charged storage without changing
+the normal inline layout. `oversize_charged_storage_release_ownership` allocates
+a 65-object sheaf through kmalloc-1k, accesses index 64, releases through
+`free_empty_sheaf`, and verifies exactly-once source-freelist ownership and
+second-release rejection. `oversize_size_overflow_fails_before_charge` verifies
+that an unrepresentable size fails before charging or changing pool state. The
+correction and raw evidence are `oversize-representation-live.patch.gz`,
+`oversize-representation-live.log.gz`, and
+`oversize-representation-20261228-summary.txt`; earlier scratch experiments are
+retained separately. A further scratch pool-overflow case verifies the original
+`SheafPoolOverflow`, exactly-once charged-object return, and successful retry
+after freeing a slot (`oversize-pool-overflow-scratch.log.gz` and
+`oversize-pool-overflow-affected-scratch.log.gz`). The live regression is
+`oversize_pool_overflow_releases_charge`, with results in
+`oversize-pool-overflow-live.log.gz` and `oversize-pool-overflow-20261228-summary.txt`.
+The pop APIs remain scratch-only because no Rust Maple Tree
+consumer exists yet. Full prefill/refill/return still requires safe owned bulk
+refill/free access, pfmemalloc handling, and a real Maple Tree consumer. Do not
+replace the representation with an unowned `Box`, an unsafe model slice, or a
+larger fixed array.
 Detailed caller analysis is in
 `docs/evidence/smp-locking/scheduler-ownership-next.md`.

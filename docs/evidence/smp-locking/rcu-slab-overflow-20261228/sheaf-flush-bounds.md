@@ -107,8 +107,8 @@ only as historical evidence; its patch and logs are
 `remainder-live-native.log.gz`, with contention logs
 `sheaf-trylock-contended-before.log.gz` and
 `sheaf-trylock-contended-after.log.gz`. RCU tests pass 13/13 in debug and
-release. Workspace job `10c68acd3d04` passed 1,911 tests with an exact staged
-input match, and live native job `9bea235d2abb` passed 299 tests in each profile
-on the current bulk-preflight snapshot. Earlier workspace, native, and Miri
-records are historical. Release workspace, full current Miri plus `free_tests`,
-payload, and QEMU receipts for this snapshot remain required.
+release. Workspace job `763dcb7b6da6` passed 1,914 tests with an exact staged
+input match, and live native job `2c1b8c1628d0` passed 302 tests in each profile
+on the final cleanup snapshot. Earlier workspace, native, and Miri records are
+historical. Release workspace, full current Miri plus `free_tests`, payload, and
+QEMU receipts for this snapshot remain required.

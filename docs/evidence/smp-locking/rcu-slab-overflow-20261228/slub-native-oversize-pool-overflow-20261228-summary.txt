@@ -1,0 +1,16 @@
+Job 2c1b8c1628d0: state passed, exit 0.
+HEAD: c089c98a6dba09eeb7e57c1886d797b8ad94fec8
+Snapshot: live (the tracked oracle inputs are present).
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 302 passed, 0 failed,
+0 ignored. Release: 27 integration targets plus the doc-test result; 302
+passed, 0 failed, 0 ignored. Each profile has 28 result lines.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+All three oversize regressions are present and report ok in both profiles.
+Input identity: no unstaged or untracked tested inputs were present. The
+current cached rust/tools/tests raw diff exactly matches workspace job
+763dcb7b6da6. Current staged hash: 3ad25974b008f241d7fd7581b2cb21394a65f87d0a31a9d4d0e25ea6ab42c63e
+Original raw log: slub-native-oversize-pool-overflow-20261228.log.gz
+Scope: full native SLUB crate debug and release on the final cleanup/retry
+snapshot. Release workspace, full current SLUB Miri plus free_tests, payload,
+and QEMU remain required.
