@@ -52,7 +52,9 @@ identities remained in the buffer and the API returned no remaining count. No
 public retry contract or ABI was changed; this remains an open case, not a pass.
 
 Full live debug workspace job `b2f66cf2ec87` passed 1917 tests with an exact
-staged-input match (`workspace-current-20261228.log.gz`). Native attempt
+staged-input match (`workspace-current-20261228.log.gz`). Exact-HEAD workspace
+job `148518959fa2` also passed 1917 tests at `df0702aa`
+(`workspace-head-df0702aa-20261228.log.gz`). Native attempt
 `0c309395eb40` failed from stale scratch-target artifacts; its failed receipt is
 `native-failed-stale-target-20261228-summary.txt`. Clean native rerun
 `0d1581700fd5` passed 305 tests in debug and 305 in release with clean-target

@@ -6,21 +6,20 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Local partial commits `c60bd57d7805502bf263fb99f3937e2b5496815d`,
-`3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb`, `c089c98a6dba09eeb7e57c1886d797b8ad94fec8`,
-and `0e9e426c1da46900746f1c8a412b81997ee9f188` preserve verified units with the
-enabled hook. Release workspace, current Miri, payload, and QEMU remain open.
+Local partial commits through `df0702aa941cddf84f6838005f915fdfcebe3e78`
+preserve verified units with the enabled hook. Release workspace, current Miri,
+payload, and QEMU remain open.
 
-The candidate includes remainder restoration, oversize charging, and deferred-
-continuation preflight for `__slab_free` and shrink; see
+The committed candidate includes remainder restoration, oversize charging, and
+deferred-continuation preflight for `__slab_free` and shrink; see
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/`.
-Earlier receipts are historical. Workspace `b2f66cf2ec87` passed 1,917 tests
-with an exact staged match (`248761511b5d…`); scratch native passed 305/profile,
-and live affected targets plus 41 harness tests pass. Native `0c309395eb40`
-failed from stale scratch-target artifacts; clean native `0d1581700fd5` passed
-305 debug and 305 release tests with clean-target identity.
-Release workspace, Miri (`free_tests`/`shrink_tests`), payload, and QEMU remain
-open. Older Miri `8b31651910f6` is historical; wait for safe memory. Immediate-
+Workspace `b2f66cf2ec87` passed 1,917 tests and clean native `0d1581700fd5`
+passed 305/profile at parent `0e9e426c1d` with identical Rust inputs; earlier
+receipts are historical. Affected targets and 41 harness tests pass. The stale-
+target native failure is retained as failed evidence. Workspace `148518959fa2`
+passed 1,917 tests with exact HEAD/input identity; release workspace, Miri
+(`free_tests`/`shrink_tests`), payload, and QEMU remain open on `df0702aa`.
+Older Miri `8b31651910f6` is historical; wait for safe memory. Immediate-
 free/barn/public-bulk recovery, prefill/Maple Tree, and SMP/IRQ/hotplug stay open.
 `smp` stays recheck; QEMU remains 11.1.4.
 

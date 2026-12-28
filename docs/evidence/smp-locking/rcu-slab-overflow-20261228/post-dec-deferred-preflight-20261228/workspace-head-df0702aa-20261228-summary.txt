@@ -1,0 +1,17 @@
+Workspace job 148518959fa2: state passed, exit 0.
+HEAD: df0702aa941cddf84f6838005f915fdfcebe3e78
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-native-clean-target.60xfcF CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/workspace-head-df0702aa-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1917 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, error: test failed, or error: could not
+compile markers. Four warning lines are in unrelated i2c/memblock tests; no
+SLUB warning was emitted. All three deferred-continuation regressions report ok.
+Input identity: the log Base is exactly df0702aa941cddf84f6838005f915fdfcebe3e78.
+The cached and worktree rust/tools/tests diffs are both empty at this HEAD;
+the log's snapshot is correspondingly empty. Current Rust-input hash:
+248761511b5df0a6222e7049a8de0933297c03ac1b8fff1e3da558d0a01392af
+No unstaged or untracked tested inputs were present at inspection.
+Original log: workspace-head-df0702aa-20261228.log.gz
+Raw log SHA-256: cb5aef2e28664ce3a28241b302050442ad603b43f4655bcd6e94367555b8eb146f
+Scope: exact-HEAD debug workspace gate for the deferred-preflight commit. This
+receipt enables the enabled pre-commit hook. Release workspace, full current
+SLUB Miri plus free_tests and shrink_tests, payload, and QEMU remain open.
