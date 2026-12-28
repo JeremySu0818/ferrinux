@@ -255,3 +255,21 @@ passed **1,934 tests** with 351 result blocks and matching staged identity
 `workspace-runner-b8ff48943a7e.log.gz`, and
 `workspace-b8ff48943a7e-job.json`). Later post-builder errors and other direct
 recovery paths remain open.
+
+## PCS fallback underflow preflight
+
+`pcs_fallback_underflow_preserves_earlier_batch` uses a one-slot main sheaf and
+a second slab with inconsistent `inuse=0`. Before the fix, the first PCS batch
+succeeded, then the slow free returned `InuseUnderflow(0,1)` with the main sheaf
+at size 4 and its last slot overwritten (`pcs-underflow-before.log.gz`). The
+`free_to_pcs_bulk` entry now validates every slab's complete input object count
+before partitioning or pushing, returning the same error with the original main
+sheaf, input order, and slab counters unchanged. The affected free, RCU, sheaf,
+flush, and shrink targets pass in both profiles. The complete SLUB native suite
+passes **323 tests in each profile** (`pcs-underflow-slub-debug.log.gz` and
+`pcs-underflow-slub-release.log.gz`); formatting and Clippy are clean
+(`pcs-underflow-clippy.log.gz`). Debug workspace job `0dd2f4c3d667` passed
+**1,935 tests** with 351 result blocks and matching staged identity
+(`workspace-pcs-underflow.log.gz`, `workspace-runner-0dd2f4c3d667.log.gz`, and
+`workspace-0dd2f4c3d667-job.json`). Later post-builder errors and objects already
+transferred before other fallback failures remain open.

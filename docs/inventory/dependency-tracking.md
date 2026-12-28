@@ -75,8 +75,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   job `212d3a49f41e` passed 1,934 tests with matching staged identity. Internal
   bulk and remainder-aware flush entries use the same guard; native suites pass
   322 tests/profile. Workspace job `b8ff48943a7e` passed 1,934 tests with matching
-  staged identity. Later post-builder errors and other direct recovery paths
-  remain open.
+  staged identity. `free_to_pcs_bulk` also checks complete per-slab input counts
+  before partitioning; its underflow regression preserves the earlier batch and
+  native suites pass 323 tests/profile. Later post-builder errors and objects
+  already transferred before other fallback failures remain open. Workspace job
+  `0dd2f4c3d667` passed 1,935 tests with matching staged identity.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

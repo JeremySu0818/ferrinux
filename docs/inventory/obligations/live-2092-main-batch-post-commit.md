@@ -127,6 +127,10 @@ covers the former compaction trace and verifies the original `p`, slab inuse cou
 slab count, and RCU pending count are unchanged. This is not a general rollback for
 later post-builder errors. The internal bulk and remainder-aware flush entries now
 use the same preflight; other direct recovery paths still need review.
+`free_to_pcs_bulk` also validates complete per-slab input counts before
+partitioning, so an underflow is rejected before an earlier PCS batch can commit.
+Other later errors and objects already transferred before those failures remain
+open.
 
 The sibling bulk-allocation caller now has a live fast-prefix error cleanup:
 `bulk_alloc_slow_error_still_frees_fast_path_object` injects a corrupt partial-list

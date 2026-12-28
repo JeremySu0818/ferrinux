@@ -2616,3 +2616,62 @@ fn public_bulk_invalid_continuation_preserves_all_ownership() {
         )
     );
 }
+
+#[test]
+fn pcs_fallback_underflow_preserves_earlier_batch() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 920, 2);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
+    let main = setup_main(&mut state, a);
+    let first = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let second = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!((first.base_pfn, second.base_pfn), (920, 921));
+    let mut first_out = [0u64; 1];
+    let mut second_out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, 920, &mut first_out, 1);
+    take_from_slab(&mut state, &mut model, a, 921, &mut second_out, 1);
+    slabmem::set_inuse(&mut model, 921, 0).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = 0xA;
+        sheaf.objects[1] = 0xB;
+        sheaf.objects[2] = 0xC;
+        sheaf.objects[3] = 0xD;
+        sheaf.size = 3;
+    }
+    let original_slot = state.sheaf_pool.get(main).unwrap().objects[3];
+    let mut p = [first_out[0], second_out[0]];
+    let original_p = p;
+    let result = kmem_cache_free_bulk(&mut state, &mut model, a, &mut p);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+    let observed = (
+        state.sheaf_pool.get(main).unwrap().size,
+        state.sheaf_pool.get(main).unwrap().objects[3],
+        p,
+        slabmem::inuse(&model, 920).unwrap(),
+        slabmem::inuse(&model, 921).unwrap(),
+    );
+    assert_eq!(observed, (3, original_slot, original_p, 1, 0));
+}
