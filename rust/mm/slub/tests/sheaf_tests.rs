@@ -3391,3 +3391,50 @@ fn oversize_pool_overflow_releases_charge() {
     let retry_id = retry.unwrap().expect("retry succeeds after freeing a slot");
     free_empty_sheaf(&mut state, &mut model, &ZONELIST, retry_id).unwrap();
 }
+
+#[test]
+fn main_flush_unlock_failure_preserves_batch_and_retry() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 930, 1);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let main = state.sheaf_pool.alloc(a, 8).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab.base_pfn, &mut out, 1);
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out[0];
+        sheaf.size = 1;
+    }
+    assert!(state.sheaf_trylock(a));
+    // Inject the unlock failure after the valid batch has been prepared.
+    state.sheaf_locks[a as usize][0].held = false;
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::LocalUnlockUnheld));
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().objects[0], out[0]);
+    assert!(!state.sheaf_locks[a as usize][0].held);
+
+    // Restore the lock owner and retry the same object exactly once.
+    state.sheaf_locks[a as usize][0].held = true;
+    assert_eq!(
+        slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a),
+        Ok(0)
+    );
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    assert_eq!(slabmem::inuse(&model, slab.base_pfn).unwrap(), 0);
+}

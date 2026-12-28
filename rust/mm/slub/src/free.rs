@@ -711,6 +711,12 @@ pub fn __sheaf_flush_main_batch(
     }
     let original = objects;
     validate_bulk_objects(state, model, cache_id, &objects[..batch])?;
+    // The serialized unlock can fail only when the lock is not held. Check
+    // before changing the sheaf so that failure cannot strand the batch.
+    let cpu = state.current_cpu;
+    if !state.sheaf_locks[cache_id as usize][cpu].held {
+        return Err(SlabError::LocalUnlockUnheld);
+    }
     if main != SHEAF_BOOTSTRAP {
         state.sheaf_pool.get_mut(main)?.size = remaining as u32;
     }

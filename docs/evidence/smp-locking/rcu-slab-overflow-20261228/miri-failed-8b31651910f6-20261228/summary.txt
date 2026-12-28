@@ -1,0 +1,24 @@
+Failed Miri job 8b31651910f6, 2026-12-28.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Snapshot: 9b2bd0227a962df3000b29366851ecbcb07c9eeba4cda843966ed824c5d526f9
+matches_index: false
+Command: env FERRINUX_MIRI_JOBS=1 python3 tools/tests/run_miri.py -p slub --slub-smp -t free_tests --log-dir /tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri
+Result: job exit 1; runner RESULT FAIL.
+
+sheaf_tests was killed by signal 9 after 6162.634 seconds (returncode -9). Its
+raw log has no final `test result` line and no complete target result. Seven
+expected cases were missing: sheaf_flush_main_rejects_excess_buffer,
+sheaf_flush_rejects_excess_buffer, sheaf_try_flush_contended_declines_before_validation,
+sheaf_try_flush_error_releases_lock, slab_free_rejects_oversized_detached_chain,
+slab_free_rejects_zero_detached_chain, and try_return_conflict_preserves_pair_and_restores_lock.
+The signal's cause is not established by the available log; no OOM claim is made.
+
+Other raw targets passed with zero failed/ignored: defer_tests 43,
+freelist_atomic_tests 8, smp_ownership_tests 4, flush_tests 26, lock_tests 6,
+smp_partial_collection 3, smp_sheaf_retry 1, and free_tests 23. Total passed 114;
+expected 153. The incomplete sheaf target invalidates the group.
+
+Input identity is historical and does not match the current index. This failed
+run cannot verify the current HEAD or the deferred-preflight/main-unlock changes.
+Raw runner, results.json, Miri summary, job record, and every raw target log are
+preserved in raw-miri-logs.tar.gz and the adjacent files.

@@ -1,0 +1,34 @@
+Main-batch unlock-failure ownership correction, 2026-12-28.
+Base commit: 724b5b8bf5de87fc8c1ceb7e5b3dda6a6d2c5491.
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+
+Counterexample: a valid one-object main sheaf is prepared, then the serialized
+lock is injected unheld immediately before `__sheaf_flush_main_batch`. The old
+code copied/reduced the batch and returned `LocalUnlockUnheld` after changing
+`main.size` from 1 to 0, losing the object and preventing a clean retry. The
+correction checks the serialized lock's held state after bulk validation but
+before changing the sheaf, returning the same error before any batch mutation.
+The regression `main_flush_unlock_failure_preserves_batch_and_retry` verifies
+unchanged size/object/lock state, then restores the owner and flushes the same
+object exactly once.
+
+Failing trace: `main-unlock-before.log.gz` (exit 101, size 0 versus expected 1).
+Fixed focused trace: `main-unlock-after.log.gz`. Exact correction:
+`main-unlock.patch.gz`.
+
+Scratch affected debug/release runs pass sheaf_tests 51/51, free_tests 24/24,
+rcu_tests 14/14, and shrink_tests 11/11 (`main-unlock-affected.log.gz`). Scratch
+full native passes 306 tests in each profile (`main-unlock-full-native-scratch.log.gz`).
+Live affected runs pass the same counts (`main-unlock-live-affected.log.gz`),
+and live full native passes 306 in debug and 306 in release with zero warnings
+(`main-unlock-live-full-native.log.gz`). Formatting, Clippy, and 41 repository
+harness tests pass (`main-unlock-live-checks.log.gz`).
+
+Exact-HEAD workspace job `77792a197dfc` passed 1918 tests with exact staged
+identity (`workspace-main-unlock-20261228.log.gz`). Not yet established: release
+workspace, full current SLUB Miri plus free_tests and shrink_tests, payload, and
+QEMU. Public-bulk
+remainder recovery, immediate non-RCU `__free_slab`/buddy and barn_shrink failure
+injection, and live SMP/IRQ/CPU-hotplug/direct-C differential remain open. The
+failed older Miri job 8b31651910f6 is separately archived under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/miri-failed-8b31651910f6-20261228/`.

@@ -1,0 +1,13 @@
+MIRI PARALLEL package=slub jobs=1
+sheaf_tests: rc=-9 seconds=6162.634 passed=0 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/sheaf_tests.log
+  test-set mismatch; missing=['sheaf_flush_main_rejects_excess_buffer', 'sheaf_flush_rejects_excess_buffer', 'sheaf_try_flush_contended_declines_before_validation', 'sheaf_try_flush_error_releases_lock', 'slab_free_rejects_oversized_detached_chain', 'slab_free_rejects_zero_detached_chain', 'try_return_conflict_preserves_pair_and_restores_lock'], unexpected=[]
+defer_tests: rc=0 seconds=122.793 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/defer_tests.log
+freelist_atomic_tests: rc=0 seconds=3.737 passed=8 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=0.973 passed=4 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/smp_ownership_tests.log
+flush_tests: rc=0 seconds=76.708 passed=26 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/flush_tests.log
+lock_tests: rc=0 seconds=0.543 passed=6 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/lock_tests.log
+smp_partial_collection: rc=0 seconds=9.069 passed=3 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/smp_partial_collection.log
+smp_sheaf_retry: rc=0 seconds=0.411 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/smp_sheaf_retry.log
+free_tests: rc=0 seconds=49.253 passed=23 failed=0 ignored=0 log=/tmp/opencode/ferrinux-final-miri-current.sSDRKI/miri/free_tests.log
+TOTAL passed=114 failed=0 ignored=0 expected=153
+RESULT FAIL

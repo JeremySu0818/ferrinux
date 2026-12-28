@@ -78,8 +78,11 @@ Invalid-address preflight is covered by
 existing main-batch regression. The failing traces and correction are
 `sheaf-flush-unused-invalid-before.log.gz`, `public-bulk-invalid-before.log.gz`,
 and `bulk-preflight-repro.patch.gz`; the passing run is
-`bulk-preflight-live.log.gz`. Main-batch retry and unlock-failure injection
-remain open. The RCU source audit also rules out queue-full as a
+`bulk-preflight-live.log.gz`. Main-batch unlock-failure injection and repair/retry are covered by
+`main_flush_unlock_failure_preserves_batch_and_retry`; its failing/passing traces
+and correction are under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/`.
+Other main-batch retry cases remain open. The RCU source audit also rules out queue-full as a
 `RcuQueueOverflow` injector for slab deferral: `RcuQueue::defer_slab` extends
 the slab-owned continuation when the inline queue is full. Continuation
 allocation failure injection and the remaining post-commit cases stay open.

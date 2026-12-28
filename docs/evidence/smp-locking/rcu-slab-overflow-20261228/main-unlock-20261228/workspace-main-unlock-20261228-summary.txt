@@ -1,0 +1,19 @@
+Workspace job 77792a197dfc: state passed, exit 0.
+HEAD: 724b5b8bf5de87fc8c1ceb7e5b3dda6a6d2c5491
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-main-unlock-live-target CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/workspace-main-unlock-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1918 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, error: test failed, or error: could not
+compile markers. Four warning lines are in unrelated i2c/memblock tests; no
+SLUB warning was emitted. All four deferred/free regressions report ok,
+including main_flush_unlock_failure_preserves_batch_and_retry.
+Input identity: the log Base is exactly 724b5b8bf5de87fc8c1ceb7e5b3dda6a6d2c5491.
+Its staged raw diff contains only rust/mm/slub/src/free.rs and
+rust/mm/slub/tests/sheaf_tests.rs and exactly matches the current cached diff.
+Current Rust-input hash: 4499071e5927d6e8bbffae9458365129d83e9fef4726d1c16b0d5fca2e8c26e5
+Cached raw diff SHA-256: 952d4d01ad546436af91e66624f294c2533ac436bfe340af443eea6181b6166e
+No unstaged or untracked tested inputs were present at inspection.
+Original log: workspace-main-unlock-20261228.log.gz
+Raw log SHA-256: 765b8401f6a5afdffd7ae73f2c2828ca65a164661bf0dde7240d4fc004f22ec7
+Scope: exact-HEAD debug workspace gate for main-batch unlock preflight. This
+receipt enables the enabled pre-commit hook. Release workspace, full current
+SLUB Miri plus free_tests and shrink_tests, payload, and QEMU remain open.
