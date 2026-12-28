@@ -263,6 +263,15 @@ in-tree stores are migrated. The default start-split operation returns
   `bbfc3512f309a12653a5d35c6d392cfb0d83474bb6f9495b3c26b1b2e43c4645`.
   Affected Miri remains pending. `VM_MAYBE_GUARD`, policy, userfaultfd, and
   anonymous-VMA attributes remain unmodeled.
+- `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
+  and a shortened backing window each make `SlabMmStruct::replace_all` return
+  `-ENOMEM` with the original record and map count unchanged. The current
+  implementation preflights records/accounting and allocates fresh records
+  before mutation; its allocation-failure/recycling regression remains in
+  `rust/mm/mmap/tests/slab_mm_tests.rs`. Post-preflight write/free fault
+  injection, reused-record rollback after an unexpected failure, and retry or
+  dual-error ownership remain open. No in-tree production caller beyond tests
+  was found.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid

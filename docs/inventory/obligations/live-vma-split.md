@@ -62,10 +62,15 @@ Still open:
   ownership/retry contract is not proven.
 - Invalid-address, capacity, left-write, and cleanup-failure cases still need
   independent failure-injection evidence through a real `VmaStore` caller.
-- `SlabMmStruct::replace_all` is a separate unresolved transaction: it replaces
-  `self.slots` before all record writes succeed and discards surplus-free
-  errors. It was deliberately not changed by this split repair. A failure
-  atomic replacement, old-record rollback, and retry proof remain required.
+- `SlabMmStruct::replace_all` now preflights old records/accounting and allocates
+  fresh records before mutation; its allocation-failure/recycling regression is
+  in `rust/mm/mmap/tests/slab_mm_tests.rs`. `replace-all-preflight-probe.log.gz`
+  verifies insufficient `pool.inuse` and a short backing window both return
+  `-ENOMEM` with the original record and map count unchanged. Post-preflight
+  write/free fault injection, rollback of reused records after an unexpected
+  failure, and retry/dual-error ownership remain open; the post-preflight
+  `expect` calls are not evidence that those failures cannot occur. No in-tree
+  production caller beyond tests was found.
 
 ## Subsequent candidate
 
