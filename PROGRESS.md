@@ -14,18 +14,18 @@ ignored cases; its raw log and identity receipt are under
 Earlier receipts are in that directory. Barn preflight `107f9378` and combined
 immediate-free `da634411` evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/`.
-Live affected targets and full native 310/310 pass in both profiles; exact-HEAD
-debug workspace `2852a4862d57` passed 1,922 tests with matching staged identity.
-Its last-free and shrink regressions are covered, but the full buddy-failure
-matrix remains open. A separate `refill_sheaf_from_barn` scratch candidate
-passes 55/55 sheaf tests in both profiles; caller integration and full
-native/workspace verification remain open.
+Live affected and full native 310/310 pass in both profiles; exact-HEAD debug
+workspace `2852a4862d57` passed 1,922 tests with matching staged identity.
+Last-free and shrink regressions are covered; other buddy failures remain open.
+Scratch `refill_sheaf_from_barn` passes 55/55 sheaf tests; deferred PCP
+preflight passes its new RCU/free regressions in both profiles. Caller
+integration and full native/workspace verification remain open.
 
 Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; raw evidence is
 archived under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/miri-failed-8b31651910f6-20261228/`;
-fresh current Miri (`free_tests`/`shrink_tests`), release workspace for the
-combined candidate, payload, and QEMU remain open; heavy gates are deferred at 1.4Gi available memory. Public-bulk remainder recovery,
+fresh Miri (`free_tests`/`shrink_tests`), release workspace for the
+combined candidate, payload, and QEMU remain open; heavy gates are deferred at 1.4Gi available memory. Public-bulk recovery,
 prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck; QEMU
 remains 11.1.4.
 
