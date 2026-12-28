@@ -947,13 +947,18 @@ pub fn do_mremap<S: VmaStore>(
             return Err(-22);
         }
     }
-    let Some(vma_idx) = (0..mm.map_count()).find(|&i| {
-        mm.get(i)
-            .is_some_and(|v| v.vm_start <= addr && addr < v.vm_end)
-    }) else {
-        return Err(-22);
-    };
-    let vma = mm.get(vma_idx).expect("containing VMA");
+    let mut vma_idx = None;
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else {
+            continue;
+        };
+        if v.vm_start <= addr && addr < v.vm_end {
+            vma_idx = Some(i);
+            break;
+        }
+    }
+    let vma_idx = vma_idx.ok_or(-22)?;
+    let vma = mm.try_get(vma_idx)?.ok_or(-22)?;
     if old_len > vma.vm_end - addr {
         return Err(-22);
     }
@@ -968,7 +973,7 @@ pub fn do_mremap<S: VmaStore>(
     // room and no move was requested.
     if !implies_new_addr {
         let next_start = mm
-            .get(vma_idx + 1)
+            .try_get(vma_idx + 1)?
             .map(|v| v.vm_start);
         if addr + old_len == vma.vm_end
             && addr + new_len <= next_start.unwrap_or_else(|| mm.task_size())
@@ -977,7 +982,7 @@ pub fn do_mremap<S: VmaStore>(
             if vma.vm_flags & VM_LOCKED != 0 {
                 mm.add_locked_vm(((new_len - old_len) >> PAGE_SHIFT) as i64);
             }
-            let current = mm.get(vma_idx).expect("growing VMA");
+            let current = mm.try_get(vma_idx)?.ok_or(-12)?;
             mm.set(vma_idx, VmArea {
                 vm_end: addr + new_len,
                 ..current

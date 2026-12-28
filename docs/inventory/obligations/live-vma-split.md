@@ -104,7 +104,10 @@ The working tree now performs directional splits in Linux order:
   an unsupported operation. `try_get` and direct checked reads in the new
   `do_munmap` and directional split paths prevent backing read failures from
   being hidden; an explicit lib regression covers the short-window case. Older
-  callers using the compatibility `get` API remain a separate audit item.
+  callers using the compatibility `get` API remain a separate audit item. The
+  `do_mremap` initial lookup and subsequent record reads now use `try_get` and
+  have a short-window regression; other lookup paths, including fixed-target
+  intersection and area selection, remain subject to that audit.
 
 The permanent matrix covers A/1, A/2, A/3, AB/2, AB/3, and AB/4 with the expected
 return values, ranges, and page offsets. Additional tests cover backing object

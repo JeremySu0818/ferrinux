@@ -61,6 +61,11 @@ in-tree stores are migrated. The default start-split operation returns
   backing window after slab creation and verifies that `do_munmap` returns
   `-ENOMEM` instead of treating the unreadable VMA as absent, then preserves the
   original record and recycling path. Its Miri run remains pending.
+- `mremap-read-before.log.gz` and `mremap-read-after.log.gz`: the older
+  `do_mremap` lookup returned `-EINVAL` for a backing read failure; the checked
+  caller now returns `-ENOMEM` and preserves the original VMA. The full mmap
+  debug suite also passes after this caller fix. Its fresh workspace and Miri
+  runs remain pending.
 - Full release workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

@@ -795,4 +795,45 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn do_mremap_propagates_backing_read_failure() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 901)
+                    .unwrap();
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache(),
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+                let original = vma();
+                mm.insert(original).unwrap();
+                let base = mm.pool.base_pfn;
+                let short = buddy::PageData::new(
+                    base,
+                    Box::leak(vec![0u8; 40].into_boxed_slice()),
+                );
+                let original_window = core::mem::replace(&mut mm.model.page_data, short);
+                let result = crate::do_mremap(&mut mm, 0x1000, 0x1000, 0x2000, 0, 0);
+                mm.model.page_data = original_window;
+                assert_eq!(result, Err(-12));
+                assert_eq!(mm.get(0), Some(original));
+                assert_eq!(mm.map_count(), 1);
+                assert!(mm.unmap(0));
+                assert_eq!(mm.insert(original), Ok(0));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }
