@@ -320,9 +320,11 @@ candidate switches both final merge calls to `try_merge_adjacent_range`;
 normal and forced-free regressions pass, along with native lib/integration debug
 and release suites and Clippy. Debug workspace job `a844d30f75b9` passed 1,954
 tests with zero failures or ignores and matching staged Rust inputs; its raw log
-is `sibling-workspace.log.gz`. Full release workspace and affected Miri remain
-pending. No production global merge callers remain; compatibility defaults are
-retained for external stores.
+is `sibling-workspace.log.gz`. Full release workspace job `116a65d153d8` passed 1,954 tests at
+committed revision `468207f9` with a clean source tree; its raw log is
+`sibling-release-workspace.log.gz`. Affected Miri remains open. No production
+global merge callers remain; compatibility defaults are retained for external
+stores.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed

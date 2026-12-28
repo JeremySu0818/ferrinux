@@ -300,8 +300,12 @@ in-tree stores are migrated. The default start-split operation returns
   `2a8d66f8ddac9b511606d9f77ae9d7f2fb3879a82f26de6b99f4a8fcb41be59d`.
   The workspace uses `mmap` with `test = false`; the focused sibling logs remain
   the regression evidence. Full release workspace and affected Miri remain
-  pending. No production global merge callers remain; compatibility defaults
-  are retained for external stores.
+  `sibling-release-workspace.log.gz` records job `116a65d153d8` at revision
+  `468207f9`: the full release workspace exited 0 with 1,954 passed tests, zero
+  failed and zero ignored. Its raw SHA-256 is
+  `0a11f96daf658cbe8b6f24427e13bd7f9c6d1b92d08f451283fa727b942b684f`.
+  Affected Miri remains pending. No production global merge callers remain;
+  compatibility defaults are retained for external stores.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent

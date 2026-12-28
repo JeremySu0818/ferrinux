@@ -11,10 +11,10 @@ Prior allocator gates and preflight receipts are under
 Earlier directional recovery has native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for VMA fixes through sticky
 merges and brk attributes. Scoped `do_mprotect` jobs `bcfcca4a90d9`/`a0f93b2454c0`
-and sibling `do_madvise`/`do_mlock` job `a844d30f75b9`, plus preflight jobs
+and sibling `do_madvise`/`do_mlock` jobs `a844d30f75b9`/`116a65d153d8`, plus preflight jobs
 `06e0b84419a8`/`5529cd483792`, each passed 1,954 tests. Miri admission remains
-blocked: 7,283 MiB available < 13,312 MiB required; stale job `fb1867c92eb6` has
-`matches_index: false`. Full release is complete for these candidates;
+blocked: 5,280 MiB available < 13,312 MiB required; stale job `fb1867c92eb6` has
+`matches_index: false`. Full release workspace for the sibling candidate passed;
 post-preflight failure injection, affected Miri, and unmodeled merge attributes
 remain open. No production global merge callers remain. Allocator/VMA recovery
 is not closed. Handoff:
