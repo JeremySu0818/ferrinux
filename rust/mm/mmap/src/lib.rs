@@ -1180,6 +1180,9 @@ pub fn do_mremap<S: VmaStore>(
     }
     let vma_idx = vma_idx.ok_or(-14)?;
     let mut vma = mm.try_get(vma_idx)?.ok_or(-14)?;
+    if old_len == 0 && vma.vm_flags & (VM_SHARED | VM_MAYSHARE) == 0 {
+        return Err(-22);
+    }
     // check_prep_vma() only performs the range bound when a new mapping or
     // an explicit-target remap will be needed. Shrinks and no-resize
     // requests without an implied target return before this check.
@@ -1260,7 +1263,7 @@ pub fn do_mremap<S: VmaStore>(
         new_vma.vm_pgoff,
         new_vma.vm_file,
     )?;
-    if flags & MREMAP_DONTUNMAP == 0 {
+    if flags & MREMAP_DONTUNMAP == 0 && old_len != 0 {
         // Unmap exactly the source range; the new
         // VMA is disjoint, so `do_munmap` splits,
         // trims, or removes the source correctly.

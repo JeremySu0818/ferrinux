@@ -561,6 +561,14 @@ fn mremap_two_vmas() -> MmStruct {
     mm
 }
 
+fn mremap_zero_source(shared: bool) -> (MmStruct, u64) {
+    let (mut mm, source) = mremap_source();
+    if shared {
+        mm.vmas[0].as_mut().unwrap().vm_flags |= VM_SHARED | VM_MAYSHARE;
+    }
+    (mm, source)
+}
+
 fn mremap_record(mm: &MmStruct, start: u64, end: u64) -> VmArea {
     mm.vmas[mm.find_vma_intersection(start, end).unwrap()].unwrap()
 }
@@ -774,6 +782,61 @@ fn do_mremap_fixed_move_multiple_vmas_with_interior_boundaries() {
         (VM_WRITE | VM_MAYWRITE, 2)
     );
     assert!(mm.find_vma_intersection(0x2000, 0x6000).is_none());
+}
+
+#[test]
+fn do_mremap_zero_old_len_shared_and_private() {
+    let (mut mm, source) = mremap_zero_source(true);
+    let original = mm.vmas[0];
+    let target = do_mremap(&mut mm, source, u64::MAX, PAGE_SIZE, MREMAP_MAYMOVE, 0).unwrap();
+    assert_ne!(target, source);
+    assert_eq!(mm.map_count, 2);
+    assert!(mm.vmas.contains(&original));
+    assert!(mm
+        .find_vma_intersection(target, target + PAGE_SIZE)
+        .is_some());
+
+    let (mut mm, source) = mremap_zero_source(false);
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(&mut mm, source, u64::MAX, PAGE_SIZE, MREMAP_MAYMOVE, 0),
+        Err(-22)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+
+    let (mut mm, source) = mremap_zero_source(true);
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            source,
+            u64::MAX,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            0x4000,
+        ),
+        Ok(0x4000)
+    );
+    assert_eq!(mm.map_count, 2);
+    assert!(mm.vmas.contains(&original));
+    assert!(mm.find_vma_intersection(0x4000, 0x5000).is_some());
+
+    let (mut mm, source) = mremap_zero_source(false);
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            source,
+            u64::MAX,
+            PAGE_SIZE,
+            MREMAP_FIXED | MREMAP_MAYMOVE,
+            0x4000,
+        ),
+        Err(-22)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
 }
 
 #[test]

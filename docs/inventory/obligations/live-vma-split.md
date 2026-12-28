@@ -434,6 +434,17 @@ runs are intermediate. File-specific multi-move restrictions, capacity preflight
 later failure ownership, the source-unmap conflict, runtime C differential, and
 affected Miri remain open.
 
+The zero-length follow-up rejects private `old_len == 0` duplication before
+mutation and skips the zero-length source unmap for shared/`MAYSHARE` mappings,
+matching best-effort cleanup. Four regressions cover shared/private, fixed and
+non-fixed wrapped-zero requests. Native debug/release pass 27 lib and 58
+integration tests each, Clippy passes, and
+`zero-old-len-workspace-retry.log.gz`/`zero-old-len-release-workspace.log.gz`
+each pass 1,966 tests at base `b8c216e2`. The initial unrelated `llist::del_all`
+failure and passing candidate/base checks are preserved. File-specific
+restrictions, capacity preflight, later failure ownership, the source-unmap
+conflict, runtime C differential, and affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

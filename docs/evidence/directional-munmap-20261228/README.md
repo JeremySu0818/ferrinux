@@ -394,7 +394,32 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- Guarded multi-VMA fixed-move follow-up adds full source-segment coverage
+- Zero-length remap follow-up rejects private wrapped-zero duplication before
+  mutation and allows shared duplication with best-effort source cleanup:
+  `zero-old-len-before.log.gz` records four divergences, while
+  `zero-old-len-after-scratch.log.gz` passes all four and
+  `zero-old-len-existing-after.log.gz` is the full scratch crate pass. Production
+  checks `old_len == 0` and shared/`MAYSHARE` flags before target changes and
+  skips only the zero-length source unmap. `zero-old-len-focused-debug.log.gz`
+  and `zero-old-len-focused-release.log.gz` each pass 33 `mmap_tests` tests;
+  `zero-old-len-integration-debug.log.gz` and
+  `zero-old-len-integration-release.log.gz` each pass 58 integration tests;
+  `zero-old-len-lib-debug.log.gz` and `zero-old-len-lib-release.log.gz` each pass
+  27 lib tests; `zero-old-len-clippy.log.gz` passes.
+  `zero-old-len-workspace-retry.log.gz` (debug) and
+  `zero-old-len-release-workspace.log.gz` (release) each pass 1,966 tests with
+  zero failures and zero ignores; their raw SHA-256 values are
+  `563ba7e9d8e476f2b62d68db4d2e1860bc806e38acc03037b062793cf6b89d7c` and
+  `3b3b0a4a46033d3f8ab6a91e9557f8107e7843d61a97e39587c1cd3fe6b01782`.
+  The initial debug workspace failure `zero-old-len-workspace.log.gz` was an
+  unrelated `llist::del_all` failure; `zero-old-len-llist-candidate.log.gz` and
+  `zero-old-len-llist-base.log.gz` each pass all 9 `llist_tests` tests. The
+  formatting base and candidate have the same 12 normalized pre-existing diff
+  blocks. File-specific restrictions, capacity preflight, later failure
+  ownership, the source-unmap conflict, runtime C differential, and affected
+  Miri remain open.
+- Guarded multi-VMA fixed-move follow-up (superseded by the zero-length
+  follow-up above) adds full source-segment coverage
   validation after each destination unmap. `multi-vma-guard-focused-debug.log.gz`
   and `multi-vma-guard-focused-release.log.gz` each pass 32 `mmap_tests` tests;
   `multi-vma-guard-integration-debug.log.gz` and
