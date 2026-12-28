@@ -169,6 +169,18 @@ in-tree stores are migrated. The default start-split operation returns
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `b134d02c2c4ea8d2d37d4a3246e409ecb9b3fc1a4dd17672775e031f30156bd8`.
   Affected Miri and live integration verification remain pending.
+- `remap-read-before.log.gz`: a disposable-export probe showed a readable
+  shared-file control succeeding and merging, while an unreadable contiguous
+  successor returned `-EINVAL` with both records intact. `remap-read-after.log.gz`
+  verifies the fixed checked iteration returns `-ENOMEM` with both records
+  unchanged and preserves the readable control. `remap-native-debug.log.gz` and
+  `remap-native-release.log.gz` each pass 46 integration tests;
+  `remap-clippy.log.gz` passes. `remap-fmt-base.log.gz` and `remap-fmt-final.log.gz`
+  preserve the pre-existing fmt failure at the exact base and candidate.
+  `remap-workspace.log.gz` records job `9ff22d407b13`: exit 0, 1,954 passed tests
+  in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
+  identities matching the index. The full release workspace and Miri runs for
+  this caller remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

@@ -8,18 +8,13 @@ operation and a stale-pair regression with a no-conflict control.
 
 Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
-Earlier directional recovery has 46-test native debug/release and Clippy passes.
-Debug/release workspace jobs passed 1,954 tests for `do_madvise` (`9d2e2db7`),
-intersection (`ab6d23a9`), and `do_mprotect` (`1fb5cc09`). The current `do_brk`
-candidate has a scratch regression and native passes; debug workspace job
-`ba2659389355` and full release workspace job `4dea0b82cd1f` passed 1,954 tests
-at revision `dbacdff0`; affected Miri runs remain pending. The current `do_mlock`
-candidate has a scratch regression and native passes. Debug workspace job
-`06efe6d72c36` and full release workspace job `398c12dd0730` passed 1,954 tests
-at revision `2e63310b`; affected Miri runs remain pending. The current
-address-selection candidate has a scratch regression and native passes. Debug
-workspace job `0ec04deb0ddc` and full release workspace job `dc2d00cc6a34`
-passed 1,954 tests at revision `8967f706`; affected Miri runs remain pending. Allocator/VMA recovery is not closed. Handoff:
+Earlier directional recovery has native debug/release and Clippy passes.
+Debug/release workspace jobs passed 1,954 tests for `do_madvise`, intersection,
+`do_mprotect`, `do_brk`, `do_mlock`, and address selection. The current
+`remap_file_pages` candidate has a scratch regression and native passes. Debug
+workspace job `9ff22d407b13` passed 1,954 tests; the full release workspace and
+affected Miri runs remain pending. Allocator/VMA recovery is not
+closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

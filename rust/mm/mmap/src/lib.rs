@@ -1512,11 +1512,16 @@ pub fn remap_file_pages<S: VmaStore>(
         return Err(-22);
     }
     let mut found: Option<VmArea> = None;
-    mm.for_each_vma(&mut |v| {
-        if found.is_none() && v.vm_start <= start && start < v.vm_end {
-            found = Some(*v);
-        }
-    });
+    if mm
+        .try_for_each_vma(&mut |v| {
+            if found.is_none() && v.vm_start <= start && start < v.vm_end {
+                found = Some(*v);
+            }
+        })
+        .is_err()
+    {
+        return Err(-12);
+    }
     let Some(vma) = found else {
         return Err(-22);
     };
@@ -1529,11 +1534,16 @@ pub fn remap_file_pages<S: VmaStore>(
     let mut cursor = vma;
     while cursor.vm_end < end {
         let mut next: Option<VmArea> = None;
-        mm.for_each_vma(&mut |v| {
-            if next.is_none() && v.vm_start == cursor.vm_end {
-                next = Some(*v);
-            }
-        });
+        if mm
+            .try_for_each_vma(&mut |v| {
+                if next.is_none() && v.vm_start == cursor.vm_end {
+                    next = Some(*v);
+                }
+            })
+            .is_err()
+        {
+            return Err(-12);
+        }
         let Some(next) = next else {
             return Err(-22);
         };

@@ -152,6 +152,9 @@ read-error audit is explicitly scoped as follows:
 - Address selection (`get_unmapped_area`, `get_unmapped_area_32bit`): checked
   lookup and iteration return `None` on backing read failure; production callers
   map that failure to `-ENOMEM`.
+- `remap_file_pages`: checked source and contiguous-range iteration now returns
+  `-ENOMEM` on backing read failure; missing sources, holes, and file/flag
+  mismatches retain `-EINVAL`.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
   methods still convert backing read failures to `None`; checked variants or an
   explicit error contract are required before those paths can be called
@@ -219,8 +222,17 @@ read failure. The fixed regression covers both public selectors in
 Debug workspace job `0ec04deb0ddc` and full release workspace job `dc2d00cc6a34`
 passed 1,954 tests at revision `8967f706`; Miri verification remains open.
 
+A disposable-export `remap_file_pages` probe
+(`docs/evidence/directional-munmap-20261228/remap-read-before.log.gz`) showed a
+readable shared-file control succeeding and merging, while an unreadable
+contiguous successor returned `-EINVAL` with both records intact. The candidate
+now uses checked source and contiguous-range iteration and returns `-ENOMEM` on
+backing read failure. The fixed regression is in `remap-read-after.log.gz`.
+Debug workspace job `9ff22d407b13` passed 1,954 tests with matching staged inputs;
+the full release workspace and Miri verification remain open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, `mprotect`, `brk`, `mlock`, and address-selection fixes and currently
-has `matches_index: false`. Its result must not be used for the
+intersection, `mprotect`, `brk`, `mlock`, address-selection, and `remap_file_pages`
+fixes and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.
