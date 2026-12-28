@@ -16,10 +16,10 @@ integration tests each, Clippy passes, and debug/release workspace gates pass
 `llist::del_all` workspace failure passed alone on candidate and base; the retry passed.
 Miri admission remains blocked: 5,280 MiB available < 13,312 MiB required;
 stale job `fb1867c92eb6` failed with SIGKILL and has `matches_index: false`.
-Post-preflight failure injection, affected Miri, unmodeled merge attributes,
-unfaulted-anonymous self-merge/pgoff state, and the move-path differential
-conflict remain open. No production global merge callers remain. Allocator/VMA
-recovery is not closed.
+Post-preflight failure injection, lock-clear rollback/dual-error ownership,
+affected Miri, unmodeled merge attributes, unfaulted-anonymous self-merge/pgoff
+state, and the move-path differential conflict remain open. No production
+global merge callers remain. Allocator/VMA recovery is not closed.
 Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 

@@ -465,6 +465,12 @@ tests at base `71be1f51`. Self-merge behavior, live `max_map_count` sysctl
 mapping, file-specific restrictions, later failure ownership, the source-unmap
 conflict, runtime C differential, and affected Miri remain open.
 
+A scratch `FailSetStore` probe (`lock-clear-failure-probe.log.gz`) shows that a
+locked `DONTUNMAP` move whose source lock-clear write fails returns `-ENOMEM`
+with source and target present and `locked_vm = 2`. Pinned flag clearing is
+infallible under the mmap write lock; rollback and dual-error ownership remain
+open, and no cleanup rule was changed.
+
 Self-merge and unfaulted-anonymous `pgoff` behavior remains blocked: `VmArea`
 does not represent `anon_vma`, so pinned `copy_vma()` unfaulted-anonymous offset
 rewriting and the `keep_source` self-merge prohibition cannot be reproduced
