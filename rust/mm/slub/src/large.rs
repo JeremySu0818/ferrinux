@@ -42,7 +42,7 @@ pub fn free_large_kmalloc(
     };
     // `free_frozen_pages(page, order)` first (see module doc);
     // the compound head is freed, not an interior page.
-    model.free_page(base_pfn, order)?;
+    model.free_frozen_pages(base_pfn, order)?;
     // `mod_lruvec_page_state(NR_SLAB_UNRECLAIMABLE_B,
     //  -(PAGE_SIZE << order))` + `__ClearPageLargeKmalloc`.
     let bytes = (PAGE_SIZE as u64) << order;

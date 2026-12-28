@@ -42,3 +42,101 @@ fn shared_refcount_access_is_atomic_without_layout_change() {
 
     assert_eq!(page.ref_count(), 149);
 }
+
+#[test]
+fn refcount_rmw_and_freeze_transitions() {
+    let page = Arc::new(PageObj::default());
+    page.set_ref_count(1000);
+    let start = Arc::new(Barrier::new(5));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let page = page.clone();
+            let start = start.clone();
+            scope.spawn(move || {
+                start.wait();
+                for _ in 0..1000 {
+                    page.page_ref_inc();
+                    page.page_ref_dec();
+                }
+            });
+        }
+        start.wait();
+    });
+    assert_eq!(page.ref_count(), 1000);
+
+    assert!(page.page_ref_freeze(1000));
+    assert_eq!(page.ref_count(), 0);
+    assert!(!page.page_ref_freeze(1000));
+    page.page_ref_unfreeze(1000).unwrap();
+    assert_eq!(page.ref_count(), 1000);
+    assert_eq!(
+        page.page_ref_unfreeze(0),
+        Err(buddy::ObjError::RefCountUnfreeze {
+            current: 1000,
+            count: 0,
+        })
+    );
+    assert_eq!(page.ref_count(), 1000);
+    assert_eq!(
+        page.page_ref_unfreeze(1001),
+        Err(buddy::ObjError::RefCountUnfreeze {
+            current: 1000,
+            count: 1001,
+        })
+    );
+    assert_eq!(page.ref_count(), 1000);
+}
+
+#[test]
+fn conditional_refcount_increment_is_atomic() {
+    let page = Arc::new(PageObj::default());
+    page.set_ref_count(1);
+    let start = Arc::new(Barrier::new(5));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let page = page.clone();
+            let start = start.clone();
+            scope.spawn(move || {
+                start.wait();
+                for _ in 0..250 {
+                    assert!(page.page_ref_add_unless_zero(1));
+                }
+            });
+        }
+        start.wait();
+    });
+    assert_eq!(page.ref_count(), 1001);
+
+    page.set_ref_count(0);
+    assert!(!page.get_page_unless_zero());
+    assert_eq!(page.ref_count(), 0);
+}
+
+#[test]
+fn invalid_refcount_transitions_preserve_the_word() {
+    let mut page = PageObj::default();
+    page.set_ref_count(2);
+    assert!(!page.put_page_testzero().unwrap());
+    assert_eq!(page.ref_count(), 1);
+    assert!(page.put_page_testzero().unwrap());
+    assert_eq!(page.ref_count(), 0);
+    assert_eq!(
+        page.put_page_testzero(),
+        Err(buddy::ObjError::RefCountUnderflow)
+    );
+    assert_eq!(page.ref_count(), 0);
+
+    page.set_ref_count(1);
+    assert_eq!(
+        page.set_page_refcounted(),
+        Err(buddy::ObjError::RefCountAlreadyNonzero(1))
+    );
+    assert_eq!(page.ref_count(), 1);
+    page.set_ref_count(0);
+    page.next = 1;
+    assert_eq!(
+        page.set_page_refcounted(),
+        Err(buddy::ObjError::RefCountedOnTail)
+    );
+    assert_eq!(page.ref_count(), 0);
+}

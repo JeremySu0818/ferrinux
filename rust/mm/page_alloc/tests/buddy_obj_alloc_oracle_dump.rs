@@ -531,7 +531,7 @@ fn run_scenario(sc: &Scenario) -> String {
                 ));
 
                 let page = model
-                    .get_page_from_freelist(
+                    .alloc_pages_noprof(
                         rq.gfp as u32,
                         &zonelist,
                         rq.order as u32,

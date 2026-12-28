@@ -1,0 +1,27 @@
+{
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "delivered_at": 1798500127.1290128,
+  "ended": 1798500126.8946738,
+  "exit": 101,
+  "head": "28311e16cae15fe08b3b136606d55187fc03161e",
+  "id": "84aaeca89bf1",
+  "log": "/tmp/opencode/refcount-main-workspace-release-final.log",
+  "matches_index": true,
+  "miriflags": null,
+  "notice": "delivered",
+  "origin": "/home/jeremy/ferrinux",
+  "pid": 728924,
+  "raw_log_bytes": 10707,
+  "raw_log_sha256": "ed5f926e3f5c1fdaaa1c55a748bc1e7840c872ec3c319eccd34f3fdc54b790b5",
+  "resume": "Inspect the release exit status, raw log, test counts, skipped cases, and staged snapshot identity; preserve evidence before ACK",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "snapshot": "f3ff02744023b59f7b7721aa874ceacac44679469b4d7c40e2f9b0debae39904",
+  "started": 1798499894.0661747,
+  "state": "failed",
+  "wake_if_idle": false,
+  "why": "Verify the final runtime page-reference and exact-split preflight snapshot in release mode",
+  "work": "Trace SMP caller versus GP-thread CPU contexts and per-CPU initialization without changing production code"
+}

@@ -46,8 +46,9 @@
 //!   non-empty page_type).  The two union words reused by SLUB are
 //!   `AtomicU64`, `page_type` is `AtomicU32`, and the signed `ref_count`
 //!   is `AtomicI32`, so shared readers and writers use the pin's relaxed
-//!   atomic operations without changing the C layout.  Runtime refcount
-//!   add/sub/freeze transitions remain a separate caller-integration gap.
+//!   atomic operations without changing the C layout.  The refcount
+//!   add/sub/freeze primitives are implemented here; allocator caller
+//!   integration is verified separately from the representation checks.
 //! - The buddy_list link slots store IDENTITY ADDRESSES (u64) exactly
 //!   as C stores the `struct list_head *`: page-to-page links hold
 //!   `memmap_base + pfn * 64` and head links hold the zone object's
@@ -181,6 +182,14 @@ pub enum ObjError {
     /// page_alloc.c:6551) — releasing a non-reserved page (a double
     /// free of the reserved pool) fails loud.
     NotReserved { pfn: u64 },
+    /// `set_page_refcounted` on a compound tail page.
+    RefCountedOnTail,
+    /// `set_page_refcounted` on a page that already has references.
+    RefCountAlreadyNonzero(i32),
+    /// `put_page_testzero` on a page with no reference to drop.
+    RefCountUnderflow,
+    /// `page_ref_unfreeze` with a nonzero current count or a zero count.
+    RefCountUnfreeze { current: i32, count: i32 },
 }
 
 impl PageObj {
@@ -242,6 +251,12 @@ impl PageObj {
     #[inline]
     pub fn is_head(&self) -> bool {
         self.flags & PG_HEAD != 0
+    }
+
+    /// `PageTail`: the low compound-info bit in the model's `next` slot.
+    #[inline]
+    pub fn is_tail(&self) -> bool {
+        self.next & 1 != 0
     }
 
     /// `page_private` (mm.h — the compound_info-guarded read reduces to
@@ -338,6 +353,120 @@ impl PageObj {
     #[inline]
     pub fn init_ref_count(&self) {
         self.set_ref_count(1);
+    }
+
+    /// `set_page_refcounted` (mm/internal.h:691-696): turn a free page
+    /// into a single-reference allocation.  Invalid tail/nonzero states
+    /// are fail-loud and leave the word unchanged.
+    pub fn set_page_refcounted(&self) -> Result<(), ObjError> {
+        if self.is_tail() {
+            return Err(ObjError::RefCountedOnTail);
+        }
+        let current = self.ref_count();
+        if current != 0 {
+            return Err(ObjError::RefCountAlreadyNonzero(current));
+        }
+        self.set_ref_count(1);
+        Ok(())
+    }
+
+    /// `page_ref_add` (page_ref.h:136-141).
+    pub fn page_ref_add(&self, nr: i32) {
+        self.ref_count.fetch_add(nr, Ordering::Relaxed);
+    }
+
+    /// `page_ref_sub` (page_ref.h:148-153).
+    pub fn page_ref_sub(&self, nr: i32) {
+        self.ref_count.fetch_sub(nr, Ordering::Relaxed);
+    }
+
+    /// `page_ref_inc` (page_ref.h:169-174).
+    pub fn page_ref_inc(&self) {
+        self.page_ref_add(1);
+    }
+
+    /// `page_ref_dec` (page_ref.h:181-186).
+    pub fn page_ref_dec(&self) {
+        self.page_ref_sub(1);
+    }
+
+    /// `page_ref_sub_and_test` (page_ref.h:193-200).
+    pub fn page_ref_sub_and_test(&self, nr: i32) -> bool {
+        self.ref_count
+            .fetch_sub(nr, Ordering::Relaxed)
+            .wrapping_sub(nr)
+            == 0
+    }
+
+    /// `page_ref_inc_return` (page_ref.h:207-214).
+    pub fn page_ref_inc_return(&self) -> i32 {
+        self.ref_count
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
+    }
+
+    /// `page_ref_dec_and_test` (page_ref.h:221-228).
+    pub fn page_ref_dec_and_test(&self) -> bool {
+        self.page_ref_sub_and_test(1)
+    }
+
+    /// `page_ref_dec_return` (page_ref.h:235-242).
+    pub fn page_ref_dec_return(&self) -> i32 {
+        self.ref_count
+            .fetch_sub(1, Ordering::Relaxed)
+            .wrapping_sub(1)
+    }
+
+    /// `page_ref_add_unless_zero` (page_ref.h:249-256).  A zero page is
+    /// not resurrected; contention retries with the observed value.
+    pub fn page_ref_add_unless_zero(&self, nr: i32) -> bool {
+        let mut current = self.ref_count.load(Ordering::Relaxed);
+        loop {
+            if current == 0 {
+                return false;
+            }
+            match self.ref_count.compare_exchange_weak(
+                current,
+                current.wrapping_add(nr),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return true,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
+    /// `get_page_unless_zero` (mm.h:1865-1868).
+    pub fn get_page_unless_zero(&self) -> bool {
+        self.page_ref_add_unless_zero(1)
+    }
+
+    /// `put_page_testzero` (mm.h:1848-1852).  The zero check is the
+    /// pinned VM_BUG precondition; the decrement itself is atomic.
+    pub fn put_page_testzero(&self) -> Result<bool, ObjError> {
+        if self.ref_count() == 0 {
+            return Err(ObjError::RefCountUnderflow);
+        }
+        Ok(self.page_ref_dec_and_test())
+    }
+
+    /// `page_ref_freeze` (page_ref.h:284-291).
+    pub fn page_ref_freeze(&self, count: i32) -> bool {
+        self.ref_count
+            .compare_exchange(count, 0, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+    }
+
+    /// `page_ref_unfreeze` (page_ref.h:298-305), including both VM_BUG
+    /// preconditions and the release store.
+    pub fn page_ref_unfreeze(&self, count: i32) -> Result<(), ObjError> {
+        let current = self.ref_count();
+        if current != 0 || count == 0 {
+            return Err(ObjError::RefCountUnfreeze { current, count });
+        }
+        self.ref_count.store(count, Ordering::Release);
+        Ok(())
     }
 
     /// `page_mapcount_reset` / the `__free_pages_prepare` type reset

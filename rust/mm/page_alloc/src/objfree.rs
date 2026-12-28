@@ -1429,16 +1429,19 @@ impl<'a> BuddyObjModel<'a> {
     }
 
     /// `free_the_page` (`__free_pages` :5610-5657 fold, the M-B.12c
-    /// boot-time reductions) — the runtime free entry for one
-    /// single-dropped block. The object-visible single-drop guard: a
-    /// PageBuddy page hits [`BuddyObjError::FreeOnFreePage`] (the real
-    /// flag replaces the count model's list-membership scan). The
-    /// pcp/direct gate `pcp_allowed_order` (objalloc); the prepare is
-    /// the REAL [`Self::free_pages_prepare`] (the object's
-    /// `__free_pages_prepare` :1331-1474 alive surface — flags +
-    /// page_type + private reset on the arena object).
+    /// boot-time reductions) — the runtime free entry.  The head reference
+    /// is dropped with `put_page_testzero` before any prepare or list
+    /// mutation; a surviving reference retains the allocation.  A PageBuddy
+    /// page hits [`BuddyObjError::FreeOnFreePage`], and a zero non-buddy
+    /// refcount fails loudly instead of being hidden.  Non-compound
+    /// high-order tail chunks follow the pinned fallback loop.  Frozen
+    /// callers use [`Self::free_frozen_pages`] instead of dropping a
+    /// reference.  The pcp/direct gate is `pcp_allowed_order` (objalloc);
+    /// the prepare is the REAL [`Self::free_pages_prepare`] (the object's
+    /// `__free_pages_prepare` :1331-1474 alive surface — flags + page_type
+    /// + private reset on the arena object).
     pub fn free_page(&mut self, pfn: u64, order: u32) -> Result<(), BuddyObjError> {
-        {
+        let head = {
             let page = self
                 .memmap
                 .page(pfn)
@@ -1446,6 +1449,28 @@ impl<'a> BuddyObjModel<'a> {
             if page.is_buddy() {
                 return Err(BuddyObjError::FreeOnFreePage { pfn });
             }
+            page.is_head()
+        };
+        // ___free_pages: drop the caller's reference before any prepare
+        // or list mutation.  A surviving reference retains the allocation.
+        let last = self
+            .memmap
+            .page(pfn)
+            .ok_or(BuddyObjError::PfnOutOfRange { pfn })?
+            .put_page_testzero()
+            .map_err(BuddyObjError::from)?;
+        if !last {
+            if !head && order != 0 {
+                // Non-compound high-order allocations free their unused
+                // tail chunks even while the head remains referenced
+                // (page_alloc.c:5620-5631).
+                let mut tail_order = order;
+                while tail_order != 0 {
+                    tail_order -= 1;
+                    self.free_frozen_pages(pfn + (1u64 << tail_order), tail_order)?;
+                }
+            }
+            return Ok(());
         }
         let zone = self.page_zone(pfn)?;
         if self.pcp_allowed_order(order) {

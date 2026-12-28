@@ -16,7 +16,7 @@ comparisons plus three pinned move-cleanup comparisons match. See
 `docs/evidence/directional-munmap-20261228/move-cleanup-20261229/`.
 Debug and release workspaces each passed 2,027 tests (`4fa9435c306d`,
 `96af06f30a4d`, and fresh debug exercise). Miri admission remains blocked at
-4,307 MiB available vs 13,312 required. The operator stopped stale job `fb1867c92eb6` on different inputs.
+7,765 MiB available vs 13,312 required. The operator stopped stale job `fb1867c92eb6` on different inputs.
 Post-preflight failure injection, lock-clear rollback/dual-error ownership,
 affected Miri, unmodeled merge attributes, anonymous fault lineage state,
 and real page-table/`VM_ACCOUNT`/live move-path verification remain open.
@@ -28,8 +28,9 @@ Combined debug and 24-job release workspaces passed 2,028 tests (`2d185d3e5c25`,
 
 The earlier `0be734f1ad96` Miri failure and CAS rwlock repair are recorded under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/`.
-Release workspace, payload, QEMU, public-bulk, prefill/Maple Tree, and real
-SMP/IRQ/hotplug remain open; `smp` stays recheck and QEMU is 11.1.4.
+Refcount debug/release pass 2,036; payload, QEMU, public-bulk,
+prefill/Maple Tree, and real SMP/IRQ/hotplug remain open; `smp` stays recheck
+and QEMU is 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

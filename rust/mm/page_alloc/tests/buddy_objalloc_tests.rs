@@ -598,6 +598,9 @@ fn alloc_free_realloc_merge_round_trip() {
     // same-order buddy exists, up to MAX_PAGE_ORDER): 0+1 -> o1, +2
     // -> o2, and the o2 BUDDY 4 is free too -> o3 block 0; the o3
     // buddy 8 is an order-2 block (not order-3) -> insert o3 [0].
+    // rmqueue_smallest is the internal frozen walk; establish the public
+    // Q record's one-reference precondition explicitly for this W record.
+    fx.model.memmap.page_mut(0).unwrap().set_ref_count(1);
     fx.model.free_page(0, 0).expect("free");
     assert_eq!(fx.walk(ZONE_DMA, 3, MIGRATE_MOVABLE as usize), vec![0]);
     assert_eq!(
@@ -628,6 +631,7 @@ fn alloc_free_realloc_merge_round_trip() {
     // into o3 8, and the FREE ORDER-3 BLOCK 0 into the order-4 block
     // 0 (the merge crosses the old block boundaries — the frozen
     // loop). free_count += 1 → 1 (the B1 ledger: 1, 0, 1).
+    fx.model.memmap.page_mut(8).unwrap().set_ref_count(1);
     fx.model.free_page(8, 0).expect("free 2");
     assert_eq!(fx.model.pcp.free_count, 1);
     assert_eq!(fx.walk(ZONE_DMA, 4, MIGRATE_MOVABLE as usize), vec![0]);
@@ -651,6 +655,7 @@ fn free_high_order_bypasses_pcp() {
         .expect("rmqueue")
         .expect("some");
     assert_eq!(p, 16);
+    fx.model.memmap.page_mut(16).unwrap().set_ref_count(1);
     fx.model.free_page(16, 4).expect("direct free");
     assert_eq!(fx.model.pcp.count, 0);
     assert_eq!(fx.model.pcp.free_count, 0, "the direct path skips the pcp");
@@ -674,6 +679,7 @@ fn free_clears_the_real_lru_flag() {
     assert_eq!(p, 64);
     fx.model.mark_page_lru(64).expect("mark"); // the consumer's LRU add
     assert_eq!(fx.model.memmap.page(64).unwrap().flags & PG_LRU, PG_LRU);
+    fx.model.memmap.page_mut(64).unwrap().set_ref_count(1);
     fx.model.free_page(64, 0).expect("free");
     assert_eq!(
         fx.model.memmap.page(64).unwrap().flags & PG_LRU,
@@ -696,4 +702,137 @@ fn double_free_guard() {
         fx.model.free_page(8, 0),
         Err(BuddyObjError::FreeOnFreePage { pfn: 8 })
     ));
+}
+
+#[test]
+fn runtime_free_waits_for_last_reference() {
+    let mut fx = boot(&[(0, 8 << 20)], &[]);
+    fx.model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_MOVABLE as usize, 0)
+        .expect("seed");
+    let pfn = fx
+        .model
+        .rmqueue_smallest(ZONE_DMA, 0, MIGRATE_MOVABLE)
+        .expect("allocate")
+        .expect("page");
+    fx.model.memmap.page_mut(pfn).unwrap().set_ref_count(2);
+
+    fx.model.free_page(pfn, 0).expect("first drop");
+    let page = fx.model.memmap.page(pfn).unwrap();
+    assert_eq!(page.ref_count(), 1);
+    assert!(!page.is_buddy(), "a surviving reference retains the page");
+
+    fx.model.free_page(pfn, 0).expect("last drop");
+    let page = fx.model.memmap.page(pfn).unwrap();
+    assert_eq!(page.ref_count(), 0);
+    assert!(page.is_buddy());
+}
+
+#[test]
+fn public_allocation_establishes_reference_but_internal_walk_does_not() {
+    let mut fx = boot(&[(0, 8 << 20)], &[]);
+    fx.model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_MOVABLE as usize, 0)
+        .expect("seed");
+    let ac = fx.model.prepare_alloc_context(0);
+    let zonelist = fx.zonelist();
+
+    let internal = fx
+        .model
+        .get_page_from_freelist(0, &zonelist, 0, 0, &ac)
+        .expect("internal allocation")
+        .expect("page");
+    assert_eq!(fx.model.memmap.page(internal).unwrap().ref_count(), 0);
+    fx.model
+        .free_frozen_pages(internal, 0)
+        .expect("frozen free");
+    assert_eq!(fx.model.memmap.page(internal).unwrap().ref_count(), 0);
+
+    let public = fx
+        .model
+        .alloc_pages_noprof(0, &zonelist, 0, 0, &ac)
+        .expect("public allocation")
+        .expect("page");
+    assert_eq!(fx.model.memmap.page(public).unwrap().ref_count(), 1);
+    fx.model.free_page(public, 0).expect("runtime free");
+    assert_eq!(fx.model.memmap.page(public).unwrap().ref_count(), 0);
+    assert!(fx.model.memmap.page(public).unwrap().is_buddy());
+}
+
+#[test]
+fn exact_allocation_references_retained_tails_and_frees_unused_suffix() {
+    let mut fx = boot(&[(0, 8 << 20)], &[]);
+    fx.model
+        .oracle_seed_buddy_block(ZONE_DMA, 2, MIGRATE_MOVABLE as usize, 0)
+        .expect("seed");
+    let ac = fx.model.prepare_alloc_context(0);
+    let zonelist = fx.zonelist();
+    let pfn = fx
+        .model
+        .alloc_pages_noprof(0, &zonelist, 2, 0, &ac)
+        .expect("public allocation")
+        .expect("page");
+
+    fx.model.make_alloc_exact(pfn, 2, 3).expect("exact split");
+    for retained in 0..3 {
+        let page = fx.model.memmap.page(pfn + retained).unwrap();
+        assert_eq!(page.ref_count(), 1, "retained page {retained}");
+        assert!(!page.is_buddy(), "retained page {retained} stays allocated");
+    }
+    let unused = fx.model.memmap.page(pfn + 3).unwrap();
+    assert_eq!(unused.ref_count(), 0);
+    assert!(unused.is_buddy(), "unused suffix was returned");
+
+    for retained in 0..3 {
+        fx.model
+            .free_page(pfn + retained, 0)
+            .expect("release retained page");
+        assert_eq!(fx.model.memmap.page(pfn + retained).unwrap().ref_count(), 0);
+    }
+}
+
+#[test]
+fn exact_split_invalid_later_tail_preserves_earlier_pages() {
+    let mut fx = boot(&[(0, 8 << 20)], &[]);
+    fx.model
+        .oracle_seed_buddy_block(ZONE_DMA, 2, MIGRATE_MOVABLE as usize, 0)
+        .expect("seed");
+    let ac = fx.model.prepare_alloc_context(0);
+    let zonelist = fx.zonelist();
+    let pfn = fx
+        .model
+        .alloc_pages_noprof(0, &zonelist, 2, 0, &ac)
+        .expect("public allocation")
+        .expect("page");
+    fx.model.memmap.page_mut(pfn + 2).unwrap().set_ref_count(1);
+
+    assert!(matches!(
+        fx.model.make_alloc_exact(pfn, 2, 3),
+        Err(BuddyObjError::Page(
+            buddy::ObjError::RefCountAlreadyNonzero(1)
+        ))
+    ));
+    assert_eq!(fx.model.memmap.page(pfn + 1).unwrap().ref_count(), 0);
+    assert!(!fx.model.memmap.page(pfn + 1).unwrap().is_buddy());
+    assert_eq!(fx.model.memmap.page(pfn + 3).unwrap().ref_count(), 0);
+    assert!(!fx.model.memmap.page(pfn + 3).unwrap().is_buddy());
+}
+
+#[test]
+fn runtime_free_single_reference_control() {
+    let mut fx = boot(&[(0, 8 << 20)], &[]);
+    fx.model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_MOVABLE as usize, 0)
+        .expect("seed");
+    let pfn = fx
+        .model
+        .rmqueue_smallest(ZONE_DMA, 0, MIGRATE_MOVABLE)
+        .expect("allocate")
+        .expect("page");
+    fx.model.memmap.page_mut(pfn).unwrap().set_ref_count(1);
+
+    fx.model.free_page(pfn, 0).expect("last drop");
+    let page = fx.model.memmap.page(pfn).unwrap();
+    assert_eq!(page.ref_count(), 0);
+    assert!(page.is_buddy());
 }

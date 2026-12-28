@@ -336,6 +336,7 @@ fn listed_total_tracks_the_stat_through_frozen_frees() {
     assert_eq!(fx.model.nr_free_pages(), 36);
 
     // The runtime free (pcp commit + drain-1 — the pair stays equal).
+    fx.model.memmap.page_mut(p).unwrap().set_ref_count(1);
     fx.model.free_page(p, 2).expect("free");
     assert_eq!(fx.listed(), 40);
     assert_eq!(fx.model.nr_free_pages(), 40);

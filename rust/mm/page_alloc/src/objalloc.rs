@@ -93,8 +93,8 @@ use crate::free::{
     MIGRATE_UNMOVABLE, NR_PAGE_ORDERS, PAGEBLOCK_NR_PAGES, PAGEBLOCK_ORDER, ZONE_DMA, ZONE_DMA32,
     ZONE_MOVABLE, ZONE_NORMAL,
 };
-use crate::obj::{GFP_COMP, PG_HEAD, PG_LRU, TAIL_MAPPING};
-use crate::objfree::{BuddyObjError, BuddyObjModel, Slot};
+use crate::obj::{ObjError, GFP_COMP, PG_HEAD, PG_LRU, TAIL_MAPPING};
+use crate::objfree::{BuddyObjError, BuddyObjModel, Slot, FPI_TO_TAIL};
 
 impl<'a> BuddyObjModel<'a> {
     // ------------------------------------------------------------------
@@ -772,6 +772,88 @@ impl<'a> BuddyObjModel<'a> {
         Ok(None)
     }
 
+    /// `__alloc_pages_noprof` (page_alloc.c:5556-5565): the public
+    /// runtime allocation wrapper.  The internal frozen walk is followed
+    /// by `set_page_refcounted`; frozen SLUB callers deliberately do not
+    /// use this wrapper.  An invalid post-allocation refcount/tail state
+    /// is a model invariant panic, not a hidden allocation failure.
+    pub fn alloc_pages_noprof(
+        &mut self,
+        gfp: u32,
+        zonelist: &[usize],
+        order: u32,
+        alloc_flags: u32,
+        ac: &AllocContext,
+    ) -> Result<Option<u64>, BuddyObjError> {
+        let page = self.get_page_from_freelist(gfp, zonelist, order, alloc_flags, ac)?;
+        if let Some(pfn) = page {
+            let result = self
+                .memmap
+                .page_mut(pfn)
+                .ok_or(BuddyObjError::PfnOutOfRange { pfn })?
+                .set_page_refcounted();
+            if let Err(error) = result {
+                // A free-list allocation must have refcount zero and must
+                // not be a tail.  A violation is a model invariant failure,
+                // not an allocation failure to hide or a page to free while
+                // another reference may still own it.
+                panic!("set_page_refcounted failed for allocated pfn {pfn}: {error:?}");
+            }
+        }
+        Ok(page)
+    }
+
+    /// `make_alloc_exact` (page_alloc.c:5689-5705): establish references
+    /// on the retained tail pages and return only the unused suffix through
+    /// `__free_pages_ok`.  The head reference comes from
+    /// [`Self::alloc_pages_noprof`].
+    pub fn make_alloc_exact(
+        &mut self,
+        pfn: u64,
+        order: u32,
+        min_pages: u64,
+    ) -> Result<(), BuddyObjError> {
+        let nr = 1u64
+            .checked_shl(order)
+            .ok_or(BuddyObjError::OrderRange { order })?;
+        assert!(
+            min_pages <= nr,
+            "make_alloc_exact: retained page count {min_pages} exceeds order {order}"
+        );
+        // Validate the complete block before the first reference or free
+        // effect.  In particular, a bad later retained tail cannot leave
+        // earlier tails modified after an error.
+        for t in 0..nr {
+            let page = self
+                .memmap
+                .page(pfn + t)
+                .ok_or(BuddyObjError::PfnOutOfRange { pfn: pfn + t })?;
+            if page.is_buddy() {
+                return Err(BuddyObjError::FreeOnFreePage { pfn: pfn + t });
+            }
+            self.page_zone(pfn + t)?;
+            if t > 0 && t < min_pages {
+                if page.is_tail() {
+                    return Err(ObjError::RefCountedOnTail.into());
+                }
+                let current = page.ref_count();
+                if current != 0 {
+                    return Err(ObjError::RefCountAlreadyNonzero(current).into());
+                }
+            }
+        }
+        for t in 1..min_pages {
+            self.memmap
+                .page_mut(pfn + t)
+                .ok_or(BuddyObjError::PfnOutOfRange { pfn: pfn + t })?
+                .set_page_refcounted()?;
+        }
+        for t in min_pages..nr {
+            self.free_pages_ok(pfn + t, 0, FPI_TO_TAIL)?;
+        }
+        Ok(())
+    }
+
     /// `prep_compound_page` (page_alloc.c:721-724: `__SetPageHead` +
     /// `__prep_compound_page` :706-716) — the compound marks the
     /// `struct slab`/folio readers consume: `PG_head` on the head
@@ -884,6 +966,15 @@ impl<'a> BuddyObjModel<'a> {
         while b < pfn + blk {
             self.set_pageblock_mt(b, mt as u8)?;
             b += PAGEBLOCK_NR_PAGES;
+        }
+        // A seeded block is free storage, not a live reference.  The
+        // synthetic corpus starts with the same zero-refcount state as
+        // the boot free path before Q establishes its allocation reference.
+        for i in 0..blk {
+            self.memmap
+                .page_mut(pfn + i)
+                .ok_or(BuddyObjError::PfnOutOfRange { pfn: pfn + i })?
+                .set_ref_count(0);
         }
         self.memmap
             .page_mut(pfn)

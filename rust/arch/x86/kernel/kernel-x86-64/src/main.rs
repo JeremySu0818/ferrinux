@@ -23731,7 +23731,7 @@ impl net_core::BootMem for F12aBootMem<'_> {
         let ac = self.model.prepare_alloc_context(gfp);
         match self
             .model
-            .get_page_from_freelist(gfp, self.zonelist, order, 0, &ac)
+            .alloc_pages_noprof(gfp, self.zonelist, order, 0, &ac)
         {
             Err(err) => panic_model_buddy_obj_fail(b"f12a-hash", err),
             Ok(None) => None, // the mm_init.c:2392 halving retry / panic route
@@ -23748,19 +23748,10 @@ impl net_core::BootMem for F12aBootMem<'_> {
                         core::ptr::write_bytes((pfn << 12) as *mut u8, 0, (1usize << order) << 12);
                     }
                 }
-                // make_alloc_exact: the tail pages return as
-                // order-0 frees (the split_page refcount leg is the
-                // recorded out-of-model convention — the model
-                // tracks list membership, not refcounts). Every
-                // window size is a pow2 page count: the loop runs
-                // ZERO times on the golden corpus.
-                self.allocated_pages += 1u64 << order;
-                for t in min_pages..(1u64 << order) {
-                    if let Err(err) = self.model.free_page(pfn + t, 0) {
-                        panic_model_buddy_obj_fail(b"f12a-tail", err);
-                    }
-                    self.allocated_pages -= 1;
+                if let Err(err) = self.model.make_alloc_exact(pfn, order, min_pages) {
+                    panic_model_buddy_obj_fail(b"f12a-exact", err);
                 }
+                self.allocated_pages += min_pages;
                 Some(pfn << 12)
             }
         }
@@ -24812,7 +24803,7 @@ fn mb45f_initramfs_keyring_workingset(
         Ok(None) => panic_model_buddy_alloc_runtime_exhausted(b"initrd", 0),
         Err(err) => panic_model_buddy_obj_fail(b"initrd-probe-alloc", err),
     };
-    if let Err(err) = obj_model.free_page(probe, 0) {
+    if let Err(err) = obj_model.free_frozen_pages(probe, 0) {
         panic_model_buddy_obj_fail(b"initrd-probe-free", err);
     }
     mb12_conservation(obj_model, 0, pre_total + freed);
@@ -29639,7 +29630,7 @@ fn mb12_q(
     ac: &buddy::AllocContext,
     tag: &'static [u8],
 ) -> u64 {
-    match model.get_page_from_freelist(gfp, zonelist, order, flags, ac) {
+    match model.alloc_pages_noprof(gfp, zonelist, order, flags, ac) {
         Ok(Some(pfn)) => pfn,
         Ok(None) => panic_model_buddy_alloc_runtime_exhausted(tag, order),
         Err(err) => panic_model_buddy_obj_fail(tag, err),

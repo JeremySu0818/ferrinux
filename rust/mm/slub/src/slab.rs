@@ -1345,7 +1345,7 @@ pub fn allocate_slab(
         s.size,
         s.offset,
     ) {
-        model.free_page(base_pfn, oo.oo_order())?;
+        model.free_frozen_pages(base_pfn, oo.oo_order())?;
         return Err(e);
     }
 
@@ -1530,7 +1530,7 @@ pub(crate) fn preflight_free_page_zone(
 /// `free_slab_obj_exts` — SLAB_OBJ_EXT off → no-op);
 /// `free_frozen_pages(page, order)` / `_nolock` (mm/page_alloc.c:
 /// 3024-3027 — the `__free_frozen_pages` pcp/buddy chain — the model's
-/// `free_page`; single-threaded → allow_spin outcome-equivalent,
+/// `free_frozen_pages`; single-threaded → allow_spin outcome-equivalent,
 /// recorded).
 ///
 /// The model (B4a): the record legs run in the upstream textual order
@@ -1568,5 +1568,7 @@ pub fn free_slab(
     // tag drops in its free_pages_prepare — see above). The
     // W-convention `lru_marked = false` (the slab page was never on
     // the LRU — the M-B.11d-b recorded payload convention).
-    model.free_page(base_pfn, order).map_err(SlabError::Buddy)
+    model
+        .free_frozen_pages(base_pfn, order)
+        .map_err(SlabError::Buddy)
 }

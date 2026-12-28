@@ -88,3 +88,11 @@ live SMP execution.  The pinned prefill/return/refill API family
 `kmem_cache_refill_sheaf`, `kmem_cache_alloc_from_sheaf_noprof`, and
 `kmem_cache_sheaf_size`) also has no Rust entry and remains unimplemented.
 The `smp` row remains `recheck`.
+
+## Next bounded milestone
+
+Implement the prefill/return/refill API family only with a real caller and
+ownership coverage. First represent the prefill `pfmemalloc` state and cover
+oversize allocation, regular refill failure, replacement, spare/barn return,
+LIFO allocation to empty, and size queries. Do not add getter-only stubs or
+claim SMP closure without live scheduler/IRQ execution and a pinned differential.

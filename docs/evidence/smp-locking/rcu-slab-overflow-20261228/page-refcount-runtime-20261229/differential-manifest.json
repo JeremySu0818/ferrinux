@@ -1,0 +1,85 @@
+{
+  "configuration": "staged scratch export; pinned C oracle and Rust object model",
+  "logs": {
+    "buddy-alloc-differential.log.gz": {
+      "bytes": 8147,
+      "sha256": "ec1035b902e70cf8324a69a11b1e8ad6757c55b216d535bc9ac5861cdb82564c",
+      "source": "/tmp/opencode/refcount-buddy-alloc-final.log"
+    },
+    "buddy-free-differential.log.gz": {
+      "bytes": 4775,
+      "sha256": "9b77773640eb9b754289a2321d2078c9a8a35aeb7610575ae76e9811bff0e51b",
+      "source": "/tmp/opencode/refcount-buddy-free-final.log"
+    },
+    "clippy-buddy-slub-final.log.gz": {
+      "bytes": 219,
+      "sha256": "e393bf0fd71e40f1aaec5dea391f32dd493592c5e4da76dd9621d76824ea1de9",
+      "source": "/tmp/opencode/refcount-clippy-buddy-slub-final.log"
+    },
+    "clippy-payload-final.log.gz": {
+      "bytes": 6091,
+      "sha256": "c63953f171847b665695b337c3def4706798c2a7c87ce22dec7abb62b189ec58",
+      "source": "/tmp/opencode/refcount-clippy-payload-final.log"
+    },
+    "clippy-payload-missing-generated.log.gz": {
+      "bytes": 10022,
+      "sha256": "dd59f39b5595506c3fe69b0cf6de743fc68f803ad7ad1aae20254148f5d209de",
+      "source": "/tmp/opencode/refcount-clippy-final.log"
+    },
+    "focused-tests-final.log.gz": {
+      "bytes": 1835,
+      "sha256": "3c677843c0f692bdfdced7bd92111c60e95a84d8b62c924fd9735f7a1d012015",
+      "source": "/tmp/opencode/refcount-focused-after-format.log"
+    },
+    "slub-init-differential.log.gz": {
+      "bytes": 14736,
+      "sha256": "4f9c7e0207d9feb0f8eb7b796f673b51447ccbcf8a2b46ab54a21ba661788b61",
+      "source": "/tmp/opencode/refcount-slub-init-final-3.log"
+    },
+    "slub-offline-differential.log.gz": {
+      "bytes": 93538,
+      "sha256": "1b7ce335dd32530476539049c2d63c9936a7b3c5dd0ab1fe5c26c1ef28c94370",
+      "source": "/tmp/opencode/refcount-offline-final.log"
+    },
+    "slub-reclaim-differential.log.gz": {
+      "bytes": 497883,
+      "sha256": "d6d74707017190f93e6674b77727f84b7e5e45a336b823daa4414d455e68178b",
+      "source": "/tmp/opencode/refcount-reclaim-final.log"
+    },
+    "slub-smp-differential.log.gz": {
+      "bytes": 76017,
+      "sha256": "b39e6c56154a06fb7bf715fdf72159caab0f10d4751f4d3455b2da51768af999",
+      "source": "/tmp/opencode/refcount-smp-final.log"
+    }
+  },
+  "pairs": [
+    {
+      "c_lines": 260,
+      "c_sha256": "51da146c5da60600363a52dc54876790b7359d03c2a12083e1be6dfe1e280a7a",
+      "identical": true,
+      "name": "buddy-alloc",
+      "object_identical_to_c": true,
+      "object_sha256": "51da146c5da60600363a52dc54876790b7359d03c2a12083e1be6dfe1e280a7a",
+      "rust_lines": 260,
+      "rust_sha256": "51da146c5da60600363a52dc54876790b7359d03c2a12083e1be6dfe1e280a7a"
+    },
+    {
+      "c_lines": 558,
+      "c_sha256": "1afead5180bff3be59ad667c2b919e351af3a4414a0dd89ade76961911cb3d98",
+      "identical": true,
+      "name": "buddy-free",
+      "rust_lines": 558,
+      "rust_sha256": "1afead5180bff3be59ad667c2b919e351af3a4414a0dd89ade76961911cb3d98"
+    },
+    {
+      "c_lines": 2583,
+      "c_sha256": "7bac24b1a5e269a454e0314d7ce55f57c9a544ff712aafaf9995c625b5309e28",
+      "identical": true,
+      "name": "slub-init",
+      "rust_lines": 2583,
+      "rust_sha256": "7bac24b1a5e269a454e0314d7ce55f57c9a544ff712aafaf9995c625b5309e28"
+    }
+  ],
+  "reference": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "revision": "28311e16cae15fe08b3b136606d55187fc03161e"
+}
