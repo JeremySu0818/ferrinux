@@ -208,6 +208,19 @@ impl RcuQueue {
         Ok(n)
     }
 
+    /// Validate the records that `pop_completed` will read before a callback
+    /// can commit or the queue can be shifted. The promotion is fallible, so
+    /// its preflight must precede the callback's first observable effect.
+    fn validate_pop_completed(&self, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
+        if self.linked != 0 {
+            let pfn = self.first;
+            slabmem::cache_id(model, pfn)?;
+            slabmem::list_prev(model, pfn)?;
+            slabmem::list_next(model, pfn)?;
+        }
+        Ok(())
+    }
+
     fn pop_completed(&mut self, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
         self.pending.copy_within(1..self.len, 0);
         self.len -= 1;
@@ -378,6 +391,7 @@ fn dispatch_batch(
     let quantum = DEFAULT_RCU_BLIMIT.max(done >> RCU_DIVISOR);
     let mut dispatched = 0usize;
     for _ in 0..done.min(quantum).min(limit) {
+        state.rcu.validate_pop_completed(model)?;
         let (kind, _) = state.rcu.pending[0].expect("dense RCU queue");
         let ran = match kind {
             RcuKind::Sheaf(sheaf_id, cache_id) => {

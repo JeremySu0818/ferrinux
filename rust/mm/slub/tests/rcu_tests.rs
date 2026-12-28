@@ -830,3 +830,62 @@ fn deferred_slab_pcp_failure_preserves_ownership() {
     assert_eq!(state.rcu.pending_len(), 0);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }
+
+#[test]
+fn rcu_pop_failure_preserves_queue() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let mut sheaves = [0u32; 32];
+    for slot in &mut sheaves[..31] {
+        *slot = state.sheaf_pool.alloc(id, 4).unwrap();
+        state.rcu.call_rcu(RcuKind::SheafNoBarn(*slot, id)).unwrap();
+    }
+    state.rcu.completed_gp = 1;
+    sheaves[31] = state.sheaf_pool.alloc(id, 4).unwrap();
+    state
+        .rcu
+        .call_rcu(RcuKind::SheafNoBarn(sheaves[31], id))
+        .unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("slab");
+    assert_eq!(slab.base_pfn, 800);
+    free_slab_deferred(&mut state, &mut model, id, 800).unwrap();
+    assert_eq!(state.rcu.pending_len(), 33);
+    model.memmap.page_mut(800).unwrap().set_page_type(0);
+
+    let result = slub::rcu::rcu_barrier(&mut state, &mut model, &zonelist);
+    assert_eq!(result, Err(slub::slab::SlabError::SlabNotFound(800)));
+    assert_eq!(state.rcu.pending_len(), 33);
+    assert_eq!(state.rcu.n_cbs_invoked, 0);
+    assert!(state.sheaf_pool.get(sheaves[0]).is_ok());
+
+    model
+        .memmap
+        .page_mut(800)
+        .unwrap()
+        .set_page_type(buddy::PGTY_SLAB);
+    while state.rcu.pending_len() != 0 {
+        slub::rcu::rcu_barrier(&mut state, &mut model, &zonelist).unwrap();
+    }
+    assert!(state.sheaf_pool.get(sheaves[0]).is_err());
+    assert!(!slabmem::is_slab(&model, 800));
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}

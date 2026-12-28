@@ -106,8 +106,10 @@ The zone/order preflight now covers immediate non-RCU `__free_slab`, deferred
 enqueue/callback, and shrink, with last-free and shrink repair/retry and block
 reuse. List/post-prepare and later charged-free/PCS failures remain open;
 alignment/range and PCP capacity are covered by the live candidate and its
-native/debug-workspace evidence. Barn invalid-object and charged-lookup
-preflight is also covered; it does not close all barn failure recovery. Evidence is under
+native/debug-workspace evidence. RCU continuation promotion recovery also has
+live native/debug-workspace evidence; other deferred RCU failure legs remain
+open. Barn invalid-object and charged-lookup preflight is also covered; it does
+not close all barn failure recovery. Evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`
 and `docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/`.
 Public `kmem_cache_free_bulk` and the PCS slow-path fallback still use the

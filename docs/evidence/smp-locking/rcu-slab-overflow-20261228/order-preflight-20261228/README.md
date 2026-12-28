@@ -134,3 +134,18 @@ and `native-pcp-amended-passed-79ac3d8adceb-job.json`), and debug workspace job
 `workspace-runner-1b31ae23362a.log.gz`, and `workspace-1b31ae23362a-job.json`).
 Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
 remain open.
+
+## RCU continuation promotion recovery
+
+The scratch reproduction in `rcu-pop-before.log.gz` shows the first sheaf freed,
+`pending=32`, and `invoked=0` after continuation promotion fails. The fixed
+`rcu-pop-after.log.gz` preserves all 33 entries, `invoked=0`, and the first sheaf
+before repair drains them exactly once. Live focused and affected targets pass
+28 free, 17 RCU, 51 sheaf, 17 shrink, and 22 slab tests in both profiles. Full
+native job `75193a1877f0` passed **319 tests in each profile**
+(`native-rcu-pop-passed-75193a1877f0.log.gz` and
+`native-rcu-pop-passed-75193a1877f0-job.json`). Debug workspace job `08d8f01cc115`
+passed **1,931 tests** (`workspace-rcu-pop.log.gz`,
+`workspace-runner-08d8f01cc115.log.gz`, and `workspace-08d8f01cc115-job.json`).
+Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
+stay open.
