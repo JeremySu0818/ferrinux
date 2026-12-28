@@ -66,6 +66,11 @@ in-tree stores are migrated. The default start-split operation returns
   caller now returns `-ENOMEM` and preserves the original VMA. The full mmap
   debug suite also passes after this caller fix. Its fresh workspace and Miri
   runs remain pending.
+- `madvise-read-before.log.gz`: a temporary probe showed `do_madvise` returning
+  `-ENOMEM` after changing the second VMA’s flags from `1` to `131073` when the
+  first VMA’s read failed. The fixture was restored; checked coverage reads and
+  pre-mutation validation remain required, with fresh workspace and Miri runs
+  pending.
 - Full release workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

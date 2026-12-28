@@ -145,6 +145,14 @@ read-error audit is explicitly scoped as follows:
   explicit error contract are required before those paths can be called
   failure-complete.
 
+A temporary `do_madvise` probe (`docs/evidence/directional-munmap-20261228/madvise-read-before.log.gz`)
+confirmed that an unreadable first VMA does not prevent a later VMA from being
+modified: the call returned `-ENOMEM` after changing the second VMA’s flags from
+`1` to `131073`. `do_madvise` therefore needs checked coverage reads and
+pre-mutation validation, not only error propagation after the flag update. The
+fixture was restored; the caller fix and fresh workspace/Miri verification remain
+open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap` fix and currently has
 `matches_index: false`. Its result must not be used for the latest inputs. A
 fresh Miri snapshot is required after memory admission becomes available; no
