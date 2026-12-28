@@ -307,6 +307,13 @@ pub trait VmaStore {
         self.merge_adjacent();
         Ok(())
     }
+
+    /// Checked merge limited to adjacent pairs touching `[start, end)`.
+    /// External stores retain compatibility by using the global pass.
+    fn try_merge_adjacent_range(&mut self, start: u64, end: u64) -> Result<(), i32> {
+        let _ = (start, end);
+        self.try_merge_adjacent()
+    }
 }
 
 impl VmaStore for MmStruct {
@@ -336,6 +343,44 @@ impl VmaStore for MmStruct {
         for v in self.vmas.iter().flatten() {
             f(v);
         }
+    }
+    fn try_merge_adjacent(&mut self) -> Result<(), i32> {
+        self.try_merge_adjacent_range(0, u64::MAX)
+    }
+    fn try_merge_adjacent_range(&mut self, start: u64, end: u64) -> Result<(), i32> {
+        let mut i = 0;
+        while i + 1 < self.map_count {
+            let (Some(a), Some(b)) = (self.try_get(i)?, self.try_get(i + 1)?) else {
+                i += 1;
+                continue;
+            };
+            if a.vm_start < end
+                && start < b.vm_end
+                && a.vm_end == b.vm_start
+                && vma_flags_mergeable(a.vm_flags, b.vm_flags)
+                && a.vm_file == b.vm_file
+                && a.vm_flags & VM_SPECIAL == 0
+                && a.vm_pgoff + ((a.vm_end - a.vm_start) >> PAGE_SHIFT) == b.vm_pgoff
+            {
+                if !self.set(
+                    i,
+                    VmArea {
+                        vm_end: b.vm_end,
+                        vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
+                        ..a
+                    },
+                ) {
+                    return Err(-12);
+                }
+                if !self.remove_at(i + 1) {
+                    let _ = self.set(i, a);
+                    return Err(-12);
+                }
+            } else {
+                i += 1;
+            }
+        }
+        Ok(())
     }
     fn insert_region(
         &mut self,
@@ -912,6 +957,7 @@ pub fn do_mprotect<S: VmaStore>(
     let requested = vm_flags_from(prot, 0) & VM_ACCESS_FLAGS;
     let mut i = 0;
     let mut changed = false;
+    let range_start = cursor;
     while cursor < end {
         while i < mm.map_count() {
             match mm.try_get(i)? {
@@ -921,13 +967,13 @@ pub fn do_mprotect<S: VmaStore>(
         }
         let Some(v) = mm.try_get(i)? else {
             if changed {
-                mm.try_merge_adjacent()?;
+                mm.try_merge_adjacent_range(range_start, end)?;
             }
             return Err(-12);
         };
         if v.vm_start > cursor {
             if changed {
-                mm.try_merge_adjacent()?;
+                mm.try_merge_adjacent_range(range_start, end)?;
             }
             return Err(-12);
         }
@@ -941,7 +987,7 @@ pub fn do_mprotect<S: VmaStore>(
             || bits & VM_EXEC != 0 && v.vm_flags & VM_MAYEXEC == 0
         {
             if changed {
-                mm.try_merge_adjacent()?;
+                mm.try_merge_adjacent_range(range_start, end)?;
             }
             return Err(-13);
         }
@@ -968,8 +1014,8 @@ pub fn do_mprotect<S: VmaStore>(
         i += 1;
     }
     // `mprotect_fixup` merges VMAs whose flags
-    // became identical again.
-    mm.try_merge_adjacent()?;
+    // became identical again, but only within the modified range.
+    mm.try_merge_adjacent_range(range_start, end)?;
     Ok(())
 }
 

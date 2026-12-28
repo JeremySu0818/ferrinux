@@ -152,9 +152,10 @@ read-error audit is explicitly scoped as follows:
 - `do_mprotect`: the initial lookup, pre-mutation record preflight, coverage and
   post-split reads, `set`, and successful-path merge now use checked operations.
   Early coverage/permission errors skip merge when no prior write occurred and
-  use checked merge after a successful write. Three-scenario and partial-merge
-  regressions cover record preservation and recovery; prior split/write failure
-  atomicity and rollback/dual-error ownership remain open.
+  use checked range-scoped merge after a successful write. Unrelated records
+  outside the modified coverage are not coalesced. Three-scenario, partial-merge,
+  and outside-record regressions cover preservation and recovery; prior
+  split/write failure atomicity and rollback/dual-error ownership remain open.
 - `do_brk`: checked preflight, initial lookup, grow iteration, extend reads/`set`,
   and `[base, newbrk)` intersection now reject overlap or backing read failure
   with `oldbrk` before mutation. Extension requires the represented flags, file,
@@ -293,6 +294,18 @@ its raw log is `brk-attributes-release-workspace.log.gz`. Affected Miri
 verification remains open. `VM_MAYBE_GUARD`/policy/uffd/anon merge attributes,
 prior brk write failure atomicity, and live differential verification remain open;
 represented `VM_SOFTDIRTY` handling is covered separately.
+
+A disposable-export `do_mprotect` scope probe
+(`docs/evidence/directional-munmap-20261228/scope-read-before.log.gz`) showed an
+early error coalescing unrelated C/D records outside the requested range. The
+candidate adds `try_merge_adjacent_range` and limits early and successful merges
+to pairs touching the modified coverage. `scope-read-after.log.gz` and
+`scope-slab-candidate.log.gz` verify C/D remain unchanged; the slab case also
+checks legitimate A/B merging and forced-free rollback. Native lib/integration
+debug and release suites and Clippy pass. Debug workspace job `bcfcca4a90d9`
+passed 1,954 tests with zero failures or ignores and matching staged Rust inputs;
+its raw log is `scope-workspace.log.gz`. Full release workspace and affected Miri
+remain open. The `do_madvise` and `do_mlock` global merge callers remain follow-up.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed

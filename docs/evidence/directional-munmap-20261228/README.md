@@ -263,6 +263,23 @@ in-tree stores are migrated. The default start-split operation returns
   `bbfc3512f309a12653a5d35c6d392cfb0d83474bb6f9495b3c26b1b2e43c4645`.
   Affected Miri remains pending. `VM_MAYBE_GUARD`, policy, userfaultfd, and
   anonymous-VMA attributes remain unmodeled.
+- `scope-read-before.log.gz` shows `do_mprotect` merging unrelated C/D records
+  outside the requested range after an earlier flag update. The candidate adds
+  `try_merge_adjacent_range` and uses it for early-error and successful merges,
+  preserving legitimate partial merges without coalescing unrelated VMAs.
+  `scope-read-after.log.gz` and `scope-slab-candidate.log.gz` verify C/D remain
+  unchanged; `scope-focused.log.gz` and `scope-inline-focused.log.gz` cover
+  inline and slab normal and forced-free rollback cases. `scope-lib-debug.log.gz`
+  and `scope-lib-release.log.gz` each pass 23 lib tests; native debug and release
+  each pass 46 integration tests; `scope-clippy.log.gz` passes.
+  `scope-fmt-base.log.gz` and `scope-fmt-final.log.gz` preserve the pre-existing
+  fmt failure. `scope-workspace.log.gz` records job `bcfcca4a90d9`: exit 0,
+  1,954 passed tests in 351 result blocks, zero failed and zero ignored, with
+  both staged Rust blob identities matching the index. Its raw SHA-256 is
+  `20ff700c16510e09906ea3b8ff0552ff904502083d311edc6d0f6665be7b7a12`.
+  The workspace uses `mmap` with `test = false`; the focused scope logs remain
+  the regression evidence. Full release workspace and affected Miri remain
+  pending. The `do_madvise` and `do_mlock` global merge callers remain follow-up.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent
