@@ -21,8 +21,8 @@ Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-
 Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
 
 Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; see the archived
-`miri-failed-8b31651910f6-20261228/` evidence. Fresh Miri, release workspace,
-payload, and QEMU remain open; heavy gates await memory headroom. Public-bulk
+`miri-failed-8b31651910f6-20261228/` evidence. Current Miri `0be734f1ad96`
+is running; release workspace, payload, and QEMU remain open. Public-bulk
 recovery, prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck;
 QEMU remains 11.1.4.
 

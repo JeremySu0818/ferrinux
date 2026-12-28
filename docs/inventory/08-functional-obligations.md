@@ -53,3 +53,6 @@ separately. A matching message alone never closes an obligation.
 - [flush-mem-offline-witness-gap](obligations/live-2090-flush-mem-offline-witness-gap.md) · paired sheafless partials now distinguish skipped shrink
 - [sheaf-prefill-representation](obligations/live-2091-sheaf-prefill-representation.md) · oversize storage, pfmemalloc state, barn-prefix ownership, and Maple Tree cleanup remain open
 - [main-batch-post-commit](obligations/live-2092-main-batch-post-commit.md) · post-commit partial-free ownership, retry, and lock restoration remain open
+- [pool-release](obligations/live-pool-release.md) · direct pool release, outstanding objects, stale slots, and failure-atomic teardown remain open
+- [krealloc-copy](obligations/live-krealloc-copy.md) · replacement cleanup after a model copy failure and old-object free failures remain open
+- [vma-split](obligations/live-vma-split.md) · backed VMA split rollback, temporary-object cleanup, and failure atomicity remain open

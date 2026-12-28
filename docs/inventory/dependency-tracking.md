@@ -30,11 +30,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 | flush | recheck | workers offline discard irq | pcs_flush_all, kmem_cache_shrink and memory offline. Verify all online CPUs drain before node shrink, and dead CPUs are handled separately. | docs/evidence/flush-queue/README.md |
 | backing | closed | - | Buddy and SlabTable. Replace bounded chunk and metadata pools with owned page storage. Verify mapping, fallback and release under pressure. | docs/evidence/backing-owned-pages/README.md |
 | registry | work | backing | kmem_cache, the all-slabs/cache lists and kmem_cache_create. Replace the bounded CACHE_CAP registry array with dynamic cache storage. Verify creation, iteration, destruction and counts beyond the cap. | docs/design/backing-owned-pages.md |
-| large | recheck | backing discard | kmalloc_large, kzalloc, kcalloc, krealloc and kfree. Verify zeroing, copy, old allocation on failure and charge reversal across size classes. | - |
-| pool | recheck | backing ctor discard | BackedObjectPool. Audit direct free_pool release, cache flags, multi-slab growth, exhaustion and reuse. | - |
-| files | recheck | pool grace | SlabFileTable, FileStore, fd growth, dentry names and final fput. Exercise reference transfer, release and stale handles through VFS. | - |
+| large | recheck | backing discard | kmalloc_large, kzalloc, kcalloc, krealloc and kfree. Verify zeroing, copy, old allocation on failure and charge reversal across size classes. | docs/inventory/obligations/live-krealloc-copy.md |
+| pool | recheck | backing ctor discard | BackedObjectPool. Audit direct free_pool release, cache flags, multi-slab growth, exhaustion and reuse. | docs/inventory/obligations/live-pool-release.md |
+| files | recheck | pool grace | SlabFileTable, FileStore, fd growth, dentry names and final fput. Exercise reference transfer, release and stale handles through VFS. | docs/inventory/obligations/live-pool-release.md |
 | policy | recheck | files | Cred and LSM callbacks in permission, open and truncate. Integrate real credentials, ACLs, fsnotify and denial cleanup. | - |
-| vmas | recheck | pool grace | SlabMmStruct and VmaStore. Replace fixed index and scratch arrays with Maple Tree semantics. Verify splits, failure, accounting and TLB effects. | - |
+| vmas | recheck | pool grace | SlabMmStruct and VmaStore. Replace fixed index and scratch arrays with Maple Tree semantics. Verify splits, failure, accounting and TLB effects. | docs/inventory/obligations/live-vma-split.md |
 | dispatch | recheck | files policy vmas | Syscall entry, devtmpfs and process address spaces. Exercise the migrated stores from actual userspace and compare pinned outcomes. | - |
 
 ## Audit basis
