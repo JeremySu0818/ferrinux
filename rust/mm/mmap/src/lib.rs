@@ -420,12 +420,17 @@ impl VmaStore for MmStruct {
 fn get_unmapped_area_topdown<S: VmaStore>(mm: &S, len: u64) -> Option<u64> {
     let mut best: Option<u64> = None;
     let mut gap_start = PAGE_SIZE;
-    mm.for_each_vma(&mut |v| {
-        if v.vm_start >= gap_start && v.vm_start - gap_start >= len {
-            best = Some(page_align(v.vm_start - len));
-        }
-        gap_start = gap_start.max(v.vm_end);
-    });
+    if mm
+        .try_for_each_vma(&mut |v| {
+            if v.vm_start >= gap_start && v.vm_start - gap_start >= len {
+                best = Some(page_align(v.vm_start - len));
+            }
+            gap_start = gap_start.max(v.vm_end);
+        })
+        .is_err()
+    {
+        return None;
+    }
     if mm.mmap_base() > gap_start && mm.mmap_base() - gap_start >= len {
         best = Some(page_align(mm.mmap_base() - len));
     }
@@ -442,15 +447,16 @@ pub fn get_unmapped_area<S: VmaStore>(mm: &S, hint: u64, len: u64) -> Option<u64
     if addr.checked_add(len).is_none() || addr + len > mm.task_size() {
         return get_unmapped_area_topdown(mm, len);
     }
-    match mm.find_vma(addr) {
+    match mm.try_find_vma(addr) {
         // The hint fits before the next VMA.
-        None => Some(addr),
-        Some(v) if addr + len <= v.vm_start => Some(addr),
+        Ok(None) => Some(addr),
+        Ok(Some(v)) if addr + len <= v.vm_start => Some(addr),
         // An overlapping hint goes straight
         // to the top-down search (upstream
         // `__get_unmapped_area` does not scan
         // upward from the hint).
-        Some(_) => get_unmapped_area_topdown(mm, len),
+        Ok(Some(_)) => get_unmapped_area_topdown(mm, len),
+        Err(_) => None,
     }
 }
 
@@ -466,12 +472,13 @@ pub fn get_unmapped_area_32bit<S: VmaStore>(mm: &S, len: u64) -> Option<u64> {
         if addr.checked_add(len).is_none() || addr + len > MAP_32BIT_END {
             return None;
         }
-        match mm.find_vma(addr) {
-            None => return Some(addr),
-            Some(v) if addr + len <= v.vm_start => return Some(addr),
-            Some(v) => {
+        match mm.try_find_vma(addr) {
+            Ok(None) => return Some(addr),
+            Ok(Some(v)) if addr + len <= v.vm_start => return Some(addr),
+            Ok(Some(v)) => {
                 addr = page_align(v.vm_end);
             }
+            Err(_) => return None,
         }
     }
 }

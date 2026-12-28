@@ -154,6 +154,18 @@ in-tree stores are migrated. The default start-split operation returns
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `7b1e47bb82731a229f4993d541eeb3e430ddb1abb7a1231a9312d08df6cb4bee`.
   Affected Miri and live integration verification remain pending.
+- `area-read-before.log.gz`: a disposable-export probe showed a readable control
+  choosing a high gap while the unreadable case returned `0x1000`, the unreadable
+  VMA’s own start. `area-read-after.log.gz` verifies both public selectors return
+  `None` for unreadable records in normal and 32-bit modes while preserving the
+  readable controls. `area-native-debug.log.gz` and
+  `area-native-release.log.gz` each pass 46 integration tests;
+  `area-clippy.log.gz` passes. `area-fmt-base.log.gz` and `area-fmt-final.log.gz`
+  preserve the pre-existing fmt failure at the exact base and candidate.
+  `area-workspace.log.gz` records job `0ec04deb0ddc`: exit 0, 1,954 passed tests
+  in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
+  identities matching the index. The full release workspace and Miri runs for
+  this caller remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

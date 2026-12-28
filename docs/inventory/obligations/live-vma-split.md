@@ -148,8 +148,10 @@ read-error audit is explicitly scoped as follows:
   merge now use checked operations with pre-mutation read validation; original
   record write/release failure injection remains open.
 - `mmap_region` / `do_mmap_inner` / `do_mremap`: fixed-target and region
-  intersection calls now use `try_find_vma_intersection`; address-selection
-  `find_vma` and iteration paths remain subject to the read-error audit.
+  intersection calls now use `try_find_vma_intersection`.
+- Address selection (`get_unmapped_area`, `get_unmapped_area_32bit`): checked
+  lookup and iteration return `None` on backing read failure; production callers
+  map that failure to `-ENOMEM`.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
   methods still convert backing read failures to `None`; checked variants or an
   explicit error contract are required before those paths can be called
@@ -173,7 +175,7 @@ candidate now checks region/fixed-target intersections and preflights every slab
 record before `insert_region` merge decisions, while checking update and remove
 results. The fixed regression covers both the real caller and direct insertion
 in `mmap-noreplace-read-after.log.gz`. Merge write/remove failure atomicity and
-remaining address-selection callers stay open. Debug workspace job
+remap_file_pages compatibility iteration stay open. Debug workspace job
 `526ac18881ba` and full release workspace job `463a068dcd87` passed 1,954 tests
 at revision `ab6d23a9`; Miri verification remains open.
 
@@ -183,8 +185,7 @@ showed a short-window call returning `-ENOMEM` after changing A’s flags from
 `113` to `114`; the readable control changed both VMAs. The candidate now
 preflights records before coverage, checks initial/coverage/post-split reads and
 `set`, and checks the successful-path merge. The fixed regression is in
-`mprotect-read-after.log.gz`; remaining address-selection, `do_brk`, `do_mlock`,
-and `remap_file_pages` read-error paths stay open. Debug workspace job
+`mprotect-read-after.log.gz`; `remap_file_pages` read-error paths stay open. Debug workspace job
 `57cb771a8612` and full release workspace job `23c9ee417096` passed 1,954 tests
 at revision `1fb5cc09`; Miri verification remains open.
 
@@ -194,8 +195,7 @@ readable following VMA inside the guard gap returning `oldbrk`, while the
 unreadable record returned `0x3000` and extended A. The candidate now checks
 all records before shrink/grow mutation, uses checked lookup and iteration, and
 checks the extend-path `set`. The fixed regression is in `brk-read-after.log.gz`;
-remaining address-selection, `do_mlock`, and `remap_file_pages` read-error paths
-stay open. Debug workspace job `ba2659389355` and full release workspace job
+`remap_file_pages` read-error paths stay open. Debug workspace job `ba2659389355` and full release workspace job
 `4dea0b82cd1f` passed 1,954 tests at revision `dbacdff0`; Miri verification
 remains open.
 
@@ -205,13 +205,22 @@ short-window call returning `Ok(())` after locking A and setting `locked_vm` to
 `1`; the readable control locked both and produced `locked_vm = 2`. The candidate
 now preflights records, checks iteration and post-split reads and `set`, accounts
 only after a successful write, and checks the successful-path merge. The fixed
-regression is in `mlock-read-after.log.gz`; remaining address-selection and
-`remap_file_pages` read-error paths stay open. Debug workspace job
+regression is in `mlock-read-after.log.gz`; `remap_file_pages` read-error paths stay open. Debug workspace job
 `06efe6d72c36` and full release workspace job `398c12dd0730` passed 1,954 tests
 at revision `2e63310b`; Miri verification remains open.
 
+A disposable-export address-selection probe
+(`docs/evidence/directional-munmap-20261228/area-read-before.log.gz`) showed a
+readable control choosing a high gap while the unreadable case returned `0x1000`,
+the unreadable VMA’s own start. The candidate now uses checked lookup and
+iteration in normal, top-down, and 32-bit selection and returns `None` on backing
+read failure. The fixed regression covers both public selectors in
+`area-read-after.log.gz`; `remap_file_pages` compatibility iteration stays open.
+Debug workspace job `0ec04deb0ddc` passed 1,954 tests with matching staged inputs;
+the full release workspace and Miri verification remain open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, `mprotect`, `brk`, and `mlock` fixes and currently has
-`matches_index: false`. Its result must not be used for the
+intersection, `mprotect`, `brk`, `mlock`, and address-selection fixes and currently
+has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.

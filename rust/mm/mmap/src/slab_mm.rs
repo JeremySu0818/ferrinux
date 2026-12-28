@@ -1443,4 +1443,104 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn unmapped_area_read_failure_returns_none() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(short: bool, seed: u64, area_32bit: bool) -> Option<u64> {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::vm_flags_from(
+                        crate::PROT_READ,
+                        crate::MAP_PRIVATE | crate::MAP_ANONYMOUS,
+                    );
+                    let base = if area_32bit {
+                        crate::MAP_32BIT_BEGIN
+                    } else {
+                        0x1000
+                    };
+                    let a = VmArea {
+                        vm_start: base,
+                        vm_end: base + 0x1000,
+                        vm_flags: flags,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: base + 0x2000,
+                        vm_end: base + 0x3000,
+                        vm_flags: flags,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    let pool_base = mm.pool.base_pfn;
+                    let base_addr = pool_base << 12;
+                    let mut addresses = [mm.slots[0].unwrap(), mm.slots[1].unwrap()];
+                    addresses.sort();
+                    let (low, high) = (addresses[0], addresses[1]);
+                    assert_eq!(low, base_addr);
+                    assert_eq!(high, base_addr + 64);
+                    // Keep slot order by vm_start, but put A in the object
+                    // hidden by the short window and B in the readable object.
+                    mm.slots[0] = Some(high);
+                    mm.slots[1] = Some(low);
+                    mm.write_record(high, &a).unwrap();
+                    mm.write_record(low, &b).unwrap();
+                    let original_window = if short {
+                        let bytes = mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec();
+                        let short_bytes = Box::leak(vec![0u8; 64].into_boxed_slice());
+                        short_bytes.copy_from_slice(&bytes);
+                        let short = buddy::PageData::new(pool_base, short_bytes);
+                        Some(core::mem::replace(&mut mm.model.page_data, short))
+                    } else {
+                        None
+                    };
+                    let result = if area_32bit {
+                        crate::get_unmapped_area_32bit(&mm, 0x1000)
+                    } else {
+                        crate::get_unmapped_area(&mm, base, 0x1000)
+                    };
+                    if let Some(window) = original_window {
+                        mm.model.page_data = window;
+                    }
+                    std::println!("short={short} area_32bit={area_32bit} result={result:?}");
+                    result
+                }
+                let normal_control = run(false, 921, false);
+                let normal_short = run(true, 922, false);
+                let wide_control = run(false, 923, true);
+                let wide_short = run(true, 924, true);
+                std::println!(
+                    "normal_control={normal_control:?} normal_short={normal_short:?} wide_control={wide_control:?} wide_short={wide_short:?}"
+                );
+                assert_ne!(normal_control, Some(0x1000));
+                assert_eq!(normal_short, None);
+                assert_ne!(wide_control, Some(crate::MAP_32BIT_BEGIN));
+                assert_eq!(wide_short, None);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }
