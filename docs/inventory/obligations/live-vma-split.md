@@ -74,8 +74,12 @@ Still open:
   release workspace and affected Miri remain open. Post-preflight write/free fault
   injection, rollback of reused records after an unexpected failure, and
   retry/dual-error ownership remain open; the post-preflight `expect` calls are
-  not evidence that those failures cannot occur. No in-tree production caller
-  beyond tests was found.
+  not evidence that those failures cannot occur. Full release workspace job
+  `5529cd483792` passed 1,954 tests at committed revision `b148add7` with a
+  clean source tree; its raw log is `replace-preflight-release-workspace.log.gz`.
+  Affected Miri remains open. No safe post-preflight fault-injection hook was
+  found in the current pool/model APIs. No in-tree production caller beyond
+  tests was found.
 
 ## Subsequent candidate
 

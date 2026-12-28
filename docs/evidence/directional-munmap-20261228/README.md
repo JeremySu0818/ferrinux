@@ -276,10 +276,14 @@ in-tree stores are migrated. The default start-split operation returns
   passed tests in 351 result blocks, zero failed and zero ignored, with the
   staged Rust blob identity matching the index. Its raw SHA-256 is
   `f99778b13b4175db89f86c56302eab7a1327335882c150a79a13336c3fb075dd`.
-  Full release workspace and affected Miri remain pending. Post-preflight
-  write/free fault injection, reused-record rollback after an unexpected
-  failure, and retry or dual-error ownership remain open. No in-tree production
-  caller beyond tests was found.
+  `replace-preflight-release-workspace.log.gz` records job `5529cd483792` at
+  revision `b148add7`: the full release workspace exited 0 with 1,954 passed
+  tests, zero failed and zero ignored. Its raw SHA-256 is
+  `050141c40930e00b2dccd8ac508f7a88c296271399acf15390f8a7520dcca338`.
+  Affected Miri remains pending. No safe post-preflight fault-injection hook
+  was found in the current pool/model APIs; reused-record rollback after an
+  unexpected failure and retry or dual-error ownership remain open. No in-tree
+  production caller beyond tests was found.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid
