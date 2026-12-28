@@ -394,6 +394,48 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
+- Final remap target-validation candidate (five regressions) also ignores a
+  MAYMOVE-only hint when choosing a move target, matching `vrm_set_new_addr()`;
+  `remap-target-final-hint-before.log.gz` shows the pre-fix hint allocation,
+  `remap-target-final-hint-fixture.log.gz` retains the incorrect expected-address
+  fixture, and `remap-target-final-scratch-after.log.gz` passes all six probes.
+  `remap-target-final-lib-debug.log.gz` and `remap-target-final-lib-release.log.gz`
+  each pass 26 lib tests; `remap-target-final-focused-debug.log.gz` and
+  `remap-target-final-focused-release.log.gz` each pass 26 `mmap_tests` tests;
+  `remap-target-final-integration-debug.log.gz` and
+  `remap-target-final-integration-release.log.gz` each pass 51 integration tests;
+  `remap-target-final-clippy.log.gz` passes. `remap-target-final-workspace.log.gz`
+  (debug) and `remap-target-final-release-workspace.log.gz` (release) each pass
+  1,959 tests with zero failures and zero ignores; their raw SHA-256 values are
+  `8e71a9cdf01f4c9a450572ea265f1a430f26d1e6e9392cef7b163ef7b87f50a7` and
+  `df63483be2520e27f6e490899be8b940f7f3bfe364ee633511c02ea325a9d332`.
+  `remap-target-final-fmt-candidate.log.gz` and `remap-target-fmt-base.log.gz`
+  have the same 12 normalized pre-existing diff blocks. The broader check_prep/remap
+  audit, source-overlap behavior, runtime C differential, and affected Miri
+  remain open; the move-path partial failure is unchanged.
+- Intermediate remap target validation (superseded by the final candidate above)
+  matched pinned `vrm_implies_new_addr()`
+  (`MREMAP_FIXED | MREMAP_DONTUNMAP`) and required `MREMAP_MAYMOVE` for every
+  target-implying request. `remap-target-before.log.gz` is the valid pre-fix
+  probe: four pinned behaviors diverge and the fixed-move control passes;
+  `remap-target-fixture-before.log.gz` retains the initial invalid `find_vma`
+  fixture. `remap-target-partial-candidate.log.gz` records the insufficient
+  one-line correction, and `remap-target-scratch-after.log.gz` passes all five
+  probes after the second validation fix. The intermediate candidate had four
+  regressions in `mmap_tests.rs`. `remap-target-lib-debug.log.gz` and
+  `remap-target-lib-release.log.gz` each pass 26 lib tests;
+  `remap-target-integration-debug.log.gz` and
+  `remap-target-integration-release.log.gz` each pass 50 integration tests;
+  `remap-target-clippy.log.gz` passes. Debug workspace
+  `remap-target-workspace.log.gz` and release workspace
+  `remap-target-release-workspace.log.gz` each pass 1,958 tests with zero
+  failures and zero ignores; their raw SHA-256 values are
+  `e3305e008ff0be611fe0ccbfd4fe48687667069fb548a1dde38d0dcde65b7811` and
+  `35ca48fe46540ae66f2c1c9585e2f609a53f048a99d8460a8f1a39aa2e1551d4`.
+  `remap-target-fmt-base.log.gz` and `remap-target-fmt-candidate.log.gz` have
+  the same 12 normalized pre-existing diff blocks. The broader check_prep/remap
+  audit, source-overlap behavior, runtime C differential, and affected Miri
+  remain open; the move-path partial failure is unchanged.
 - `miri-fb1867c92eb6/` preserves the failed stale Miri job's raw runner, build,
   list, target, JSON, and summary streams. The target was SIGKILLed after 17
   completed `ok` tests, one started-but-unfinished test, and one unreached

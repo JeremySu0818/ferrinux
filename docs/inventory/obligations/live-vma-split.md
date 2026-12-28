@@ -380,6 +380,20 @@ with a clean source tree; its raw log is `mprotect-checked-release-workspace.log
 Affected Miri verification remains open. The `do_brk` merge caller and prior
 mprotect write/split/merge rollback remain open.
 
+The remap target-validation correction matches pinned `vrm_implies_new_addr()`
+(`MREMAP_FIXED | MREMAP_DONTUNMAP`), requires `MREMAP_MAYMOVE` for every
+target-implying request, and uses a hint for target selection only in that
+case, matching `vrm_set_new_addr()`. Five `mmap_tests.rs` regressions cover
+`DONTUNMAP` without `MAYMOVE`, null-target `DONTUNMAP` copying, wrapped `old_len`
+resize rejection, the non-resize hint no-op, and blocked-growth hint ignoring.
+Native debug/release pass 26 lib and 51 integration tests each, Clippy passes,
+and final debug/release workspace logs
+`remap-target-final-workspace.log.gz`/`remap-target-final-release-workspace.log.gz`
+each pass 1,959 tests at base `89f31c4f`. Earlier `remap-target-*` 1,958-test
+runs are intermediate and superseded. The broader `check_prep_vma`/remap audit,
+source-overlap behavior, runtime C differential, and affected Miri remain open;
+the move-path partial failure is unchanged.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

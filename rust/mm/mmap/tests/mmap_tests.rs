@@ -397,6 +397,142 @@ fn do_mremap_param_gates() {
     assert_eq!(do_mremap(&mut mm, a, 0x5000, PAGE_SIZE, 0, 0), Err(-22));
 }
 
+fn mremap_source() -> (MmStruct, u64) {
+    let mut mm = MmStruct::default();
+    let addr = do_mmap(
+        &mut mm,
+        0,
+        0x1000,
+        PAGE_SIZE,
+        PROT_READ,
+        MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS,
+        0,
+        DEFAULT_MAX_MAP_COUNT,
+        false,
+    )
+    .unwrap();
+    assert_eq!(addr, 0x1000);
+    (mm, addr)
+}
+
+fn mremap_blocked_source() -> (MmStruct, u64) {
+    let (mut mm, source) = mremap_source();
+    let blocker = do_mmap(
+        &mut mm,
+        0,
+        source + PAGE_SIZE,
+        PAGE_SIZE,
+        PROT_READ,
+        MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS,
+        0,
+        DEFAULT_MAX_MAP_COUNT,
+        false,
+    )
+    .unwrap();
+    assert_eq!(blocker, source + PAGE_SIZE);
+    assert_eq!(mm.map_count, 2);
+    (mm, source)
+}
+
+#[test]
+fn do_mremap_dontunmap_requires_maymove() {
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    let result = do_mremap(&mut mm, source, PAGE_SIZE, PAGE_SIZE, MREMAP_DONTUNMAP, 0);
+    assert_eq!(result, Err(-22));
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+}
+
+#[test]
+fn do_mremap_dontunmap_null_target_copies() {
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    let target = do_mremap(
+        &mut mm,
+        source,
+        PAGE_SIZE,
+        PAGE_SIZE,
+        MREMAP_MAYMOVE | MREMAP_DONTUNMAP,
+        0,
+    )
+    .unwrap();
+    assert_ne!(target, source);
+    assert_eq!(mm.map_count, 2);
+    assert!(mm.vmas.contains(&original));
+    assert!(mm
+        .find_vma_intersection(target, target + PAGE_SIZE)
+        .is_some());
+}
+
+#[test]
+fn do_mremap_wrapped_old_len_rejects_dontunmap_resize() {
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            source,
+            u64::MAX,
+            PAGE_SIZE,
+            MREMAP_MAYMOVE | MREMAP_DONTUNMAP,
+            0,
+        ),
+        Err(-22)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+}
+
+#[test]
+fn do_mremap_maymove_hint_without_resize_is_noop() {
+    let (mut mm, source) = mremap_source();
+    let original = mm.vmas[0];
+    assert_eq!(
+        do_mremap(
+            &mut mm,
+            source,
+            PAGE_SIZE,
+            PAGE_SIZE,
+            MREMAP_MAYMOVE,
+            0x4000,
+        ),
+        Ok(source)
+    );
+    assert_eq!(mm.map_count, 1);
+    assert_eq!(mm.vmas[0], original);
+    assert!(mm
+        .find_vma_intersection(0x4000, 0x4000 + PAGE_SIZE)
+        .is_none());
+}
+
+#[test]
+fn do_mremap_maymove_hint_expand_ignores_hint() {
+    let (mut mm, source) = mremap_blocked_source();
+    let expected = mm.mmap_base - 2 * PAGE_SIZE;
+    let target = do_mremap(
+        &mut mm,
+        source,
+        PAGE_SIZE,
+        2 * PAGE_SIZE,
+        MREMAP_MAYMOVE,
+        0x4000,
+    )
+    .unwrap();
+    assert_eq!(target, expected);
+    assert_ne!(target, 0x4000);
+    assert_eq!(mm.map_count, 2);
+    assert!(mm
+        .find_vma_intersection(source, source + PAGE_SIZE)
+        .is_none());
+    assert!(mm
+        .find_vma_intersection(0x4000, 0x4000 + PAGE_SIZE)
+        .is_none());
+    assert!(mm
+        .find_vma_intersection(target, target + 2 * PAGE_SIZE)
+        .is_some());
+}
+
 #[test]
 fn do_mremap_shrink_and_grow_in_place() {
     let mut mm = MmStruct::default();

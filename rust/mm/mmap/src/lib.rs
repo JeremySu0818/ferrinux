@@ -1049,13 +1049,12 @@ pub fn do_mremap<S: VmaStore>(
     if new_len == 0 || new_len > mm.task_size() {
         return Err(-22);
     }
-    let implies_new_addr =
-        flags & MREMAP_FIXED != 0 || (flags & MREMAP_MAYMOVE != 0 && new_addr != 0);
+    let implies_new_addr = flags & (MREMAP_FIXED | MREMAP_DONTUNMAP) != 0;
     if implies_new_addr {
         if new_addr > mm.task_size().saturating_sub(new_len) || new_addr & (PAGE_SIZE - 1) != 0 {
             return Err(-22);
         }
-        if flags & MREMAP_FIXED != 0 && flags & MREMAP_MAYMOVE == 0 {
+        if flags & MREMAP_MAYMOVE == 0 {
             return Err(-22);
         }
         if flags & MREMAP_DONTUNMAP != 0 && old_len != new_len {
@@ -1112,7 +1111,10 @@ pub fn do_mremap<S: VmaStore>(
             return Err(-12); // -ENOMEM
         }
     }
-    // Move: allocate the target (fixed or first-fit).
+    // Move: allocate the target (fixed or first-fit).  A MAYMOVE-only
+    // hint is not an implied target; pinned vrm_set_new_addr() passes zero
+    // to the area search in that case.
+    let target_hint = if implies_new_addr { new_addr } else { 0 };
     let target = if flags & MREMAP_FIXED != 0 {
         if mm
             .try_find_vma_intersection(new_addr, new_addr + new_len)?
@@ -1122,7 +1124,7 @@ pub fn do_mremap<S: VmaStore>(
         }
         new_addr
     } else {
-        match get_unmapped_area(mm, new_addr, new_len) {
+        match get_unmapped_area(mm, target_hint, new_len) {
             Some(a) => a,
             None => return Err(-12),
         }
