@@ -135,7 +135,9 @@ The `do_mremap` initial lookup and subsequent record reads were migrated to
 `try_get` in commit `6b4afb74`, with a short-window regression. The remaining
 read-error audit is explicitly scoped as follows:
 
-- `do_mprotect`: `find_vma` and `get` uses in its coverage and split paths.
+- `do_mprotect`: the initial lookup, pre-mutation record preflight, coverage and
+  post-split reads, `set`, and successful-path merge now use checked operations;
+  write/remove failure atomicity remains open.
 - `do_brk`: `find_vma`, indexed `get` uses, and split-result reads.
 - `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
   merge now use checked operations with pre-mutation read validation; original
@@ -170,8 +172,18 @@ remaining address-selection callers stay open. Debug workspace job
 `526ac18881ba` and full release workspace job `463a068dcd87` passed 1,954 tests
 at revision `ab6d23a9`; Miri verification remains open.
 
-Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, and
-intersection fixes
-and currently has `matches_index: false`. Its result must not be used for the
+A disposable-export `do_mprotect` probe
+(`docs/evidence/directional-munmap-20261228/mprotect-read-before.log.gz`)
+showed a short-window call returning `-ENOMEM` after changing A’s flags from
+`113` to `114`; the readable control changed both VMAs. The candidate now
+preflights records before coverage, checks initial/coverage/post-split reads and
+`set`, and checks the successful-path merge. The fixed regression is in
+`mprotect-read-after.log.gz`; remaining address-selection, `do_brk`, `do_mlock`,
+and `remap_file_pages` read-error paths stay open. Debug workspace job
+`57cb771a8612` passed 1,954 tests with matching staged inputs; the full release
+workspace and Miri verification remain open.
+
+Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
+intersection, and `mprotect` fixes and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.

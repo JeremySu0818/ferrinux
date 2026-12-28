@@ -105,6 +105,18 @@ in-tree stores are migrated. The default start-split operation returns
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `bbcb9e0ce8b886f31842ad0bf50f00f157e5517c170b29f2a29c9a60cf0979d6`.
   Affected Miri and live integration verification remain pending.
+- `mprotect-read-before.log.gz`: a disposable-export probe showed `do_mprotect`
+  returning `-ENOMEM` after changing A’s flags from `113` to `114` when B was
+  unreadable; the readable control changed both VMAs. `mprotect-read-after.log.gz`
+  verifies the fixed preflight leaves both records unchanged in the short-window
+  case and preserves the readable control. `mprotect-native-debug.log.gz` and
+  `mprotect-native-release.log.gz` each pass 46 integration tests;
+  `mprotect-clippy.log.gz` passes. `mprotect-fmt-base.log.gz` and
+  `mprotect-fmt-final.log.gz` preserve the pre-existing fmt failure at the exact
+  base and candidate. `mprotect-workspace.log.gz` records job `57cb771a8612`:
+  exit 0, 1,954 passed tests in 351 result blocks, zero failed and zero ignored,
+  with both staged Rust blob identities matching the index. The full release
+  workspace and Miri runs for this caller remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

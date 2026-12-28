@@ -180,6 +180,10 @@ pub trait VmaStore {
     fn mmap_base(&self) -> u64;
     fn add_locked_vm(&mut self, delta: i64);
     fn find_vma(&self, addr: u64) -> Option<VmArea>;
+    /// Checked VMA lookup for callers that must not hide backing read errors.
+    fn try_find_vma(&self, addr: u64) -> Result<Option<VmArea>, i32> {
+        Ok(self.find_vma(addr))
+    }
     fn find_vma_intersection(&self, start: u64, end: u64) -> Option<usize>;
     /// Checked intersection lookup for callers that must not treat a backing
     /// read failure as an empty range. External stores retain compatibility
@@ -851,7 +855,7 @@ pub fn do_mprotect<S: VmaStore>(
     if prot & !(PROT_READ | PROT_WRITE | PROT_EXEC | PROT_SEM) != 0 {
         return Err(-22);
     }
-    let Some(first) = mm.find_vma(start) else {
+    let Some(first) = mm.try_find_vma(start)? else {
         return Err(-12);
     };
     if first.vm_start >= end || (grows == 0 && first.vm_start > start) {
@@ -867,16 +871,21 @@ pub fn do_mprotect<S: VmaStore>(
         // x86-64 has no upward-growing VMAs.
         return Err(if first.vm_start > start { -12 } else { -22 });
     }
+    // Validate every record before the coverage walk or any flag update.  A
+    // backing read failure must not leave an earlier VMA modified.
+    for i in 0..mm.map_count() {
+        mm.try_get(i)?;
+    }
     let requested = vm_flags_from(prot, 0) & VM_ACCESS_FLAGS;
     let mut i = 0;
     while cursor < end {
         while i < mm.map_count() {
-            match mm.get(i) {
+            match mm.try_get(i)? {
                 Some(v) if v.vm_end <= cursor => i += 1,
                 _ => break,
             }
         }
-        let Some(v) = mm.get(i) else {
+        let Some(v) = mm.try_get(i)? else {
             mm.merge_adjacent();
             return Err(-12);
         };
@@ -903,18 +912,23 @@ pub fn do_mprotect<S: VmaStore>(
             if v.vm_end > end {
                 mm.split_vma(i, end)?;
             }
-            let current = mm.get(i).expect("split VMA");
-            mm.set(i, VmArea {
-                vm_flags: (current.vm_flags & !VM_ACCESS_FLAGS) | bits,
-                ..current
-            });
+            let current = mm.try_get(i)?.ok_or(-12)?;
+            if !mm.set(
+                i,
+                VmArea {
+                    vm_flags: (current.vm_flags & !VM_ACCESS_FLAGS) | bits,
+                    ..current
+                },
+            ) {
+                return Err(-12);
+            }
         }
         cursor = v.vm_end.min(end);
         i += 1;
     }
     // `mprotect_fixup` merges VMAs whose flags
     // became identical again.
-    mm.merge_adjacent();
+    mm.try_merge_adjacent()?;
     Ok(())
 }
 
