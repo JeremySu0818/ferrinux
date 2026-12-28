@@ -465,6 +465,12 @@ tests at base `71be1f51`. Self-merge behavior, live `max_map_count` sysctl
 mapping, file-specific restrictions, later failure ownership, the source-unmap
 conflict, runtime C differential, and affected Miri remain open.
 
+Self-merge and unfaulted-anonymous `pgoff` behavior remains blocked: `VmArea`
+does not represent `anon_vma`, so pinned `copy_vma()` unfaulted-anonymous offset
+rewriting and the `keep_source` self-merge prohibition cannot be reproduced
+safely. A runtime C differential and explicit anonymous state are required
+before changing merge behavior.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target
