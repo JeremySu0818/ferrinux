@@ -251,9 +251,12 @@ in-tree stores are migrated. The default start-split operation returns
   matching the index. Its raw SHA-256 is
   `bb44452add675c672ca90ad105e4ffe6b2ec6903ac6565979c61a083486ff0e5`.
   The workspace uses `mmap` with `test = false`; the focused checked logs remain
-  the regression evidence. Full release workspace and affected Miri remain
-  pending. The `do_brk` compatibility merge caller, prior split/write failure,
-  rollback failure, and dual-error ownership remain open.
+  the regression evidence. `mprotect-checked-release-workspace.log.gz` records
+  job `01814f563120` at revision `478a63ce`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
+  Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
+  split/write failure, rollback failure, and dual-error ownership remain open.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

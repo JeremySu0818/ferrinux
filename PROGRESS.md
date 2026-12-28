@@ -12,10 +12,9 @@ Earlier directional recovery has native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for the VMA caller fixes through
 `remap_file_pages` and merge recovery; affected Miri remains pending. Brk-overlap
 jobs `1f211c36941e`/`eba843ae0cef` each passed 1,954 tests. Early/partial
-`do_mprotect` recovery passes native debug/release; checked workspace job
-`6941379d4545` passed 1,954 tests. The `do_brk` merge caller, full release for
-the checked candidate, and affected Miri remain open. Allocator/VMA recovery is
-not closed. Handoff:
+`do_mprotect` recovery passes native debug/release; debug/release workspace jobs
+`6941379d4545`/`01814f563120` each passed 1,954 tests. The `do_brk` merge caller
+and affected Miri remain open. Allocator/VMA recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

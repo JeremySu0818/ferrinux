@@ -273,8 +273,10 @@ lib/integration debug and release suites and Clippy pass. Debug workspace job
 `6941379d4545` passed 1,954 tests with zero failures or ignores and matching
 final staged Rust inputs; its raw log is `mprotect-checked-workspace.log.gz`.
 The intermediate removal-only job `b5d9fbee019b` is superseded. Full release
-workspace and affected Miri verification remain open. The `do_brk` merge caller
-and prior mprotect write/split/merge rollback remain open.
+workspace job `01814f563120` passed 1,954 tests at committed revision `478a63ce`
+with a clean source tree; its raw log is `mprotect-checked-release-workspace.log.gz`.
+Affected Miri verification remains open. The `do_brk` merge caller and prior
+mprotect write/split/merge rollback remain open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,
