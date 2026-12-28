@@ -120,3 +120,13 @@ after a later pre-CAS B error; its patch and raw trace are in the focused
 evidence directory. Upstream returns `void` and supplies no remaining count;
 the Rust error/retry contract must be resolved before changing this path. No
 public retry contract or ABI was changed.
+
+The sibling bulk-allocation caller now has a live fast-prefix error cleanup:
+`bulk_alloc_slow_error_still_frees_fast_path_object` injects a corrupt partial-list
+link after one PCS object has been taken. The pre-fix trace leaves slab 921 at
+`inuse=2`, freelist head `2`; the fixed caller returns that object to the slab
+(`inuse=1`, head `0`) before propagating the original error; repair plus retry
+returns exactly slab 922 indices 1 and 2 without reusing it. This does not change
+the public-free remainder issue
+above. A slow refill that has already produced objects before an `Err` still needs
+count-aware cleanup; no new remaining-count ABI was introduced.

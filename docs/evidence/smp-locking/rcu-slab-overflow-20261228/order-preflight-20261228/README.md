@@ -161,3 +161,33 @@ profiles (`prefetch-sheaf-suite-debug.log.gz` and
 `prefetch-sheaf-suite-release.log.gz`); formatting and Clippy are clean. No Rust
 Maple Tree consumer exists yet, so this remains scratch-only; prefill/refill/return
 integration and the full gates stay open.
+
+## Bulk allocation slow-error fast-prefix cleanup
+
+The pre-fix regression `bulk_alloc_slow_error_still_frees_fast_path_object`
+takes one object through the PCS fast path and injects `LIST_POISON1` into a
+second slab's partial-list link. The slow refill returns `ListCorrupt`; the old
+caller propagated that error without freeing the fast object, leaving slab 921
+at `inuse=2`, freelist head `2` (`bulk-alloc-error-before.log.gz`). The fixed
+caller performs the pinned false-return cleanup for both `Ok(false)` and `Err`,
+returning the object to slab 921 (`inuse=1`, head `0`) and preserving the original
+error. Repairing the link and retrying succeeds without reusing that object.
+
+The exact-retry `free_tests` target passes 29/29 in debug and release, and the
+complete SLUB native suite passes **320 tests in each profile**
+(`bulk-alloc-error-exact-free-debug.log.gz`,
+`bulk-alloc-error-exact-free-release.log.gz`,
+`bulk-alloc-error-final-slub-debug.log.gz`, and
+`bulk-alloc-error-final-slub-release.log.gz`). Formatting and Clippy are clean
+(`bulk-alloc-error-exact-clippy.log.gz`). An initial parallel native rerun hit
+`SIGBUS`/disk quota; those failed attempts are retained as
+`bulk-alloc-error-final-slub-debug-failed.log.gz` and
+`bulk-alloc-error-final-slub-release-failed.log.gz`, and the separate retries
+passed. Debug workspace job `ddb87e8d084a` passed **1,932 tests** with 351
+result blocks and matching staged identity
+(`workspace-bulk-alloc-error-exact-retry.log.gz`,
+`workspace-runner-ddb87e8d084a.log.gz`, and
+`workspace-ddb87e8d084a-job.json`). The earlier `f6fb6ff73223` workspace
+predates the exact assertion and is historical. This is a fast-prefix cleanup
+fix only: the public-free remainder contract and count-aware cleanup after a
+partially produced slow refill remain open.

@@ -60,6 +60,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   RCU continuation promotion recovery has live native/debug-workspace evidence;
   other deferred RCU failure legs, public-bulk recovery, and live concurrency
   remain open.
+- Bulk allocation now frees its fast-path prefix when the slow path returns
+  `Err`; the focused regression verifies ownership, repair, and retry. This is
+  separate from the unresolved public-free remainder and count-aware slow-refill
+  error cases, and does not close live concurrency. Workspace job `ddb87e8d084a`
+  passed 1,932 tests with matching staged identity.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

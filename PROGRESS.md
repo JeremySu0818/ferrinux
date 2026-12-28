@@ -18,8 +18,8 @@ alignment/range candidate passes 27 free, 15 RCU, 51 sheaf, 17 shrink, and 22
 slab tests in both profiles; full native job `84890fc8d4e6` passed 316/profile;
 debug workspace `e8f54db0c432` passed 1,928. PCP native `79ac3d8adceb`
 passed 318/profile; debug workspace `1b31ae23362a` passed 1,930. RCU `75193a1877f0`
-passed 319/profile; debug workspace `08d8f01cc115` passed 1,931. Prefetch empty-pop
-is scratch-tested; Maple Tree integration remains open.
+passed 319/profile; workspace `08d8f01cc115`: 1,931. Bulk: 320/profile; workspace
+`ddb87e8d084a`: 1,932. Prefetch/Maple Tree remain open.
 Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
 

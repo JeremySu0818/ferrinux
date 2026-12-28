@@ -3601,12 +3601,35 @@ pub fn kmem_cache_alloc_bulk(
     // [3. kfence_obj ≡ NULL — recorded dead.]
     // 4. the fast path + the slow-path remainder.
     let i = alloc_from_pcs_bulk(state, cache_id, p)? as usize;
-    if i < p.len() && !__kmem_cache_alloc_bulk(state, model, zonelist, cache_id, gfp, &mut p[i..])?
-    {
-        if i > 0 {
-            __kmem_cache_free_bulk(state, model, cache_id, &mut p[..i])?;
+    let slow = if i < p.len() {
+        __kmem_cache_alloc_bulk(state, model, zonelist, cache_id, gfp, &mut p[i..])
+    } else {
+        Ok(true)
+    };
+    match slow {
+        Ok(true) => {}
+        Ok(false) => {
+            if i > 0 {
+                __kmem_cache_free_bulk(state, model, cache_id, &mut p[..i])?;
+            }
+            return Ok(false);
         }
-        return Ok(false);
+        Err(error) => {
+            // The pin's false-return arm frees the fast-path prefix before
+            // returning.  A model error must not bypass that ownership
+            // handoff merely because the slow path used `Err` instead of
+            // `false`.  If the cleanup also fails, return the cleanup error
+            // and retain the original error for the next observer.
+            if i > 0 {
+                if let Err(cleanup_error) =
+                    __kmem_cache_free_bulk(state, model, cache_id, &mut p[..i])
+                {
+                    state.set_restore_error(error);
+                    return Err(cleanup_error);
+                }
+            }
+            return Err(error);
+        }
     }
     // [5. the kfence insert — dead (recorded).]
     // [the post-alloc hook ≡ true — recorded.]

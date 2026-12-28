@@ -1956,6 +1956,85 @@ fn bulk_alloc_partial_failure_frees_fast_path_object() {
 }
 
 #[test]
+fn bulk_alloc_slow_error_still_frees_fast_path_object() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
+    let main = setup_main(&mut state, a);
+
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 921");
+    assert_eq!(slab.base_pfn, 921);
+    let mut out = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, 921, &mut out, 2);
+    state.sheaf_pool.get_mut(main).unwrap().objects[0] = out[0];
+    state.sheaf_pool.get_mut(main).unwrap().size = 1;
+    state.cache_sheaves[a as usize].percpu[0].spare = SHEAF_NONE;
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, 921)
+        .unwrap();
+
+    // Keep a second, valid slab on the partial list.  Its corrupt link makes
+    // the slow refill fail before it can produce the requested object, while
+    // leaving the fast-path object's slab valid for the caller cleanup.
+    let bad = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 922");
+    assert_eq!(bad.base_pfn, 922);
+    let mut bad_out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, 922, &mut bad_out, 1);
+    slabmem::set_list_next(&mut model, 922, buddy::LIST_POISON1).unwrap();
+
+    let mut p = [0u64; 2];
+    let result = kmem_cache_alloc_bulk(&mut state, &mut model, &zonelist, a, GFP_KERNEL, &mut p);
+    assert_eq!(result, Err(SlabError::ListCorrupt(buddy::LIST_POISON1)));
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+    let after = slab_view(&model, 921);
+    assert_eq!(
+        (after.inuse, after.freelist_head, after.on_partial),
+        (1, 0, false)
+    );
+    assert_eq!(slabmem::get_freepointer(&model, 921, 64, 0, 0).unwrap(), 2);
+    assert_eq!(state.node_lists[a as usize].partial_len(), 1);
+    assert!(slabmem::on_partial(&model, 922).unwrap());
+
+    // Repair only the injected link.  The same request can now refill from
+    // slab 922; the previously fast-path object remains freed exactly once.
+    slabmem::set_list_next(&mut model, 922, slabmem::PARTIAL_NULL).unwrap();
+    let mut retry = [0u64; 2];
+    assert!(
+        kmem_cache_alloc_bulk(&mut state, &mut model, &zonelist, a, GFP_KERNEL, &mut retry)
+            .unwrap()
+    );
+    assert_eq!(
+        retry,
+        [object_address(922, 64, 1), object_address(922, 64, 2)]
+    );
+    assert_eq!(slabmem::inuse(&model, 921).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, 922).unwrap(), 3);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+}
+
+#[test]
 fn discard_typesafe_defer_error_preserves_uncommitted_last_free() {
     use slub::rcu::{RcuKind, RCU_QUEUE_CAP};
 
