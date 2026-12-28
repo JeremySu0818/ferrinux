@@ -149,3 +149,15 @@ passed **1,931 tests** (`workspace-rcu-pop.log.gz`,
 `workspace-runner-08d8f01cc115.log.gz`, and `workspace-08d8f01cc115-job.json`).
 Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
 stay open.
+
+## Prefetched sheaf empty-pop scratch candidate
+
+The fallback mutant in `prefetch-empty-pop-fallback-before.log.gz` returns
+`Some(0xC)` instead of `None` on the third pop and consumes the main sheaf. The
+corrected `prefetch-empty-pop-after-debug.log.gz` and
+`prefetch-empty-pop-after-release.log.gz` return `B`, `A`, then `None`, while the
+main sheaf retains `C` and size 1. The full sheaf suite passes 52 tests in both
+profiles (`prefetch-sheaf-suite-debug.log.gz` and
+`prefetch-sheaf-suite-release.log.gz`); formatting and Clippy are clean. No Rust
+Maple Tree consumer exists yet, so this remains scratch-only; prefill/refill/return
+integration and the full gates stay open.

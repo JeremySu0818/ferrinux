@@ -96,9 +96,12 @@ after freeing a slot (`oversize-pool-overflow-scratch.log.gz` and
 `oversize_pool_overflow_releases_charge`, with results in
 `oversize-pool-overflow-live.log.gz` and `oversize-pool-overflow-20261228-summary.txt`.
 The pop APIs remain scratch-only because no Rust Maple Tree
-consumer exists yet. Full prefill/refill/return still requires safe owned bulk
-refill/free access, pfmemalloc handling, and a real Maple Tree consumer. Do not
-replace the representation with an unowned `Box`, an unsafe model slice, or a
-larger fixed array.
+consumer exists yet. A scratch LIFO pop regression now covers `B`, `A`, then
+`None`, and verifies that an empty prefetched sheaf does not fall back to a main
+sheaf containing `C`; the fallback mutant returns `Some(0xC)` and consumes that
+main sheaf. Full prefill/refill/return still requires safe owned bulk refill/free
+access, pfmemalloc handling, and a real Maple Tree consumer. Do not replace the
+representation with an unowned `Box`, an unsafe model slice, or a larger fixed
+array.
 Detailed caller analysis is in
 `docs/evidence/smp-locking/scheduler-ownership-next.md`.
