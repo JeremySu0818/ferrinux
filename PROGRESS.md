@@ -12,8 +12,8 @@ Earlier directional recovery has native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for `do_madvise`, intersection,
 `do_mprotect`, `do_brk`, `do_mlock`, and address selection. The current
 `remap_file_pages` candidate has a scratch regression and native passes. Debug
-workspace job `9ff22d407b13` passed 1,954 tests; the full release workspace and
-affected Miri runs remain pending. Allocator/VMA recovery is not
+workspace job `9ff22d407b13` and full release workspace job `9237f92f700c`
+passed 1,954 tests at revision `c202b3ba`; affected Miri runs remain pending. Allocator/VMA recovery is not
 closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 

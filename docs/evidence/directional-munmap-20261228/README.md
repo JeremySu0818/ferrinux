@@ -179,8 +179,11 @@ in-tree stores are migrated. The default start-split operation returns
   preserve the pre-existing fmt failure at the exact base and candidate.
   `remap-workspace.log.gz` records job `9ff22d407b13`: exit 0, 1,954 passed tests
   in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
-  identities matching the index. The full release workspace and Miri runs for
-  this caller remain pending.
+  identities matching the index. `remap-release-workspace.log.gz` records job
+  `9237f92f700c` at revision `c202b3ba`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `637a557090f36e0e7c77508c76cf9efe5df9e8b5f6348d214121230a63466014`.
+  Affected Miri and live integration verification remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

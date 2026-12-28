@@ -228,8 +228,8 @@ readable shared-file control succeeding and merging, while an unreadable
 contiguous successor returned `-EINVAL` with both records intact. The candidate
 now uses checked source and contiguous-range iteration and returns `-ENOMEM` on
 backing read failure. The fixed regression is in `remap-read-after.log.gz`.
-Debug workspace job `9ff22d407b13` passed 1,954 tests with matching staged inputs;
-the full release workspace and Miri verification remain open.
+Debug workspace job `9ff22d407b13` and full release workspace job `9237f92f700c`
+passed 1,954 tests at revision `c202b3ba`; Miri verification remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, and `remap_file_pages`
