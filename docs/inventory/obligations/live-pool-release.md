@@ -1,8 +1,8 @@
 # Pool release ownership and failure contract
 
-Status: open (`pool` recheck). This is a source-audit finding, not a claimed
-Linux differential or a completed repair. The unmodified pool and file-table
-baselines pass 2/2 and 6/6; see
+Status: partially addressed in the combined recovery candidate on `35b9db26`; `pool` remains
+recheck. This is not a claimed Linux differential or a completed repair. The
+unmodified pool and file-table baselines pass 2/2 and 6/6; see
 `docs/evidence/allocator-recovery-20261228/pool-tests.log.gz` and
 `docs/evidence/allocator-recovery-20261228/pool-slab-file-table-tests.log.gz`.
 
@@ -50,3 +50,43 @@ Do not silently choose rejection, flushing, or slot clearing without recording
 the selected contract and its consumer evidence. This finding remains open
 until those cases have a production caller and differential or failure-injection
 proof.
+
+## Scratch repair and remaining boundaries
+
+The existing pool and file-table tests release slabs with nonzero `inuse`, so
+the candidate preserves that whole-owned-slab teardown policy rather than
+introducing an upstream-unsupported rejection or per-object flush. Returning
+the slab releases the page; the pool counters are reset only after success.
+`PoolParts::free_pool_mut` provides a non-consuming operation, and
+`SlabFileTableParts::free_table_mut` / `SlabMmStructParts::free_mm_mut` clear
+their slots only after that operation succeeds. The old consuming wrappers
+remain as documented consume-on-error compatibility APIs.
+
+`BackedObjectPool::alloc_write` also makes record initialization failure
+atomic for the file-table and ordinary VMA allocation paths: the normal pop
+happens first, and a failed all-or-nothing backing write restores `free_head`
+and `inuse`. Its stride bound and rollback are covered by
+`alloc_write_failure_restores_freelist`; `pool_release_failure_preserves_parts_for_retry`
+covers zone-preflight failure, retry, and repeated-release protection. Base
+stale-handle traces are under
+`docs/evidence/allocator-recovery-20261228/recovery-candidate/`; the fixed
+candidate result is
+`docs/evidence/allocator-recovery-20261228/live-combined-workspace.log.gz`.
+
+Still open:
+
+- Consumer-side failure injection between a failed buddy return and slot
+  clearing is not yet proven. The parts hold the model borrow, so the
+  integration fixture cannot mutate that model without an unsafe alias or a
+  new production test hook; no such hook was added.
+- Buddy failures after the preflight record/accounting commit remain open, as
+  does divergence between local pool state and the authoritative slab record.
+- The whole-slab policy still needs a real production teardown caller and a
+  pinned differential or an explicitly approved model contract. Multi-slab
+  growth, cache flags, and all stale-handle consumers remain subject to the
+  original `pool`/`files` gates.
+- `SlabMmStruct::new` and `SlabFileTable::new` still trust a 64-byte record
+  fitting the caller's cache geometry. A cache with `size < 64` and an otherwise
+  valid freepointer can pass construction and then write across object bounds.
+  Add constructor-time record/stride validation and a cross-object-write
+  regression before closing the backed-store geometry gate.

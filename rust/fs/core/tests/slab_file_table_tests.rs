@@ -20,7 +20,7 @@ use memblock::RegionList;
 use slub::cache::KmemCache;
 use slub::geometry::KmemCacheOrderObjects;
 use slub::gfp;
-use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slab::{SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 
 type Model = BuddyObjModel<'static>;
 const ZONE_BASE: u64 = 0x3000_0000_0000;
@@ -177,6 +177,7 @@ fn alloc_get_fget_fput_recycle() {
             let parts = table.into_parts();
             let parts = parts.free_table().unwrap();
             assert_eq!(parts.inuse(), 0);
+            assert!(parts.slots.iter().all(|slot| slot.is_none()));
         })
         .unwrap()
         .join()
@@ -420,6 +421,39 @@ fn path_openat_and_do_o_path_through_backed_table() {
                 do_o_path(&mut table, h2, || Err(-2), || panic!("no open")),
                 -2
             );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn undersized_record_geometry_is_rejected() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut model = seeded_model();
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 603)
+                .unwrap();
+            let mut cache = file_cache();
+            cache.object_size = 32;
+            cache.size = 32;
+            cache.offset = 0;
+            let result = SlabFileTable::new(
+                &mut model,
+                &[ZONE_DMA],
+                0,
+                &cache,
+                0,
+                gfp::GFP_ALLOWED_MASK_BOOT,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            );
+            assert!(matches!(
+                result,
+                Err(SlabError::RecordGeometryTooSmall(32, 32, 64))
+            ));
         })
         .unwrap()
         .join()

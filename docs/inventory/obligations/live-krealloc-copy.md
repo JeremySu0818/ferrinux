@@ -1,7 +1,8 @@
 # Krealloc replacement cleanup
 
-Status: open source audit, not a claimed Linux differential. The unmodified
-`kmalloc_api_tests` baseline passes 6/6; see
+Status: partially addressed in the combined recovery candidate on `35b9db26`; live promotion
+and the remaining ownership cases stay open. This is not a claimed Linux
+differential. The unmodified `kmalloc_api_tests` baseline passes 6/6; see
 `docs/evidence/allocator-recovery-20261228/krealloc-api-tests.log.gz`.
 
 Pinned `krealloc_node_align_noprof` allocates a replacement, copies with an
@@ -28,3 +29,51 @@ Required cases before closure:
 
 The repair must preserve the existing public result type and old-object ownership
 on every error, with a real `kmalloc_api` caller and failure-injection evidence.
+
+## Scratch repair and remaining boundaries
+
+After a replacement copy fails, the candidate resolves the replacement through
+`virt_to_slab` and `slabmem::cache_id`, or through the large-allocation branch,
+and frees only that replacement. The original copy error is returned when
+cleanup succeeds. Both cleanup and the later old-object free are guarded by
+`new != p`, matching the pinned outer wrapper's distinct-replacement condition.
+The zero-inuse old-slab case is rejected before replacement allocation by the
+first `__slab_free` underflow preflight. `krealloc_old_free_underflow_preserves_state`
+verifies the same `InuseUnderflow(0, 1)` error with the old bytes, zero inuse,
+and original replacement sheaf intact; its before/after traces are
+`krealloc-oldfree-before.log.gz` and `krealloc-oldfree-after.log.gz` in the
+recovery-candidate evidence directory. This is a Rust model-only validity guard
+for an impossible allocated-object state, not a new Linux ABI rule; valid pinned
+callers cannot present a zero-inuse old allocation.
+
+The separate `krealloc_replacement_allocation_failure_preserves_old` control
+drains the big cache through real allocations and verifies that a failed
+replacement allocation preserves the old bytes and slab inuse count. It required
+no production change; its log is
+`docs/evidence/allocator-recovery-20261228/recovery-candidate/krealloc-alloc-failure.log.gz`.
+
+`krealloc_copy_failure_frees_replacement_and_preserves_old` and
+`krealloc_large_copy_failure_frees_replacement_and_preserves_old` force the
+copy error after a real sheaf/large allocation, check the exact original
+`BackingOutOfRange` error and old bytes, and verify replacement ownership. The
+failing base traces are
+`docs/evidence/allocator-recovery-20261228/recovery-candidate/krealloc-slab-before.log.gz`
+and `krealloc-large-before.log.gz`; the fixed candidate result is
+`docs/evidence/allocator-recovery-20261228/live-combined-workspace.log.gz`.
+
+Still open:
+
+- A later failure of the old-object free after a successful copy still needs an
+  explicit two-object ownership and retry design; the zero-inuse preflight does
+  not cover post-preflight or post-commit failures, and the candidate does not
+  claim to rollback those transitions. In particular, `free_to_pcs` can fail after
+  `__pcs_replace_full_main` has transferred state, so freeing the replacement on
+  that error is not a proven safe rollback. A repair must make the old-free
+  transition transactional or preflight it and preserve both identities.
+- If replacement cleanup itself fails, the original copy error and the new
+  object's retry identity need a dual-error contract. The current `?` path is
+  loud but does not prove that contract.
+- The same-address guard is source-derived; no valid allocator producer for
+  `new == p` was found, so it remains an unexercised defensive branch.
+- Large-object growth retains `KreallocLargeGrow`; its byte-copy boundary and
+  all charge reversal cases remain subject to the original `large` gate.

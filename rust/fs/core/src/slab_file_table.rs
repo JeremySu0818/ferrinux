@@ -73,6 +73,14 @@ impl<'w, 'a: 'w> SlabFileTable<'w, 'a> {
         alloc_flags: u32,
         node: i32,
     ) -> Result<Self, SlabError> {
+        let record_len = FILE_RECORD_LEN as u32;
+        if cache.object_size < record_len || cache.size < record_len {
+            return Err(SlabError::RecordGeometryTooSmall(
+                cache.object_size,
+                cache.size,
+                record_len,
+            ));
+        }
         Ok(Self {
             pool: BackedObjectPool::new(
                 &mut *model,
@@ -111,7 +119,6 @@ impl<'w, 'a: 'w> SlabFileTable<'w, 'a> {
         let Some(slot) = self.slots.iter().position(|s| s.is_none()) else {
             return Err(-ENOMEM);
         };
-        let addr = self.pool.alloc(&mut *self.model).map_err(|_| -ENOMEM)?;
         let file = File {
             f_mode: fmode_from_acc_mode(flags),
             f_flags: flags,
@@ -119,11 +126,10 @@ impl<'w, 'a: 'w> SlabFileTable<'w, 'a> {
             allocated: true,
             ..Default::default()
         };
-        if self.write_record(addr, &file).is_err() {
-            // Unreachable: the record fits the 64-byte object.
-            let _ = self.pool.free(&mut *self.model, addr);
-            return Err(-ENOMEM);
-        }
+        let addr = self
+            .pool
+            .alloc_write(&mut *self.model, &serialize(&file))
+            .map_err(|_| -ENOMEM)?;
         self.slots[slot] = Some(addr);
         Ok(slot)
     }
@@ -182,17 +188,28 @@ impl<'w, 'a: 'w> SlabFileTable<'w, 'a> {
 }
 
 impl<'w, 'a: 'w> SlabFileTableParts<'w, 'a> {
-    /// The pool's in-use object count (0 after [`Self::free_table`]).
+    /// The pool's in-use object count (0 after a successful release).
     pub fn inuse(&self) -> u32 {
         self.pool.inuse
     }
 
-    /// Release the backing slab to the buddy (the model borrow
-    /// travelled with the parts — [`SlabFileTable::into_parts`]).
+    /// Release the backing slab to the buddy without consuming the parts.
+    /// Handles are invalidated only after the buddy return succeeds. On a
+    /// preflight failure the slots and pool remain available for repair and
+    /// retry; later buddy failures remain caller-owned.
+    pub fn free_table_mut(&mut self) -> Result<(), SlabError> {
+        self.pool.free_pool_mut(&mut *self.model)?;
+        self.slots.fill(None);
+        Ok(())
+    }
+
+    /// Consuming compatibility wrapper around [`Self::free_table_mut`].
+    /// An error consumes and drops the parts; use `free_table_mut` when
+    /// failure recovery or retry is required.
     pub fn free_table(self) -> Result<Self, SlabError> {
-        let Self { model, pool, slots } = self;
-        let pool = pool.free_pool(model)?;
-        Ok(Self { model, pool, slots })
+        let mut this = self;
+        this.free_table_mut()?;
+        Ok(this)
     }
 }
 

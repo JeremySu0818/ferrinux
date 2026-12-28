@@ -209,6 +209,9 @@ pub enum SlabError {
     /// A slab geometry whose `objects * stride` exceeds the backing
     /// bytes (`PAGE_SIZE << order`) — the objects would not fit.
     BackingGeometryOverflow(u32, u32, u32),
+    /// A backed record does not fit the cache's requested object size or
+    /// object stride. The fields are `(object_size, stride, record_len)`.
+    RecordGeometryTooSmall(u32, u32, u32),
     /// A freepointer offset outside the object (`offset + 8 > stride`
     /// or unaligned) — `set_freepointer` would write outside it.
     FreepointerOutsideObject(u32, u32),

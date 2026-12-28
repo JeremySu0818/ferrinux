@@ -303,3 +303,147 @@ fn krealloc_large_grow_fails_loud_and_preserves() {
         Some(addr)
     );
 }
+
+#[test]
+fn krealloc_copy_failure_frees_replacement_and_preserves_old() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+
+    let big_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][13];
+    let big_main = state.cache_sheaves[big_id as usize].percpu[0].main;
+    let new = {
+        let sheaf = state.sheaf_pool.get(big_main).unwrap();
+        assert_eq!(sheaf.size, 1);
+        sheaf.objects[0]
+    };
+    let small_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][6];
+    let small_main = state.cache_sheaves[small_id as usize].percpu[0].main;
+    let old_sheaf_size = state.sheaf_pool.get(small_main).unwrap().size;
+
+    // The replacement comes from the nonempty big-cache sheaf, so its
+    // allocation needs no byte window. The source copy then fails loudly.
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
+    );
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::BackingOutOfRange(p, 128)));
+
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(
+        state.sheaf_pool.get(small_main).unwrap().size,
+        old_sheaf_size
+    );
+    let sheaf = state.sheaf_pool.get(big_main).unwrap();
+    assert_eq!(sheaf.size, 1, "replacement was not returned to its sheaf");
+    assert_eq!(sheaf.objects[0], new);
+}
+
+#[test]
+fn krealloc_large_copy_failure_frees_replacement_and_preserves_old() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+    let large_before = state.large_kmalloc;
+
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
+    );
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 9000, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::BackingOutOfRange(p, 128)));
+
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(state.large_kmalloc.len(), large_before.len());
+    for i in 0..large_before.len() {
+        assert_eq!(state.large_kmalloc.range_at(i), large_before.range_at(i));
+    }
+}
+
+#[test]
+fn krealloc_replacement_allocation_failure_preserves_old() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+    let old_base = p >> 12;
+    let old_inuse = slabmem::inuse(&model, old_base).unwrap();
+
+    let mut allocation_failed = false;
+    for _ in 0..16 {
+        match kmalloc(&mut state, &mut model, &zonelist, 8192, GFP_KERNEL) {
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => {
+                allocation_failed = true;
+                break;
+            }
+        }
+    }
+    assert!(allocation_failed, "big-cache fixture did not exhaust");
+
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    assert!(matches!(result, Ok(None) | Err(_)));
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(slabmem::inuse(&model, old_base).unwrap(), old_inuse);
+}
+
+#[test]
+fn krealloc_old_free_underflow_preserves_state() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+    let old_base = p >> 12;
+    slabmem::set_pfmemalloc(&mut model, old_base).unwrap();
+    slabmem::set_inuse(&mut model, old_base, 0).unwrap();
+
+    let big_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][13];
+    let big_main = state.cache_sheaves[big_id as usize].percpu[0].main;
+    let new = {
+        let sheaf = state.sheaf_pool.get(big_main).unwrap();
+        assert_eq!(sheaf.size, 1);
+        sheaf.objects[0]
+    };
+    // The invalid old inuse count is rejected before a replacement is
+    // allocated, so the big-cache sheaf must retain its original object.
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(slabmem::inuse(&model, old_base).unwrap(), 0);
+    let sheaf = state.sheaf_pool.get(big_main).unwrap();
+    assert_eq!(
+        sheaf.size, 1,
+        "replacement was allocated despite the old-free preflight failure"
+    );
+    assert_eq!(sheaf.objects[0], new);
+}

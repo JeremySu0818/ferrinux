@@ -21,7 +21,7 @@
 
 use buddy::BuddyObjModel;
 
-use crate::geometry::PAGE_SIZE;
+use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
 use crate::kmalloc::KMALLOC_MAX_CACHE_SIZE;
 use crate::ksize::ZERO_SIZE_PTR;
 use crate::sheaf::{kmalloc_charge, kmalloc_large, SlubState};
@@ -145,15 +145,15 @@ pub fn krealloc(
     // The capacity (ks) and the stored orig_size. Slab
     // objects: `get_orig_size` ≡ `object_size` without
     // debug tracking. Large objects: `page_size(page)`.
-    let (ks, is_slab) = match crate::sheaf::virt_to_slab(model, p) {
+    let (ks, is_slab, old_slab) = match crate::sheaf::virt_to_slab(model, p) {
         Ok(base_pfn) => {
             // The owning cache's object_size (the bucket size).
             let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
             let object_size = state.registry.get(cache_id)?.object_size;
-            (object_size, true)
+            (object_size, true, Some(base_pfn))
         }
         Err(SlabError::SlabNotFound(_)) => match state.large_kmalloc.base_at(p >> 12) {
-            Some((_, order)) => (PAGE_SIZE << order, false),
+            Some((_, order)) => (PAGE_SIZE << order, false, None),
             None => return Err(SlabError::KreallocUnknownObject(p)),
         },
         Err(e) => return Err(e),
@@ -167,17 +167,56 @@ pub fn krealloc(
         // which the model does not expose (see module doc).
         return Err(SlabError::KreallocLargeGrow(p));
     }
+    if let Some(base_pfn) = old_slab {
+        // The first __slab_free underflow check is before any mutation. Reject
+        // that invalid old-object state before allocating a replacement; later
+        // old-free failures still require their own ownership contract.
+        if crate::slabmem::inuse(model, base_pfn)? == 0 {
+            return Err(SlabError::InuseUnderflow(0, 1));
+        }
+    }
     // alloc_new: allocate, copy min(new_size, ks) bytes,
     // then free the old object (only on success).
     let Some(new) = kmalloc(state, model, zonelist, new_size, gfp)? else {
         return Ok(None);
     };
-    copy_backing(model, p, new, core::cmp::min(new_size, ks))?;
-    // The slab branch of `kfree` needs the owning cache id.
-    let base_pfn = crate::sheaf::virt_to_slab(model, p)?;
-    let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
-    large::kfree(state, model, zonelist, cache_id, p)?;
+    if let Err(copy_error) = copy_backing(model, p, new, core::cmp::min(new_size, ks)) {
+        if new != p {
+            free_replacement(state, model, zonelist, new)?;
+        }
+        return Err(copy_error);
+    }
+    if new != p {
+        // The slab branch of `kfree` needs the owning cache id. As in the
+        // pinned outer krealloc wrapper, a distinct replacement is required
+        // before the old object is released.
+        let base_pfn = crate::sheaf::virt_to_slab(model, p)?;
+        let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
+        large::kfree(state, model, zonelist, cache_id, p)?;
+    }
     Ok(Some(new))
+}
+
+/// Release a replacement whose copy failed. Slab and large
+/// allocations use the same ownership dispatch as `kfree`; the old
+/// object has not been freed on this path.
+fn free_replacement(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    object: u64,
+) -> Result<(), SlabError> {
+    let cache_id = match crate::sheaf::virt_to_slab(model, object) {
+        Ok(base_pfn) => crate::slabmem::cache_id(model, base_pfn)?,
+        Err(SlabError::SlabNotFound(_)) => {
+            if state.large_kmalloc.base_at(object >> PAGE_SHIFT).is_none() {
+                return Err(SlabError::KreallocUnknownObject(object));
+            }
+            0 // the recorded large-allocation branch
+        }
+        Err(e) => return Err(e),
+    };
+    large::kfree(state, model, zonelist, cache_id, object)
 }
 
 /// `__GFP_ZERO` zeroing of a slab-backed object (large

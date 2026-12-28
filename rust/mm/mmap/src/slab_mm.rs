@@ -23,8 +23,9 @@ use buddy::BuddyObjModel;
 use slub::cache::KmemCache;
 use slub::pool::{BackedObjectPool, PoolParts};
 use slub::slab::SlabError;
+use slub::slabmem;
 
-use super::{MAX_VMAS, VM_SPECIAL, VmArea, VmaStore};
+use super::{DetachedVma, VmArea, VmaStore, MAX_VMAS, VMA_STORAGE_CAP, VM_SPECIAL};
 
 /// The record size in backing bytes (one pool object).
 pub const VMA_RECORD_LEN: usize = 64;
@@ -40,7 +41,7 @@ pub struct SlabMmStruct<'w, 'a: 'w> {
     model: &'w mut BuddyObjModel<'a>,
     pool: BackedObjectPool,
     /// Sorted by `vm_start`; `None` entries only trail the live prefix.
-    slots: [Option<u64>; MAX_VMAS],
+    slots: [Option<u64>; VMA_STORAGE_CAP],
     pub task_size: u64,
     pub locked_vm: u64,
     pub mmap_base: u64,
@@ -54,7 +55,7 @@ pub struct SlabMmStruct<'w, 'a: 'w> {
 pub struct SlabMmStructParts<'w, 'a: 'w> {
     model: &'w mut BuddyObjModel<'a>,
     pool: PoolParts,
-    pub slots: [Option<u64>; MAX_VMAS],
+    pub slots: [Option<u64>; VMA_STORAGE_CAP],
     pub task_size: u64,
     pub locked_vm: u64,
     pub mmap_base: u64,
@@ -75,6 +76,14 @@ impl<'w, 'a: 'w> SlabMmStruct<'w, 'a> {
         alloc_flags: u32,
         node: i32,
     ) -> Result<Self, SlabError> {
+        let record_len = VMA_RECORD_LEN as u32;
+        if cache.object_size < record_len || cache.size < record_len {
+            return Err(SlabError::RecordGeometryTooSmall(
+                cache.object_size,
+                cache.size,
+                record_len,
+            ));
+        }
         Ok(Self {
             pool: BackedObjectPool::new(
                 &mut *model,
@@ -161,20 +170,27 @@ impl<'w, 'a: 'w> SlabMmStruct<'w, 'a> {
                 break;
             }
         }
-        if pos >= MAX_VMAS {
+        if self.map_count() >= MAX_VMAS || pos >= MAX_VMAS {
             return Err(-12); // -ENOMEM
         }
-        let addr = self.pool.alloc(&mut *self.model).map_err(|_| -12)?;
-        if self.write_record(addr, &vma).is_err() {
-            let _ = self.pool.free(&mut *self.model, addr);
-            return Err(-12);
-        }
-        // Shift the sorted tail right and place the address.
+        let addr = self.alloc_record(&vma)?;
+        self.insert_allocated(pos, addr);
+        Ok(pos)
+    }
+
+    fn alloc_record(&mut self, vma: &VmArea) -> Result<u64, i32> {
+        self.pool
+            .alloc_write(&mut *self.model, &serialize(vma))
+            .map_err(|_| -12)
+    }
+
+    fn insert_allocated(&mut self, pos: usize, addr: u64) {
+        // Shift the sorted tail right and place the address. All fallible
+        // record preparation has completed before this commit point.
         for j in (pos + 1..=self.map_count()).rev() {
             self.slots[j] = self.slots[j - 1];
         }
         self.slots[pos] = Some(addr);
-        Ok(pos)
     }
 
     /// `find_vma()`: the first VMA with `vm_end > addr`.
@@ -228,24 +244,77 @@ impl<'w, 'a: 'w> SlabMmStruct<'w, 'a> {
         self.unmap(idx)
     }
 
-    /// Split the VMA at slot `idx` at `addr`: trim the left
-    /// record and insert the right clone (the sorted `insert`
-    /// places it at `idx + 1`).
-    pub fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
-        let Some(v) = self.get(idx) else {
+    fn split_vma_with_cap(&mut self, idx: usize, addr: u64, cap: usize) -> Result<usize, i32> {
+        if idx >= self.map_count() {
             return Err(-22);
-        };
+        }
+        let object_addr = self.slots[idx].ok_or(-12)?;
+        let v = self.read_record(object_addr).map_err(|_| -12)?;
         if addr <= v.vm_start || addr >= v.vm_end {
             return Err(-22);
         }
-        if self.map_count() >= MAX_VMAS {
+        if self.map_count() >= cap {
             return Err(-12);
         }
         let mut right = v;
         right.vm_start = addr;
         right.vm_pgoff += (addr - v.vm_start) >> 12;
-        self.set(idx, VmArea { vm_end: addr, ..v });
-        self.insert(right)
+        // Match __split_vma: prepare the new record before changing the
+        // original. The slot commit below is infallible after this point.
+        let right_addr = self.alloc_record(&right)?;
+        if !self.set(idx, VmArea { vm_end: addr, ..v }) {
+            self.pool
+                .free(&mut *self.model, right_addr)
+                .map_err(|_| -12)?;
+            return Err(-12);
+        }
+        self.insert_allocated(idx + 1, right_addr);
+        Ok(idx + 1)
+    }
+
+    /// Split the VMA at slot `idx` at `addr`: trim the left
+    /// record and insert the right clone (the sorted `insert`
+    /// places it at `idx + 1`).
+    pub fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        self.split_vma_with_cap(idx, addr, MAX_VMAS)
+    }
+
+    /// End-boundary split with temporary storage for `do_munmap`.
+    pub fn split_vma_above(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        self.split_vma_with_cap(idx, addr, VMA_STORAGE_CAP)
+    }
+
+    /// Start-boundary split (`new_below=1`): prepare a new left record and
+    /// keep the original backing object on the right.  Allocation and the
+    /// left-record write complete before the original record or slot order is
+    /// changed; a failed original write releases only the new left object.
+    pub fn split_vma_below(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        if idx >= self.map_count() {
+            return Err(-22);
+        }
+        let object_addr = self.slots[idx].ok_or(-12)?;
+        let v = self.read_record(object_addr).map_err(|_| -12)?;
+        if addr <= v.vm_start || addr >= v.vm_end {
+            return Err(-22);
+        }
+        if self.map_count() >= VMA_STORAGE_CAP {
+            return Err(-12);
+        }
+        let left = VmArea { vm_end: addr, ..v };
+        let right = VmArea {
+            vm_start: addr,
+            vm_pgoff: v.vm_pgoff + ((addr - v.vm_start) >> 12),
+            ..v
+        };
+        let left_addr = self.alloc_record(&left)?;
+        if !self.set(idx, right) {
+            self.pool
+                .free(&mut *self.model, left_addr)
+                .map_err(|_| -12)?;
+            return Err(-12);
+        }
+        self.insert_allocated(idx, left_addr);
+        Ok(idx)
     }
 
     fn read_record(&self, addr: u64) -> Result<VmArea, SlabError> {
@@ -257,6 +326,69 @@ impl<'w, 'a: 'w> SlabMmStruct<'w, 'a> {
     fn write_record(&mut self, addr: u64, vma: &VmArea) -> Result<(), SlabError> {
         self.pool
             .write_object(&mut *self.model, addr, &serialize(vma))
+    }
+
+    /// Validate every old record and the ownership/accounting preconditions
+    /// for reused writes and possible surplus frees before the first mutation.
+    /// Reads use the same extent checks as writes, so a short backing window
+    /// is rejected before any record or slot changes.
+    fn preflight_replace_all(&self) -> Result<(), i32> {
+        if VMA_RECORD_LEN > self.pool.cache.size as usize {
+            return Err(-12);
+        }
+
+        let mut old_count = 0usize;
+        for i in 0..VMA_STORAGE_CAP {
+            let Some(addr) = self.slots[i] else {
+                continue;
+            };
+            old_count += 1;
+            for j in 0..i {
+                if self.slots[j] == Some(addr) {
+                    return Err(-12);
+                }
+            }
+            let mut buf = [0u8; VMA_RECORD_LEN];
+            self.pool
+                .read_object(&*self.model, addr, &mut buf)
+                .map_err(|_| -12)?;
+            if slabmem::page_slab_of_addr(&*self.model, addr).map_err(|_| -12)?
+                != self.pool.base_pfn
+            {
+                return Err(-12);
+            }
+            if self.pool.is_free(&*self.model, addr).map_err(|_| -12)? {
+                return Err(-12);
+            }
+        }
+        if (self.pool.inuse as usize) < old_count {
+            return Err(-12);
+        }
+        Ok(())
+    }
+
+    /// Undo only fresh allocations.  This runs before any reused record is
+    /// written or any surplus object is freed, so the published slots and
+    /// their records remain untouched.  Reverse slot order is reverse LIFO
+    /// allocation order and restores the original free-list chain.
+    fn rollback_fresh_replace_all(
+        &mut self,
+        vmas_len: usize,
+        fresh: &[Option<u64>; VMA_STORAGE_CAP],
+    ) -> Result<(), i32> {
+        let mut failed = false;
+        for i in (0..vmas_len).rev() {
+            if let Some(addr) = fresh[i] {
+                if self.pool.free(&mut *self.model, addr).is_err() {
+                    failed = true;
+                }
+            }
+        }
+        if failed {
+            Err(-12)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -284,30 +416,23 @@ pub fn deserialize(buf: &[u8; VMA_RECORD_LEN]) -> VmArea {
 }
 
 impl<'w, 'a: 'w> SlabMmStructParts<'w, 'a> {
-    /// Release the backing slab to the buddy (the model borrow
-    /// travelled with the parts — [`SlabMmStruct::into_parts`]).
+    /// Release the backing slab to the buddy without consuming the parts.
+    /// VMA slots are invalidated only after the buddy return succeeds. On a
+    /// preflight failure the slots and pool remain available for repair and
+    /// retry; later buddy failures remain caller-owned.
+    pub fn free_mm_mut(&mut self) -> Result<(), SlabError> {
+        self.pool.free_pool_mut(&mut *self.model)?;
+        self.slots.fill(None);
+        Ok(())
+    }
+
+    /// Consuming compatibility wrapper around [`Self::free_mm_mut`].
+    /// An error consumes and drops the parts; use `free_mm_mut` when
+    /// failure recovery or retry is required.
     pub fn free_mm(self) -> Result<Self, SlabError> {
-        let Self {
-            model,
-            pool,
-            slots,
-            task_size,
-            locked_vm,
-            mmap_base,
-            brk,
-            start_brk,
-        } = self;
-        let pool = pool.free_pool(model)?;
-        Ok(Self {
-            model,
-            pool,
-            slots,
-            task_size,
-            locked_vm,
-            mmap_base,
-            brk,
-            start_brk,
-        })
+        let mut this = self;
+        this.free_mm_mut()?;
+        Ok(this)
     }
 }
 
@@ -334,6 +459,13 @@ impl VmaStore for SlabMmStruct<'_, '_> {
     fn get(&self, idx: usize) -> Option<VmArea> {
         SlabMmStruct::get(self, idx)
     }
+    fn try_get(&self, idx: usize) -> Result<Option<VmArea>, i32> {
+        if idx >= self.map_count() {
+            return Ok(None);
+        }
+        let addr = self.slots[idx].ok_or(-12)?;
+        self.read_record(addr).map(Some).map_err(|_| -12)
+    }
     fn set(&mut self, idx: usize, vma: VmArea) -> bool {
         SlabMmStruct::set(self, idx, vma)
     }
@@ -342,6 +474,47 @@ impl VmaStore for SlabMmStruct<'_, '_> {
     }
     fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
         SlabMmStruct::split_vma(self, idx, addr)
+    }
+    fn split_vma_above(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        SlabMmStruct::split_vma_above(self, idx, addr)
+    }
+    fn split_vma_below(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        SlabMmStruct::split_vma_below(self, idx, addr)
+    }
+    fn detached_record(&self, idx: usize) -> Result<DetachedVma, i32> {
+        if idx >= self.map_count() {
+            return Err(-12);
+        }
+        let addr = self.slots[idx].ok_or(-12)?;
+        let vma = self.read_record(addr).map_err(|_| -12)?;
+        Ok(DetachedVma {
+            vma,
+            address: Some(addr),
+            slot: idx,
+            remaining: 0,
+        })
+    }
+    fn validate_detached(&self, idx: usize, expected: &DetachedVma) -> Result<(), i32> {
+        if idx >= self.map_count() {
+            return Err(-12);
+        }
+        let addr = self.slots[idx].ok_or(-12)?;
+        if expected.address != Some(addr) {
+            return Err(-12);
+        }
+        if self.read_record(addr).map_err(|_| -12)? != expected.vma {
+            return Err(-12);
+        }
+        if slabmem::page_slab_of_addr(&*self.model, addr).map_err(|_| -12)? != self.pool.base_pfn {
+            return Err(-12);
+        }
+        if self.pool.is_free(&*self.model, addr).map_err(|_| -12)? {
+            return Err(-12);
+        }
+        if (self.pool.inuse as usize) < expected.remaining {
+            return Err(-12);
+        }
+        Ok(())
     }
     fn brk(&self) -> u64 {
         self.brk
@@ -435,28 +608,191 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         if vmas.len() > MAX_VMAS {
             return Err(-12);
         }
-        // Reuse existing slot addresses in order (a split needs at
-        // most one fresh object, available when map_count < MAX);
-        // free only the surplus old addresses after the swap.
-        let old = core::mem::replace(&mut self.slots, core::array::from_fn(|_| None));
-        let mut new_slots = [None; MAX_VMAS];
+
+        // Preflight every old record and the ownership/accounting conditions
+        // for reused writes and surplus frees before the first mutation.  The
+        // fresh array is only 64 addresses and doubles as the allocation undo
+        // log; no multi-KiB record table is needed on stack.
+        self.preflight_replace_all()?;
+        let mut fresh = [None; VMA_STORAGE_CAP];
+        let mut allocation_failed = false;
+
+        // Allocate and initialize every fresh record before touching a reused
+        // record.  alloc_write restores its own fields on failure; earlier
+        // fresh allocations are undone in reverse LIFO order below.
         for (i, vma) in vmas.iter().enumerate() {
-            match old.get(i).copied().flatten() {
-                Some(addr) => {
-                    self.write_record(addr, vma).map_err(|_| -12)?;
-                    new_slots[i] = Some(addr);
-                }
-                None => {
-                    let addr = self.pool.alloc(&mut *self.model).map_err(|_| -12)?;
-                    self.write_record(addr, vma).map_err(|_| -12)?;
-                    new_slots[i] = Some(addr);
+            if self.slots[i].is_some() {
+                continue;
+            }
+            match self.pool.alloc_write(&mut *self.model, &serialize(vma)) {
+                Ok(addr) => fresh[i] = Some(addr),
+                Err(_) => {
+                    allocation_failed = true;
+                    break;
                 }
             }
         }
-        self.slots = new_slots;
-        for addr in old.iter().skip(vmas.len()).flatten() {
-            let _ = self.pool.free(&mut *self.model, *addr);
+        if allocation_failed {
+            self.rollback_fresh_replace_all(vmas.len(), &fresh)?;
+            return Err(-12);
+        }
+
+        // The exclusive model borrow and the preflight prove that these
+        // operations cannot fail: all old record extents were readable, the
+        // slots are distinct and allocated, and there is enough inuse
+        // accounting for every surplus free.  Fresh allocations have already
+        // completed through the pool's owning free list.  Keep the same
+        // fail-loud-after-preflight rule as init_slab rather than returning
+        // after a partially applied swap.
+        for (i, vma) in vmas.iter().enumerate() {
+            let Some(addr) = self.slots[i] else {
+                continue;
+            };
+            self.pool
+                .write_object(&mut *self.model, addr, &serialize(vma))
+                .expect("preflighted VMA record write");
+        }
+        for i in vmas.len()..VMA_STORAGE_CAP {
+            let Some(addr) = self.slots[i] else {
+                continue;
+            };
+            self.pool
+                .free(&mut *self.model, addr)
+                .expect("preflighted VMA surplus free");
+        }
+
+        // Publish the dense sorted map only after every fallible preparation
+        // and checked cleanup has completed.  Reused slots stay in place;
+        // fresh slots take their allocated addresses and surplus slots clear.
+        for (i, (slot, fresh_addr)) in self.slots.iter_mut().zip(fresh.iter()).enumerate() {
+            if i >= vmas.len() {
+                *slot = None;
+            } else if slot.is_none() {
+                *slot = *fresh_addr;
+            }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod checked_read_tests {
+    extern crate std;
+
+    use super::*;
+    use crate::{do_munmap, VM_READ};
+    use buddy::{
+        zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
+        NR_SECTION_ROOTS, SECTION_MAP_SIZE, ZONE_DMA,
+    };
+    use memblock::RegionList;
+    use slub::cache::KmemCache;
+    use slub::geometry::KmemCacheOrderObjects;
+    use slub::gfp;
+    use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+    use std::{boxed::Box, vec};
+
+    const ZONE_BASE: u64 = 0x3000_0000_0000;
+    const SECTION_BYTES: usize = SECTION_MAP_SIZE as usize;
+
+    #[repr(align(2097152))]
+    struct AlignedSection([u8; SECTION_BYTES]);
+
+    fn page_window() -> buddy::PageData<'static> {
+        buddy::PageData::new(0, Box::leak(vec![0u8; 8 << 20].into_boxed_slice()))
+    }
+
+    fn sparse_backing(memory: &RegionList) -> SectionTable<'static> {
+        let roots = Box::leak(vec![0u64; NR_SECTION_ROOTS].into_boxed_slice());
+        let memmaps = Box::leak(vec![MemmapSpan::ZERO; 64].into_boxed_slice());
+        let mut table = SectionTable::new(roots, memmaps);
+        let mut alloc = move |size: u64, align: u64, _min: u64| -> u64 {
+            assert!(size as usize <= SECTION_BYTES);
+            assert!(align <= 2 * 1024 * 1024);
+            let buffer = Box::leak(Box::new(AlignedSection([0; SECTION_BYTES])));
+            buffer.0.as_mut_ptr() as u64
+        };
+        table
+            .memblocks_present(memory, &mut alloc)
+            .expect("memblocks_present");
+        table.sparse_init(memory, &mut alloc).expect("sparse_init");
+        table
+    }
+
+    fn seeded_model() -> BuddyObjModel<'static> {
+        let mut memory = RegionList::new();
+        memory.add(0, 256 << 20).unwrap();
+        let spans = zone_spans(&memory, 0x10000);
+        let arena = PageArena::new(sparse_backing(&memory));
+        let mut model = BuddyObjModel::new(ZONE_BASE, arena, page_window(), &spans, false);
+        model.memmap_init(&memory, 0x10000).unwrap();
+        model
+            .memmap_init_reserved_pages(&RegionList::new(), 0x10000)
+            .unwrap();
+        model
+    }
+
+    fn cache() -> KmemCache {
+        let mut cache = KmemCache::new_zero();
+        cache.name = "vma";
+        cache.object_size = 64;
+        cache.size = 64;
+        cache.offset = 32;
+        cache.allocflags = gfp::GFP_COMP;
+        cache.oo = KmemCacheOrderObjects { x: 1 };
+        cache.min = cache.oo;
+        cache
+    }
+
+    fn vma() -> VmArea {
+        VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x5000,
+            vm_flags: VM_READ,
+            vm_pgoff: 0,
+            vm_file: 0,
+            allocated: true,
+        }
+    }
+
+    #[test]
+    fn do_munmap_propagates_backing_read_failure() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 900)
+                    .unwrap();
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache(),
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+                let original = vma();
+                mm.insert(original).unwrap();
+                let base = mm.pool.base_pfn;
+                let short = buddy::PageData::new(
+                    base,
+                    Box::leak(vec![0u8; 40].into_boxed_slice()),
+                );
+                let original_window = core::mem::replace(&mut mm.model.page_data, short);
+                let result = do_munmap(&mut mm, 0x3000, 0x1000);
+                mm.model.page_data = original_window;
+                assert_eq!(result, Err(-12));
+                assert_eq!(mm.get(0), Some(original));
+                assert_eq!(mm.map_count(), 1);
+                assert!(mm.unmap(0));
+                assert_eq!(mm.insert(original), Ok(0));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

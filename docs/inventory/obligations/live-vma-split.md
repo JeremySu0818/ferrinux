@@ -1,7 +1,8 @@
 # VMA split failure ownership
 
-Status: open source audit, not a completed differential. The unmodified
-`slab_mm_tests` baseline passes 8/8; see
+Status: partially addressed in the combined recovery candidate on `35b9db26`; live promotion,
+remaining failure injection, and the related `replace_all` gap stay open. The
+unmodified `slab_mm_tests` baseline passes 8/8; see
 `docs/evidence/allocator-recovery-20261228/vma-slab-mm-tests.log.gz`.
 
 Pinned `__split_vma` (`mm/vma.c:553-637`) duplicates and preallocates the new
@@ -36,3 +37,91 @@ old-record ownership on every error. A compatible implementation can allocate
 and write the right record before modifying the left record, then free that
 temporary right object if the left write fails; the ordinary `insert` path must
 also check its cleanup free instead of discarding the error.
+
+## Scratch repair and remaining boundaries
+
+The candidate changes `SlabMmStruct::split_vma` to prepare and write the right
+record through `alloc_record` before changing the left record. `alloc_record`
+uses the new `BackedObjectPool::alloc_write` transaction, and the sorted slot
+commit is a separate infallible step. This follows the pinned preparation
+before the original VMA mutation at `mm/vma.c:568-617`; it is not a claim that
+all Rust-only failure paths are now proven.
+
+The regressions `split_right_allocation_failure_preserves_left` and
+`split_preserves_order_pgoff_and_recycling` cover the reproduced allocation
+failure, ordering, flags, left/right `vm_pgoff`, map count, and recycling. The
+base trace is
+`docs/evidence/allocator-recovery-20261228/recovery-candidate/vma-split-before.log.gz`;
+the fixed candidate result is in
+`docs/evidence/allocator-recovery-20261228/live-combined-workspace.log.gz`.
+
+Still open:
+
+- A left-record `set` failure after right preparation needs a forcing fixture;
+  cleanup of the private right object can itself fail, and the dual-error
+  ownership/retry contract is not proven.
+- Invalid-address, capacity, left-write, and cleanup-failure cases still need
+  independent failure-injection evidence through a real `VmaStore` caller.
+- `SlabMmStruct::replace_all` is a separate unresolved transaction: it replaces
+  `self.slots` before all record writes succeed and discards surplus-free
+  errors. It was deliberately not changed by this split repair. A failure
+  atomic replacement, old-record rollback, and retry proof remain required.
+
+## Subsequent candidate
+
+The following candidate supersedes the earlier replace_all status. Verification remains open.
+
+### Directional munmap repair
+
+The pre-repair batch implementation built all survivors and called one batch
+`replace_all`. In the pinned `vms_gather_munmap_vmas` (`mm/vma.c:1507-1642`), a
+successful start split can remain committed when a later end split fails;
+`end_split_failed` reattaches detached VMAs but does not undo that earlier split.
+The disposable two-VMA/one-free-object probe
+(`docs/evidence/replace-all-caller-20261228/multisplit-probe.log.gz`) recorded the
+old Rust result `Ok(())` with two survivors where the pinned sequence fails the
+second split allocation after committing the first. That log is baseline evidence,
+not a passing test of the new implementation.
+
+The working tree now performs directional splits in Linux order:
+
+- `split_vma_below` allocates and writes a new left record before changing the
+  original object or sorted index; the original object remains on the right.
+- `split_vma_above` retains the existing right-split entry point for other
+  callers while providing temporary storage for `do_munmap`.
+- `VMA_STORAGE_CAP = MAX_VMAS + 2` provides temporary storage for both boundary
+  splits. `MAX_VMAS` remains the logical limit for new mappings; it was not
+  increased. Completed splits can therefore survive a later failure without
+  fixed-array overflow.
+- `do_munmap` marks target records without freeing them, validates every marked
+  object, removes targets in address order with index adjustment, and applies
+  `locked_vm` only after successful release. Failed later splits leave completed
+  splits and all marked objects attached. Existing right-split recovery and
+  `replace_all` tests remain present.
+- New trait methods have compatibility defaults for external stores. Both
+  in-tree stores (`MmStruct` and `SlabMmStruct`) have been migrated; the default
+  start-split operation fails explicitly with `-ENOSYS` rather than simulating
+  an unsupported operation. `try_get` and direct checked reads in the new
+  `do_munmap` and directional split paths prevent backing read failures from
+  being hidden; an explicit lib regression covers the short-window case. Older
+  callers using the compatibility `get` API remain a separate audit item.
+
+The permanent matrix covers A/1, A/2, A/3, AB/2, AB/3, and AB/4 with the expected
+return values, ranges, and page offsets. Additional tests cover backing object
+identity, full-capacity temporary storage in both stores, inline `MmStruct`, and
+retry/recycling after a later split failure. Native debug and release mmap suites
+and Clippy pass in the working tree; their raw logs are being preserved under
+`docs/evidence/directional-munmap-20261228/`.
+
+Still open:
+
+- A runtime C differential with independent `vm_area_dup` fault injection is not
+  available in the repository. The pinned source expectations and Rust before/
+  after probes do not substitute for that differential.
+- Maple Tree, page-table, userfaultfd, and `MAP_FIXED` abort behavior remain
+  unimplemented or unverified; no hardware-effect success is claimed.
+- Original-record write failure, release failure, dual-error cleanup ownership,
+  and direct pool-inuse observation still need dedicated failure-injection
+  evidence. Post-release partial failure must not be described as rollback.
+- Full workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/CPU-
+  hotplug/direct-C verification remain open. This working tree is not promoted.

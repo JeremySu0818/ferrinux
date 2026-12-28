@@ -8,8 +8,10 @@ operation and a stale-pair regression with a no-conflict control.
 
 Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
-Allocator/VMA recovery remains unverified. Locate the local handoff with
-`python3 tools/tests/local_paths.py handoff`.
+The consolidated directional candidate has a 1,954-test workspace pass, 46 mmap
+tests in debug and release, Clippy, and a checked-read lib pass. VMA/SLUB Miri
+and the full release workspace remain pending; allocator/VMA recovery is not
+closed. Locate the local handoff with `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
 atomic owner unlock at `shared.rs:447`; nine targets passed 149 tests and three

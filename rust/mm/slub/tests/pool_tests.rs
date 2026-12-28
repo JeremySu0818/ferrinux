@@ -12,7 +12,7 @@ use slub::cache::KmemCache;
 use slub::geometry::KmemCacheOrderObjects;
 use slub::gfp;
 use slub::pool::BackedObjectPool;
-use slub::slab::{SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slab::{object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 
 type Model = BuddyObjModel<'static>;
@@ -201,4 +201,82 @@ fn pool_exhaustion_and_failed_new() {
         Err(SlabError::SlabAllocationFailed) => {}
         other => panic!("expected SlabAllocationFailed, got {other:?}"),
     }
+}
+
+#[test]
+fn pool_release_failure_preserves_parts_for_retry() {
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 503)
+        .unwrap();
+    let mut pool = new_pool(&mut model);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+    let base = parts.base_pfn;
+    let inuse = parts.inuse;
+    let unreclaimable = parts.vmstat.unreclaimable_b;
+
+    model.zones[ZONE_DMA].initialized = false;
+    assert!(matches!(
+        parts.free_pool_mut(&mut model),
+        Err(SlabError::Buddy(_))
+    ));
+    assert_eq!(parts.base_pfn, base);
+    assert_eq!(parts.inuse, inuse);
+    assert_eq!(parts.vmstat.unreclaimable_b, unreclaimable);
+    assert!(slabmem::is_slab(&model, base));
+
+    model.zones[ZONE_DMA].initialized = true;
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.base_pfn, 0);
+    assert_eq!(parts.inuse, 0);
+    assert!(!slabmem::is_slab(&model, base));
+
+    let free_after_release = list_pfns(&model, 0, MIGRATE_UNMOVABLE as usize);
+    assert!(parts.free_pool_mut(&mut model).is_err());
+    assert_eq!(
+        list_pfns(&model, 0, MIGRATE_UNMOVABLE as usize),
+        free_after_release
+    );
+}
+
+#[test]
+fn alloc_write_failure_restores_freelist() {
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 504)
+        .unwrap();
+    let mut pool = new_pool(&mut model);
+    let head = pool.free_head;
+    let inuse = pool.inuse;
+    let expected = object_address(pool.base_pfn, pool.cache.size, head as u32);
+
+    // The freepointer at offset 32 is readable, but a 64-byte record is
+    // not. The failed write must not consume the freelist head.
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(pool.base_pfn, Box::leak(vec![0u8; 40].into_boxed_slice())),
+    );
+    let result = pool.alloc_write(&mut model, &[0xAB; 64]);
+    model.page_data = original_window;
+    assert!(matches!(
+        result,
+        Err(SlabError::BackingOutOfRange(addr, 64)) if addr == expected
+    ));
+    assert_eq!(pool.free_head, head);
+    assert_eq!(pool.inuse, inuse);
+
+    let oversize = pool.alloc_write(&mut model, &[0xAB; 65]);
+    assert!(matches!(
+        oversize,
+        Err(SlabError::BackingOutOfRange(addr, 65)) if addr == expected
+    ));
+    assert_eq!(pool.free_head, head);
+    assert_eq!(pool.inuse, inuse);
+
+    let addr = pool.alloc_write(&mut model, &[0xAB; 64]).unwrap();
+    assert_eq!(addr, expected);
+    let mut got = [0u8; 64];
+    pool.read_object(&model, addr, &mut got).unwrap();
+    assert!(got.iter().all(|&b| b == 0xAB));
 }

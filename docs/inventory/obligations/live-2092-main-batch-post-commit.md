@@ -121,6 +121,14 @@ evidence directory. Upstream returns `void` and supplies no remaining count;
 the Rust error/retry contract must be resolved before changing this path. No
 public retry contract or ABI was changed.
 
+Source recheck of `build_detached_freelist` (`mm/slub.c:7248-7305`) shows that
+it compacts unprocessed identities into the prefix and returns `same` internally.
+That preserves information for an internal caller, but public
+`kmem_cache_free_bulk` still returns `void` and exposes neither the count nor a
+remaining slice. Tracking a count only inside Rust therefore does not define the
+public retry identity set; the contract remains open rather than being solved by
+an ABI change or by guessing which compacted entries are committed.
+
 The public entry now also validates every existing slab-owned RCU continuation
 before the first group commits. `public_bulk_invalid_continuation_preserves_all_ownership`
 covers the former compaction trace and verifies the original `p`, slab inuse counts,

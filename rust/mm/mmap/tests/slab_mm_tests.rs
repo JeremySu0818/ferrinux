@@ -15,9 +15,9 @@ use mmap::{
     mmap_region, remap_file_pages,
 };
 use slub::cache::KmemCache;
-use slub::geometry::KmemCacheOrderObjects;
+use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
-use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slab::{object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 
 const ZONE_BASE: u64 = 0x3000_0000_0000;
 
@@ -89,6 +89,59 @@ fn new_mm<'w, 'a>(model: &'w mut BuddyObjModel<'a>) -> SlabMmStruct<'w, 'a> {
     .expect("mm")
 }
 
+fn new_mm_with_order<'w, 'a>(
+    model: &'w mut BuddyObjModel<'a>,
+    pfn: u64,
+    order: usize,
+    objects: u32,
+) -> SlabMmStruct<'w, 'a> {
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, order, MIGRATE_UNMOVABLE as usize, pfn)
+        .unwrap();
+    let mut cache = vma_cache();
+    cache.oo = KmemCacheOrderObjects {
+        x: ((order as u32) << OO_SHIFT) + objects,
+    };
+    cache.min = cache.oo;
+    SlabMmStruct::new(
+        model,
+        &[ZONE_DMA],
+        0,
+        &cache,
+        0,
+        gfp::GFP_ALLOWED_MASK_BOOT,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .expect("mm")
+}
+
+fn new_mm_with_capacity<'w, 'a>(
+    model: &'w mut BuddyObjModel<'a>,
+    pfn: u64,
+    objects: u32,
+) -> SlabMmStruct<'w, 'a> {
+    new_mm_with_order(model, pfn, 0, objects)
+}
+
+fn full_capacity_range(i: usize) -> (u64, u64) {
+    match i {
+        0 => (0x1000, 0x3000),
+        1 => (0x3000, 0x5000),
+        _ => {
+            let start = 0x5000 + (i as u64 - 2) * 0x1000;
+            (start, start + 0x1000)
+        }
+    }
+}
+
+fn insert_full_capacity_records(mm: &mut SlabMmStruct<'_, '_>) {
+    for i in 0..MAX_VMAS {
+        let (start, end) = full_capacity_range(i);
+        mm.insert(vma(start, end)).unwrap();
+    }
+}
+
 fn vma(start: u64, end: u64) -> VmArea {
     VmArea {
         vm_start: start,
@@ -151,7 +204,8 @@ fn insert_sorted_find_and_unmap_recycle() {
             // The two-step parts release (the parts carry the model
             // borrow — B4a: the buddy return runs inside free_mm).
             let parts = mm.into_parts();
-            parts.free_mm().unwrap();
+            let parts = parts.free_mm().unwrap();
+            assert!(parts.slots.iter().all(|slot| slot.is_none()));
         })
         .unwrap()
         .join()
@@ -192,6 +246,33 @@ fn snapshot<S: VmaStore>(mm: &S) -> Vec<VmArea> {
     let mut out = Vec::new();
     mm.for_each_vma(&mut |v| out.push(*v));
     out
+}
+
+fn assert_identity_case(
+    records: &[(u64, u64)],
+    capacity: u32,
+    pfn: u64,
+    start: u64,
+    len: u64,
+    expected: Result<(), i32>,
+    expected_slots: &[u32],
+) {
+    let mut fixture = Fixture::default();
+    let mut model = fixture.seeded_model();
+    let mut mm = new_mm_with_capacity(&mut model, pfn, capacity);
+    for &(start, end) in records {
+        mm.insert(vma(start, end)).unwrap();
+    }
+    assert_eq!(do_munmap(&mut mm, start, len), expected);
+    let parts = mm.into_parts();
+    for (i, expected) in expected_slots.iter().enumerate() {
+        assert_eq!(parts.slots[i], Some(object_address(pfn, 64, *expected)));
+    }
+    assert!(parts.slots[expected_slots.len()..]
+        .iter()
+        .all(|slot| slot.is_none()));
+    let parts = parts.free_mm().unwrap();
+    assert!(parts.slots.iter().all(|slot| slot.is_none()));
 }
 
 /// Differential: the same do_mmap/do_munmap/mmap_region sequence
@@ -539,6 +620,536 @@ fn differential_locked_vm_accounting() {
             do_munmap(&mut backed, base + 0x1000, 0x1000).unwrap();
             assert_eq!((plain.locked_vm, backed.locked_vm), (2, 2));
             assert_eq!(snapshot(&plain), snapshot(&backed));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn split_preserves_order_pgoff_and_recycling() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 711)
+                .unwrap();
+            let mut mm = new_mm(&mut model);
+            mm.insert(vma(0x1000, 0x5000)).unwrap();
+            let mut middle = vma(0x5000, 0x9000);
+            middle.vm_pgoff = 7;
+            middle.vm_flags |= mmap::VM_WRITE;
+            mm.insert(middle).unwrap();
+            mm.insert(vma(0x9000, 0xb000)).unwrap();
+
+            assert_eq!(mm.split_vma(1, 0x7000), Ok(2));
+            let expected = vec![
+                vma(0x1000, 0x5000),
+                VmArea {
+                    vm_pgoff: 7,
+                    vm_flags: middle.vm_flags,
+                    ..vma(0x5000, 0x7000)
+                },
+                VmArea {
+                    vm_pgoff: 9,
+                    vm_flags: middle.vm_flags,
+                    ..vma(0x7000, 0x9000)
+                },
+                vma(0x9000, 0xb000),
+            ];
+            assert_eq!(snapshot(&mm), expected);
+            assert_eq!(mm.map_count(), 4);
+
+            assert!(mm.unmap(2));
+            assert_eq!(mm.insert(vma(0x7000, 0x9000)), Ok(2));
+            assert_eq!(mm.map_count(), 4);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn split_right_allocation_failure_preserves_left() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 710)
+                .unwrap();
+            let mut cache = vma_cache();
+            cache.oo = KmemCacheOrderObjects { x: 1 };
+            cache.min = cache.oo;
+            let mut mm = SlabMmStruct::new(
+                &mut model,
+                &[ZONE_DMA],
+                0,
+                &cache,
+                0,
+                gfp::GFP_ALLOWED_MASK_BOOT,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap();
+            mm.insert(vma(0x1000, 0x5000)).unwrap();
+            let before = snapshot(&mm);
+            assert_eq!(mm.split_vma(0, 0x3000), Err(-12));
+            assert_eq!(snapshot(&mm), before);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn replace_all_allocation_failure_preserves_original() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            for (pfn, objects, replacement_count) in [(713, 1, 2), (714, 2, 3)] {
+                let mut fixture = Fixture::default();
+                let mut model = fixture.seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, pfn)
+                    .unwrap();
+                let mut cache = vma_cache();
+                cache.oo = KmemCacheOrderObjects { x: objects };
+                cache.min = cache.oo;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+                let original = vma(0x1000, 0x5000);
+                mm.insert(original).unwrap();
+                let before = snapshot(&mm);
+
+                // An interior unmap needs left and right remainders.  The
+                // second case also has one fresh allocation before the
+                // exhausting allocation, exercising reverse-order undo.
+                let left = VmArea {
+                    vm_end: 0x3000,
+                    ..original
+                };
+                let right = VmArea {
+                    vm_start: 0x3000,
+                    vm_pgoff: 2,
+                    ..original
+                };
+                let third = VmArea {
+                    vm_start: 0x5000,
+                    vm_end: 0x7000,
+                    vm_pgoff: 4,
+                    ..original
+                };
+                let replacements = [left, right, third];
+                assert_eq!(mm.replace_all(&replacements[..replacement_count]), Err(-12));
+                assert_eq!(snapshot(&mm), before);
+                assert_eq!(mm.map_count(), 1);
+
+                // The failed transaction must not consume or corrupt the
+                // original object's recycling path.
+                assert!(mm.unmap(0));
+                assert_eq!(mm.insert(original), Ok(0));
+                let extra = vma(0x9000, 0xb000);
+                if objects == 2 {
+                    assert_eq!(mm.insert(extra), Ok(1));
+                } else {
+                    assert_eq!(mm.insert(extra), Err(-12));
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_allocation_failure_preserves_original() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 715)
+                .unwrap();
+            let mut cache = vma_cache();
+            cache.oo = KmemCacheOrderObjects { x: 1 };
+            cache.min = cache.oo;
+            let mut mm = SlabMmStruct::new(
+                &mut model,
+                &[ZONE_DMA],
+                0,
+                &cache,
+                0,
+                gfp::GFP_ALLOWED_MASK_BOOT,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            )
+            .unwrap();
+            let original = vma(0x1000, 0x5000);
+            mm.insert(original).unwrap();
+            let before = snapshot(&mm);
+
+            // The interior unmap needs left and right remainders, but the
+            // one-object pool cannot allocate the right remainder.
+            assert_eq!(do_munmap(&mut mm, 0x3000, 0x1000), Err(-12));
+            assert_eq!(snapshot(&mm), before);
+            assert_eq!(mm.map_count(), 1);
+            assert!(mm.unmap(0));
+            assert_eq!(mm.insert(original), Ok(0));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_directional_capacity_matrix() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            struct Case {
+                name: &'static str,
+                records: &'static [(u64, u64)],
+                capacity: u32,
+                start: u64,
+                len: u64,
+                expected: Result<(), i32>,
+                ranges: &'static [(u64, u64, u64)],
+            }
+            let cases = [
+                Case {
+                    name: "A/1",
+                    records: &[(0x1000, 0x5000)],
+                    capacity: 1,
+                    start: 0x3000,
+                    len: 0x1000,
+                    expected: Err(-12),
+                    ranges: &[(0x1000, 0x5000, 0)],
+                },
+                Case {
+                    name: "A/2",
+                    records: &[(0x1000, 0x5000)],
+                    capacity: 2,
+                    start: 0x3000,
+                    len: 0x1000,
+                    expected: Err(-12),
+                    ranges: &[(0x1000, 0x3000, 0), (0x3000, 0x5000, 2)],
+                },
+                Case {
+                    name: "A/3",
+                    records: &[(0x1000, 0x5000)],
+                    capacity: 3,
+                    start: 0x3000,
+                    len: 0x1000,
+                    expected: Ok(()),
+                    ranges: &[(0x1000, 0x3000, 0), (0x4000, 0x5000, 3)],
+                },
+                Case {
+                    name: "AB/2",
+                    records: &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                    capacity: 2,
+                    start: 0x3000,
+                    len: 0x4000,
+                    expected: Err(-12),
+                    ranges: &[(0x1000, 0x5000, 0), (0x5000, 0x9000, 0)],
+                },
+                Case {
+                    name: "AB/3",
+                    records: &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                    capacity: 3,
+                    start: 0x3000,
+                    len: 0x4000,
+                    expected: Err(-12),
+                    ranges: &[
+                        (0x1000, 0x3000, 0),
+                        (0x3000, 0x5000, 2),
+                        (0x5000, 0x9000, 0),
+                    ],
+                },
+                Case {
+                    name: "AB/4",
+                    records: &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                    capacity: 4,
+                    start: 0x3000,
+                    len: 0x4000,
+                    expected: Ok(()),
+                    ranges: &[(0x1000, 0x3000, 0), (0x7000, 0x9000, 2)],
+                },
+            ];
+            let mut failures = Vec::new();
+            for (index, case) in cases.iter().enumerate() {
+                let mut fixture = Fixture::default();
+                let mut model = fixture.seeded_model();
+                let mut mm = new_mm_with_capacity(&mut model, 720 + index as u64, case.capacity);
+                for &(start, end) in case.records {
+                    mm.insert(vma(start, end)).unwrap();
+                }
+                let result = do_munmap(&mut mm, case.start, case.len);
+                let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+                    .iter()
+                    .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+                    .collect();
+                println!("{} result={:?} ranges={:?}", case.name, result, ranges);
+                if result != case.expected || ranges.as_slice() != case.ranges {
+                    failures.push(case.name);
+                }
+            }
+            assert!(
+                failures.is_empty(),
+                "directional cases failed: {:?}",
+                failures
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_directional_object_identity() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            assert_identity_case(&[(0x1000, 0x5000)], 1, 730, 0x3000, 0x1000, Err(-12), &[0]);
+            assert_identity_case(
+                &[(0x1000, 0x5000)],
+                2,
+                731,
+                0x3000,
+                0x1000,
+                Err(-12),
+                &[1, 0],
+            );
+            assert_identity_case(&[(0x1000, 0x5000)], 3, 732, 0x3000, 0x1000, Ok(()), &[1, 2]);
+            assert_identity_case(
+                &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                2,
+                733,
+                0x3000,
+                0x4000,
+                Err(-12),
+                &[0, 1],
+            );
+            assert_identity_case(
+                &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                3,
+                734,
+                0x3000,
+                0x4000,
+                Err(-12),
+                &[2, 0, 1],
+            );
+            assert_identity_case(
+                &[(0x1000, 0x5000), (0x5000, 0x9000)],
+                4,
+                735,
+                0x3000,
+                0x4000,
+                Ok(()),
+                &[2, 3],
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_full_capacity_directional_failure() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            let mut mm = new_mm_with_order(&mut model, 740, 1, 65);
+            insert_full_capacity_records(&mut mm);
+            assert_eq!(mm.map_count(), MAX_VMAS);
+            assert_eq!(do_munmap(&mut mm, 0x2000, 0x2000), Err(-12));
+            assert_eq!(mm.map_count(), MAX_VMAS + 1);
+            let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+                .iter()
+                .take(3)
+                .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+                .collect();
+            assert_eq!(
+                ranges,
+                vec![
+                    (0x1000, 0x2000, 0),
+                    (0x2000, 0x3000, 1),
+                    (0x3000, 0x5000, 0),
+                ]
+            );
+            let parts = mm.into_parts();
+            assert_eq!(parts.slots[0], Some(object_address(740, 64, 64)));
+            assert_eq!(parts.slots[1], Some(object_address(740, 64, 0)));
+            assert_eq!(parts.slots[2], Some(object_address(740, 64, 1)));
+            assert!(parts.slots[MAX_VMAS].is_some());
+            assert!(parts.slots[MAX_VMAS + 1].is_none());
+            let parts = parts.free_mm().unwrap();
+            assert!(parts.slots.iter().all(|slot| slot.is_none()));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_full_capacity_directional_success() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            let mut mm = new_mm_with_order(&mut model, 742, 1, 66);
+            insert_full_capacity_records(&mut mm);
+            assert_eq!(do_munmap(&mut mm, 0x2000, 0x2000), Ok(()));
+            assert_eq!(mm.map_count(), MAX_VMAS);
+            let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+                .iter()
+                .take(3)
+                .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+                .collect();
+            assert_eq!(
+                ranges,
+                vec![
+                    (0x1000, 0x2000, 0),
+                    (0x4000, 0x5000, 1),
+                    (0x5000, 0x6000, 0),
+                ]
+            );
+            let parts = mm.into_parts();
+            assert_eq!(parts.slots[0], Some(object_address(742, 64, 64)));
+            assert_eq!(parts.slots[1], Some(object_address(742, 64, 65)));
+            assert_eq!(parts.slots[2], Some(object_address(742, 64, 2)));
+            assert!(parts.slots[MAX_VMAS].is_none());
+            let parts = parts.free_mm().unwrap();
+            assert!(parts.slots.iter().all(|slot| slot.is_none()));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn do_munmap_full_capacity_inline() {
+    let mut mm = MmStruct::default();
+    for i in 0..MAX_VMAS {
+        let (start, end) = full_capacity_range(i);
+        let mut record = vma(start, end);
+        record.vm_file = i;
+        mm.vmas[i] = Some(record);
+    }
+    mm.map_count = MAX_VMAS;
+    assert_eq!(do_munmap(&mut mm, 0x2000, 0x2000), Ok(()));
+    assert_eq!(mm.map_count, MAX_VMAS);
+    let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+        .iter()
+        .take(3)
+        .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+        .collect();
+    assert_eq!(
+        ranges,
+        vec![
+            (0x1000, 0x2000, 0),
+            (0x4000, 0x5000, 1),
+            (0x5000, 0x6000, 0),
+        ]
+    );
+    assert!(mm.vmas[MAX_VMAS].is_none());
+}
+
+#[test]
+fn do_munmap_retry_after_later_split_failure() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            let mut mm = new_mm_with_capacity(&mut model, 750, 4);
+            mm.insert(vma(0x1000, 0x5000)).unwrap();
+            mm.insert(vma(0x5000, 0x9000)).unwrap();
+            mm.insert(vma(0x9000, 0xb000)).unwrap();
+
+            assert_eq!(do_munmap(&mut mm, 0x3000, 0x4000), Err(-12));
+            assert_eq!(mm.map_count(), 4);
+            let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+                .iter()
+                .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+                .collect();
+            assert_eq!(
+                ranges,
+                vec![
+                    (0x1000, 0x3000, 0),
+                    (0x3000, 0x5000, 2),
+                    (0x5000, 0x9000, 0),
+                    (0x9000, 0xb000, 0),
+                ]
+            );
+
+            // Free the neighboring object, then retry the same range.  The
+            // completed start split remains and the end split can now reuse
+            // the recycled object.
+            assert!(mm.unmap(3));
+            assert_eq!(do_munmap(&mut mm, 0x3000, 0x4000), Ok(()));
+            assert_eq!(mm.map_count(), 2);
+            let ranges: Vec<(u64, u64, u64)> = snapshot(&mm)
+                .iter()
+                .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
+                .collect();
+            assert_eq!(ranges, vec![(0x1000, 0x3000, 0), (0x7000, 0x9000, 2)]);
+            let parts = mm.into_parts();
+            assert_eq!(parts.slots[0], Some(object_address(750, 64, 3)));
+            assert_eq!(parts.slots[1], Some(object_address(750, 64, 2)));
+            assert!(parts.slots[2].is_none());
+            let parts = parts.free_mm().unwrap();
+            assert!(parts.slots.iter().all(|slot| slot.is_none()));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn undersized_record_geometry_is_rejected() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 712)
+                .unwrap();
+            let mut cache = vma_cache();
+            cache.object_size = 32;
+            cache.size = 32;
+            cache.offset = 0;
+            let result = SlabMmStruct::new(
+                &mut model,
+                &[ZONE_DMA],
+                0,
+                &cache,
+                0,
+                gfp::GFP_ALLOWED_MASK_BOOT,
+                SLAB_ALLOC_DEFAULT,
+                NUMA_NO_NODE,
+            );
+            assert!(matches!(
+                result,
+                Err(SlabError::RecordGeometryTooSmall(32, 32, 64))
+            ));
         })
         .unwrap()
         .join()

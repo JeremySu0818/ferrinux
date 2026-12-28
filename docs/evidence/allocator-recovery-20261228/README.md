@@ -27,3 +27,21 @@ The associated open contracts are recorded in
 `docs/inventory/obligations/live-krealloc-copy.md`, and
 `docs/inventory/obligations/live-vma-split.md`. Failure injection and the
 required production-consumer differentials remain open.
+
+## Recovery counterexamples and combined candidate
+
+The failing-base VMA, `krealloc`, and stale-handle traces are indexed in
+[`recovery-candidate/README.md`](recovery-candidate/README.md). The combined
+lock-and-recovery workspace result is recorded in
+`live-combined-workspace.log.gz`, which passed 1,942 tests at `35b9db26`; its
+receipt and remaining open gates are reviewed separately from these baseline
+suites.
+
+## Consolidated candidate verification
+
+`native-slub.log.gz` records 14 passing native SLUB tests on the consolidated
+candidate: 10 `kmalloc_api_tests` and 4 `pool_tests`, with no failures or
+ignores. The directional candidate also has a 1,954-test workspace pass and 46
+mmap tests in debug and release. Fresh VMA and SLUB Miri runs, the full release
+workspace, and the remaining C/live differential gates are still pending; these
+native results are not closure evidence.

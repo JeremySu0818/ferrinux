@@ -57,8 +57,11 @@ pub const MAP_32BIT_BEGIN: u64 = 0x4000_0000;
 pub const MAP_32BIT_END: u64 = 0x8000_0000;
 /// `DEFAULT_MAX_MAP_COUNT` (include/linux/mm.h).
 pub const DEFAULT_MAX_MAP_COUNT: usize = 0xffff - 5;
-/// `MAX_VMAS` (model capacity).
+/// `MAX_VMAS` (logical model capacity for new mappings).
 pub const MAX_VMAS: usize = 64;
+/// Temporary slot storage for the two boundary splits.  This does not raise
+/// the logical mapping limit; it lets a completed split survive a later error.
+pub const VMA_STORAGE_CAP: usize = MAX_VMAS + 2;
 
 /// `VM_*` flag bits (include/linux/mm.h).
 pub const VM_READ: u64 = 1 << 0;
@@ -107,10 +110,22 @@ pub struct VmArea {
     pub allocated: bool,
 }
 
+/// A target record marked for removal by `do_munmap`.  The record remains
+/// alive in the store until the successful range-clear commit.  `address` is
+/// `None` for inline stores and the backing object address for slab stores;
+/// `slot` and `remaining` let the caller validate and remove in list order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DetachedVma {
+    pub vma: VmArea,
+    pub address: Option<u64>,
+    pub slot: usize,
+    pub remaining: usize,
+}
+
 /// `struct mm_struct` value model.
 #[derive(Clone, Debug)]
 pub struct MmStruct {
-    pub vmas: [Option<VmArea>; MAX_VMAS],
+    pub vmas: [Option<VmArea>; VMA_STORAGE_CAP],
     pub map_count: usize,
     /// `mm->brk` / `mm->start_brk` (mm/mmap.c).
     pub brk: u64,
@@ -181,12 +196,49 @@ pub trait VmaStore {
     fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32>;
     /// The record at slot `idx`, by value.
     fn get(&self, idx: usize) -> Option<VmArea>;
+    /// Checked record access for paths that must not hide backing read errors.
+    fn try_get(&self, idx: usize) -> Result<Option<VmArea>, i32> {
+        Ok(self.get(idx))
+    }
     /// Replace the record at slot `idx`.
     fn set(&mut self, idx: usize, vma: VmArea) -> bool;
     /// Remove the slot at `idx`, freeing its backing object.
     fn remove_at(&mut self, idx: usize) -> bool;
     /// Split the VMA at slot `idx` at `addr`; returns the right slot.
     fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32>;
+    /// Temporary end-boundary split used by `do_munmap`.  External stores
+    /// retain their existing right-split behavior by default; in-tree stores
+    /// override it to use the separate temporary storage capacity.
+    fn split_vma_above(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        self.split_vma(idx, addr)
+    }
+    /// Split at the start boundary (`new_below=1`): allocate a new left
+    /// record and keep the original object on the right.  The default is an
+    /// explicit unsupported-operation error for external stores that have not
+    /// migrated; in-tree stores override it.
+    fn split_vma_below(&mut self, _idx: usize, _addr: u64) -> Result<usize, i32> {
+        Err(-38) // -ENOSYS
+    }
+    /// Mark a record for deferred removal without freeing its backing object.
+    fn detached_record(&self, idx: usize) -> Result<DetachedVma, i32> {
+        let vma = self.get(idx).ok_or(-12)?;
+        Ok(DetachedVma {
+            vma,
+            address: None,
+            slot: idx,
+            remaining: 0,
+        })
+    }
+    /// Validate a marked record immediately before its ordered removal.
+    fn validate_detached(&self, idx: usize, expected: &DetachedVma) -> Result<(), i32> {
+        if expected.address.is_some() {
+            return Err(-12);
+        }
+        match self.get(idx) {
+            Some(vma) if vma == expected.vma => Ok(()),
+            _ => Err(-12),
+        }
+    }
     fn brk(&self) -> u64;
     fn set_brk(&mut self, brk: u64);
     fn start_brk(&self) -> u64;
@@ -287,6 +339,38 @@ impl VmaStore for MmStruct {
     }
     fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
         split_vma(self, idx, addr)
+    }
+    fn split_vma_above(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        split_vma_with_cap(self, idx, addr, VMA_STORAGE_CAP)
+    }
+    fn split_vma_below(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+        if idx >= self.map_count {
+            return Err(-22);
+        }
+        let Some(v) = self.vmas[idx] else {
+            return Err(-22);
+        };
+        if addr <= v.vm_start || addr >= v.vm_end {
+            return Err(-22);
+        }
+        if self.map_count >= VMA_STORAGE_CAP {
+            return Err(-12);
+        }
+        let left = VmArea { vm_end: addr, ..v };
+        let right = VmArea {
+            vm_start: addr,
+            vm_pgoff: v.vm_pgoff + ((addr - v.vm_start) >> PAGE_SHIFT),
+            ..v
+        };
+        // The inline store has no fallible backing allocation.  Prepare both
+        // values, then commit the new left record and original right record.
+        for j in (idx + 1..=self.map_count).rev() {
+            self.vmas[j] = self.vmas[j - 1].take();
+        }
+        self.vmas[idx] = Some(left);
+        self.vmas[idx + 1] = Some(right);
+        self.map_count += 1;
+        Ok(idx)
     }
     fn brk(&self) -> u64 {
         self.brk
@@ -569,57 +653,120 @@ pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i3
     if end == start {
         return Err(-22);
     }
-    // Only an interior cut can require an extra slot. Reject it before
-    // mutation while allowing trims and complete removals at capacity.
-    let mut interior = false;
-    mm.for_each_vma(&mut |v| {
-        if v.vm_start < start && end < v.vm_end {
-            interior = true;
-        }
-    });
-    if mm.map_count() == MAX_VMAS && interior {
-        return Err(-12);
-    }
-    let mut unlocked: u64 = 0;
+
+    // Determine the boundary operations before changing the store.  The
+    // same-VMA interior check is the pinned map-count gate; temporary split
+    // storage is separate and may hold two completed boundary records.
+    let mut first = None;
+    let mut end_split = false;
     let mut changed = false;
-    // Rewrite the list: keep VMAs outside the range,
-    // shrink or split those straddling a boundary.
-    let mut out: [Option<VmArea>; MAX_VMAS] = core::array::from_fn(|_| None);
-    let mut n = 0;
-    mm.for_each_vma(&mut |slot| {
-        if slot.vm_end <= start || slot.vm_start >= end {
-            out[n] = Some(*slot);
-            n += 1;
-            return;
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else {
+            continue;
+        };
+        if v.vm_end <= start || v.vm_start >= end {
+            continue;
         }
         changed = true;
-        if slot.vm_flags & VM_LOCKED != 0 {
-            unlocked += (slot.vm_end.min(end) - slot.vm_start.max(start)) >> PAGE_SHIFT;
+        if first.is_none() {
+            first = Some((i, v));
         }
-        // Left remainder.
-        if slot.vm_start < start {
-            let mut v = *slot;
-            v.vm_end = start;
-            out[n] = Some(v);
-            n += 1;
+        if v.vm_end > end {
+            end_split = true;
         }
-        // Right remainder.
-        if slot.vm_end > end {
-            let mut v = *slot;
-            v.vm_start = end;
-            v.vm_pgoff += (end - slot.vm_start) >> PAGE_SHIFT;
-            out[n] = Some(v);
-            n += 1;
-        }
-    });
+    }
     if !changed {
         return Ok(()); // No overlap: successful no-op, state untouched.
     }
-    let mut survivors = [VmArea::default(); MAX_VMAS];
-    for (i, slot) in out[..n].iter().enumerate() {
-        survivors[i] = slot.expect("dense survivor prefix");
+    let (first_idx, first_v) = first.ok_or(-12)?;
+    let start_split = first_v.vm_start < start;
+    let first_end_split = first_v.vm_end > end;
+    if start_split && first_end_split && mm.map_count() >= MAX_VMAS {
+        return Err(-12);
     }
-    mm.replace_all(&survivors[..n])?;
+    let splits = start_split as usize + end_split as usize;
+    if mm.map_count() + splits > VMA_STORAGE_CAP {
+        return Err(-12);
+    }
+
+    // __split_vma(new_below=1) allocates the left record and leaves the
+    // original object on the right.  A failure here leaves the original
+    // state intact; a later failure keeps this completed split.
+    let mut target_start = first_idx;
+    if start_split {
+        mm.split_vma_below(first_idx, start)?;
+        target_start = first_idx + 1;
+    }
+
+    // __split_vma(new_below=0) allocates the right record before trimming the
+    // original left record.  Earlier splits and all unmarked objects remain
+    // alive if this operation fails.
+    if end_split {
+        let mut end_idx = None;
+        for i in target_start..mm.map_count() {
+            let Some(v) = mm.try_get(i)? else {
+                continue;
+            };
+            if v.vm_end <= start {
+                continue;
+            }
+            if v.vm_start >= end {
+                break;
+            }
+            if v.vm_end > end {
+                end_idx = Some(i);
+                break;
+            }
+        }
+        mm.split_vma_above(end_idx.ok_or(-12)?, end)?;
+    }
+
+    // Mark every target in address order without freeing its object.  If a
+    // later operation fails, these records simply remain attached, which is
+    // the model's reattach path and preserves all completed splits.
+    let mut detached: [Option<DetachedVma>; VMA_STORAGE_CAP] = core::array::from_fn(|_| None);
+    let mut detached_len = 0usize;
+    let mut unlocked = 0u64;
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else {
+            continue;
+        };
+        if v.vm_end <= start || v.vm_start >= end {
+            continue;
+        }
+        if detached_len >= VMA_STORAGE_CAP {
+            return Err(-12);
+        }
+        detached[detached_len] = Some(mm.detached_record(i)?);
+        detached_len += 1;
+        if v.vm_flags & VM_LOCKED != 0 {
+            unlocked += (v.vm_end.min(end) - v.vm_start.max(start)) >> PAGE_SHIFT;
+        }
+    }
+    if detached_len == 0 {
+        return Err(-12);
+    }
+    for (i, d) in detached[..detached_len].iter_mut().enumerate() {
+        let d = d.as_mut().ok_or(-12)?;
+        d.remaining = detached_len - i;
+    }
+
+    // Validate every marked object before the first irreversible removal.
+    // The active slot map is the model's range-clear representation; Maple
+    // Tree, page-table and userfaultfd effects remain separate obligations.
+    for d in detached[..detached_len].iter().flatten() {
+        mm.validate_detached(d.slot, d)?;
+    }
+
+    // Remove in address order.  Each earlier removal shifts later slots left,
+    // so adjust the saved index and validate identity again before freeing.
+    for (released, d) in detached[..detached_len].iter().flatten().enumerate() {
+        let current = d.slot.checked_sub(released).ok_or(-12)?;
+        mm.validate_detached(current, d)?;
+        if !mm.remove_at(current) {
+            return Err(-12);
+        }
+    }
     mm.add_locked_vm(-(unlocked as i64));
     Ok(())
 }
@@ -628,14 +775,17 @@ pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i3
 /// `addr`, inserting a clone for the right part
 /// with `vm_pgoff` advanced. Returns the index of
 /// the new right part.
-fn split_vma(mm: &mut MmStruct, idx: usize, addr: u64) -> Result<usize, i32> {
+fn split_vma_with_cap(mm: &mut MmStruct, idx: usize, addr: u64, cap: usize) -> Result<usize, i32> {
+    if idx >= mm.map_count {
+        return Err(-22);
+    }
     let Some(v) = mm.vmas[idx] else {
         return Err(-22);
     };
     if addr <= v.vm_start || addr >= v.vm_end {
         return Err(-22);
     }
-    if mm.map_count >= MAX_VMAS {
+    if mm.map_count >= cap {
         return Err(-12);
     }
     for i in (idx + 1..mm.map_count).rev() {
@@ -648,6 +798,10 @@ fn split_vma(mm: &mut MmStruct, idx: usize, addr: u64) -> Result<usize, i32> {
     mm.vmas[idx + 1] = Some(right);
     mm.map_count += 1;
     Ok(idx + 1)
+}
+
+fn split_vma(mm: &mut MmStruct, idx: usize, addr: u64) -> Result<usize, i32> {
+    split_vma_with_cap(mm, idx, addr, MAX_VMAS)
 }
 
 /// `do_mprotect_pkey()` (mm/mprotect.c:871) with
@@ -956,7 +1110,7 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
     let end = start + len;
     // Coverage walk: collect overlapping VMAs
     // and detect gaps (head, middle, trailing).
-    let mut idxs: [usize; MAX_VMAS] = [0; MAX_VMAS];
+    let mut idxs: [usize; VMA_STORAGE_CAP] = [0; VMA_STORAGE_CAP];
     let mut n = 0;
     let mut cursor = start;
     let mut gap = false;

@@ -169,11 +169,7 @@ impl BackedObjectPool {
         Ok(false)
     }
 
-    /// Take the freelist head (the `get_from_partial` pop). The
-    /// freed object's freepointer slot is left as-is (upstream
-    /// leaves stale freepointers in allocated objects; the caller
-    /// must write before reading).
-    pub fn alloc(&mut self, model: &mut BuddyObjModel<'_>) -> Result<u64, SlabError> {
+    fn pop_freelist(&self, model: &BuddyObjModel<'_>) -> Result<(i32, i32), SlabError> {
         if self.free_head < 0 {
             return Err(SlabError::ObjectPoolExhausted);
         }
@@ -185,9 +181,43 @@ impl BackedObjectPool {
             self.cache.offset,
             head as u32,
         )?;
+        Ok((head, next))
+    }
+
+    /// Take the freelist head (the `get_from_partial` pop). The
+    /// freed object's freepointer slot is left as-is (upstream
+    /// leaves stale freepointers in allocated objects; the caller
+    /// must write before reading).
+    pub fn alloc(&mut self, model: &mut BuddyObjModel<'_>) -> Result<u64, SlabError> {
+        let (head, next) = self.pop_freelist(model)?;
         self.free_head = next;
         self.inuse += 1;
         Ok(object_address(self.base_pfn, self.cache.size, head as u32))
+    }
+
+    /// Allocate and initialize an object as one model transaction. The
+    /// normal pop happens first; if the all-or-nothing backing write fails,
+    /// the two scalar freelist fields are restored and no bytes were written.
+    pub fn alloc_write(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        data: &[u8],
+    ) -> Result<u64, SlabError> {
+        let (head, next) = self.pop_freelist(model)?;
+        self.free_head = next;
+        self.inuse += 1;
+        let addr = object_address(self.base_pfn, self.cache.size, head as u32);
+        let result = if data.len() > self.cache.size as usize {
+            Err(SlabError::BackingOutOfRange(addr, data.len()))
+        } else {
+            self.write_object(model, addr, data)
+        };
+        if let Err(error) = result {
+            self.free_head = head;
+            self.inuse -= 1;
+            return Err(error);
+        }
+        Ok(addr)
     }
 
     /// Return an object to the freelist head (the `__slab_free`
@@ -257,13 +287,23 @@ impl BackedObjectPool {
 }
 
 impl PoolParts {
-    /// Release the slab back to the buddy (failure-atomic, as
-    /// `free_slab`). Afterwards the parts hold no objects.
-    pub fn free_pool(mut self, model: &mut BuddyObjModel<'_>) -> Result<Self, SlabError> {
+    /// Release the slab back to the buddy without consuming the parts.
+    /// The whole owned slab is returned, including any objects still in
+    /// use; the caller must invalidate its handles after this succeeds.
+    /// Preflight failures leave the parts available for repair and retry.
+    pub fn free_pool_mut(&mut self, model: &mut BuddyObjModel<'_>) -> Result<(), SlabError> {
         free_slab(model, &mut self.vmstat, &self.cache, self.base_pfn)?;
         self.base_pfn = 0;
         self.free_head = -1;
         self.inuse = 0;
+        Ok(())
+    }
+
+    /// Consuming compatibility wrapper around [`Self::free_pool_mut`].
+    /// As before, an error consumes and drops the parts; callers that need
+    /// retry must use `free_pool_mut` before consuming them.
+    pub fn free_pool(mut self, model: &mut BuddyObjModel<'_>) -> Result<Self, SlabError> {
+        self.free_pool_mut(model)?;
         Ok(self)
     }
 }
