@@ -172,7 +172,9 @@ read-error audit is explicitly scoped as follows:
   validation; unrelated records outside the range are preserved, while original
   record write/release failure injection remains open.
 - `mmap_region` / `do_mmap_inner` / `do_mremap`: fixed-target and region
-  intersection calls now use `try_find_vma_intersection`.
+  intersection calls now use `try_find_vma_intersection`. Grow-in-place
+  `do_mremap` checks `set` before updating `locked_vm`; the move path’s partial
+  failure after target creation remains open.
 - Address selection (`get_unmapped_area`, `get_unmapped_area_32bit`): checked
   lookup and iteration return `None` on backing read failure; production callers
   map that failure to `-ENOMEM`.
@@ -325,6 +327,18 @@ committed revision `468207f9` with a clean source tree; its raw log is
 `sibling-release-workspace.log.gz`. Affected Miri remains open. No production
 global merge callers remain; compatibility defaults are retained for external
 stores.
+
+A disposable-export `do_mremap` set-failure probe
+(`docs/evidence/directional-munmap-20261228/mremap-set-read-before.log.gz`)
+showed grow-in-place returning success and increasing `locked_vm` despite a
+failed `set`. The candidate checks `set` before updating locked accounting;
+`mremap-set-read-after.log.gz` verifies `-ENOMEM` with the original VMA and
+`locked_vm` unchanged. The permanent regression and native lib/integration debug
+and release suites and Clippy pass. Debug workspace job `05438f4a0936` passed
+1,954 tests with zero failures or ignores and matching staged Rust inputs; its
+raw log is `mremap-set-workspace.log.gz`. Full release workspace and affected
+Miri remain pending. The move path’s partial failure after target creation
+remains open.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed

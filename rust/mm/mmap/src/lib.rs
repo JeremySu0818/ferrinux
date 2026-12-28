@@ -1094,14 +1094,16 @@ pub fn do_mremap<S: VmaStore>(
             && addr + new_len <= next_start.unwrap_or_else(|| mm.task_size())
             && addr + new_len <= mm.task_size()
         {
+            let current = mm.try_get(vma_idx)?.ok_or(-12)?;
+            if !mm.set(vma_idx, VmArea {
+                vm_end: addr + new_len,
+                ..current
+            }) {
+                return Err(-12);
+            }
             if vma.vm_flags & VM_LOCKED != 0 {
                 mm.add_locked_vm(((new_len - old_len) >> PAGE_SHIFT) as i64);
             }
-            let current = mm.try_get(vma_idx)?.ok_or(-12)?;
-            mm.set(vma_idx, VmArea {
-                vm_end: addr + new_len,
-                ..current
-            });
             return Ok(addr);
         }
         // `MREMAP_MAYMOVE` without a hint: fall

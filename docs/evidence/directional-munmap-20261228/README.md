@@ -306,6 +306,22 @@ in-tree stores are migrated. The default start-split operation returns
   `0a11f96daf658cbe8b6f24427e13bd7f9c6d1b92d08f451283fa727b942b684f`.
   Affected Miri remains pending. No production global merge callers remain;
   compatibility defaults are retained for external stores.
+- `mremap-set-read-before.log.gz` shows a `FailSetStore` making grow-in-place
+  `do_mremap` return success and increment `locked_vm` despite a failed write.
+  The candidate checks `set` before updating locked accounting;
+  `mremap-set-read-after.log.gz` verifies `-ENOMEM` with the original VMA and
+  `locked_vm` unchanged. `mremap-set-focused.log.gz` preserves the permanent
+  regression. `mremap-set-lib-debug.log.gz` and `mremap-set-lib-release.log.gz`
+  each pass 26 lib tests; native debug and release each pass 46 integration
+  tests; `mremap-set-clippy.log.gz` passes. `mremap-set-fmt-base.log.gz` and
+  `mremap-set-fmt-final.log.gz` preserve the pre-existing fmt failure.
+  `mremap-set-workspace.log.gz` records job `05438f4a0936`: exit 0, 1,954 passed
+  tests in 351 result blocks, zero failed and zero ignored, with both staged
+  Rust blob identities matching the index. Its raw SHA-256 is
+  `20bff5105e246a972f0362d6cb97cf038a5b34ffdb10d95d121fc9f69db7fdbb`.
+  The workspace uses `mmap` with `test = false`; the focused mremap log remains
+  the regression evidence. Full release workspace and affected Miri remain
+  pending. The move path’s partial failure after target creation remains open.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent

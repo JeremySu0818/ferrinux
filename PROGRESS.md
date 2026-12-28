@@ -10,14 +10,14 @@ Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Earlier directional recovery has native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for VMA fixes through sticky
-merges and brk attributes. Scoped `do_mprotect` jobs `bcfcca4a90d9`/`a0f93b2454c0`
-and sibling `do_madvise`/`do_mlock` jobs `a844d30f75b9`/`116a65d153d8`, plus preflight jobs
-`06e0b84419a8`/`5529cd483792`, each passed 1,954 tests. Miri admission remains
-blocked: 5,280 MiB available < 13,312 MiB required; stale job `fb1867c92eb6` has
-`matches_index: false`. Full release workspace for the sibling candidate passed;
-post-preflight failure injection, affected Miri, and unmodeled merge attributes
-remain open. No production global merge callers remain. Allocator/VMA recovery
-is not closed. Handoff:
+merges and brk attributes. Scoped `do_mprotect`, sibling, `do_mremap`, and
+preflight jobs `bcfcca4a90d9`/`a0f93b2454c0`, `a844d30f75b9`/`116a65d153d8`,
+`05438f4a0936`, and `06e0b84419a8`/`5529cd483792` each passed 1,954 tests.
+Miri admission remains blocked: 5,280 MiB available < 13,312 MiB required;
+stale job `fb1867c92eb6` has `matches_index: false`. `do_mremap` release
+workspace is pending; post-preflight failure injection, affected Miri, unmodeled
+merge attributes, and move-path partial failure remain open. No production
+global merge callers remain. Allocator/VMA recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

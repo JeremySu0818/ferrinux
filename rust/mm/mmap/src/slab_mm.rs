@@ -2934,4 +2934,101 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    struct FailSetStore {
+        inner: crate::MmStruct,
+    }
+
+    impl FailSetStore {
+        fn new(inner: crate::MmStruct) -> Self {
+            Self { inner }
+        }
+    }
+
+    impl VmaStore for FailSetStore {
+        fn map_count(&self) -> usize {
+            self.inner.map_count
+        }
+        fn task_size(&self) -> u64 {
+            self.inner.task_size
+        }
+        fn mmap_base(&self) -> u64 {
+            self.inner.mmap_base
+        }
+        fn add_locked_vm(&mut self, delta: i64) {
+            VmaStore::add_locked_vm(&mut self.inner, delta);
+        }
+        fn find_vma(&self, addr: u64) -> Option<VmArea> {
+            VmaStore::find_vma(&self.inner, addr)
+        }
+        fn find_vma_intersection(&self, start: u64, end: u64) -> Option<usize> {
+            VmaStore::find_vma_intersection(&self.inner, start, end)
+        }
+        fn for_each_vma(&self, f: &mut dyn FnMut(&VmArea)) {
+            VmaStore::for_each_vma(&self.inner, f);
+        }
+        fn insert_region(
+            &mut self,
+            start: u64,
+            end: u64,
+            flags: u64,
+            pgoff: u64,
+            file: usize,
+        ) -> Result<u64, i32> {
+            VmaStore::insert_region(&mut self.inner, start, end, flags, pgoff, file)
+        }
+        fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32> {
+            VmaStore::replace_all(&mut self.inner, vmas)
+        }
+        fn get(&self, idx: usize) -> Option<VmArea> {
+            VmaStore::get(&self.inner, idx)
+        }
+        fn set(&mut self, _idx: usize, _vma: VmArea) -> bool {
+            false
+        }
+        fn remove_at(&mut self, idx: usize) -> bool {
+            VmaStore::remove_at(&mut self.inner, idx)
+        }
+        fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
+            VmaStore::split_vma(&mut self.inner, idx, addr)
+        }
+        fn brk(&self) -> u64 {
+            self.inner.brk
+        }
+        fn set_brk(&mut self, brk: u64) {
+            self.inner.brk = brk;
+        }
+        fn start_brk(&self) -> u64 {
+            self.inner.start_brk
+        }
+        fn locked_vm(&self) -> u64 {
+            self.inner.locked_vm
+        }
+    }
+
+    #[test]
+    fn mremap_set_failure_preserves_original() {
+        let mut inner = crate::MmStruct::default();
+        let a = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ | crate::VM_LOCKED,
+            vm_pgoff: 1,
+            vm_file: 0,
+            allocated: true,
+        };
+        inner.vmas[0] = Some(a);
+        inner.map_count = 1;
+        inner.locked_vm = 1;
+        let mut store = FailSetStore::new(inner);
+        let result = crate::do_mremap(&mut store, 0x1000, 0x1000, 0x2000, 0, 0);
+        std::println!(
+            "mremap_set result={result:?} final_a={:?} locked_vm={}",
+            store.inner.vmas[0],
+            store.inner.locked_vm
+        );
+        assert_eq!(result, Err(-12));
+        assert_eq!(store.inner.vmas[0].unwrap().vm_end, 0x2000);
+        assert_eq!(store.inner.locked_vm, 1);
+    }
 }
