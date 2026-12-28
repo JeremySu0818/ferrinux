@@ -216,8 +216,8 @@ the unreadable VMA’s own start. The candidate now uses checked lookup and
 iteration in normal, top-down, and 32-bit selection and returns `None` on backing
 read failure. The fixed regression covers both public selectors in
 `area-read-after.log.gz`; `remap_file_pages` compatibility iteration stays open.
-Debug workspace job `0ec04deb0ddc` passed 1,954 tests with matching staged inputs;
-the full release workspace and Miri verification remain open.
+Debug workspace job `0ec04deb0ddc` and full release workspace job `dc2d00cc6a34`
+passed 1,954 tests at revision `8967f706`; Miri verification remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, and address-selection fixes and currently
