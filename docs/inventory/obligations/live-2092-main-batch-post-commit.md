@@ -102,10 +102,15 @@ and `shrink_defer_error_preserves_partial_surgery` retain the failing traces,
 verify unchanged ownership after the error, and repair/retry/drain exactly once.
 Evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/`.
-Immediate non-RCU `__free_slab`/buddy failure injection and barn_shrink failure
-recovery remain open. Public `kmem_cache_free_bulk` and the PCS slow-path
-fallback still use the non-remainder bulk loop; post-builder error recovery and
-its input-order/ownership contract remain an open case. The disposable probe
+The zone-initialized immediate non-RCU `__free_slab` and shrink cases are now
+covered by the combined preflight, with last-free and shrink repair/retry and
+block reuse. Other buddy-free failure legs, deferred RCU release, and later
+charged-free/PCS failures remain open. Barn invalid-object and charged-lookup
+preflight is also covered; it does not close all barn failure recovery. Evidence
+is under `docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/`.
+Public `kmem_cache_free_bulk` and the PCS slow-path fallback still use the
+non-remainder bulk loop; post-builder error recovery and its input-order/ownership
+contract remain an open case. The disposable probe
 `public-bulk-compaction-probe.log.gz` shows committed A identities left in `p`
 after a later pre-CAS B error; its patch and raw trace are in the focused
 evidence directory. Upstream returns `void` and supplies no remaining count;

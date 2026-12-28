@@ -46,8 +46,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 - The post-`dec_slabs` continuation preflight and its two caller regressions are
   recorded in
   [the focused evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/summary.txt).
-  They do not close `smp`, `discard`, or `reclaim`; public bulk remainder
-  recovery, immediate-free/barn failures, and live concurrency remain open.
+  They do not close `smp`, `discard`, or `reclaim`; later buddy/PCS failures,
+  public bulk remainder recovery, and live concurrency remain open.
+- The combined barn and immediate-free zone-preflight corrections are recorded in
+  [combined evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/summary.txt).
+  They cover invalid barn objects and charged lookups plus the zone-initialized
+  last-free and shrink cases; they do not close `smp`, `discard`, `reclaim`, or
+  the remaining buddy, public-bulk, payload, and live-concurrency gates.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,
