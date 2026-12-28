@@ -130,7 +130,9 @@ use the same preflight; other direct recovery paths still need review.
 `free_to_pcs_bulk` also validates complete per-slab input counts before
 partitioning, so an underflow is rejected before an earlier PCS batch can commit.
 Other later errors and objects already transferred before those failures remain
-open.
+open. The non-sheaf public loop now applies the same complete per-slab count
+check before its first detached group, covering the corresponding earlier-group
+underflow without changing the API.
 
 The sibling bulk-allocation caller now has a live fast-prefix error cleanup:
 `bulk_alloc_slow_error_still_frees_fast_path_object` injects a corrupt partial-list

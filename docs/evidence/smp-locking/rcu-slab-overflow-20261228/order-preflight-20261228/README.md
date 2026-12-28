@@ -273,3 +273,21 @@ passes **323 tests in each profile** (`pcs-underflow-slub-debug.log.gz` and
 (`workspace-pcs-underflow.log.gz`, `workspace-runner-0dd2f4c3d667.log.gz`, and
 `workspace-0dd2f4c3d667-job.json`). Later post-builder errors and objects already
 transferred before other fallback failures remain open.
+
+## Non-sheaf bulk underflow preflight
+
+`non_sheaf_bulk_underflow_preserves_earlier_group` orders a valid tail object
+before an `inuse=0` object in the non-sheaf public loop. Before the generalized
+count guard, the valid group committed and the later slow free returned
+`InuseUnderflow(0,1)` (`non-sheaf-underflow-before.log.gz`). The public non-sheaf
+entry now applies the same complete per-slab count check before the first group,
+preserving `p` and both slab counters. The complete `free_tests` target passes
+33 tests, and the complete SLUB native suite passes **324 tests in each profile**
+(`non-sheaf-underflow-slub-debug.log.gz` and
+`non-sheaf-underflow-slub-release.log.gz`); formatting and Clippy are clean
+(`non-sheaf-underflow-clippy.log.gz`). Debug workspace job `feadaf23db6a` passed
+**1,936 tests** with 351 result blocks and matching staged identity
+(`workspace-non-sheaf-underflow.log.gz`,
+`workspace-runner-feadaf23db6a.log.gz`, and
+`workspace-feadaf23db6a-job.json`). Later post-builder errors and objects already
+transferred before other fallback failures remain open.

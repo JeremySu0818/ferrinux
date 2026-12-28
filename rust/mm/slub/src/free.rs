@@ -1061,11 +1061,11 @@ fn __free_to_pcs_batch_locked(
 }
 
 /// Validate that every slab has enough allocated objects for the complete
-/// input before any PCS batch can transfer an object.  Address validation is
-/// repeated here so direct callers get the same fail-loud boundary; the count
-/// check catches an underflow that would otherwise be discovered only by a
-/// later slow-free fallback after an earlier batch has committed.
-fn validate_pcs_free_counts(
+/// input before any bulk-free group can commit.  Address validation is repeated
+/// here so direct callers get the same fail-loud boundary; the count check
+/// catches an underflow that would otherwise be discovered only by a later
+/// slow-free fallback after an earlier group has committed.
+fn validate_bulk_free_counts(
     state: &SlubState,
     model: &BuddyObjModel<'_>,
     cache_id: u32,
@@ -1118,7 +1118,7 @@ pub fn free_to_pcs_bulk(
     cache_id: u32,
     p: &mut [u64],
 ) -> Result<(), SlabError> {
-    validate_pcs_free_counts(state, model, cache_id, p)?;
+    validate_bulk_free_counts(state, model, cache_id, p)?;
     // [1. init = false (recorded).] 2. the partitioning loop.
     let mut i = 0usize;
     // The baseline's `size` mutation (the hook-false `p[i] = p[--size]`
@@ -1272,7 +1272,9 @@ pub fn kmem_cache_free_bulk(
         free_to_pcs_bulk(state, model, cache_id, p)?;
         return Ok(());
     }
-    // 3. the non-sheaf loop (the detached-freelist path).
+    // 3. the non-sheaf loop (the detached-freelist path).  Apply the same
+    // pre-commit count boundary before the first detached group is freed.
+    validate_bulk_free_counts(state, model, cache_id, p)?;
     let mut size = p.len();
     loop {
         let mut df = DetachedFreelist::NONE;

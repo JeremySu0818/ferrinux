@@ -2675,3 +2675,50 @@ fn pcs_fallback_underflow_preserves_earlier_batch() {
     );
     assert_eq!(observed, (3, original_slot, original_p, 1, 0));
 }
+
+#[test]
+fn non_sheaf_bulk_underflow_preserves_earlier_group() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 920, 2);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (_a, b) = setup_ab(&mut state, &mut model, &zonelist);
+    let first = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        b,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let second = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        b,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!((first.base_pfn, second.base_pfn), (920, 921));
+    let mut first_out = [0u64; 1];
+    let mut second_out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, b, 920, &mut first_out, 1);
+    take_from_slab(&mut state, &mut model, b, 921, &mut second_out, 1);
+    slabmem::set_inuse(&mut model, 921, 0).unwrap();
+    let mut p = [second_out[0], first_out[0]];
+    let original_p = p;
+    let result = kmem_cache_free_bulk(&mut state, &mut model, b, &mut p);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+    let observed = (
+        p,
+        slabmem::inuse(&model, 920).unwrap(),
+        slabmem::inuse(&model, 921).unwrap(),
+    );
+    assert_eq!(observed, (original_p, 1, 0));
+}

@@ -79,7 +79,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   before partitioning; its underflow regression preserves the earlier batch and
   native suites pass 323 tests/profile. Later post-builder errors and objects
   already transferred before other fallback failures remain open. Workspace job
-  `0dd2f4c3d667` passed 1,935 tests with matching staged identity.
+  `0dd2f4c3d667` passed 1,935 tests with matching staged identity. The non-sheaf
+  public loop applies the same count guard; its earlier-group regression passes
+  and native suites pass 324 tests/profile. Later post-builder errors and objects
+  already transferred before other fallback failures remain open. Workspace job
+  `feadaf23db6a` passed 1,936 tests with matching staged identity.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,
