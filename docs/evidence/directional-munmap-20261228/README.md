@@ -78,12 +78,16 @@ in-tree stores are migrated. The default start-split operation returns
   `do_brk` merge behavior is unchanged. `madvise-workspace.log.gz` records job
   `acb01680759f`: exit 0, 1,954 passed tests in 351 result blocks, zero failed
   and zero ignored, with both staged Rust blob identities matching the index.
-  Affected Miri and the full release workspace remain pending.
+  `madvise-release-workspace.log.gz` records job `0a9e86906143` at revision
+  `9d2e2db7`: `cd rust && cargo test --workspace --release --locked` exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `dd89348b8bf39f3eb5b7dd4c6665633e294d495c3988b6c4defaa249125a1bfe`.
+  Affected Miri and live integration verification remain pending.
 - `madvise-fmt-base.log.gz` and `madvise-fmt-final.log.gz` record that
   `cargo fmt --check -p mmap` fails at both `HEAD` and the candidate because of
   pre-existing formatting in unchanged files. No formatting-only reformat is
   included.
-- Full release workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
+- Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
   found. The runtime C differential remains open; these Rust probes are not a

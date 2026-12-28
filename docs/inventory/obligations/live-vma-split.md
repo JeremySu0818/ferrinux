@@ -154,8 +154,8 @@ modified: the call returned `-ENOMEM` after changing the second VMA’s flags fr
 record with `try_get` before coverage or flag updates, checks subsequent reads
 and `set`, and uses checked slab merging. The fixed regression passes in
 `madvise-read-after.log.gz`; debug workspace job `acb01680759f` passed 1,954
-tests with matching staged inputs. Affected Miri and the full release workspace
-remain open.
+tests with matching staged inputs. Full release workspace job `0a9e86906143`
+also passed 1,954 tests at revision `9d2e2db7`; affected Miri remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap` and `do_madvise` fixes
 and currently has `matches_index: false`. Its result must not be used for the
