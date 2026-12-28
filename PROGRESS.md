@@ -6,20 +6,26 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Local partial commits include the deferred-preflight implementation and
-verification receipts with the enabled hook. Release workspace, current Miri,
-payload, and QEMU remain open.
-
-The candidate includes remainder restoration, oversize charging, deferred-
-continuation preflight, and main-batch unlock preflight; see
+Local partial commits include the deferred-preflight, main-batch unlock, and
+verification receipts with the enabled hook. Release workspace `82d90e0fa156`
+passed 1,918 tests in the release profile at `dc769f94` with zero failed or
+ignored cases; its raw log and identity receipt are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/`.
-Live full native passes 306/profile and affected targets plus 41 harness tests;
-formatting and Clippy pass. Workspace `77792a197dfc` passed 1,918 tests with
-exact HEAD/input identity at `724b5b8b`. Release workspace, Miri (`free_tests`/`shrink_tests`), payload,
-and QEMU remain open on the current HEAD. Miri `8b31651910f6` failed with signal
-9 in `sheaf_tests`; raw evidence is archived under
+Earlier debug/native receipts (`77792a197dfc`, 1,918 tests and 306/profile)
+are in that directory. A combined barn candidate is scratch-only at
+`/tmp/opencode/ferrinux-charged-probe`; its patch and evidence are in
+`/tmp/opencode/`. It passes affected 51/24/14/13 targets and full SLUB native
+308/308 in both profiles. It has not been promoted or verified live. A separate
+immediate-free scratch repro with `ZoneUninitialized` confirms loss of the slab
+record and node accounting after
+the final non-RCU free; a last-free preflight passes in scratch, but the shrink
+sibling and the full buddy-failure matrix remain open.
+
+Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; raw evidence is
+archived under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/miri-failed-8b31651910f6-20261228/`;
-fresh current Miri remains required. Immediate-free/barn/public-bulk recovery,
+fresh current Miri (`free_tests`/`shrink_tests`), release workspace for the
+next candidate, payload, and QEMU remain open. Public-bulk remainder recovery,
 prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck; QEMU
 remains 11.1.4.
 

@@ -1,0 +1,20 @@
+Release workspace job 82d90e0fa156: state passed, exit 0.
+HEAD: dc769f940aafbc81972d0cdd44c21d4a2a457161
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-release-workspace-dc769f94-target CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --workspace --release --locked'
+Raw log: /tmp/opencode/ferrinux-release-workspace-dc769f94.zpbJJL/runner.log
+Raw log SHA-256: d576c44bcd7a967eb50ea57a90af55dc0a37e41ceddf0f86d42e4659d9ba3bb8
+
+Workspace result: 351 result lines; 1918 passed; 0 failed; 0 ignored.
+The log contains 271 test-binary runs and 72 doc-test suites. No FAILED,
+panicked, error: test failed, or error: could not compile marker is present.
+The only warnings are the existing drivers-i2c done_after dead-code warning
+and mm/memblock unused-mut warning; no SLUB warning was emitted.
+
+Input identity: snapshot=live; the recorded HEAD equals the inspected HEAD.
+The worktree, index, and untracked-file check are clean when the operator-only
+prompts/ directory is excluded. The tested command and target directory are
+recorded above and in the preserved job JSON.
+
+Scope: release-profile workspace verification for the main-unlock HEAD. This
+receipt does not verify the later barn candidate, fresh current Miri, payload,
+QEMU, or live SMP/IRQ execution.
