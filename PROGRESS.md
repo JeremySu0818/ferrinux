@@ -17,10 +17,10 @@ passed 1,954 tests at revision `c202b3ba`; affected Miri runs remain pending. Th
 merge-recovery candidate has scratch before/after regressions and native passes.
 Debug workspace job `c6d746e7201c` and full release workspace job `b9b85fbcab7a`
 passed 1,954 tests at revision `97348e22`; affected Miri runs remain pending.
-`do_brk` and early `do_mprotect` merge callers remain follow-up. The brk-overlap
-candidate has native passes and debug workspace job `1f211c36941e` passed 1,954
-tests with matching staged inputs; its full release workspace and affected Miri
-runs remain pending. Allocator/VMA recovery is not closed. Handoff:
+`do_brk` and early `do_mprotect` merge callers remain follow-up. Brk-overlap
+debug/release workspace jobs `1f211c36941e` and `eba843ae0cef` each passed 1,954
+tests; affected Miri remains pending. Allocator/VMA recovery is not closed.
+Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

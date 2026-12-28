@@ -252,10 +252,10 @@ A disposable-export `do_brk` overlap probe
 showed an overlapping grow returning `0x3000` with A extended over B. The
 candidate now checks `[base, newbrk)` with the checked intersection API and
 returns `oldbrk` on overlap or backing read failure. The fixed regression is in
-`brk-overlap-read-after.log.gz`. Debug workspace job `1f211c36941e` passed 1,954
-tests with zero failures or ignores and matching staged Rust inputs; its raw log is
-`brk-overlap-workspace.log.gz`. The full release workspace, compatibility merge
-calls, and affected Miri verification remain open.
+`brk-overlap-read-after.log.gz`. Debug workspace job `1f211c36941e` and full
+release workspace job `eba843ae0cef` each passed 1,954 tests with zero failures
+or ignores; the release job ran at committed revision `370e7a12` with a clean
+source tree. Compatibility merge calls and affected Miri verification remain open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,

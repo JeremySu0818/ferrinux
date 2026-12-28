@@ -211,7 +211,12 @@ in-tree stores are migrated. The default start-split operation returns
   result blocks, zero failed and zero ignored, with both staged Rust blob identities
   matching the index. Its raw SHA-256 is
   `78f8a77cd13237d4f6899dee64e3f0589baed486c020369172b0991c4de62f28`.
-  The full release workspace and affected Miri runs remain pending.
+  `brk-overlap-release-workspace.log.gz` records job `eba843ae0cef` at revision
+  `370e7a12`: the full release workspace exited 0 with 1,954 passed tests, zero
+  failed and zero ignored. Its raw SHA-256 is
+  `935c19d1ce5bba8ac92d78068455185e6af91968761ea277ea231b7c191b2b9e`.
+  Affected Miri remains pending. The workspace uses `mmap` with `test = false`;
+  the focused `brk-overlap-read-after.log.gz` remains the regression evidence.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
