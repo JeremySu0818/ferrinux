@@ -1833,11 +1833,12 @@ mod checked_read_tests {
                         NUMA_NO_NODE,
                     )
                     .unwrap();
+                    let flags = crate::VM_READ | crate::VM_WRITE | crate::VM_MAYREAD | crate::VM_MAYWRITE | crate::VM_MAYEXEC;
                     let a = VmArea {
                         vm_start: 0x1000,
                         vm_end: 0x2000,
-                        vm_flags: crate::VM_READ,
-                        vm_pgoff: 0,
+                        vm_flags: flags,
+                        vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
                     };
@@ -2043,6 +2044,157 @@ mod checked_read_tests {
                 }
                 run(false, 945);
                 run(true, 946);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn brk_extension_requires_matching_attributes() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(compatible: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let data_flags = crate::VM_READ
+                        | crate::VM_WRITE
+                        | crate::VM_MAYREAD
+                        | crate::VM_MAYWRITE
+                        | crate::VM_MAYEXEC;
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: if compatible {
+                            data_flags
+                        } else {
+                            crate::VM_READ | crate::VM_MAYREAD
+                        },
+                        vm_pgoff: 1,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    mm.insert(a).unwrap();
+                    mm.brk = 0x2000;
+                    mm.start_brk = 0x1000;
+                    let result = crate::do_brk(&mut mm, 0x3000, crate::DEFAULT_MAX_MAP_COUNT);
+                    std::println!(
+                        "compatible={compatible} result={result:#x} brk={:#x} final_a={:?} final_b={:?}",
+                        mm.brk,
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    assert_eq!(result, 0x3000);
+                    assert_eq!(mm.brk, 0x3000);
+                    if compatible {
+                        assert_eq!(mm.map_count(), 1);
+                        assert_eq!(mm.get(0).unwrap().vm_end, 0x3000);
+                        assert_eq!(mm.get(0).unwrap().vm_flags, data_flags);
+                        assert!(mm.get(1).is_none());
+                    } else {
+                        assert_eq!(mm.get(0), Some(a));
+                        let b = mm.get(1).unwrap();
+                        assert_eq!(b.vm_start, 0x2000);
+                        assert_eq!(b.vm_end, 0x3000);
+                        assert_eq!(b.vm_flags, data_flags);
+                        assert_eq!(b.vm_pgoff, 2);
+                        assert_eq!(mm.map_count(), 2);
+                    }
+                }
+                run(true, 950);
+                run(false, 951);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn brk_expansion_does_not_global_merge() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::VM_READ
+                        | crate::VM_WRITE
+                        | crate::VM_MAYREAD
+                        | crate::VM_MAYWRITE
+                        | crate::VM_MAYEXEC;
+                    let p = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags,
+                        vm_pgoff: 1,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let a = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_pgoff: 2,
+                        ..p
+                    };
+                    mm.insert(p).unwrap();
+                    mm.insert(a).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    mm.brk = 0x3000;
+                    mm.start_brk = 0x2000;
+                    let result = crate::do_brk(&mut mm, 0x4000, crate::DEFAULT_MAX_MAP_COUNT);
+                    std::println!(
+                        "global_merge fail_free={fail_free} result={result:#x} brk={:#x} final_p={:?} final_a={:?}",
+                        mm.brk,
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    assert_eq!(result, 0x4000);
+                    assert_eq!(mm.brk, 0x4000);
+                    assert_eq!(mm.get(0), Some(p));
+                    let extended = VmArea {
+                        vm_end: 0x4000,
+                        ..a
+                    };
+                    assert_eq!(mm.get(1), Some(extended));
+                    assert_eq!(mm.map_count(), 2);
+                }
+                run(false, 952);
+                run(true, 953);
             })
             .unwrap()
             .join()

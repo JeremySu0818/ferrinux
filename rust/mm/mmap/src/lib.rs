@@ -1339,12 +1339,20 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
         Ok(Some(_)) | Err(_) => return oldbrk,
         Ok(None) => {}
     }
-    // Extend the VMA ending exactly at `base`.
+    let data_flags = VM_READ | VM_WRITE | VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC;
+    // Extend only when the pinned merge attributes match.  Otherwise
+    // do_brk_flags allocates a new anonymous VMA instead of changing the old one.
     let mut extend = None;
     for i in 0..mm.map_count() {
         match mm.try_get(i) {
             Ok(Some(v)) if v.vm_end == base => {
-                extend = Some((i, v));
+                let pages = (v.vm_end - v.vm_start) >> PAGE_SHIFT;
+                if v.vm_flags == data_flags
+                    && v.vm_file == 0
+                    && v.vm_pgoff + pages == base >> PAGE_SHIFT
+                {
+                    extend = Some((i, v));
+                }
                 break;
             }
             Ok(_) => {}
@@ -1362,10 +1370,8 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
             return oldbrk;
         }
         mm.set_brk(brk);
-        mm.merge_adjacent();
         return brk;
     }
-    let data_flags = VM_READ | VM_WRITE | VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC;
     if mmap_region(mm, base, newbrk, data_flags, base >> PAGE_SHIFT, 0).is_err() {
         return oldbrk;
     }

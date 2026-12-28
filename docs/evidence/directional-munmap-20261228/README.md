@@ -217,6 +217,26 @@ in-tree stores are migrated. The default start-split operation returns
   `935c19d1ce5bba8ac92d78068455185e6af91968761ea277ea231b7c191b2b9e`.
   Affected Miri remains pending. The workspace uses `mmap` with `test = false`;
   the focused `brk-overlap-read-after.log.gz` remains the regression evidence.
+- `brk-attributes-read-before.log.gz` shows a read-only brk VMA being extended
+  in place. The candidate checks the represented flags, file, and pgoff merge
+  attributes and allocates a new data VMA on mismatch; `brk-attributes-read-after.log.gz`
+  verifies the original record remains unchanged and the new record is inserted.
+  `brk-global-merge-before.log.gz` shows the old post-extension global merge
+  coalescing P/A normally and leaving them overlapping after a forced free
+  failure. `brk-global-merge-after.log.gz` verifies P remains unchanged and only
+  A is extended in both controls. The earlier overlap fixture was corrected to
+  use compatible brk attributes. `brk-attributes-focused.log.gz` passes the four
+  brk tests; `brk-attributes-lib-debug.log.gz` and `brk-attributes-lib-release.log.gz`
+  each pass 16 lib tests; native debug and release each pass 46 integration tests;
+  `brk-attributes-clippy.log.gz` passes. `brk-attributes-fmt-base.log.gz` and
+  `brk-attributes-fmt-final.log.gz` preserve the pre-existing fmt failure.
+  `brk-attributes-workspace.log.gz` records job `6db9564e0522`: exit 0, 1,954
+  passed tests in 351 result blocks, zero failed and zero ignored, with both
+  staged Rust blob identities matching the index. Its raw SHA-256 is
+  `c2c3f4ce6f237b0e87eba2622ba7bac50c2e0cfa61e41ea6a2a1d5e23878ab50`.
+  The workspace uses `mmap` with `test = false`; the focused brk logs remain the
+  regression evidence. Affected Miri remains pending. Sticky/policy/uffd/anon
+  merge attributes and live differential verification remain open.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid

@@ -143,8 +143,10 @@ read-error audit is explicitly scoped as follows:
   atomicity and rollback/dual-error ownership remain open.
 - `do_brk`: checked preflight, initial lookup, grow iteration, extend reads/`set`,
   and `[base, newbrk)` intersection now reject overlap or backing read failure
-  with `oldbrk` before mutation; compatibility merge calls and write failure
-  atomicity remain open.
+  with `oldbrk` before mutation. Extension requires the represented flags, file,
+  and pgoff merge attributes to match; otherwise a new data VMA is allocated.
+  The unrelated post-extension global merge is removed. Sticky/policy/uffd/anon
+  attributes and write failure atomicity remain open.
 - `do_mlock`: preflight, checked iteration and post-split reads, checked `set`,
   accounting after a successful write, and checked successful-path merge are
   implemented; split/write/merge failure atomicity remains open.
@@ -258,7 +260,21 @@ returns `oldbrk` on overlap or backing read failure. The fixed regression is in
 `brk-overlap-read-after.log.gz`. Debug workspace job `1f211c36941e` and full
 release workspace job `eba843ae0cef` each passed 1,954 tests with zero failures
 or ignores; the release job ran at committed revision `370e7a12` with a clean
-source tree. Compatibility merge calls and affected Miri verification remain open.
+source tree. The earlier overlap candidate's affected Miri verification remains open.
+
+A disposable-export brk attribute/merge probe
+(`docs/evidence/directional-munmap-20261228/brk-attributes-read-before.log.gz`)
+showed a read-only brk VMA being extended in place. The candidate now checks the
+represented flags, file, and pgoff attributes and allocates a new data VMA on
+mismatch. `brk-global-merge-before.log.gz` also showed the old global merge
+coalescing P/A and leaving them overlapping after a forced free failure. The
+fixed logs cover compatible and incompatible extension and verify that only A is
+extended without a global merge. Native lib/integration debug and release suites
+and Clippy pass. Debug workspace job `6db9564e0522` passed 1,954 tests with zero
+failures or ignores and matching staged Rust inputs; its raw log is
+`brk-attributes-workspace.log.gz`. Full release workspace and affected Miri
+verification remain open. Sticky/policy/uffd/anon merge attributes, prior brk
+write failure atomicity, and live differential verification remain open.
 
 A disposable-export early-`do_mprotect` probe
 (`docs/evidence/directional-munmap-20261228/mprotect-early-read-before.log.gz`)
