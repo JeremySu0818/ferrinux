@@ -192,6 +192,7 @@
       "evidence": [
         "docs/evidence/repair/",
         "docs/evidence/vma-boundaries/",
+        "docs/evidence/directional-munmap-20261228/brk-protect/",
         "docs/evidence/cache-shrink/",
         "docs/evidence/reclaim/",
         "docs/evidence/offline-cpuhp/",

@@ -8,16 +8,16 @@ operation and a stale-pair regression with a no-conflict control.
 
 Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
-Earlier directional recovery has native debug/release and Clippy passes.
-The remap target/check_prep/overlap/fixed-target/multi-VMA/zero-length/capacity/lock
-fixes add fifteen regression tests; native debug/release pass 27 lib and 60
-integration tests each, Clippy passes, and debug/release workspace gates pass
-1,968 tests. Earlier VMA workspace gates passed 1,954 tests. An unrelated
-`llist::del_all` workspace failure passed alone on candidate and base; the retry passed.
-Miri admission remains blocked: 5,280 MiB available < 13,312 MiB required;
-stale job `fb1867c92eb6` failed with SIGKILL and has `matches_index: false`.
+VMA recovery now covers raw brk failures, guard gaps and per-record
+mprotect, madvise and mlock changes. Native mmap passes 117 per profile, fmt and Clippy
+pass, and both workspace profiles pass 2,025 including 33 mmap unit tests.
+See `docs/evidence/directional-munmap-20261228/brk-protect/`.
+35 C comparisons match including fixed abort and in-place growth.
+Next resolve move cleanup return and accounting. Miri admission
+blocked at 3,335 MiB available vs 13,312 required. The operator stopped
+stale job `fb1867c92eb6` on different inputs.
 Post-preflight failure injection, lock-clear rollback/dual-error ownership,
-affected Miri, unmodeled merge attributes, unfaulted-anonymous self-merge/pgoff
+affected Miri, unmodeled merge attributes, anonymous fault lineage
 state, and the move-path differential conflict remain open. No production
 global merge callers remain. Allocator/VMA recovery is not closed.
 Handoff:

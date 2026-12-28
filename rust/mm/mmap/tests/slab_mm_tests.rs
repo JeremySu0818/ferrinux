@@ -3,16 +3,16 @@
 //! overlap and range failures, exhaustion, and unmap recycling.
 
 use buddy::{
-    BuddyObjModel, MIGRATE_UNMOVABLE, MemmapSpan, NR_SECTION_ROOTS, PageArena, SectionTable,
-    ZONE_DMA, zone_spans,
+    zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
+    NR_SECTION_ROOTS, ZONE_DMA,
 };
 use memblock::RegionList;
-use mmap::slab_mm::{SlabMmStruct, deserialize, serialize};
+use mmap::slab_mm::{deserialize, serialize, SlabMmStruct};
 use mmap::{
-    MADV_RANDOM, MADV_REMOVE, MADV_SEQUENTIAL, MAP_ANONYMOUS, MAP_FIXED, MAP_PRIVATE, MAX_VMAS,
-    MREMAP_MAYMOVE, MmStruct, PROT_READ, PROT_WRITE, VM_READ, VmArea, VmaStore, do_brk, do_madvise,
-    do_mlock, do_mmap, do_mprotect, do_mremap, do_munlock, do_munmap, get_unmapped_area,
-    mmap_region, remap_file_pages,
+    do_brk, do_madvise, do_mlock, do_mmap, do_mprotect, do_mremap, do_munlock, do_munmap,
+    get_unmapped_area, mmap_region, remap_file_pages, MmStruct, VmArea, VmaStore, MADV_RANDOM,
+    MADV_REMOVE, MADV_SEQUENTIAL, MAP_ANONYMOUS, MAP_FIXED, MAP_PRIVATE, MAX_VMAS, MREMAP_MAYMOVE,
+    PROT_READ, PROT_WRITE, VM_READ,
 };
 use slub::cache::KmemCache;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
@@ -150,6 +150,7 @@ fn vma(start: u64, end: u64) -> VmArea {
         vm_pgoff: 0,
         vm_file: 0,
         allocated: true,
+        unfaulted_anon: false,
     }
 }
 
@@ -159,6 +160,16 @@ fn record_roundtrip() {
     v.vm_pgoff = 0x42;
     v.vm_file = 9;
     assert_eq!(deserialize(&serialize(&v)), v);
+    let old = serialize(&v);
+    assert_eq!(&old[41..], &[0; 23]);
+    v.vm_file = 0;
+    v.unfaulted_anon = true;
+    let bytes = serialize(&v);
+    assert_eq!(bytes[41], 1);
+    assert_eq!(&bytes[42..], &[0; 22]);
+    assert_eq!(deserialize(&bytes), v);
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(core::mem::size_of::<VmArea>(), 48);
 }
 
 #[test]
@@ -902,7 +913,23 @@ fn do_munmap_directional_capacity_matrix() {
                     .iter()
                     .map(|v| (v.vm_start, v.vm_end, v.vm_pgoff))
                     .collect();
-                println!("{} result={:?} ranges={:?}", case.name, result, ranges);
+                // Machine-readable observation for tools/oracle/vma.
+                let pages: u64 = ranges
+                    .iter()
+                    .map(|(lo, hi, _)| (hi - lo) / mmap::PAGE_SIZE)
+                    .sum();
+                print!(
+                    "{} ret={} count={} total={} locked={}",
+                    case.name,
+                    result.err().unwrap_or(0),
+                    mm.map_count(),
+                    pages,
+                    mm.locked_vm
+                );
+                for &(lo, hi, offset) in &ranges {
+                    print!(" {lo},{hi},{offset}");
+                }
+                println!();
                 if result != case.expected || ranges.as_slice() != case.ranges {
                     failures.push(case.name);
                 }
@@ -912,6 +939,58 @@ fn do_munmap_directional_capacity_matrix() {
                 "directional cases failed: {:?}",
                 failures
             );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn mremap_copy_then_source_split_matrix() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            for (fail, capacity) in [(0, 4), (1, 2), (2, 3)] {
+                let mut fixture = Fixture::default();
+                let mut model = fixture.seeded_model();
+                let mut mm = new_mm_with_capacity(&mut model, 740 + fail, capacity);
+                mm.insert(vma(0x1000, 0x5000)).unwrap();
+                let result = do_mremap(
+                    &mut mm,
+                    0x3000,
+                    0x1000,
+                    0x1000,
+                    MREMAP_MAYMOVE | mmap::MREMAP_FIXED,
+                    0x9000,
+                );
+                let records = snapshot(&mm);
+                let pages: u64 = records
+                    .iter()
+                    .map(|v| (v.vm_end - v.vm_start) / mmap::PAGE_SIZE)
+                    .sum();
+                println!("move fail={fail} result={result:?}");
+                print!("cleanup fail={fail} count={} total={pages}", mm.map_count());
+                for v in &records {
+                    print!(" {},{},{}", v.vm_start, v.vm_end, v.vm_pgoff);
+                }
+                println!();
+                assert_eq!(mm.find_vma(0x9000).unwrap().vm_pgoff, 2);
+                if fail == 0 {
+                    assert_eq!(result, Ok(0x9000));
+                    assert!(mm.find_vma_intersection(0x3000, 0x4000).is_none());
+                } else {
+                    // The model still reports the allocation error. The C
+                    // helper returns void, so only compare surviving state.
+                    assert_eq!(result, Err(-12));
+                    assert!(mm.find_vma_intersection(0x3000, 0x4000).is_some());
+                }
+                do_munmap(&mut mm, 0x1000, 0x9000).unwrap();
+                assert_eq!(mm.map_count(), 0);
+                for i in 0..u64::from(capacity) {
+                    mm.insert(vma((i + 1) << 12, (i + 2) << 12)).unwrap();
+                }
+                assert_eq!(mm.insert(vma(0x9000, 0xa000)), Err(-12));
+            }
         })
         .unwrap()
         .join()

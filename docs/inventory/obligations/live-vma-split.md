@@ -445,8 +445,8 @@ failure and passing candidate/base checks are preserved. File-specific
 restrictions, capacity preflight, later failure ownership, the source-unmap
 conflict, runtime C differential, and affected Miri remain open.
 
-The map-count preflight follow-up applies the pinned early headroom arithmetic
-using the model's `MAX_VMAS` limit: `+2` normally and `+5` with `DONTUNMAP`,
+The earlier map-count preflight used an incorrect normal headroom of
+`+2` (corrected below) and `+5` with `DONTUNMAP`,
 before destination unmap. Regressions cover 62/63/64 and 59/60 boundaries with
 rejected records unchanged. Native debug/release pass 27 lib and 59 integration
 tests each, Clippy is clean (the earlier warning is retained), and
@@ -471,11 +471,35 @@ with source and target present and `locked_vm = 2`. Pinned flag clearing is
 infallible under the mmap write lock; rollback and dual-error ownership remain
 open, and no cleanup rule was changed.
 
-Self-merge and unfaulted-anonymous `pgoff` behavior remains blocked: `VmArea`
-does not represent `anon_vma`, so pinned `copy_vma()` unfaulted-anonymous offset
-rewriting and the `keep_source` self-merge prohibition cannot be reproduced
-safely. A runtime C differential and explicit anonymous state are required
-before changing merge behavior.
+The [heap and protection probes](../../evidence/directional-munmap-20261228/brk-protect/README.md)
+supersede the intermediate 1,969-test brk-align logs. Heap failures return
+the raw break. Growth distinguishes ordinary neighbors from downward stacks.
+Protection changes merge only immediate neighbors of a changed record before
+splitting. The slab test follows survivor addresses, failed release and reuse.
+Advice and lock changes share this operation. Advice continues after gaps,
+locking stops, and unlocking bypasses lock admission. Two-sided merge
+preflight rejects insufficient release counts before changing either owner.
+Both workspace profiles include 29 mmap unit tests and pass 2,013 tests.
+Verify failures after preflight, rollback, live limits and syscall behavior,
+the C differential and affected Miri before closure.
+
+The [pinned VMA comparison](../../evidence/directional-munmap-20261228/brk-protect/README.md)
+matches six directional unmap cases, twelve early limit checks (+4 or +5)
+and three post-copy cleanup states. The source-unmap return and commit
+accounting conflict remains. Fixed shrink now removes the tail before
+copying. Both fixed and hinted DONTUNMAP isolate locked subranges, clear
+the old lock mask and avoid double charging. Verify file and huge-page
+constraints, post-copy failures and real page-table moves separately.
+
+Fresh private anonymous mappings and new heap VMAs now carry explicit
+unfaulted state in both stores. Six pinned copy_vma cases match on object
+identity, range and offset, including retained adjacent sources. Imported
+records do not imply this state. Fault attachment, lineage, fork and
+unlink remain open. MAP_FIXED admission errors preserve the old mapping.
+Four pinned __mmap_region cases match after gathering and clearing. A
+new object competes for space before target release. Allocation failure
+leaves a gap and charges only surviving locked pages. Pre-clear charge
+denial, actual PTE teardown, callbacks and dual-error cleanup remain open.
 
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,

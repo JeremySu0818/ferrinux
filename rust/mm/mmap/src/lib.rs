@@ -119,6 +119,9 @@ pub struct VmArea {
     /// The backing file handle (0 = anonymous).
     pub vm_file: usize,
     pub allocated: bool,
+    /// A private anonymous mapping known to have no anon_vma. A file
+    /// handle of zero alone cannot establish this for imported records.
+    pub unfaulted_anon: bool,
 }
 
 /// A target record marked for removal by `do_munmap`.  The record remains
@@ -217,7 +220,20 @@ pub trait VmaStore {
         flags: u64,
         pgoff: u64,
         file: usize,
-    ) -> Result<u64, i32>;
+    ) -> Result<u64, i32> {
+        self.insert_mapping(mapping(start, end, flags, pgoff, file), None)
+    }
+    /// Insert the complete record. When copying a retained anonymous VMA,
+    /// exclude its start address from both neighbor merge candidates.
+    fn insert_mapping(&mut self, vma: VmArea, exclude: Option<u64>) -> Result<u64, i32>;
+    /// Commit a fixed replacement after gathering overlaps. Inline stores
+    /// need no separate backing object. Backed stores must allocate before
+    /// releasing any target when no neighbor can absorb the mapping.
+    fn replace_mapping(&mut self, vma: VmArea, targets: &[Option<DetachedVma>]) -> Result<(), i32> {
+        release_targets(self, targets)?;
+        self.insert_mapping(vma, None)?;
+        Ok(())
+    }
     /// Rebuild the store from a dense, sorted VMA list.
     fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32>;
     /// The record at slot `idx`, by value.
@@ -290,6 +306,7 @@ pub trait VmaStore {
                     VmArea {
                         vm_end: b.vm_end,
                         vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
+                        unfaulted_anon: a.unfaulted_anon && b.unfaulted_anon,
                         ..a
                     },
                 );
@@ -367,6 +384,7 @@ impl VmaStore for MmStruct {
                     VmArea {
                         vm_end: b.vm_end,
                         vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
+                        unfaulted_anon: a.unfaulted_anon && b.unfaulted_anon,
                         ..a
                     },
                 ) {
@@ -382,15 +400,18 @@ impl VmaStore for MmStruct {
         }
         Ok(())
     }
-    fn insert_region(
-        &mut self,
-        start: u64,
-        end: u64,
-        flags: u64,
-        pgoff: u64,
-        file: usize,
-    ) -> Result<u64, i32> {
-        insert_region(self, start, end, flags, pgoff, file)
+    fn insert_mapping(&mut self, vma: VmArea, exclude: Option<u64>) -> Result<u64, i32> {
+        if !merge_new_range(self, vma, exclude)? {
+            if self.map_count >= MAX_VMAS {
+                return Err(-12);
+            }
+            let pos = self.vmas[..self.map_count]
+                .partition_point(|slot| slot.is_some_and(|v| v.vm_start < vma.vm_start));
+            self.vmas.copy_within(pos..self.map_count, pos + 1);
+            self.vmas[pos] = Some(vma);
+            self.map_count += 1;
+        }
+        Ok(vma.vm_start)
     }
     fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32> {
         if vmas.len() > MAX_VMAS {
@@ -559,137 +580,95 @@ pub fn mmap_region<S: VmaStore>(
     pgoff: u64,
     file: usize,
 ) -> Result<u64, i32> {
-    if mm.try_find_vma_intersection(start, end)?.is_some() {
-        return Err(-12); // -ENOMEM (overlap)
-    }
-    if start >= end {
-        return Err(-22);
-    }
-    let flags = if flags & VM_SPECIAL != 0 {
-        flags & !VM_LOCKED
-    } else {
-        flags
-    };
-    mm.insert_region(start, end, flags, pgoff, file)?;
-    if flags & VM_LOCKED != 0 {
-        mm.add_locked_vm(((end - start) >> PAGE_SHIFT) as i64);
-    }
-    Ok(start)
+    install_mapping(mm, mapping(start, end, flags, pgoff, file), None)
 }
 
-fn insert_region(
-    mm: &mut MmStruct,
-    start: u64,
-    end: u64,
-    flags: u64,
-    pgoff: u64,
-    file: usize,
-) -> Result<u64, i32> {
-    // Merge with the previous VMA if adjacent and
-    // mergeable; then with the next if the
-    // extended range is still mergeable.
-    let prev = mm
-        .vmas
-        .iter()
-        .flatten()
-        .rev()
-        .find(|v| v.vm_end <= start)
-        .copied();
-    if let Some(prev) = prev {
-        if prev.vm_end == start
-            && vma_flags_mergeable(prev.vm_flags, flags)
-            && prev.vm_file == file
-            && prev.vm_flags & VM_SPECIAL == 0
-            && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> PAGE_SHIFT) == pgoff
-        {
-            let idx = mm
-                .vmas
-                .iter()
-                .position(|s| s.as_ref().is_some_and(|v| v.vm_start == prev.vm_start))
-                .unwrap();
-            let mut merged = prev;
-            merged.vm_end = end;
-            merged.vm_flags = vma_merged_flags(prev.vm_flags, flags);
-            // Next VMA merge (pgoff of `next` follows
-            // the new range).
-            let next_idx = mm
-                .vmas
-                .iter()
-                .position(|s| s.as_ref().is_some_and(|v| v.vm_start == end));
-            if let Some(ni) = next_idx {
-                let next = mm.vmas[ni].unwrap();
-                if vma_flags_mergeable(next.vm_flags, flags)
-                    && next.vm_file == file
-                    && next.vm_flags & VM_SPECIAL == 0
-                    && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
-                {
-                    merged.vm_end = next.vm_end;
-                    merged.vm_flags = vma_merged_flags(merged.vm_flags, next.vm_flags);
-                    // Remove the next slot, shifting
-                    // the dense prefix down by one.
-                    for j in ni..mm.map_count - 1 {
-                        mm.vmas[j] = mm.vmas[j + 1].take();
-                    }
-                    mm.vmas[mm.map_count - 1] = None;
-                    mm.map_count -= 1;
-                    let mi = mm
-                        .vmas
-                        .iter()
-                        .position(|s| s.as_ref().is_some_and(|v| v.vm_start == prev.vm_start))
-                        .unwrap();
-                    mm.vmas[mi] = Some(merged);
-                    return Ok(start);
-                }
-            }
-            mm.vmas[idx] = Some(merged);
-            return Ok(start);
-        }
-    }
-    // No previous merge: try merging with the
-    // next VMA (top-down placements insert
-    // below an existing VMA).
-    if let Some(ni) = mm
-        .vmas
-        .iter()
-        .position(|s| s.as_ref().is_some_and(|v| v.vm_start == end))
-    {
-        let next = mm.vmas[ni].unwrap();
-        if vma_flags_mergeable(next.vm_flags, flags)
-            && next.vm_file == file
-            && next.vm_flags & VM_SPECIAL == 0
-            && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
-        {
-            mm.vmas[ni] = Some(VmArea {
-                vm_start: start,
-                vm_pgoff: pgoff,
-                vm_flags: vma_merged_flags(next.vm_flags, flags),
-                ..next
-            });
-            return Ok(start);
-        }
-    }
-    if mm.map_count >= MAX_VMAS {
-        return Err(-12);
-    }
-    // The occupied slots are dense at `[0, map_count)`
-    // in ascending `vm_start` order.
-    let pos = mm.vmas[..mm.map_count]
-        .iter()
-        .filter(|s| s.as_ref().is_some_and(|v| v.vm_start < start))
-        .count();
-    for i in (pos..mm.map_count).rev() {
-        mm.vmas[i + 1] = mm.vmas[i].take();
-    }
-    mm.vmas[pos] = Some(VmArea {
+fn mapping(start: u64, end: u64, flags: u64, pgoff: u64, file: usize) -> VmArea {
+    VmArea {
         vm_start: start,
         vm_end: end,
         vm_flags: flags,
         vm_pgoff: pgoff,
         vm_file: file,
         allocated: true,
-    });
-    mm.map_count += 1;
+        unfaulted_anon: false,
+    }
+}
+
+fn install_mapping<S: VmaStore>(
+    mm: &mut S,
+    mut vma: VmArea,
+    exclude: Option<u64>,
+) -> Result<u64, i32> {
+    let start = vma.vm_start;
+    let end = vma.vm_end;
+    if mm.try_find_vma_intersection(start, end)?.is_some() {
+        return Err(-12);
+    }
+    if start >= end {
+        return Err(-22);
+    }
+    if vma.vm_flags & VM_SPECIAL != 0 {
+        vma.vm_flags &= !VM_LOCKED;
+    }
+    mm.insert_mapping(vma, exclude)?;
+    if vma.vm_flags & VM_LOCKED != 0 {
+        mm.add_locked_vm(((end - start) >> PAGE_SHIFT) as i64);
+    }
     Ok(start)
+}
+
+// copy_vma may keep the source immediately before or after the new
+// range. Exclude that owner only, leaving the other neighbor eligible.
+fn merge_new_range<S: VmaStore>(
+    mm: &mut S,
+    vma: VmArea,
+    exclude: Option<u64>,
+) -> Result<bool, i32> {
+    let mut left = None;
+    let mut right = None;
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else { continue };
+        if Some(v.vm_start) == exclude {
+            continue;
+        }
+        if can_join(v, vma) {
+            left = Some((i, v));
+        } else if can_join(vma, v) {
+            right = Some((i, v));
+        }
+    }
+    if let Some((i, prev)) = left {
+        let mut merged = VmArea {
+            vm_end: vma.vm_end,
+            vm_flags: vma_merged_flags(prev.vm_flags, vma.vm_flags),
+            unfaulted_anon: prev.unfaulted_anon && vma.unfaulted_anon,
+            ..prev
+        };
+        if let Some((j, next)) = right {
+            merged.vm_end = next.vm_end;
+            merged.vm_flags = vma_merged_flags(merged.vm_flags, next.vm_flags);
+            merged.unfaulted_anon &= next.unfaulted_anon;
+            expand_neighbor(mm, i, prev, merged, j, None)?;
+        } else if !mm.set(i, merged) {
+            return Err(-12);
+        }
+        return Ok(true);
+    }
+    if let Some((i, next)) = right {
+        let merged = VmArea {
+            vm_start: vma.vm_start,
+            vm_pgoff: vma.vm_pgoff,
+            vm_flags: vma_merged_flags(next.vm_flags, vma.vm_flags),
+            unfaulted_anon: next.unfaulted_anon && vma.unfaulted_anon,
+            ..next
+        };
+        if !mm.set(i, merged) {
+            return Err(-12);
+        }
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// Translate `prot` / `flags` into `vm_flags`
@@ -739,6 +718,15 @@ pub fn vm_flags_from(prot: u32, flags: u32) -> u64 {
 /// are removed, or split/trimmed at the range
 /// boundaries (`do_vmi_align_munmap` model).
 pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i32> {
+    clear_range(mm, start, len, None)
+}
+
+fn clear_range<S: VmaStore>(
+    mm: &mut S,
+    start: u64,
+    len: u64,
+    replacement: Option<VmArea>,
+) -> Result<(), i32> {
     if start & (PAGE_SIZE - 1) != 0
         || start > mm.task_size()
         || len > mm.task_size().saturating_sub(start)
@@ -822,7 +810,7 @@ pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i3
     // the model's reattach path and preserves all completed splits.
     let mut detached: [Option<DetachedVma>; VMA_STORAGE_CAP] = core::array::from_fn(|_| None);
     let mut detached_len = 0usize;
-    let mut unlocked = 0u64;
+
     for i in 0..mm.map_count() {
         let Some(v) = mm.try_get(i)? else {
             continue;
@@ -835,9 +823,6 @@ pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i3
         }
         detached[detached_len] = Some(mm.detached_record(i)?);
         detached_len += 1;
-        if v.vm_flags & VM_LOCKED != 0 {
-            unlocked += (v.vm_end.min(end) - v.vm_start.max(start)) >> PAGE_SHIFT;
-        }
     }
     if detached_len == 0 {
         return Err(-12);
@@ -854,16 +839,35 @@ pub fn do_munmap<S: VmaStore>(mm: &mut S, start: u64, len: u64) -> Result<(), i3
         mm.validate_detached(d.slot, d)?;
     }
 
+    let targets = &detached[..detached_len];
+    if let Some(vma) = replacement {
+        mm.replace_mapping(vma, targets)?;
+        if vma.vm_flags & VM_LOCKED != 0 {
+            mm.add_locked_vm((len >> PAGE_SHIFT) as i64);
+        }
+        return Ok(());
+    }
+    release_targets(mm, targets)
+}
+
+fn release_targets<S: VmaStore + ?Sized>(
+    mm: &mut S,
+    targets: &[Option<DetachedVma>],
+) -> Result<(), i32> {
     // Remove in address order.  Each earlier removal shifts later slots left,
     // so adjust the saved index and validate identity again before freeing.
-    for (released, d) in detached[..detached_len].iter().flatten().enumerate() {
+    for (released, target) in targets.iter().enumerate() {
+        let d = target.as_ref().ok_or(-12)?;
         let current = d.slot.checked_sub(released).ok_or(-12)?;
         mm.validate_detached(current, d)?;
         if !mm.remove_at(current) {
             return Err(-12);
         }
+        // A failed later release must not leave a charge for a freed VMA.
+        if d.vma.vm_flags & VM_LOCKED != 0 {
+            mm.add_locked_vm(-(((d.vma.vm_end - d.vma.vm_start) >> PAGE_SHIFT) as i64));
+        }
     }
-    mm.add_locked_vm(-(unlocked as i64));
     Ok(())
 }
 
@@ -898,6 +902,157 @@ fn split_vma_with_cap(mm: &mut MmStruct, idx: usize, addr: u64, cap: usize) -> R
 
 fn split_vma(mm: &mut MmStruct, idx: usize, addr: u64) -> Result<usize, i32> {
     split_vma_with_cap(mm, idx, addr, MAX_VMAS)
+}
+
+fn can_join(left: VmArea, right: VmArea) -> bool {
+    left.vm_end == right.vm_start
+        && left.vm_flags & VM_SPECIAL == 0
+        && left.vm_file == right.vm_file
+        && vma_flags_mergeable(left.vm_flags, right.vm_flags)
+        && left
+            .vm_pgoff
+            .wrapping_add((left.vm_end - left.vm_start) >> PAGE_SHIFT)
+            == right.vm_pgoff
+}
+
+// Expand one neighbor and shrink or release the other record. Both stores
+// keep the original slot attached on a failed removal. Restore the expanded
+// record before returning so the two ranges cannot overlap on retry.
+fn expand_neighbor<S: VmaStore>(
+    mm: &mut S,
+    target: usize,
+    original: VmArea,
+    expanded: VmArea,
+    other: usize,
+    remainder: Option<VmArea>,
+) -> Result<(), i32> {
+    if !mm.set(target, expanded) {
+        return Err(-12);
+    }
+    let committed = match remainder {
+        Some(vma) => mm.set(other, vma),
+        None => mm.remove_at(other),
+    };
+    if !committed {
+        if !mm.set(target, original) {
+            return Err(-12);
+        }
+        return Err(-12);
+    }
+    Ok(())
+}
+
+// vma_modify considers only the immediate neighbors of the changed part.
+// Return the slot and end of the surviving mapping, including any right merge.
+fn vma_modify_flags<S: VmaStore>(
+    mm: &mut S,
+    mut i: usize,
+    v: VmArea,
+    start: u64,
+    end: u64,
+    flags: u64,
+    split_oom: i32,
+) -> Result<(usize, u64), i32> {
+    if flags == v.vm_flags {
+        return Ok((i, v.vm_end));
+    }
+    let part = VmArea {
+        vm_start: start,
+        vm_end: end,
+        vm_pgoff: v.vm_pgoff.wrapping_add((start - v.vm_start) >> PAGE_SHIFT),
+        vm_flags: flags,
+        ..v
+    };
+    let left = if start == v.vm_start && i > 0 {
+        mm.try_get(i - 1)?.filter(|&prev| can_join(prev, part))
+    } else {
+        None
+    };
+    let right = if end == v.vm_end && i + 1 < mm.map_count() {
+        mm.try_get(i + 1)?.filter(|&next| can_join(part, next))
+    } else {
+        None
+    };
+    if left.is_none() && right.is_none() {
+        // madvise translates allocation failure to EAGAIN. Store errors
+        // outside the split are model failures and keep their own errno.
+        let split_error = |e| if e == -12 { split_oom } else { e };
+        if start > v.vm_start {
+            // split_vma(new_below=1) keeps the original object above
+            // the boundary. Unlike munmap it cannot use temporary slots.
+            if mm.map_count() >= MAX_VMAS {
+                return Err(split_oom);
+            }
+            mm.split_vma_below(i, start).map_err(split_error)?;
+            i += 1;
+        }
+        if end < v.vm_end {
+            mm.split_vma(i, end).map_err(split_error)?;
+        }
+        if !mm.set(i, part) {
+            return Err(-12);
+        }
+        return Ok((i, end));
+    }
+
+    // vma_complete releases middle then next. Unlike Linux, the backing
+    // pool can reject a free. Verify both owners and the release count
+    // before either removal becomes irreversible, as in do_munmap.
+    if let (Some(_), Some(next)) = (left, right) {
+        let mut middle = mm.detached_record(i)?;
+        let mut tail = mm.detached_record(i + 1)?;
+        if middle.vma != v || tail.vma != next {
+            return Err(-12);
+        }
+        middle.remaining = 2;
+        tail.remaining = 1;
+        mm.validate_detached(i, &middle)?;
+        mm.validate_detached(i + 1, &tail)?;
+    }
+
+    // The model retains completed permission/advice changes on release
+    // failure. Lock flags must instead stay paired with the caller's charge.
+    let lock_change = (flags ^ v.vm_flags) & (VM_LOCKED | VM_LOCKONFAULT) != 0;
+    if !lock_change && start == v.vm_start && end == v.vm_end && !mm.set(i, part) {
+        return Err(-12);
+    }
+    if let Some(prev) = left {
+        let expanded = VmArea {
+            vm_end: end,
+            vm_flags: vma_merged_flags(prev.vm_flags, part.vm_flags),
+            unfaulted_anon: prev.unfaulted_anon && part.unfaulted_anon,
+            ..prev
+        };
+        let remainder = (end < v.vm_end).then_some(VmArea {
+            vm_start: end,
+            vm_pgoff: v.vm_pgoff.wrapping_add((end - v.vm_start) >> PAGE_SHIFT),
+            ..v
+        });
+        expand_neighbor(mm, i - 1, prev, expanded, i, remainder)?;
+        if let Some(next) = right {
+            // Removing the middle moved next into its slot.
+            let both = VmArea {
+                vm_end: next.vm_end,
+                vm_flags: vma_merged_flags(expanded.vm_flags, next.vm_flags),
+                unfaulted_anon: expanded.unfaulted_anon && next.unfaulted_anon,
+                ..expanded
+            };
+            expand_neighbor(mm, i - 1, expanded, both, i, None)?;
+            return Ok((i - 1, both.vm_end));
+        }
+        return Ok((i - 1, end));
+    }
+    let next = right.ok_or(-12)?;
+    let expanded = VmArea {
+        vm_start: start,
+        vm_pgoff: part.vm_pgoff,
+        vm_flags: vma_merged_flags(part.vm_flags, next.vm_flags),
+        unfaulted_anon: part.unfaulted_anon && next.unfaulted_anon,
+        ..next
+    };
+    let remainder = (start > v.vm_start).then_some(VmArea { vm_end: start, ..v });
+    expand_neighbor(mm, i + 1, next, expanded, i, remainder)?;
+    Ok((i + usize::from(remainder.is_some()), expanded.vm_end))
 }
 
 /// `do_mprotect_pkey()` (mm/mprotect.c:871) with
@@ -956,8 +1111,6 @@ pub fn do_mprotect<S: VmaStore>(
     }
     let requested = vm_flags_from(prot, 0) & VM_ACCESS_FLAGS;
     let mut i = 0;
-    let mut changed = false;
-    let range_start = cursor;
     while cursor < end {
         while i < mm.map_count() {
             match mm.try_get(i)? {
@@ -966,15 +1119,9 @@ pub fn do_mprotect<S: VmaStore>(
             }
         }
         let Some(v) = mm.try_get(i)? else {
-            if changed {
-                mm.try_merge_adjacent_range(range_start, end)?;
-            }
             return Err(-12);
         };
         if v.vm_start > cursor {
-            if changed {
-                mm.try_merge_adjacent_range(range_start, end)?;
-            }
             return Err(-12);
         }
         let mut bits = requested;
@@ -986,36 +1133,13 @@ pub fn do_mprotect<S: VmaStore>(
             || bits & VM_WRITE != 0 && v.vm_flags & VM_MAYWRITE == 0
             || bits & VM_EXEC != 0 && v.vm_flags & VM_MAYEXEC == 0
         {
-            if changed {
-                mm.try_merge_adjacent_range(range_start, end)?;
-            }
             return Err(-13);
         }
-        if bits != v.vm_flags & VM_ACCESS_FLAGS {
-            if v.vm_start < cursor {
-                i = mm.split_vma(i, cursor)?;
-            }
-            if v.vm_end > end {
-                mm.split_vma(i, end)?;
-            }
-            let current = mm.try_get(i)?.ok_or(-12)?;
-            if !mm.set(
-                i,
-                VmArea {
-                    vm_flags: (current.vm_flags & !VM_ACCESS_FLAGS) | bits,
-                    ..current
-                },
-            ) {
-                return Err(-12);
-            }
-            changed = true;
-        }
-        cursor = v.vm_end.min(end);
-        i += 1;
+        let flags = (v.vm_flags & !VM_ACCESS_FLAGS) | bits;
+        let (slot, next) = vma_modify_flags(mm, i, v, cursor, v.vm_end.min(end), flags, -12)?;
+        cursor = next;
+        i = slot + 1;
     }
-    // `mprotect_fixup` merges VMAs whose flags
-    // became identical again, but only within the modified range.
-    mm.try_merge_adjacent_range(range_start, end)?;
     Ok(())
 }
 
@@ -1031,28 +1155,108 @@ struct RemapSegment {
     target_offset: u64,
 }
 
-fn clear_locked_vma<S: VmaStore>(mm: &mut S, addr: u64) -> Result<bool, i32> {
+// dontunmap_complete runs for fixed moves and for a selected hint.
+// mmap_region charged the copy using the original flags. Linux accounts
+// after clearing the source lock mask, so reverse that extra charge once.
+fn dontunmap_complete<S: VmaStore>(mm: &mut S, addr: u64, len: u64) -> Result<(), i32> {
     for i in 0..mm.map_count() {
         let Some(v) = mm.try_get(i)? else {
             continue;
         };
         if v.vm_start <= addr && addr < v.vm_end {
-            let was_locked = v.vm_flags & VM_LOCKED != 0;
-            if was_locked
+            let flags = v.vm_flags & !(VM_LOCKED | VM_LOCKONFAULT);
+            if flags != v.vm_flags
                 && !mm.set(
                     i,
                     VmArea {
-                        vm_flags: v.vm_flags & !(VM_LOCKED | VM_LOCKONFAULT),
+                        vm_flags: flags,
                         ..v
                     },
                 )
             {
                 return Err(-12);
             }
-            return Ok(was_locked);
+            if v.vm_flags & VM_LOCKED != 0 {
+                mm.add_locked_vm(-((len >> PAGE_SHIFT) as i64));
+            }
+            return Ok(());
         }
     }
     Err(-14)
+}
+
+fn remap_source<S: VmaStore>(mm: &S, addr: u64) -> Result<VmArea, i32> {
+    mm.try_find_vma(addr)?
+        .filter(|v| v.vm_start <= addr && addr < v.vm_end)
+        .ok_or(-14)
+}
+
+// copy_vma rewrites the offset only before anonymous faults establish
+// lineage. DONTUNMAP must leave that source independently addressable.
+fn copy_vma<S: VmaStore>(
+    mm: &mut S,
+    vma: VmArea,
+    addr: u64,
+    target: u64,
+    new_len: u64,
+    keep: bool,
+) -> Result<(), i32> {
+    let unfaulted = vma.unfaulted_anon && vma.vm_file == 0;
+    let pgoff = if unfaulted {
+        target >> PAGE_SHIFT
+    } else {
+        vma.vm_pgoff
+            .wrapping_add((addr - vma.vm_start) >> PAGE_SHIFT)
+    };
+    let copy = VmArea {
+        vm_start: target,
+        vm_end: target.checked_add(new_len).ok_or(-12)?,
+        vm_pgoff: pgoff,
+        ..vma
+    };
+    install_mapping(mm, copy, (keep && unfaulted).then_some(vma.vm_start))?;
+    Ok(())
+}
+
+// prep_move_vma rechecks headroom after any destination and tail
+// removals. Isolate a locked DONTUNMAP range before copying so clearing
+// its lock mask cannot affect pages on either side.
+fn move_vma<S: VmaStore>(
+    mm: &mut S,
+    addr: u64,
+    old_len: u64,
+    target: u64,
+    new_len: u64,
+    keep: bool,
+) -> Result<(), i32> {
+    let mut vma = remap_source(mm, addr)?;
+    let pre_split = keep && vma.vm_flags & VM_LOCKED != 0;
+    if mm.map_count() > MAX_VMAS - 2 - usize::from(pre_split) {
+        return Err(-12);
+    }
+    if old_len > vma.vm_end - addr {
+        return Err(-14);
+    }
+    if pre_split {
+        let mut i = mm
+            .try_find_vma_intersection(addr, addr + old_len)?
+            .ok_or(-14)?;
+        if addr > vma.vm_start {
+            mm.split_vma_below(i, addr)?;
+            i += 1;
+        }
+        if addr + old_len < vma.vm_end {
+            mm.split_vma(i, addr + old_len)?;
+        }
+        vma = mm.try_get(i)?.ok_or(-14)?;
+    }
+    copy_vma(mm, vma, addr, target, new_len, keep)?;
+    if keep {
+        dontunmap_complete(mm, addr, old_len)?;
+    } else if old_len != 0 {
+        do_munmap(mm, addr, old_len)?;
+    }
+    Ok(())
 }
 
 /// Move a fixed, equal-length range one source segment at a time, preserving
@@ -1110,37 +1314,20 @@ fn remap_move_fixed<S: VmaStore>(
     let mut first_target = None;
     for segment in segments[..count].iter() {
         let target = target_addr.wrapping_add(segment.target_offset);
+        // check_prep_vma precedes mremap_to for each individual segment.
+        let source = remap_source(mm, segment.source_start)?;
+        if dont_unmap && source.vm_flags & (VM_DONTEXPAND | VM_PFNMAP) != 0 {
+            return Err(-22);
+        }
         do_munmap(mm, target, segment.source_len)?;
-        let current = mm.try_find_vma(segment.source_start)?.ok_or(-14)?;
-        if current.vm_start > segment.source_start
-            || current.vm_end <= segment.source_start
-            || current.vm_end - segment.source_start < segment.source_len
-        {
-            return Err(-14);
-        }
-        let new_vma = VmArea {
-            vm_start: target,
-            vm_end: target + segment.source_len,
-            vm_flags: current.vm_flags,
-            vm_pgoff: current.vm_pgoff + ((segment.source_start - current.vm_start) >> PAGE_SHIFT),
-            vm_file: current.vm_file,
-            allocated: true,
-        };
-        mmap_region(
+        move_vma(
             mm,
-            new_vma.vm_start,
-            new_vma.vm_end,
-            new_vma.vm_flags,
-            new_vma.vm_pgoff,
-            new_vma.vm_file,
+            segment.source_start,
+            segment.source_len,
+            target,
+            segment.source_len,
+            dont_unmap,
         )?;
-        if dont_unmap {
-            if clear_locked_vma(mm, segment.source_start)? {
-                mm.add_locked_vm(-((segment.source_len >> PAGE_SHIFT) as i64));
-            }
-        } else {
-            do_munmap(mm, segment.source_start, segment.source_len)?;
-        }
         if first_target.is_none() {
             first_target = Some(target);
         }
@@ -1193,7 +1380,9 @@ pub fn do_mremap<S: VmaStore>(
             return Err(-22);
         }
     }
-    let required_headroom = if flags & MREMAP_DONTUNMAP != 0 { 5 } else { 2 };
+    // Two potential unmap splits plus two slots for the move itself.
+    // The early check reserves a third move slot for every DONTUNMAP.
+    let required_headroom = 4 + usize::from(flags & MREMAP_DONTUNMAP != 0);
     if mm.map_count() > MAX_VMAS - required_headroom {
         return Err(-12);
     }
@@ -1211,8 +1400,12 @@ pub fn do_mremap<S: VmaStore>(
         }
     }
     let vma_idx = vma_idx.ok_or(-14)?;
-    let mut vma = mm.try_get(vma_idx)?.ok_or(-14)?;
+    let vma = mm.try_get(vma_idx)?.ok_or(-14)?;
     if old_len == 0 && vma.vm_flags & (VM_SHARED | VM_MAYSHARE) == 0 {
+        return Err(-22);
+    }
+    let restricted = vma.vm_flags & (VM_DONTEXPAND | VM_PFNMAP) != 0;
+    if flags & MREMAP_DONTUNMAP != 0 && restricted {
         return Err(-22);
     }
     // check_prep_vma() only performs the range bound when a new mapping or
@@ -1224,8 +1417,19 @@ pub fn do_mremap<S: VmaStore>(
             return Err(-14);
         }
     }
+    if new_len > old_len {
+        let pgoff = vma
+            .vm_pgoff
+            .wrapping_add((addr - vma.vm_start) >> PAGE_SHIFT);
+        if pgoff.checked_add(new_len >> PAGE_SHIFT).is_none() {
+            return Err(-22);
+        }
+        if restricted {
+            return Err(-14);
+        }
+    }
     if new_len < old_len && !implies_new_addr {
-        do_munmap(mm, addr + new_len, old_len - new_len)?;
+        do_munmap(mm, addr.wrapping_add(new_len), old_len - new_len)?;
         return Ok(addr);
     }
     if new_len == old_len && !implies_new_addr {
@@ -1234,18 +1438,25 @@ pub fn do_mremap<S: VmaStore>(
     // Grow in place when the following VMA leaves
     // room and no move was requested.
     if !implies_new_addr {
-        let next_start = mm
-            .try_get(vma_idx + 1)?
-            .map(|v| v.vm_start);
-        if addr + old_len == vma.vm_end
-            && addr + new_len <= next_start.unwrap_or_else(|| mm.task_size())
-            && addr + new_len <= mm.task_size()
-        {
-            let current = mm.try_get(vma_idx)?.ok_or(-12)?;
-            if !mm.set(vma_idx, VmArea {
-                vm_end: addr + new_len,
-                ..current
-            }) {
+        let next = mm.try_get(vma_idx + 1)?;
+        if let Some(end) = addr.checked_add(new_len).filter(|&end| {
+            old_len == vma.vm_end - addr
+                && end <= mm.task_size()
+                && next.is_none_or(|right| end <= right.vm_start)
+        }) {
+            // expand_vma_in_place calls vma_merge_extend on the entire
+            // source, even if the request starts in the middle. Charge only
+            // the new gap, never the pages of an absorbed neighbor.
+            let expanded = VmArea { vm_end: end, ..vma };
+            if let Some(right) = next.filter(|&right| can_join(expanded, right)) {
+                let joined = VmArea {
+                    vm_end: right.vm_end,
+                    vm_flags: vma_merged_flags(vma.vm_flags, right.vm_flags),
+                    unfaulted_anon: vma.unfaulted_anon && right.unfaulted_anon,
+                    ..vma
+                };
+                expand_neighbor(mm, vma_idx, vma, joined, vma_idx + 1, None)?;
+            } else if !mm.set(vma_idx, expanded) {
                 return Err(-12);
             }
             if vma.vm_flags & VM_LOCKED != 0 {
@@ -1263,15 +1474,18 @@ pub fn do_mremap<S: VmaStore>(
     // hint is not an implied target; pinned vrm_set_new_addr() passes zero
     // to the area search in that case.
     let target_hint = if implies_new_addr { new_addr } else { 0 };
+    let mut source_len = old_len;
     let target = if flags & MREMAP_FIXED != 0 {
         // mremap_to() unmaps a fixed destination before copying the source,
         // then revalidates the source because the unmap may invalidate VMAs.
         do_munmap(mm, new_addr, new_len)?;
-        let current = mm.try_find_vma(addr)?.ok_or(-14)?;
-        if current.vm_start > addr || current.vm_end <= addr {
-            return Err(-14);
+        // shrink_vma drops the tail before the copy. It can cross VMA
+        // boundaries and invalidate the source, just like target removal.
+        if new_len < old_len {
+            remap_source(mm, addr)?;
+            do_munmap(mm, addr + new_len, old_len - new_len)?;
+            source_len = new_len;
         }
-        vma = current;
         new_addr
     } else {
         match get_unmapped_area(mm, target_hint, new_len) {
@@ -1279,28 +1493,14 @@ pub fn do_mremap<S: VmaStore>(
             None => return Err(-12),
         }
     };
-    let new_vma = VmArea {
-        vm_start: target,
-        vm_end: target + new_len,
-        vm_flags: vma.vm_flags,
-        vm_pgoff: vma.vm_pgoff + ((addr - vma.vm_start) >> PAGE_SHIFT),
-        vm_file: vma.vm_file,
-        allocated: true,
-    };
-    mmap_region(
+    move_vma(
         mm,
-        new_vma.vm_start,
-        new_vma.vm_end,
-        new_vma.vm_flags,
-        new_vma.vm_pgoff,
-        new_vma.vm_file,
+        addr,
+        source_len,
+        target,
+        new_len,
+        flags & MREMAP_DONTUNMAP != 0,
     )?;
-    if flags & MREMAP_DONTUNMAP == 0 && old_len != 0 {
-        // Unmap exactly the source range; the new
-        // VMA is disjoint, so `do_munmap` splits,
-        // trims, or removes the source correctly.
-        do_munmap(mm, addr, old_len)?;
-    }
     Ok(target)
 }
 
@@ -1364,7 +1564,12 @@ fn madvise_behavior_valid(behavior: i32) -> bool {
 /// (`WILLNEED` / `DONTNEED` / `FREE` / `COLD` /
 /// `PAGEOUT` / `POPULATE_*`) have no VMA-level
 /// effect in this model.
-pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i32) -> Result<(), i32> {
+pub fn do_madvise<S: VmaStore>(
+    mm: &mut S,
+    start: u64,
+    len_in: u64,
+    behavior: i32,
+) -> Result<(), i32> {
     if !madvise_behavior_valid(behavior) {
         return Err(-22); // -EINVAL
     }
@@ -1387,36 +1592,24 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
     for i in 0..mm.map_count() {
         mm.try_get(i)?;
     }
-    // Coverage walk: collect overlapping VMAs
-    // and detect gaps (head, middle, trailing).
-    let mut idxs: [usize; VMA_STORAGE_CAP] = [0; VMA_STORAGE_CAP];
-    let mut n = 0;
+    // Splits and merges change the next slot. Resume at the surviving
+    // mapping's end, remembering holes without abandoning later mappings.
+    let mut i = 0;
     let mut cursor = start;
     let mut gap = false;
-    for i in 0..mm.map_count() {
-        let Some(v) = mm.try_get(i)? else { continue };
-        if v.vm_end <= start || v.vm_start >= end {
+    while cursor < end && i < mm.map_count() {
+        let v = mm.try_get(i)?.ok_or(-12)?;
+        if v.vm_end <= cursor {
+            i += 1;
             continue;
+        }
+        if v.vm_start >= end {
+            break;
         }
         if v.vm_start > cursor {
             gap = true;
+            cursor = v.vm_start;
         }
-        cursor = cursor.max(v.vm_end);
-        idxs[n] = i;
-        n += 1;
-    }
-    if n == 0 {
-        return Err(-12); // -ENOMEM
-    }
-    if cursor < end {
-        gap = true;
-    }
-    if behavior == MADV_REMOVE {
-        do_munmap(mm, start, len)?;
-        return if gap { Err(-12) } else { Ok(()) };
-    }
-    for &i in &idxs[..n] {
-        let v = mm.try_get(i)?.ok_or(-12)?;
         let mut flags = v.vm_flags;
         match behavior {
             MADV_NORMAL => flags &= !(VM_SEQ_READ | VM_RAND_READ),
@@ -1446,18 +1639,14 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
             // Page-level behaviors: no VMA state.
             _ => {}
         }
-        if !mm.set(
-            i,
-            VmArea {
-                vm_flags: flags,
-                ..v
-            },
-        ) {
-            return Err(-12);
-        }
+        let (slot, next) = vma_modify_flags(mm, i, v, cursor, v.vm_end.min(end), flags, -11)?;
+        cursor = next;
+        i = slot + 1;
     }
-    mm.try_merge_adjacent_range(start, end)?;
-    if gap {
+    if behavior == MADV_REMOVE && cursor > start {
+        do_munmap(mm, start, len)?;
+    }
+    if gap || cursor < end {
         return Err(-12); // -ENOMEM
     }
     Ok(())
@@ -1494,71 +1683,63 @@ pub const STACK_GUARD_GAP: u64 = 256 << PAGE_SHIFT;
 /// up when `mm.brk == 0`, so growth starts
 /// from `mm.start_brk`.
 pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
+    let orig_brk = mm.brk();
+    // The model has start_brk but no CONFIG_COMPAT_BRK end_data override.
+    if brk < mm.start_brk() || brk > mm.task_size() {
+        return orig_brk;
+    }
     let newbrk = page_align(brk);
-    let oldbrk = mm.brk();
-    let base = if oldbrk == 0 { mm.start_brk() } else { oldbrk };
-    if brk <= oldbrk && oldbrk != 0 {
-        if newbrk >= oldbrk {
-            // Aligned request unchanged: only the
-            // recorded brk moves.
-            mm.set_brk(brk);
-            return brk;
-        }
-        // Shrink: need a VMA containing `newbrk`
-        // (the brk VMA); a gap before it rejects.  Validate all records before
-        // any unmap so a backing read failure cannot cause a partial transition.
-        for i in 0..mm.map_count() {
-            if mm.try_get(i).is_err() {
-                return oldbrk;
-            }
-        }
-        let v = match mm.try_find_vma(newbrk) {
-            Ok(Some(v)) => v,
-            Ok(None) | Err(_) => return oldbrk,
-        };
-        if v.vm_start > newbrk {
-            return oldbrk;
-        }
-        if do_munmap(mm, newbrk, oldbrk - newbrk).is_err() {
-            return oldbrk;
-        }
+    let oldbrk = page_align(orig_brk);
+    if oldbrk == newbrk {
         mm.set_brk(brk);
         return brk;
     }
-    if newbrk <= base || newbrk <= oldbrk {
-        return oldbrk;
-    }
-    // Grow: the next VMA must clear the guard gap.  Validate every record
-    // before using the iterator or extending the brk VMA.
+    // Validate all backing records before modifying any mapping.
     for i in 0..mm.map_count() {
         if mm.try_get(i).is_err() {
-            return oldbrk;
+            return orig_brk;
         }
     }
-    let mut next: Option<VmArea> = None;
-    if mm
-        .try_for_each_vma(&mut |v| {
-            if next.is_none() && v.vm_start >= newbrk {
-                next = Some(*v);
+    if brk <= orig_brk {
+        // vma_find accepts a leading hole but stops before oldbrk.
+        match mm.try_find_vma(newbrk) {
+            Ok(Some(v)) if v.vm_start < oldbrk => {}
+            _ => return orig_brk,
+        }
+        // Publish before unmap, restoring the raw break on failure.
+        mm.set_brk(brk);
+        if do_munmap(mm, newbrk, oldbrk - newbrk).is_err() {
+            mm.set_brk(orig_brk);
+            return orig_brk;
+        }
+        return brk;
+    }
+    let base = if orig_brk == 0 {
+        page_align(mm.start_brk())
+    } else {
+        oldbrk
+    };
+    if newbrk <= base || newbrk > mm.task_size() {
+        return orig_brk;
+    }
+    // The first VMA ending after base also covers overlaps. vm_start_gap
+    // reserves extra space only for downward stacks among modeled flags.
+    match mm.try_find_vma(base) {
+        Ok(Some(next)) => {
+            let gap = if next.vm_flags & VM_GROWSDOWN != 0 {
+                STACK_GUARD_GAP
+            } else {
+                0
+            };
+            if newbrk.saturating_add(PAGE_SIZE) > next.vm_start.saturating_sub(gap) {
+                return orig_brk;
             }
-        })
-        .is_err()
-    {
-        return oldbrk;
-    }
-    if let Some(next) = next {
-        if next.vm_start < newbrk + PAGE_SIZE + STACK_GUARD_GAP {
-            return oldbrk;
         }
+        Ok(None) => {}
+        Err(_) => return orig_brk,
     }
     if mm.map_count() > max_map_count {
-        return oldbrk;
-    }
-    // Do not extend over an existing mapping.  A backing read failure is also
-    // a failed grow and must leave the original brk and VMAs untouched.
-    match mm.try_find_vma_intersection(base, newbrk) {
-        Ok(Some(_)) | Err(_) => return oldbrk,
-        Ok(None) => {}
+        return orig_brk;
     }
     let data_flags = VM_READ | VM_WRITE | VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC;
     // Extend only when the pinned merge attributes match.  Otherwise
@@ -1570,14 +1751,14 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
                 let pages = (v.vm_end - v.vm_start) >> PAGE_SHIFT;
                 if vma_flags_mergeable(v.vm_flags, data_flags)
                     && v.vm_file == 0
-                    && v.vm_pgoff + pages == base >> PAGE_SHIFT
+                    && v.vm_pgoff.wrapping_add(pages) == base >> PAGE_SHIFT
                 {
                     extend = Some((i, v));
                 }
                 break;
             }
             Ok(_) => {}
-            Err(_) => return oldbrk,
+            Err(_) => return orig_brk,
         }
     }
     if let Some((i, current)) = extend {
@@ -1589,13 +1770,15 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
                 ..current
             },
         ) {
-            return oldbrk;
+            return orig_brk;
         }
         mm.set_brk(brk);
         return brk;
     }
-    if mmap_region(mm, base, newbrk, data_flags, base >> PAGE_SHIFT, 0).is_err() {
-        return oldbrk;
+    let mut heap = mapping(base, newbrk, data_flags, base >> PAGE_SHIFT, 0);
+    heap.unfaulted_anon = true;
+    if install_mapping(mm, heap, None).is_err() {
+        return orig_brk;
     }
     mm.set_brk(brk);
     brk
@@ -1620,86 +1803,64 @@ pub fn do_mlock<S: VmaStore>(
     cap_ipc_lock: bool,
     can_do_mlock: bool,
 ) -> Result<(), i32> {
-    if !can_do_mlock {
+    if lock && !can_do_mlock {
         return Err(-1); // -EPERM
     }
     let off = start & (PAGE_SIZE - 1);
-    let len = page_align(len.checked_add(off).ok_or(-22)?);
+    let len = page_align(len.wrapping_add(off));
     let start = start & !(PAGE_SIZE - 1);
+    // do_mlock checks the limit before apply_vma_lock_flags validates
+    // the end. munlock enters apply_vma_lock_flags directly.
+    if lock && !cap_ipc_lock {
+        let locked = (len >> PAGE_SHIFT).wrapping_add(mm.locked_vm());
+        if locked > memlock_limit_pages {
+            // count_mm_mlocked_page_nr clamps only this coverage walk.
+            let limit = start.saturating_add(len);
+            let mut already = 0;
+            mm.try_for_each_vma(&mut |v| {
+                if v.vm_flags & VM_LOCKED != 0 && v.vm_start < limit && start < v.vm_end {
+                    already += v.vm_end.min(limit) - v.vm_start.max(start);
+                }
+            })?;
+            if locked.wrapping_sub(already >> PAGE_SHIFT) > memlock_limit_pages {
+                return Err(-12);
+            }
+        }
+    }
+    let end = start.checked_add(len).ok_or(-22)?;
     if len == 0 {
         return Ok(());
     }
-    let end = start.checked_add(len).ok_or(-22)?;
-    // Validate every record before accounting or changing any VMA flags.  A
-    // backing read failure must not leave partial lock state behind.
+    // A backing read failure must not leave partial lock state behind.
     for i in 0..mm.map_count() {
         mm.try_get(i)?;
     }
-    let mut locked = (len >> PAGE_SHIFT) + mm.locked_vm();
-    if locked > memlock_limit_pages && !cap_ipc_lock {
-        // Already-locked pages in the range do
-        // not count toward the new increment.
-        let mut already: u64 = 0;
-        if mm
-            .try_for_each_vma(&mut |v| {
-                if v.vm_flags & VM_LOCKED != 0 && v.vm_start < end && start < v.vm_end {
-                    already += (v.vm_end.min(end) - v.vm_start.max(start)) >> PAGE_SHIFT;
-                }
-            })
-            .is_err()
-        {
+    let mut i = 0;
+    let mut cursor = start;
+    while cursor < end {
+        let v = mm.try_get(i)?.ok_or(-12)?;
+        if v.vm_end <= cursor {
+            i += 1;
+            continue;
+        }
+        if v.vm_start > cursor {
             return Err(-12);
         }
-        locked -= already.min(locked);
-    }
-    if locked > memlock_limit_pages && !cap_ipc_lock {
-        return Err(-12); // -ENOMEM
-    }
-    let mut i = 0;
-    while i < mm.map_count() {
-        let Some(v) = mm.try_get(i)? else {
-            i += 1;
-            continue;
-        };
-        if v.vm_end <= start || v.vm_start >= end {
+        if v.vm_flags & (VM_SPECIAL | VM_HUGETLB) != 0 {
+            cursor = v.vm_end;
             i += 1;
             continue;
         }
-        if v.vm_start < start {
-            i = mm.split_vma(i, start)?;
+        let stop = v.vm_end.min(end);
+        let flags = (v.vm_flags & !(VM_LOCKED | VM_LOCKONFAULT)) | if lock { VM_LOCKED } else { 0 };
+        let (slot, next) = vma_modify_flags(mm, i, v, cursor, stop, flags, -12)?;
+        if lock != (v.vm_flags & VM_LOCKED != 0) {
+            let pages = ((stop - cursor) >> PAGE_SHIFT) as i64;
+            mm.add_locked_vm(if lock { pages } else { -pages });
         }
-        let v = mm.try_get(i)?.ok_or(-12)?;
-        if v.vm_end > end {
-            mm.split_vma(i, end)?;
-        }
-        let v = mm.try_get(i)?.ok_or(-12)?;
-        if v.vm_flags & VM_SPECIAL == 0 {
-            let was_locked = v.vm_flags & VM_LOCKED != 0;
-            let flags = if lock {
-                v.vm_flags | VM_LOCKED
-            } else {
-                v.vm_flags & !VM_LOCKED
-            };
-            if !mm.set(
-                i,
-                VmArea {
-                    vm_flags: flags,
-                    ..v
-                },
-            ) {
-                return Err(-12);
-            }
-            if lock && !was_locked {
-                mm.add_locked_vm(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64);
-            } else if !lock && was_locked {
-                mm.add_locked_vm(-(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64));
-            }
-        }
-        i += 1;
+        cursor = next;
+        i = slot + 1;
     }
-    // `mlock_fixup` merges VMAs whose flags
-    // became identical again, but only within the modified range.
-    mm.try_merge_adjacent_range(start, end)?;
     Ok(())
 }
 
@@ -1911,8 +2072,8 @@ pub fn vm_mmap<S: VmaStore>(
 /// `map_count` over the sysctl limit → `-ENOMEM`,
 /// then address selection and region insertion.
 /// `personality_read_implies_exec` models
-/// `READ_IMPLIES_EXEC` (no `path_noexec` in the
-/// model, so exec is always added). `file_state`
+/// `READ_IMPLIES_EXEC` except on noexec mounts.
+/// `file_state`
 /// runs the `mmap_region` file legs when mapping
 /// a backing file.
 #[allow(clippy::too_many_arguments)] // the pinned do_mmap context
@@ -1932,7 +2093,7 @@ fn do_mmap_inner<S: VmaStore>(
         return Err(-22); // -EINVAL
     }
     let mut prot = prot;
-    if prot & PROT_READ != 0 && read_implies_exec {
+    if prot & PROT_READ != 0 && read_implies_exec && !file_state.is_some_and(|fm| fm.noexec) {
         prot |= PROT_EXEC;
     }
     let mut flags = flags;
@@ -1951,7 +2112,7 @@ fn do_mmap_inner<S: VmaStore>(
         return Err(-12);
     }
     let start = if flags & MAP_FIXED != 0 {
-        page_align(addr)
+        addr
     } else if flags & MAP_32BIT != 0 {
         match get_unmapped_area_32bit(mm, len) {
             Some(a) => a,
@@ -1981,64 +2142,73 @@ fn do_mmap_inner<S: VmaStore>(
     if end > mm.task_size() {
         return Err(-12);
     }
-    if flags & MAP_FIXED != 0 {
-        if noreplace && mm.try_find_vma_intersection(start, end)?.is_some() {
-            return Err(-17); // -EEXIST
-        }
-        // `unmap_region`: clear any existing
-        // mappings in the fixed range first.
-        if mm.try_find_vma_intersection(start, end)?.is_some() {
-            do_munmap(mm, start, len)?;
-        }
+    if start & (PAGE_SIZE - 1) != 0 {
+        return Err(-22);
+    }
+    if noreplace && mm.try_find_vma_intersection(start, end)?.is_some() {
+        return Err(-17);
     }
     let mut vm_flags = vm_flags_from(prot, flags);
     let mut pgoff = pgoff;
-    match file_state {
-        Some(fm) => match flags & MAP_TYPE {
+    if let Some(fm) = file_state {
+        match flags & MAP_TYPE {
             MAP_SHARED => {
-                if fm.is_swapfile {
-                    return Err(-26); // -ETXTBSY
+                if prot & PROT_WRITE != 0 {
+                    if fm.f_mode & FMODE_WRITE == 0 {
+                        return Err(-13);
+                    }
+                    if fm.is_swapfile {
+                        return Err(-26);
+                    }
                 }
                 if fm.is_append && fm.f_mode & FMODE_WRITE != 0 {
-                    return Err(-13); // -EACCES
+                    return Err(-13);
                 }
-                vm_flags |= VM_SHARED | VM_MAYSHARE;
                 if fm.f_mode & FMODE_WRITE == 0 {
                     vm_flags &= !(VM_MAYWRITE | VM_SHARED);
                 }
             }
-            MAP_PRIVATE => {
-                if fm.f_mode & FMODE_READ == 0 {
-                    return Err(-13); // -EACCES
-                }
-                if fm.noexec {
-                    if vm_flags & VM_EXEC != 0 {
-                        return Err(-1); // -EPERM
-                    }
-                    vm_flags &= !VM_MAYEXEC;
-                }
-                if !fm.can_mmap {
-                    return Err(-19); // -ENODEV
-                }
-                if vm_flags & VM_GROWSDOWN != 0 {
-                    return Err(-22); // -EINVAL
-                }
-            }
-            _ => return Err(-22), // -EINVAL
-        },
-        None => {
-            // Anonymous `MAP_SHARED` ignores `pgoff`.
-            if flags & MAP_TYPE == MAP_SHARED {
-                pgoff = 0;
-            }
+            MAP_PRIVATE => {}
+            _ => return Err(-22),
         }
-    }
-    if let Some(fm) = file_state {
+        // Shared mappings fall through to the private file gates.
+        if fm.f_mode & FMODE_READ == 0 {
+            return Err(-13);
+        }
+        if fm.noexec {
+            if vm_flags & VM_EXEC != 0 {
+                return Err(-1);
+            }
+            vm_flags &= !VM_MAYEXEC;
+        }
+        if !fm.can_mmap {
+            return Err(-19);
+        }
+        if vm_flags & VM_GROWSDOWN != 0 {
+            return Err(-22);
+        }
         if fm.seals_err != 0 {
             return Err(fm.seals_err);
         }
+    } else {
+        match flags & MAP_TYPE {
+            MAP_SHARED if vm_flags & VM_GROWSDOWN == 0 => pgoff = 0,
+            MAP_PRIVATE => pgoff = start >> PAGE_SHIFT,
+            _ => return Err(-22),
+        }
     }
-    mmap_region(mm, start, end, vm_flags, pgoff, file)
+    // do_mmap validates the request before mmap_region may detach any
+    // existing mappings. NOREPLACE already established an empty range.
+    let mut vma = mapping(start, end, vm_flags, pgoff, file);
+    vma.unfaulted_anon = file_state.is_none() && file == 0 && flags & MAP_TYPE == MAP_PRIVATE;
+    if flags & MAP_FIXED != 0 && !noreplace && mm.try_find_vma_intersection(start, end)?.is_some() {
+        if vma.vm_flags & VM_SPECIAL != 0 {
+            vma.vm_flags &= !VM_LOCKED;
+        }
+        clear_range(mm, start, len, Some(vma))?;
+        return Ok(start);
+    }
+    install_mapping(mm, vma, None)
 }
 
 /// Anonymous `do_mmap()` (see `do_mmap_inner`).

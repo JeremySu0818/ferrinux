@@ -394,7 +394,31 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- `DONTUNMAP` lock-accounting follow-up clears lock bits on the old VMA after
+- [Heap and protection follow-up](brk-protect/README.md) supersedes the
+  intermediate alignment results below. Three failure exits still returned
+  aligned addresses, and permission changes could merge unvisited records.
+- Intermediate `do_brk` alignment work separates the original break from
+  `oldbrk`: `brk-align-before.log.gz` shows an unaligned grow incorrectly
+  rejected by overlap detection; `brk-align-after-scratch.log.gz` passes growth
+  and the aligned-request control; `brk-align-failure-after-scratch.log.gz`
+  verifies failure returns the original unaligned `brk`; and
+  `brk-align-existing-after.log.gz` is the full scratch crate pass. This candidate
+  used `page_align(orig_brk)` for range calculations and `orig_brk` for shrink
+  comparisons and some failure returns. `brk-align-focused-debug.log.gz` and
+  `brk-align-focused-release.log.gz` each pass 36 `mmap_tests` tests;
+  `brk-align-integration-debug.log.gz` and
+  `brk-align-integration-release.log.gz` each pass 61 integration tests;
+  `brk-align-lib-debug.log.gz` and `brk-align-lib-release.log.gz` each pass 28
+  lib tests; `brk-align-clippy.log.gz` passes. `brk-align-workspace.log.gz`
+  (debug) and `brk-align-release-workspace.log.gz` (release) each pass 1,969
+  tests with zero failures and zero ignores; their raw SHA-256 values are
+  `f64aa7152e252b620e5aded4c1a9b9de8f8744e16908e2e8304bcf353b97cc03` and
+  `183b57c48247464c8d6a297d4f6ba1310ba79977215b0a46eb2b95d30cc386e1`.
+  `brk-align-fmt-base.log.gz` and `brk-align-fmt-candidate.log.gz` have the same
+  12 normalized pre-existing diff blocks. Live brk/rlimit and failure-injection
+  coverage remain open.
+- `DONTUNMAP` lock-accounting follow-up (superseded by the `do_brk` alignment
+  follow-up above) clears lock bits on the old VMA after
   copying and undoes the destination locked-page charge when the old VMA was
   locked: `locked-before.log.gz` shows the source still locked with
   `locked_vm = 2`; `locked-after-scratch.log.gz` passes locked and unlocked
@@ -615,9 +639,9 @@ in-tree stores are migrated. The default start-split operation returns
   verification evidence. A fresh Miri snapshot remains required.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
-- No repository C oracle or reliable `vm_area_dup` fault-injection harness was
-  found. The runtime C differential remains open; these Rust probes are not a
-  substitute for it.
+- The later [pinned comparison](brk-protect/README.md) exercises
+  vm_area_dup failure in the Linux userspace harness. Full kernel
+  execution of the move path remains open.
 - Maple Tree, page-table, userfaultfd, and `MAP_FIXED` abort behavior remain
   unimplemented or unverified. Original-record write failure, release failure,
   dual-error cleanup ownership, and direct pool-inuse observation also remain

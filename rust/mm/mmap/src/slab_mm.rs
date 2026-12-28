@@ -18,6 +18,7 @@
 //!   24..32 vm_pgoff: u64
 //!   32..40 vm_file: u64
 //!   40     allocated: bool
+//!   41     unfaulted_anon: bool
 
 use buddy::BuddyObjModel;
 use slub::cache::KmemCache;
@@ -26,7 +27,7 @@ use slub::slab::SlabError;
 use slub::slabmem;
 
 use super::{
-    vma_flags_mergeable, vma_merged_flags, DetachedVma, VmArea, VmaStore, MAX_VMAS, PAGE_SHIFT,
+    vma_flags_mergeable, vma_merged_flags, DetachedVma, VmArea, VmaStore, MAX_VMAS,
     VMA_STORAGE_CAP, VM_SPECIAL,
 };
 
@@ -414,6 +415,7 @@ pub fn serialize(vma: &VmArea) -> [u8; VMA_RECORD_LEN] {
     buf[24..32].copy_from_slice(&vma.vm_pgoff.to_le_bytes());
     buf[32..40].copy_from_slice(&(vma.vm_file as u64).to_le_bytes());
     buf[40] = vma.allocated as u8;
+    buf[41] = vma.unfaulted_anon as u8;
     buf
 }
 
@@ -426,6 +428,7 @@ pub fn deserialize(buf: &[u8; VMA_RECORD_LEN]) -> VmArea {
         vm_pgoff: u64_at(24),
         vm_file: u64_at(32) as usize,
         allocated: buf[40] != 0,
+        unfaulted_anon: buf[41] != 0,
     }
 }
 
@@ -512,6 +515,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                     VmArea {
                         vm_end: b.vm_end,
                         vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
+                        unfaulted_anon: a.unfaulted_anon && b.unfaulted_anon,
                         ..a
                     },
                 ) {
@@ -618,98 +622,42 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         }
         Ok(())
     }
-    fn insert_region(
-        &mut self,
-        start: u64,
-        end: u64,
-        flags: u64,
-        pgoff: u64,
-        file: usize,
-    ) -> Result<u64, i32> {
-        // Validate every record before selecting a merge leg.  An unreadable
-        // next VMA must not be mistaken for the end of the list.
-        for i in 0..self.map_count() {
-            self.try_get(i)?;
+    fn insert_mapping(&mut self, vma: VmArea, exclude: Option<u64>) -> Result<u64, i32> {
+        if !super::merge_new_range(self, vma, exclude)? {
+            self.insert(vma)?;
         }
-        // Prev merge: the last VMA ending at or before `start`.
-        let mut prev: Option<(usize, VmArea)> = None;
-        for i in 0..self.map_count() {
-            match self.try_get(i)? {
-                Some(v) if v.vm_end <= start => prev = Some((i, v)),
-                _ => break,
+        Ok(vma.vm_start)
+    }
+    fn replace_mapping(&mut self, vma: VmArea, targets: &[Option<DetachedVma>]) -> Result<(), i32> {
+        let pos = targets.first().and_then(Option::as_ref).ok_or(-12)?.slot;
+        let after = pos.checked_add(targets.len()).ok_or(-12)?;
+        if after > self.map_count() {
+            return Err(-12);
+        }
+        let left = pos > 0
+            && self
+                .try_get(pos - 1)?
+                .is_some_and(|v| super::can_join(v, vma));
+        let right = self
+            .try_get(after)?
+            .is_some_and(|v| super::can_join(vma, v));
+        if left || right {
+            super::release_targets(self, targets)?;
+            return self.insert_mapping(vma, None).map(|_| ());
+        }
+
+        // __mmap_setup has already cleared PTEs and closed the old VMAs.
+        // __mmap_new_vma still competes with them for pool space. On
+        // failure vms_abort_munmap_vmas leaves a gap, even after splits.
+        let fresh = self.alloc_record(&vma);
+        if let Err(error) = super::release_targets(self, targets) {
+            if let Ok(addr) = fresh {
+                self.pool.free(self.model, addr).map_err(|_| -12)?;
             }
+            return Err(error);
         }
-        if let Some((pi, prev)) = prev {
-            if prev.vm_end == start
-                && vma_flags_mergeable(prev.vm_flags, flags)
-                && prev.vm_file == file
-                && prev.vm_flags & VM_SPECIAL == 0
-                && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> PAGE_SHIFT) == pgoff
-            {
-                let (merged_end, merged_flags, merge_next) = match self.try_get(pi + 1)? {
-                    Some(next)
-                        if next.vm_start == end
-                            && vma_flags_mergeable(next.vm_flags, flags)
-                            && next.vm_file == file
-                            && next.vm_flags & VM_SPECIAL == 0
-                            && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT) =>
-                    {
-                        (
-                            next.vm_end,
-                            vma_merged_flags(vma_merged_flags(prev.vm_flags, flags), next.vm_flags),
-                            true,
-                        )
-                    }
-                    _ => (end, vma_merged_flags(prev.vm_flags, flags), false),
-                };
-                if !self.update(pi, |v| {
-                    v.vm_end = merged_end;
-                    v.vm_flags = merged_flags;
-                }) {
-                    return Err(-12);
-                }
-                if merge_next && !self.unmap(pi + 1) {
-                    self.rollback_record(pi, prev)?;
-                    return Err(-12);
-                }
-                return Ok(start);
-            }
-        }
-        // Next-only merge (top-down placements insert below a VMA).
-        let mut next_index = None;
-        for i in 0..self.map_count() {
-            if let Some(next) = self.try_get(i)? {
-                if next.vm_start == end {
-                    next_index = Some((i, next));
-                    break;
-                }
-            }
-        }
-        if let Some((ni, next)) = next_index {
-            if vma_flags_mergeable(next.vm_flags, flags)
-                && next.vm_file == file
-                && next.vm_flags & VM_SPECIAL == 0
-                && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
-            {
-                if !self.update(ni, |v| {
-                    v.vm_start = start;
-                    v.vm_pgoff = pgoff;
-                    v.vm_flags = vma_merged_flags(v.vm_flags, flags);
-                }) {
-                    return Err(-12);
-                }
-                return Ok(start);
-            }
-        }
-        self.insert(VmArea {
-            vm_start: start,
-            vm_end: end,
-            vm_flags: flags,
-            vm_pgoff: pgoff,
-            vm_file: file,
-            allocated: true,
-        })?;
-        Ok(start)
+        self.insert_allocated(pos, fresh?);
+        Ok(())
     }
     fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32> {
         if vmas.len() > MAX_VMAS {
@@ -859,7 +807,324 @@ mod checked_read_tests {
             vm_pgoff: 0,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         }
+    }
+
+    #[test]
+    fn fixed_replacement_matrix() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                for interior in 0..=1 {
+                    for fail in 0..=1 {
+                        let mut model = seeded_model();
+                        model
+                            .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 900)
+                            .unwrap();
+                        let mut backed = cache();
+                        backed.oo.x = 2 + 2 * interior - fail;
+                        let mut mm = SlabMmStruct::new(
+                            &mut model,
+                            &[ZONE_DMA],
+                            0,
+                            &backed,
+                            0,
+                            gfp::GFP_ALLOWED_MASK_BOOT,
+                            SLAB_ALLOC_DEFAULT,
+                            NUMA_NO_NODE,
+                        )
+                        .unwrap();
+
+                        let flags = crate::MAP_PRIVATE | crate::MAP_ANONYMOUS | crate::MAP_FIXED;
+                        crate::do_mmap(
+                            &mut mm,
+                            0,
+                            0x1000,
+                            0x3000,
+                            crate::PROT_READ,
+                            flags | crate::MAP_LOCKED,
+                            0,
+                            crate::DEFAULT_MAX_MAP_COUNT,
+                            false,
+                        )
+                        .unwrap();
+                        let old = mm.slots[0];
+                        let (start, len) = if interior == 1 {
+                            (0x2000, 0x1000)
+                        } else {
+                            (0x1000, 0x3000)
+                        };
+                        let ret = crate::do_mmap(
+                            &mut mm,
+                            0,
+                            start,
+                            len,
+                            crate::PROT_WRITE,
+                            flags,
+                            0,
+                            crate::DEFAULT_MAX_MAP_COUNT,
+                            false,
+                        );
+                        std::print!(
+                            "fixed interior={interior} fail={fail} ret={} count={} locked={}",
+                            ret.map_or_else(i64::from, |addr| addr as i64),
+                            mm.map_count(),
+                            mm.locked_vm
+                        );
+                        for i in 0..mm.map_count() {
+                            let v = mm.get(i).unwrap();
+                            std::print!(
+                                " {},{},{},{},{}",
+                                v.vm_start,
+                                v.vm_end,
+                                v.vm_pgoff,
+                                u8::from(mm.slots[i] == old),
+                                u8::from(v.vm_flags & crate::VM_LOCKED != 0)
+                            );
+                        }
+                        std::println!();
+                        assert_eq!(ret, if fail == 1 { Err(-12) } else { Ok(start) });
+                        assert_eq!(mm.map_count(), (1 + 2 * interior - fail) as usize);
+                        assert_eq!(mm.pool.inuse as usize, mm.map_count());
+                        assert!(!mm.slots.contains(&old));
+                        assert_eq!(mm.locked_vm, 2 * interior as u64);
+                        assert_eq!(
+                            mm.find_vma_intersection(start, start + len).is_some(),
+                            fail == 0
+                        );
+                        if fail == 1 {
+                            // The released target is available on retry.
+                            assert_eq!(
+                                crate::do_mmap(
+                                    &mut mm,
+                                    0,
+                                    start,
+                                    len,
+                                    crate::PROT_WRITE,
+                                    flags,
+                                    0,
+                                    crate::DEFAULT_MAX_MAP_COUNT,
+                                    false
+                                ),
+                                Ok(start)
+                            );
+                            assert_eq!(mm.slots[interior as usize], old);
+                        }
+                        if interior == 1 {
+                            // Both outer neighbors can absorb the replacement
+                            // even when all three objects are occupied.
+                            let left = mm.slots[0];
+                            assert_eq!(
+                                crate::do_mmap(
+                                    &mut mm,
+                                    0,
+                                    start,
+                                    len,
+                                    crate::PROT_READ,
+                                    flags | crate::MAP_LOCKED,
+                                    0,
+                                    crate::DEFAULT_MAX_MAP_COUNT,
+                                    false
+                                ),
+                                Ok(start)
+                            );
+                            assert_eq!(mm.map_count(), 1);
+                            assert_eq!(mm.slots[0], left);
+                            assert_eq!(mm.locked_vm, 3);
+                            assert_eq!(mm.pool.inuse, 1);
+                        }
+                        do_munmap(&mut mm, 0x1000, 0x3000).unwrap();
+                        assert_eq!(mm.pool.inuse, 0);
+                        assert_eq!(mm.locked_vm, 0);
+                    }
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn remap_growth_matrix() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 900)
+                    .unwrap();
+                let mut backed = cache();
+                backed.oo.x = 2;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &backed,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+
+                for delta in [0x1000, 0x2000] {
+                    for writable in [false, true] {
+                        let flags =
+                            crate::MAP_PRIVATE | crate::MAP_ANONYMOUS | crate::MAP_FIXED | crate::MAP_LOCKED;
+                        let extra = if writable { crate::PROT_WRITE } else { 0 };
+                        for (addr, len, prot) in [
+                            (0x1000, 0x2000, crate::PROT_READ),
+                            (0x5000, 0x1000, crate::PROT_READ | extra),
+                        ] {
+                            crate::do_mmap(
+                                &mut mm,
+                                0,
+                                addr,
+                                len,
+                                prot,
+                                flags,
+                                0,
+                                crate::DEFAULT_MAX_MAP_COUNT,
+                                false,
+                            )
+                            .unwrap();
+                        }
+                        let slots = mm.slots;
+                        let left = mm.get(0).unwrap();
+                        let right = mm.get(1).unwrap();
+                        let grow = |mm: &mut SlabMmStruct<'_, '_>| {
+                            crate::do_mremap(mm, 0x2000, 0x1000, 0x1000 + delta, 0, 0)
+                        };
+                        let merge = delta == 0x2000 && !writable;
+                        if merge {
+                            mm.pool.inuse = 0;
+                            let result = grow(&mut mm);
+                            mm.pool.inuse = 2;
+                            assert_eq!(result, Err(-12));
+                            assert_eq!(mm.slots, slots);
+                            assert_eq!(mm.get(0), Some(left));
+                            assert_eq!(mm.get(1), Some(right));
+                            assert_eq!(mm.locked_vm, 3);
+                        }
+                        assert_eq!(grow(&mut mm), Ok(0x2000));
+                        let v = mm.get(0).unwrap();
+                        std::println!(
+                            "growth delta={delta} writable={} count={} locked={} same={} end={} offset={}",
+                            u8::from(writable),
+                            mm.map_count(),
+                            mm.locked_vm,
+                            u8::from(mm.slots[0] == slots[0]),
+                            v.vm_end,
+                            v.vm_pgoff
+                        );
+                        assert_eq!(mm.slots[0], slots[0]);
+                        assert_eq!(v.vm_end, if merge { 0x6000 } else { 0x3000 + delta });
+                        assert_eq!(mm.map_count(), if merge { 1 } else { 2 });
+                        assert_eq!(mm.pool.inuse as usize, mm.map_count());
+                        assert_eq!(mm.locked_vm, 3 + (delta >> 12));
+                        if !merge {
+                            assert_eq!(mm.get(1), Some(right));
+                        }
+                        do_munmap(&mut mm, 0x1000, 0x5000).unwrap();
+                        assert_eq!(mm.pool.inuse, 0);
+                        assert_eq!(mm.locked_vm, 0);
+                    }
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn anonymous_copy_matrix() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 900)
+                    .unwrap();
+                let mut backed = cache();
+                backed.oo.x = 3;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &backed,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+
+                for keep in [false, true] {
+                    for target in [0x2000, 0x4000, 0x9000] {
+                        let flags = crate::MAP_PRIVATE | crate::MAP_ANONYMOUS | crate::MAP_FIXED;
+                        crate::do_mmap(
+                            &mut mm,
+                            0,
+                            0x3000,
+                            0x1000,
+                            crate::PROT_READ,
+                            flags,
+                            0,
+                            crate::DEFAULT_MAX_MAP_COUNT,
+                            false,
+                        )
+                        .unwrap();
+                        let orig = mm.slots[0];
+                        let v = mm.get(0).unwrap();
+                        assert!(v.unfaulted_anon);
+                        assert_eq!(v.vm_pgoff, 3);
+                        assert_eq!(
+                            crate::do_mmap(
+                                &mut mm,
+                                0,
+                                0x3000,
+                                0x1000,
+                                crate::PROT_READ,
+                                flags & !crate::MAP_PRIVATE,
+                                0,
+                                crate::DEFAULT_MAX_MAP_COUNT,
+                                false
+                            ),
+                            Err(-22)
+                        );
+                        assert_eq!(mm.get(0), Some(v));
+                        assert_eq!(mm.slots[0], orig);
+                        crate::copy_vma(&mut mm, v, 0x3000, target, 0x1000, keep).unwrap();
+                        let i = mm
+                            .try_find_vma_intersection(target, target + 0x1000)
+                            .unwrap()
+                            .unwrap();
+                        let dest = mm.get(i).unwrap();
+                        let same = mm.slots[i] == orig;
+                        std::println!(
+                            "anonymous keep={} target={target} same={} start={} end={} offset={}",
+                            u8::from(keep),
+                            u8::from(same),
+                            dest.vm_start,
+                            dest.vm_end,
+                            dest.vm_pgoff
+                        );
+                        assert_eq!(same, !keep && target != 0x9000);
+                        assert_eq!(mm.map_count(), if same { 1 } else { 2 });
+                        assert_eq!(dest.vm_pgoff, dest.vm_start >> crate::PAGE_SHIFT);
+                        assert!(dest.unfaulted_anon);
+                        if !same {
+                            assert_eq!(mm.get(1 - i), Some(v));
+                        }
+                        do_munmap(&mut mm, 0x2000, 0x8000).unwrap();
+                        assert_eq!(mm.pool.inuse, 0);
+                    }
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]
@@ -885,10 +1150,7 @@ mod checked_read_tests {
                 let original = vma();
                 mm.insert(original).unwrap();
                 let base = mm.pool.base_pfn;
-                let short = buddy::PageData::new(
-                    base,
-                    Box::leak(vec![0u8; 40].into_boxed_slice()),
-                );
+                let short = buddy::PageData::new(base, Box::leak(vec![0u8; 40].into_boxed_slice()));
                 let original_window = core::mem::replace(&mut mm.model.page_data, short);
                 let result = do_munmap(&mut mm, 0x3000, 0x1000);
                 mm.model.page_data = original_window;
@@ -926,10 +1188,7 @@ mod checked_read_tests {
                 let original = vma();
                 mm.insert(original).unwrap();
                 let base = mm.pool.base_pfn;
-                let short = buddy::PageData::new(
-                    base,
-                    Box::leak(vec![0u8; 40].into_boxed_slice()),
-                );
+                let short = buddy::PageData::new(base, Box::leak(vec![0u8; 40].into_boxed_slice()));
                 let original_window = core::mem::replace(&mut mm.model.page_data, short);
                 let result = crate::do_mremap(&mut mm, 0x1000, 0x1000, 0x2000, 0, 0);
                 mm.model.page_data = original_window;
@@ -1029,6 +1288,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1070,9 +1330,7 @@ mod checked_read_tests {
                             0x2000,
                             0x1000,
                             crate::PROT_READ,
-                            crate::MAP_FIXED_NOREPLACE
-                                | crate::MAP_PRIVATE
-                                | crate::MAP_ANONYMOUS,
+                            crate::MAP_FIXED_NOREPLACE | crate::MAP_PRIVATE | crate::MAP_ANONYMOUS,
                             1,
                             crate::DEFAULT_MAX_MAP_COUNT,
                             false,
@@ -1142,6 +1400,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1269,6 +1528,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x3000,
@@ -1377,6 +1637,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1514,6 +1775,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: base + 0x2000,
@@ -1579,13 +1841,13 @@ mod checked_read_tests {
         std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| {
-                fn run(short: bool, seed: u64) -> Result<(), i32> {
+                fn run(short: bool, seed: u64, capacity:u32) -> Result<(), i32> {
                     let mut model = seeded_model();
                     model
                         .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
                         .unwrap();
                     let mut cache = cache();
-                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.oo = KmemCacheOrderObjects { x: capacity };
                     cache.min = cache.oo;
                     let mut mm = SlabMmStruct::new(
                         &mut model,
@@ -1606,6 +1868,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 1,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1618,8 +1881,14 @@ mod checked_read_tests {
                     mm.insert(b).unwrap();
                     let base = mm.pool.base_pfn;
                     let base_addr = base << 12;
-                    let mut addresses = [mm.slots[0].unwrap(), mm.slots[1].unwrap()];
+                    let mut addresses = [mm.slots[0].unwrap(), mm.slots[1].unwrap(),u64::MAX];
+                    if capacity==3 {
+                        addresses[2]=mm.alloc_record(&a).unwrap();
+                    }
                     addresses.sort();
+                    if capacity==3 {
+                        mm.pool.free(mm.model,addresses[2]).unwrap();
+                    }
                     let (low, high) = (addresses[0], addresses[1]);
                     assert_eq!(low, base_addr);
                     assert_eq!(high, base_addr + 64);
@@ -1662,6 +1931,10 @@ mod checked_read_tests {
                         assert_eq!(mm.get(0), Some(a));
                         assert_eq!(mm.get(1), Some(b));
                         assert_eq!(mm.map_count(), 2);
+                    } else if capacity==2 {
+                        assert_eq!(result, Err(-12));
+                        assert_eq!(mm.map_count(),0);
+                        assert_eq!(mm.pool.inuse,0);
                     } else {
                         assert!(result.is_ok());
                         assert_eq!(mm.map_count(), 1);
@@ -1669,8 +1942,9 @@ mod checked_read_tests {
                     }
                     result
                 }
-                let control = run(false, 927);
-                let short = run(true, 928);
+                let control = run(false, 927,3);
+                assert_eq!(run(false,927,2),Err(-12));
+                let short = run(true, 928,2);
                 std::println!("control={control:?} short={short:?}");
                 assert!(control.is_ok());
                 assert_eq!(short, Err(-12));
@@ -1711,6 +1985,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1788,6 +2063,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x3000,
@@ -1858,6 +2134,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     mm.insert(a).unwrap();
                     let b = VmArea {
@@ -1932,6 +2209,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -1983,6 +2261,122 @@ mod checked_read_tests {
     }
 
     #[test]
+    fn mprotect_two_releases_validate_before_first_free() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 947)
+                    .unwrap();
+                let mut cache = cache();
+                cache.oo = KmemCacheOrderObjects { x: 3 };
+                cache.min = cache.oo;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+                let left = VmArea {
+                    vm_end: 0x2000,
+                    vm_flags: crate::VM_READ | crate::VM_MAYREAD | crate::VM_MAYWRITE,
+                    ..vma()
+                };
+                let middle = VmArea {
+                    vm_start: 0x2000,
+                    vm_end: 0x3000,
+                    vm_flags: crate::VM_WRITE | crate::VM_MAYREAD | crate::VM_MAYWRITE,
+                    vm_pgoff: 1,
+                    ..left
+                };
+                let right = VmArea {
+                    vm_start: 0x3000,
+                    vm_end: 0x4000,
+                    vm_flags: left.vm_flags | crate::VM_SOFTDIRTY,
+                    vm_pgoff: 2,
+                    ..left
+                };
+                for v in [left, middle, right] {
+                    mm.insert(v).unwrap();
+                }
+                let slots = mm.slots;
+                let inuse = mm.pool.inuse;
+                assert_eq!(inuse, 3);
+                mm.pool.inuse = 1;
+                assert_eq!(
+                    crate::do_mprotect(&mut mm, 0x2000, 0x1000, crate::PROT_READ, false),
+                    Err(-12)
+                );
+                assert_eq!(mm.map_count(), 3);
+                assert_eq!(mm.slots, slots);
+                assert_eq!(mm.pool.inuse, 1);
+                for (i, v) in [left, middle, right].into_iter().enumerate() {
+                    assert_eq!(mm.get(i), Some(v));
+                    assert!(!mm.pool.is_free(mm.model, slots[i].unwrap()).unwrap());
+                }
+
+                mm.pool.inuse = inuse;
+                crate::do_mprotect(&mut mm, 0x2000, 0x1000, crate::PROT_READ, false).unwrap();
+                assert_eq!(mm.map_count(), 1);
+                assert_eq!(mm.pool.inuse, 1);
+                assert_eq!(mm.slots[0], slots[0]);
+                assert_eq!(
+                    mm.get(0),
+                    Some(VmArea {
+                        vm_end: right.vm_end,
+                        vm_flags: right.vm_flags,
+                        ..left
+                    })
+                );
+                for addr in slots[1..3].iter().flatten() {
+                    assert!(mm.pool.is_free(mm.model, *addr).unwrap());
+                }
+                crate::do_munmap(&mut mm, 0x1000, 0x3000).unwrap();
+                assert_eq!(mm.pool.inuse, 0);
+                mm.insert(left).unwrap();
+                assert_eq!(mm.slots[0], slots[0]);
+                assert_eq!(mm.get(0), Some(left));
+
+                // Reuse the released objects for a lock transition. A failed
+                // merge must leave the original charge and both owners intact.
+                let locked = VmArea {
+                    vm_flags: left.vm_flags | crate::VM_LOCKED,
+                    ..middle
+                };
+                mm.insert(locked).unwrap();
+                mm.locked_vm = 1;
+                let owners = mm.slots;
+                mm.pool.inuse = 0;
+                assert_eq!(
+                    crate::do_mlock(&mut mm, 0x1000, 0x1000, true, 2, false, true),
+                    Err(-12)
+                );
+                assert_eq!(mm.locked_vm, 1);
+                assert_eq!(mm.slots, owners);
+                assert_eq!(mm.get(0), Some(left));
+                assert_eq!(mm.get(1), Some(locked));
+                mm.pool.inuse = 2;
+                crate::do_mlock(&mut mm, 0x1000, 0x1000, true, 2, false, true).unwrap();
+                assert_eq!(mm.locked_vm, 2);
+                assert_eq!(mm.map_count(), 1);
+                assert_eq!(mm.slots[0], owners[1]);
+                assert_eq!(mm.get(0).unwrap().vm_flags, locked.vm_flags);
+                crate::do_munmap(&mut mm, 0x1000, 0x2000).unwrap();
+                assert_eq!(mm.locked_vm, 0);
+                assert_eq!(mm.pool.inuse, 0);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn mprotect_partial_merge_checked_recovery() {
         std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
@@ -2013,6 +2407,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -2023,16 +2418,12 @@ mod checked_read_tests {
                     };
                     mm.insert(a).unwrap();
                     mm.insert(b).unwrap();
+                    let slots = mm.slots;
                     if fail_free {
                         mm.pool.inuse = 0;
                     }
-                    let result = crate::do_mprotect(
-                        &mut mm,
-                        0x1000,
-                        0x3000,
-                        crate::PROT_WRITE,
-                        false,
-                    );
+                    let result =
+                        crate::do_mprotect(&mut mm, 0x1000, 0x3000, crate::PROT_WRITE, false);
                     let changed_a = VmArea {
                         vm_flags: b.vm_flags,
                         ..a
@@ -2049,6 +2440,7 @@ mod checked_read_tests {
                         assert_eq!(mm.get(0), Some(changed_a));
                         assert_eq!(mm.get(1), Some(b));
                         assert_eq!(mm.map_count(), 2);
+                        assert_eq!(mm.slots, slots);
                     } else {
                         let merged = VmArea {
                             vm_end: b.vm_end,
@@ -2057,6 +2449,25 @@ mod checked_read_tests {
                         assert_eq!(mm.get(0), Some(merged));
                         assert_eq!(mm.get(1), None);
                         assert_eq!(mm.map_count(), 1);
+                        // A right-only merge keeps B. A subsequent start
+                        // split allocates below and keeps B on the right.
+                        assert_eq!(mm.slots[0], slots[1]);
+                        assert_eq!(mm.pool.inuse, 1);
+                        crate::do_mprotect(&mut mm, 0x2000, 0x1000, crate::PROT_READ, false)
+                            .unwrap();
+                        assert_eq!(mm.slots[1], slots[1]);
+                        assert_eq!(mm.get(0), Some(changed_a));
+                        assert_eq!(mm.get(1).unwrap().vm_pgoff, 1);
+                        assert_eq!(mm.pool.inuse, 2);
+                        let lower = mm.slots[0];
+                        crate::do_mprotect(&mut mm, 0x2000, 0x1000, crate::PROT_WRITE, false)
+                            .unwrap();
+                        assert_eq!(mm.slots[0], lower);
+                        assert_eq!(mm.get(0), Some(merged));
+                        assert_eq!(mm.pool.inuse, 1);
+                        crate::do_munmap(&mut mm, 0x1000, 0x2000).unwrap();
+                        assert_eq!(mm.pool.inuse, 0);
+                        assert_eq!(mm.map_count(), 0);
                     }
                 }
                 run(false, 945);
@@ -2107,6 +2518,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     mm.insert(a).unwrap();
                     mm.brk = 0x2000;
@@ -2179,6 +2591,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let a = VmArea {
                         vm_start: 0x2000,
@@ -2234,6 +2647,7 @@ mod checked_read_tests {
                 vm_pgoff: 1,
                 vm_file: 0,
                 allocated: true,
+                unfaulted_anon: false,
             };
             let b = VmArea {
                 vm_start: 0x3000,
@@ -2318,6 +2732,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x3000,
@@ -2376,6 +2791,7 @@ mod checked_read_tests {
             vm_pgoff: 1,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         let b = VmArea {
             vm_start: 0x2000,
@@ -2444,6 +2860,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -2535,6 +2952,7 @@ mod checked_read_tests {
                         vm_pgoff: 0,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     mm.insert(original).unwrap();
                     let replacements = [
@@ -2558,10 +2976,7 @@ mod checked_read_tests {
                         let short_bytes = Box::leak(vec![0u8; 32].into_boxed_slice());
                         short_bytes.copy_from_slice(&bytes[..32]);
                         let short = buddy::PageData::new(base, short_bytes);
-                        original_window = Some(core::mem::replace(
-                            &mut mm.model.page_data,
-                            short,
-                        ));
+                        original_window = Some(core::mem::replace(&mut mm.model.page_data, short));
                     }
                     let result = mm.replace_all(&replacements);
                     if let Some(window) = original_window {
@@ -2594,6 +3009,7 @@ mod checked_read_tests {
             vm_pgoff: 1,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         let b = VmArea {
             vm_start: 0x2000,
@@ -2620,13 +3036,7 @@ mod checked_read_tests {
         mm.vmas[2] = Some(c);
         mm.vmas[3] = Some(d);
         mm.map_count = 4;
-        let result = crate::do_mprotect(
-            &mut mm,
-            0x1000,
-            0x3000,
-            crate::PROT_WRITE,
-            false,
-        );
+        let result = crate::do_mprotect(&mut mm, 0x1000, 0x3000, crate::PROT_WRITE, false);
         std::println!(
             "scope result={result:?} map_count={} final_a={:?} final_b={:?} final_c={:?} final_d={:?}",
             mm.map_count,
@@ -2677,6 +3087,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let b = VmArea {
                         vm_start: 0x2000,
@@ -2760,6 +3171,7 @@ mod checked_read_tests {
             vm_pgoff: 1,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         let c = VmArea {
             vm_start: 0x4000,
@@ -2779,12 +3191,7 @@ mod checked_read_tests {
         madv.vmas[1] = Some(c);
         madv.vmas[2] = Some(d);
         madv.map_count = 3;
-        let madv_result = crate::do_madvise(
-            &mut madv,
-            0x1000,
-            0x1000,
-            crate::MADV_DONTFORK,
-        );
+        let madv_result = crate::do_madvise(&mut madv, 0x1000, 0x1000, crate::MADV_DONTFORK);
         std::println!(
             "madvise_scope result={madv_result:?} map_count={} final_a={:?} final_c={:?} final_d={:?}",
             madv.map_count,
@@ -2806,15 +3213,7 @@ mod checked_read_tests {
         lock.vmas[1] = Some(c);
         lock.vmas[2] = Some(d);
         lock.map_count = 3;
-        let lock_result = crate::do_mlock(
-            &mut lock,
-            0x1000,
-            0x1000,
-            true,
-            u64::MAX,
-            true,
-            true,
-        );
+        let lock_result = crate::do_mlock(&mut lock, 0x1000, 0x1000, true, u64::MAX, true, true);
         std::println!(
             "mlock_scope result={lock_result:?} map_count={} final_a={:?} final_c={:?} final_d={:?}",
             lock.map_count,
@@ -2863,6 +3262,7 @@ mod checked_read_tests {
                         vm_pgoff: 1,
                         vm_file: 0,
                         allocated: true,
+                        unfaulted_anon: false,
                     };
                     let c = VmArea {
                         vm_start: 0x4000,
@@ -2978,15 +3378,8 @@ mod checked_read_tests {
         fn for_each_vma(&self, f: &mut dyn FnMut(&VmArea)) {
             VmaStore::for_each_vma(&self.inner, f);
         }
-        fn insert_region(
-            &mut self,
-            start: u64,
-            end: u64,
-            flags: u64,
-            pgoff: u64,
-            file: usize,
-        ) -> Result<u64, i32> {
-            VmaStore::insert_region(&mut self.inner, start, end, flags, pgoff, file)
+        fn insert_mapping(&mut self, vma: VmArea, exclude: Option<u64>) -> Result<u64, i32> {
+            self.inner.insert_mapping(vma, exclude)
         }
         fn replace_all(&mut self, vmas: &[VmArea]) -> Result<(), i32> {
             VmaStore::replace_all(&mut self.inner, vmas)
@@ -3031,6 +3424,7 @@ mod checked_read_tests {
             vm_pgoff: 1,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         inner.vmas[0] = Some(a);
         inner.map_count = 1;
@@ -3057,6 +3451,7 @@ mod checked_read_tests {
             vm_pgoff: 1,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         let target = VmArea {
             vm_start: 0x4000,
@@ -3065,6 +3460,7 @@ mod checked_read_tests {
             vm_pgoff: 2,
             vm_file: 0,
             allocated: true,
+            unfaulted_anon: false,
         };
         inner.vmas[0] = Some(source);
         inner.vmas[1] = Some(target);
@@ -3086,5 +3482,70 @@ mod checked_read_tests {
         assert_eq!(store.inner.map_count, 2);
         assert_eq!(store.inner.vmas[0], Some(source));
         assert_eq!(store.inner.vmas[1], Some(target));
+    }
+
+    #[test]
+    fn mremap_fixed_shrink_failure_precedes_copy() {
+        let mut inner = crate::MmStruct::default();
+        let source = VmArea {
+            vm_end: 0x2000,
+            ..vma()
+        };
+        let tail = VmArea {
+            vm_start: 0x2000,
+            vm_end: 0x3000,
+            vm_flags: crate::VM_WRITE,
+            ..source
+        };
+        inner.vmas[0] = Some(source);
+        inner.vmas[1] = Some(tail);
+        inner.map_count = 2;
+        let before = inner.vmas;
+        let mut store = FailSetStore::failing_remove(inner);
+        let flags = crate::MREMAP_FIXED | crate::MREMAP_MAYMOVE;
+        assert_eq!(
+            crate::do_mremap(&mut store, 0x1000, 0x2000, 0x1000, flags, 0x5000),
+            Err(-12)
+        );
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.vmas, before);
+        store.fail_remove = false;
+        assert_eq!(
+            crate::do_mremap(&mut store, 0x1000, 0x2000, 0x1000, flags, 0x5000),
+            Ok(0x5000)
+        );
+        assert_eq!(store.inner.map_count, 1);
+        assert_eq!(store.inner.vmas[0].unwrap().vm_start, 0x5000);
+    }
+
+    #[test]
+    fn brk_failure_returns_original_unaligned() {
+        let mut inner = crate::MmStruct::default();
+        inner.vmas[0] = Some(VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ
+                | crate::VM_WRITE
+                | crate::VM_MAYREAD
+                | crate::VM_MAYWRITE
+                | crate::VM_MAYEXEC,
+            vm_pgoff: 1,
+            vm_file: 0,
+            allocated: true,
+            unfaulted_anon: false,
+        });
+        inner.map_count = 1;
+        inner.brk = 0x1800;
+        inner.start_brk = 0x1000;
+        let mut store = FailSetStore::failing_remove(inner);
+        let result = crate::do_brk(&mut store, 0x1000, crate::DEFAULT_MAX_MAP_COUNT);
+        std::println!(
+            "brk_failure result={result:#x} brk={:#x} map_count={}",
+            store.inner.brk,
+            store.inner.map_count
+        );
+        assert_eq!(result, 0x1800);
+        assert_eq!(store.inner.brk, 0x1800);
+        assert_eq!(store.inner.map_count, 1);
     }
 }

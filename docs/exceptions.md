@@ -64,8 +64,17 @@ is part of the acceptance criteria.
 - Build tooling: `tools/xtask` (Rust), inventory/test scripts (Python/shell —
   tooling category, not kernel logic).
 
+## E-002 — pinned VMA test driver
+
+`tools/oracle/vma/` contains a Python runner, a C allocation interceptor
+and a C fixture driver. These host tests need the upstream userspace
+headers and direct access to Linux static VMA helpers. The runner builds
+only in a disposable export. No C object is linked into Ferrinux. Review
+the injection scope and observable fields in the
+[comparison record](evidence/directional-munmap-20261228/brk-protect/README.md).
+
 ## Status
 
 | id | component | status |
 |---|---|---|
-| E-001 | x86_64 real-mode/PM/LME boot stubs | implemented; verified in QEMU boot (M-B.1, 2026-12-17) |
+| E-001 | x86_64 real-mode/PM/LME boot stubs | implemented; verified in QEMU boot (M-B.1, 2026-12-17) || E-002 | VMA reference driver | host verification only |

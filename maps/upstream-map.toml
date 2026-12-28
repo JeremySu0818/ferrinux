@@ -912,13 +912,13 @@ evidence = ["docs/evidence/vfs-range/", "tools/oracle/vfs-range/generate.py", "r
 
 [[unit]]
 id = "vma-boundaries"
-upstream = ["mm/vma.c", "mm/mprotect.c", "mm/mremap.c", "include/linux/mm_types.h"]
-symbols = ["__mmap_complete", "do_vmi_munmap", "split_vma", "do_mprotect_pkey", "shrink_vma"]
-rust = ["rust/mm/mmap/src/lib.rs"]
+upstream = ["mm/mmap.c", "include/linux/mm.h", "mm/vma.c", "mm/mprotect.c", "mm/madvise.c", "mm/mlock.c", "mm/internal.h", "mm/mremap.c", "include/linux/mm_types.h"]
+symbols = ["brk", "vm_start_gap", "mprotect_fixup", "vma_merge_existing_range", "vma_modify_flags", "madvise_update_vma", "madvise_walk_vmas", "mlock_fixup", "apply_vma_lock_flags", "__mmap_complete", "do_vmi_munmap", "split_vma", "do_mprotect_pkey", "shrink_vma", "prep_move_vma", "dontunmap_complete", "check_map_count_against_split_early", "unmap_source_vma", "copy_vma", "do_mmap", "__mmap_setup", "__mmap_new_vma", "vms_abort_munmap_vmas", "expand_vma_in_place", "vma_merge_extend"]
+rust = ["rust/mm/mmap/src/lib.rs", "rust/mm/mmap/src/slab_mm.rs"]
 kconfig = ["CONFIG_MMU", "CONFIG_X86_64"]
 status = "partial-model"
 deviations = ["Sorted storage limited to 64 mappings, no Maple Tree or page-table updates"]
-evidence = ["docs/evidence/vma-boundaries/", "rust/mm/mmap/tests/boundaries.rs"]
+evidence = ["tools/oracle/vma/", "docs/evidence/vma-boundaries/", "docs/evidence/directional-munmap-20261228/brk-protect/", "rust/mm/mmap/tests/boundaries.rs"]
 
 [[unit]]
 id = "cache-shrink-review"
