@@ -590,6 +590,13 @@ impl VmaStore for SlabMmStruct<'_, '_> {
             }
         }
     }
+    fn try_for_each_vma(&self, f: &mut dyn FnMut(&VmArea)) -> Result<(), i32> {
+        for slot in self.slots.iter().flatten() {
+            let vma = self.read_record(*slot).map_err(|_| -12)?;
+            f(&vma);
+        }
+        Ok(())
+    }
     fn insert_region(
         &mut self,
         start: u64,
@@ -1191,6 +1198,114 @@ mod checked_read_tests {
                 }
                 run(false, 909);
                 run(true, 910);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn brk_read_failure_preserves_guard_and_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(short: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::vm_flags_from(
+                        crate::PROT_READ,
+                        crate::MAP_PRIVATE | crate::MAP_ANONYMOUS,
+                    );
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x3000,
+                        vm_end: 0x4000,
+                        vm_flags: flags | crate::VM_RAND_READ,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    mm.brk = 0x2000;
+                    mm.start_brk = 0x1000;
+                    let base = mm.pool.base_pfn;
+                    let base_addr = base << 12;
+                    let mut addresses = [mm.slots[0].unwrap(), mm.slots[1].unwrap()];
+                    addresses.sort();
+                    let (low, high) = (addresses[0], addresses[1]);
+                    assert_eq!(low, base_addr);
+                    assert_eq!(high, base_addr + 64);
+                    mm.slots[0] = Some(low);
+                    mm.slots[1] = Some(high);
+                    mm.write_record(low, &a).unwrap();
+                    mm.write_record(high, &b).unwrap();
+                    let original_window = if short {
+                        let bytes = mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec();
+                        let short_bytes = Box::leak(vec![0u8; 64].into_boxed_slice());
+                        short_bytes.copy_from_slice(&bytes);
+                        let short = buddy::PageData::new(base, short_bytes);
+                        Some(core::mem::replace(&mut mm.model.page_data, short))
+                    } else {
+                        None
+                    };
+                    let result = crate::do_brk(&mut mm, 0x3000, crate::DEFAULT_MAX_MAP_COUNT);
+                    let a_after = mm.get(0);
+                    let b_after = mm.get(1);
+                    let brk_after = mm.brk;
+                    let updated_a = if short {
+                        Some(mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec())
+                    } else {
+                        None
+                    };
+                    if let Some(window) = original_window {
+                        mm.model.page_data = window;
+                        mm.model
+                            .page_data
+                            .write_bytes(base_addr, updated_a.as_ref().unwrap())
+                            .unwrap();
+                    }
+                    std::println!(
+                        "short={short} result={result:#x} brk_after={brk_after:#x} a_after={a_after:?} final_a={:?} final_b={:?}",
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    assert_eq!(result, 0x2000);
+                    assert_eq!(brk_after, 0x2000);
+                    assert_eq!(a_after, Some(a));
+                    if short {
+                        assert!(b_after.is_none());
+                    } else {
+                        assert_eq!(b_after, Some(b));
+                    }
+                    assert_eq!(mm.get(0), Some(a));
+                    assert_eq!(mm.get(1), Some(b));
+                    assert_eq!(mm.map_count(), 2);
+                }
+                run(false, 913);
+                run(true, 914);
             })
             .unwrap()
             .join()

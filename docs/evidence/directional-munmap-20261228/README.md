@@ -122,6 +122,19 @@ in-tree stores are migrated. The default start-split operation returns
   failed and zero ignored. Its raw SHA-256 is
   `1dd991fa82ba6cac229237d5ba688a407eb7e99c7750b3163453fc56da6fa335`.
   Affected Miri and live integration verification remain pending.
+- `brk-read-before.log.gz`: a disposable-export probe showed a readable
+  following VMA inside the guard gap returning `oldbrk` (`0x2000`), while the
+  unreadable record returned `0x3000` and extended A to `0x3000`.
+  `brk-read-after.log.gz` verifies the fixed checked lookup/iteration returns
+  `oldbrk` with A, B, and `brk` unchanged in the short-window case and preserves
+  the readable control. `brk-native-debug.log.gz` and
+  `brk-native-release.log.gz` each pass 46 integration tests;
+  `brk-clippy.log.gz` passes. `brk-fmt-base.log.gz` and `brk-fmt-final.log.gz`
+  preserve the pre-existing fmt failure at the exact base and candidate.
+  `brk-workspace.log.gz` records job `ba2659389355`: exit 0, 1,954 passed tests
+  in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
+  identities matching the index. The full release workspace and Miri runs for
+  this caller remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

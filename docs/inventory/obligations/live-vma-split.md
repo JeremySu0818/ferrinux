@@ -138,7 +138,9 @@ read-error audit is explicitly scoped as follows:
 - `do_mprotect`: the initial lookup, pre-mutation record preflight, coverage and
   post-split reads, `set`, and successful-path merge now use checked operations;
   write/remove failure atomicity remains open.
-- `do_brk`: `find_vma`, indexed `get` uses, and split-result reads.
+- `do_brk`: checked preflight, initial lookup, grow iteration, and extend
+  reads/`set` now return `oldbrk` on backing read failure before mutation;
+  merge/write failure atomicity remains open.
 - `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
   merge now use checked operations with pre-mutation read validation; original
   record write/release failure injection remains open.
@@ -183,7 +185,17 @@ and `remap_file_pages` read-error paths stay open. Debug workspace job
 `57cb771a8612` and full release workspace job `23c9ee417096` passed 1,954 tests
 at revision `1fb5cc09`; Miri verification remains open.
 
+A disposable-export `do_brk` probe
+(`docs/evidence/directional-munmap-20261228/brk-read-before.log.gz`) showed a
+readable following VMA inside the guard gap returning `oldbrk`, while the
+unreadable record returned `0x3000` and extended A. The candidate now checks
+all records before shrink/grow mutation, uses checked lookup and iteration, and
+checks the extend-path `set`. The fixed regression is in `brk-read-after.log.gz`;
+remaining address-selection, `do_mlock`, and `remap_file_pages` read-error paths
+stay open. Debug workspace job `ba2659389355` passed 1,954 tests with matching
+staged inputs; the full release workspace and Miri verification remain open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, and `mprotect` fixes and currently has `matches_index: false`. Its result must not be used for the
+intersection, `mprotect`, and `brk` fixes and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.

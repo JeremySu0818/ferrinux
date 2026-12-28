@@ -192,6 +192,11 @@ pub trait VmaStore {
         Ok(self.find_vma_intersection(start, end))
     }
     fn for_each_vma(&self, f: &mut dyn FnMut(&VmArea));
+    /// Checked iteration for callers that must not skip unreadable records.
+    fn try_for_each_vma(&self, f: &mut dyn FnMut(&VmArea)) -> Result<(), i32> {
+        self.for_each_vma(f);
+        Ok(())
+    }
     /// Insert with the `vma_merge` prev/next merge legs
     /// (`insert_region`); callers reject overlaps first.
     fn insert_region(
@@ -1264,9 +1269,16 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
             return brk;
         }
         // Shrink: need a VMA containing `newbrk`
-        // (the brk VMA); a gap before it rejects.
-        let Some(v) = mm.find_vma(newbrk) else {
-            return oldbrk;
+        // (the brk VMA); a gap before it rejects.  Validate all records before
+        // any unmap so a backing read failure cannot cause a partial transition.
+        for i in 0..mm.map_count() {
+            if mm.try_get(i).is_err() {
+                return oldbrk;
+            }
+        }
+        let v = match mm.try_find_vma(newbrk) {
+            Ok(Some(v)) => v,
+            Ok(None) | Err(_) => return oldbrk,
         };
         if v.vm_start > newbrk {
             return oldbrk;
@@ -1280,13 +1292,24 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
     if newbrk <= base || newbrk <= oldbrk {
         return oldbrk;
     }
-    // Grow: the next VMA must clear the guard gap.
-    let mut next: Option<VmArea> = None;
-    mm.for_each_vma(&mut |v| {
-        if next.is_none() && v.vm_start >= newbrk {
-            next = Some(*v);
+    // Grow: the next VMA must clear the guard gap.  Validate every record
+    // before using the iterator or extending the brk VMA.
+    for i in 0..mm.map_count() {
+        if mm.try_get(i).is_err() {
+            return oldbrk;
         }
-    });
+    }
+    let mut next: Option<VmArea> = None;
+    if mm
+        .try_for_each_vma(&mut |v| {
+            if next.is_none() && v.vm_start >= newbrk {
+                next = Some(*v);
+            }
+        })
+        .is_err()
+    {
+        return oldbrk;
+    }
     if let Some(next) = next {
         if next.vm_start < newbrk + PAGE_SIZE + STACK_GUARD_GAP {
             return oldbrk;
@@ -1296,14 +1319,27 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
         return oldbrk;
     }
     // Extend the VMA ending exactly at `base`.
-    if let Some(i) = (0..mm.map_count()).find(|&i| {
-        mm.get(i).is_some_and(|v| v.vm_end == base)
-    }) {
-        let current = mm.get(i).expect("brk VMA");
-        mm.set(i, VmArea {
-            vm_end: newbrk,
-            ..current
-        });
+    let mut extend = None;
+    for i in 0..mm.map_count() {
+        match mm.try_get(i) {
+            Ok(Some(v)) if v.vm_end == base => {
+                extend = Some((i, v));
+                break;
+            }
+            Ok(_) => {}
+            Err(_) => return oldbrk,
+        }
+    }
+    if let Some((i, current)) = extend {
+        if !mm.set(
+            i,
+            VmArea {
+                vm_end: newbrk,
+                ..current
+            },
+        ) {
+            return oldbrk;
+        }
         mm.set_brk(brk);
         mm.merge_adjacent();
         return brk;
