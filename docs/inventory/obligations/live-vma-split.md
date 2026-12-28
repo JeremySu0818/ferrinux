@@ -272,8 +272,10 @@ fixed logs cover compatible and incompatible extension and verify that only A is
 extended without a global merge. Native lib/integration debug and release suites
 and Clippy pass. Debug workspace job `6db9564e0522` passed 1,954 tests with zero
 failures or ignores and matching staged Rust inputs; its raw log is
-`brk-attributes-workspace.log.gz`. Full release workspace and affected Miri
-verification remain open. Sticky/policy/uffd/anon merge attributes, prior brk
+`brk-attributes-workspace.log.gz`. Full release workspace job `e3d4ca3e1972`
+passed 1,954 tests at committed revision `90defe0f` with a clean source tree;
+its raw log is `brk-attributes-release-workspace.log.gz`. Affected Miri
+verification remains open. Sticky/policy/uffd/anon merge attributes, prior brk
 write failure atomicity, and live differential verification remain open.
 
 A disposable-export early-`do_mprotect` probe

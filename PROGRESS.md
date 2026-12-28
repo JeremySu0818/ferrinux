@@ -14,9 +14,10 @@ Debug/release workspace jobs passed 1,954 tests for the VMA caller fixes through
 jobs `1f211c36941e`/`eba843ae0cef` each passed 1,954 tests. Early/partial
 `do_mprotect` recovery passes native debug/release; debug/release workspace jobs
 `6941379d4545`/`01814f563120` each passed 1,954 tests. The brk attribute/merge
-candidate passes native debug/release; debug workspace job `6db9564e0522` passed
-1,954 tests. Full release, affected Miri, and full merge-attribute/live
-verification remain open. Allocator/VMA recovery is not closed. Handoff:
+candidate passes native debug/release; debug/release workspace jobs
+`6db9564e0522`/`e3d4ca3e1972` each passed 1,954 tests. Affected Miri and full
+merge-attribute/live verification remain open. Allocator/VMA recovery is not
+closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

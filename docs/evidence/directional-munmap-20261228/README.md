@@ -235,8 +235,12 @@ in-tree stores are migrated. The default start-split operation returns
   staged Rust blob identities matching the index. Its raw SHA-256 is
   `c2c3f4ce6f237b0e87eba2622ba7bac50c2e0cfa61e41ea6a2a1d5e23878ab50`.
   The workspace uses `mmap` with `test = false`; the focused brk logs remain the
-  regression evidence. Affected Miri remains pending. Sticky/policy/uffd/anon
-  merge attributes and live differential verification remain open.
+  regression evidence. `brk-attributes-release-workspace.log.gz` records job
+  `e3d4ca3e1972` at revision `90defe0f`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `9630dce2660971a96aec6b1805f472c42236381129f61b1e08ccfeac7158a272`.
+  Affected Miri remains pending. Sticky/policy/uffd/anon merge attributes and
+  live differential verification remain open.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid
