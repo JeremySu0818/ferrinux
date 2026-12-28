@@ -539,6 +539,32 @@ fn mremap_occupied_source() -> (MmStruct, u64, u64) {
     (mm, source, target)
 }
 
+fn mremap_two_vmas() -> MmStruct {
+    let mut mm = MmStruct::default();
+    mm.vmas[0] = Some(VmArea {
+        vm_start: 0x1000,
+        vm_end: 0x2000,
+        vm_flags: VM_READ | VM_MAYREAD,
+        vm_pgoff: 1,
+        vm_file: 0,
+        allocated: true,
+    });
+    mm.vmas[1] = Some(VmArea {
+        vm_start: 0x2000,
+        vm_end: 0x3000,
+        vm_flags: VM_WRITE | VM_MAYWRITE,
+        vm_pgoff: 2,
+        vm_file: 0,
+        allocated: true,
+    });
+    mm.map_count = 2;
+    mm
+}
+
+fn mremap_record(mm: &MmStruct, start: u64, end: u64) -> VmArea {
+    mm.vmas[mm.find_vma_intersection(start, end).unwrap()].unwrap()
+}
+
 #[test]
 fn do_mremap_dontunmap_requires_maymove() {
     let (mut mm, source) = mremap_source();
@@ -660,6 +686,94 @@ fn do_mremap_fixed_replaces_occupied_target() {
     let moved = mm.vmas[index].unwrap();
     assert_eq!(moved.vm_pgoff, 0);
     assert_eq!(moved.vm_flags & VM_ACCESS_FLAGS, VM_READ);
+}
+
+#[test]
+fn do_mremap_fixed_move_multiple_vmas() {
+    let mut mm = mremap_two_vmas();
+    let result = do_mremap(
+        &mut mm,
+        0x1000,
+        2 * PAGE_SIZE,
+        2 * PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE,
+        0x8000,
+    );
+    assert_eq!(result, Ok(0x8000));
+    assert_eq!(mm.map_count, 2);
+    assert!(mm.find_vma_intersection(0x1000, 0x3000).is_none());
+    let first = mremap_record(&mm, 0x8000, 0x9000);
+    let second = mremap_record(&mm, 0x9000, 0xa000);
+    assert_eq!((first.vm_flags, first.vm_pgoff), (VM_READ | VM_MAYREAD, 1));
+    assert_eq!(
+        (second.vm_flags, second.vm_pgoff),
+        (VM_WRITE | VM_MAYWRITE, 2)
+    );
+}
+
+#[test]
+fn do_mremap_fixed_move_multiple_vmas_with_gap() {
+    let mut mm = mremap_two_vmas();
+    mm.vmas[1] = Some(VmArea {
+        vm_start: 0x3000,
+        vm_end: 0x4000,
+        ..mm.vmas[1].unwrap()
+    });
+    let result = do_mremap(
+        &mut mm,
+        0x1000,
+        3 * PAGE_SIZE,
+        3 * PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE,
+        0x8000,
+    );
+    assert_eq!(result, Ok(0x8000));
+    assert_eq!(mm.map_count, 2);
+    let first = mremap_record(&mm, 0x8000, 0x9000);
+    let second = mremap_record(&mm, 0xa000, 0xb000);
+    assert_eq!((first.vm_flags, first.vm_pgoff), (VM_READ | VM_MAYREAD, 1));
+    assert_eq!(
+        (second.vm_flags, second.vm_pgoff),
+        (VM_WRITE | VM_MAYWRITE, 2)
+    );
+    assert!(mm.find_vma_intersection(0x9000, 0xa000).is_none());
+}
+
+#[test]
+fn do_mremap_fixed_move_multiple_vmas_with_interior_boundaries() {
+    let mut mm = mremap_two_vmas();
+    mm.vmas[0] = Some(VmArea {
+        vm_end: 0x4000,
+        ..mm.vmas[0].unwrap()
+    });
+    mm.vmas[1] = Some(VmArea {
+        vm_start: 0x5000,
+        vm_end: 0x6000,
+        ..mm.vmas[1].unwrap()
+    });
+    let result = do_mremap(
+        &mut mm,
+        0x2000,
+        4 * PAGE_SIZE,
+        4 * PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE,
+        0x8000,
+    );
+    assert_eq!(result, Ok(0x8000));
+    assert_eq!(mm.map_count, 3);
+    let left = mremap_record(&mm, 0x1000, 0x2000);
+    let first = mremap_record(&mm, 0x8000, 0xa000);
+    let second = mremap_record(&mm, 0xb000, 0xc000);
+    assert_eq!(
+        (left.vm_start, left.vm_end, left.vm_pgoff),
+        (0x1000, 0x2000, 1)
+    );
+    assert_eq!((first.vm_flags, first.vm_pgoff), (VM_READ | VM_MAYREAD, 2));
+    assert_eq!(
+        (second.vm_flags, second.vm_pgoff),
+        (VM_WRITE | VM_MAYWRITE, 2)
+    );
+    assert!(mm.find_vma_intersection(0x2000, 0x6000).is_none());
 }
 
 #[test]

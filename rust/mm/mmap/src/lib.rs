@@ -1024,6 +1024,103 @@ pub const MREMAP_MAYMOVE: u32 = 1;
 pub const MREMAP_FIXED: u32 = 2;
 pub const MREMAP_DONTUNMAP: u32 = 4;
 
+#[derive(Clone, Copy, Default)]
+struct RemapSegment {
+    source_start: u64,
+    source_len: u64,
+    target_offset: u64,
+}
+
+/// Move a fixed, equal-length range one source segment at a time, preserving
+/// the source gaps and per-VMA attributes as `remap_move()` does.
+fn remap_move_fixed<S: VmaStore>(
+    mm: &mut S,
+    addr: u64,
+    len: u64,
+    new_addr: u64,
+    dont_unmap: bool,
+) -> Result<u64, i32> {
+    let end = addr.wrapping_add(len);
+    let mut segments: [RemapSegment; VMA_STORAGE_CAP] =
+        core::array::from_fn(|_| RemapSegment::default());
+    let mut count = 0usize;
+    let mut last_end = addr;
+    let mut seen = false;
+
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else {
+            continue;
+        };
+        if v.vm_end <= addr || v.vm_start >= end {
+            continue;
+        }
+        let segment_start = v.vm_start.max(addr);
+        let segment_end = v.vm_end.min(end);
+        if segment_end <= segment_start {
+            continue;
+        }
+        if !seen && segment_start != addr {
+            return Err(-14);
+        }
+        if count >= VMA_STORAGE_CAP {
+            return Err(-12);
+        }
+        let offset = if seen { v.vm_start - last_end } else { 0 };
+        segments[count] = RemapSegment {
+            source_start: segment_start,
+            source_len: segment_end - segment_start,
+            target_offset: offset,
+        };
+        count += 1;
+        last_end = v.vm_end;
+        seen = true;
+        if segment_end >= end {
+            break;
+        }
+    }
+    if !seen {
+        return Err(-14);
+    }
+
+    let mut target_addr = new_addr;
+    let mut first_target = None;
+    for segment in segments[..count].iter() {
+        let target = target_addr.wrapping_add(segment.target_offset);
+        do_munmap(mm, target, segment.source_len)?;
+        let current = mm.try_find_vma(segment.source_start)?.ok_or(-14)?;
+        if current.vm_start > segment.source_start
+            || current.vm_end <= segment.source_start
+            || current.vm_end - segment.source_start < segment.source_len
+        {
+            return Err(-14);
+        }
+        let new_vma = VmArea {
+            vm_start: target,
+            vm_end: target + segment.source_len,
+            vm_flags: current.vm_flags,
+            vm_pgoff: current.vm_pgoff + ((segment.source_start - current.vm_start) >> PAGE_SHIFT),
+            vm_file: current.vm_file,
+            allocated: true,
+        };
+        mmap_region(
+            mm,
+            new_vma.vm_start,
+            new_vma.vm_end,
+            new_vma.vm_flags,
+            new_vma.vm_pgoff,
+            new_vma.vm_file,
+        )?;
+        if !dont_unmap {
+            do_munmap(mm, segment.source_start, segment.source_len)?;
+        }
+        if first_target.is_none() {
+            first_target = Some(target);
+        }
+        target_addr = target + segment.source_len;
+    }
+    Ok(first_target.unwrap_or(new_addr))
+}
+
 /// `do_mremap()` (mm/mremap.c:2022): the
 /// `check_mremap_params` gates, then shrink,
 /// grow-in-place, or move (with `MREMAP_FIXED` /
@@ -1067,6 +1164,9 @@ pub fn do_mremap<S: VmaStore>(
         if end_old > new_addr && end_new > addr {
             return Err(-22);
         }
+    }
+    if flags & MREMAP_FIXED != 0 && old_len == new_len {
+        return remap_move_fixed(mm, addr, old_len, new_addr, flags & MREMAP_DONTUNMAP != 0);
     }
     let mut vma_idx = None;
     for i in 0..mm.map_count() {

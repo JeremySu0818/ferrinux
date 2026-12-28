@@ -422,6 +422,18 @@ pass 1,962 tests at base `8b646d6a`. The separate source-unmap best-effort
 conflict, broader remap audit, runtime C differential, and affected Miri remain
 open.
 
+The guarded multi-VMA follow-up implements segment-wise fixed equal-length moves
+with gap offsets, per-segment destination unmap and full source-segment coverage
+revalidation, attribute and `pgoff` preservation, and source unmap unless
+`DONTUNMAP` is set. Three regressions cover adjacent VMAs, preserved gaps, and
+interior boundaries. Native debug/release pass 27 lib and 57 integration tests
+each, Clippy passes, and
+`multi-vma-guard-workspace.log.gz`/`multi-vma-guard-release-workspace.log.gz`
+each pass 1,965 tests at base `786b76c4`. Earlier unguarded multi-VMA workspace
+runs are intermediate. File-specific multi-move restrictions, capacity preflight,
+later failure ownership, the source-unmap conflict, runtime C differential, and
+affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target

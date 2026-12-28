@@ -394,7 +394,46 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- Fixed-target replacement follow-up unmaps the fixed destination before
+- Guarded multi-VMA fixed-move follow-up adds full source-segment coverage
+  validation after each destination unmap. `multi-vma-guard-focused-debug.log.gz`
+  and `multi-vma-guard-focused-release.log.gz` each pass 32 `mmap_tests` tests;
+  `multi-vma-guard-integration-debug.log.gz` and
+  `multi-vma-guard-integration-release.log.gz` each pass 57 integration tests;
+  `multi-vma-guard-lib-debug.log.gz` and `multi-vma-guard-lib-release.log.gz`
+  each pass 27 lib tests; `multi-vma-guard-clippy.log.gz` passes.
+  `multi-vma-guard-workspace.log.gz` (debug) and
+  `multi-vma-guard-release-workspace.log.gz` (release) each pass 1,965 tests with
+  zero failures and zero ignores; their raw SHA-256 values are
+  `7132378217c252f6a7b6f6da2a66831a9edf6900ce6b7952f46a89cab51550f1` and
+  `a1272509b434b316f9c07a1839228d38c54de0df3ea6a271c6ff06e3c60bead1`.
+  `multi-vma-fmt-base.log.gz` and `multi-vma-guard-fmt-candidate.log.gz` have the
+  same 12 normalized pre-existing diff blocks. The adjacent, gap, and interior
+  differential probes are in `multi-vma-after-scratch-2.log.gz`. File-specific
+  multi-move restrictions, capacity preflight, later failure ownership, the
+  source-unmap conflict, runtime C differential, and affected Miri remain open.
+- Intermediate multi-VMA fixed-move follow-up (superseded by the guarded
+  follow-up above) implements segment-wise `remap_move` behavior:
+  `multi-vma-before.log.gz` shows an adjacent two-VMA request returning
+  `-EFAULT`, while `multi-vma-after-scratch-2.log.gz` passes adjacent, gap, and
+  interior-boundary probes; `multi-vma-existing-after-2.log.gz` is the full
+  scratch crate pass. The production path collects source segments and gap
+  offsets, unmaps each fixed destination, revalidates the source, preserves
+  flags and `pgoff`, and unmaps sources unless `DONTUNMAP` is set.
+  `multi-vma-focused-debug.log.gz` and `multi-vma-focused-release.log.gz` each
+  pass 32 `mmap_tests` tests; `multi-vma-integration-debug.log.gz` and
+  `multi-vma-integration-release.log.gz` each pass 57 integration tests;
+  `multi-vma-lib-debug.log.gz` and `multi-vma-lib-release.log.gz` each pass 27
+  lib tests; `multi-vma-clippy.log.gz` passes. `multi-vma-workspace.log.gz`
+  (debug) and `multi-vma-release-workspace.log.gz` (release) each pass 1,965
+  tests with zero failures and zero ignores; their raw SHA-256 values are
+  `9a787d10bd5e8fbee5d7dbc0ada3db7086028caa69515c4438bddfd32a3c99c9` and
+  `4ec594cd9785911a32bf69de39ea3524c12fe72393d880433bf1297c9f98ab75`.
+  `multi-vma-fmt-base.log.gz` and `multi-vma-fmt-candidate.log.gz` have the same
+  12 normalized pre-existing diff blocks. File-specific multi-move restrictions,
+  capacity preflight, later failure ownership, the source-unmap conflict, runtime
+  C differential, and affected Miri remain open.
+- Fixed-target replacement follow-up (superseded by the multi-VMA follow-up above)
+  unmaps the fixed destination before
   copying and revalidates the source: `fixed-target-before.log.gz` shows
   `-EINVAL` with both records intact, while `fixed-target-after-scratch.log.gz`
   verifies successful replacement with the source flags and `pgoff`.
