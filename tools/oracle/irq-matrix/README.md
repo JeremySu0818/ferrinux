@@ -7,7 +7,7 @@ Rust port (`rust/kernel/irq/matrix`, crate `irq-matrix`) replays the
 SAME corpus and must produce a BYTE-IDENTICAL dump. Nothing here ever
 enters the kernel build.
 
-Baseline: `/home/jeremy/ferrinux-ref/linux`, Linux v7.3.9, commit
+Baseline: `../ferrinux-ref/linux`, Linux v7.3.9, commit
 `d88db0afbbce` (see `out/provenance.json` for the exact frozen byte
 span + hash of the extracted file, the config pins and the corpus
 hashes).

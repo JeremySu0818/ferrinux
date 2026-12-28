@@ -11,7 +11,7 @@ dual-oracle verification strategy (design note
 
 1. **Generate** — `generate_oracle.py` extracts the baseline fragments
    from the FROZEN reference tree
-   (`/home/jeremy/ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
+   (`../ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
    by unique-anchor + brace-balanced matching:
    `__e820__range_add` (e820.c:165-183), `e820__range_add` (:185-188),
    `cpcompare` (:309-324), `e820_type_mergeable` (:329-342),

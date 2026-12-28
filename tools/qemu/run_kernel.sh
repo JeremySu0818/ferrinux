@@ -28,11 +28,11 @@
 #   3   guest timeout
 #   4   guest exited abnormally (qemu exit != 99, or completion marker absent)
 #
-# Serial log: /home/jeremy/ferrinux-ref/qemu-logs/<tag>-<stamp>.log
+# Serial log: ../ferrinux-ref/qemu-logs/<tag>-<stamp>.log
 set -eu
 
 KERNEL=""
-INITRAMFS="${FERRINUX_INITRAMFS:-/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz}"
+INITRAMFS="${FERRINUX_INITRAMFS:-$(python3 "$(dirname "$0")/../ref_paths.py" base)/initramfs-test.cpio.gz}"
 TAG="run"
 TIMEOUT=180
 MEM=2048
@@ -41,13 +41,13 @@ CPU="qemu64"
 MACHINE="q35"
 APPEND="console=ttyS0 panic=-1 quiet"
 MARKER="FERRINUX-INIT: done, requesting orderly shutdown"
-LOGDIR="${FERRINUX_QEMU_LOGS:-/home/jeremy/ferrinux-ref/qemu-logs}"
+LOGDIR="${FERRINUX_QEMU_LOGS:-$(python3 "$(dirname "$0")/../ref_paths.py" base)/qemu-logs}"
 # The QEMU binary (boot-environment pin, 2026-12-24): the goldens
 # capture the QEMU 11.1.4 ATAPI IDENTIFY identity; 11.2.0 changed
 # words 80/93, flipping ata_id_is_sata -> ata_dev_knobble, so the
 # portprobe model guard correctly fail-louds (docs/evidence/
 # qemu-atapi-identify-drift/). Set FERRINUX_QEMU to the pinned
-# binary (e.g. /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/
+# binary (e.g. ../ferrinux-ref/qemu-11.1.4/usr/bin/
 # qemu-system-x86_64, extracted from the pacman cache — the host
 # package stays untouched) for any gate run.
 QEMU="${FERRINUX_QEMU:-qemu-system-x86_64}"

@@ -9,6 +9,6 @@ environment (Phase 1 of `PLAN.md`):
 - QEMU harness conditions (fixed machine/cpu/mem/smp; see `tools/qemu/run_kernel.sh`)
 
 The generated record for each build lands under
-`/home/jeremy/ferrinux-ref/builds/<config>-<stamp>/` (outside the repo; the
+`../ferrinux-ref/builds/<config>-<stamp>/` (outside the repo; the
 recipe is versioned here). A summary index will be committed at
 `docs/reference-builds.md` once Phase 1 runs.

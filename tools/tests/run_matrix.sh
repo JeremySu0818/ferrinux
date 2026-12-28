@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Full boot-matrix gate (mirrors mb41f 20-check convention).
 #
 # Usage: run_matrix.sh <label> [kernel-path]
@@ -19,13 +19,14 @@
 # (Pre-F.6d matrices ran the same code path without this retry and
 # were green 64/64 boots; host conditions drift, the retry makes the
 # gate reproducible without weakening any comparison.)
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 LABEL="$1"
-REPO=/home/jeremy/ferrinux
+REPO="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 KERNEL="${2:-$REPO/dist/ferrinux-mb1-x86_64.bin}"
-OUT=/tmp/opencode/matrix-$LABEL
+OUT="${TMPDIR:-/tmp}/matrix-$LABEL"
 MAX_ATTEMPTS=5
-mkdir -p /tmp/opencode || exit 1
+mkdir -p "${TMPDIR:-/tmp}" || exit 1
 mkdir "$OUT" "$OUT/logs" "$OUT/logs/attempts" || exit 1
 BOOT_FAIL=0
 : > "$OUT/attempts.txt"

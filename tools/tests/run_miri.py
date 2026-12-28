@@ -17,6 +17,8 @@ than silently dropping or adding tests.
 from __future__ import annotations
 
 import argparse
+import fcntl
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter
 from dataclasses import dataclass
@@ -296,9 +298,7 @@ def make_log_dir(argument: str | None) -> Path:
         path = Path(argument)
         path.mkdir(parents=True, exist_ok=False)
         return path
-    temporary_root = Path(os.environ.get("TMPDIR", "/tmp/opencode"))
-    temporary_root.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix="miri-parallel-", dir=temporary_root))
+    return Path(tempfile.mkdtemp(prefix="miri-parallel-"))
 
 
 # Keep the original targets mandatory even if a file disappears.
@@ -310,6 +310,37 @@ def slub_smp_targets(directory: Path) -> list[str]:
     names = {path.stem for path in directory.iterdir()
              if path.is_file() and path.name.startswith("smp_") and path.suffix == ".rs"}
     return [*SLUB_SMP, *sorted(names.difference(SLUB_SMP))]
+
+
+@contextmanager
+def admission():
+    """Serialize large suites across linked worktrees, including exported snapshots."""
+    common = os.getenv("FERRINUX_JOB_COMMON")
+    if not common:
+        common = subprocess.check_output(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=REPO_ROOT, text=True).strip()
+    with (Path(common) / "ferrinux-miri.lock").open("a") as lock:
+        print("Waiting for repository Miri slot", flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def worker_limit():
+    # Admission estimates, not memory limits. Never revoke a running suite.
+    reserve = int(os.getenv("FERRINUX_MIRI_RESERVE_MIB", "2048"))
+    cost = int(os.getenv("FERRINUX_MIRI_WORKER_MIB", "11264"))
+    if reserve < 0 or cost < 1:
+        raise ValueError("Invalid Miri reserve or worker budget")
+    while True:
+        free = available_memory()
+        if free is None:
+            return 1
+        slots = (free // (1 << 20) - reserve) // cost
+        if slots > 0:
+            return slots
+        print(f"Waiting for {reserve + cost} MiB available before Miri", flush=True)
+        time.sleep(15)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -365,6 +396,11 @@ def main(argv: list[str] | None = None) -> int:
     if jobs < 1:
         parser.error("--jobs must be at least 1")
 
+    with admission():
+        return run_suite(args, targets, min(jobs, worker_limit(), len(targets)), parser)
+
+
+def run_suite(args, targets, jobs, parser):
     try:
         log_dir = make_log_dir(args.log_dir)
     except OSError as error:

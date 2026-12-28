@@ -42,7 +42,7 @@
 #   FERRINUX_LINUX_OBSERVATIONS / FERRINUX_RUST_OBSERVATIONS   JSONL
 #                               outputs (default: the scratch dir)
 #   FERRINUX_REF_LINUX          reference tree (default
-#                               /home/jeremy/ferrinux-ref/linux)
+#                               ../ferrinux-ref/linux)
 #
 # Differential EXPERIMENT using the original as oracle (AGENTS.md);
 # test-only tooling, never linked into the kernel build.
@@ -51,7 +51,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
-REF="${FERRINUX_REF_LINUX:-/home/jeremy/ferrinux-ref/linux}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
 CORPUS="$ROOT/tools/oracle/workqueue/scenarios.txt"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/ferrinux-workqueue.XXXXXXXX")"
 trap 'rm -rf "$OUT"' EXIT

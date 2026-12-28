@@ -43,4 +43,4 @@ vmalloc and CPU-hotplug producers and full rollback remain open.
 python3 tools/tests/context.py smp mm/slub.c:7361-7430 rust/mm/slub/src/sheaf.rs:1828-1910 rust/mm/slub/tests/smp_partial_collection.rs:433-536
 ```
 
-Keep future work local unless separately authorized.
+Jobs: docs/engineering/job-delivery.md.

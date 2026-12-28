@@ -12,7 +12,7 @@ the ideal oracle target (the M-B.11/13 pattern).
 
 1. **Generate** — `generate_oracle.py` extracts the baseline fragments
    from the FROZEN reference tree
-   (`/home/jeremy/ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
+   (`../ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
    by unique-anchor matching: 45 fragments — the color/pc constants +
    the callback-declaration macros (RB_DECLARE_CALLBACKS_MULTI :100-131 /
    _CBACKS :144-152 / _MAX :167-189) from `include/linux/rbtree_

@@ -25,7 +25,7 @@
 #
 # Environment:
 #   FERRINUX_REF_LINUX  frozen tree root (default
-#                       /home/jeremy/ferrinux-ref/linux)
+#                       ../ferrinux-ref/linux)
 #   FERRINUX_REF_CONFIG reference .config used for the corpus config
 #                       pins (default builds/defconfig-20261217T021654Z)
 #
@@ -35,8 +35,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REF="${FERRINUX_REF_LINUX:-/home/jeremy/ferrinux-ref/linux}"
-REF_CONFIG="${FERRINUX_REF_CONFIG:-/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
+REF_CONFIG="$(python3 "$(dirname "$0")/../../ref_paths.py" config)"
 OUT="${1:-$HERE/out}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"

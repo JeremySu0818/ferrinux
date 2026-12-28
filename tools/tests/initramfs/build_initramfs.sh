@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the differential-test initramfs image.
 #
-# Produces: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+# Produces: ../ferrinux-ref/initramfs-test.cpio.gz
 # (kept outside the repo; the build recipe here is the reproducible source).
 #
 # The init binary is Rust, statically linked (musl), so the SAME binary runs
@@ -9,8 +9,8 @@
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-OUT="${1:-/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz}"
-WORK="$(mktemp -d /tmp/opencode/initramfs.XXXXXX)"
+OUT="${1:-$(python3 "$(dirname "$0")/../../ref_paths.py" base)/initramfs-test.cpio.gz}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/initramfs.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 mkdir -p "$WORK/root"

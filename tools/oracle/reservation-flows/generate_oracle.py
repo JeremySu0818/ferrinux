@@ -5,7 +5,7 @@ fragments used by the oracle harness from the FROZEN reference tree.
 
 Provenance model (AGENTS.md: the original implementation defines the
 specification; differential experiments are the resolution mechanism):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). The tree is never modified; extraction reads
     only.
   - Anchors: unique signature substrings (constants below — a zero-match
@@ -37,6 +37,9 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
 
 MEMBLOCK_H = "include/linux/memblock.h"
 MEMBLOCK_C = "mm/memblock.c"
@@ -124,7 +127,7 @@ def extract(lines, start, end, label, anchor, source):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux",
+    ap.add_argument("--ref", default=ref_paths.LINUX,
                     help="frozen reference tree root")
     ap.add_argument("--out", required=True, help="output directory")
     args = ap.parse_args()

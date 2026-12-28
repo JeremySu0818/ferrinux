@@ -5,11 +5,26 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import fcntl
+import os
 
 import run_miri
 
 
 class MiriRunnerTests(unittest.TestCase):
+    def test_shared_slot_and_low_memory_backpressure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                "FERRINUX_JOB_COMMON": tmp, "FERRINUX_MIRI_RESERVE_MIB": "1024",
+                "FERRINUX_MIRI_WORKER_MIB": "4096"}):
+            with run_miri.admission(), (Path(tmp) / "ferrinux-miri.lock").open() as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with patch.object(run_miri, "available_memory", side_effect=[512 << 20, 9 << 30]), \
+                    patch.object(run_miri.time, "sleep") as sleep:
+                self.assertEqual(run_miri.worker_limit(), 2)
+                sleep.assert_called_once()
+
     def test_smp_discovers_independent_targets_and_keeps_baseline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

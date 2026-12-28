@@ -4,7 +4,7 @@
 segcblist + call_rcu-enqueue fragments from the FROZEN reference tree.
 
 Provenance model (identical to the buddy/slub-init/spinlock generators):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). Read-only extraction.
   - Anchors: signature substrings (zero-match is a loud failure; the
     Nth match (0-based `occurrence`) is selected — the
@@ -56,8 +56,10 @@ import re
 import sys
 from datetime import datetime, timezone
 
-REF_CONFIG_DEFAULT = ("/home/jeremy/ferrinux-ref/builds/"
-                      "defconfig-20261217T021654Z/.config")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
+
+REF_CONFIG_DEFAULT = ref_paths.CONFIG
 
 TYPES_H = "include/linux/types.h"
 RUPDATE_H = "include/linux/rcupdate.h"
@@ -640,7 +642,7 @@ def expand_fuzz(seed, steps, pool):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux")
+    ap.add_argument("--ref", default=ref_paths.LINUX)
     ap.add_argument("--config", default=REF_CONFIG_DEFAULT)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()

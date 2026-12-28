@@ -15,13 +15,22 @@ import impl
 import jobs
 from dependencies import ROOT, TRACKER, parse, reach
 
-REF = ROOT.parent / "ferrinux-ref/linux"
+sys.path.insert(0, str(ROOT / "tools"))
+import ref_paths
+
+REF = Path(ref_paths.LINUX).resolve()
+os.environ.setdefault("FERRINUX_REF_ROOT", str(ref_paths.BASE))
 REGISTER = TRACKER.relative_to(ROOT).as_posix()
 START = ("AGENTS.md", "PROGRESS.md", "PLAN.md")
 
 
 def git(*args, repo=ROOT):
-    return subprocess.check_output(["git", *args], cwd=repo, text=True)
+    # Linked-worktree hooks export GIT_DIR and an alternate index. These
+    # belong to the commit under review, never to the pinned Linux checkout.
+    env = None if repo == ROOT else {
+        k: v for k, v in os.environ.items() if not k.startswith("GIT_")
+    }
+    return subprocess.check_output(["git", *args], cwd=repo, text=True, env=env)
 
 
 def pin():

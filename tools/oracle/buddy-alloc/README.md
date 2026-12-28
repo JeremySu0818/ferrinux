@@ -20,7 +20,7 @@ allocation core (the M-B.9c/B4-B8/M-B.11b precedent).
 ```
 
 Environment: `FERRINUX_REF_LINUX` (frozen tree root, default
-`/home/jeremy/ferrinux-ref/linux`). Outputs land in `out/`:
+`../ferrinux-ref/linux`). Outputs land in `out/`:
 `oracle_generated.c` + `provenance.json` (fragment extraction record),
 `oracle-dump.txt`, `rust-dump.txt`, `diff.txt`.
 

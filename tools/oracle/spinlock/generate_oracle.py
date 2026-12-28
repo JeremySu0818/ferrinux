@@ -5,7 +5,7 @@ queued-spinlock fragments used by the slowpath oracle harness from the
 FROZEN reference tree.
 
 Provenance model (identical to the buddy/slub-init generators):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). The tree is never modified; extraction reads
     only.
   - Anchors: signature substrings (a zero-match is a loud failure; the
@@ -58,8 +58,10 @@ import re
 import sys
 from datetime import datetime, timezone
 
-REF_CONFIG_DEFAULT = ("/home/jeremy/ferrinux-ref/builds/"
-                      "defconfig-20261217T021654Z/.config")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
+
+REF_CONFIG_DEFAULT = ref_paths.CONFIG
 
 QT_H = "include/asm-generic/qspinlock_types.h"
 AGQ_H = "include/asm-generic/qspinlock.h"
@@ -246,7 +248,7 @@ def parse_ref_config(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux",
+    ap.add_argument("--ref", default=ref_paths.LINUX,
                     help="frozen reference tree root")
     ap.add_argument("--config", default=REF_CONFIG_DEFAULT,
                     help="reference .config (the config pin)")

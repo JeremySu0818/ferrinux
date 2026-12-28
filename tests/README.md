@@ -1,7 +1,7 @@
 # tests/ — differential & integration test surface
 
 This directory holds **test tooling and curated golden artifacts**. Bulk logs
-and built images live outside the repo (`/home/jeremy/ferrinux-ref/...`) per
+and built images live outside the repo (`../ferrinux-ref/...`) per
 the harness scripts; only small, curated, reviewable artifacts are committed.
 
 ## Layout
@@ -33,7 +33,7 @@ timing variation). Every failure produces a reproducible case + raw logs.
 - Verdicts: `RAN-TO-END` (guest orderly shutdown — QEMU exit 99 for the
   isa-debug-exit value 0x31, exit code `(v<<1)|1`), `TIMEOUT`, `ABNORMAL`.
   Logs + condition metadata:
-  `/home/jeremy/ferrinux-ref/qemu-logs/<tag>-<stamp>.log{,.meta}`.
+  `../ferrinux-ref/qemu-logs/<tag>-<stamp>.log{,.meta}`.
 - Differential comparison: `tools/tests/compare_boot.py --golden <log>
   --replacement <log> [--prefix FERRINUX-MB2] [--report <path>]`. Checks
   conditions equivalence (from the `.meta` files: qemu/machine/cpu/mem/smp/

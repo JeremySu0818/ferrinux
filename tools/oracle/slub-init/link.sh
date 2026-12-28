@@ -4,7 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../rcu" && pwd)"
 out="$1"
-config="${FERRINUX_CONFIG:-/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config}"
+config="$(python3 "$(dirname "$0")/../../ref_paths.py" config)"
 mkdir -p "$out/rcu"
 python3 "$here/generate_oracle.py" --ref "$2" --config "$config" --out "$out/rcu" >/dev/null
 gcc -std=gnu11 -O1 -Wall -DCONFIG_XARRAY_MULTI=1 -DCONFIG_PREEMPT_RCU=1 \

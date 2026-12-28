@@ -359,6 +359,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [tsd-coord](tsd-coord/README.md)
 - [tstate-change](tstate-change/README.md)
 - [unit-history](unit-history/)
+- [verification-delivery](verification-delivery/README.md)
 - [vfs-range](vfs-range/README.md)
 - [vma-boundaries](vma-boundaries/README.md)
 - [walk-range](walk-range/README.md)

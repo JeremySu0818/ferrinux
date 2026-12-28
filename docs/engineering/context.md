@@ -101,7 +101,7 @@ incomplete.
 Check [when to run full suites](verification.md#when-to-run-full-suites)
 and reuse matching work before launching another job.
 Use `tools/tests/jobs.py start` in a short foreground shell for long tests.
-Leave OpenCode shell background mode off and omit the trailing `&`. Supply
+Leave shell background mode off and omit the trailing `&`. Supply
 a purpose, concrete independent work, a result-specific follow-up and a
 fresh log path. See [the Miri example](verification.md#parallel-miri-targets).
 
@@ -111,12 +111,11 @@ command started. `run` remains synchronous for scripts that require its exit
 status. Detached commands have no stdin and can outlive their launching
 shell. Closing the conversation does not cancel them.
 
-With `OPENCODE_SESSION_ID`, the worker checks the local CLI session's ID and
-working directory. It requests one queued continuation while the command
-runs and a completion notice on exit. Both use `resume=false` so an idle or
-stopped model is never started by a job. Only fixed instructions, job ID and
-status go to the inbox. Notifications are best effort. Startup and `--skills`
-recover the current state across sessions and CLI failures. If the recorded
+Detached results live in the repository until reviewed. Configure a local
+receiver as described in [job delivery](job-delivery.md). Notices are
+retried after transport failures. A delivered message still needs review.
+Use `--wake-if-idle` only when authorized to resume a normally idle session.
+If the recorded
 work is already done, move to the next independent operation in PROGRESS.md.
 A status query, repeated review of unchanged inputs or a progress message
 does not count as independent work.
@@ -137,7 +136,7 @@ preserve required evidence before `python3 tools/tests/jobs.py ack ID`.
 A changed snapshot needs fresh verification for the affected claim.
 After an interrupted shell, check the process and logs before retrying.
 `context.py` and `jobs.py list` recover the handoff even if notification
-was lost. The wrapper does not start or contact a model.
+was lost. The default without a receiver is local recording only.
 
 `--rust-snapshot` exports the staged Rust tree and Miri runner to a private
 directory. Stage every intended input before launch. Use absolute external
@@ -147,12 +146,11 @@ unstaged changes, flags and toolchains separately. Without this flag the
 job runs in the live repository. Respect any shared paths, including dist/
 and the workspace gate, until that job completes.
 
-Per-worktree metadata under the Git path `ferrinux-jobs` has no history.
-Each record is limited to 8 KiB at launch. Completion removes the checkout.
-Next access detects abandoned jobs by lock release, removes stale checkouts
-and prunes finished records to 12 entries and 48 hours. Active jobs never
-expire. Acknowledgement removes the record immediately and leaves the
-separate raw logs untouched. Keep secrets out of arguments and notes.
+The shared Git common directory holds job records under `ferrinux-jobs`.
+Linked worktrees also see older local records. Each launch record is limited
+to 8 KiB. Completion removes the temporary checkout. Acknowledgement removes
+the record and leaves the separate raw logs intact. Keep secrets out of
+arguments and notes.
 
 ## Read-only audit
 

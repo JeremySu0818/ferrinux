@@ -9,15 +9,15 @@
 #   config-target: default "defconfig" (x86_64). Others: allnoconfig, etc.
 #
 # Outputs:
-#   /home/jeremy/ferrinux-ref/builds/<config>-<utc-timestamp>/
+#   ../ferrinux-ref/builds/<config>-<utc-timestamp>/
 #     build.log        full build log
 #     environment.txt  toolchain + host info
 #     .config          generated config
 #     result.txt       sha256 of artifacts, timings, exit status
 set -eu
 
-REF="${FERRINUX_REF:-/home/jeremy/ferrinux-ref/linux}"
-BUILDS="${FERRINUX_BUILDS:-/home/jeremy/ferrinux-ref/builds}"
+REF="$(python3 "$(dirname "$0")/../ref_paths.py" linux)"
+BUILDS="$(python3 "$(dirname "$0")/../ref_paths.py" builds)"
 CONFIG_TARGET="${1:-defconfig}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="$BUILDS/${CONFIG_TARGET}-${STAMP}"

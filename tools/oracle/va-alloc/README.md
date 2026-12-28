@@ -1,6 +1,6 @@
 # M-B.22e — `va-alloc` C-oracle differential (the vmap_area allocation + lazy/purge slice)
 
-Differential between the FROZEN upstream C (`/home/jeremy/ferrinux-ref/linux`
+Differential between the FROZEN upstream C (`../ferrinux-ref/linux`
 = pinned v7.3.9, `mm/vmalloc.c` lines 947–2568 + `include/linux/list.h`
 additions) and the Rust model `rust/mm/vmalloc/src/vmap_alloc.rs`
 (`VmapAlloc<64,4,4>`). The C side runs the REAL bodies of the slice;
@@ -9,7 +9,7 @@ driven over the SAME op corpus; the per-op state dumps are compared
 BYTE-FOR-BYTE, ×8 determinism on both sides.
 
     ./run.sh                    # generate → corpus → gcc → oracle ×8 → rust ×8 → diff
-    FERRINUX_REF_LINUX=...      # frozen tree root (default /home/jeremy/ferrinux-ref/linux)
+    FERRINUX_REF_LINUX=...      # frozen tree root (default ../ferrinux-ref/linux)
 
 ## Files
 

@@ -2,7 +2,7 @@
 /* M-B.5a e820 oracle harness — runs the SHARED scenario corpus
  * (scenarios.txt) through the UNMODIFIED frozen-baseline e820.c
  * fragments (oracle_generated.c, produced by generate_oracle.py from
- * /home/jeremy/ferrinux-ref/linux) + the real lib/sort.c, and emits the
+ * ../ferrinux-ref/linux) + the real lib/sort.c, and emits the
  * canonical dump that arch/x86/kernel/e820/tests/e820_tests.rs must match
  * byte-for-byte (run.sh diffs them).
  *

@@ -8,7 +8,7 @@
 #
 # Conventions:
 #   id            stable unit id (also the git-log milestone tag family)
-#   upstream      paths under /home/jeremy/ferrinux-ref/linux
+#   upstream      paths under ../ferrinux-ref/linux
 #                 (pinned linux-stable v7.3.9 @ d88db0afbbce)
 #   rust          repo paths (post 2026-12-18 alignment; pre-alignment
 #                 paths in [[path_move]])
@@ -26,7 +26,7 @@
 
 schema = "ferrinux-upstream-map/1"
 pinned_upstream = "linux-stable v7.3.9 d88db0afbbce"
-ref_tree = "/home/jeremy/ferrinux-ref/linux"
+ref_tree = "../ferrinux-ref/linux"
 
 # ---------------------------------------------------------------- crates
 
@@ -85,7 +85,7 @@ rust = ["rust/mm/page_alloc/src/", "rust/mm/page_alloc/src/sparse.rs (F.3c)", "r
 status = "partial-model"
 deviations = ["boot-free path only; pageblock/PCP/migration order-2+ paths unimplemented (inventory 07 rows)", "F.3a object core (obj/store/objfree) + F.3b PAYLOAD WIRING + F.3c SPARSEMEM SECTION ERA + F.3d CONSUMER REWIRE + F.3e COUNT-PATH RETIREMENT LANDED (allocator lists SEEDED FROM THE OBJECT FREE LISTS; the count free-model BuddyFreeModel/ListSink/boot_free_path_check DELETED at F.3e — the object path IS the boot free; the pageblock seed reads the LIVE usemap (the sole pageblock map since F.3e); the Memory: line reads the LIVE NR_FREE_PAGES/totalram with the live-counter honesty gates; F.1's initrd release performs the free_reserved_pages object legs + the managed/totalram folds); the count ALLOC side (mb12 exercise's runtime owner) stays until its consumers re-earn", "F.3e deviations (docs/inventory/08): the build_all_zonelists mobility fold moved from the count model into free::mobility_disabled_from_present (payload computes it at mb11 from the mb9 zone geometry); the alloc-model mirror-vs-real gates re-anchored from the count witness to the OBJECT model's live free_area.nr_free cells; the buddy-free oracle leg is now the two-way C↔object triangle (the three-way count-era evidence preserved in docs/evidence/f3*-*/ + git)", "F.3c deviations (docs/inventory/08): MemmapSpan-registry binary search replaces the flat-vmemmap page_to_pfn arithmetic (no payload vmemmap mapping; cap 256 fail-loud); the sparse memmap allocations keep the 4 GiB identity-map clamp (M-B.6 stub page tables, consumption-identical, the payload mapping unit removes it); the raw-variant (un-zeroed upstream) memmap blocks are defensively zero-filled; EXTREME static one-subsection usage (hotplug resize out of boot-slice scope)", "F.3d deviations (docs/inventory/08): free_reserved_pages validates-then-mutates (C's VM_WARN_ON_ONCE is non-fatal; the model halts — the fail-loud leg keeps the halted boot state uncorrupted); setup_per_zone_lowmem_reserve (adjust_managed_page_count's third fold) deferred with its first consumer; the runtime-list PGTY_buddy page field lives in the alloc-model world (the object lists are the boot-free era's until the single-allocator era)"]
 kconfig = ["CONFIG_SPARSEMEM=y + CONFIG_SPARSEMEM_EXTREME=y (F.3c: the root/chunk table shape pinned from the reference .config)", "CONFIG_SPARSEMEM_VMEMMAP=y (the block shape mirrors x86 vmemmap_populate_hugepages; the vmemmap VIRTUAL mapping itself is the recorded registry/identity-map deviation)", "CONFIG_FLATMEM (pre-F.3c interim models — historical)"]
-evidence = ["tools/oracle/buddy-alloc/", "tools/oracle/buddy-free/ (F.3a triangle: oracle == count == object)", "docs/design/buddy-skeleton-notes.md", "/home/jeremy/ferrinux-ref/builds/btf-20261218T135138Z (layout-oracle DWARF build)", "rust/mm/page_alloc/tests/buddy_sparse_tests.rs (F.3c)", "docs/evidence/f3c-sparse-memmap-20261219/"]
+evidence = ["tools/oracle/buddy-alloc/", "tools/oracle/buddy-free/ (F.3a triangle: oracle == count == object)", "docs/design/buddy-skeleton-notes.md", "../ferrinux-ref/builds/btf-20261218T135138Z (layout-oracle DWARF build)", "rust/mm/page_alloc/tests/buddy_sparse_tests.rs (F.3c)", "docs/evidence/f3c-sparse-memmap-20261219/"]
 
 [[unit]]
 id = "crate-slub"

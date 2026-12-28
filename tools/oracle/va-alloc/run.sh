@@ -9,7 +9,7 @@
 #
 # Environment:
 #   FERRINUX_REF_LINUX  frozen tree root (default
-#                       /home/jeremy/ferrinux-ref/linux)
+#                       ../ferrinux-ref/linux)
 #
 # The oracle is TEST-ONLY tooling; nothing here enters the kernel
 # build (AGENTS.md implementation constraints).
@@ -17,7 +17,7 @@ set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/out"
-REF="${FERRINUX_REF_LINUX:-/home/jeremy/ferrinux-ref/linux}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
 RUST_DIR="$(cd "$HERE/../../../rust" && pwd)"
 
 # Shared constants (oracle_main.c ORACLE_* / the Rust test / the corpus

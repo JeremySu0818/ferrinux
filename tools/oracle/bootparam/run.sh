@@ -14,14 +14,14 @@
 #
 # Environment:
 #   FERRINUX_REF_LINUX  frozen tree root (default
-#                       /home/jeremy/ferrinux-ref/linux)
+#                       ../ferrinux-ref/linux)
 #
 # Differential EXPERIMENT using the original as oracle (AGENTS.md);
 # test-only tooling, never linked into the kernel build.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REF="${FERRINUX_REF_LINUX:-/home/jeremy/ferrinux-ref/linux}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
 OUT="${1:-$HERE/out}"
 BP_UTILS="$REF/arch/x86/include/asm/bootparam_utils.h"
 BP_H="$REF/arch/x86/include/uapi/asm/bootparam.h"

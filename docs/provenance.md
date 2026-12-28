@@ -62,7 +62,7 @@ and preserve an immutable reference checkout.* The baseline is **never silently 
 
 ## Immutable reference checkout
 
-- Location: `/home/jeremy/ferrinux-ref/linux` — deliberately **outside** the
+- Default location: `../ferrinux-ref/linux` — deliberately **outside** the
   ferrinux repository so upstream history stays separate (AGENTS.md requirement).
 - Clone: `git clone --depth 1 --branch v7.3.9 https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git`
 - After verification the tree is made read-only (`chmod -R a-w`) and its state is
@@ -72,7 +72,7 @@ and preserve an immutable reference checkout.* The baseline is **never silently 
 ## Reproduction commands
 
 ```sh
-cd /home/jeremy/ferrinux-ref
+cd "$(python3 tools/ref_paths.py base)"
 curl -fLO https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz
 curl -fLO https://www.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc
 grep linux-7.3.9.tar.xz sha256sums.asc

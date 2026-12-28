@@ -7,7 +7,7 @@ FROZEN reference tree.
 Provenance model: identical to the buddy-free generator (AGENTS.md:
 the original implementation defines the specification; differential
 experiments are the resolution mechanism):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). Extraction reads only.
   - Anchors: unique signature substrings; the Nth match (0-based
     `occurrence`) is selected. Zero-match / short-match = loud failure.
@@ -67,6 +67,9 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
 
 # --- import the buddy-free generator as a module (helpers + the
 # free-chain FUNCTIONS list + the base IS_ENABLED set). ---------------
@@ -310,7 +313,7 @@ ALLOWED_IS_ENABLED.update({
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux",
+    ap.add_argument("--ref", default=ref_paths.LINUX,
                     help="frozen reference tree root")
     ap.add_argument("--config", default=REF_CONFIG_DEFAULT,
                     help="reference .config (the IS_ENABLED value pin)")

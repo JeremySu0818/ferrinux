@@ -21,7 +21,7 @@ three-way (oracle == count == object) evidence lives in
 ```
 
 Environment: `FERRINUX_REF_LINUX` (frozen tree root, default
-`/home/jeremy/ferrinux-ref/linux`). Outputs land in `out/`:
+`../ferrinux-ref/linux`). Outputs land in `out/`:
 `oracle_generated.c` + `provenance.json` (fragment extraction record),
 `oracle-dump.txt`, `rust-obj-dump.txt`, `diff.txt`.
 

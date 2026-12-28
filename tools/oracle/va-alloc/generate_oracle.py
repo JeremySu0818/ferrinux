@@ -8,7 +8,7 @@ minus vmap_init_free_space) PLUS the node/pool family, the allocation
 path and the lazy/purge/decay choreography, and the gfp primitive.
 
 Provenance model (AGENTS.md): the frozen tree
-(/home/jeremy/ferrinux-ref/linux, v7.3.9 d88db0afbbce) is read-only;
+(../ferrinux-ref/linux, v7.3.9 d88db0afbbce) is read-only;
 anchors are unique signature substrings (verify-by-count: zero matches
 = loud failure; the requested occurrence must exist = loud failure);
 every fragment is recorded (anchor, source file + line range, sha256)
@@ -57,6 +57,9 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
 
 RBTREE_H = "include/linux/rbtree.h"
 AUG_H = "include/linux/rbtree_augmented.h"
@@ -269,7 +272,7 @@ def extract(lines, start, end, label, anchor, source, mode):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux",
+    ap.add_argument("--ref", default=ref_paths.LINUX,
                     help="frozen reference tree root")
     ap.add_argument("--out", required=True, help="output directory")
     args = ap.parse_args()

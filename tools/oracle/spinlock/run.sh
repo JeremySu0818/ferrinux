@@ -22,7 +22,7 @@
 #
 # Environment:
 #   FERRINUX_REF_LINUX  frozen tree root (default
-#                       /home/jeremy/ferrinux-ref/linux)
+#                       ../ferrinux-ref/linux)
 #
 # This is a differential EXPERIMENT using the original as oracle
 # (AGENTS.md); the oracle is test-only tooling and never enters the
@@ -30,7 +30,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REF="${FERRINUX_REF_LINUX:-/home/jeremy/ferrinux-ref/linux}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
 OUT="${1:-$HERE/out}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"

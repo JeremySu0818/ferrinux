@@ -6,7 +6,7 @@ debug_show) and derives the BOOT-REPLAY scenario corpus from the
 FROZEN arch/x86 sources + the reference .config.
 
 Provenance model (identical to the buddy/spinlock oracles, AGENTS.md):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). Extraction reads only.
   - matrix.c is NOT fragmented: the whole file minus the #include
     lines, the CREATE_TRACE_POINTS define and the seq_file
@@ -43,6 +43,9 @@ import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
 
 
 def sha256(b: bytes) -> str:
@@ -237,8 +240,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument(
         "--config",
-        default="/home/jeremy/ferrinux-ref/builds/"
-                "defconfig-20261217T021654Z/.config")
+        default=ref_paths.CONFIG)
     args = ap.parse_args()
 
     cfg = parse_ref_config(args.config)

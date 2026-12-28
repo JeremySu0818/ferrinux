@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from dependencies import ROOT
@@ -49,6 +50,11 @@ def git(repo, *args):
 
 class ContextTests(unittest.TestCase):
     def setUp(self):
+        # Disposable repositories must never contact the host receiver or
+        # inherit a caller's reference paths and alternate Git index.
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(("FERRINUX_", "GIT_"))}
+        self.enterContext(patch.dict(os.environ, clean, clear=True))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "work"
@@ -69,7 +75,8 @@ class ContextTests(unittest.TestCase):
         shutil.copytree(ROOT / skill, self.root / skill)
         git(self.root, "add", skill)
         for path in ("tools/tests/context.py", "tools/tests/dependencies.py",
-                     "tools/tests/impl.py", "tools/tests/jobs.py"):
+                     "tools/tests/impl.py", "tools/tests/jobs.py",
+                     "tools/tests/job_notify.py", "tools/ref_paths.py"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, self.root / path)
             git(self.root, "add", path)
@@ -142,7 +149,7 @@ class ContextTests(unittest.TestCase):
         self.load()
         # Only a fake local CLI receives notifications. The test blocks until
         # the launcher has returned and the context reader observed its work.
-        cli = self.root / "opencode"
+        cli = self.root / "inbox"
         cli.write_text("""#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -154,7 +161,7 @@ elif sys.argv[2] == "POST":
         print(sys.argv[-1], file=stream)
 """)
         cli.chmod(0o755)
-        env = dict(os.environ, OPENCODE_SESSION_ID="ses_test",
+        env = dict(os.environ, FERRINUX_SESSION_CLI="inbox", INBOX_SESSION_ID="ses_test",
                    PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         log = self.root.parent / "result"
         stop = self.root.parent / "continue"
@@ -192,7 +199,7 @@ elif sys.argv[2] == "POST":
                 "--why", "check", "--work", "design", "--resume", "inspect",
                 "--", "./no-such-program"]
         result = subprocess.run(args, cwd=self.root, capture_output=True, timeout=6,
-                                env=dict(os.environ, OPENCODE_SESSION_ID=""), text=True)
+                                env=dict(os.environ, FERRINUX_SESSION_CLI=""), text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("launch-error", result.stdout)
         self.assertNotIn("LAUNCHED ONLY", result.stdout)
@@ -227,7 +234,7 @@ elif sys.argv[2] == "POST":
         self.assertNotIn(job, self.context())
         self.assertTrue(log.exists())
 
-    def test_interrupted_and_expired_handoffs(self):
+    def test_interrupted_and_unacknowledged_handoffs(self):
         root = self.root / ".git/ferrinux-jobs"
         now = time.time()
         for i in range(16):
@@ -242,14 +249,173 @@ elif sys.argv[2] == "POST":
                 (folder / "source").mkdir()
             (folder / "job.json").write_text(json.dumps(job))
         self.assertIn("interrupted", self.context())
-        self.assertEqual(len(list(root.iterdir())), 12)
+        self.assertEqual(len(list(root.iterdir())), 16)
         self.assertFalse((root / "000000000000/source").exists())
         for record in root.glob("*/job.json"):
             job = json.loads(record.read_text())
             job["ended"] = now - 49 * 3600
             record.write_text(json.dumps(job))
-        self.assertFalse(self.job("list"))
-        self.assertFalse(list(root.iterdir()))
+        self.assertIn("interrupted", self.job("list"))
+        self.assertEqual(len(list(root.iterdir())), 16)
+
+    def test_linked_worker_routes_to_main_and_verifies_original_index(self):
+        other = self.root.parent / "linked checkout"
+        git(self.root, "worktree", "add", "--detach", str(other))
+        cli = self.root.parent / "local client"
+        inbox = self.root.parent / "receipt"
+        cli.write_text("""#!/usr/bin/env python3
+import json, os, sys, time
+from pathlib import Path
+if sys.argv[2] == "GET":
+    print(json.dumps(dict(data=dict(id="session", location=dict(directory=os.environ["ORIGIN"]),
+        outcome=os.environ["OUTCOME"], time=dict(idle=time.time()*1000, busy=1)))))
+else:
+    message = json.loads(sys.argv[-1])
+    if message["delivery"] == "steer":
+        Path(os.environ["INBOX"]).write_text(sys.argv[-1])
+""")
+        cli.chmod(0o755)
+        for outcome in ("interrupted", "succeeded"):
+            env = dict(os.environ, FERRINUX_SESSION_CLI=str(cli), FERRINUX_JOB_SESSION="session",
+                       ORIGIN=str(self.root), INBOX=str(inbox), OUTCOME=outcome)
+            output = subprocess.check_output(
+                ["python3", "tools/tests/jobs.py", "start", "--rust-snapshot", "--wake-if-idle",
+                 "--log", outcome, "--why", "test", "--work", "next", "--resume", "check",
+                 "--", "true"], cwd=other, env=env, text=True)
+            job = output.split()[0]
+            self.assertIn(job, self.job("list"))
+            for _ in range(40):
+                info = json.loads(self.job("show", job))
+                if info["notice"] == "delivered":
+                    break
+                time.sleep(.05)
+            self.assertEqual(info["notice"], "delivered", info)
+            self.assertEqual(json.loads(inbox.read_text())["resume"], outcome == "succeeded")
+            self.assertTrue(info["matches_index"])
+            (other / "rust/a.rs").write_text(outcome)
+            git(other, "add", "rust/a.rs")
+            self.assertFalse(json.loads(self.job("show", job))["matches_index"])
+            self.job("ack", job)
+            inbox.unlink()
+
+    def test_offline_hook_retries_and_ack_preserves_log(self):
+        cli = self.root / "receiver"
+        cli.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+data = json.load(sys.stdin)
+if data["event"] == "finished":
+    if not Path("offline").exists():
+        Path("offline").touch()
+        sys.exit(2)
+    with Path("messages").open("a") as out:
+        print(json.dumps(data), file=out)
+""")
+        cli.chmod(0o755)
+        git(self.root, "config", "ferrinux.jobnotify", str(cli))
+        job = self.job("start", "--log", "raw", "--why", "private", "--work", "next",
+                       "--resume", "check", "--", "false").split()[0]
+        for _ in range(75):
+            info = json.loads(self.job("show", job))
+            if info["notice"] == "delivered":
+                break
+            time.sleep(.05)
+        self.assertEqual(info["notice"], "delivered")
+        self.assertEqual(info["attempts"], 1)
+        self.assertEqual(info["exit"], 1)
+        self.job("dispatch")
+        messages = (self.root / "messages").read_text().splitlines()
+        self.assertEqual(len(messages), 1)
+        self.assertNotIn("private", messages[0])
+        self.assertEqual(json.loads(messages[0])["id"], job)
+        self.job("ack", job)
+        self.assertTrue((self.root / "raw").exists())
+
+    def test_job_snapshot_duplicate_excludes_output_path(self):
+        flag = self.root / "finish"
+        self.stage("tools/tests/run_miri.py", """import sys,time,pathlib
+for _ in range(100):
+    if pathlib.Path(sys.argv[1]).exists():
+        break
+    time.sleep(.05)
+""")
+        def launch(log):
+            return subprocess.run(["python3", "tools/tests/jobs.py", "start", "--rust-snapshot",
+                                   "--why", "test", "--work", "next", "--resume", "check",
+                                   "--log", log, "--", "python3", "tools/tests/run_miri.py",
+                                   str(flag), "--log-dir", log + "-out"],
+                                  cwd=self.root, capture_output=True, text=True)
+        first = launch("first")
+        try:
+            self.assertEqual(first.returncode, 0, first.stderr)
+            second = launch("second")
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn(first.stdout.split()[0], second.stderr)
+            self.assertFalse((self.root / "second").exists())
+        finally:
+            flag.touch()
+        for _ in range(40):
+            if "passed(0)" in self.job("list"):
+                break
+            time.sleep(.05)
+        self.assertIn("passed(0)", self.job("list"))
+
+    def test_reference_resolution_uses_common_checkout_and_explicit_overrides(self):
+        linked = self.root.parent / "nested" / "work tree"
+        git(self.root, "worktree", "add", "--detach", str(linked))
+        def resolve(*args, **env):
+            return subprocess.check_output(["python3", "tools/ref_paths.py", *args],
+                                           cwd=linked, text=True, env=dict(os.environ, **env)).strip()
+        self.assertEqual(resolve("linux"), str(self.root.parent / "ferrinux-ref/linux"))
+        subprocess.run(["python3", "tools/tests/jobs.py", "run", "--log", "paths.log",
+                        "--why", "ref", "--work", "check", "--resume", "review", "--",
+                        "python3", "tools/ref_paths.py", "linux"], cwd=linked, check=True,
+                       stdout=subprocess.PIPE)
+        self.assertEqual((linked / "paths.log").read_text().strip(), resolve("linux"))
+        self.assertEqual(resolve("linux", FERRINUX_REF_LINUX="/custom source"), "/custom source")
+        self.assertEqual(resolve("builds", FERRINUX_REF_ROOT="/base dir"), "/base dir/builds")
+        self.assertEqual(resolve("config", FERRINUX_CONFIG="custom"), "custom")
+
+    def test_linked_hook_uses_reference_head(self):
+        linked = self.root.parent / "nested" / "linked"
+        git(self.root, "worktree", "add", "--detach", str(linked))
+        (linked / ".githooks").mkdir()
+        shutil.copy(ROOT / ".githooks/pre-commit", linked / ".githooks")
+        (linked / "note.md").write_text("linked review")
+        git(linked, "add", "note.md")
+        for flags in ([], ["--skills"], ["--review"]):
+            subprocess.check_output(["python3", "tools/tests/context.py", *flags], cwd=linked)
+        git(linked, "commit", "--only", "-qm", "linked", "--", "note.md")
+        self.assertNotEqual(git(linked, "rev-parse", "HEAD"), self.head)
+        self.assertEqual(git(self.root, "rev-parse", "HEAD"), self.head)
+
+    def test_abandoned_worker_recovered_once(self):
+        folder = self.root / ".git/ferrinux-jobs/abc123abc123"
+        folder.mkdir(parents=True)
+        job = dict(id=folder.name, state="running", started=time.time(), head=self.head,
+                   snapshot="live", why="verify", work="next", resume="check", log="raw",
+                   notice="pending", route=dict(kind="hook", session=None), wake_if_idle=False)
+        (folder / "job.json").write_text(json.dumps(job))
+        receiver = self.root / "receiver"
+        receiver.write_text("#!/bin/sh\ncat >> receipts\n")
+        receiver.chmod(0o755)
+        git(self.root, "config", "ferrinux.jobnotify", str(receiver))
+        self.job("_watch", job["id"])
+        self.job("dispatch")
+        self.assertEqual(json.loads((self.root / "receipts").read_text())["state"], "interrupted")
+        self.assertEqual(json.loads(self.job("show", job["id"]))["notice"], "delivered")
+
+    def test_foreign_inbox_is_rejected(self):
+        import job_notify
+        remote = self.root.parent / "ferrinux-ref/linux"
+        job = dict(route=dict(kind="api", session="session"), id="abc", state="passed")
+        response = json.dumps(dict(data=dict(id="session", location=dict(directory=str(remote)))))
+        with patch.object(job_notify, "setting", return_value="inbox"), \
+                patch.object(job_notify, "common", side_effect=[remote, self.root]), \
+                patch.object(subprocess, "check_output", return_value=response) as calls:
+            self.assertFalse(job_notify.attempt(self.root, job, True))
+            self.assertEqual(calls.call_count, 1)
+            self.assertIn("retry_at", job)
 
     def test_job_log_is_exclusive(self):
         args = ["run", "--log", "result", "--why", "check", "--work", "design",

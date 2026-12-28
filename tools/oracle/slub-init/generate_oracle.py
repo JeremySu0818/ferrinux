@@ -7,7 +7,7 @@ reference tree.
 Provenance model (AGENTS.md: the original implementation defines the
 specification; differential experiments are the resolution mechanism;
 identical to the buddy-free/buddy-alloc generators):
-  - Source: /home/jeremy/ferrinux-ref/linux (frozen read-only, v7.3.9,
+  - Source: ../ferrinux-ref/linux (frozen read-only, v7.3.9,
     commit d88db0afbbce). The tree is never modified; extraction reads
     only.
   - Anchors: unique signature substrings (constants below — a zero-match
@@ -110,8 +110,10 @@ import re
 import sys
 from datetime import datetime, timezone
 
-REF_CONFIG_DEFAULT = ("/home/jeremy/ferrinux-ref/builds/"
-                      "defconfig-20261217T021654Z/.config")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import ref_paths
+
+REF_CONFIG_DEFAULT = ref_paths.CONFIG
 
 SLUB_C = "mm/slub.c"
 SLAB_COMMON_C = "mm/slab_common.c"
@@ -792,7 +794,7 @@ def parse_ref_config(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ref", default="/home/jeremy/ferrinux-ref/linux",
+    ap.add_argument("--ref", default=ref_paths.LINUX,
                     help="frozen reference tree root")
     ap.add_argument("--config", default=REF_CONFIG_DEFAULT,
                     help="reference .config (the IS_ENABLED value pin)")

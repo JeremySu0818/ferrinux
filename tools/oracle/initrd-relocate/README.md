@@ -13,7 +13,7 @@ leg of the dual-oracle verification strategy (design note
 
 1. **Generate** — `generate_oracle.py` extracts the baseline fragments
    from the FROZEN reference tree
-   (`/home/jeremy/ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
+   (`../ferrinux-ref/linux`, v7.3.9 `d88db0afbbce`, read-only)
    by unique-anchor + brace-balanced matching: 34 fragments from
    `include/linux/memblock.h`, `mm/memblock.c`, `arch/x86/kernel/setup.c`
    and `arch/x86/mm/init.c` (the flow functions `get_ramdisk_image`,
@@ -58,7 +58,7 @@ transcription; see "Design boundary" below).
   / `memblock_type` / `struct memblock` mirrors of the baseline layouts
   (memblock.h:56-112/132-143 ranges cited per field group), config facts
   pinned from the reference defconfig
-  (`/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config`:
+  (`../ferrinux-ref/builds/defconfig-20261217T021654Z/.config`:
   NUMA=y, PHYS_ADDR_T_64BIT=y, NODES_SHIFT=6 → MAX_NUMNODES=64,
   MEMORY_HOTPLUG not set, ARCH_KEEP_MEMBLOCK not set,
   RANDOMIZE_MEMORY=y). The harness copies are compile-verified against
@@ -172,7 +172,7 @@ decision 7).
   BOOT-UNREACHABLE under the fixed QEMU harness (the initrd always
   lands inside RAM → easy path). The M-B.7b boots
   (`ferrinux-mb7b-reg` + `ferrinux-mb7b-flag-2048`,
-  `/home/jeremy/ferrinux-ref/qemu-logs/`) prove the easy path is
+  `../ferrinux-ref/qemu-logs/`) prove the easy path is
   untouched (zero relocate/panic lines; strict + content DIFF-PASS);
   the C-oracle leg is the hard-path differential evidence.
 - **List comparison = union coverage**: the dump compares the lists as
@@ -215,5 +215,5 @@ targets report filtered-out and pass).
   `docs/evidence/mb7-initrd-relocate-20261217/`.
 - Boot regression (easy path): `ferrinux-mb7b-reg` +
   `ferrinux-mb7b-flag-2048` logs in
-  `/home/jeremy/ferrinux-ref/qemu-logs/` (meta `<tag>.log.meta`);
+  `../ferrinux-ref/qemu-logs/` (meta `<tag>.log.meta`);
   evidence-dir copies + compare report alongside.

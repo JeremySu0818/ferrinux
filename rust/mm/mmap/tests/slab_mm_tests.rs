@@ -3,8 +3,8 @@
 //! overlap and range failures, exhaustion, and unmap recycling.
 
 use buddy::{
-    BuddyObjModel, MIGRATE_UNMOVABLE, MemmapSpan, NR_SECTION_ROOTS, PAGES_PER_SECTION, PageArena,
-    SECTION_MAP_SIZE, SectionTable, ZONE_DMA, zone_spans,
+    BuddyObjModel, MIGRATE_UNMOVABLE, MemmapSpan, NR_SECTION_ROOTS, PageArena, SectionTable,
+    ZONE_DMA, zone_spans,
 };
 use memblock::RegionList;
 use mmap::slab_mm::{SlabMmStruct, deserialize, serialize};
@@ -19,62 +19,48 @@ use slub::geometry::KmemCacheOrderObjects;
 use slub::gfp;
 use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 
-type Model = BuddyObjModel<'static>;
 const ZONE_BASE: u64 = 0x3000_0000_0000;
-const PMD_ALIGN: u64 = 2 << 20;
 
-/// The page byte window (M-B.22): the slab bytes ARE the buddy page
-/// blocks, keyed by address (docs/design/backing-owned-pages.md). The
-/// window is leaked zeroed host RAM over the fixture span (the
-/// `sparse_backing` caller-pinned pattern) — every pfn this fixture
-/// can seed or allocate lands inside it; a miss fail-louds as
-/// `SlabError::BackingOutOfRange`.
-fn page_window() -> buddy::PageData<'static> {
-    buddy::PageData::new(0, Box::leak(vec![0u8; 8 << 20].into_boxed_slice()))
+/// Keep sparse allocations independent so writes to a page do not split
+/// the race and borrow tracking ranges for the root table. The model borrows
+/// the entire fixture until its last use, including the indirect allocations.
+#[derive(Default)]
+struct Fixture {
+    roots: Vec<u64>,
+    maps: Vec<MemmapSpan>,
+    sparse: Vec<Vec<u8>>,
+    pages: Vec<u8>,
 }
 
-fn sparse_backing(memory: &RegionList) -> SectionTable<'static> {
-    let max_pfn = memory
-        .iter()
-        .map(|r| (r.base + r.size) >> 12)
-        .max()
-        .unwrap_or(0);
-    let nsec = max_pfn.div_ceil(PAGES_PER_SECTION).max(1);
-    let need = NR_SECTION_ROOTS * 8
-        + (nsec as usize + 4) * SECTION_MAP_SIZE as usize
-        + (nsec as usize) * 64
-        + 65536;
-    let mut backing = vec![0u64; need.div_ceil(8) + PMD_ALIGN as usize / 8];
-    let raw = backing.as_mut_ptr() as u64;
-    let base = (raw + PMD_ALIGN - 1) & !(PMD_ALIGN - 1);
-    std::mem::forget(backing);
-    let roots = unsafe { core::slice::from_raw_parts_mut(base as *mut u64, NR_SECTION_ROOTS) };
-    let memmaps = Box::leak(vec![MemmapSpan::ZERO; 64].into_boxed_slice());
-    let mut cursor = base + (NR_SECTION_ROOTS * 8) as u64;
-    let mut alloc = move |size: u64, align: u64, _min: u64| -> u64 {
-        cursor = (cursor + align - 1) & !(align - 1);
-        let a = cursor;
-        cursor += size;
-        a
-    };
-    let mut table = SectionTable::new(roots, memmaps);
-    table
-        .memblocks_present(memory, &mut alloc)
-        .expect("memblocks_present");
-    table.sparse_init(memory, &mut alloc).expect("sparse_init");
-    table
-}
-
-fn seeded_model() -> Model {
-    let mut memory = RegionList::new();
-    memory.add(0, 256 << 20).unwrap();
-    let spans = zone_spans(&memory, 0x10000);
-    let arena = PageArena::new(sparse_backing(&memory));
-    let mut m = BuddyObjModel::new(ZONE_BASE, arena, page_window(), &spans, false);
-    m.memmap_init(&memory, 0x10000).unwrap();
-    m.memmap_init_reserved_pages(&RegionList::new(), 0x10000)
-        .unwrap();
-    m
+impl Fixture {
+    fn seeded_model(&mut self) -> BuddyObjModel<'_> {
+        let mut memory = RegionList::new();
+        memory.add(0, 256 << 20).unwrap();
+        let spans = zone_spans(&memory, 0x10000);
+        self.roots = vec![0; NR_SECTION_ROOTS];
+        self.maps = vec![MemmapSpan::ZERO; 64];
+        self.pages = vec![0; 8 << 20];
+        self.sparse.clear();
+        let mut table = SectionTable::new(&mut self.roots, &mut self.maps);
+        let mut alloc = |size: u64, align: u64, _min: u64| {
+            // Moving the Vec handles never moves their buffers. No buffer is
+            // resized after publication. Padding covers every aligned extent.
+            assert!(align.is_power_of_two());
+            let len = usize::try_from(size.checked_add(align - 1).unwrap()).unwrap();
+            self.sparse.push(vec![0; len]);
+            let base = self.sparse.last_mut().unwrap().as_mut_ptr() as u64;
+            base.next_multiple_of(align)
+        };
+        table.memblocks_present(&memory, &mut alloc).unwrap();
+        table.sparse_init(&memory, &mut alloc).unwrap();
+        let pages = buddy::PageData::new(0, &mut self.pages);
+        let mut model = BuddyObjModel::new(ZONE_BASE, PageArena::new(table), pages, &spans, false);
+        model.memmap_init(&memory, 0x10000).unwrap();
+        model
+            .memmap_init_reserved_pages(&RegionList::new(), 0x10000)
+            .unwrap();
+        model
+    }
 }
 
 fn vma_cache() -> KmemCache {
@@ -89,7 +75,7 @@ fn vma_cache() -> KmemCache {
     c
 }
 
-fn new_mm<'w>(model: &'w mut Model) -> SlabMmStruct<'w, 'static> {
+fn new_mm<'w, 'a>(model: &'w mut BuddyObjModel<'a>) -> SlabMmStruct<'w, 'a> {
     SlabMmStruct::new(
         model,
         &[ZONE_DMA],
@@ -127,7 +113,8 @@ fn insert_sorted_find_and_unmap_recycle() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 700)
                 .unwrap();
@@ -176,7 +163,8 @@ fn insert_exhaustion_is_enomem() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 701)
                 .unwrap();
@@ -214,7 +202,8 @@ fn differential_do_mmap_against_mmstruct() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 702)
                 .unwrap();
@@ -326,7 +315,8 @@ fn differential_mprotect_madvise_mlock() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 704)
                 .unwrap();
@@ -410,7 +400,8 @@ fn differential_mremap_brk_madvise_remove() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 705)
                 .unwrap();
@@ -476,7 +467,8 @@ fn differential_remap_file_pages() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 706)
                 .unwrap();
@@ -516,7 +508,8 @@ fn differential_locked_vm_accounting() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
-            let mut model = seeded_model();
+            let mut fixture = Fixture::default();
+            let mut model = fixture.seeded_model();
             model
                 .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 703)
                 .unwrap();

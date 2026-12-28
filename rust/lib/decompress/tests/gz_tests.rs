@@ -9,7 +9,7 @@
 //
 // The baseline differential test (`baseline_payload_differential`) is
 // environment-gated: it locates the pinned reference build (env
-// FERRINUX_REF_BUILD, else auto-detect under /home/jeremy/ferrinux-ref/
+// FERRINUX_REF_BUILD, else auto-detect under ../ferrinux-ref/
 // builds/defconfig-*/), decompresses the BASELINE'S OWN gzip payload with
 // THIS crate, and compares byte-for-byte against the reference
 // vmlinux.bin. When the reference tree is absent the test reports SKIP
@@ -192,7 +192,16 @@ fn ref_build_dir() -> Option<PathBuf> {
             return Some(pb);
         }
     }
-    let base = Path::new("/home/jeremy/ferrinux-ref/builds");
+    let base = std::env::var_os("FERRINUX_BUILDS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("FERRINUX_REF_ROOT")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../ferrinux-ref")
+                })
+                .join("builds")
+        });
     let entries = std::fs::read_dir(base).ok()?;
     let mut dirs: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -212,7 +221,7 @@ fn baseline_payload_differential() {
         Some(d) => d,
         None => {
             eprintln!("SKIP: reference build not found (set FERRINUX_REF_BUILD or \
-                       provide /home/jeremy/ferrinux-ref/builds/defconfig-*/ with \
+                       provide ../ferrinux-ref/builds/defconfig-*/ with \
                        arch/x86/boot/bzImage + arch/x86/boot/compressed/vmlinux.bin)");
             return;
         }

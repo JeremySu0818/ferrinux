@@ -2,7 +2,7 @@
 /* M-B.7c initrd-relocate oracle harness — runs the SHARED scenario
  * corpus (scenarios.txt) through the UNMODIFIED frozen-baseline
  * fragments (oracle_generated.c, produced by generate_oracle.py from
- * /home/jeremy/ferrinux-ref/linux: the reserve_initrd/relocate_initrd/
+ * ../ferrinux-ref/linux: the reserve_initrd/relocate_initrd/
  * get_ramdisk_* flow from arch/x86/kernel/setup.c, pfn_range_is_mapped
  * from arch/x86/mm/init.c, and the memblock region/allocation core from
  * mm/memblock.c + include/linux/memblock.h inlines), and emits the
@@ -133,7 +133,7 @@ static void dump_stack(void) { }
 
 /* phys_addr_t = u64: include/linux/types.h:169-173 under
  * CONFIG_PHYS_ADDR_T_64BIT=y (reference defconfig
- * /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config). */
+ * ../ferrinux-ref/builds/defconfig-20261217T021654Z/.config). */
 typedef uint64_t phys_addr_t;
 typedef phys_addr_t resource_size_t;	/* types.h:180 */
 

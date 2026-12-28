@@ -168,9 +168,11 @@ single-actual-CPU bound. A host `--list` pass and exact observed-test/count chec
 warning-interrupted test from passing silently. A target must pass every listed
 test. Empty suites and any ignored tests fail the gate, even when the child
 process exits successfully. All targets run, and raw logs,
-`summary.txt`, and `results.json` are retained. The default bounds workers by target count, CPU affinity
-and one slot per 4 GiB of available memory (minimum one, fallback cap two
-without memory data). Use `--jobs` or `FERRINUX_MIRI_JOBS` to override it. See
+`summary.txt`, and `results.json` are retained. The runner serializes suites across worktrees. Within a suite, CPU affinity,
+target count and memory guide the default parallelism. `--jobs` or
+`FERRINUX_MIRI_JOBS` requests a worker count subject to the memory budget.
+See [job delivery](job-delivery.md) for memory settings and limitations.
+See
 `docs/evidence/smp-locking/miri-parallel.md` for measurements and limitations.
 
 ## Full acceptance

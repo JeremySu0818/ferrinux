@@ -7,8 +7,8 @@ set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/out"
-REF="${FERRINUX_REF:-/home/jeremy/ferrinux-ref/linux}"
-CONFIG="${FERRINUX_CONFIG:-/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config}"
+REF="$(python3 "$(dirname "$0")/../../ref_paths.py" linux)"
+CONFIG="$(python3 "$(dirname "$0")/../../ref_paths.py" config)"
 RUST_DIR="$(cd "$HERE/../../../rust" && pwd)"
 
 mkdir -p "$OUT"

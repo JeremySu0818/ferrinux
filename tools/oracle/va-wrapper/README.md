@@ -12,7 +12,7 @@ list.h + vmalloc.c).
 `run.sh` orchestrates the differential:
 
 1. **Generate** — `generate_oracle.py` extracts 68 fragments from the
-   FROZEN tree (`/home/jeremy/ferrinux-ref/linux`, v7.3.9
+   FROZEN tree (`../ferrinux-ref/linux`, v7.3.9
    `d88db0afbbce`): the rbtree core/augmented layer (the rbtree-aug
    set) + the list.h inlines (INIT_LIST_HEAD :51-55 / __list_add
    :165-176 / list_add :189-193 / __list_del :239-243 /

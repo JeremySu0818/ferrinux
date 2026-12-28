@@ -16,7 +16,7 @@ tools/oracle/zone-memmap/run.sh [out-dir]
 
 1. `generate_oracle.py` extracts **34 frozen fragments** (22 zone/memmap
    + 12 zonelist-window, M-B.10c) from
-   `/home/jeremy/ferrinux-ref/linux` (override: `FERRINUX_REF_LINUX`)
+   `../ferrinux-ref/linux` (override: `FERRINUX_REF_LINUX`)
    with per-fragment sha256 provenance (`out/provenance.json`):
    - mmzone.h inlines: `populated_zone`, `valid_section`,
      `early_section`, `first_valid_pfn`, `next_valid_pfn`, `zone_to_nid`
