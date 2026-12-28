@@ -16,8 +16,9 @@ preflight jobs `bcfcca4a90d9`/`a0f93b2454c0`, `a844d30f75b9`/`116a65d153d8`,
 Miri admission remains blocked: 5,280 MiB available < 13,312 MiB required;
 stale job `fb1867c92eb6` has `matches_index: false`. `do_mremap` release
 workspace passed; post-preflight failure injection, affected Miri, unmodeled
-merge attributes, and move-path partial failure remain open. No production
-global merge callers remain. Allocator/VMA recovery is not closed. Handoff:
+merge attributes, and the move-path differential conflict remain open. No
+production global merge callers remain. Allocator/VMA recovery is not closed.
+Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

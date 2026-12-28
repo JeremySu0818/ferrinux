@@ -327,6 +327,12 @@ in-tree stores are migrated. The default start-split operation returns
   `5b8f065c66380d2ccae9dca29574730ac4fd2e4550d83b3c2e5852ad3ef54dd7`.
   Affected Miri remains pending. The move path’s partial failure after target
   creation remains open.
+- `mremap-move-unmap-before.log.gz` retains an initial invalid-flag attempt;
+  `mremap-move-unmap-retry.log.gz` is the valid probe: Rust returns `-ENOMEM`
+  with source and target present after source removal fails. Pinned
+  `unmap_source_vma` is explicitly best effort and returns no error to the
+  caller, so final source/target/accounting semantics require a runtime C
+  differential. Do not silently ignore the error or roll back the target.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent
