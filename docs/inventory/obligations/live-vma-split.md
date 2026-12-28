@@ -241,10 +241,10 @@ A disposable-export merge probe
 leaving A extended over B. The candidate now restores the current left record on
 remove failure in both merge paths. The fixed regressions in
 `merge-remove-read-after.log.gz` cover `do_madvise` and `mmap_region` with
-successful controls. Debug workspace job `c6d746e7201c` passed 1,954 tests with
-matching staged inputs. `do_brk` and early `do_mprotect` compatibility merge
-calls, rollback failure and dual-error ownership, and Miri verification remain
-open.
+successful controls. Debug workspace job `c6d746e7201c` and full release workspace
+job `b9b85fbcab7a` passed 1,954 tests at revision `97348e22`; `do_brk` and early
+`do_mprotect` compatibility merge calls, rollback failure and dual-error ownership,
+and Miri verification remain open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,

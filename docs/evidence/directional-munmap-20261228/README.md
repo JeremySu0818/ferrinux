@@ -194,8 +194,11 @@ in-tree stores are migrated. The default start-split operation returns
   fmt failure at the exact base and candidate. `merge-workspace.log.gz` records
   job `c6d746e7201c`: exit 0, 1,954 passed tests in 351 result blocks, zero failed
   and zero ignored, with the staged Rust blob identity matching the index. The
-  full release workspace and Miri runs for this caller remain pending. `do_brk`
-  and early `do_mprotect` compatibility merge calls remain follow-up work.
+  full release workspace job `b9b85fbcab7a` at revision `97348e22` exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `a468113a19d33eaa24df3657f6d93bb257b70e7d28894b7c07f5b5c227766ec2`.
+  Affected Miri and live integration verification remain pending. `do_brk` and
+  early `do_mprotect` compatibility merge calls remain follow-up work.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

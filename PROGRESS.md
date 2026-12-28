@@ -15,9 +15,10 @@ Debug/release workspace jobs passed 1,954 tests for `do_madvise`, intersection,
 workspace job `9ff22d407b13` and full release workspace job `9237f92f700c`
 passed 1,954 tests at revision `c202b3ba`; affected Miri runs remain pending. The current
 merge-recovery candidate has scratch before/after regressions and native passes.
-Debug workspace job `c6d746e7201c` passed 1,954 tests; the full release workspace
-and affected Miri runs remain pending. `do_brk` and early `do_mprotect` merge
-callers remain follow-up. Allocator/VMA recovery is not closed. Handoff:
+Debug workspace job `c6d746e7201c` and full release workspace job `b9b85fbcab7a`
+passed 1,954 tests at revision `97348e22`; affected Miri runs remain pending.
+`do_brk` and early `do_mprotect` merge callers remain follow-up. Allocator/VMA
+recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
