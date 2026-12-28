@@ -1,0 +1,16 @@
+Failed Rust-snapshot native job 06bc7c02fcfa, 2026-12-28.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Snapshot: b338e12c4165e63c31dafcca38e05e60011fb8cd0edaf813aded4385fa4d9a2a
+matches_index: true; exit: 101.
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+The debug run stopped at slub_init_oracle_dump after 24 result lines: 23 ok
+lines and one failed line, totaling 288 passed, 1 failed, 0 ignored. No release
+profile ran. All 45 sheaf_tests passed before the failure.
+Raw failure: tools/oracle/slub-init/scenarios.txt was absent from the exported
+snapshot. tools/tests/jobs.py rust_inputs() exports only rust/ and
+tools/tests/run_miri.py; the oracle file is tracked and present in the live
+tree. This is an incomplete input-export run, not a passing native gate and not
+evidence of a Rust test regression.
+Original raw log: slub-native-retry-snapshot-failed-20261228.log.gz
+Required follow-up: rerun the full native debug/release crate in the live tree,
+where the oracle inputs are present, and inspect exact staged-input identity.

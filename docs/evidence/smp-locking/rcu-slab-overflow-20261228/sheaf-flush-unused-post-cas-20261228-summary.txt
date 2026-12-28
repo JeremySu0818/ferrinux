@@ -1,0 +1,33 @@
+Unused-sheaf post-CAS ownership counterexample and correction, 2026-12-28.
+HEAD before this correction: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+
+The pre-CAS underflow control passed and is retained as
+`sheaf-flush-unused-underflow-control.log.gz`: the earlier successful group is
+removed from the sheaf before the later group fails.
+
+The distinguishing post-CAS case removes B from the partial list while leaving
+its membership flag set. A commits first; B then reaches its freelist CAS and
+fails during partial-list removal. The old `sheaf_flush_unused` loop returned
+with size 1 and retained committed B (exit 101), risking a double free on retry.
+The failing trace is `sheaf-flush-unused-post-cas-before.log.gz`; the exact
+production/test correction is `sheaf-flush-unused-post-cas-repro.patch.gz`.
+
+The shared `restore_uncommitted_objects` helper now preserves pristine input,
+matches uncommitted identities with multiplicity, and restores original order.
+Both `sheaf_flush_unused` and the main batch use the remainder-aware bulk free.
+The scratch fixed run is `sheaf-flush-unused-post-cas-scratch-after.log.gz`;
+the repair-and-retry run is `sheaf-flush-unused-post-cas-retry-scratch.log.gz`.
+The live run `sheaf-flush-unused-retry-live.log.gz` passes both sibling
+regressions, including re-linking B and retrying without a second free, all
+main-batch regressions, sheaf_tests 45/45, free_tests 23/23, and rcu_tests 13/13
+in debug and release with zero failures and zero ignored tests. Formatting,
+Clippy, and 41 repository harness tests pass; see
+`sheaf-flush-unused-retry-checks.log.gz`.
+
+Scope: affected native targets and repository harness only. Full workspace,
+full native crate, release workspace, current Miri plus free_tests, payload,
+QEMU, live SMP/IRQ, CPU hotplug, and direct pinned-C differential remain open.
+The unused-sheaf repair/retry case is covered; main-batch retry and
+RCU/allocation/unlock failure injection remain open in
+live-2092-main-batch-post-commit.md.

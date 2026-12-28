@@ -1,0 +1,11 @@
+MIRI PARALLEL package=slub jobs=4
+sheaf_tests: rc=0 seconds=5284.291 passed=26 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/sheaf_tests.log
+defer_tests: rc=0 seconds=145.171 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/defer_tests.log
+freelist_atomic_tests: rc=0 seconds=4.655 passed=8 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=1.413 passed=4 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/smp_ownership_tests.log
+flush_tests: rc=0 seconds=89.939 passed=26 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/flush_tests.log
+lock_tests: rc=0 seconds=1.058 passed=6 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/lock_tests.log
+smp_partial_collection: rc=0 seconds=13.767 passed=3 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/smp_partial_collection.log
+smp_sheaf_retry: rc=0 seconds=0.845 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-refill-miri.X5Aieb/miri/smp_sheaf_retry.log
+TOTAL passed=117 failed=0 ignored=0 expected=117
+RESULT PASS

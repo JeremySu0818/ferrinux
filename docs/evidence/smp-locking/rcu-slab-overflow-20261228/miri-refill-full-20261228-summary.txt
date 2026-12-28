@@ -1,0 +1,13 @@
+Miri job 1331f1ee2a9b: state passed, exit 0.
+Snapshot: 180b12d10364ff3eadad0842e6948b22c74694bd1fb3b6685463679e8019d11d
+HEAD at launch: 8c7a0e00104133e0d7039d57e17d1a89cec60f2d
+Result: 117 passed, 0 failed, 0 ignored across eight targets; every target's
+expected and observed test identities match exactly. Raw logs contain no failure
+or panic markers.
+Targets: sheaf_tests 26, defer_tests 43, freelist_atomic_tests 8,
+smp_ownership_tests 4, flush_tests 26, lock_tests 6, smp_partial_collection 3,
+smp_sheaf_retry 1.
+Current index hash: 9b2bd0227a962df3000b29366851ecbcb07c9eeba4cda843966ed824c5d526f9
+The job snapshot does not match the current index (`matches_index=false`), so
+this is earlier-snapshot evidence only, not a pass for the current candidate.
+Original archive: miri-refill-full-20261228.tar.gz

@@ -1,0 +1,64 @@
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2690,3 +2690,61 @@
+     assert!(state.sheaf_locks[a as usize][0].held);
+     state.sheaf_unlock(a).unwrap();
+ }
++#[test]
++fn main_flush_rejects_invalid_object_before_commit() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 921, 2);
++    let (a, _b) = setup_ab(&mut state);
++    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
++    let main = state.sheaf_pool.alloc(a, 8).unwrap();
++    state.cache_sheaves[a as usize].percpu[0].main = main;
++    let slab_a = new_slab(
++        &mut state,
++        &mut model,
++        &ZONELIST,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .unwrap();
++    let slab_b = new_slab(
++        &mut state,
++        &mut model,
++        &ZONELIST,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .unwrap();
++    let mut out_a = [0u64; 1];
++    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 1);
++    let mut out_b = [0u64; 3];
++    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 3);
++    let invalid = ZONE_BASE + 900 * 4096;
++    {
++        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
++        sheaf.objects[0] = invalid;
++        sheaf.objects[1..4].copy_from_slice(&out_b);
++        sheaf.objects[4] = out_a[0];
++        sheaf.size = 5;
++    }
++    assert!(state.sheaf_trylock(a));
++    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
++    assert_eq!(result, Err(SlabError::SlabNotFound(invalid)));
++    assert!(state.sheaf_locks[a as usize][0].held);
++    state.sheaf_unlock(a).unwrap();
++    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
++    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 3);
++    let sheaf = state.sheaf_pool.get(main).unwrap();
++    assert_eq!(sheaf.size, 5);
++    assert!(sheaf.objects[..5].contains(&invalid));
++    assert!(sheaf.objects[..5].contains(&out_a[0]));
++    for object in out_b {
++        assert!(sheaf.objects[..5].contains(&object));
++    }
++}

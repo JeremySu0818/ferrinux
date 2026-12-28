@@ -2690,3 +2690,485 @@ fn sheaf_try_flush_contended_declines_before_validation() {
     assert!(state.sheaf_locks[a as usize][0].held);
     state.sheaf_unlock(a).unwrap();
 }
+
+#[test]
+fn main_flush_rejects_invalid_object_before_commit() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let main = state.sheaf_pool.alloc(a, 8).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 1);
+    let mut out_b = [0u64; 3];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 3);
+    let invalid = ZONE_BASE + 900 * 4096;
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = invalid;
+        sheaf.objects[1..4].copy_from_slice(&out_b);
+        sheaf.objects[4] = out_a[0];
+        sheaf.size = 5;
+    }
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::SlabNotFound(invalid)));
+    assert!(state.sheaf_locks[a as usize][0].held);
+    state.sheaf_unlock(a).unwrap();
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 3);
+    let sheaf = state.sheaf_pool.get(main).unwrap();
+    assert_eq!(sheaf.size, 5);
+    assert!(sheaf.objects[..5].contains(&invalid));
+    assert!(sheaf.objects[..5].contains(&out_a[0]));
+    for object in out_b {
+        assert!(sheaf.objects[..5].contains(&object));
+    }
+}
+
+#[test]
+fn main_flush_post_commit_error_preserves_remainder() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let main = state.sheaf_pool.alloc(a, 8).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 1);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    slabmem::set_inuse(&mut model, slab_b.base_pfn, 0).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out_b[0];
+        sheaf.objects[1] = out_a[0];
+        sheaf.size = 2;
+    }
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 0);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().objects[0], out_b[0]);
+}
+
+#[test]
+fn main_flush_post_cas_list_error_preserves_commit() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    state.registry.get_mut(a).unwrap().min_partial = 0;
+    let main = state.sheaf_pool.alloc(a, 8).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 2);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, slab_b.base_pfn)
+        .unwrap();
+    slabmem::set_on_partial(&mut model, slab_b.base_pfn, true).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out_b[0];
+        sheaf.objects[1] = out_a[0];
+        sheaf.size = 2;
+    }
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::SlabNotFound(slab_b.base_pfn)));
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 0);
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+}
+
+#[test]
+fn main_flush_error_preserves_prefix_and_remainder() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 64;
+    let main = state.sheaf_pool.alloc(a, 64).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 32];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 32);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    slabmem::set_inuse(&mut model, slab_b.base_pfn, 0).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out_a[31];
+        sheaf.objects[1] = out_b[0];
+        sheaf.objects[2..33].copy_from_slice(&out_a[..31]);
+        sheaf.size = 33;
+    }
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 0);
+    let sheaf = state.sheaf_pool.get(main).unwrap();
+    assert_eq!(sheaf.size, 2);
+    assert_eq!(sheaf.objects[0], out_a[31]);
+    assert_eq!(sheaf.objects[1], out_b[0]);
+}
+
+#[test]
+fn main_flush_error_preserves_original_order() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let main = state.sheaf_pool.alloc(a, 8).unwrap();
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 2);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    slabmem::set_inuse(&mut model, slab_a.base_pfn, 0).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = out_a[0];
+        sheaf.objects[1] = out_b[0];
+        sheaf.objects[2] = out_a[1];
+        sheaf.size = 3;
+    }
+    assert!(state.sheaf_trylock(a));
+    let result = slub::free::__sheaf_flush_main_batch(&mut state, &mut model, a);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 2)));
+    assert!(!state.sheaf_locks[a as usize][0].held);
+    let sheaf = state.sheaf_pool.get(main).unwrap();
+    assert_eq!(sheaf.size, 3);
+    assert_eq!(sheaf.objects[0], out_a[0]);
+    assert_eq!(sheaf.objects[1], out_b[0]);
+    assert_eq!(sheaf.objects[2], out_a[1]);
+}
+
+#[test]
+fn sheaf_flush_unused_error_preserves_remainder() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let sheaf_id = state.sheaf_pool.alloc(a, 8).unwrap();
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 1);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    slabmem::set_inuse(&mut model, slab_b.base_pfn, 0).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(sheaf_id).unwrap();
+        sheaf.objects[0] = out_b[0];
+        sheaf.objects[1] = out_a[0];
+        sheaf.size = 2;
+    }
+    let result = sheaf_flush_unused(&mut state, &mut model, a, sheaf_id);
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 0);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 0);
+    let sheaf = state.sheaf_pool.get(sheaf_id).unwrap();
+    assert_eq!(sheaf.size, 1);
+    assert_eq!(sheaf.objects[0], out_b[0]);
+}
+
+#[test]
+fn sheaf_flush_unused_post_cas_error_preserves_commit() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    state.registry.get_mut(a).unwrap().min_partial = 0;
+    let sheaf_id = state.sheaf_pool.alloc(a, 8).unwrap();
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 2);
+    let mut out_b = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 1);
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, slab_b.base_pfn)
+        .unwrap();
+    slabmem::set_on_partial(&mut model, slab_b.base_pfn, true).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(sheaf_id).unwrap();
+        sheaf.objects[0] = out_b[0];
+        sheaf.objects[1] = out_a[0];
+        sheaf.size = 2;
+    }
+    let result = sheaf_flush_unused(&mut state, &mut model, a, sheaf_id);
+    assert_eq!(result, Err(SlabError::SlabNotFound(slab_b.base_pfn)));
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 0);
+    assert_eq!(state.sheaf_pool.get(sheaf_id).unwrap().size, 0);
+    state.node_lists[a as usize]
+        .add_partial(&mut model, slab_b.base_pfn)
+        .unwrap();
+    assert_eq!(
+        sheaf_flush_unused(&mut state, &mut model, a, sheaf_id),
+        Ok(())
+    );
+    assert_eq!(state.sheaf_pool.get(sheaf_id).unwrap().size, 0);
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 0);
+}
+
+#[test]
+fn sheaf_flush_unused_rejects_invalid_object_before_commit() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (a, _b) = setup_ab(&mut state);
+    state.registry.get_mut(a).unwrap().sheaf_capacity = 8;
+    let sheaf_id = state.sheaf_pool.alloc(a, 8).unwrap();
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, slab_a.base_pfn, &mut out_a, 1);
+    let mut out_b = [0u64; 3];
+    take_from_slab(&mut state, &mut model, a, slab_b.base_pfn, &mut out_b, 3);
+    let invalid = ZONE_BASE + 900 * 4096;
+    {
+        let sheaf = state.sheaf_pool.get_mut(sheaf_id).unwrap();
+        sheaf.objects[0] = invalid;
+        sheaf.objects[1..4].copy_from_slice(&out_b);
+        sheaf.objects[4] = out_a[0];
+        sheaf.size = 5;
+    }
+    let result = sheaf_flush_unused(&mut state, &mut model, a, sheaf_id);
+    assert_eq!(result, Err(SlabError::SlabNotFound(invalid)));
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 3);
+    let sheaf = state.sheaf_pool.get(sheaf_id).unwrap();
+    assert_eq!(sheaf.size, 5);
+    assert!(sheaf.objects[..5].contains(&invalid));
+    assert!(sheaf.objects[..5].contains(&out_a[0]));
+    for object in out_b {
+        assert!(sheaf.objects[..5].contains(&object));
+    }
+}
+
+#[test]
+fn kmem_cache_free_bulk_rejects_invalid_object_before_commit() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 2);
+    let (_a, b) = setup_ab(&mut state);
+    let slab_a = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        b,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let slab_b = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        b,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let mut out_a = [0u64; 1];
+    take_from_slab(&mut state, &mut model, b, slab_a.base_pfn, &mut out_a, 1);
+    let mut out_b = [0u64; 3];
+    take_from_slab(&mut state, &mut model, b, slab_b.base_pfn, &mut out_b, 3);
+    let invalid = ZONE_BASE + 900 * 4096;
+    let mut p = [invalid, out_b[0], out_b[1], out_b[2], out_a[0]];
+    let result = slub::free::kmem_cache_free_bulk(&mut state, &mut model, b, &mut p);
+    assert_eq!(result, Err(SlabError::SlabNotFound(invalid)));
+    assert_eq!(slabmem::inuse(&model, slab_a.base_pfn).unwrap(), 1);
+    assert_eq!(slabmem::inuse(&model, slab_b.base_pfn).unwrap(), 3);
+    assert_eq!(p, [invalid, out_b[0], out_b[1], out_b[2], out_a[0]]);
+}

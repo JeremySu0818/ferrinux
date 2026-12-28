@@ -71,6 +71,11 @@ log are `oversize-prefill-pool.patch` and `oversize-prefill-pool.log.gz` under
    cache exactly once and the pool slot is released exactly once. Test a
    nonzero `charged_obj`/`mem_cache_id` as well as directly allocated slots with
    no charging address; do not replace this with an unowned `Box` or array free.
+9. A single-node request (`node_request == 1`) uses `mt_alloc_one`, not a sheaf
+   (`lib/maple_tree.c:1042-1054`). If that allocation fails, `mas->err` becomes
+   `-ENOMEM`, `mas->alloc` remains null, and `node_request` remains 1 for
+   `mas_empty_nodes` to clear. A sheaf fallback would change both the allocation
+   family and the failure-ownership path.
 
 The representation must support oversize storage and pfmemalloc state without
 bypassing normal-sheaf bounds or silently changing the existing layout.

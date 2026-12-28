@@ -1,0 +1,15 @@
+Job 9bea235d2abb: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Snapshot: live (the tracked oracle inputs are present).
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 299 passed, 0 failed,
+0 ignored. Release: 27 integration targets plus the doc-test result; 299
+passed, 0 failed, 0 ignored. Each profile has 28 result lines.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: no unstaged or untracked tested inputs were present. The
+current cached rust/tools/tests raw diff exactly matches workspace job
+10c68acd3d04. Current staged hash: ae5bde96a956f1719e1d5a2a3408b4b58842bcdd51cebc5dfc401558a26c284c
+Original raw log: slub-native-bulk-preflight-20261228.log.gz
+Scope: full native SLUB crate debug and release on the bulk-preflight snapshot.
+Release workspace, full current SLUB Miri plus free_tests, payload, and QEMU
+remain required.

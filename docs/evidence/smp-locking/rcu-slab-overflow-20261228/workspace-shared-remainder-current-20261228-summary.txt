@@ -1,0 +1,14 @@
+Job 1d4587bc313b: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-shared-remainder-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1909 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+The main prefix/order and unused-sheaf pre-CAS/post-CAS regressions are all
+present and report ok in the raw workspace log.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 313e84cc30eb03047e4cbca8d03c393914fe15884c6781289256d3c4eb2431db
+Original log: workspace-shared-remainder-current-20261228.log.gz
+Scope: debug workspace gate for shared flush remainder restoration. Full
+native crate, release workspace, full current SLUB Miri plus free_tests,
+payload, and QEMU remain required for this snapshot and any later correction.

@@ -74,8 +74,9 @@ use buddy::BuddyObjModel;
 
 use crate::gfp;
 use crate::sheaf::{
-    __kmem_cache_free_bulk, __slab_free, alloc_empty_sheaf, build_detached_freelist,
-    cache_snapshot, free_empty_sheaf, sheaf_flush_unused, validate_sheaf_flush_size, virt_to_slab,
+    __kmem_cache_free_bulk, __kmem_cache_free_bulk_with_remainder, __slab_free, alloc_empty_sheaf,
+    build_detached_freelist, cache_snapshot, free_empty_sheaf, restore_uncommitted_objects,
+    sheaf_flush_unused, validate_bulk_objects, validate_sheaf_flush_size, virt_to_slab,
     BarnReplaceResult, DetachedFreelist, SlubState, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
 };
 use crate::slab::{
@@ -702,18 +703,40 @@ pub fn __sheaf_flush_main_batch(
         size as usize
     };
     let remaining = size as usize - batch;
-    if main != SHEAF_BOOTSTRAP {
-        state.sheaf_pool.get_mut(main)?.size = remaining as u32;
-    }
     // The TAIL batch copy (objects[remaining..remaining+batch]).
     let mut objects = [0u64; PCS_BATCH_MAX];
     if batch > 0 {
         objects[..batch]
             .copy_from_slice(&state.sheaf_pool.get(main)?.objects[remaining..remaining + batch]);
     }
+    let original = objects;
+    validate_bulk_objects(state, model, cache_id, &objects[..batch])?;
+    if main != SHEAF_BOOTSTRAP {
+        state.sheaf_pool.get_mut(main)?.size = remaining as u32;
+    }
     // Release before the bulk free.
     state.sheaf_unlock(cache_id)?;
-    __kmem_cache_free_bulk(state, model, cache_id, &mut objects[..batch])?;
+    let mut free_remaining = batch;
+    let result = __kmem_cache_free_bulk_with_remainder(
+        state,
+        model,
+        cache_id,
+        &mut objects[..batch],
+        &mut free_remaining,
+    );
+    if let Err(error) = result {
+        if main != SHEAF_BOOTSTRAP {
+            let sheaf = state.sheaf_pool.get_mut(main)?;
+            restore_uncommitted_objects(
+                sheaf,
+                remaining,
+                &original[..batch],
+                &objects[..batch],
+                free_remaining,
+            )?;
+        }
+        return Err(error);
+    }
     // [stat(SHEAF_FLUSH, batch) — dead.]
     Ok(remaining as u32)
 }
@@ -1198,6 +1221,7 @@ pub fn kmem_cache_free_bulk(
     if p.is_empty() {
         return Ok(());
     }
+    validate_bulk_objects(state, model, cache_id, p)?;
     let s = cache_snapshot(state, cache_id)?;
     // 2. the sheaf branch (cache_has_sheaves ≡ sheaf_capacity != 0 —
     //    slab.h:1384 harness counterpart).

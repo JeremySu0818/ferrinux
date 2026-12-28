@@ -1,0 +1,14 @@
+Job 2235cecd2c83: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-post-cas-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1905 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+The promoted main_flush_post_cas_list_error_preserves_commit test is present
+and reports ok in the raw workspace log.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 519b00248899c9bc9359ac70856473eb22facbffb3c650be652c0f63fb3cbf86
+Original log: workspace-post-cas-current-20261228.log.gz
+Scope: debug workspace gate for the promoted post-CAS regression. Release
+workspace, full native crate, full current SLUB Miri plus free_tests, payload,
+and QEMU remain required for this and any later snapshot.

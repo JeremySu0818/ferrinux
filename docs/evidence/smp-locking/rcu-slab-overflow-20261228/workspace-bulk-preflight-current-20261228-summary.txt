@@ -1,0 +1,15 @@
+Job 10c68acd3d04: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-bulk-preflight-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1911 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Both invalid-address preflight regressions and the earlier flush ownership
+regressions are present and report ok.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: ae5bde96a956f1719e1d5a2a3408b4b58842bcdd51cebc5dfc401558a26c284c
+Original log: workspace-bulk-preflight-current-20261228.log.gz
+Scope: debug workspace gate for bulk invalid-address preflight. Full native
+debug/release passed separately in job 9bea235d2abb on the same inputs.
+Release workspace, full current SLUB Miri plus free_tests, payload, and QEMU
+remain required.

@@ -1354,6 +1354,51 @@ pub fn free_empty_sheaf(
     state.sheaf_pool.release(sheaf_id)
 }
 
+/// Restore uncommitted objects after a grouped-free error. `original` is the
+/// pristine input and `working` is the compacted array used by the builder.
+/// Match identities with multiplicity so swaps cannot reorder the restored
+/// sequence, and place it after the untouched `prefix` in the sheaf.
+pub(crate) fn restore_uncommitted_objects(
+    sheaf: &mut Sheaf,
+    prefix: usize,
+    original: &[u64],
+    working: &[u64],
+    remaining: usize,
+) -> Result<(), SlabError> {
+    if remaining > original.len() || remaining > working.len() || original.len() > SHEAF_CAP {
+        return Err(SlabError::ObjectIndexOutOfRange(remaining as u32));
+    }
+    let mut restored = [0u64; SHEAF_CAP];
+    let mut matched = [false; SHEAF_CAP];
+    let mut restored_len = 0;
+    for &object in original {
+        let mut found = None;
+        for index in 0..remaining {
+            if !matched[index] && working[index] == object {
+                found = Some(index);
+                break;
+            }
+        }
+        if let Some(index) = found {
+            matched[index] = true;
+            restored[restored_len] = object;
+            restored_len += 1;
+        }
+    }
+    if restored_len != remaining {
+        return Err(SlabError::ObjectIndexOutOfRange(remaining as u32));
+    }
+    let restored_size = prefix
+        .checked_add(remaining)
+        .ok_or(SlabError::ObjectIndexOutOfRange(remaining as u32))?;
+    if restored_size > SHEAF_CAP {
+        return Err(SlabError::ObjectIndexOutOfRange(remaining as u32));
+    }
+    sheaf.objects[prefix..restored_size].copy_from_slice(&restored[..remaining]);
+    sheaf.size = restored_size as u32;
+    Ok(())
+}
+
 /// Validate the fixed buffer bound used by the flush family before any
 /// buffer access or size reduction. The pin does not impose a cache-capacity
 /// check on these paths; RCU and bootstrap fixtures can use capacity-zero
@@ -1394,18 +1439,31 @@ pub fn sheaf_flush_unused(
     if size == 0 {
         return Ok(());
     }
-    let mut buf = [0u64; SHEAF_CAP];
-    buf[..size as usize].copy_from_slice(&state.sheaf_pool.get(sheaf_id)?.objects[..size as usize]);
-    // Each detached group commits independently. On error only the
-    // compacted, uncommitted prefix may still be owned by the sheaf.
+    let mut original = [0u64; SHEAF_CAP];
+    original[..size as usize]
+        .copy_from_slice(&state.sheaf_pool.get(sheaf_id)?.objects[..size as usize]);
+    validate_bulk_objects(state, model, cache_id, &original[..size as usize])?;
+    let mut working = original;
     let mut remaining = size as usize;
-    while remaining != 0 {
-        let next = free_bulk_group(state, model, cache_id, &mut buf, remaining)?;
+    let result = __kmem_cache_free_bulk_with_remainder(
+        state,
+        model,
+        cache_id,
+        &mut working[..size as usize],
+        &mut remaining,
+    );
+    if let Err(error) = result {
         let sheaf = state.sheaf_pool.get_mut(sheaf_id)?;
-        sheaf.objects[..next].copy_from_slice(&buf[..next]);
-        sheaf.size = next as u32;
-        remaining = next;
+        restore_uncommitted_objects(
+            sheaf,
+            0,
+            &original[..size as usize],
+            &working[..size as usize],
+            remaining,
+        )?;
+        return Err(error);
     }
+    state.sheaf_pool.get_mut(sheaf_id)?.size = 0;
     Ok(())
 }
 
@@ -1474,6 +1532,27 @@ pub fn virt_to_slab(model: &BuddyObjModel<'_>, addr: u64) -> Result<u64, SlabErr
         SlabError::PfnUnbacked(_) => SlabError::SlabNotFound(addr),
         e => e,
     })
+}
+
+/// Validate every object in a bulk-free batch before any group can commit.
+/// This keeps invalid addresses from causing partial ownership loss; valid
+/// batches retain the existing grouped-free path.
+pub(crate) fn validate_bulk_objects(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    cache_id: u32,
+    p: &[u64],
+) -> Result<(), SlabError> {
+    let s = cache_snapshot(state, cache_id)?;
+    for &object in p {
+        let base = virt_to_slab(model, object)?;
+        let idx = crate::slab::object_index(base, s.size, object)?;
+        let objects = crate::slabmem::objects(model, base)?;
+        if idx >= objects || idx as usize >= MAX_OBJS_PER_SLAB {
+            return Err(SlabError::ObjectIndexOutOfRange(idx));
+        }
+    }
+    Ok(())
 }
 
 /// `build_detached_freelist(s, size, p, df)` (slub.c:7248-7310) — the
@@ -1571,6 +1650,69 @@ pub fn build_detached_freelist(
     Ok(same)
 }
 
+/// Remainder-aware form of `build_detached_freelist`. On success, `remaining`
+/// is the unprocessed suffix. On error, it also includes the current group,
+/// which has not been committed to the slab freelist.
+pub(crate) fn build_detached_freelist_with_remainder(
+    state: &mut SlubState,
+    model: &BuddyObjModel<'_>,
+    cache_id: u32,
+    p: &mut [u64],
+    mut size: usize,
+    df: &mut DetachedFreelist,
+    remaining: &mut usize,
+) -> Result<usize, SlabError> {
+    *remaining = size;
+    let s = cache_snapshot(state, cache_id)?;
+    let stride = s.size;
+    if size == 0 {
+        return Err(SlabError::FreelistEmpty);
+    }
+    if size > p.len() {
+        let requested = u32::try_from(size).unwrap_or(u32::MAX);
+        return Err(SlabError::OutputBufferTooSmall(p.len(), requested));
+    }
+
+    size -= 1;
+    let object = p[size];
+    let base_pfn = virt_to_slab(model, object)?;
+    let tail_idx = crate::slab::object_index(base_pfn, stride, object)?;
+    df.cache_id = cache_id;
+    df.base_pfn = base_pfn;
+    df.chain[0] = tail_idx;
+    df.chain_len = 1;
+    *remaining = size + df.chain_len as usize;
+
+    let mut lookahead = 3;
+    let mut same = size;
+    while size != 0 {
+        size -= 1;
+        let object = p[size];
+        *remaining = same + df.chain_len as usize;
+        let b_pfn = virt_to_slab(model, object)?;
+        if b_pfn == base_pfn {
+            let idx = crate::slab::object_index(b_pfn, stride, object)?;
+            if df.chain_len as usize >= MAX_OBJS_PER_SLAB {
+                return Err(SlabError::ObjectsOverflow(df.chain_len));
+            }
+            df.chain[df.chain_len as usize] = idx;
+            df.chain_len += 1;
+            same -= 1;
+            *remaining = same + df.chain_len as usize;
+            if size != same {
+                p.swap(size, same);
+            }
+            continue;
+        }
+        lookahead -= 1;
+        if lookahead == 0 {
+            break;
+        }
+    }
+    *remaining = same;
+    Ok(same)
+}
+
 pub(crate) mod sealed {
     pub trait Sealed {}
 }
@@ -1638,11 +1780,13 @@ impl SlabFreeState for SlubState {
 /// The model: the chain write = the index-space links (head-first —
 /// the take-order chain reversed; the tail's next = the old freelist
 /// head); the `slab_nid` ≡ 0.
-pub fn __slab_free<S: SlabFreeState + ?Sized>(
+pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
     state: &mut S,
     model: &mut BuddyObjModel<'_>,
     df: DetachedFreelist,
+    committed: &mut bool,
 ) -> Result<(), SlabError> {
+    *committed = false;
     let s = state.cache_snapshot(df.cache_id)?;
     if df.chain_len == 0 {
         return Err(SlabError::FreelistEmpty);
@@ -1715,7 +1859,10 @@ pub fn __slab_free<S: SlabFreeState + ?Sized>(
                 counters: crate::slabmem::pack_counters(new_inuse, objects, frozen),
             };
             match crate::slabmem::compare_exchange_freelist(model, base_pfn, old, desired)? {
-                Ok(()) => Ok(true),
+                Ok(()) => {
+                    *committed = true;
+                    Ok(true)
+                }
                 Err(_) => Ok(false),
             }
         })();
@@ -1771,6 +1918,17 @@ pub fn __slab_free<S: SlabFreeState + ?Sized>(
         crate::rcu::free_slab_deferred(state, model, df.cache_id, base_pfn)?;
     }
     Ok(())
+}
+
+/// `__slab_free` with the existing public interface. The commit flag is
+/// internal to grouped-free remainder tracking and is not exposed to callers.
+pub fn __slab_free<S: SlabFreeState + ?Sized>(
+    state: &mut S,
+    model: &mut BuddyObjModel<'_>,
+    df: DetachedFreelist,
+) -> Result<(), SlabError> {
+    let mut committed = false;
+    __slab_free_with_commit(state, model, df, &mut committed)
 }
 
 /// `__slab_try_return_freelist(s, n, slab, head, cnt)`
@@ -1949,6 +2107,7 @@ pub fn __kmem_cache_free_bulk(
     cache_id: u32,
     p: &mut [u64],
 ) -> Result<(), SlabError> {
+    validate_bulk_objects(state, model, cache_id, p)?;
     let mut size = p.len();
     while size != 0 {
         size = free_bulk_group(state, model, cache_id, p, size)?;
@@ -1967,6 +2126,47 @@ fn free_bulk_group(
     let remaining = build_detached_freelist(state, model, cache_id, p, size, &mut df)?;
     __slab_free(state, model, df)?;
     Ok(remaining)
+}
+
+/// Grouped free with an explicit uncommitted remainder. The builder reports
+/// the suffix on error; the commit flag distinguishes a group that reached the
+/// freelist CAS from one that is still owned by the caller.
+pub(crate) fn free_bulk_group_with_remainder(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    p: &mut [u64],
+    size: usize,
+    remaining: &mut usize,
+) -> Result<usize, SlabError> {
+    let mut df = DetachedFreelist::NONE;
+    let next = build_detached_freelist_with_remainder(
+        state, model, cache_id, p, size, &mut df, remaining,
+    )?;
+    let mut committed = false;
+    if let Err(error) = __slab_free_with_commit(state, model, df, &mut committed) {
+        *remaining = next + if committed { 0 } else { df.chain_len as usize };
+        return Err(error);
+    }
+    *remaining = next;
+    Ok(next)
+}
+
+/// Bulk free with an explicit uncommitted remainder for the main flush path.
+pub(crate) fn __kmem_cache_free_bulk_with_remainder(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    p: &mut [u64],
+    remaining: &mut usize,
+) -> Result<(), SlabError> {
+    let mut size = p.len();
+    *remaining = size;
+    while size != 0 {
+        size = free_bulk_group_with_remainder(state, model, cache_id, p, size, remaining)?;
+        *remaining = size;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

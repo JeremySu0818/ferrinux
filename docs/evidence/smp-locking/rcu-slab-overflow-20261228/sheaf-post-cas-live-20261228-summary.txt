@@ -1,0 +1,18 @@
+Live-tree affected-target run after promoting the post-CAS list regression.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: cd rust && cargo test --locked -p slub --test sheaf_tests
+  main_flush_post_cas_list_error_preserves_commit -- --exact --nocapture
+  && cargo test --locked -p slub --test sheaf_tests --test free_tests --test rcu_tests
+  && cargo test --release --locked -p slub --test sheaf_tests --test free_tests --test rcu_tests
+Focused regression: 1 passed, 0 failed, 0 ignored.
+Debug affected targets: sheaf_tests 41/41, free_tests 23/23, rcu_tests 13/13.
+Release affected targets: sheaf_tests 41/41, free_tests 23/23, rcu_tests 13/13.
+All affected-target result lines report zero failed and zero ignored tests;
+the raw log ends with exit_status=0.
+Input identity: synchronous live-tree run, not a rust-snapshot job. The new
+regression was present in the live test file; subsequent staging does not make
+this a full-workspace or current-Miri receipt.
+Original raw log: sheaf-post-cas-live-20261228.log.gz
+Scope: affected native targets only. Full workspace, full native crate,
+release workspace, current SLUB Miri plus free_tests, payload, and QEMU remain
+required for the new snapshot.

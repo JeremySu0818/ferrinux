@@ -1,0 +1,13 @@
+Job e15e8f103afc: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 291 passed, 0 failed, 0 ignored.
+Release: 27 integration targets plus the doc-test result; 291 passed, 0 failed, 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: live-tree job (snapshot=live), so no snapshot matches_index was
+recorded. No unstaged or untracked tested inputs were present at inspection.
+The current cached rust/tools/tests raw diff exactly matches fresh workspace
+job 0497f2aee00d. Current index hash: 9b2bd0227a962df3000b29366851ecbcb07c9eeba4cda843966ed824c5d526f9
+Original raw log: slub-native-preflight-20261228.log.gz
+Scope: full native SLUB crate debug and release. Release workspace, full
+current SLUB Miri plus free_tests, payload, and QEMU remain required.

@@ -1,0 +1,14 @@
+Job 527facfdfa52: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-retry-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1909 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+The main prefix/order and unused-sheaf pre-CAS/post-CAS regressions, including
+the repair/retry assertions, are present and report ok.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: b338e12c4165e63c31dafcca38e05e60011fb8cd0edaf813aded4385fa4d9a2a
+Original log: workspace-retry-current-20261228.log.gz
+Scope: debug workspace gate for the retry-enabled snapshot. A separate Rust-only
+full-native snapshot job 06bc7c02fcfa failed because tools/oracle inputs were
+not exported; a live full-native rerun with those inputs is required.

@@ -1,0 +1,12 @@
+Job 3f8ce5750027: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-commit-3b2f4bc1-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1902 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the log Base matches HEAD exactly. No unstaged, untracked, or
+cached rust/tools/tests changes were present at inspection; the index hash is
+4c00b2860df217ba28da6ce1dec0b42fe02c0f4aa3e3764c476f60301d5b33b9.
+Original log: workspace-commit-3b2f4bc1-20261228.log.gz
+Scope: committed-revision debug workspace gate only. Full native crate,
+release workspace, full current SLUB Miri plus free_tests, payload, and QEMU
+remain required.

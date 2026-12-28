@@ -1,0 +1,12 @@
+Job 0497f2aee00d: state passed, exit 0.
+HEAD: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-preflight-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1903 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 9b2bd0227a962df3000b29366851ecbcb07c9eeba4cda843966ed824c5d526f9
+Original log: workspace-preflight-current-20261228.log.gz
+Scope: bulk-object preflight debug workspace gate. Full native crate, release
+workspace, full current SLUB Miri plus free_tests, payload, and QEMU remain
+required.

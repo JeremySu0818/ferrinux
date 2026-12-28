@@ -1,0 +1,26 @@
+Main-flush prefix/order counterexample and correction, 2026-12-28.
+HEAD before this correction: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+
+Scratch reproduction (before the fix):
+- main-flush-prefix-before.log.gz: 33-object sheaf with an untouched prefix;
+  the old error path returned size 1 instead of the required 2 (exit 101).
+- main-flush-order-before.log.gz: original [A0, B, A1] batch was restored in
+  compacted working order after a pre-CAS underflow (exit 101).
+- main-flush-prefix-order-repro.patch.gz: exact production/test correction against
+  the staged base; it applies cleanly to that base.
+
+Scratch fixed run: main-flush-prefix-order-scratch-after.log.gz; both focused
+cases and affected debug targets passed (sheaf_tests 43/43, free_tests 23/23,
+rcu_tests 13/13).
+Live fixed run: main-flush-prefix-order-live.log.gz; both focused cases passed,
+and sheaf_tests 43/43, free_tests 23/23, rcu_tests 13/13 passed in debug and
+release with zero failures and zero ignored tests; exit_status=0.
+Checks: main-flush-prefix-order-checks.log.gz records rustfmt, Clippy, and 41
+repository harness tests passing; the earlier formatting-only failure is
+retained as main-flush-prefix-order-fmt-before.log.gz.
+
+Scope: affected native targets and repository harness only. This is not a full
+workspace, full native crate, current Miri, payload, QEMU, live SMP/IRQ, CPU
+hotplug, or direct pinned-C differential receipt. Retry, RCU/allocation, and
+unlock-failure injection remain open in live-2092-main-batch-post-commit.md.

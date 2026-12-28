@@ -1,0 +1,36 @@
+Bulk invalid-address preflight counterexample and correction, 2026-12-28.
+HEAD before this correction: 3b2f4bc142d255d753a3f057e7fad9cfeb8d4edb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5.
+
+Two live regression fixtures now cover invalid later addresses:
+- sheaf_flush_unused_rejects_invalid_object_before_commit: the old unused-sheaf
+  path committed A before the invalid group; the scratch failure is
+  `sheaf-flush-unused-invalid-before.log.gz`.
+- kmem_cache_free_bulk_rejects_invalid_object_before_commit: a zero-sheaf cache
+  batch `[invalid, B0, B1, B2, A0]` exhausts the builder lookahead and lets A
+  commit before the invalid group without preflight. The corrected failing
+  trace is `public-bulk-invalid-before.log.gz`.
+
+The exact production/test correction is `bulk-preflight-repro.patch.gz`; it
+applies to the pre-correction staged blobs. Preflight is present in the main
+batch, unused-sheaf flush, internal detached bulk loop, and public bulk entry.
+The main batch retains its earlier preflight for lock/error ordering.
+
+Scratch fixed affected debug/release runs: `bulk-preflight-scratch-after.log.gz`
+(46 tests in that scratch suite, including its scratch-named controls).
+Live fixed run: `bulk-preflight-live.log.gz`; both new regressions and all
+affected targets pass with sheaf_tests 47/47, free_tests 23/23, rcu_tests 13/13
+in debug and release, with zero failures and zero ignored tests.
+Formatting, Clippy, and 41 repository harness tests pass in
+`bulk-preflight-checks.log.gz`.
+
+A separate full-workspace attempt in the Rust-only scratch copy failed because
+top-level ACPI fixture files were not exported (`bulk-preflight-workspace-
+scratch-failed.log.gz`); it is not a valid workspace receipt. On the corrected
+snapshot, workspace job 10c68acd3d04 passed 1911 tests and live native job
+9bea235d2abb passed 299 tests in each profile, both with exact staged input
+matches. Earlier receipts are historical.
+
+Scope: affected native targets and repository harness plus the two full gates
+above. Release workspace, full current Miri plus free_tests, payload, QEMU,
+live SMP/IRQ, CPU hotplug, and direct pinned-C differential remain open.
