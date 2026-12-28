@@ -17,7 +17,8 @@ jobs `1f211c36941e`/`eba843ae0cef` each passed 1,954 tests. Early/partial
 candidate passes native debug/release; debug/release workspace jobs
 `6db9564e0522`/`e3d4ca3e1972` each passed 1,954 tests. Sticky merge candidate
 passes native debug/release; workspace job `f5b9d08ab411` passed 1,954 tests.
-Full release, affected Miri, and unmodeled merge attributes remain open.
+Sticky debug/release workspace jobs `f5b9d08ab411`/`880bc7188ac8` each passed
+1,954 tests. Affected Miri and unmodeled merge attributes remain open.
 Allocator/VMA recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 

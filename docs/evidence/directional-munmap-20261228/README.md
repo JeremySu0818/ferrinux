@@ -257,9 +257,12 @@ in-tree stores are migrated. The default start-split operation returns
   identities matching the index. Its raw SHA-256 is
   `d6f946d8b4f4af418286a849066667fdae911bfdd8cd4d07c7c41a4842ba2e29`.
   The workspace uses `mmap` with `test = false`; the focused sticky logs remain
-  the regression evidence. Full release workspace and affected Miri remain
-  pending. `VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes
-  remain unmodeled.
+  the regression evidence. `sticky-release-workspace.log.gz` records job
+  `880bc7188ac8` at revision `c45f216d`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `bbfc3512f309a12653a5d35c6d392cfb0d83474bb6f9495b3c26b1b2e43c4645`.
+  Affected Miri remains pending. `VM_MAYBE_GUARD`, policy, userfaultfd, and
+  anonymous-VMA attributes remain unmodeled.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid

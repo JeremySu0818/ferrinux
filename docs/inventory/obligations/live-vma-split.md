@@ -290,8 +290,10 @@ and brk paths. `sticky-focused.log.gz` covers previous-only, next-only, two-side
 `do_madvise`, and forced-free rollback cases; native lib/integration debug and
 release suites and Clippy pass. Debug workspace job `f5b9d08ab411` passed 1,954
 tests with zero failures or ignores and matching staged Rust inputs; its raw log
-is `sticky-workspace.log.gz`. Full release workspace and affected Miri remain
-open. `VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes remain
+is `sticky-workspace.log.gz`. Full release workspace job `880bc7188ac8` passed
+1,954 tests at committed revision `c45f216d` with a clean source tree; its raw
+log is `sticky-release-workspace.log.gz`. Affected Miri remains open.
+`VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes remain
 unmodeled.
 
 A disposable-export early-`do_mprotect` probe
