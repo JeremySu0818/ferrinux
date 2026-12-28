@@ -167,8 +167,8 @@ record before `insert_region` merge decisions, while checking update and remove
 results. The fixed regression covers both the real caller and direct insertion
 in `mmap-noreplace-read-after.log.gz`. Merge write/remove failure atomicity and
 remaining address-selection callers stay open. Debug workspace job
-`526ac18881ba` passed 1,954 tests with matching staged inputs; the full release
-workspace for this candidate and Miri verification remain open.
+`526ac18881ba` and full release workspace job `463a068dcd87` passed 1,954 tests
+at revision `ab6d23a9`; Miri verification remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, and
 intersection fixes

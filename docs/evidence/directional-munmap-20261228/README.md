@@ -100,8 +100,11 @@ in-tree stores are migrated. The default start-split operation returns
   failure at the exact base and candidate. `mmap-intersection-workspace.log.gz`
   records job `526ac18881ba`: exit 0, 1,954 passed tests in 351 result blocks,
   zero failed and zero ignored, with both staged Rust blob identities matching
-  the index. Affected Miri and the full release workspace for this candidate
-  remain pending.
+  the index. `mmap-intersection-release-workspace.log.gz` records job
+  `463a068dcd87` at revision `ab6d23a9`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `bbcb9e0ce8b886f31842ad0bf50f00f157e5517c170b29f2a29c9a60cf0979d6`.
+  Affected Miri and live integration verification remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
