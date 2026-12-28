@@ -128,3 +128,24 @@ Still open:
   evidence. Post-release partial failure must not be described as rollback.
 - Full workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/CPU-
   hotplug/direct-C verification remain open. This working tree is not promoted.
+
+## Read-error caller audit (open)
+
+The `do_mremap` initial lookup and subsequent record reads were migrated to
+`try_get` in commit `6b4afb74`, with a short-window regression. The remaining
+read-error audit is explicitly scoped as follows:
+
+- `do_mprotect`: `find_vma` and `get` uses in its coverage and split paths.
+- `do_brk`: `find_vma`, indexed `get` uses, and split-result reads.
+- `do_madvise`: coverage-walk `get` uses and split-result reads.
+- `mmap_region` / `do_mmap_inner`: `find_vma_intersection` uses, including the
+  `do_mremap` fixed-target intersection and area-selection paths.
+- `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
+  methods still convert backing read failures to `None`; checked variants or an
+  explicit error contract are required before those paths can be called
+  failure-complete.
+
+Queued Miri job `fb1867c92eb6` predates the `do_mremap` fix and currently has
+`matches_index: false`. Its result must not be used for the latest inputs. A
+fresh Miri snapshot is required after memory admission becomes available; no
+further Rust edits should be made until that verification can be run.
