@@ -1473,6 +1473,25 @@ pub(crate) fn preflight_free_page_zone(
     if order > buddy::free::MAX_PAGE_ORDER {
         return Err(SlabError::Buddy(BuddyObjError::OrderRange { order }));
     }
+    let alignment = 1u64 << order;
+    if base_pfn & (alignment - 1) != 0 {
+        return Err(SlabError::Buddy(BuddyObjError::MisalignedFree {
+            pfn: base_pfn,
+            order,
+        }));
+    }
+    let zone_record = &model.zones[zone];
+    let in_range = zone_record.zone_start_pfn <= base_pfn
+        && zone_record
+            .zone_start_pfn
+            .checked_add(zone_record.spanned_pages)
+            .is_some_and(|end| base_pfn < end);
+    if !in_range {
+        return Err(SlabError::Buddy(BuddyObjError::BadRange {
+            pfn: base_pfn,
+            zone,
+        }));
+    }
     Ok(())
 }
 

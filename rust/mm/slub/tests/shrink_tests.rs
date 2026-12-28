@@ -716,3 +716,84 @@ fn shrink_deferred_order_failure_preserves_partial_surgery() {
     assert_eq!(state.node_lists[id as usize].total_objects, 0);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }
+
+#[test]
+fn shrink_misaligned_order_preserves_partial_surgery() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let id = state
+        .registry
+        .insert(test_cache("shrink-misaligned-order"))
+        .unwrap();
+    make_slab(&mut state, &mut model, id, 3061, 0);
+    state.node_lists[id as usize]
+        .add_partial(&mut model, 3061)
+        .unwrap();
+    let head_flags = model.memmap.page(3061).unwrap().flags;
+    let second_flags = model.memmap.page(3062).unwrap().flags;
+    model.memmap.page_mut(3061).unwrap().flags |= buddy::PG_HEAD;
+    let second = model.memmap.page_mut(3062).unwrap();
+    second.flags = (second.flags & !0xff) | 1;
+
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::Buddy(buddy::BuddyObjError::MisalignedFree {
+            pfn: 3061,
+            order: 1
+        }))
+    );
+    assert!(slabmem::is_slab(&model, 3061));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[id as usize].total_objects, 64);
+    assert_eq!(state.node_lists[id as usize].partial_len(), 1);
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+
+    model.memmap.page_mut(3061).unwrap().flags = head_flags;
+    model.memmap.page_mut(3062).unwrap().flags = second_flags;
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Ok(0)
+    );
+    assert!(!slabmem::is_slab(&model, 3061));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}
+
+#[test]
+fn shrink_bad_range_preserves_partial_surgery() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let id = state
+        .registry
+        .insert(test_cache("shrink-bad-range"))
+        .unwrap();
+    make_slab(&mut state, &mut model, id, 3060, 0);
+    state.node_lists[id as usize]
+        .add_partial(&mut model, 3060)
+        .unwrap();
+    let zone_start = model.zones[ZONE_DMA].zone_start_pfn;
+    model.zones[ZONE_DMA].zone_start_pfn = 3061;
+
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::Buddy(buddy::BuddyObjError::BadRange {
+            pfn: 3060,
+            zone: ZONE_DMA
+        }))
+    );
+    assert!(slabmem::is_slab(&model, 3060));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[id as usize].total_objects, 64);
+    assert_eq!(state.node_lists[id as usize].partial_len(), 1);
+    assert!(slabmem::on_partial(&model, 3060).unwrap());
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+
+    model.zones[ZONE_DMA].zone_start_pfn = zone_start;
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Ok(0)
+    );
+    assert!(!slabmem::is_slab(&model, 3060));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}

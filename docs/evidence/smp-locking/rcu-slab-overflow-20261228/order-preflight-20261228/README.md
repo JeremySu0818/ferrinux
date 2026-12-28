@@ -69,8 +69,7 @@ An odd-PFN slab marked as order 1 provides a neighboring distinguishing input.
 preserved, followed by successful repair and shrink. The scratch alignment and
 range checks also passed the affected targets in both profiles
 (`misaligned-affected-debug.log.gz` and `misaligned-affected-release.log.gz`). This is a
-separate candidate and is not included in the combined live native receipt or in
-any closure claim.
+scratch record; the live alignment candidate and its gates are recorded below.
 
 ## Workspace gate
 
@@ -85,4 +84,41 @@ ignored, and no running-count mismatches. The runner receipt is
 The log's warnings are limited to `drivers-i2c` and `memblock`; touched SLUB
 formatting and Clippy checks were clean. This is a debug workspace result only.
 Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
-remain open, and the separate alignment candidate is not included.
+remain open; that run predates the live alignment candidate.
+
+## Live alignment and range gates
+
+Job `84890fc8d4e6` passed the complete native SLUB crate at HEAD
+`bb4b3bef8266b4b4ff2ca843cdb0793c654a86ff`: **316 tests in each profile**, with
+zero failed and zero ignored cases. The raw log is
+`native-alignment-passed-84890fc8d4e6.log.gz`, and the receipt is
+`native-alignment-passed-84890fc8d4e6-job.json`.
+
+Job `e8f54db0c432` then passed the debug workspace with one Cargo worker:
+**1,928 tests**, with zero failed, zero ignored, and no running-count
+mismatches. The original `workspace-alignment.log.gz` records the base, pin,
+staged raw diff, command, all target results, and final `Exit 0`. The runner
+receipt is `workspace-runner-e8f54db0c432.log.gz`, and the job receipt is
+`workspace-e8f54db0c432-job.json`.
+
+These runs include the `MisalignedFree` and `BadRange` regressions. Release
+workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates remain
+open. The merged PCP scratch candidate below is not included.
+
+## Evidence boundary
+
+The injected metadata corruptions exercise Rust fail-loud ownership protection.
+The pinned C paths use VM_BUG/fatal diagnostics rather than recoverable error
+returns, so these traces do not claim C retry parity or live SMP closure.
+
+## Merged PCP scratch candidate
+
+The scratch preflight now retains zone, order, alignment, and range checks and
+adds PCP-capacity validation after them. `merged-pcp-focused-restored.log.gz`
+passes the deferred callback and production enqueue regressions;
+`merged-pcp-before.log.gz` and `merged-pcp-callback-before.log.gz` retain the
+old `Ok`/ownership-loss outcomes. The affected scratch targets passed 28 free,
+16 RCU, 51 sheaf, 17 shrink, and 22 slab tests in both profiles
+(`merged-pcp-affected-debug.log.gz` and `merged-pcp-affected-release.log.gz`).
+This candidate is not promoted to the live tree; combined-error precedence,
+full native/workspace verification, and the remaining gates stay open.
