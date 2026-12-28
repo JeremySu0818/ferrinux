@@ -1,0 +1,25 @@
+Failed native attempt 0c309395eb40, 2026-12-28.
+HEAD: 0e9e426c1da46900746f1c8a412b81997ee9f188
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Result: state failed, exit 101. Debug stopped in free_tests after 24 passed and
+one failed; the complete raw log has 117 passed, one failed, zero ignored, and
+no release run. The failing assertion was `discard_typesafe_defer_error_preserves_uncommitted_last_free`
+(left 0, expected 1).
+
+This attempt is not valid evidence for the staged source. The job used
+snapshot=live and recorded no matches_index. Although the current staged Rust
+hash is 248761511b5df0a6222e7049a8de0933297c03ac1b8fff1e3da558d0a01392af and
+there are no unstaged/untracked tested inputs, the executed test binary contains
+`probe_public_bulk_compaction`, `discard-rcu-full-empty-probe`, and the scratch
+path `/tmp/opencode/ferrinux-post-dec.2BDeDI`; those strings are absent from the
+current live test source. The binary is
+`rust/target/debug/deps/free_tests-2526f34a339b8a13`, with the artifact stat and
+filtered strings retained in this directory. Scratch probes had reused the live
+target directory, leaving stale artifacts. The unused `SLAB_TYPESAFE_BY_RCU`
+import warning in the log is from that stale build as well.
+
+Disposition: infrastructure/artifact-identity failure, retained as a failed
+attempt. A fresh CARGO_TARGET_DIR and full debug/release rerun are required;
+this failure is not a pass and does not establish a source regression.
+Original raw log: native-failed-stale-target.log.gz
+Job record: native-failed-stale-target-job.json

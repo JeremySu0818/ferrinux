@@ -676,3 +676,58 @@ fn nested_slab_callbacks_progress_at_capacity() {
         }
     }
 }
+
+#[test]
+fn deferred_continuation_error_preserves_new_slab_links() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 4, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let zonelist = [ZONE_DMA];
+    let first = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let second = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        state.rcu.call_rcu(RcuKind::Slab(0, 0)).unwrap();
+    }
+    free_slab_deferred(&mut state, &mut model, id, first.base_pfn).unwrap();
+    let next = slabmem::list_next(&model, second.base_pfn).unwrap();
+    let prev = slabmem::list_prev(&model, second.base_pfn).unwrap();
+    model
+        .memmap
+        .page_mut(first.base_pfn)
+        .unwrap()
+        .set_page_type(0);
+    let result = free_slab_deferred(&mut state, &mut model, id, second.base_pfn);
+    assert_eq!(
+        result,
+        Err(slub::slab::SlabError::SlabNotFound(first.base_pfn))
+    );
+    assert_eq!(slabmem::list_next(&model, second.base_pfn).unwrap(), next);
+    assert_eq!(slabmem::list_prev(&model, second.base_pfn).unwrap(), prev);
+}

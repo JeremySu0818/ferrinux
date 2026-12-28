@@ -65,7 +65,9 @@
 
 use buddy::BuddyObjModel;
 
-use crate::cache::{KmemCache, SIZEOF_VOID_P, SLAB_KMALLOC, SLAB_SHEAF_OBJECTS_OFFSET};
+use crate::cache::{
+    KmemCache, SIZEOF_VOID_P, SLAB_KMALLOC, SLAB_SHEAF_OBJECTS_OFFSET, SLAB_TYPESAFE_BY_RCU,
+};
 use crate::geometry::{fls, get_order, MAX_PAGE_ORDER, PAGE_SIZE};
 use crate::gfp;
 use crate::kmalloc::{
@@ -1892,6 +1894,19 @@ pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
     } else {
         initial_inuse - df.cnt()
     };
+    let mut objects = crate::slabmem::objects(model, base_pfn)?;
+
+    // A deferred discard must not fail after the freelist, partial list, or
+    // node counters have changed. Check the continuation before the first
+    // mutation; the actual enqueue repeats this validation immediately before
+    // writing its own metadata.
+    if s.flags & SLAB_TYPESAFE_BY_RCU != 0
+        && initial_new_inuse == 0
+        && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)
+        && state.node_lists()[df.cache_id as usize].partial_len() as u32 >= s.min_partial
+    {
+        state.rcu().validate_slab_defer(model, base_pfn)?;
+    }
 
     // The detached chain's internal links are built once.  The tail link is
     // rebuilt on every cmpxchg attempt because a conflict changes the old
@@ -1909,7 +1924,6 @@ pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
     let mut was_full = initial_was_full;
     let mut on_node_partial = false;
     let mut new_inuse = initial_new_inuse;
-    let mut objects = crate::slabmem::objects(model, base_pfn)?;
 
     loop {
         if lock_taken {

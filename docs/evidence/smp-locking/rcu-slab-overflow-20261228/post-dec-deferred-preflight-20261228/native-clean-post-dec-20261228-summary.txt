@@ -1,0 +1,24 @@
+Clean native job 0d1581700fd5: state passed, exit 0.
+HEAD: 0e9e426c1da46900746f1c8a412b81997ee9f188
+Command: env CARGO_TARGET_DIR=/tmp/opencode/ferrinux-native-clean-target.60xfcF CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 305 passed, 0 failed, 0 ignored.
+Release: 27 integration targets plus the doc-test result; 305 passed, 0 failed, 0 ignored.
+Target coverage exactly matches all 27 SLUB integration test files in each profile.
+Raw-log checks: no FAILED, panicked, error: test failed, error: could not compile,
+or warning markers. All three deferred-continuation regressions report ok in both
+profiles; no public-bulk probe appears in the log.
+Input identity: live-tree job (snapshot=live), so no snapshot matches_index was
+recorded. The current cached rust/tools/tests raw diff exactly matches the staged
+snapshot in workspace job b2f66cf2ec87. Current Rust-input hash:
+248761511b5df0a6222e7049a8de0933297c03ac1b8fff1e3da558d0a01392af
+Cached raw diff SHA-256: 31265426a52298a9443898413e6e5b3a5d25496b1372e8c065e5a28d578d8562
+No unstaged or untracked tested inputs were present at inspection.
+Clean artifact identity: debug and release free_tests binaries contain neither
+`probe_public_bulk_compaction` nor the scratch path `ferrinux-post-dec`; the
+build used the fresh target `/tmp/opencode/ferrinux-native-clean-target.60xfcF`.
+Raw log SHA-256: d8bed3b44e840e4bc8fc4f4a9b9083f83e006cf4c9c08d61caa534371aa340cd
+Original raw log: native-clean-post-dec-20261228.log.gz
+Scope: full native SLUB crate debug and release for the post-dec preflight snapshot.
+Release workspace, full current SLUB Miri plus free_tests and shrink_tests,
+payload, and QEMU remain required. The failed stale-target attempt 0c309395eb40
+is retained separately and is not a passing gate.

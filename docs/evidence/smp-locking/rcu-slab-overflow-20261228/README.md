@@ -4,6 +4,12 @@ Base implementation `435f1f49331a814e228e0c5cbeaf1079c42f20fd`;
 pinned Linux `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`.
 This is a focused correction, not closure of `smp`, `discard`, or `reclaim`.
 
+Later staged changes on 2026-12-28 add deferred-continuation prevalidation and
+post-`dec_slabs` preflight for both free and shrink callers. The receipts below
+are historical for those later inputs; see
+[`post-dec-deferred-preflight-20261228/summary.txt`](post-dec-deferred-preflight-20261228/summary.txt)
+for the new repros, passing controls, and still-open full gates.
+
 ## Contract and counterexample
 
 The pin's `free_slab` selects `call_rcu(&slab->rcu_head, rcu_free_slab)`

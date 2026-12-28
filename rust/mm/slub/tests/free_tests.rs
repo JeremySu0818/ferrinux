@@ -1954,3 +1954,94 @@ fn bulk_alloc_partial_failure_frees_fast_path_object() {
     assert_eq!(slabmem::get_freepointer(&model, 921, 64, 0, 0).unwrap(), 2);
     assert_eq!(state.node_lists[a as usize].partial_len(), 0);
 }
+
+#[test]
+fn discard_typesafe_defer_error_preserves_uncommitted_last_free() {
+    use slub::rcu::{RcuKind, RCU_QUEUE_CAP};
+
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 957, 2);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let mut c = test_cache(
+        "discard-rcu-error",
+        64,
+        64,
+        SLAB_TYPESAFE_BY_RCU,
+        gfp::GFP_COMP,
+        oo(0, 2),
+        oo(0, 2),
+        4,
+    );
+    c.min_partial = 0;
+    let a = state.registry.insert(c).unwrap();
+    let first = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let second = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let first_pfn = first.base_pfn;
+    let second_pfn = second.base_pfn;
+    let mut first_out = [0u64; 2];
+    let mut second_out = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, first_pfn, &mut first_out, 2);
+    take_from_slab(&mut state, &mut model, a, second_pfn, &mut second_out, 2);
+    slabmem::set_pfmemalloc(&mut model, first_pfn).unwrap();
+    slabmem::set_pfmemalloc(&mut model, second_pfn).unwrap();
+
+    for _ in 0..RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
+        state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, a)).unwrap();
+    }
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, first_out[0]).unwrap();
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, first_out[1]).unwrap();
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + 1);
+
+    // Invalidate the existing continuation, then reach deferred release through
+    // the real last-object free rather than calling the queue directly.
+    model.memmap.page_mut(first_pfn).unwrap().set_page_type(0);
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, second_out[0]).unwrap();
+    let result = kmem_cache_free(&mut state, &mut model, &zonelist, a, second_out[1]);
+    assert_eq!(result, Err(SlabError::SlabNotFound(first_pfn)));
+
+    // The failed final free must still be owned by its caller and retryable.
+    assert_eq!(slabmem::inuse(&model, second_pfn).unwrap(), 1);
+    assert!(slabmem::on_partial(&model, second_pfn).unwrap());
+    assert_eq!(state.node_lists[a as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[a as usize].total_objects, 2);
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + 1);
+
+    // Repair only the injected record. The same final free must commit once,
+    // append its continuation, and eventually release both slabs once.
+    model
+        .memmap
+        .page_mut(first_pfn)
+        .unwrap()
+        .set_page_type(buddy::PGTY_SLAB);
+    kmem_cache_free(&mut state, &mut model, &zonelist, a, second_out[1]).unwrap();
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + 2);
+    while state.rcu.pending_len() != 0 {
+        slub::rcu::synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
+    }
+    assert!(!slabmem::is_slab(&model, first_pfn));
+    assert!(!slabmem::is_slab(&model, second_pfn));
+    assert_eq!(state.node_lists[a as usize].nr_slabs, 0);
+    assert_eq!(state.node_lists[a as usize].total_objects, 0);
+}

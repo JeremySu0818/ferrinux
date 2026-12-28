@@ -462,3 +462,62 @@ fn offline_promotes_sheafless_partials() {
     assert_eq!(lists.partial_at(&model, 0).unwrap(), 3001);
     assert_eq!(lists.partial_at(&model, 1).unwrap(), 3002);
 }
+
+#[test]
+fn shrink_defer_error_preserves_partial_surgery() {
+    use slub::rcu::{free_slab_deferred, RcuKind, RCU_QUEUE_CAP};
+
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let mut cache = test_cache("shrink-rcu-error");
+    cache.flags |= slub::cache::SLAB_TYPESAFE_BY_RCU;
+    let id = state.registry.insert(cache).unwrap();
+    let zonelist = [ZONE_DMA];
+
+    make_slab(&mut state, &mut model, id, 3080, 0);
+    state.node_lists[id as usize]
+        .add_partial(&mut model, 3080)
+        .unwrap();
+    state.node_lists[id as usize]
+        .remove_partial(&mut model, 3080)
+        .unwrap();
+    state.node_lists[id as usize].dec_slabs(64);
+    for _ in 0..RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(id, 4).unwrap();
+        state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, id)).unwrap();
+    }
+    free_slab_deferred(&mut state, &mut model, id, 3080).unwrap();
+    model.memmap.page_mut(3080).unwrap().set_page_type(0);
+
+    for pfn in [3081, 3082] {
+        make_slab(&mut state, &mut model, id, pfn, 0);
+        state.node_lists[id as usize]
+            .add_partial(&mut model, pfn)
+            .unwrap();
+    }
+    let result = __kmem_cache_do_shrink(&mut state, &mut model, &zonelist, id);
+    assert_eq!(result, Err(SlabError::SlabNotFound(3080)));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 2);
+    assert_eq!(state.node_lists[id as usize].total_objects, 128);
+    assert_eq!(state.node_lists[id as usize].partial_len(), 2);
+    assert!(slabmem::on_partial(&model, 3081).unwrap());
+    assert!(slabmem::on_partial(&model, 3082).unwrap());
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + 1);
+
+    model
+        .memmap
+        .page_mut(3080)
+        .unwrap()
+        .set_page_type(buddy::PGTY_SLAB);
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &zonelist, id),
+        Ok(0)
+    );
+    assert_eq!(state.rcu.pending_len(), RCU_QUEUE_CAP + 3);
+    while state.rcu.pending_len() != 0 {
+        slub::rcu::synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
+    }
+    assert_eq!(slab_count(&model), 0);
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.node_lists[id as usize].total_objects, 0);
+}

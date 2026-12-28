@@ -1,0 +1,13 @@
+Job 2d6ee05982e8: state passed, exit 0.
+HEAD: 0e9e426c1da46900746f1c8a412b81997ee9f188
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-deferred-continuation-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1915 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+`deferred_continuation_error_preserves_new_slab_links` is present and reports ok.
+Input identity: the raw staged snapshot exactly matches the current cached
+rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged hash: 7f365f8cba1c5458ecb173f78a5f7ee7eba7f0de4e85ba4085cadf55d2e45fea
+Original log: workspace-deferred-continuation-current-20261228.log.gz
+Scope: debug workspace gate for deferred continuation prevalidation. Full
+native debug/release, release workspace, full current SLUB Miri plus free_tests,
+payload, and QEMU remain required for this snapshot and any later correction.

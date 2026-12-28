@@ -1,0 +1,65 @@
+Post-commit deferred-release preflight, 2026-12-28.
+Base commit: 0e9e426c1da46900746f1c8a412b81997ee9f188.
+Prior staged RCU prevalidation hash: 7f365f8cba1c5458ecb173f78a5f7ee7eba7f0de4e85ba4085cadf55d2e45fea.
+Current staged Rust hash: 248761511b5df0a6222e7049a8de0933297c03ac1b8fff1e3da558d0a01392af.
+
+Two production callers could fail after committing a slab discard:
+`__slab_free_with_commit` decremented node counters before `free_slab_deferred`,
+and `__kmem_cache_do_shrink` removed empty slabs and decremented counters before
+its release loop. With a full inline RCU queue, an invalid existing slab-owned
+continuation then returned `SlabNotFound` after the new slab had been unlinked
+and unaccounted, leaving a live slab page without an owner.
+
+The correction adds read-only `RcuQueue::validate_slab_defer`, repeats it in
+`defer_slab` before metadata writes, preflights a TYPESAFE discard before the
+first free mutation, and preflights empty TYPESAFE partial slabs before shrink
+changes lists or counters. Valid non-discard frees do not gain that check.
+
+`discard_typesafe_defer_error_preserves_uncommitted_last_free` reaches the
+failure through `kmem_cache_free`. Before the fix it observed second-slab
+`inuse=0`, `on_partial=false`, `nr_slabs=0`, and `total_objects=0`; the fixed
+run retains `inuse=1`, partial membership, and retry ownership. Repairing the
+injected record and retrying appends one continuation and drains both slabs once.
+
+`shrink_defer_error_preserves_partial_surgery` reaches the sibling failure
+through `__kmem_cache_do_shrink`. Before the fix it observed zero remaining
+slabs, objects, and partial entries; the fixed run preserves both entries and
+counters. Repair/retry then queues both new continuations and releases all
+three deferred slabs once.
+
+Failing traces: `post-dec-defer-before-state.log.gz`,
+`post-dec-shrink-before.log.gz`. The first scratch full-native attempt also
+failed only because its disposable copy lacked the oracle scenario file;
+`post-dec-defer-full-native-scratch.log.gz` retains that attempt. After copying
+the required oracle input, `post-dec-defer-full-native-scratch-rerun.log.gz`
+passes 305 tests in debug and 305 in release with zero failed/ignored.
+Passing focused traces are `post-dec-defer-after-retry.log.gz` and
+`post-dec-shrink-after-retry.log.gz`; affected scratch controls are in
+`post-dec-defer-all-affected.log.gz`. The exact staged Rust correction is
+`deferred-preflight-rust.patch.gz`.
+
+Live affected debug/release runs pass free_tests 24/24, rcu_tests 14/14,
+sheaf_tests 50/50, and shrink_tests 11/11 in each profile
+(`post-dec-defer-live-affected.log.gz`). Formatting, Clippy, and 41 repository
+harness tests pass (`post-dec-defer-live-checks.log.gz`).
+
+Additional open boundary: the disposable public-bulk probe
+`public-bulk-compaction-probe.log.gz` (patch
+`public-bulk-compaction-probe.patch.gz`) interleaved two committed A objects
+with all three B objects. After A committed and B failed pre-CAS, `p` contained
+`[B0,B1,B2,A0,A1]` instead of the original `[B0,B1,A0,B2,A1]`; committed A
+identities remained in the buffer and the API returned no remaining count. No
+public retry contract or ABI was changed; this remains an open case, not a pass.
+
+Full live debug workspace job `b2f66cf2ec87` passed 1917 tests with an exact
+staged-input match (`workspace-current-20261228.log.gz`). Native attempt
+`0c309395eb40` failed from stale scratch-target artifacts; its failed receipt is
+`native-failed-stale-target-20261228-summary.txt`. Clean native rerun
+`0d1581700fd5` passed 305 tests in debug and 305 in release with clean-target
+identity (`native-clean-post-dec-20261228.log.gz`). Not yet established on this
+new staged snapshot: release workspace, full current SLUB Miri plus free_tests
+and shrink_tests, payload, and QEMU.
+Older Miri job 8b31651910f6 is historical and still running. Immediate non-RCU
+`__free_slab`/buddy failure injection,
+barn_shrink failure recovery, live SMP/IRQ, CPU hotplug, and direct pinned-C
+differential remain open; this is not an SMP or full deferred-release closure.

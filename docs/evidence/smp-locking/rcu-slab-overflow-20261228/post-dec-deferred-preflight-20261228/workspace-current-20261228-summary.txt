@@ -1,0 +1,21 @@
+Job b2f66cf2ec87: state passed, exit 0.
+HEAD: 0e9e426c1da46900746f1c8a412b81997ee9f188
+Command: env CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/workspace-current-20261228.log.gz
+Workspace result: Exit 0; 351 result lines; 1917 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, error: test failed, or error: could not
+compile markers. Four warning lines are in unrelated i2c/memblock tests; no
+SLUB warning was emitted. All three deferred-continuation regressions report ok:
+deferred_continuation_error_preserves_new_slab_links,
+discard_typesafe_defer_error_preserves_uncommitted_last_free, and
+shrink_defer_error_preserves_partial_surgery.
+Input identity: live-tree job (snapshot=live), so no snapshot matches_index was
+recorded. The raw staged snapshot in the log exactly matches the current cached
+rust/tools/tests diff. Current Rust-input hash:
+248761511b5df0a6222e7049a8de0933297c03ac1b8fff1e3da558d0a01392af
+Cached raw diff SHA-256: 31265426a52298a9443898413e6e5b3a5d25496b1372e8c065e5a28d578d8562
+No unstaged or untracked tested inputs were present at inspection.
+Original log: workspace-current-20261228.log.gz
+Scope: debug workspace gate for post-dec deferred-release preflight. Full native
+debug/release on this snapshot, release workspace, full current SLUB Miri plus
+free_tests and shrink_tests, payload, and QEMU remain required. Older Miri job
+8b31651910f6 is historical and cannot verify this snapshot.

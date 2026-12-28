@@ -82,4 +82,29 @@ and `bulk-preflight-repro.patch.gz`; the passing run is
 remain open. The RCU source audit also rules out queue-full as a
 `RcuQueueOverflow` injector for slab deferral: `RcuQueue::defer_slab` extends
 the slab-owned continuation when the inline queue is full. Continuation
-ownership and metadata/allocation failure injection remain the RCU next cases.
+allocation failure injection and the remaining post-commit cases stay open.
+
+Deferred continuation metadata prevalidation is now covered by
+`deferred_continuation_error_preserves_new_slab_links`: the failing trace shows
+the new slab's links being overwritten before the error, while the fixed trace
+shows them unchanged. The correction and raw evidence are
+`deferred-continuation-prevalidation.patch.gz`,
+`deferred-continuation-links-before.log.gz`,
+`deferred-continuation-links-after.log.gz`, and
+`deferred-continuation-prevalidation-20261228-summary.txt`.
+
+Post-`dec_slabs` continuation preflight now covers both `__slab_free_with_commit`
+and `__kmem_cache_do_shrink`. `discard_typesafe_defer_error_preserves_uncommitted_last_free`
+and `shrink_defer_error_preserves_partial_surgery` retain the failing traces,
+verify unchanged ownership after the error, and repair/retry/drain exactly once.
+Evidence is under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/`.
+Immediate non-RCU `__free_slab`/buddy failure injection and barn_shrink failure
+recovery remain open. Public `kmem_cache_free_bulk` and the PCS slow-path
+fallback still use the non-remainder bulk loop; post-builder error recovery and
+its input-order/ownership contract remain an open case. The disposable probe
+`public-bulk-compaction-probe.log.gz` shows committed A identities left in `p`
+after a later pre-CAS B error; its patch and raw trace are in the focused
+evidence directory. Upstream returns `void` and supplies no remaining count;
+the Rust error/retry contract must be resolved before changing this path. No
+public retry contract or ABI was changed.

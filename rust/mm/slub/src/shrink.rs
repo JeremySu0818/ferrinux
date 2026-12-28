@@ -16,6 +16,7 @@
 
 use buddy::BuddyObjModel;
 
+use crate::cache::SLAB_TYPESAFE_BY_RCU;
 use crate::flush::flush_all;
 use crate::gfp;
 use crate::sheaf::{
@@ -149,6 +150,31 @@ fn chain_push_tail(
     Ok(())
 }
 
+/// Validate every empty TYPESAFE partial slab before shrink changes any list
+/// or counter. Each slab will be passed to the same deferred-release operation
+/// after the discard chain is built; an invalid existing continuation must not
+/// strand the whole chain after `dec_slabs_node`.
+fn preflight_deferred_discard(
+    state: &mut SlubState,
+    model: &BuddyObjModel<'_>,
+    cache_id: u32,
+    flags: u32,
+) -> Result<(), SlabError> {
+    if flags & SLAB_TYPESAFE_BY_RCU == 0 {
+        return Ok(());
+    }
+    let mut cur = state.node_lists[cache_id as usize].partial_head();
+    while let Some(pfn) = crate::slabmem::resolve_list_link(model, cur)? {
+        let inuse = crate::slabmem::inuse(model, pfn)?;
+        let objects = crate::slabmem::objects(model, pfn)?;
+        if inuse == 0 && objects != 0 {
+            state.rcu.validate_slab_defer(model, pfn)?;
+        }
+        cur = crate::slabmem::list_next(model, pfn)?;
+    }
+    Ok(())
+}
+
 /// `__kmem_cache_do_shrink(s)` (slub.c:8460-8527), single
 /// node: shrink the barn, then the partial-list SURGERY (B4b — the
 /// chain ops, no arrays): empty slabs `list_move` onto the discard
@@ -169,7 +195,8 @@ pub fn __kmem_cache_do_shrink(
     zonelist: &[usize],
     cache_id: u32,
 ) -> Result<i32, SlabError> {
-    cache_snapshot(state, cache_id)?;
+    let cache = cache_snapshot(state, cache_id)?;
+    preflight_deferred_discard(state, model, cache_id, cache.flags)?;
     barn_shrink(state, model, zonelist, cache_id)?;
 
     // The read-only pre-pass (the committed gate, BEFORE any list

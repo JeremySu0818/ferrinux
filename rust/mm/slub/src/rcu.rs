@@ -112,6 +112,23 @@ impl RcuQueue {
         self.len + self.linked
     }
 
+    /// Validate the records that a slab-owned continuation will read or
+    /// write. The caller can use this before committing any other free
+    /// effects; `defer_slab` repeats the same check before its first write.
+    pub(crate) fn validate_slab_defer(
+        &self,
+        model: &BuddyObjModel<'_>,
+        pfn: u64,
+    ) -> Result<(), SlabError> {
+        slabmem::list_next(model, pfn)?;
+        slabmem::list_prev(model, pfn)?;
+        if self.linked != 0 {
+            slabmem::list_next(model, self.last)?;
+            slabmem::list_prev(model, self.last)?;
+        }
+        Ok(())
+    }
+
     fn defer_slab(
         &mut self,
         model: &mut BuddyObjModel<'_>,
@@ -126,6 +143,7 @@ impl RcuQueue {
         // the FIFO.  Linux call_rcu() is infallible; a full inline array
         // therefore extends the slab-owned chain instead of rejecting the
         // already-committed free or losing the callback.
+        self.validate_slab_defer(model, pfn)?;
         slabmem::set_list_next(model, pfn, PARTIAL_NULL)?;
         let stamp = self.stamp();
         slabmem::set_list_prev(model, pfn, stamp)?;

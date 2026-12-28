@@ -1,0 +1,26 @@
+Deferred RCU continuation metadata prevalidation, 2026-12-28.
+Base commit: 0e9e426c1da46900746f1c8a412b81997ee9f188.
+
+`deferred_continuation_error_preserves_new_slab_links` fills the inline RCU
+queue, creates a slab-owned continuation, then invalidates the continuation's
+`last` record. The unguarded implementation writes the new slab's next/previous
+links before returning `SlabNotFound`, leaving a partial metadata update. The
+fix validates the new slab and, when present, the continuation's `last` record
+with read-only `list_next`/`list_prev` accessors before the first write.
+
+The failing trace is `deferred-continuation-links-before.log.gz`; the fixed
+focused trace is `deferred-continuation-links-after.log.gz`. The exact correction
+is `deferred-continuation-prevalidation.patch.gz`. The live affected run
+`deferred-continuation-live.log.gz` passes rcu_tests 14/14, sheaf_tests 50/50,
+and free_tests 23/23 in debug and release with zero failures and zero ignored
+tests. Formatting, Clippy, and 41 repository harness tests pass in
+`deferred-continuation-checks.log.gz`; broader scratch controls are in
+`deferred-continuation-affected-scratch.log.gz`.
+
+Scope: affected native targets, repository harness, full debug workspace
+`2d6ee05982e8` (1915 passed), and full native debug/release `8a2e4b6028dc`
+(303 passed in each profile, zero failed/ignored) on this RCU snapshot. The
+native job was live-tree; its cached diff matched the workspace staged snapshot
+and no tested inputs were unstaged or untracked. Release workspace, full current
+Miri plus free_tests, payload, QEMU, live SMP/IRQ, CPU hotplug, direct pinned-C
+differential, and remaining deferred-release failure/retry cases remain open.

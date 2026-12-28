@@ -43,6 +43,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   [the focused evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/README.md);
   it does not close `smp`, `discard`, or `reclaim`, and sheaf/deferred
   queue bounds remain separate recheck items.
+- The post-`dec_slabs` continuation preflight and its two caller regressions are
+  recorded in
+  [the focused evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/summary.txt).
+  They do not close `smp`, `discard`, or `reclaim`; public bulk remainder
+  recovery, immediate-free/barn failures, and live concurrency remain open.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

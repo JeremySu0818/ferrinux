@@ -1,0 +1,18 @@
+Job 8a2e4b6028dc: state passed, exit 0.
+HEAD: 0e9e426c1da46900746f1c8a412b81997ee9f188
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 303 passed, 0 failed, 0 ignored.
+Release: 27 integration targets plus the doc-test result; 303 passed, 0 failed, 0 ignored.
+Raw-log checks: 56 result lines total; no FAILED, panicked, error: test failed,
+or error: could not compile markers. The deferred-continuation regression reports ok.
+Input identity: live-tree job (snapshot=live), so no snapshot matches_index was
+recorded. No unstaged or untracked tested inputs were present at inspection.
+The current cached rust/tools/tests raw diff exactly matches the staged raw
+snapshot in workspace job 2d6ee05982e8. Current index hash:
+7f365f8cba1c5458ecb173f78a5f7ee7eba7f0de4e85ba4085cadf55d2e45fea
+Cached raw diff SHA-256: 417d3178a9c61f6ff1ec09660429f72534aef35fedf69960a7051caf5187af91
+Original raw log: slub-native-deferred-continuation-20261228.log.gz
+Scope: full native SLUB crate debug and release for deferred continuation
+prevalidation. Release workspace, full current SLUB Miri plus free_tests,
+payload, and QEMU remain required. The older Miri job 8b31651910f6 is still
+running and cannot verify this snapshot.
