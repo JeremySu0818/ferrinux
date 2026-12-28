@@ -1881,4 +1881,171 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn mprotect_early_errors_preserve_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(scenario: u8, fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 3 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::VM_READ | crate::VM_MAYREAD;
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    let c = VmArea {
+                        vm_start: 0x4000,
+                        vm_end: 0x5000,
+                        vm_pgoff: 3,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if scenario == 1 {
+                        mm.insert(c).unwrap();
+                    }
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let (len, prot, expected_error, expected_count) = match scenario {
+                        0 => (0x3000, crate::PROT_READ, -12, 2),
+                        1 => (0x3000, crate::PROT_READ, -12, 3),
+                        2 => (0x1000, crate::PROT_WRITE, -13, 2),
+                        _ => unreachable!(),
+                    };
+                    let result = crate::do_mprotect(&mut mm, 0x1000, len, prot, false);
+                    std::println!(
+                        "scenario={scenario} fail_free={fail_free} result={result:?} final_a={:?} final_b={:?} final_c={:?}",
+                        mm.get(0),
+                        mm.get(1),
+                        mm.get(2)
+                    );
+                    assert_eq!(result, Err(expected_error));
+                    assert_eq!(mm.get(0), Some(a));
+                    assert_eq!(mm.get(1), Some(b));
+                    assert_eq!(mm.get(2), if scenario == 1 { Some(c) } else { None });
+                    assert_eq!(mm.map_count(), expected_count);
+                }
+                for scenario in 0..3 {
+                    run(scenario, false, 941 + scenario as u64 * 2);
+                    run(scenario, true, 942 + scenario as u64 * 2);
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn mprotect_partial_merge_checked_recovery() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 3 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: crate::VM_READ | crate::VM_MAYREAD | crate::VM_MAYWRITE,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_flags: crate::VM_WRITE | crate::VM_MAYREAD | crate::VM_MAYWRITE,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let result = crate::do_mprotect(
+                        &mut mm,
+                        0x1000,
+                        0x3000,
+                        crate::PROT_WRITE,
+                        false,
+                    );
+                    let changed_a = VmArea {
+                        vm_flags: b.vm_flags,
+                        ..a
+                    };
+                    std::println!(
+                        "partial fail_free={fail_free} result={result:?} final_a={:?} final_b={:?}",
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    assert_eq!(result, Err(-12));
+                    if fail_free {
+                        // The earlier flag update remains, but the failed merge
+                        // must not leave the left record extended over B.
+                        assert_eq!(mm.get(0), Some(changed_a));
+                        assert_eq!(mm.get(1), Some(b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        let merged = VmArea {
+                            vm_end: b.vm_end,
+                            ..changed_a
+                        };
+                        assert_eq!(mm.get(0), Some(merged));
+                        assert_eq!(mm.get(1), None);
+                        assert_eq!(mm.map_count(), 1);
+                    }
+                }
+                run(false, 945);
+                run(true, 946);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }

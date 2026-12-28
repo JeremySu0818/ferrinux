@@ -890,6 +890,7 @@ pub fn do_mprotect<S: VmaStore>(
     }
     let requested = vm_flags_from(prot, 0) & VM_ACCESS_FLAGS;
     let mut i = 0;
+    let mut changed = false;
     while cursor < end {
         while i < mm.map_count() {
             match mm.try_get(i)? {
@@ -898,11 +899,15 @@ pub fn do_mprotect<S: VmaStore>(
             }
         }
         let Some(v) = mm.try_get(i)? else {
-            mm.merge_adjacent();
+            if changed {
+                mm.try_merge_adjacent()?;
+            }
             return Err(-12);
         };
         if v.vm_start > cursor {
-            mm.merge_adjacent();
+            if changed {
+                mm.try_merge_adjacent()?;
+            }
             return Err(-12);
         }
         let mut bits = requested;
@@ -914,7 +919,9 @@ pub fn do_mprotect<S: VmaStore>(
             || bits & VM_WRITE != 0 && v.vm_flags & VM_MAYWRITE == 0
             || bits & VM_EXEC != 0 && v.vm_flags & VM_MAYEXEC == 0
         {
-            mm.merge_adjacent();
+            if changed {
+                mm.try_merge_adjacent()?;
+            }
             return Err(-13);
         }
         if bits != v.vm_flags & VM_ACCESS_FLAGS {
@@ -934,6 +941,7 @@ pub fn do_mprotect<S: VmaStore>(
             ) {
                 return Err(-12);
             }
+            changed = true;
         }
         cursor = v.vm_end.min(end);
         i += 1;

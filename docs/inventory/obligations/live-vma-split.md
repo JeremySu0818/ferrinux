@@ -136,8 +136,11 @@ The `do_mremap` initial lookup and subsequent record reads were migrated to
 read-error audit is explicitly scoped as follows:
 
 - `do_mprotect`: the initial lookup, pre-mutation record preflight, coverage and
-  post-split reads, `set`, and successful-path merge now use checked operations;
-  write/remove failure atomicity remains open.
+  post-split reads, `set`, and successful-path merge now use checked operations.
+  Early coverage/permission errors skip merge when no prior write occurred and
+  use checked merge after a successful write. Three-scenario and partial-merge
+  regressions cover record preservation and recovery; prior split/write failure
+  atomicity and rollback/dual-error ownership remain open.
 - `do_brk`: checked preflight, initial lookup, grow iteration, extend reads/`set`,
   and `[base, newbrk)` intersection now reject overlap or backing read failure
   with `oldbrk` before mutation; compatibility merge calls and write failure
@@ -256,6 +259,22 @@ returns `oldbrk` on overlap or backing read failure. The fixed regression is in
 release workspace job `eba843ae0cef` each passed 1,954 tests with zero failures
 or ignores; the release job ran at committed revision `370e7a12` with a clean
 source tree. Compatibility merge calls and affected Miri verification remain open.
+
+A disposable-export early-`do_mprotect` probe
+(`docs/evidence/directional-munmap-20261228/mprotect-early-read-before.log.gz`)
+showed a normal control merging A/B on an early gap error and a forced-free case
+leaving A extended over B with C attached. Pinned `do_mprotect_pkey` does not
+run a global merge on those early exits. The final candidate tracks successful
+access-flag writes: no-change early errors skip merging, while later errors use
+checked merge so legitimate partial merges survive. The three-scenario and
+partial regressions cover normal and forced-free controls; the latter restores
+the current left record without losing the earlier flag update. Native
+lib/integration debug and release suites and Clippy pass. Debug workspace job
+`6941379d4545` passed 1,954 tests with zero failures or ignores and matching
+final staged Rust inputs; its raw log is `mprotect-checked-workspace.log.gz`.
+The intermediate removal-only job `b5d9fbee019b` is superseded. Full release
+workspace and affected Miri verification remain open. The `do_brk` merge caller
+and prior mprotect write/split/merge rollback remain open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`,

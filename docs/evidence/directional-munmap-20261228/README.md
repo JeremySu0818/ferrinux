@@ -217,6 +217,43 @@ in-tree stores are migrated. The default start-split operation returns
   `935c19d1ce5bba8ac92d78068455185e6af91968761ea277ea231b7c191b2b9e`.
   Affected Miri remains pending. The workspace uses `mmap` with `test = false`;
   the focused `brk-overlap-read-after.log.gz` remains the regression evidence.
+- The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
+  superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
+  with too few pool objects. `mprotect-early-read-before.log.gz` is the valid
+  pre-fix probe: with mergeable A/B and a later gap, the normal control merged
+  A/B on `Err(-12)`, while forced `pool.inuse = 0` left A extended over B with C
+  attached. `mprotect-early-scratch-fixed.log.gz` and
+  `mprotect-early-read-after.log.gz` verify all three early exits (no-VMA gap,
+  later-VMA gap, and permission denial) return their original errors with records
+  unchanged in normal and forced-free cases. `mprotect-early-lib-debug.log.gz`
+  and `mprotect-early-lib-release.log.gz` each pass 13 lib tests; native debug and
+  release each pass 46 integration tests; `mprotect-early-clippy.log.gz` passes.
+  `mprotect-early-fmt-base.log.gz` and `mprotect-early-fmt-final.log.gz` preserve
+  the pre-existing fmt failure. `mprotect-early-workspace.log.gz` records job
+  `b5d9fbee019b`: exit 0, 1,954 passed tests in 351 result blocks, zero failed
+  and zero ignored, with both staged Rust blob identities matching the index.
+  Its raw SHA-256 is `ed0dddbab015bfe898078963a4423605d29e73c20c61e6ffe004a5b3868a64f6`.
+  The workspace uses `mmap` with `test = false`; the focused
+  `mprotect-early-read-after.log.gz` remains the regression evidence. Affected
+  Miri remains pending. The `do_brk` compatibility merge caller, prior mprotect
+  write/split atomicity, rollback failure, and dual-error ownership remain open.
+- `mprotect-checked-read-after.log.gz` verifies the final checked candidate:
+  no-change early errors do not merge, while a successful earlier flag update
+  retains the legitimate partial merge through checked recovery. The partial
+  regression also verifies forced removal failure restores the current left
+  record without losing the earlier flag update. `mprotect-checked-lib-debug.log.gz`
+  and `mprotect-checked-lib-release.log.gz` each pass 14 lib tests; native debug
+  and release each pass 46 integration tests; `mprotect-checked-clippy.log.gz`
+  passes. `mprotect-checked-fmt-base.log.gz` and `mprotect-checked-fmt-final.log.gz`
+  preserve the pre-existing fmt failure. `mprotect-checked-workspace.log.gz`
+  records job `6941379d4545`: exit 0, 1,954 passed tests in 351 result blocks,
+  zero failed and zero ignored, with both final staged Rust blob identities
+  matching the index. Its raw SHA-256 is
+  `bb44452add675c672ca90ad105e4ffe6b2ec6903ac6565979c61a083486ff0e5`.
+  The workspace uses `mmap` with `test = false`; the focused checked logs remain
+  the regression evidence. Full release workspace and affected Miri remain
+  pending. The `do_brk` compatibility merge caller, prior split/write failure,
+  rollback failure, and dual-error ownership remain open.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
