@@ -10,6 +10,11 @@ are historical for those later inputs; see
 [`post-dec-deferred-preflight-20261228/summary.txt`](post-dec-deferred-preflight-20261228/summary.txt)
 for the new repros, passing controls, and still-open full gates.
 
+The later SharedSlub lock failure and CAS repair have separate before/after
+Miri and workspace evidence in
+[`shared-lock-20261228/`](shared-lock-20261228/README.md); that repair does not
+close the real SMP/IRQ gates.
+
 ## Contract and counterexample
 
 The pin's `free_slab` selects `call_rcu(&slab->rcu_head, rcu_free_slab)`

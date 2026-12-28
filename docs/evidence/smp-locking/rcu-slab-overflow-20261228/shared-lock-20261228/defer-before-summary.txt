@@ -1,0 +1,14 @@
+MIRI PARALLEL package=slub jobs=1
+sheaf_tests: rc=0 seconds=10960.835 passed=51 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/sheaf_tests.log
+defer_tests: rc=1 seconds=75.007 passed=0 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/defer_tests.log
+  test-set mismatch; missing=['sheaf_detach_excludes_arrivals_until_next_delivery', 'sheaf_queue_overflow_fails_loud', 'sheaves_leg_retention_on_rcu_overflow'], unexpected=[]
+freelist_atomic_tests: rc=0 seconds=3.120 passed=8 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=0.648 passed=4 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/smp_ownership_tests.log
+flush_tests: rc=0 seconds=54.711 passed=26 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/flush_tests.log
+lock_tests: rc=0 seconds=0.533 passed=6 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/lock_tests.log
+smp_partial_collection: rc=0 seconds=9.107 passed=3 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/smp_partial_collection.log
+smp_sheaf_retry: rc=0 seconds=0.414 passed=1 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/smp_sheaf_retry.log
+free_tests: rc=0 seconds=76.964 passed=33 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/free_tests.log
+shrink_tests: rc=0 seconds=237.387 passed=17 failed=0 ignored=0 log=/tmp/opencode/slub-miri-current.4hA7RD/miri/shrink_tests.log
+TOTAL passed=149 failed=0 ignored=0 expected=192
+RESULT FAIL

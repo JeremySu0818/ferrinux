@@ -20,11 +20,15 @@ underflow 1,936 (`feadaf23db6a`). Prefetch/Maple Tree remain open.
 Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
 
-Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; see the archived
-`miri-failed-8b31651910f6-20261228/` evidence. Current Miri `0be734f1ad96`
-is running; release workspace, payload, and QEMU remain open. Public-bulk
-recovery, prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck;
-QEMU remains 11.1.4.
+Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
+atomic owner unlock at `shared.rs:447`; nine targets passed 149 tests and three
+were unreached. The CAS rwlock repair passes focused/deferred/partial Miri,
+two shared sheaf cases, native debug/release (324 each), and a 1,936-test
+workspace gate. Evidence:
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/`.
+Release workspace,
+payload, QEMU, public-bulk, prefill/Maple Tree, and real SMP/IRQ/hotplug remain
+open; `smp` stays recheck and QEMU remains 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

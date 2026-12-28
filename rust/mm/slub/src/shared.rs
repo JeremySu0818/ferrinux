@@ -8,7 +8,7 @@
 
 use buddy::BuddyObjModel;
 use core::cell::{Cell, UnsafeCell};
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::cache::KmemCache;
 use crate::defer::{
@@ -97,60 +97,105 @@ pub struct SharedSlub<'a> {
 #[allow(unsafe_code)]
 unsafe impl Sync for SharedSlub<'_> {}
 
-/// A reader/writer lock for the shared state/model owner.  Readers may
+const LOCK_WRITER: usize = 1 << (usize::BITS - 1);
+const LOCK_PENDING: usize = 1 << (usize::BITS - 2);
+const LOCK_READERS: usize = LOCK_PENDING - 1;
+
+/// A reader/writer lock for the shared state/model owner. Readers may
 /// access internally locked per-CPU queues; writers exclude every reader
 /// and every other writer for whole-state/model mutation.
+///
+/// One atomic word makes admission and publication a single CAS decision.
+/// The low bits count readers; PENDING stops new readers while a writer
+/// drains them, and WRITER denotes the exclusive guard.
 struct SharedLock {
-    readers: AtomicUsize,
-    writer: AtomicBool,
-    writer_pending: AtomicBool,
+    state: AtomicUsize,
 }
 
 impl SharedLock {
     const fn new() -> Self {
         Self {
-            readers: AtomicUsize::new(0),
-            writer: AtomicBool::new(false),
-            writer_pending: AtomicBool::new(false),
+            state: AtomicUsize::new(0),
         }
     }
 
     fn read_acquire(&self) -> ReadGuard<'_> {
         loop {
-            while self.writer_pending.load(Ordering::Acquire) || self.writer.load(Ordering::Acquire)
-            {
+            let state = self.state.load(Ordering::Acquire);
+            if state & (LOCK_WRITER | LOCK_PENDING) != 0 {
                 core::hint::spin_loop();
+                continue;
             }
-            self.readers.fetch_add(1, Ordering::Acquire);
-            // A writer may have published pending after the first check.
-            // Recheck before keeping the reader count; the writer waits for
-            // this count to drain before starting whole-state mutation.
-            if !self.writer_pending.load(Ordering::Acquire) && !self.writer.load(Ordering::Acquire)
+            assert!(
+                state & LOCK_READERS != LOCK_READERS,
+                "SharedLock reader count overflow"
+            );
+            // The CAS rechecks the complete state. A concurrent writer
+            // election therefore either wins before admission or waits for
+            // this reader; no separate flag can be observed stale.
+            if self
+                .state
+                .compare_exchange_weak(state, state + 1, Ordering::Acquire, Ordering::Acquire)
+                .is_ok()
             {
                 return ReadGuard { lock: self };
             }
-            self.readers.fetch_sub(1, Ordering::Release);
         }
     }
 
     fn write_acquire(&self) -> SharedGuard<'_> {
-        // Elect one writer.  Pending also stops new readers from arriving
-        // while existing readers drain, preventing writer starvation.
-        while self
-            .writer_pending
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            core::hint::spin_loop();
+        'election: loop {
+            let mut state = self.state.load(Ordering::Acquire);
+            // Elect one writer and stop new readers before waiting for the
+            // existing reader count to drain.
+            loop {
+                if state & (LOCK_WRITER | LOCK_PENDING) != 0 {
+                    core::hint::spin_loop();
+                    state = self.state.load(Ordering::Acquire);
+                    continue;
+                }
+                match self.state.compare_exchange_weak(
+                    state,
+                    state | LOCK_PENDING,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => break,
+                    Err(current) => {
+                        state = current;
+                        core::hint::spin_loop();
+                    }
+                }
+            }
+            loop {
+                let current = self.state.load(Ordering::Acquire);
+                if current & LOCK_READERS != 0 {
+                    core::hint::spin_loop();
+                    continue;
+                }
+                if current == LOCK_PENDING {
+                    // No reader can enter while PENDING is set. Publish the
+                    // writer with the same atomic transition that observed
+                    // the zero count; a lost election simply retries.
+                    if self
+                        .state
+                        .compare_exchange(
+                            LOCK_PENDING,
+                            LOCK_WRITER,
+                            Ordering::AcqRel,
+                            Ordering::Acquire,
+                        )
+                        .is_ok()
+                    {
+                        return SharedGuard { lock: self };
+                    }
+                    continue;
+                }
+                // A writer appeared or the election was lost. Do not form a
+                // guard from an unexpected state; restart the election.
+                continue 'election;
+            }
         }
-        while self.readers.load(Ordering::Acquire) != 0 || self.writer.load(Ordering::Acquire) {
-            core::hint::spin_loop();
-        }
-        // Publish the writer before clearing pending so a new reader can
-        // never slip between the two stores.
-        self.writer.store(true, Ordering::Release);
-        self.writer_pending.store(false, Ordering::Release);
-        SharedGuard { lock: self }
     }
 }
 
@@ -160,7 +205,7 @@ struct SharedGuard<'a> {
 
 impl Drop for SharedGuard<'_> {
     fn drop(&mut self) {
-        self.lock.writer.store(false, Ordering::Release);
+        self.lock.state.store(0, Ordering::Release);
     }
 }
 
@@ -170,7 +215,7 @@ struct ReadGuard<'a> {
 
 impl Drop for ReadGuard<'_> {
     fn drop(&mut self) {
-        self.lock.readers.fetch_sub(1, Ordering::Release);
+        self.lock.state.fetch_sub(1, Ordering::Release);
     }
 }
 

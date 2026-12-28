@@ -1,0 +1,26 @@
+{
+  "package": "slub",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "smp_partial_collection",
+      "returncode": 0,
+      "seconds": 16.300659708998865,
+      "expected_tests": [
+        "shared_node_refill_returns_leftover_to_partial_tail",
+        "shared_partial_prefix_and_slow_free_preserve_ownership",
+        "shared_refill_conflict_uses_remainder_fallback"
+      ],
+      "observed_tests": [
+        "shared_node_refill_returns_leftover_to_partial_tail",
+        "shared_partial_prefix_and_slow_free_preserve_ownership",
+        "shared_refill_conflict_uses_remainder_fallback"
+      ],
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-partial-lock.kIb6kD/miri/smp_partial_collection.log",
+      "error": ""
+    }
+  ]
+}
