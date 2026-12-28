@@ -60,9 +60,10 @@ These files have no authority over engineering or resumption.
 
 ## Execution
 
-Work alone without delegation, subagents or external models. Parallel builds
-and tests are allowed. Preserve Git history and user edits. If missing, initialize
-local Git, create PROGRESS and commit the initial state. Keep upstream separate.
+Work alone without delegation, subagents or external models. Parallel tests and
+builds are allowed. Stay on main in this checkout. Creating branches or worktrees
+requires explicit user approval. Preserve history and user edits. Keep upstream
+separate. Initialize missing Git and commit initial state with PROGRESS.
 No remote creation, push, publication or deployment without authorization.
 
 Work autonomously. Check official docs, specifications, patches and mailing lists
@@ -77,18 +78,9 @@ use `rust/mm/slub/tests/smp_<topic>.rs`. Check discovery with
 Use `--slub-smp` for the full group and `-t NAME` for a focused run.
 
 For long tests use the [temporary handoff](docs/engineering/context.md#running-tests-while-working)
-via a short foreground shell. Use `start` without shell background mode or
-a trailing `&`. It returns on launch. Immediately do the named work, then
+with foreground `jobs.py start` (no `&`). Immediately do the named work, then
 the next independent task. Never end a goal turn to await a shell, poll
 for status, or repeat review without a change.
-
-```sh
-d=$(mktemp -d)
-python3 tools/tests/jobs.py start --rust-snapshot --log "$d/run.log" \
-  --why 'Validate deferred frees' --work 'Trace the next caller' \
-  --resume 'Check counts, skips and source identity' -- \
-  python3 tools/tests/run_miri.py -p slub -t defer_tests --log-dir "$d/miri"
-```
 
 Stage intended Rust inputs first. Omit `--rust-snapshot` for live commands.
 Startup and --skills list jobs. On completion inspect

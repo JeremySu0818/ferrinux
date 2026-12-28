@@ -111,7 +111,7 @@ command started. `run` remains synchronous for scripts that require its exit
 status. Detached commands have no stdin and can outlive their launching
 shell. Closing the conversation does not cancel them.
 
-Detached results live in the repository until reviewed. Configure a local
+Detached results persist in XDG state until reviewed. Configure a local
 receiver as described in [job delivery](job-delivery.md). Notices are
 retried after transport failures. A delivered message still needs review.
 Use `--wake-if-idle` only when authorized to resume a normally idle session.
@@ -146,11 +146,10 @@ unstaged changes, flags and toolchains separately. Without this flag the
 job runs in the live repository. Respect any shared paths, including dist/
 and the workspace gate, until that job completes.
 
-The shared Git common directory holds job records under `ferrinux-jobs`.
-Linked worktrees also see older local records. Each launch record is limited
-to 8 KiB. Completion removes the temporary checkout. Acknowledgement removes
-the record and leaves the separate raw logs intact. Keep secrets out of
-arguments and notes.
+Use `python3 tools/tests/local_paths.py state` for XDG job records and
+checkout receipts, or `cache` for temporary snapshots. Keep XDG roots stable.
+Records allow 8 KiB each. Completion clears snapshots. ACK keeps raw logs.
+Keep secrets out of arguments and notes.
 
 ## Read-only audit
 

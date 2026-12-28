@@ -17,6 +17,7 @@ import uuid
 from contextlib import contextmanager, ExitStack
 
 import job_notify
+import local_paths
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -30,13 +31,14 @@ def git(*args):
 
 
 def store():
-    return job_notify.common(ROOT) / "ferrinux-jobs"
+    return local_paths.paths(ROOT)["jobs"]
 
 
 def stores(root):
     # Keep old worktree receipts visible to launchers from older revisions.
     yield root
-    for old in sorted(root.parent.glob("worktrees/*/ferrinux-jobs")):
+    common = job_notify.common(ROOT)
+    for old in [common / "ferrinux-jobs", *sorted(common.glob("worktrees/*/ferrinux-jobs"))]:
         if old.is_dir() and not old.is_symlink():
             yield old
 
@@ -65,7 +67,15 @@ def save(folder, job):
     tmp.replace(folder / "job.json")
 
 
+def snapshot(folder):
+    return local_paths.paths(ROOT)["cache"] / "snapshots" / folder.name
+
+
 def discard_snapshot(folder):
+    cached = snapshot(folder)
+    if cached.is_dir() and not cached.is_symlink():
+        shutil.rmtree(cached)
+    # Older workers kept the source beside the record.
     if (folder / "source").exists():
         shutil.rmtree(folder / "source")
     (folder / "index").unlink(missing_ok=True)
@@ -127,7 +137,7 @@ def summary(job):
 
 def report(ack=None):
     root = store()
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with locked(root):
         jobs = collect(root, ack)
     if jobs:
@@ -146,6 +156,8 @@ def rust_inputs():
 
 
 def checkout(folder, entries):
+    folder = snapshot(folder)
+    folder.mkdir(mode=0o700, parents=True)
     env = dict(os.environ, GIT_INDEX_FILE=str(folder / "index"))
     subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=ROOT,
                    input=entries, env=env, check=True)
@@ -163,7 +175,7 @@ def due(job):
 def dispatch(only=None):
     """Serialize delivery per record, without holding the scheduler lock over I/O."""
     root = store()
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with locked(root):
         records = collect(root)
     for item in records:
@@ -215,7 +227,7 @@ def start():
 
 def run(args, command):
     root = store()
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = root / uuid.uuid4().hex[:12]
     entries = rust_inputs() if args.rust_snapshot else None
     if entries == b"":
@@ -259,7 +271,7 @@ def run(args, command):
             with args.log.open("xb") as out:
                 cwd = checkout(folder, entries) if entries is not None else ROOT
                 env = os.environ.copy()
-                env["FERRINUX_JOB_COMMON"] = str(root.parent)
+                env["FERRINUX_JOB_STATE"] = str(root.parent)
                 env["FERRINUX_REF_ROOT"] = str(ref_paths.BASE)
                 if entries is not None:
                     env["CARGO_TARGET_DIR"] = str(cwd / "rust/target")
@@ -346,22 +358,22 @@ def main():
         report(args.id)
     else:
         root = store()
-        root.mkdir(mode=0o700, exist_ok=True)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
         with locked(root):
             collect(root)
             folder = locate(root, args.id)
             job = json.loads((folder / "job.json").read_text())
             if "origin" not in job:
                 gitdir = folder.parent.parent
-                if gitdir == root.parent:
-                    job["origin"] = str(gitdir.parent)
+                if folder.parent == root or gitdir == job_notify.common(ROOT):
+                    job["origin"] = str(job_notify.common(ROOT).parent)
                 elif (gitdir / "gitdir").exists():
                     job["origin"] = str(Path((gitdir / "gitdir").read_text().strip()).parent)
         if job["snapshot"] != "live":
             origin = job.get("origin")
             job["matches_index"] = None
             if (origin and (Path(origin) / ".git").exists()
-                    and job_notify.common(origin) == root.parent):
+                    and job_notify.common(origin) == job_notify.common(ROOT)):
                 entries = subprocess.check_output(
                     ["git", "ls-files", "--stage", "-z", "--", "rust", "tools/tests/run_miri.py"],
                     cwd=origin, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})

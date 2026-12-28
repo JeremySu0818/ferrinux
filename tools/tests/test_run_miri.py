@@ -15,7 +15,7 @@ import run_miri
 class MiriRunnerTests(unittest.TestCase):
     def test_shared_slot_and_low_memory_backpressure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
-                "FERRINUX_JOB_COMMON": tmp, "FERRINUX_MIRI_RESERVE_MIB": "1024",
+                "FERRINUX_JOB_STATE": tmp, "FERRINUX_MIRI_RESERVE_MIB": "1024",
                 "FERRINUX_MIRI_WORKER_MIB": "4096"}):
             with run_miri.admission(), (Path(tmp) / "ferrinux-miri.lock").open() as other:
                 with self.assertRaises(BlockingIOError):

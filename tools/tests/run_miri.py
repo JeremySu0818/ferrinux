@@ -315,12 +315,12 @@ def slub_smp_targets(directory: Path) -> list[str]:
 @contextmanager
 def admission():
     """Serialize large suites across linked worktrees, including exported snapshots."""
-    common = os.getenv("FERRINUX_JOB_COMMON")
-    if not common:
-        common = subprocess.check_output(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            cwd=REPO_ROOT, text=True).strip()
-    with (Path(common) / "ferrinux-miri.lock").open("a") as lock:
+    state = os.getenv("FERRINUX_JOB_STATE")
+    if not state:
+        import local_paths
+        state = local_paths.paths(REPO_ROOT)["state"]
+    Path(state).mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (Path(state) / "ferrinux-miri.lock").open("a") as lock:
         print("Waiting for repository Miri slot", flush=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield

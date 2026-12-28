@@ -13,6 +13,7 @@ import sys
 
 import impl
 import jobs
+import local_paths
 from dependencies import ROOT, TRACKER, parse, reach
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -299,7 +300,8 @@ def main():
     parser.add_argument("inputs", nargs="*", help="ID upstream:start-end rust:start-end test:start-end")
     args = parser.parse_args()
     head = git("rev-parse", "HEAD").strip()
-    receipt = ROOT / git("rev-parse", "--git-path", "ferrinux-context").strip()
+    receipt = local_paths.paths(ROOT)["receipt"]
+    receipt.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if args.skills or args.exercise:
         ref = pin()
         loaded_ids(receipt, head, ref)

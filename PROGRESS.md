@@ -6,19 +6,10 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Earlier native/workspace receipts are under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`; release workspace
-`82d90e0fa156` passed 1,918 tests and debug workspace `2852a4862d57` passed 1,922.
-
-Earlier zone/order/RCU preflight gates passed; detailed receipts are linked below.
-Bulk fast-prefix cleanup passes 320 SLUB tests/profile; refill/public-bulk/internal-flush
-preflights pass 321/322 per profile; PCS/non-sheaf underflow preflights pass
-323/324 per profile. Workspace results: 1,932 (`ddb87e8d084a`),
-1,933 (`75a7c5c0554a`), 1,934 (`212d3a49f41e`), and internal-flush 1,934
-(`b8ff48943a7e`), plus PCS underflow 1,935 (`0dd2f4c3d667`) and non-sheaf
-underflow 1,936 (`feadaf23db6a`). Prefetch/Maple Tree remain open.
-Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
-Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
+Prior allocator gates and preflight receipts are under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
+Allocator/VMA recovery remains unverified. Locate the local handoff with
+`python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
 atomic owner unlock at `shared.rs:447`; nine targets passed 149 tests and three

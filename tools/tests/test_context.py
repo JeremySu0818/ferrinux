@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import local_paths
 from dependencies import ROOT
 
 
@@ -58,6 +59,8 @@ class ContextTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "work"
+        os.environ["XDG_STATE_HOME"] = str(self.root.parent / "state space")
+        os.environ["XDG_CACHE_HOME"] = str(self.root.parent / "cache space")
         ref = self.root.parent / "ferrinux-ref/linux"
         for repo in (self.root, ref):
             git(temp.name, "init", "-q", str(repo))
@@ -76,7 +79,7 @@ class ContextTests(unittest.TestCase):
         git(self.root, "add", skill)
         for path in ("tools/tests/context.py", "tools/tests/dependencies.py",
                      "tools/tests/impl.py", "tools/tests/jobs.py",
-                     "tools/tests/job_notify.py", "tools/ref_paths.py"):
+                     "tools/tests/job_notify.py", "tools/tests/local_paths.py", "tools/ref_paths.py"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, self.root / path)
             git(self.root, "add", path)
@@ -174,6 +177,10 @@ elif sys.argv[2] == "POST":
             result = subprocess.run(args, cwd=self.root, env=env, capture_output=True,
                                     check=True, timeout=6, text=True)
             job = result.stdout.split()[0]
+            paths = local_paths.paths(self.root)
+            self.assertTrue((paths["cache"] / "snapshots" / job / "source").is_dir())
+            self.assertTrue((paths["jobs"] / job / "job.json").is_file())
+            self.assertFalse(list((self.root / ".git").glob("ferrinux-*")))
             self.assertIn("LAUNCHED ONLY", result.stdout)
             self.assertIn("trace next caller", self.context("--skills"))
             self.job("ack", job, ok=False)
@@ -229,13 +236,13 @@ elif sys.argv[2] == "POST":
         info = json.loads(self.job("show", job))
         self.assertFalse(info["matches_index"])
         self.assertEqual(info["exit"], 9)
-        self.assertFalse((self.root / ".git/ferrinux-jobs" / job / "source").exists())
+        self.assertFalse((local_paths.paths(self.root)["cache"] / "snapshots" / job).exists())
         self.job("ack", job)
         self.assertNotIn(job, self.context())
         self.assertTrue(log.exists())
 
     def test_interrupted_and_unacknowledged_handoffs(self):
-        root = self.root / ".git/ferrinux-jobs"
+        root = local_paths.paths(self.root)["jobs"]
         now = time.time()
         for i in range(16):
             folder = root / f"{i:012x}"
@@ -390,7 +397,7 @@ for _ in range(100):
         self.assertEqual(git(self.root, "rev-parse", "HEAD"), self.head)
 
     def test_abandoned_worker_recovered_once(self):
-        folder = self.root / ".git/ferrinux-jobs/abc123abc123"
+        folder = local_paths.paths(self.root)["jobs"] / "abc123abc123"
         folder.mkdir(parents=True)
         job = dict(id=folder.name, state="running", started=time.time(), head=self.head,
                    snapshot="live", why="verify", work="next", resume="check", log="raw",
@@ -577,7 +584,7 @@ for _ in range(100):
         self.assertIn("exit 7", result.stdout)
         self.assertEqual((self.root / "docs/evidence/unit/raw.log").read_text(),
                          "observed mismatch\n\nExit 7\n")
-        self.assertFalse((self.root / ".git/ferrinux-context.unit").exists())
+        self.assertFalse((local_paths.paths(self.root)["receipt"].with_suffix(".unit")).exists())
 
     def test_no_inline_success(self):
         self.load()
@@ -597,7 +604,7 @@ for _ in range(100):
                 result = self.verify(mode, mode + ".log")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
-                self.assertFalse((self.root / ".git/ferrinux-context.unit").exists())
+                self.assertFalse((local_paths.paths(self.root)["receipt"].with_suffix(".unit")).exists())
 
     def test_dirty_reference(self):
         self.load()
