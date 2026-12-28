@@ -69,6 +69,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   detach without changing direct partial-collection callers. Native suites pass
   321 tests/profile; workspace job `75a7c5c0554a` passed 1,933 tests with matching
   staged identity. Other post-output recovery and live concurrency remain open.
+- Public bulk entry validates all existing slab-owned RCU continuations before
+  the first group. The invalid-chain regression preserves `p`, slab counters,
+  slab count, and pending RCU work; native suites pass 322 tests/profile. Workspace
+  job `212d3a49f41e` passed 1,934 tests with matching staged identity. Later
+  post-builder errors and direct internal flush/PCS fallback remain open.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

@@ -1229,6 +1229,11 @@ pub fn kmem_cache_free_bulk(
     }
     validate_bulk_objects(state, model, cache_id, p)?;
     let s = cache_snapshot(state, cache_id)?;
+    // Validate slab-owned RCU continuations before the first group can commit.
+    // This is read-only and preserves the public bulk API's existing result
+    // boundary while preventing a later chain error from stranding earlier
+    // committed groups and compacted identities in `p`.
+    state.rcu.validate_continuations(model)?;
     // 2. the sheaf branch (cache_has_sheaves ≡ sheaf_capacity != 0 —
     //    slab.h:1384 harness counterpart).
     if s.sheaf_capacity != 0 {

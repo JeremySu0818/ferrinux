@@ -112,6 +112,38 @@ impl RcuQueue {
         self.len + self.linked
     }
 
+    /// Validate every slab-owned continuation before a caller can commit a
+    /// free or append another link.  The bounded walk also rejects cycles,
+    /// premature termination, and a tail pointer that disagrees with the chain.
+    pub(crate) fn validate_continuations(
+        &self,
+        model: &BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        let mut cur = self.first;
+        let mut previous = PARTIAL_NULL;
+        for index in 0..self.linked {
+            slabmem::cache_id(model, cur)?;
+            slabmem::list_prev(model, cur)?;
+            let next = slabmem::list_next(model, cur)?;
+            if next == cur {
+                return Err(SlabError::ListCorrupt(cur));
+            }
+            if index + 1 == self.linked {
+                if next != PARTIAL_NULL {
+                    return Err(SlabError::ListCorrupt(next));
+                }
+            } else if next == PARTIAL_NULL {
+                return Err(SlabError::ListCorrupt(cur));
+            }
+            previous = cur;
+            cur = next;
+        }
+        if self.linked != 0 && (cur != PARTIAL_NULL || previous != self.last) {
+            return Err(SlabError::ListCorrupt(self.last));
+        }
+        Ok(())
+    }
+
     /// Validate the records that a slab-owned continuation will read or
     /// write. The caller can use this before committing any other free
     /// effects; `defer_slab` repeats the same check before its first write.
@@ -120,11 +152,16 @@ impl RcuQueue {
         model: &BuddyObjModel<'_>,
         pfn: u64,
     ) -> Result<(), SlabError> {
+        self.validate_continuations(model)?;
+        slabmem::cache_id(model, pfn)?;
         slabmem::list_next(model, pfn)?;
         slabmem::list_prev(model, pfn)?;
-        if self.linked != 0 {
-            slabmem::list_next(model, self.last)?;
-            slabmem::list_prev(model, self.last)?;
+        let mut cur = self.first;
+        for _ in 0..self.linked {
+            if cur == pfn {
+                return Err(SlabError::ListCorrupt(pfn));
+            }
+            cur = slabmem::list_next(model, cur)?;
         }
         Ok(())
     }

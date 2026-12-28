@@ -2446,3 +2446,128 @@ fn deferred_pcp_enqueue_preserves_last_free() {
     assert_eq!(state.node_lists[a as usize].nr_slabs, nr_slabs - 1);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }
+
+#[test]
+fn public_bulk_invalid_continuation_preserves_all_ownership() {
+    use slub::rcu::{RcuKind, RCU_QUEUE_CAP};
+
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 961, 3);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let mut c = test_cache(
+        "public-bulk-rcu-error",
+        64,
+        64,
+        SLAB_TYPESAFE_BY_RCU,
+        gfp::GFP_COMP,
+        oo(0, 3),
+        oo(0, 3),
+        0,
+    );
+    c.min_partial = 0;
+    let a = state.registry.insert(c).unwrap();
+    let continuation = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let committed = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let failing = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let continuation_pfn = continuation.base_pfn;
+    let committed_pfn = committed.base_pfn;
+    let failing_pfn = failing.base_pfn;
+    let mut continuation_out = [0u64; 3];
+    let mut committed_out = [0u64; 3];
+    let mut failing_out = [0u64; 3];
+    take_from_slab(
+        &mut state,
+        &mut model,
+        a,
+        continuation_pfn,
+        &mut continuation_out,
+        3,
+    );
+    take_from_slab(
+        &mut state,
+        &mut model,
+        a,
+        committed_pfn,
+        &mut committed_out,
+        3,
+    );
+    take_from_slab(&mut state, &mut model, a, failing_pfn, &mut failing_out, 3);
+    for pfn in [continuation_pfn, committed_pfn, failing_pfn] {
+        slabmem::set_pfmemalloc(&mut model, pfn).unwrap();
+    }
+    for _ in 0..RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
+        state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, a)).unwrap();
+    }
+    for object in continuation_out {
+        kmem_cache_free(&mut state, &mut model, &zonelist, a, object).unwrap();
+    }
+    model
+        .memmap
+        .page_mut(continuation_pfn)
+        .unwrap()
+        .set_page_type(0);
+
+    let mut p = [
+        failing_out[0],
+        failing_out[1],
+        committed_out[0],
+        failing_out[2],
+        committed_out[1],
+    ];
+    let original_p = p;
+    let original_committed_inuse = slabmem::inuse(&model, committed_pfn).unwrap();
+    let original_failing_inuse = slabmem::inuse(&model, failing_pfn).unwrap();
+    let original_nr_slabs = state.node_lists[a as usize].nr_slabs;
+    let original_pending = state.rcu.pending_len();
+    let result = kmem_cache_free_bulk(&mut state, &mut model, a, &mut p);
+    assert_eq!(result, Err(SlabError::SlabNotFound(continuation_pfn)));
+    let observed = (
+        p,
+        slabmem::inuse(&model, committed_pfn).unwrap(),
+        slabmem::inuse(&model, failing_pfn).unwrap(),
+        state.node_lists[a as usize].nr_slabs,
+        state.rcu.pending_len(),
+    );
+    assert_eq!(
+        observed,
+        (
+            original_p,
+            original_committed_inuse,
+            original_failing_inuse,
+            original_nr_slabs,
+            original_pending,
+        )
+    );
+}

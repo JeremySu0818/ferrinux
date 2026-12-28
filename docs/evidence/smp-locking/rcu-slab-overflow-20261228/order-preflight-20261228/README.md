@@ -214,3 +214,25 @@ and the separate retry passed. Debug workspace job `75a7c5c0554a` passed
 (`workspace-bulk-refill-preflight.log.gz`,
 `workspace-runner-75a7c5c0554a.log.gz`, and
 `workspace-75a7c5c0554a-job.json`).
+
+## Public bulk RCU continuation preflight
+
+`public_bulk_invalid_continuation_preserves_all_ownership` ports the former
+compaction probe with before/after snapshots. Before the fix, the same
+`SlabNotFound(continuation_pfn)` error left `p` compacted and changed the
+committed slab from `inuse=3` to `1` (`public-bulk-continuation-before.log.gz`).
+The public entry now validates every existing slab-owned continuation before
+the first free group, returning the same error with the original `p`, both slab
+inuse counts, slab count, and RCU pending count unchanged. The check is read-only
+and does not change the public API or add a remaining-count result.
+
+The affected free, RCU, sheaf, and shrink targets pass 31, 17, 51, and 17 tests
+in both profiles. The complete SLUB native suite passes **322 tests in each
+profile** (`public-bulk-preflight-slub-debug.log.gz` and
+`public-bulk-preflight-slub-release.log.gz`); formatting and Clippy are clean
+(`public-bulk-preflight-clippy.log.gz`). Debug workspace job `212d3a49f41e` passed
+**1,934 tests** with 351 result blocks and matching staged identity
+(`workspace-public-bulk-continuation.log.gz`,
+`workspace-runner-212d3a49f41e.log.gz`, and
+`workspace-212d3a49f41e-job.json`). Later post-builder errors and direct internal
+flush/PCS fallback recovery remain open.
