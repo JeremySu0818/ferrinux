@@ -1381,16 +1381,26 @@ pub fn do_mlock<S: VmaStore>(
         return Ok(());
     }
     let end = start.checked_add(len).ok_or(-22)?;
+    // Validate every record before accounting or changing any VMA flags.  A
+    // backing read failure must not leave partial lock state behind.
+    for i in 0..mm.map_count() {
+        mm.try_get(i)?;
+    }
     let mut locked = (len >> PAGE_SHIFT) + mm.locked_vm();
     if locked > memlock_limit_pages && !cap_ipc_lock {
         // Already-locked pages in the range do
         // not count toward the new increment.
         let mut already: u64 = 0;
-        mm.for_each_vma(&mut |v| {
-            if v.vm_flags & VM_LOCKED != 0 && v.vm_start < end && start < v.vm_end {
-                already += (v.vm_end.min(end) - v.vm_start.max(start)) >> PAGE_SHIFT;
-            }
-        });
+        if mm
+            .try_for_each_vma(&mut |v| {
+                if v.vm_flags & VM_LOCKED != 0 && v.vm_start < end && start < v.vm_end {
+                    already += (v.vm_end.min(end) - v.vm_start.max(start)) >> PAGE_SHIFT;
+                }
+            })
+            .is_err()
+        {
+            return Err(-12);
+        }
         locked -= already.min(locked);
     }
     if locked > memlock_limit_pages && !cap_ipc_lock {
@@ -1398,7 +1408,7 @@ pub fn do_mlock<S: VmaStore>(
     }
     let mut i = 0;
     while i < mm.map_count() {
-        let Some(v) = mm.get(i) else {
+        let Some(v) = mm.try_get(i)? else {
             i += 1;
             continue;
         };
@@ -1409,33 +1419,38 @@ pub fn do_mlock<S: VmaStore>(
         if v.vm_start < start {
             i = mm.split_vma(i, start)?;
         }
-        let v = mm.get(i).expect("split VMA");
+        let v = mm.try_get(i)?.ok_or(-12)?;
         if v.vm_end > end {
             mm.split_vma(i, end)?;
         }
-        let v = mm.get(i).expect("split VMA");
+        let v = mm.try_get(i)?.ok_or(-12)?;
         if v.vm_flags & VM_SPECIAL == 0 {
             let was_locked = v.vm_flags & VM_LOCKED != 0;
-            if lock && !was_locked {
-                mm.add_locked_vm(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64);
-            } else if !lock && was_locked {
-                mm.add_locked_vm(-(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64));
-            }
             let flags = if lock {
                 v.vm_flags | VM_LOCKED
             } else {
                 v.vm_flags & !VM_LOCKED
             };
-            mm.set(i, VmArea {
-                vm_flags: flags,
-                ..v
-            });
+            if !mm.set(
+                i,
+                VmArea {
+                    vm_flags: flags,
+                    ..v
+                },
+            ) {
+                return Err(-12);
+            }
+            if lock && !was_locked {
+                mm.add_locked_vm(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64);
+            } else if !lock && was_locked {
+                mm.add_locked_vm(-(((v.vm_end - v.vm_start) >> PAGE_SHIFT) as i64));
+            }
         }
         i += 1;
     }
     // `mlock_fixup` merges VMAs whose flags
     // became identical again.
-    mm.merge_adjacent();
+    mm.try_merge_adjacent()?;
     Ok(())
 }
 

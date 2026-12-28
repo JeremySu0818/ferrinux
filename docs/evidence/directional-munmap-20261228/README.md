@@ -138,6 +138,19 @@ in-tree stores are migrated. The default start-split operation returns
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `8be78c4fcab1858ade952bfc2b41b185dbee8bb78b5d2edf84c97fa95e43d71a`.
   Affected Miri and live integration verification remain pending.
+- `mlock-read-before.log.gz`: a disposable-export probe showed `do_mlock`
+  returning `Ok(())` after locking A and setting `locked_vm` to `1` when B was
+  unreadable; the readable control locked both and produced `locked_vm = 2`.
+  `mlock-read-after.log.gz` verifies the fixed preflight returns `-ENOMEM` with
+  flags and `locked_vm` unchanged in the short-window case and preserves the
+  readable control. `mlock-native-debug.log.gz` and
+  `mlock-native-release.log.gz` each pass 46 integration tests;
+  `mlock-clippy.log.gz` passes. `mlock-fmt-base.log.gz` and `mlock-fmt-final.log.gz`
+  preserve the pre-existing fmt failure at the exact base and candidate.
+  `mlock-workspace.log.gz` records job `06efe6d72c36`: exit 0, 1,954 passed tests
+  in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
+  identities matching the index. The full release workspace and Miri runs for
+  this caller remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

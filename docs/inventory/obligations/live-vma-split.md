@@ -141,6 +141,9 @@ read-error audit is explicitly scoped as follows:
 - `do_brk`: checked preflight, initial lookup, grow iteration, and extend
   reads/`set` now return `oldbrk` on backing read failure before mutation;
   merge/write failure atomicity remains open.
+- `do_mlock`: preflight, checked iteration and post-split reads, checked `set`,
+  accounting after a successful write, and checked successful-path merge are
+  implemented; split/write/merge failure atomicity remains open.
 - `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
   merge now use checked operations with pre-mutation read validation; original
   record write/release failure injection remains open.
@@ -196,7 +199,19 @@ stay open. Debug workspace job `ba2659389355` and full release workspace job
 `4dea0b82cd1f` passed 1,954 tests at revision `dbacdff0`; Miri verification
 remains open.
 
+A disposable-export `do_mlock` probe
+(`docs/evidence/directional-munmap-20261228/mlock-read-before.log.gz`) showed a
+short-window call returning `Ok(())` after locking A and setting `locked_vm` to
+`1`; the readable control locked both and produced `locked_vm = 2`. The candidate
+now preflights records, checks iteration and post-split reads and `set`, accounts
+only after a successful write, and checks the successful-path merge. The fixed
+regression is in `mlock-read-after.log.gz`; remaining address-selection and
+`remap_file_pages` read-error paths stay open. Debug workspace job
+`06efe6d72c36` passed 1,954 tests with matching staged inputs; the full release
+workspace and Miri verification remain open.
+
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
-intersection, `mprotect`, and `brk` fixes and currently has `matches_index: false`. Its result must not be used for the
+intersection, `mprotect`, `brk`, and `mlock` fixes and currently has
+`matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.
