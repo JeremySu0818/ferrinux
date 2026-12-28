@@ -1,0 +1,63 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2268,7 +2268,13 @@
+ ) -> Result<i32, SlabError> {
+     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
+     let size = state.sheaf_pool.get(sheaf_id)?.size;
++    if size > capacity {
++        return Err(SlabError::InvalidInuse(size, capacity));
++    }
+     let to_fill = capacity - size;
++    if to_fill as usize > SHEAF_CAP {
++        return Err(SlabError::SheafCapacityTooLarge(to_fill));
++    }
+     if to_fill == 0 {
+         return Ok(0);
+     }
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2543,3 +2543,44 @@
+     assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
+     assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
+ }
++
++#[test]
++fn refill_rejects_size_above_capacity() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.sheaf_pool.get_mut(sheaf).unwrap().size = 5;
++
++    assert_eq!(
++        refill_sheaf(&mut state, &mut model, &ZONELIST, a, sheaf, 0),
++        Err(SlabError::InvalidInuse(5, 4))
++    );
++    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 5);
++}
++
++#[test]
++fn refill_rejects_excess_fill_capacity() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    let big = state
++        .registry
++        .insert(test_cache(
++            "excess-fill",
++            64,
++            64,
++            0,
++            gfp::GFP_COMP,
++            oo(0, 64),
++            oo(0, 64),
++            65,
++        ))
++        .unwrap();
++    let sheaf = state.sheaf_pool.alloc(big, 4).unwrap();
++
++    assert_eq!(
++        refill_sheaf(&mut state, &mut model, &ZONELIST, big, sheaf, 0),
++        Err(SlabError::SheafCapacityTooLarge(65))
++    );
++    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 0);
++}

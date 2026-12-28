@@ -1,0 +1,10 @@
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -170,6 +170,6 @@
+     cache_id: u32,
+     empty: u32,
+ ) -> Result<(), SlabError> {
+-    let cpu = state.current_cpu;
++    let cpu = 0;
+     __pcs_install_empty_sheaf(state, cache_id, cpu, empty)
+ }

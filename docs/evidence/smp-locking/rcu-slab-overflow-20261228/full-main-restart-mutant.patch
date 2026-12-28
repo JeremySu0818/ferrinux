@@ -1,0 +1,9 @@
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -204,6 +204,5 @@
+     capacity: u32,
+     cpu_idx: &mut usize,
+ ) -> Result<bool, SlabError> {
+-    *cpu_idx = state.current_cpu;
+     __pcs_full_main_needs_restart_after_relock(state, cache_id, capacity)
+ }

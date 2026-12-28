@@ -19,6 +19,19 @@ caller integration, remaining failure paths and reader limitations.
 | RCU reclamation | `rcu_free_sheaf`/`rcu_free_slab` via `call_rcu` (slub.c:3070, 3566, 6300), `SLAB_TYPESAFE_BY_RCU` freepointer placement | **Implemented as a grace-period queue** (`crate::rcu`): `call_rcu` defers `Sheaf`/`SheafNoBarn`/`Slab` kinds; `synchronize_rcu` runs the callbacks queued at the grace-period start FIFO after advancing the generation, removing each entry only after its callback succeeds (entries enqueued during the dispatch wait for the next period; a failing callback keeps itself and the unrun remainder queued — tests `sync_rcu_callback_failure_preserves_pending_fifo`, `sync_rcu_nested_slab_free_waits_next_gp`). `free_slab_deferred` defers `SLAB_TYPESAFE_BY_RCU` slabs; `flush_rcu_free` defers `pcs->rcu_free` (nobarn) and returns it to the slot when the bounded queue rejects the handoff (`flush_rcu_free_overflow_retains_slot`, `flush_rcu_free_overflow_retry_defers_and_frees_once`). No real RCU readers/grace-period polling yet — the queue is the observable deferral model. Failure-model limit: upstream `call_rcu` and the callbacks are infallible; a mid-bulk free error can leave earlier slab groups already applied when the sheaf returns to its slot (reachable only via non-slab object addresses — upstream corruption territory; recorded at the `reclaim` unit). |
 | Freelist hardening / randomisation | `SLAB_FREELIST_HARDENED`, `SLAB_FREELIST_RANDOM` | Config-off at the pin; freepointers are plain addresses in backing at `s->offset`. |
 
+## Relock ownership requirement
+
+After every per-CPU sheaf-lock relock, the replacement install and restart
+paths must resolve the current CPU again and read the current `pcs->main` and
+`pcs->spare`. Captured pre-unlock `main0` or `cpu_idx` values are not valid
+substitutes when another owner fills or migrates during the unlocked window.
+The full-main E2BIG install, ordinary empty-sheaf install, and try-flush
+restart guard all have this requirement. In particular, the try-flush restart
+path must update its captured `cpu_idx` before `goto restart`; rechecking only
+the predicate leaves the next iteration on the old per-CPU record. Live
+interleaving and CPU migration remain verification gates, not claims
+established by serialized tests.
+
 ## Model guarantee
 
 All SLUB state mutation requires an exclusive `&mut SlubState` or

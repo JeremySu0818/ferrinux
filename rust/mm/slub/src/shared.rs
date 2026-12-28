@@ -22,7 +22,8 @@ use crate::rcu::RcuQueue;
 use crate::sheaf::{
     __refill_objects_node, __refill_objects_node_with_flags, __slab_free,
     __slab_try_return_freelist, alloc_from_pcs, get_partial_node_bulk,
-    get_partial_node_bulk_with_flags, try_return_freelist_with_snapshot, virt_to_slab,
+    get_partial_node_bulk_with_flags, return_refill_remainder,
+    return_refill_remainder_with_snapshot, try_return_freelist_with_snapshot, virt_to_slab,
     DetachedFreelist, PartialBulkContext, SlabFreeState, SlubState, NR_POSSIBLE_CPUS, NUMA_MEM_ID,
     SHEAF_BOOTSTRAP, SHEAF_NONE,
 };
@@ -585,6 +586,39 @@ impl<'a> SharedSlub<'a> {
         })
     }
 
+    /// Return a detached refill remainder through the shared node/model
+    /// owners.  The result distinguishes a successful optimistic return from
+    /// completion of the conflict fallback.
+    pub fn return_refill_remainder_shared(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+        head: i32,
+        count: u32,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            return_refill_remainder(state, model, cache_id, base_pfn, head, count)
+        })
+    }
+
+    /// Snapshot-form of the shared remainder return.  A stale pair takes the
+    /// real fallback; no fault-injection hook or synthetic state transition is
+    /// needed by the caller.
+    pub fn return_refill_remainder_with_snapshot_shared(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+        head: i32,
+        count: u32,
+        old: crate::slabmem::FreelistSnapshot,
+    ) -> Result<bool, SlabError> {
+        self.with_shared_free_state(|state, model| {
+            return_refill_remainder_with_snapshot(
+                state, model, cache_id, base_pfn, head, count, old,
+            )
+        })
+    }
+
     /// Observe node-list lock, IRQ, and preemption state under the node guard.
     pub fn node_lock_observation_on_cpu(
         &self,
@@ -620,6 +654,49 @@ impl<'a> SharedSlub<'a> {
         let on_partial = crate::slabmem::on_partial(unsafe { &*model_ptr }, base_pfn)?;
         let lists = unsafe { &*core::ptr::addr_of!((*state_ptr).node_lists[cache_id as usize]) };
         Ok((inuse, on_partial, lists.partial_len(), lists.partial_head()))
+    }
+
+    /// Observe one slab's freelist head and inuse count as one model-owned
+    /// pair.  This reader does not acquire the node-list guard; the model
+    /// guard excludes every shared model writer and the state read guard
+    /// excludes whole-state mutation.
+    pub fn freelist_observation(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+    ) -> Result<(i32, u32), SlabError> {
+        let _state_guard = self.read_guard();
+        let _model_guard = self.model_guard();
+        let state_ptr = self.state.get();
+        // SAFETY: the read guard excludes whole-state writers and the model
+        // guard owns the buddy record.  The registry is read-only after init.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let _ = registry.get(cache_id)?;
+        let model = unsafe { &*self.model.get() };
+        let snapshot = crate::slabmem::pair_snapshot(model, base_pfn)?;
+        let (inuse, _, _) = crate::slabmem::counters(snapshot.counters);
+        Ok((snapshot.freelist as i64 as i32, inuse))
+    }
+
+    /// Observe one object's freepointer through the model-only guard.  The
+    /// returned index is owned by the caller; no backing-byte reference
+    /// escapes, and no node-list lock is needed for this model field.
+    pub fn freepointer_observation(
+        &self,
+        cache_id: u32,
+        base_pfn: u64,
+        object: u32,
+    ) -> Result<i32, SlabError> {
+        let _state_guard = self.read_guard();
+        let _model_guard = self.model_guard();
+        let state_ptr = self.state.get();
+        // SAFETY: the read guard excludes whole-state writers and the model
+        // guard excludes model writers.  The registry supplies the pinned
+        // stride/offset and remains read-only after initialization.
+        let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+        let cache = registry.get(cache_id)?;
+        let model = unsafe { &*self.model.get() };
+        crate::slabmem::get_freepointer(model, base_pfn, cache.size, cache.offset, object)
     }
 
     /// Observe one slab's list links under the node and model guards.  This is

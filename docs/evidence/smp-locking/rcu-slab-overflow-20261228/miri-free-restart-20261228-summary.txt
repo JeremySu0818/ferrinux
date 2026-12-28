@@ -1,0 +1,8 @@
+Miri job 41505e1f065b: state passed, exit 0, matches_index=true.
+Snapshot: 06b86ebbc53350cfa09e2e4a2784186e9d07e27b36959ecea6d9dff02f95b720
+Current staged rust/tools/tests hash matches the job snapshot exactly.
+Target: free_tests; expected and observed identities match exactly (22/22).
+Result: 22 passed, 0 failed, 0 ignored; raw log has no failure or panic markers.
+Runner: one target, one worker; free_tests rc=0 in 70.723 seconds.
+Scope: focused free_tests Miri only. The full current SLUB Miri group plus
+free_tests, fresh release workspace, payload, and QEMU remain required.

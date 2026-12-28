@@ -1,0 +1,470 @@
+diff --git a/rust/mm/slub/src/free.rs b/rust/mm/slub/src/free.rs
+index 687524c2..495640b6 100644
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -160,6 +160,38 @@ pub fn __pcs_install_empty_sheaf(
+     Ok(())
+ }
+
++/// Complete `__pcs_install_empty_sheaf` after a relock.
++///
++/// The pin resolves `this_cpu_ptr` again after every relock.  This wrapper
++/// performs the install on the current CPU rather than reusing the index
++/// captured before the unlocked allocation or flush.
++pub fn __pcs_install_empty_sheaf_after_relock(
++    state: &mut SlubState,
++    cache_id: u32,
++    empty: u32,
++) -> Result<(), SlabError> {
++    let cpu = state.current_cpu;
++    __pcs_install_empty_sheaf(state, cache_id, cpu, empty)
++}
++
++/// Recheck the full-main restart predicate after a relock.
++///
++/// The predicate reads the main sheaf on the current CPU, matching the
++/// pin's fresh `this_cpu_ptr` after `local_trylock` succeeds.
++pub fn __pcs_full_main_needs_restart_after_relock(
++    state: &SlubState,
++    cache_id: u32,
++    capacity: u32,
++) -> Result<bool, SlabError> {
++    let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
++    let main_size = if main == SHEAF_BOOTSTRAP {
++        0
++    } else {
++        state.sheaf_pool.get(main)?.size
++    };
++    Ok(main_size == capacity)
++}
++
+ // ---------------------------------------------------------------------------
+ // can_free_to_pcs (slub.c:6319-6368).
+ // ---------------------------------------------------------------------------
+@@ -544,7 +576,7 @@ pub fn __pcs_replace_full_main(
+                         state.barns[cache_id as usize].put_empty_sheaf(to_flush)?;
+                         return Ok(None);
+                     }
+-                    __pcs_install_empty_sheaf(state, cache_id, cpu_idx, to_flush)?;
++                    __pcs_install_empty_sheaf_after_relock(state, cache_id, to_flush)?;
+                     return Ok(Some(()));
+                 }
+                 // -E2BIG && !allow_spin, -ENOMEM or -EBUSY (the
+@@ -578,7 +610,7 @@ pub fn __pcs_replace_full_main(
+                     state.barns[cache_id as usize].put_empty_sheaf(empty)?;
+                     return Ok(None);
+                 }
+-                __pcs_install_empty_sheaf(state, cache_id, cpu_idx, empty)?;
++                __pcs_install_empty_sheaf_after_relock(state, cache_id, empty)?;
+                 return Ok(Some(()));
+             }
+             None => {
+@@ -593,17 +625,9 @@ pub fn __pcs_replace_full_main(
+                 if !state.sheaf_trylock(cache_id) {
+                     return Ok(None);
+                 }
+-                // The restart guard: main->size == capacity (the
+-                //  preemption/migration re-check — the loop shape
+-                //  modeled; with the flush's nested frees this is a
+-                //  live re-check, not a formality).
+-                let main = state.cache_sheaves[cache_id as usize].percpu[cpu_idx].main;
+-                let main_size = if main == SHEAF_BOOTSTRAP {
+-                    0
+-                } else {
+-                    state.sheaf_pool.get(main)?.size
+-                };
+-                if main_size == capacity {
++                // The restart guard re-reads the current CPU after this
++                // relock, matching the pin's fresh `this_cpu_ptr`.
++                if __pcs_full_main_needs_restart_after_relock(state, cache_id, capacity)? {
+                     continue 'restart;
+                 }
+                 return Ok(Some(()));
+diff --git a/rust/mm/slub/src/sheaf.rs b/rust/mm/slub/src/sheaf.rs
+index 85772c51..fbc89fe7 100644
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -1619,6 +1619,12 @@ pub fn __slab_free<S: SlabFreeState + ?Sized>(
+     df: DetachedFreelist,
+ ) -> Result<(), SlabError> {
+     let s = state.cache_snapshot(df.cache_id)?;
++    if df.chain_len == 0 {
++        return Err(SlabError::FreelistEmpty);
++    }
++    if df.chain_len as usize > MAX_OBJS_PER_SLAB {
++        return Err(SlabError::ObjectsOverflow(df.chain_len));
++    }
+     let (stride, offset) = (s.size, s.offset);
+     let base_pfn = df.base_pfn;
+     let initial = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
+@@ -2579,6 +2585,45 @@ fn alloc_from_pcs_locked(
+     Ok(Some(object))
+ }
+
++/// Install a refilled empty sheaf after the replacement lock is reacquired.
++///
++/// The caller holds the per-CPU sheaf lock.  The main and spare IDs are read
++/// again here: another owner may have changed them during the unlocked
++/// allocation/refill window.  `full` is the newly refilled sheaf.
++pub fn install_empty_sheaf_after_relock(
++    state: &mut SlubState,
++    cache_id: u32,
++    cpu: usize,
++    full: u32,
++) -> Result<Option<()>, SlabError> {
++    let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
++    let main_size = state.sheaf_pool.get(main)?.size;
++    if main_size == 0 {
++        let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu];
++        if pcs.spare == SHEAF_NONE {
++            pcs.spare = main;
++        } else {
++            state.barns[cache_id as usize].put_empty_sheaf(main)?;
++        }
++        pcs.main = full;
++        return Ok(Some(()));
++    }
++
++    let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu];
++    if pcs.spare == SHEAF_NONE {
++        pcs.spare = full;
++        return Ok(Some(()));
++    }
++    if state.sheaf_pool.get(pcs.spare)?.size == 0 {
++        let spare = pcs.spare;
++        state.barns[cache_id as usize].put_empty_sheaf(spare)?;
++        pcs.spare = full;
++        return Ok(Some(()));
++    }
++    state.barns[cache_id as usize].put_full_sheaf(full)?;
++    Ok(Some(()))
++}
++
+ /// `__pcs_replace_empty_main(s, pcs, gfp, alloc_flags)`
+ /// (slub.c:4720-4832) — the empty-main replacement.
+ ///
+@@ -2608,13 +2653,12 @@ fn alloc_from_pcs_locked(
+ ///    buddy exhaustion — outside the golden window; modeled faithfully
+ ///    anyway).
+ /// 9. `full = empty; empty = NULL`.
+-/// 10. the relock (single-threaded → always succeeds — recorded); the
+-///     relock failure → `barn_put` (dead).
+-/// 11. `pcs->main->size == 0` → `!pcs->spare` → `pcs->spare =
+-///     pcs->main`; `pcs->main = full`; return pcs. [The `else
+-///     barn_put_empty_sheaf` and the `main->size != 0` branches: DEAD
+-///     single-threaded (no concurrent fill between the unlock/relock —
+-///     recorded; the code shape modeled for fidelity).]
++/// 10. relock; failure → `barn_put`. A successful relock resolves the
++///     current CPU again before the install.
++/// 11. the install helper re-reads `pcs->main` and `pcs->spare` after
++///     the relock. Both size branches are live when another owner fills
++///     or changes the record during the unlocked window; the serialized
++///     regression covers them without claiming live SMP execution.
+ pub fn __pcs_replace_empty_main(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+@@ -2712,39 +2756,10 @@ pub fn __pcs_replace_empty_main(
+         state.barns[cache_id as usize].put_full_sheaf(empty)?;
+         return Ok(None);
+     }
+-    let main_size = state.sheaf_pool.get(main0)?.size;
+-    if main_size == 0 {
+-        let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu_idx];
+-        if pcs.spare == SHEAF_NONE {
+-            // [The normal single-threaded path: spare was taken at
+-            //  step 5 (or was NONE) → NONE at the install.]
+-            pcs.spare = main0;
+-        } else {
+-            // [DEAD single-threaded (recorded) — the code shape for
+-            //  fidelity; the model's barn bound fails loud where the
+-            //  baseline ignores the limit.]
+-            state.barns[cache_id as usize].put_empty_sheaf(main0)?;
+-        }
+-        pcs.main = empty;
+-        return Ok(Some(()));
+-    }
+-    // [The main->size != 0 branches — DEAD single-threaded (no
+-    //  concurrent fill between the unlock/relock — recorded; the code
+-    //  shape for fidelity).]
+-    let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu_idx];
+-    if pcs.spare == SHEAF_NONE {
+-        pcs.spare = empty;
+-        return Ok(Some(()));
+-    }
+-    if state.sheaf_pool.get(pcs.spare)?.size == 0 {
+-        let spare = pcs.spare;
+-        state.barns[cache_id as usize].put_empty_sheaf(spare)?;
+-        pcs.spare = empty;
+-        return Ok(Some(()));
+-    }
+-    // barn_put (the relock-failure target — dead single-threaded).
+-    state.barns[cache_id as usize].put_full_sheaf(empty)?;
+-    Ok(Some(()))
++    // `this_cpu_ptr` is resolved again after the relock; migration during
++    // the unlocked window selects the new per-CPU record.
++    let relock_cpu = state.current_cpu;
++    install_empty_sheaf_after_relock(state, cache_id, relock_cpu, empty)
+ }
+
+ /// `new_slab(s, flags, alloc_flags, node)` (slub.c:3509-3519) — the
+diff --git a/rust/mm/slub/tests/free_tests.rs b/rust/mm/slub/tests/free_tests.rs
+index 128528b0..58d94fa2 100644
+--- a/rust/mm/slub/tests/free_tests.rs
++++ b/rust/mm/slub/tests/free_tests.rs
+@@ -18,9 +18,10 @@ use buddy::{
+ use memblock::RegionList;
+ use slub::cache::{calculate_min_partial, KmemCache, SLAB_KMALLOC, SLAB_TYPESAFE_BY_RCU};
+ use slub::free::{
+-    __free_to_pcs_batch, __pcs_install_empty_sheaf, __pcs_replace_full_main,
+-    __sheaf_flush_main_batch, can_free_to_pcs, free_to_pcs, kmem_cache_free, kmem_cache_free_bulk,
+-    sheaf_flush_main, sheaf_try_flush_main, PCS_BATCH_MAX,
++    __free_to_pcs_batch, __pcs_full_main_needs_restart_after_relock, __pcs_install_empty_sheaf,
++    __pcs_install_empty_sheaf_after_relock, __pcs_replace_full_main, __sheaf_flush_main_batch,
++    can_free_to_pcs, free_to_pcs, kmem_cache_free, kmem_cache_free_bulk, sheaf_flush_main,
++    sheaf_try_flush_main, PCS_BATCH_MAX,
+ };
+ use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
+ use slub::gfp;
+@@ -1835,3 +1836,64 @@ fn smp_barn_ops_lock_discipline() {
+     assert!(barn.irq_enabled);
+     assert_eq!(barn.preempt_depth, 0);
+ }
++
++#[test]
++fn install_empty_after_relock_uses_current_cpu() {
++    let mut state = SlubState::new();
++    let a = state
++        .registry
++        .insert(test_cache(
++            "relock-cpu",
++            64,
++            64,
++            0,
++            gfp::GFP_COMP,
++            oo(0, 64),
++            oo(0, 64),
++            4,
++        ))
++        .unwrap();
++    let old_main = setup_main(&mut state, a);
++    let current1 = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.cache_sheaves[a as usize].percpu[1].main = current1;
++    state.cache_sheaves[a as usize].percpu[1].spare = SHEAF_NONE;
++    let empty = state.sheaf_pool.alloc(a, 4).unwrap();
++
++    state.migrate_to(1).unwrap();
++    assert!(state.sheaf_trylock(a));
++    __pcs_install_empty_sheaf_after_relock(&mut state, a, empty).unwrap();
++    state.sheaf_unlock(a).unwrap();
++
++    assert_eq!(state.cache_sheaves[a as usize].percpu[1].main, empty);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[1].spare, current1);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].main, old_main);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].spare, SHEAF_NONE);
++}
++
++#[test]
++fn full_main_restart_uses_current_cpu() {
++    let mut state = SlubState::new();
++    let a = state
++        .registry
++        .insert(test_cache(
++            "restart-cpu",
++            64,
++            64,
++            0,
++            gfp::GFP_COMP,
++            oo(0, 64),
++            oo(0, 64),
++            4,
++        ))
++        .unwrap();
++    let main0 = setup_main(&mut state, a);
++    let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.cache_sheaves[a as usize].percpu[1].main = main1;
++    state.sheaf_pool.get_mut(main1).unwrap().size = 4;
++    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 0);
++
++    state.migrate_to(1).unwrap();
++    assert!(__pcs_full_main_needs_restart_after_relock(&state, a, 4).unwrap());
++    state.sheaf_pool.get_mut(main1).unwrap().size = 0;
++    assert!(!__pcs_full_main_needs_restart_after_relock(&state, a, 4).unwrap());
++}
+diff --git a/rust/mm/slub/tests/sheaf_tests.rs b/rust/mm/slub/tests/sheaf_tests.rs
+index f94542e9..6341a4b4 100644
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -34,15 +34,16 @@ use slub::sheaf::{
+     __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main,
+     __refill_objects_node_with_flags, __slab_free, __slab_try_return_freelist, alloc_from_pcs,
+     build_detached_freelist, free_empty_sheaf, free_refill_remainder, get_from_partial,
+-    get_from_partial_node, get_partial_node_bulk, init_percpu_sheaves, kmalloc_charge,
+-    kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc, new_slab,
+-    refill_sheaf, sheaf_flush_unused, size_mul, try_return_freelist_with_snapshot, Barn,
+-    DetachedFreelist, PartialBulkContext, SlubState, GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT,
+-    GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK, NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP,
+-    SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
++    get_from_partial_node, get_partial_node_bulk, init_percpu_sheaves,
++    install_empty_sheaf_after_relock, kmalloc_charge, kmalloc_index_decode, kmalloc_objs,
++    kmalloc_type_decode, kmem_cache_alloc, new_slab, refill_sheaf, sheaf_flush_unused, size_mul,
++    try_return_freelist_with_snapshot, Barn, DetachedFreelist, PartialBulkContext, SlubState,
++    GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT, GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK,
++    NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
+ };
+ use slub::slab::{
+-    alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
++    alloc_from_new_slab, object_address, SlabError, MAX_OBJS_PER_SLAB, NUMA_NO_NODE,
++    SLAB_ALLOC_DEFAULT,
+ };
+ use slub::slabmem;
+ use std::sync::Arc;
+@@ -2363,3 +2364,149 @@ fn sh13_alloc_from_pcs_lock_contention() {
+     assert_eq!(state.cpus[0].preempt_depth(), 0);
+     assert!(!state.sheaf_locks[a as usize][0].held);
+ }
++
++#[test]
++fn replace_empty_relock_rereads_current_main() {
++    let run = |current_size: u32, spare_size: Option<u32>| {
++        let mut state = SlubState::new();
++        let (a, _b) = setup_ab(&mut state);
++        state.barns[a as usize].allocated = true;
++        let old_main = state.sheaf_pool.alloc(a, 4).unwrap();
++        let current = state.sheaf_pool.alloc(a, 4).unwrap();
++        let full = state.sheaf_pool.alloc(a, 4).unwrap();
++        state.sheaf_pool.get_mut(current).unwrap().size = current_size;
++        state.sheaf_pool.get_mut(full).unwrap().size = 1;
++        let spare = spare_size.map(|size| {
++            let id = state.sheaf_pool.alloc(a, 4).unwrap();
++            state.sheaf_pool.get_mut(id).unwrap().size = size;
++            id
++        });
++        state.cache_sheaves[a as usize].percpu[0].main = current;
++        state.cache_sheaves[a as usize].percpu[0].spare = spare.unwrap_or(SHEAF_NONE);
++
++        assert!(state.sheaf_trylock(a));
++        assert_eq!(
++            install_empty_sheaf_after_relock(&mut state, a, 0, full).unwrap(),
++            Some(())
++        );
++        state.sheaf_unlock(a).unwrap();
++
++        let pcs = &state.cache_sheaves[a as usize].percpu[0];
++        let (main, spare_id) = (pcs.main, pcs.spare);
++        match (current_size, spare_size) {
++            (0, None) => {
++                assert_eq!(main, full);
++                assert_eq!(spare_id, current, "the current empty main becomes spare");
++            }
++            (0, Some(_)) => {
++                assert_eq!(main, full);
++                assert_eq!(spare_id, spare.unwrap());
++            }
++            (_, None) => {
++                assert_eq!(main, current, "the current non-empty main is retained");
++                assert_eq!(spare_id, full);
++            }
++            (_, Some(0)) => {
++                assert_eq!(main, current);
++                assert_eq!(spare_id, full, "the empty spare is replaced");
++            }
++            (_, Some(_)) => {
++                assert_eq!(main, current);
++                assert_eq!(spare_id, spare.unwrap());
++            }
++        }
++        assert_ne!(spare_id, old_main, "the stale main0 must not be installed");
++
++        let (full_barn, full_len, empty_barn, empty_len) =
++            state.barns[a as usize].take_all().unwrap();
++        match (current_size, spare_size) {
++            (0, None) | (_, None) => {
++                assert_eq!((full_len, empty_len), (0, 0));
++            }
++            (0, Some(_)) => {
++                assert_eq!((full_len, empty_len), (0, 1));
++                assert_eq!(empty_barn[0], current);
++            }
++            (_, Some(0)) => {
++                assert_eq!((full_len, empty_len), (0, 1));
++                assert_eq!(empty_barn[0], spare.unwrap());
++            }
++            (_, Some(_)) => {
++                assert_eq!((full_len, empty_len), (1, 0));
++                assert_eq!(full_barn[0], full);
++            }
++        }
++    };
++
++    run(1, None);
++    run(0, None);
++    run(0, Some(1));
++    run(1, Some(0));
++    run(1, Some(1));
++}
++
++#[test]
++fn slab_free_rejects_zero_detached_chain() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 700, 1);
++    let (a, _b) = setup_ab(&mut state);
++    let base = new_slab(
++        &mut state,
++        &mut model,
++        &ZONELIST,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .unwrap()
++    .base_pfn;
++    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
++    let partial_len = state.node_lists[a as usize].partial_len();
++    let mut df = DetachedFreelist::NONE;
++    df.cache_id = a;
++    df.base_pfn = base;
++    df.chain_len = 0;
++
++    assert_eq!(
++        __slab_free(&mut state, &mut model, df),
++        Err(SlabError::FreelistEmpty)
++    );
++    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
++    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
++}
++
++#[test]
++fn slab_free_rejects_oversized_detached_chain() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 700, 1);
++    let (a, _b) = setup_ab(&mut state);
++    let base = new_slab(
++        &mut state,
++        &mut model,
++        &ZONELIST,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .unwrap()
++    .base_pfn;
++    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
++    let partial_len = state.node_lists[a as usize].partial_len();
++    let mut df = DetachedFreelist::NONE;
++    df.cache_id = a;
++    df.base_pfn = base;
++    df.chain_len = MAX_OBJS_PER_SLAB as u32 + 1;
++
++    assert_eq!(
++        __slab_free(&mut state, &mut model, df),
++        Err(SlabError::ObjectsOverflow(df.chain_len))
++    );
++    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
++    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
++}

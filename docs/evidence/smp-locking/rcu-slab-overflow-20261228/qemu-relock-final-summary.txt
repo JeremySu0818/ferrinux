@@ -1,0 +1,9 @@
+QEMU job ae9109051c76: exit 0, state passed.
+Matrix smp-relock-final-20261228: pass=20 fail=0 (of 20).
+Attempts: all eight reg/flag boots reached-model on attempt 1; no retries.
+Completion sentinel present in all eight boot logs.
+Image SHA-256: eb3d0f2ff6f73a4e6bcec169da296f59ce219a4697e1531dabaa84ca450ed99b
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+Caveat: cmp-reg-*.txt reports replacement meta not found and SKIPS conditions
+ equivalence; the 20/20 matrix result does not establish those unchecked
+conditions. See the preserved comparison files for exact coverage.

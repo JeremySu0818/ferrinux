@@ -1,0 +1,12 @@
+Job 27503149ffc3: state passed, exit 0.
+HEAD: 8c7a0e00104133e0d7039d57e17d1a89cec60f2d
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub && cargo test --release --locked -p slub'
+Debug: 27 integration targets plus the doc-test result; 283 passed, 0 failed, 0 ignored.
+Release: 27 integration targets plus the doc-test result; 283 passed, 0 failed, 0 ignored.
+Focused targets in each profile: free_tests 22/22; sheaf_tests 32/32.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: this was a live-tree job (snapshot=live), so jobs.py did not record
+a snapshot matches_index value. No unstaged or untracked tested inputs were present
+at inspection. The current cached rust/tools/tests raw diff exactly matches the
+fresh workspace receipt from job bf89b6bb5359.
+Original raw log: slub-native-restart-20261228.log.gz

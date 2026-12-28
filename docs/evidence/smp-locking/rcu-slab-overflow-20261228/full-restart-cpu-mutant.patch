@@ -1,0 +1,11 @@
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -183,7 +183,7 @@
+     cache_id: u32,
+     capacity: u32,
+ ) -> Result<bool, SlabError> {
+-    let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
++    let main = state.cache_sheaves[cache_id as usize].percpu[0].main;
+     let main_size = if main == SHEAF_BOOTSTRAP {
+         0
+     } else {

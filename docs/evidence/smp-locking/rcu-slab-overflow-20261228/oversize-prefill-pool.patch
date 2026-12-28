@@ -1,0 +1,19 @@
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2584,3 +2584,16 @@
+     );
+     assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 0);
+ }
++
++#[test]
++fn scratch_oversize_prefill_cannot_use_normal_pool() {
++    let mut state = SlubState::new();
++    let (a, _b) = setup_ab(&mut state);
++    let oversize = SHEAF_CAP as u32 + 1;
++    assert_eq!(SHEAF_CAP, 64);
++    assert_eq!(slub::sheaf::Sheaf::ZERO.objects.len(), SHEAF_CAP);
++    assert_eq!(
++        state.sheaf_pool.alloc(a, oversize),
++        Err(SlabError::SheafCapacityTooLarge(oversize))
++    );
++}

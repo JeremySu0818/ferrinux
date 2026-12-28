@@ -1,0 +1,11 @@
+Job 1430f3194546: state passed, exit 0.
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-bulk-regression-20261228.log.gz
+HEAD: 8c7a0e00104133e0d7039d57e17d1a89cec60f2d
+Workspace result: Exit 0; 351 result lines; 1898 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot in the log exactly matches the current
+cached rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged rust/tools/tests hash: 7981b7e0dd1c5d659158bbd677755c3fc6e439c844ab2a76e1b4b710a315a730
+Original log: workspace-bulk-regression-20261228.log.gz
+Scope: debug workspace gate only. Fresh full native crate, release workspace,
+full current SLUB Miri plus free_tests, payload, and QEMU remain required.

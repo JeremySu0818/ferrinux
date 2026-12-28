@@ -1,0 +1,71 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -3213,7 +3213,7 @@
+     let i = alloc_from_pcs_bulk(state, cache_id, p)? as usize;
+     if i < p.len() && !__kmem_cache_alloc_bulk(state, model, zonelist, cache_id, gfp, &mut p[i..])?
+     {
+-        if i > 0 {
++        if false {
+             __kmem_cache_free_bulk(state, model, cache_id, &mut p[..i])?;
+         }
+         return Ok(false);
+--- a/rust/mm/slub/tests/free_tests.rs
++++ b/rust/mm/slub/tests/free_tests.rs
+@@ -1900,3 +1900,57 @@
+     assert!(!__pcs_full_main_restart_after_relock(&state, a, 4, &mut cpu_idx).unwrap());
+     assert_eq!(cpu_idx, 1);
+ }
++
++#[test]
++fn scratch_bulk_alloc_partial_failure_frees_fast_path_object() {
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 921, 1);
++    let mut state = SlubState::new();
++    let zonelist = [ZONE_DMA];
++    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
++    let main = setup_main(&mut state, a);
++
++    let slab = new_slab(
++        &mut state,
++        &mut model,
++        &zonelist,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .expect("block 921");
++    assert_eq!(slab.base_pfn, 921);
++    let mut out = [0u64; 2];
++    take_from_slab(&mut state, &mut model, a, 921, &mut out, 2);
++    state.sheaf_pool.get_mut(main).unwrap().objects[0] = out[0];
++    state.sheaf_pool.get_mut(main).unwrap().size = 1;
++    state.cache_sheaves[a as usize].percpu[0].spare = SHEAF_NONE;
++
++    // Model the pin's valid off-partial-slab state so the slow refill cannot
++    // accidentally succeed by collecting this slab. No buddy blocks remain.
++    state.node_lists[a as usize]
++        .remove_partial(&mut model, 921)
++        .unwrap();
++    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
++    let before = slab_view(&model, 921);
++    assert_eq!((before.inuse, before.freelist_head, before.on_partial), (2, 2, false));
++
++    let mut p = [0u64; 2];
++    assert!(!kmem_cache_alloc_bulk(
++        &mut state,
++        &mut model,
++        &zonelist,
++        a,
++        GFP_KERNEL,
++        &mut p,
++    )
++    .unwrap());
++
++    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
++    let after = slab_view(&model, 921);
++    assert_eq!((after.inuse, after.freelist_head, after.on_partial), (1, 0, false));
++    assert_eq!(slabmem::get_freepointer(&model, 921, 64, 0, 0).unwrap(), 2);
++    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
++}

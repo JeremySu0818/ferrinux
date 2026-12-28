@@ -1,0 +1,11 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2590,7 +2590,7 @@
+     cpu: usize,
+     full: u32,
+ ) -> Result<Option<()>, SlabError> {
+-    let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
++    let main = 0;
+     let main_size = state.sheaf_pool.get(main)?.size;
+     if main_size == 0 {
+         let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu];

@@ -51,3 +51,4 @@ separately. A matching message alone never closes an obligation.
 - [cross-cutting](obligations/2088-cross-cutting.md) · 2088–2127
 - [irq-row-out-of-slice](obligations/live-2089-irq-row-out-of-slice.md) · new at M-B.37 (batched kvfree_call_rcu subsystem; real irq_work machinery; WARN_ONCE announcement)
 - [flush-mem-offline-witness-gap](obligations/live-2090-flush-mem-offline-witness-gap.md) · paired sheafless partials now distinguish skipped shrink
+- [sheaf-prefill-representation](obligations/live-2091-sheaf-prefill-representation.md) · oversize storage, pfmemalloc state, barn-prefix ownership, and Maple Tree cleanup remain open

@@ -1,0 +1,4 @@
+MIRI PARALLEL package=slub jobs=1
+free_tests: rc=0 seconds=70.723 passed=22 failed=0 ignored=0 log=/tmp/opencode/ferrinux-free-restart-miri.sc1245/miri/free_tests.log
+TOTAL passed=22 failed=0 ignored=0 expected=22
+RESULT PASS

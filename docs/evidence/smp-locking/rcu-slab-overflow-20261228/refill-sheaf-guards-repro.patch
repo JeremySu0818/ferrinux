@@ -1,0 +1,16 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2268,13 +2268,7 @@
+ ) -> Result<i32, SlabError> {
+     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
+     let size = state.sheaf_pool.get(sheaf_id)?.size;
+-    if size > capacity {
+-        return Err(SlabError::InvalidInuse(size, capacity));
+-    }
+     let to_fill = capacity - size;
+-    if to_fill as usize > SHEAF_CAP {
+-        return Err(SlabError::SheafCapacityTooLarge(to_fill));
+-    }
+     if to_fill == 0 {
+         return Ok(0);
+     }

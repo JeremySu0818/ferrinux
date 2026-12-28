@@ -18,9 +18,10 @@ use buddy::{
 use memblock::RegionList;
 use slub::cache::{calculate_min_partial, KmemCache, SLAB_KMALLOC, SLAB_TYPESAFE_BY_RCU};
 use slub::free::{
-    __free_to_pcs_batch, __pcs_install_empty_sheaf, __pcs_replace_full_main,
-    __sheaf_flush_main_batch, can_free_to_pcs, free_to_pcs, kmem_cache_free, kmem_cache_free_bulk,
-    sheaf_flush_main, sheaf_try_flush_main, PCS_BATCH_MAX,
+    __free_to_pcs_batch, __pcs_full_main_restart_after_relock, __pcs_install_empty_sheaf,
+    __pcs_install_empty_sheaf_after_relock, __pcs_replace_full_main, __sheaf_flush_main_batch,
+    can_free_to_pcs, free_to_pcs, kmem_cache_free, kmem_cache_free_bulk, sheaf_flush_main,
+    sheaf_try_flush_main, PCS_BATCH_MAX,
 };
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
@@ -1834,4 +1835,122 @@ fn smp_barn_ops_lock_discipline() {
     assert!(!barn.lock.held);
     assert!(barn.irq_enabled);
     assert_eq!(barn.preempt_depth, 0);
+}
+
+#[test]
+fn install_empty_after_relock_uses_current_cpu() {
+    let mut state = SlubState::new();
+    let a = state
+        .registry
+        .insert(test_cache(
+            "relock-cpu",
+            64,
+            64,
+            0,
+            gfp::GFP_COMP,
+            oo(0, 64),
+            oo(0, 64),
+            4,
+        ))
+        .unwrap();
+    let old_main = setup_main(&mut state, a);
+    let current1 = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.cache_sheaves[a as usize].percpu[1].main = current1;
+    state.cache_sheaves[a as usize].percpu[1].spare = SHEAF_NONE;
+    let empty = state.sheaf_pool.alloc(a, 4).unwrap();
+
+    state.migrate_to(1).unwrap();
+    assert!(state.sheaf_trylock(a));
+    __pcs_install_empty_sheaf_after_relock(&mut state, a, empty).unwrap();
+    state.sheaf_unlock(a).unwrap();
+
+    assert_eq!(state.cache_sheaves[a as usize].percpu[1].main, empty);
+    assert_eq!(state.cache_sheaves[a as usize].percpu[1].spare, current1);
+    assert_eq!(state.cache_sheaves[a as usize].percpu[0].main, old_main);
+    assert_eq!(state.cache_sheaves[a as usize].percpu[0].spare, SHEAF_NONE);
+}
+
+#[test]
+fn full_main_restart_uses_current_cpu() {
+    let mut state = SlubState::new();
+    let a = state
+        .registry
+        .insert(test_cache(
+            "restart-cpu",
+            64,
+            64,
+            0,
+            gfp::GFP_COMP,
+            oo(0, 64),
+            oo(0, 64),
+            4,
+        ))
+        .unwrap();
+    let main0 = setup_main(&mut state, a);
+    let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.cache_sheaves[a as usize].percpu[1].main = main1;
+    state.sheaf_pool.get_mut(main1).unwrap().size = 4;
+    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 0);
+
+    let mut cpu_idx = 0;
+    state.migrate_to(1).unwrap();
+    assert!(__pcs_full_main_restart_after_relock(&state, a, 4, &mut cpu_idx).unwrap());
+    assert_eq!(cpu_idx, 1, "the restart iteration uses the current CPU");
+    state.sheaf_pool.get_mut(main1).unwrap().size = 0;
+    assert!(!__pcs_full_main_restart_after_relock(&state, a, 4, &mut cpu_idx).unwrap());
+    assert_eq!(cpu_idx, 1);
+}
+
+#[test]
+fn bulk_alloc_partial_failure_frees_fast_path_object() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 1);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
+    let main = setup_main(&mut state, a);
+
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 921");
+    assert_eq!(slab.base_pfn, 921);
+    let mut out = [0u64; 2];
+    take_from_slab(&mut state, &mut model, a, 921, &mut out, 2);
+    state.sheaf_pool.get_mut(main).unwrap().objects[0] = out[0];
+    state.sheaf_pool.get_mut(main).unwrap().size = 1;
+    state.cache_sheaves[a as usize].percpu[0].spare = SHEAF_NONE;
+
+    // Model the pin's valid off-partial-slab state so the slow refill cannot
+    // accidentally succeed by collecting this slab. No buddy blocks remain.
+    state.node_lists[a as usize]
+        .remove_partial(&mut model, 921)
+        .unwrap();
+    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
+    let before = slab_view(&model, 921);
+    assert_eq!(
+        (before.inuse, before.freelist_head, before.on_partial),
+        (2, 2, false)
+    );
+
+    let mut p = [0u64; 2];
+    assert!(
+        !kmem_cache_alloc_bulk(&mut state, &mut model, &zonelist, a, GFP_KERNEL, &mut p,).unwrap()
+    );
+
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+    let after = slab_view(&model, 921);
+    assert_eq!(
+        (after.inuse, after.freelist_head, after.on_partial),
+        (1, 0, false)
+    );
+    assert_eq!(slabmem::get_freepointer(&model, 921, 64, 0, 0).unwrap(), 2);
+    assert_eq!(state.node_lists[a as usize].partial_len(), 0);
 }

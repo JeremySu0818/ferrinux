@@ -1,0 +1,11 @@
+Job 041ecd11e6ec: state passed, exit 0.
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-detached-bounds-20261228.log.gz
+HEAD: 8c7a0e00104133e0d7039d57e17d1a89cec60f2d
+Workspace result: Exit 0; 351 result lines; 1897 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot in the log exactly matches the current
+cached rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Current staged rust/tools/tests hash: d32fd8da34bae37f08abb9dce7faf953c68ca1d6d5d24ad5c7a904708d26729e
+Original log: workspace-detached-bounds-20261228.log.gz
+Scope: debug workspace gate only. Fresh native debug/release, full current SLUB
+Miri plus free_tests, release workspace, payload, and QEMU remain required.

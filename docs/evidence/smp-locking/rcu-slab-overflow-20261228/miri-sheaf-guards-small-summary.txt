@@ -1,0 +1,6 @@
+MIRI PARALLEL package=slub jobs=1
+free_tests: rc=0 seconds=59.544 passed=22 failed=0 ignored=0 log=/tmp/opencode/ferrinux-sheaf-guards-miri-small.cmOGP8/miri/free_tests.log
+defer_tests: rc=0 seconds=120.889 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-sheaf-guards-miri-small.cmOGP8/miri/defer_tests.log
+smp_partial_collection: rc=0 seconds=12.249 passed=3 failed=0 ignored=0 log=/tmp/opencode/ferrinux-sheaf-guards-miri-small.cmOGP8/miri/smp_partial_collection.log
+TOTAL passed=68 failed=0 ignored=0 expected=68
+RESULT PASS

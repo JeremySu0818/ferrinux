@@ -1,0 +1,9 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -1899,7 +1899,6 @@
+     if try_return_freelist_with_snapshot(state, model, cache_id, base_pfn, head, count, old)? {
+         return Ok(true);
+     }
+-    free_refill_remainder(state, model, cache_id, base_pfn, head, count)?;
+     Ok(false)
+ }

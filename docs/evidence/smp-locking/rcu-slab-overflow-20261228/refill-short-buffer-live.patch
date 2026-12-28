@@ -1,0 +1,51 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2340,6 +2340,9 @@
+     allow_spin: bool,
+ ) -> Result<u32, SlabError> {
+     let s = state.cache_snapshot(cache_id)?;
++    if max_objects as usize > p.len() {
++        return Err(SlabError::OutputBufferTooSmall(p.len(), max_objects));
++    }
+     let mut pc = PartialBulkContext::new();
+     // 1. the collection.
+     if !get_partial_node_bulk_with_flags(
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2510,3 +2510,36 @@
+     assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
+     assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
+ }
++
++#[test]
++fn refill_rejects_short_output_buffer() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 700, 1);
++    let (a, _b) = setup_ab(&mut state);
++    let base = new_slab(
++        &mut state,
++        &mut model,
++        &ZONELIST,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .unwrap()
++    .base_pfn;
++    let mut out = [0u64; 1];
++    take_from_slab(&mut state, &mut model, a, base, &mut out, 1);
++    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
++    let partial_len = state.node_lists[a as usize].partial_len();
++    let mut p = [0u64; 1];
++
++    assert_eq!(
++        __refill_objects_node_with_flags(&mut state, &mut model, a, &mut p, 1, 2, true),
++        Err(SlabError::OutputBufferTooSmall(1, 2))
++    );
++    assert_eq!(p[0], 0);
++    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
++    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
++}

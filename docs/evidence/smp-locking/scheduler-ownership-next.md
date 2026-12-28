@@ -230,3 +230,152 @@ hook or live SMP proof; a real interleaving regression and direct pinned-C
 differential remain open. The full `refill_objects` wrapper and the unlocked
 empty-sheaf replacement window remain separate serialized fallbacks, not
 evidence of live SMP ownership.
+
+## Production refill conflict regression — 2026-12-28
+
+`return_refill_remainder` now keeps the live node-refill caller's optimistic
+attempt and fallback in one production operation.  Its snapshot form and the
+corresponding `SharedSlub` entries exercise a stale pair after a real slow
+free, with a no-conflict neighboring control.  The regression checks the
+complete remainder chain, record pair, partial-list order, and lock/IRQ
+restoration.  A disposable one-line mutant that skips only the snapshot
+fallback fails at `(freelist=0, inuse=63)` instead of `(2, 1)`.
+
+The focused target passed 3/3; SLUB debug and release each passed 275 tests,
+and the staged workspace gate passed 1887.  The pinned init, reclaim, SMP,
+and offline controls passed (2583 dump lines, 25, 7, and 6 scenarios
+respectively).  Details and raw logs are in
+`rcu-slab-overflow-20261228/refill-conflict-production.md`.
+
+The reader audit found no new aliasing in the added model-only observers:
+atomic pair readers take the model guard, while list/backing readers retain
+node plus model exclusion.  However, whole shared refill operations still
+hold the model guard for their complete duration.  A real thread interleaving,
+independent model concurrency, a direct pinned-C differential for the new
+snapshot entry, non-pair reader closure, and live scheduler/IRQ callers remain
+open.  Miri job `1331f1ee2a9b` was launched for the full SLUB SMP group and
+`sheaf_tests`; its result is pending in this record.
+
+## Prefill and oversize counterexample — source audit
+
+Pinned `refill_sheaf` (`mm/slub.c:2877-2897`) is called with a sheaf whose
+capacity is the cache's normal `sheaf_capacity`; it is not the oversize
+replacement API. The oversize path is `kmem_cache_refill_sheaf` at
+`:5333-5372`: a request larger than `sheaf->capacity` allocates a new prefetched
+sheaf, returns the old sheaf only after that prefill succeeds, and replaces the
+caller's pointer. A null `sheafp` or `*sheafp` returns `-EINVAL` without a
+state transition.
+
+The distinguishing input is a normal four-object sheaf with `size=5` requested
+through `kmem_cache_refill_sheaf`. The pin takes the oversize replacement path;
+a direct `refill_sheaf` call would instead have a negative signed `to_fill` and
+is outside that helper's caller precondition. Rust's public `refill_sheaf` now
+rejects `size > capacity` and `to_fill > SHEAF_CAP` as fail-loud safe-boundary
+guards, without implementing the pin's oversize replacement semantics. There
+is still no `kmem_cache_refill_sheaf` or prefill caller to select the correct
+path. Do not silently redefine the pin by adding an arbitrary underflow
+result. The missing prefill/return/refill API family remains the blocker for
+this counterexample and for pfmemalloc return ownership.
+
+The failure cases are independent observations: `size=0` returns `NULL` from
+prefill; a null refill handle returns `-EINVAL`; if oversize prefill fails, the
+old `*sheafp` remains unchanged and is not returned or freed. If an existing
+oversize sheaf has enough capacity but bulk refill fails, `-ENOMEM` is returned
+with any already-added objects retained and the original pointer unchanged.
+Only a successful new prefill transfers the old sheaf through
+`kmem_cache_return_sheaf` and publishes the replacement pointer.
+
+The real prefill consumer is `lib/maple_tree.c`: `mt_get_sheaf` calls
+`kmem_cache_prefill_sheaf`, `mt_refill_sheaf` calls `kmem_cache_refill_sheaf`,
+and `mt_return_sheaf` calls `kmem_cache_return_sheaf` (`:137-160`). Rust has no
+Maple Tree implementation yet, so this is a `vmas` integration dependency and
+must not be used to claim `smp` closure. `mas_alloc_nodes` checks the existing
+sheaf size, calls `mt_refill_sheaf` on a shortfall, maps failure to `-ENOMEM`,
+and `mas_empty_nodes` returns the sheaf (`:1037-1100`). The prefill API and its
+Maple Tree consumer remain open. In addition, pinned `refill_sheaf_from_barn`
+(`mm/slub.c:5091-5152`) moves objects from `barn->sheaf_partial` and full-list
+sheaves under `barn->lock`, updating both sheaf sizes and barn membership. Rust
+currently leaves `Barn::sheaf_partial` at `SHEAF_NONE` and has no corresponding
+operation; prefill therefore needs that producer and its failure/ownership
+rules, not just a new public wrapper. If barn refill moves only a prefix and
+then runs out of sources, the pin returns false with the transferred objects
+and updated barn lists retained; the caller must not roll them back or free the
+destination twice. Oversize prefill failure frees only the newly allocated
+empty sheaf, while normal prefill failure flushes/frees the selected sheaf and
+leaves the per-CPU lock released. These are required regression cases for the
+next prefill unit. For `kmem_cache_return_sheaf` (`:5275-5317`), the no-spare
+fast path installs the returned sheaf under the per-CPU lock; the slow path
+refills with `NOMEMALLOC|NOWAIT` and puts a full sheaf on the barn only after
+success. Oversize or pfmemalloc sheaves are always flushed and freed. Regression
+cases must cover fast return, slow refill success, barn-full/refill failure, and
+oversize/pfmemalloc return, including lock and ownership restoration.
+
+## Maple Tree caller ownership — source audit
+
+The real consumers are `mt_get_sheaf`, `mt_refill_sheaf`, and `mt_return_sheaf`
+(`lib/maple_tree.c:147-160`), which call the SLUB prefill/refill/return API with
+`maple_node_cache`; return uses `GFP_NOWAIT`. `mas_alloc_nodes` (`:1037-1087`)
+uses a single `mt_alloc_one` only when `node_request == 1`. For a multi-node
+request it frees any stale single allocation, reuses an existing sheaf when
+`kmem_cache_sheaf_size` already covers the request, and otherwise calls refill
+or prefill. A refill/prefill failure sets `mas->err = -ENOMEM` but leaves the
+original sheaf pointer and outstanding request for `mas_empty_nodes` to clean
+up; only success clears `node_request`.
+
+`mas_empty_nodes` (`:1089-1100`) clears the request, returns the sheaf through
+`GFP_NOWAIT`, and frees any single allocation. `kmem_cache_alloc_from_sheaf_noprof`
+(`mm/slub.c:5387-5411`) pops the LIFO tail and has no slab-cache fallback when
+the prefetched sheaf is empty. Thus the next Rust unit must model the sheaf as
+an owned prefetch allocation, not as an ordinary per-CPU main sheaf, and must
+test partial refill retention, error retry/cleanup, and empty-sheaf allocation
+failure independently.
+
+`refill_sheaf_from_barn` (`mm/slub.c:5091-5152`) takes the barn partial sheaf
+first and then full-list sources until the destination is full or sources are
+exhausted. A source with remaining objects stays as `barn->sheaf_partial`; an
+empty source moves to the empty list. A short source supply returns false but
+retains all transferred objects and barn membership changes. The pfmemalloc
+wrapper at `:5154-5179` may retry with the original GFP flags and marks the
+sheaf `pfmemalloc`; return must flush/free that flagged sheaf rather than
+installing it as a normal spare.
+
+### Failure-ownership distinctions
+
+`kmem_cache_prefill_sheaf` and `kmem_cache_refill_sheaf` must not share one
+cleanup rule. A normal prefill failure flushes and frees the selected sheaf
+after the per-CPU lock has been dropped (`:5244-5259`). In contrast, refilling
+an existing sheaf returns `-ENOMEM` with the original `*sheafp` unchanged and
+any objects already added retained; this function does not flush or free that
+sheaf (`:5345-5358`). If oversize replacement prefill fails, the old sheaf is
+likewise unchanged and is not returned or freed; only the newly allocated empty
+sheaf is released by the prefill failure path. A successful replacement returns
+the old sheaf through `kmem_cache_return_sheaf` and publishes the new pointer
+only afterward (`:5366-5372`). Maple Tree's error path must preserve that
+original pointer for `mas_empty_nodes`, including when the pfmemalloc retry has
+changed the sheaf's flag or size.
+
+The current representation also makes the oversize prerequisite explicit:
+`Sheaf` has a fixed `[u64; SHEAF_CAP]` object array and no `pfmemalloc` member
+(`rust/mm/slub/src/sheaf.rs:205-244`), while `SheafPool::alloc` rejects
+`capacity > SHEAF_CAP` (`:305-312`). Oversize prefill therefore needs a separate
+dynamically sized prefetch representation or an explicitly reviewed model
+extension. It must not bypass the normal-sheaf capacity guard or silently
+change the existing sheaf layout. `SheafPool::release` re-zeroes the slot and
+`free_empty_sheaf` may recursively return the charged sheaf-memory object;
+oversize storage must preserve that release/charging path and barn membership
+rather than becoming an unowned allocation.
+
+## Refill output-buffer counterexample — safe API audit
+
+`__refill_objects_node` writes `p[refilled]` while `refilled < max_objects`.
+The pinned callers provide an output array with at least `max_objects`
+entries, but the public Rust function also accepts an arbitrary slice. A
+one-element `p` with `max_objects=2` on a partial slab with two free objects
+makes the current implementation write the second object out of bounds. The
+required fail-loud preflight is `OutputBufferTooSmall(p.len(), max_objects)`
+after cache validation and before collection, preserving the partial list and
+record pair. The current candidate implements that guard and
+`refill_rejects_short_output_buffer`; the oversize prefill API remains a
+separate missing unit. This is distinct from the oversize-sheaf case above:
+the normal refill caller's buffer contract can be enforced directly without
+redefining the pin's oversize replacement semantics.

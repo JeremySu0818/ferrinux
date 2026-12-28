@@ -1,0 +1,10 @@
+Job bf89b6bb5359: state passed, exit 0.
+Command: env CARGO_BUILD_JOBS=1 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-slab-overflow-20261228/workspace-full-main-restart-20261228.log.gz
+HEAD: 8c7a0e00104133e0d7039d57e17d1a89cec60f2d
+Workspace result: Exit 0; 351 result lines; 1895 passed; 0 failed; 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: the raw staged snapshot in the log exactly matches the current
+cached rust/tools/tests diff; no unstaged or untracked tested inputs were present.
+Original log: workspace-full-main-restart-20261228.log.gz
+Scope: debug workspace gate only. Fresh release, combined sheaf Miri, payload,
+and QEMU gates remain required for the restart-corrected Rust snapshot.

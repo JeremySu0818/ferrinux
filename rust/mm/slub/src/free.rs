@@ -160,6 +160,54 @@ pub fn __pcs_install_empty_sheaf(
     Ok(())
 }
 
+/// Complete `__pcs_install_empty_sheaf` after a relock.
+///
+/// The pin resolves `this_cpu_ptr` again after every relock.  This wrapper
+/// performs the install on the current CPU rather than reusing the index
+/// captured before the unlocked allocation or flush.
+pub fn __pcs_install_empty_sheaf_after_relock(
+    state: &mut SlubState,
+    cache_id: u32,
+    empty: u32,
+) -> Result<(), SlabError> {
+    let cpu = state.current_cpu;
+    __pcs_install_empty_sheaf(state, cache_id, cpu, empty)
+}
+
+/// Recheck the full-main restart predicate after a relock.
+///
+/// The predicate reads the main sheaf on the current CPU, matching the
+/// pin's fresh `this_cpu_ptr` after `local_trylock` succeeds.
+pub fn __pcs_full_main_needs_restart_after_relock(
+    state: &SlubState,
+    cache_id: u32,
+    capacity: u32,
+) -> Result<bool, SlabError> {
+    let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
+    let main_size = if main == SHEAF_BOOTSTRAP {
+        0
+    } else {
+        state.sheaf_pool.get(main)?.size
+    };
+    Ok(main_size == capacity)
+}
+
+/// Resolve the post-relock PCS and evaluate the full-main restart predicate.
+///
+/// The pin assigns `pcs = this_cpu_ptr(...)` before `goto restart`; updating
+/// the caller's index here keeps the next loop iteration on that same CPU.
+/// Merely rechecking the predicate without updating the index would restart
+/// with the pre-migration per-CPU record.
+pub fn __pcs_full_main_restart_after_relock(
+    state: &SlubState,
+    cache_id: u32,
+    capacity: u32,
+    cpu_idx: &mut usize,
+) -> Result<bool, SlabError> {
+    *cpu_idx = state.current_cpu;
+    __pcs_full_main_needs_restart_after_relock(state, cache_id, capacity)
+}
+
 // ---------------------------------------------------------------------------
 // can_free_to_pcs (slub.c:6319-6368).
 // ---------------------------------------------------------------------------
@@ -483,7 +531,7 @@ pub fn __pcs_replace_full_main(
     allow_spin: bool,
 ) -> Result<Option<()>, SlabError> {
     let s = cache_snapshot(state, cache_id)?;
-    let cpu_idx = cpu;
+    let mut cpu_idx = cpu;
 
     'restart: loop {
         // 1. the bootstrap/debug back off: unlock + NULL (the pin's
@@ -544,7 +592,7 @@ pub fn __pcs_replace_full_main(
                         state.barns[cache_id as usize].put_empty_sheaf(to_flush)?;
                         return Ok(None);
                     }
-                    __pcs_install_empty_sheaf(state, cache_id, cpu_idx, to_flush)?;
+                    __pcs_install_empty_sheaf_after_relock(state, cache_id, to_flush)?;
                     return Ok(Some(()));
                 }
                 // -E2BIG && !allow_spin, -ENOMEM or -EBUSY (the
@@ -578,7 +626,7 @@ pub fn __pcs_replace_full_main(
                     state.barns[cache_id as usize].put_empty_sheaf(empty)?;
                     return Ok(None);
                 }
-                __pcs_install_empty_sheaf(state, cache_id, cpu_idx, empty)?;
+                __pcs_install_empty_sheaf_after_relock(state, cache_id, empty)?;
                 return Ok(Some(()));
             }
             None => {
@@ -593,17 +641,9 @@ pub fn __pcs_replace_full_main(
                 if !state.sheaf_trylock(cache_id) {
                     return Ok(None);
                 }
-                // The restart guard: main->size == capacity (the
-                //  preemption/migration re-check — the loop shape
-                //  modeled; with the flush's nested frees this is a
-                //  live re-check, not a formality).
-                let main = state.cache_sheaves[cache_id as usize].percpu[cpu_idx].main;
-                let main_size = if main == SHEAF_BOOTSTRAP {
-                    0
-                } else {
-                    state.sheaf_pool.get(main)?.size
-                };
-                if main_size == capacity {
+                // Resolve the fresh PCS and keep the restart iteration on
+                // the same CPU, as the pin's `pcs = this_cpu_ptr` does.
+                if __pcs_full_main_restart_after_relock(state, cache_id, capacity, &mut cpu_idx)? {
                     continue 'restart;
                 }
                 return Ok(Some(()));

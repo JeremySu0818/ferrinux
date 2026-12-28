@@ -1,0 +1,6 @@
+MIRI PARALLEL package=slub jobs=1
+free_tests: rc=0 seconds=67.004 passed=22 failed=0 ignored=0 log=/tmp/opencode/ferrinux-relock-miri-small.TyKsyQ/miri/free_tests.log
+defer_tests: rc=0 seconds=142.298 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-relock-miri-small.TyKsyQ/miri/defer_tests.log
+smp_partial_collection: rc=0 seconds=14.751 passed=3 failed=0 ignored=0 log=/tmp/opencode/ferrinux-relock-miri-small.TyKsyQ/miri/smp_partial_collection.log
+TOTAL passed=68 failed=0 ignored=0 expected=68
+RESULT PASS

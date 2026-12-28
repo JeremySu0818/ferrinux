@@ -1,0 +1,12 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2340,9 +2340,6 @@
+     allow_spin: bool,
+ ) -> Result<u32, SlabError> {
+     let s = state.cache_snapshot(cache_id)?;
+-    if max_objects as usize > p.len() {
+-        return Err(SlabError::OutputBufferTooSmall(p.len(), max_objects));
+-    }
+     let mut pc = PartialBulkContext::new();
+     // 1. the collection.
+     if !get_partial_node_bulk_with_flags(

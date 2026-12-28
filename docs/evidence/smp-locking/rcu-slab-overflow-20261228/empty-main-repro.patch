@@ -1,0 +1,68 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -2675,6 +2675,9 @@
+
+     // 6. unlock before the sleeping work; !allow_spin → NULL.
+     state.sheaf_unlock(cache_id)?;
++    // Scratch-only interleaving: another owner fills a distinct main while
++    // the replacement is unlocked.  The fixture allocates that sheaf as ID 1.
++    state.cache_sheaves[cache_id as usize].percpu[cpu_idx].main = 1;
+     if !allow_spin {
+         return Ok(None);
+     }
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2363,3 +2363,53 @@
+     assert_eq!(state.cpus[0].preempt_depth(), 0);
+     assert!(!state.sheaf_locks[a as usize][0].held);
+ }
++
++#[test]
++fn scratch_empty_replace_rereads_current_main() {
++    let mut state = SlubState::new();
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 300, 1);
++    let (a, b) = setup_ab(&mut state);
++    let zonelist = ZONELIST;
++
++    let old_main = state.sheaf_pool.alloc(a, 4).unwrap();
++    let current = state.sheaf_pool.alloc(a, 4).unwrap();
++    assert_eq!((old_main, current), (0, 1));
++    {
++        let sheaf = state.sheaf_pool.get_mut(current).unwrap();
++        sheaf.size = 1;
++        sheaf.objects[0] = 0xDEAD;
++    }
++
++    // A preloaded charging sheaf makes the charging allocation take B's
++    // fast path, so the only replacement unlock is the outer A operation.
++    let charging = state.sheaf_pool.alloc(b, 4).unwrap();
++    state.cache_sheaves[b as usize].percpu[0].main = charging;
++    {
++        let sheaf = state.sheaf_pool.get_mut(charging).unwrap();
++        sheaf.size = 1;
++        sheaf.objects[0] = 0xBEEF;
++    }
++    state.cache_sheaves[a as usize].percpu[0].main = old_main;
++    state.barns[a as usize].allocated = true;
++
++    assert!(state.sheaf_trylock(a));
++    assert_eq!(
++        __pcs_replace_empty_main(
++            &mut state,
++            &mut model,
++            &zonelist,
++            a,
++            0,
++            GFP_KERNEL,
++            SLAB_ALLOC_DEFAULT,
++        )
++        .unwrap(),
++        Some(())
++    );
++    state.sheaf_unlock(a).unwrap();
++
++    let pcs = &state.cache_sheaves[a as usize].percpu[0];
++    assert_eq!(pcs.main, current, "the post-relock main must be re-read");
++    assert_eq!(pcs.spare, 3, "the refilled sheaf becomes the spare");
++}

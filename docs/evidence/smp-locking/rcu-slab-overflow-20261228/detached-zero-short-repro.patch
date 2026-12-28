@@ -1,0 +1,31 @@
+--- a/rust/mm/slub/tests/sheaf_tests.rs
++++ b/rust/mm/slub/tests/sheaf_tests.rs
+@@ -2584,3 +2584,28 @@
+     );
+     assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 0);
+ }
++#[test]
++fn scratch_detached_freelist_rejects_zero_size() {
++    let mut state = SlubState::new();
++    let model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    let mut df = DetachedFreelist::NONE;
++    let mut p = [];
++    assert_eq!(
++        build_detached_freelist(&mut state, &model, a, &mut p, 0, &mut df),
++        Err(SlabError::FreelistEmpty)
++    );
++}
++
++#[test]
++fn scratch_detached_freelist_rejects_short_output() {
++    let mut state = SlubState::new();
++    let model = seeded_model();
++    let (a, _b) = setup_ab(&mut state);
++    let mut df = DetachedFreelist::NONE;
++    let mut p = [0u64; 1];
++    assert_eq!(
++        build_detached_freelist(&mut state, &model, a, &mut p, 2, &mut df),
++        Err(SlabError::OutputBufferTooSmall(1, 2))
++    );
++}

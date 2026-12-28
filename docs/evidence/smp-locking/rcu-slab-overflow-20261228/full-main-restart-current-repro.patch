@@ -1,0 +1,85 @@
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -204,6 +204,5 @@
+     capacity: u32,
+     cpu_idx: &mut usize,
+ ) -> Result<bool, SlabError> {
+-    *cpu_idx = state.current_cpu;
+     __pcs_full_main_needs_restart_after_relock(state, cache_id, capacity)
+ }
+@@ -637,6 +636,15 @@
+                 if !sheaf_try_flush_main(state, model, cache_id)? {
+                     return Ok(None);
+                 }
++                // Scratch-only interleaving: a concurrent barn producer adds
++                // an empty sheaf and the execution context migrates after the
++                // try-flush but before the relock.
++                let concurrent_empty = state.sheaf_pool.alloc(cache_id, 4).unwrap();
++                state
++                    .barns[cache_id as usize]
++                    .put_empty_sheaf(concurrent_empty)
++                    .unwrap();
++                state.migrate_to(1)?;
+                 // The relock (false → NULL, the lock NOT held).
+                 if !state.sheaf_trylock(cache_id) {
+                     return Ok(None);
+--- a/rust/mm/slub/tests/free_tests.rs
++++ b/rust/mm/slub/tests/free_tests.rs
+@@ -1900,3 +1900,57 @@
+     assert!(!__pcs_full_main_restart_after_relock(&state, a, 4, &mut cpu_idx).unwrap());
+     assert_eq!(cpu_idx, 1);
+ }
++
++#[test]
++fn scratch_full_main_restart_uses_current_cpu_for_next_iteration() {
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 940, 1);
++    let mut state = SlubState::new();
++    let zonelist = [ZONE_DMA];
++    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
++
++    let main0 = setup_main(&mut state, a);
++    let slab = new_slab(
++        &mut state,
++        &mut model,
++        &zonelist,
++        a,
++        0,
++        SLAB_ALLOC_DEFAULT,
++        NUMA_NO_NODE,
++    )
++    .unwrap()
++    .expect("block 940");
++    assert_eq!(slab.base_pfn, 940);
++    let mut out = [0u64; 4];
++    take_from_slab(&mut state, &mut model, a, 940, &mut out, 4);
++    state.sheaf_pool.get_mut(main0).unwrap().objects[..4].copy_from_slice(&out);
++    state.sheaf_pool.get_mut(main0).unwrap().size = 4;
++    state.cache_sheaves[a as usize].percpu[0].spare = SHEAF_NONE;
++
++    let current1 = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.sheaf_pool.get_mut(current1).unwrap().size = 4;
++    state.cache_sheaves[a as usize].percpu[1].main = current1;
++    state.cache_sheaves[a as usize].percpu[1].spare = SHEAF_NONE;
++
++    assert!(state.sheaf_trylock(a));
++    assert_eq!(
++        __pcs_replace_full_main(&mut state, &mut model, &zonelist, a, 0, true).unwrap(),
++        Some(())
++    );
++    state.sheaf_unlock(a).unwrap();
++
++    assert_eq!(state.current_cpu, 1);
++    assert_ne!(
++        state.cache_sheaves[a as usize].percpu[1].main,
++        current1,
++        "the restarted iteration must install on the current CPU"
++    );
++    assert_eq!(
++        state.cache_sheaves[a as usize].percpu[1].spare,
++        current1
++    );
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].main, main0);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].spare, SHEAF_NONE);
++    assert_eq!(state.sheaf_pool.get(main0).unwrap().size, 0);
++}

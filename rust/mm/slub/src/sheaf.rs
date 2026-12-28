@@ -1497,6 +1497,19 @@ pub fn build_detached_freelist(
     let s = cache_snapshot(state, cache_id)?;
     let stride = s.size;
 
+    // The pin's callers reject zero and provide `size` entries. Keep the
+    // public safe slice API fail-loud before the first tail access.
+    if size == 0 {
+        return Err(SlabError::FreelistEmpty);
+    }
+    if size > p.len() {
+        // The model's error payload uses u32 counts. Saturate only that
+        // diagnostic value for inputs outside its representable domain;
+        // the bounds check itself still fails before any access.
+        let requested = u32::try_from(size).unwrap_or(u32::MAX);
+        return Err(SlabError::OutputBufferTooSmall(p.len(), requested));
+    }
+
     // 1. the first take (from the tail).
     size -= 1;
     let object = p[size];
@@ -1619,6 +1632,12 @@ pub fn __slab_free<S: SlabFreeState + ?Sized>(
     df: DetachedFreelist,
 ) -> Result<(), SlabError> {
     let s = state.cache_snapshot(df.cache_id)?;
+    if df.chain_len == 0 {
+        return Err(SlabError::FreelistEmpty);
+    }
+    if df.chain_len as usize > MAX_OBJS_PER_SLAB {
+        return Err(SlabError::ObjectsOverflow(df.chain_len));
+    }
     let (stride, offset) = (s.size, s.offset);
     let base_pfn = df.base_pfn;
     let initial = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;
@@ -1861,6 +1880,46 @@ pub fn free_refill_remainder<S: SlabFreeState + ?Sized>(
         }
     }
     __slab_free(state, model, df)
+}
+
+/// Return the detached remainder of a refill chain.
+///
+/// The boolean result is `true` when the optimistic one-attempt return
+/// succeeds and `false` when the pinned tail-walk/`__slab_free` fallback is
+/// required.  Keeping the attempt and fallback together gives shared owners
+/// the same ownership transition as the live node-refill caller.
+pub fn return_refill_remainder<S: SlabFreeState + ?Sized>(
+    state: &mut S,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    base_pfn: u64,
+    head: i32,
+    count: u32,
+) -> Result<bool, SlabError> {
+    if __slab_try_return_freelist(state, model, cache_id, base_pfn, head, count)? {
+        return Ok(true);
+    }
+    free_refill_remainder(state, model, cache_id, base_pfn, head, count)?;
+    Ok(false)
+}
+
+/// Snapshot-form of [`return_refill_remainder`].  The supplied pair is the
+/// one read before the single optimistic CAS; a concurrent free therefore
+/// takes the fallback instead of being hidden by a retry or a dropped chain.
+pub fn return_refill_remainder_with_snapshot<S: SlabFreeState + ?Sized>(
+    state: &mut S,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    base_pfn: u64,
+    head: i32,
+    count: u32,
+    old: crate::slabmem::FreelistSnapshot,
+) -> Result<bool, SlabError> {
+    if try_return_freelist_with_snapshot(state, model, cache_id, base_pfn, head, count, old)? {
+        return Ok(true);
+    }
+    free_refill_remainder(state, model, cache_id, base_pfn, head, count)?;
+    Ok(false)
 }
 
 /// `__kmem_cache_free_bulk(s, size, p)` (slub.c:7312-7330) — the
@@ -2222,7 +2281,13 @@ pub fn refill_sheaf(
 ) -> Result<i32, SlabError> {
     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
     let size = state.sheaf_pool.get(sheaf_id)?.size;
+    if size > capacity {
+        return Err(SlabError::InvalidInuse(size, capacity));
+    }
     let to_fill = capacity - size;
+    if to_fill as usize > SHEAF_CAP {
+        return Err(SlabError::SheafCapacityTooLarge(to_fill));
+    }
     if to_fill == 0 {
         return Ok(0);
     }
@@ -2294,6 +2359,9 @@ pub fn __refill_objects_node_with_flags<S: SlabFreeState + ?Sized>(
     allow_spin: bool,
 ) -> Result<u32, SlabError> {
     let s = state.cache_snapshot(cache_id)?;
+    if max_objects as usize > p.len() {
+        return Err(SlabError::OutputBufferTooSmall(p.len(), max_objects));
+    }
     let mut pc = PartialBulkContext::new();
     // 1. the collection.
     if !get_partial_node_bulk_with_flags(
@@ -2334,16 +2402,12 @@ pub fn __refill_objects_node_with_flags<S: SlabFreeState + ?Sized>(
         }
         if count != 0 {
             // The leftover chain is still linked: the detach cleared only
-            // the slab head and inuse.  The optimistic return uses its head
-            // and count directly and does not rewrite those links.
-            if __slab_try_return_freelist(state, model, cache_id, pfn, head, count)? {
+            // the slab head and inuse.  The combined operation makes the
+            // same single optimistic attempt, then transfers the complete
+            // remainder through the pinned fallback when that attempt fails.
+            if return_refill_remainder(state, model, cache_id, pfn, head, count)? {
                 break;
             }
-
-            // A conflict (or a concurrent free that made the slab non-full)
-            // takes the pinned fallback.  The helper transfers the complete
-            // remainder instead of dropping it when the optimistic CAS fails.
-            free_refill_remainder(state, model, cache_id, pfn, head, count)?;
         }
         if refilled >= max_objects {
             break;
@@ -2543,6 +2607,45 @@ fn alloc_from_pcs_locked(
     Ok(Some(object))
 }
 
+/// Install a refilled empty sheaf after the replacement lock is reacquired.
+///
+/// The caller holds the per-CPU sheaf lock.  The main and spare IDs are read
+/// again here: another owner may have changed them during the unlocked
+/// allocation/refill window.  `full` is the newly refilled sheaf.
+pub fn install_empty_sheaf_after_relock(
+    state: &mut SlubState,
+    cache_id: u32,
+    cpu: usize,
+    full: u32,
+) -> Result<Option<()>, SlabError> {
+    let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
+    let main_size = state.sheaf_pool.get(main)?.size;
+    if main_size == 0 {
+        let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu];
+        if pcs.spare == SHEAF_NONE {
+            pcs.spare = main;
+        } else {
+            state.barns[cache_id as usize].put_empty_sheaf(main)?;
+        }
+        pcs.main = full;
+        return Ok(Some(()));
+    }
+
+    let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu];
+    if pcs.spare == SHEAF_NONE {
+        pcs.spare = full;
+        return Ok(Some(()));
+    }
+    if state.sheaf_pool.get(pcs.spare)?.size == 0 {
+        let spare = pcs.spare;
+        state.barns[cache_id as usize].put_empty_sheaf(spare)?;
+        pcs.spare = full;
+        return Ok(Some(()));
+    }
+    state.barns[cache_id as usize].put_full_sheaf(full)?;
+    Ok(Some(()))
+}
+
 /// `__pcs_replace_empty_main(s, pcs, gfp, alloc_flags)`
 /// (slub.c:4720-4832) — the empty-main replacement.
 ///
@@ -2572,13 +2675,12 @@ fn alloc_from_pcs_locked(
 ///    buddy exhaustion — outside the golden window; modeled faithfully
 ///    anyway).
 /// 9. `full = empty; empty = NULL`.
-/// 10. the relock (single-threaded → always succeeds — recorded); the
-///     relock failure → `barn_put` (dead).
-/// 11. `pcs->main->size == 0` → `!pcs->spare` → `pcs->spare =
-///     pcs->main`; `pcs->main = full`; return pcs. [The `else
-///     barn_put_empty_sheaf` and the `main->size != 0` branches: DEAD
-///     single-threaded (no concurrent fill between the unlock/relock —
-///     recorded; the code shape modeled for fidelity).]
+/// 10. relock; failure → `barn_put`. A successful relock resolves the
+///     current CPU again before the install.
+/// 11. the install helper re-reads `pcs->main` and `pcs->spare` after
+///     the relock. Both size branches are live when another owner fills
+///     or changes the record during the unlocked window; the serialized
+///     regression covers them without claiming live SMP execution.
 pub fn __pcs_replace_empty_main(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -2676,39 +2778,10 @@ pub fn __pcs_replace_empty_main(
         state.barns[cache_id as usize].put_full_sheaf(empty)?;
         return Ok(None);
     }
-    let main_size = state.sheaf_pool.get(main0)?.size;
-    if main_size == 0 {
-        let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu_idx];
-        if pcs.spare == SHEAF_NONE {
-            // [The normal single-threaded path: spare was taken at
-            //  step 5 (or was NONE) → NONE at the install.]
-            pcs.spare = main0;
-        } else {
-            // [DEAD single-threaded (recorded) — the code shape for
-            //  fidelity; the model's barn bound fails loud where the
-            //  baseline ignores the limit.]
-            state.barns[cache_id as usize].put_empty_sheaf(main0)?;
-        }
-        pcs.main = empty;
-        return Ok(Some(()));
-    }
-    // [The main->size != 0 branches — DEAD single-threaded (no
-    //  concurrent fill between the unlock/relock — recorded; the code
-    //  shape for fidelity).]
-    let pcs = &mut state.cache_sheaves[cache_id as usize].percpu[cpu_idx];
-    if pcs.spare == SHEAF_NONE {
-        pcs.spare = empty;
-        return Ok(Some(()));
-    }
-    if state.sheaf_pool.get(pcs.spare)?.size == 0 {
-        let spare = pcs.spare;
-        state.barns[cache_id as usize].put_empty_sheaf(spare)?;
-        pcs.spare = empty;
-        return Ok(Some(()));
-    }
-    // barn_put (the relock-failure target — dead single-threaded).
-    state.barns[cache_id as usize].put_full_sheaf(empty)?;
-    Ok(Some(()))
+    // `this_cpu_ptr` is resolved again after the relock; migration during
+    // the unlocked window selects the new per-CPU record.
+    let relock_cpu = state.current_cpu;
+    install_empty_sheaf_after_relock(state, cache_id, relock_cpu, empty)
 }
 
 /// `new_slab(s, flags, alloc_flags, node)` (slub.c:3509-3519) — the

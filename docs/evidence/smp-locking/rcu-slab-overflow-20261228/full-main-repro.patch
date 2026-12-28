@@ -1,0 +1,62 @@
+diff --git a/rust/mm/slub/src/free.rs b/rust/mm/slub/src/free.rs
+index 687524c2..b40e7e5c 100644
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -560,6 +560,9 @@ pub fn __pcs_replace_full_main(
+         //  self-charging bucket sees the lock FREE, exactly like the
+         //  pin). !allow_spin → NULL (the lock already released).
+         state.sheaf_unlock(cache_id)?;
++        // Scratch-only interleaving: migrate while the replacement is
++        // unlocked.  The fixture provides distinct charging sheaves for CPU 1.
++        state.migrate_to(1)?;
+         if !allow_spin {
+             return Ok(None);
+         }
+diff --git a/rust/mm/slub/tests/free_tests.rs b/rust/mm/slub/tests/free_tests.rs
+index 128528b0..719cc63a 100644
+--- a/rust/mm/slub/tests/free_tests.rs
++++ b/rust/mm/slub/tests/free_tests.rs
+@@ -1835,3 +1835,43 @@ fn smp_barn_ops_lock_discipline() {
+     assert!(barn.irq_enabled);
+     assert_eq!(barn.preempt_depth, 0);
+ }
++
++#[test]
++fn scratch_full_replace_relock_uses_current_cpu() {
++    let mut model = seeded_model();
++    seed_blocks(&mut model, 900, 1);
++    let mut state = SlubState::new();
++    let zonelist = [ZONE_DMA];
++    let (a, b) = setup_ab(&mut state, &mut model, &zonelist);
++
++    let old_main = setup_main(&mut state, a);
++    let current1 = state.sheaf_pool.alloc(a, 4).unwrap();
++    state.cache_sheaves[a as usize].percpu[1].main = current1;
++    state.cache_sheaves[a as usize].percpu[1].spare = SHEAF_NONE;
++    state.sheaf_pool.get_mut(old_main).unwrap().size = 4;
++
++    // Separate charging sheaves let the post-migration allocation take B's
++    // fast path without another replacement unlock.
++    let charging0 = state.sheaf_pool.alloc(b, 4).unwrap();
++    let charging1 = state.sheaf_pool.alloc(b, 4).unwrap();
++    for (cpu, id) in [(0, charging0), (1, charging1)] {
++        state.cache_sheaves[b as usize].percpu[cpu].main = id;
++        let sheaf = state.sheaf_pool.get_mut(id).unwrap();
++        sheaf.size = 1;
++        sheaf.objects[0] = 0xBEEF;
++    }
++
++    assert!(state.sheaf_trylock(a));
++    assert_eq!(
++        __pcs_replace_full_main(&mut state, &mut model, &zonelist, a, 0, true).unwrap(),
++        Some(())
++    );
++    state.sheaf_unlock(a).unwrap();
++
++    assert_eq!(state.current_cpu, 1);
++    let empty = state.cache_sheaves[a as usize].percpu[1].main;
++    assert_ne!(empty, current1, "the refilled sheaf must be installed on CPU 1");
++    assert_eq!(state.cache_sheaves[a as usize].percpu[1].spare, current1);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].main, old_main);
++    assert_eq!(state.cache_sheaves[a as usize].percpu[0].spare, SHEAF_NONE);
++}

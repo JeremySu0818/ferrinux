@@ -1,0 +1,15 @@
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -1619,12 +1619,6 @@
+     df: DetachedFreelist,
+ ) -> Result<(), SlabError> {
+     let s = state.cache_snapshot(df.cache_id)?;
+-    if df.chain_len == 0 {
+-        return Err(SlabError::FreelistEmpty);
+-    }
+-    if df.chain_len as usize > MAX_OBJS_PER_SLAB {
+-        return Err(SlabError::ObjectsOverflow(df.chain_len));
+-    }
+     let (stride, offset) = (s.size, s.offset);
+     let base_pfn = df.base_pfn;
+     let initial = crate::slabmem::pair_snapshot_mut(model, base_pfn)?;

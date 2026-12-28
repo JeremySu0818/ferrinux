@@ -34,15 +34,16 @@ use slub::sheaf::{
     __alloc_empty_sheaf, __kmem_cache_free_bulk, __pcs_replace_empty_main,
     __refill_objects_node_with_flags, __slab_free, __slab_try_return_freelist, alloc_from_pcs,
     build_detached_freelist, free_empty_sheaf, free_refill_remainder, get_from_partial,
-    get_from_partial_node, get_partial_node_bulk, init_percpu_sheaves, kmalloc_charge,
-    kmalloc_index_decode, kmalloc_objs, kmalloc_type_decode, kmem_cache_alloc, new_slab,
-    refill_sheaf, sheaf_flush_unused, size_mul, try_return_freelist_with_snapshot, Barn,
-    DetachedFreelist, PartialBulkContext, SlubState, GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT,
-    GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK, NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP,
-    SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
+    get_from_partial_node, get_partial_node_bulk, init_percpu_sheaves,
+    install_empty_sheaf_after_relock, kmalloc_charge, kmalloc_index_decode, kmalloc_objs,
+    kmalloc_type_decode, kmem_cache_alloc, new_slab, refill_sheaf, sheaf_flush_unused, size_mul,
+    try_return_freelist_with_snapshot, Barn, DetachedFreelist, PartialBulkContext, SlubState,
+    GFP_CONSTRAINT_MASK, GFP_KERNEL, GFP_NOWAIT, GFP_RECLAIM_MASK, GFP_SLAB_BUG_MASK,
+    NR_POSSIBLE_CPUS, OBJCGS_CLEAR_MASK, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE, SHEAF_POOL_CAP,
 };
 use slub::slab::{
-    alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
+    alloc_from_new_slab, object_address, SlabError, MAX_OBJS_PER_SLAB, NUMA_NO_NODE,
+    SLAB_ALLOC_DEFAULT,
 };
 use slub::slabmem;
 use std::sync::Arc;
@@ -2362,4 +2363,253 @@ fn sh13_alloc_from_pcs_lock_contention() {
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
     assert_eq!(state.cpus[0].preempt_depth(), 0);
     assert!(!state.sheaf_locks[a as usize][0].held);
+}
+
+#[test]
+fn replace_empty_relock_rereads_current_main() {
+    let run = |current_size: u32, spare_size: Option<u32>| {
+        let mut state = SlubState::new();
+        let (a, _b) = setup_ab(&mut state);
+        state.barns[a as usize].allocated = true;
+        let old_main = state.sheaf_pool.alloc(a, 4).unwrap();
+        let current = state.sheaf_pool.alloc(a, 4).unwrap();
+        let full = state.sheaf_pool.alloc(a, 4).unwrap();
+        state.sheaf_pool.get_mut(current).unwrap().size = current_size;
+        state.sheaf_pool.get_mut(full).unwrap().size = 1;
+        let spare = spare_size.map(|size| {
+            let id = state.sheaf_pool.alloc(a, 4).unwrap();
+            state.sheaf_pool.get_mut(id).unwrap().size = size;
+            id
+        });
+        state.cache_sheaves[a as usize].percpu[0].main = current;
+        state.cache_sheaves[a as usize].percpu[0].spare = spare.unwrap_or(SHEAF_NONE);
+
+        assert!(state.sheaf_trylock(a));
+        assert_eq!(
+            install_empty_sheaf_after_relock(&mut state, a, 0, full).unwrap(),
+            Some(())
+        );
+        state.sheaf_unlock(a).unwrap();
+
+        let pcs = &state.cache_sheaves[a as usize].percpu[0];
+        let (main, spare_id) = (pcs.main, pcs.spare);
+        match (current_size, spare_size) {
+            (0, None) => {
+                assert_eq!(main, full);
+                assert_eq!(spare_id, current, "the current empty main becomes spare");
+            }
+            (0, Some(_)) => {
+                assert_eq!(main, full);
+                assert_eq!(spare_id, spare.unwrap());
+            }
+            (_, None) => {
+                assert_eq!(main, current, "the current non-empty main is retained");
+                assert_eq!(spare_id, full);
+            }
+            (_, Some(0)) => {
+                assert_eq!(main, current);
+                assert_eq!(spare_id, full, "the empty spare is replaced");
+            }
+            (_, Some(_)) => {
+                assert_eq!(main, current);
+                assert_eq!(spare_id, spare.unwrap());
+            }
+        }
+        assert_ne!(spare_id, old_main, "the stale main0 must not be installed");
+
+        let (full_barn, full_len, empty_barn, empty_len) =
+            state.barns[a as usize].take_all().unwrap();
+        match (current_size, spare_size) {
+            (0, None) | (_, None) => {
+                assert_eq!((full_len, empty_len), (0, 0));
+            }
+            (0, Some(_)) => {
+                assert_eq!((full_len, empty_len), (0, 1));
+                assert_eq!(empty_barn[0], current);
+            }
+            (_, Some(0)) => {
+                assert_eq!((full_len, empty_len), (0, 1));
+                assert_eq!(empty_barn[0], spare.unwrap());
+            }
+            (_, Some(_)) => {
+                assert_eq!((full_len, empty_len), (1, 0));
+                assert_eq!(full_barn[0], full);
+            }
+        }
+    };
+
+    run(1, None);
+    run(0, None);
+    run(0, Some(1));
+    run(1, Some(0));
+    run(1, Some(1));
+}
+
+#[test]
+fn slab_free_rejects_zero_detached_chain() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 700, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let base = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
+    let partial_len = state.node_lists[a as usize].partial_len();
+    let mut df = DetachedFreelist::NONE;
+    df.cache_id = a;
+    df.base_pfn = base;
+    df.chain_len = 0;
+
+    assert_eq!(
+        __slab_free(&mut state, &mut model, df),
+        Err(SlabError::FreelistEmpty)
+    );
+    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
+    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
+}
+
+#[test]
+fn slab_free_rejects_oversized_detached_chain() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 700, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let base = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
+    let partial_len = state.node_lists[a as usize].partial_len();
+    let mut df = DetachedFreelist::NONE;
+    df.cache_id = a;
+    df.base_pfn = base;
+    df.chain_len = MAX_OBJS_PER_SLAB as u32 + 1;
+
+    assert_eq!(
+        __slab_free(&mut state, &mut model, df),
+        Err(SlabError::ObjectsOverflow(df.chain_len))
+    );
+    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
+    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
+}
+
+#[test]
+fn refill_rejects_short_output_buffer() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 700, 1);
+    let (a, _b) = setup_ab(&mut state);
+    let base = new_slab(
+        &mut state,
+        &mut model,
+        &ZONELIST,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap()
+    .base_pfn;
+    let mut out = [0u64; 1];
+    take_from_slab(&mut state, &mut model, a, base, &mut out, 1);
+    let before = slabmem::pair_snapshot_mut(&model, base).unwrap();
+    let partial_len = state.node_lists[a as usize].partial_len();
+    let mut p = [0u64; 1];
+
+    assert_eq!(
+        __refill_objects_node_with_flags(&mut state, &mut model, a, &mut p, 1, 2, true),
+        Err(SlabError::OutputBufferTooSmall(1, 2))
+    );
+    assert_eq!(p[0], 0);
+    assert_eq!(slabmem::pair_snapshot_mut(&model, base).unwrap(), before);
+    assert_eq!(state.node_lists[a as usize].partial_len(), partial_len);
+}
+
+#[test]
+fn refill_rejects_size_above_capacity() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
+    state.sheaf_pool.get_mut(sheaf).unwrap().size = 5;
+
+    assert_eq!(
+        refill_sheaf(&mut state, &mut model, &ZONELIST, a, sheaf, 0),
+        Err(SlabError::InvalidInuse(5, 4))
+    );
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 5);
+}
+
+#[test]
+fn refill_rejects_excess_fill_capacity() {
+    let mut state = SlubState::new();
+    let mut model = seeded_model();
+    let big = state
+        .registry
+        .insert(test_cache(
+            "excess-fill",
+            64,
+            64,
+            0,
+            gfp::GFP_COMP,
+            oo(0, 64),
+            oo(0, 64),
+            65,
+        ))
+        .unwrap();
+    let sheaf = state.sheaf_pool.alloc(big, 4).unwrap();
+
+    assert_eq!(
+        refill_sheaf(&mut state, &mut model, &ZONELIST, big, sheaf, 0),
+        Err(SlabError::SheafCapacityTooLarge(65))
+    );
+    assert_eq!(state.sheaf_pool.get(sheaf).unwrap().size, 0);
+}
+
+#[test]
+fn detached_freelist_rejects_zero_size() {
+    let mut state = SlubState::new();
+    let model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    let mut df = DetachedFreelist::NONE;
+    let mut p = [];
+    assert_eq!(
+        build_detached_freelist(&mut state, &model, a, &mut p, 0, &mut df),
+        Err(SlabError::FreelistEmpty)
+    );
+    assert_eq!(df.chain_len, 0);
+}
+
+#[test]
+fn detached_freelist_rejects_short_output() {
+    let mut state = SlubState::new();
+    let model = seeded_model();
+    let (a, _b) = setup_ab(&mut state);
+    let mut df = DetachedFreelist::NONE;
+    let mut p = [0u64; 1];
+    assert_eq!(
+        build_detached_freelist(&mut state, &model, a, &mut p, 2, &mut df),
+        Err(SlabError::OutputBufferTooSmall(1, 2))
+    );
+    assert_eq!(df.chain_len, 0);
+    assert_eq!(p, [0]);
 }

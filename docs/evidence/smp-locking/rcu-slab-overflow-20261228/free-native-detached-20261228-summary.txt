@@ -1,0 +1,12 @@
+Job c642dea439dd: state passed, exit 0.
+Command: env CARGO_BUILD_JOBS=1 bash -c 'cd rust && cargo test --locked -p slub --test free_tests && cargo test --release --locked -p slub --test free_tests'
+Debug: free_tests 22 passed, 0 failed, 0 ignored.
+Release: free_tests 22 passed, 0 failed, 0 ignored.
+Raw-log checks: no FAILED, panicked, or error: test failed markers.
+Input identity: live-tree job (snapshot=live), so no snapshot matches_index was
+recorded. No unstaged or untracked tested inputs were present at inspection.
+The current cached rust/tools/tests raw diff exactly matches fresh workspace
+job 041ecd11e6ec. Current staged hash: d32fd8da34bae37f08abb9dce7faf953c68ca1d6d5d24ad5c7a904708d26729e
+Original raw log: free-native-detached-20261228.log.gz
+Scope: full free_tests native target only; full native crate, release
+workspace, full current Miri, payload, and QEMU remain required.

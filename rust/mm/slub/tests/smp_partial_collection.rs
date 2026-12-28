@@ -14,7 +14,9 @@ use slub::cache::KmemCache;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::shared::SharedSlub;
-use slub::sheaf::{new_slab, PartialBulkContext, SlubState, GFP_KERNEL, SHEAF_NONE};
+use slub::sheaf::{
+    get_from_partial_node, new_slab, PartialBulkContext, SlubState, GFP_KERNEL, SHEAF_NONE,
+};
 use slub::slab::{alloc_from_new_slab, object_address, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 use std::sync::{Arc, Barrier};
@@ -425,4 +427,110 @@ fn shared_node_refill_returns_leftover_to_partial_tail() {
         shared.node_lock_observation_on_cpu(cache).unwrap(),
         (false, true, 0)
     );
+}
+
+#[test]
+fn shared_refill_conflict_uses_remainder_fallback() {
+    std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(|| {
+            let run = |free_allocated: bool| {
+                let (mut state, mut model, fixture) = setup();
+                let cache = fixture.cache;
+                let first = fixture.partial[0];
+                let second = fixture.partial[1];
+                let third = fixture.partial[2];
+
+                // Allocate a second object from the node-head slab.  Two
+                // objects remain allocated while the 62-object remainder is
+                // detached, matching the refill's copied-prefix ownership.
+                let allocated0 = object_address(first, 64, 0);
+                let allocated1 = get_from_partial_node(&mut state, &mut model, cache)
+                    .unwrap()
+                    .expect("second partial object");
+                assert_eq!(allocated1, object_address(first, 64, 1));
+
+                // Force the real slow-free caller rather than returning the
+                // object to a per-CPU sheaf.  Detach first, then snapshot the
+                // full pair that the optimistic return will later compare.
+                slabmem::set_pfmemalloc(&mut model, first).unwrap();
+                state.node_lists[cache as usize]
+                    .remove_partial(&mut model, first)
+                    .unwrap();
+                let (head, count) = slabmem::freelist_detach(&model, first).unwrap();
+                assert_eq!((head, count), (2, 62));
+                let old = slabmem::pair_snapshot_mut(&model, first).unwrap();
+                let shared = SharedSlub::new(state, model);
+
+                if free_allocated {
+                    shared
+                        .kmem_cache_free_on_cpu(1, cache, &ZONELIST, allocated0)
+                        .unwrap();
+                    // The production free has changed the pair and added the
+                    // slab back to the partial tail before the stale CAS.
+                    assert_eq!(shared.freelist_observation(cache, first).unwrap(), (0, 63));
+                }
+
+                let optimistic = shared
+                    .return_refill_remainder_with_snapshot_shared(cache, first, head, count, old)
+                    .unwrap();
+                assert_eq!(optimistic, !free_allocated);
+
+                let expected_inuse = if free_allocated { 1 } else { 2 };
+                let expected_tail = if free_allocated { 0 } else { -1 };
+                assert_eq!(
+                    shared.freelist_observation(cache, first).unwrap(),
+                    (2, expected_inuse)
+                );
+                let observation = shared.slab_observation_on_cpu(cache, first).unwrap();
+                assert_eq!(observation.0, expected_inuse);
+                assert!(observation.1);
+                assert_eq!(observation.2, 3);
+                assert_eq!(observation.3, second);
+
+                // The complete remainder is still linked, including the
+                // terminal link to the concurrently freed object (or NULL in
+                // the neighboring no-conflict control).
+                for object in 2..=63 {
+                    let expected = if object == 63 {
+                        expected_tail
+                    } else {
+                        object as i32 + 1
+                    };
+                    assert_eq!(
+                        shared
+                            .freepointer_observation(cache, first, object)
+                            .unwrap(),
+                        expected
+                    );
+                }
+                if free_allocated {
+                    assert_eq!(shared.freepointer_observation(cache, first, 0).unwrap(), -1);
+                }
+
+                let null = slabmem::PARTIAL_NULL;
+                assert_eq!(
+                    shared.slab_list_links_on_cpu(cache, second).unwrap(),
+                    (third, null)
+                );
+                assert_eq!(
+                    shared.slab_list_links_on_cpu(cache, third).unwrap(),
+                    (first, second)
+                );
+                assert_eq!(
+                    shared.slab_list_links_on_cpu(cache, first).unwrap(),
+                    (null, third)
+                );
+                assert_eq!(
+                    shared.node_lock_observation_on_cpu(cache).unwrap(),
+                    (false, true, 0)
+                );
+            };
+
+            run(true);
+            run(false);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
