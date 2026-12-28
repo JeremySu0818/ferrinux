@@ -1,6 +1,8 @@
 # Krealloc replacement cleanup
 
-Status: open source audit, not a claimed Linux differential.
+Status: open source audit, not a claimed Linux differential. The unmodified
+`kmalloc_api_tests` baseline passes 6/6; see
+`docs/evidence/allocator-recovery-20261228/krealloc-api-tests.log.gz`.
 
 Pinned `krealloc_node_align_noprof` allocates a replacement, copies with an
 infallible `memcpy`, and frees the old object only when the replacement is

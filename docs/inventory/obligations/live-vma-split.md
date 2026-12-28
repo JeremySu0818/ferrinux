@@ -1,6 +1,8 @@
 # VMA split failure ownership
 
-Status: open source audit, not a completed differential.
+Status: open source audit, not a completed differential. The unmodified
+`slab_mm_tests` baseline passes 8/8; see
+`docs/evidence/allocator-recovery-20261228/vma-slab-mm-tests.log.gz`.
 
 Pinned `__split_vma` (`mm/vma.c:553-637`) duplicates and preallocates the new
 VMA, policy, and iterator before changing the original at `:612-617`. Failure
@@ -30,4 +32,7 @@ Required cases:
 
 Do not silently ignore `set` failure or leave a truncated left VMA after a failed
 right insertion. The repair must preserve the existing `VmaStore` interface and
-old-record ownership on every error.
+old-record ownership on every error. A compatible implementation can allocate
+and write the right record before modifying the left record, then free that
+temporary right object if the left write fails; the ordinary `insert` path must
+also check its cleanup free instead of discarding the error.

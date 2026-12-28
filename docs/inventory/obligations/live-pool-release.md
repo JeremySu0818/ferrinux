@@ -1,7 +1,10 @@
 # Pool release ownership and failure contract
 
 Status: open (`pool` recheck). This is a source-audit finding, not a claimed
-Linux differential or a completed repair.
+Linux differential or a completed repair. The unmodified pool and file-table
+baselines pass 2/2 and 6/6; see
+`docs/evidence/allocator-recovery-20261228/pool-tests.log.gz` and
+`docs/evidence/allocator-recovery-20261228/pool-slab-file-table-tests.log.gz`.
 
 ## Observed Rust paths
 
@@ -33,7 +36,11 @@ unless a contract change is explicitly justified. A correct repair must cover:
    a failed release preserves the parts and all slots for repair and retry.
    The current `Result<Self>` signature cannot satisfy both outcomes: an error
    drops `self`. A failure-atomic API or an explicitly documented consume-on-error
-   contract is required; a slot-only patch would leave that gap open.
+   contract is required; a slot-only patch would leave that gap open. A possible
+   compatibility migration is to add failure-atomic `&mut self` methods for the
+   two consumers and move them off the consuming wrappers, while retaining any
+   old wrapper only with explicit stale-slot clearing and consume-on-error
+   documentation.
 4. `SlabFileTable` and `SlabMmStruct` consumers observe no stale handle after
    release, and repeated teardown does not double-free.
 5. Buddy zone/order/alignment/range/PCP failures leave the pool, slots, vmstat,
