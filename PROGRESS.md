@@ -13,8 +13,10 @@ Debug/release workspace jobs passed 1,954 tests for VMA fixes through sticky
 merges and brk attributes; affected Miri remains pending. The permanent
 `replace_all` preflight regression passes native debug/release; debug/release
 workspace jobs `06e0b84419a8`/`5529cd483792` each passed 1,954 tests. No safe
-post-preflight fault-injection hook was found; affected Miri and unmodeled merge
-attributes remain open. Allocator/VMA recovery is not closed. Handoff:
+post-preflight fault-injection hook was found. Miri admission remains blocked:
+7,283 MiB available < 13,312 MiB required; stale job `fb1867c92eb6` has
+`matches_index: false`. Unmodeled merge attributes remain open. Allocator/VMA
+recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
