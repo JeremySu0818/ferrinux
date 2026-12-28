@@ -63,14 +63,19 @@ Still open:
 - Invalid-address, capacity, left-write, and cleanup-failure cases still need
   independent failure-injection evidence through a real `VmaStore` caller.
 - `SlabMmStruct::replace_all` now preflights old records/accounting and allocates
-  fresh records before mutation; its allocation-failure/recycling regression is
-  in `rust/mm/mmap/tests/slab_mm_tests.rs`. `replace-all-preflight-probe.log.gz`
-  verifies insufficient `pool.inuse` and a short backing window both return
-  `-ENOMEM` with the original record and map count unchanged. Post-preflight
-  write/free fault injection, rollback of reused records after an unexpected
-  failure, and retry/dual-error ownership remain open; the post-preflight
-  `expect` calls are not evidence that those failures cannot occur. No in-tree
-  production caller beyond tests was found.
+  fresh records before mutation. The permanent
+  `replace_all_preflight_failures_preserve_original` regression covers insufficient
+  `pool.inuse` and a short backing window, returning `-ENOMEM` with the original
+  record and map count unchanged; `replace-all-preflight-probe.log.gz` preserves
+  the scratch probes and `replace-preflight-focused.log.gz` the permanent result.
+  Native lib/integration debug and release suites and Clippy pass. Debug workspace
+  job `06e0b84419a8` passed 1,954 tests with zero failures or ignores and matching
+  staged Rust inputs; its raw log is `replace-preflight-workspace.log.gz`. Full
+  release workspace and affected Miri remain open. Post-preflight write/free fault
+  injection, rollback of reused records after an unexpected failure, and
+  retry/dual-error ownership remain open; the post-preflight `expect` calls are
+  not evidence that those failures cannot occur. No in-tree production caller
+  beyond tests was found.
 
 ## Subsequent candidate
 

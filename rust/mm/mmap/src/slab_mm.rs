@@ -2498,4 +2498,84 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn replace_all_preflight_failures_preserve_original() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(mode: u8, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let original = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x5000,
+                        vm_flags: crate::VM_READ,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    mm.insert(original).unwrap();
+                    let replacements = [
+                        VmArea {
+                            vm_end: 0x3000,
+                            ..original
+                        },
+                        VmArea {
+                            vm_start: 0x3000,
+                            vm_pgoff: 2,
+                            ..original
+                        },
+                    ];
+                    let mut original_window = None;
+                    if mode == 0 {
+                        mm.pool.inuse = 0;
+                    } else {
+                        let base = mm.pool.base_pfn;
+                        let base_addr = base << 12;
+                        let bytes = mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec();
+                        let short_bytes = Box::leak(vec![0u8; 32].into_boxed_slice());
+                        short_bytes.copy_from_slice(&bytes[..32]);
+                        let short = buddy::PageData::new(base, short_bytes);
+                        original_window = Some(core::mem::replace(
+                            &mut mm.model.page_data,
+                            short,
+                        ));
+                    }
+                    let result = mm.replace_all(&replacements);
+                    if let Some(window) = original_window {
+                        mm.model.page_data = window;
+                    }
+                    std::println!(
+                        "replace_preflight mode={mode} result={result:?} map_count={} final_a={:?}",
+                        mm.map_count(),
+                        mm.get(0)
+                    );
+                    assert_eq!(result, Err(-12));
+                    assert_eq!(mm.get(0), Some(original));
+                    assert_eq!(mm.map_count(), 1);
+                }
+                run(0, 959);
+                run(1, 960);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }

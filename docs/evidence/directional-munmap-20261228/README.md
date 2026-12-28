@@ -265,13 +265,21 @@ in-tree stores are migrated. The default start-split operation returns
   anonymous-VMA attributes remain unmodeled.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
-  `-ENOMEM` with the original record and map count unchanged. The current
-  implementation preflights records/accounting and allocates fresh records
-  before mutation; its allocation-failure/recycling regression remains in
-  `rust/mm/mmap/tests/slab_mm_tests.rs`. Post-preflight write/free fault
-  injection, reused-record rollback after an unexpected failure, and retry or
-  dual-error ownership remain open. No in-tree production caller beyond tests
-  was found.
+  `-ENOMEM` with the original record and map count unchanged. The permanent
+  `replace_all_preflight_failures_preserve_original` regression covers both
+  cases; `replace-preflight-focused.log.gz` passes it. `replace-preflight-lib-debug.log.gz`
+  and `replace-preflight-lib-release.log.gz` each pass 21 lib tests; native debug
+  and release each pass 46 integration tests; `replace-preflight-clippy.log.gz`
+  passes. `replace-preflight-fmt-base.log.gz` and
+  `replace-preflight-fmt-final.log.gz` preserve the pre-existing fmt failure.
+  `replace-preflight-workspace.log.gz` records job `06e0b84419a8`: exit 0, 1,954
+  passed tests in 351 result blocks, zero failed and zero ignored, with the
+  staged Rust blob identity matching the index. Its raw SHA-256 is
+  `f99778b13b4175db89f86c56302eab7a1327335882c150a79a13336c3fb075dd`.
+  Full release workspace and affected Miri remain pending. Post-preflight
+  write/free fault injection, reused-record rollback after an unexpected
+  failure, and retry or dual-error ownership remain open. No in-tree production
+  caller beyond tests was found.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid

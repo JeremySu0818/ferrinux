@@ -9,18 +9,12 @@ operation and a stale-pair regression with a no-conflict control.
 Prior allocator gates and preflight receipts are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
 Earlier directional recovery has native debug/release and Clippy passes.
-Debug/release workspace jobs passed 1,954 tests for the VMA caller fixes through
-`remap_file_pages` and merge recovery; affected Miri remains pending. Brk-overlap
-jobs `1f211c36941e`/`eba843ae0cef` each passed 1,954 tests. Early/partial
-`do_mprotect` recovery passes native debug/release; debug/release workspace jobs
-`6941379d4545`/`01814f563120` each passed 1,954 tests. The brk attribute/merge
-candidate passes native debug/release; debug/release workspace jobs
-`6db9564e0522`/`e3d4ca3e1972` each passed 1,954 tests. Sticky merge candidate
-passes native debug/release; workspace job `f5b9d08ab411` passed 1,954 tests.
-Sticky debug/release jobs `f5b9d08ab411`/`880bc7188ac8` each passed 1,954 tests.
-`replace_all` preflight probes pass; post-preflight failure injection, affected
-Miri, and unmodeled merge attributes remain open. Allocator/VMA recovery is not
-closed. Handoff:
+Debug/release workspace jobs passed 1,954 tests for VMA fixes through sticky
+merges and brk attributes; affected Miri remains pending. The permanent
+`replace_all` preflight regression passes native debug/release; debug job
+`06e0b84419a8` passed 1,954 tests. Full release, post-preflight failure
+injection, affected Miri, and unmodeled merge attributes remain open.
+Allocator/VMA recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
