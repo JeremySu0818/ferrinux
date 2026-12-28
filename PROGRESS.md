@@ -11,14 +11,15 @@ verification receipts with the enabled hook. Release workspace `82d90e0fa156`
 passed 1,918 tests in the release profile at `dc769f94` with zero failed or
 ignored cases; its raw log and identity receipt are under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/`.
-Earlier debug/native receipts (`77792a197dfc`, 1,918 tests and 306/profile)
-are in that directory. Barn preflight is committed at `107f9378`, and the
-combined immediate-free correction at `da634411`; evidence is under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/`.
+Earlier receipts are in that directory. Barn preflight `107f9378` and combined
+immediate-free `da634411` evidence is under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`.
 Live affected targets and full native 310/310 pass in both profiles; exact-HEAD
 debug workspace `2852a4862d57` passed 1,922 tests with matching staged identity.
 Its last-free and shrink regressions are covered, but the full buddy-failure
-matrix remains open.
+matrix remains open. A separate `refill_sheaf_from_barn` scratch candidate
+passes 55/55 sheaf tests in both profiles; caller integration and full
+native/workspace verification remain open.
 
 Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; raw evidence is
 archived under
