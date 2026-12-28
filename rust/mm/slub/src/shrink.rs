@@ -153,8 +153,8 @@ fn chain_push_tail(
 
 /// Validate every empty TYPESAFE partial slab before shrink changes any list
 /// or counter. Each slab will be passed to the same deferred-release operation
-/// after the discard chain is built; an invalid existing continuation must not
-/// strand the whole chain after `dec_slabs_node`.
+/// after the discard chain is built; an invalid free-page record or existing
+/// continuation must not strand the whole chain after `dec_slabs_node`.
 fn preflight_deferred_discard(
     state: &mut SlubState,
     model: &BuddyObjModel<'_>,
@@ -169,6 +169,7 @@ fn preflight_deferred_discard(
         let inuse = crate::slabmem::inuse(model, pfn)?;
         let objects = crate::slabmem::objects(model, pfn)?;
         if inuse == 0 && objects != 0 {
+            crate::slab::preflight_free_page_zone(model, pfn)?;
             state.rcu.validate_slab_defer(model, pfn)?;
         }
         cur = crate::slabmem::list_next(model, pfn)?;
@@ -176,8 +177,8 @@ fn preflight_deferred_discard(
     Ok(())
 }
 
-/// Validate immediate (non-RCU) empty-slab buddy zone gates before barn or
-/// partial-list surgery. Other buddy-free failure legs remain separate.
+/// Validate immediate (non-RCU) empty-slab buddy zone and order gates before
+/// barn or partial-list surgery. Other buddy-free failure legs remain separate.
 fn preflight_immediate_discard(
     state: &SlubState,
     model: &BuddyObjModel<'_>,

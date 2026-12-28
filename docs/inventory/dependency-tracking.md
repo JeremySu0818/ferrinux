@@ -53,6 +53,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   They cover invalid barn objects and charged lookups plus the zone-initialized
   last-free and shrink cases; they do not close `smp`, `discard`, `reclaim`, or
   the remaining buddy, public-bulk, payload, and live-concurrency gates.
+- The zone/order preflight and deferred enqueue/shrink corrections are recorded in
+  [order-preflight evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/README.md).
+  Native debug/release and the debug workspace passed for the combined candidate;
+  PCP capacity, alignment/range (scratch only), public-bulk recovery, and live
+  concurrency remain open.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

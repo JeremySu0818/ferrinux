@@ -6,28 +6,23 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Local partial commits include the deferred-preflight, main-batch unlock, and
-verification receipts with the enabled hook. Release workspace `82d90e0fa156`
-passed 1,918 tests in the release profile at `dc769f94` with zero failed or
-ignored cases; its raw log and identity receipt are under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/main-unlock-20261228/`.
-Earlier receipts are in that directory. Barn preflight `107f9378` and combined
-immediate-free `da634411` evidence is under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`.
-Live affected and full native 310/310 pass in both profiles; exact-HEAD debug
-workspace `2852a4862d57` passed 1,922 tests with matching staged identity.
-Last-free and shrink regressions are covered; other buddy failures remain open.
-Scratch `refill_sheaf_from_barn` passes 55/55 sheaf tests; deferred PCP
-preflight passes its new RCU/free regressions in both profiles. Caller
-integration and full native/workspace verification remain open.
+Earlier native/workspace receipts are under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/`; release workspace
+`82d90e0fa156` passed 1,918 tests and debug workspace `2852a4862d57` passed 1,922.
 
-Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; raw evidence is
-archived under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/miri-failed-8b31651910f6-20261228/`;
-fresh Miri (`free_tests`/`shrink_tests`), release workspace for the
-combined candidate, payload, and QEMU remain open; heavy gates are deferred at 1.4Gi available memory. Public-bulk recovery,
-prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck; QEMU
-remains 11.1.4.
+The zone/order preflight covers immediate free, deferred enqueue, shrink, and
+direct `free_slab`. Jobs `75eaf1018ad7` and `336fb58c0e32` passed 312 and 314
+tests per profile for their snapshots. The combined affected targets pass in
+both profiles; debug workspace `1ebf8c9ff83c` passed 1,926 tests. A separate
+scratch alignment/range candidate passes 16 shrink tests but is not promoted.
+Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
+Failed snapshot `8305f362ed54` lacked `tools/oracle`; the live retry supplied it.
+
+Miri `8b31651910f6` failed with signal 9 in `sheaf_tests`; see the archived
+`miri-failed-8b31651910f6-20261228/` evidence. Fresh Miri, release workspace,
+payload, and QEMU remain open; heavy gates await memory headroom. Public-bulk
+recovery, prefill/Maple Tree, and SMP/IRQ/hotplug stay open. `smp` stays recheck;
+QEMU remains 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

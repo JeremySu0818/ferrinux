@@ -1949,19 +1949,20 @@ pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
     let mut objects = crate::slabmem::objects(model, base_pfn)?;
 
     // A deferred discard must not fail after the freelist, partial list, or
-    // node counters have changed. Check the continuation before the first
-    // mutation; the actual enqueue repeats this validation immediately before
-    // writing its own metadata.
+    // node counters have changed. Check the free-page and continuation before
+    // the first mutation; the actual enqueue repeats this validation immediately
+    // before writing its own metadata.
     if s.flags & SLAB_TYPESAFE_BY_RCU != 0
         && initial_new_inuse == 0
         && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)
         && state.node_lists()[df.cache_id as usize].partial_len() as u32 >= s.min_partial
     {
+        crate::slab::preflight_free_page_zone(model, base_pfn)?;
         state.rcu().validate_slab_defer(model, base_pfn)?;
     }
 
     // An immediate discard has the same ownership boundary: validate the
-    // buddy zone before the freelist, partial list, or node counters change.
+    // buddy zone and order before the freelist, partial list, or node counters change.
     if s.flags & SLAB_TYPESAFE_BY_RCU == 0
         && initial_new_inuse == 0
         && (initial_was_full || crate::slabmem::on_partial(model, base_pfn)?)

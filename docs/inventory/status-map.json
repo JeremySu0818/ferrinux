@@ -205,6 +205,7 @@
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/bulk-alloc-partial-cleanup.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/barn-preflight-20261228/",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/",
+        "docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/",
         "dist/build-record-smp-relock-final-20261228.json",
         "docs/evidence/smp-locking/review-a817e93.tar.gz",
         "docs/evidence/smp-locking/queue-a60767b.tar.gz",

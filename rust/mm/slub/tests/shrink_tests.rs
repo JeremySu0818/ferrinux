@@ -671,3 +671,48 @@ fn shrink_immediate_zone_failure_preserves_partial_surgery() {
     assert_eq!(state.node_lists[id as usize].total_objects, 0);
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }
+
+#[test]
+fn shrink_deferred_order_failure_preserves_partial_surgery() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let mut cache = test_cache("shrink-deferred-order");
+    cache.flags |= slub::cache::SLAB_TYPESAFE_BY_RCU;
+    let id = state.registry.insert(cache).unwrap();
+    make_slab(&mut state, &mut model, id, 3060, 0);
+    state.node_lists[id as usize]
+        .add_partial(&mut model, 3060)
+        .unwrap();
+    let head_flags = model.memmap.page(3060).unwrap().flags;
+    let second_flags = model.memmap.page(3061).unwrap().flags;
+    model.memmap.page_mut(3060).unwrap().flags |= buddy::PG_HEAD;
+    let second = model.memmap.page_mut(3061).unwrap();
+    second.flags = (second.flags & !0xff) | (buddy::free::MAX_PAGE_ORDER as u64 + 1);
+
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::Buddy(buddy::BuddyObjError::OrderRange {
+            order: buddy::free::MAX_PAGE_ORDER + 1
+        }))
+    );
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 1);
+    assert_eq!(state.node_lists[id as usize].total_objects, 64);
+    assert_eq!(state.node_lists[id as usize].partial_len(), 1);
+    assert!(slabmem::on_partial(&model, 3060).unwrap());
+    assert!(slabmem::is_slab(&model, 3060));
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+    assert_eq!(state.rcu.pending_len(), 0);
+
+    model.memmap.page_mut(3060).unwrap().flags = head_flags;
+    model.memmap.page_mut(3061).unwrap().flags = second_flags;
+    assert_eq!(
+        __kmem_cache_do_shrink(&mut state, &mut model, &[ZONE_DMA], id),
+        Ok(0)
+    );
+    assert_eq!(state.rcu.pending_len(), 1);
+    slub::rcu::synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert!(!slabmem::is_slab(&model, 3060));
+    assert_eq!(state.node_lists[id as usize].nr_slabs, 0);
+    assert_eq!(state.node_lists[id as usize].total_objects, 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}

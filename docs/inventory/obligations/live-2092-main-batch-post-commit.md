@@ -102,12 +102,14 @@ and `shrink_defer_error_preserves_partial_surgery` retain the failing traces,
 verify unchanged ownership after the error, and repair/retry/drain exactly once.
 Evidence is under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/post-dec-deferred-preflight-20261228/`.
-The zone-initialized immediate non-RCU `__free_slab` and shrink cases are now
-covered by the combined preflight, with last-free and shrink repair/retry and
-block reuse. Other buddy-free failure legs, deferred RCU release, and later
-charged-free/PCS failures remain open. Barn invalid-object and charged-lookup
-preflight is also covered; it does not close all barn failure recovery. Evidence
-is under `docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/`.
+The zone/order preflight now covers immediate non-RCU `__free_slab`, deferred
+enqueue/callback, and shrink, with last-free and shrink repair/retry and block
+reuse. PCP capacity, alignment/range, list/post-prepare, and later
+charged-free/PCS failures remain open; alignment/range has only a separate
+scratch candidate. Barn invalid-object and charged-lookup preflight is also
+covered; it does not close all barn failure recovery. Evidence is under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`
+and `docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/`.
 Public `kmem_cache_free_bulk` and the PCS slow-path fallback still use the
 non-remainder bulk loop; post-builder error recovery and its input-order/ownership
 contract remain an open case. The disposable probe

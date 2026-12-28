@@ -1,0 +1,88 @@
+# Free-page order preflight verification
+
+## Failed snapshot attempt
+
+Job `8305f362ed54` ran at HEAD `37818f2bd9d07a4a612ef317841d6b9c45220169`
+with staged Rust snapshot `177f05159ef65657b2a54499beea842da2dd7f8086aff3a6aa6d57a3d8788da3`.
+It exited `101`; `matches_index=true` describes only the staged Rust inputs.
+The raw log is `native-snapshot-failed-8305f362ed54.log.gz`, and the job receipt is
+`native-snapshot-failed-8305f362ed54-job.json`.
+
+The debug targets completed successfully up to `slub_init_oracle_dump`, including
+the new immediate and deferred order regressions. That target failed because the
+Rust-only snapshot did not contain
+`tools/oracle/slub-init/scenarios.txt`. The command used `&&`, so the release
+profile did not run. This is a missing-test-input failure, not a passing full
+native gate and not an observed allocator regression.
+
+## Passing live native run
+
+Job `75eaf1018ad7` ran the complete debug and release SLUB crate in the live
+tree at HEAD `37818f2bd9d07a4a612ef317841d6b9c45220169`, with exit `0`.
+The raw log is `native-live-passed-75eaf1018ad7.log.gz`, and the receipt is
+`native-live-passed-75eaf1018ad7-job.json`. Each profile passed **312 tests**
+across 27 integration targets plus doc-tests, with zero failed and zero ignored
+cases. The live Rust/tools worktree matched the index when inspected.
+
+This receipt covers the staged zone/order guard and the immediate last-free and
+deferred-callback regressions only. Later scratch-only deferred-enqueue and
+deferred-shrink changes are not included. Workspace, release-workspace, Miri,
+payload, QEMU, and live SMP/IRQ/CPU-hotplug gates remain separate and open.
+
+## Deferred enqueue and shrink counterexamples
+
+The distinguishing input is a `SLAB_TYPESAFE_BY_RCU` cache with a two-object
+slab at PFN 0 and an empty partial slab at PFN 3060. Setting the compound order
+byte to `MAX_PAGE_ORDER + 1` distinguishes the early free-page validation from
+the old deferred path.
+
+- `deferred-enqueue-order-before.log.gz`: the old enqueue returned `Ok(())`, with
+  `inuse=0` and one pending RCU entry. The fixed trace returns
+  `BuddyObjError::OrderRange`, preserves `inuse=1`, the 4096-byte charge, and an
+  empty queue, then repairs and drains the retry.
+- `deferred-shrink-order-before.log.gz`: removing only the scratch shrink guard
+  returned `Ok(0)` instead of the expected order error. The fixed trace preserves
+  the partial list, counters, slab record, and charge before repair and retry.
+- `scratch-affected-debug.log.gz` and `scratch-affected-release.log.gz`: the scratch
+  affected targets passed 27 free, 15 RCU, 51 sheaf, 15 shrink, and 22 slab
+  tests in each profile.
+- `live-affected-debug.log.gz` and `live-affected-release.log.gz`: the same affected
+  targets passed with the combined live candidate.
+
+The earlier `75eaf1018ad7` native pass is retained as historical evidence for
+its smaller snapshot. Job `336fb58c0e32` then passed the complete combined
+candidate in the live tree at the same HEAD: **314 tests in each profile**, with
+zero failed and zero ignored cases across 27 integration targets plus doc-tests.
+Its raw log is `native-combined-passed-336fb58c0e32.log.gz`, and its receipt is
+`native-combined-passed-336fb58c0e32-job.json`; the live Rust/tools worktree
+matched the staged index when inspected. This covers the deferred-enqueue and
+shrink changes, but not the separate alignment candidate. The debug workspace
+gate passed separately as described below; release-workspace, Miri, payload,
+QEMU, and live SMP/IRQ/CPU-hotplug gates remain open.
+
+## Separate scratch alignment candidate
+
+An odd-PFN slab marked as order 1 provides a neighboring distinguishing input.
+`misaligned-shrink-before.log.gz` records the old vmstat-underflow panic.
+`misaligned-shrink-after.log.gz` and the final debug/release logs record the scratch
+`MisalignedFree` result with the slab, partial list, counters, and 4096-byte charge
+preserved, followed by successful repair and shrink. The scratch alignment and
+range checks also passed the affected targets in both profiles
+(`misaligned-affected-debug.log.gz` and `misaligned-affected-release.log.gz`). This is a
+separate candidate and is not included in the combined live native receipt or in
+any closure claim.
+
+## Workspace gate
+
+Job `1ebf8c9ff83c` ran `cargo test --workspace --locked` with one Cargo worker
+at the same HEAD. The original `workspace-combined.log.gz` records the base,
+pin, staged raw diff, command, all target results, and final `Exit 0`. Inspection
+found 351 result blocks and **1,926 passed tests**, with zero failed, zero
+ignored, and no running-count mismatches. The runner receipt is
+`workspace-runner-1ebf8c9ff83c.log.gz`, and the job receipt is
+`workspace-1ebf8c9ff83c-job.json`.
+
+The log's warnings are limited to `drivers-i2c` and `memblock`; touched SLUB
+formatting and Clippy checks were clean. This is a debug workspace result only.
+Release workspace, fresh Miri, payload, QEMU, and live SMP/IRQ/CPU-hotplug gates
+remain open, and the separate alignment candidate is not included.

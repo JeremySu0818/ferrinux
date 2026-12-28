@@ -731,3 +731,56 @@ fn deferred_continuation_error_preserves_new_slab_links() {
     assert_eq!(slabmem::list_next(&model, second.base_pfn).unwrap(), next);
     assert_eq!(slabmem::list_prev(&model, second.base_pfn).unwrap(), prev);
 }
+
+#[test]
+fn deferred_order_failure_preserves_slab_and_retry() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let alloc = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("slab");
+    assert_eq!(alloc.base_pfn, 800);
+    free_slab_deferred(&mut state, &mut model, id, 800).unwrap();
+    assert_eq!(state.rcu.pending_len(), 1);
+    let head_flags = model.memmap.page(800).unwrap().flags;
+    let second_flags = model.memmap.page(801).unwrap().flags;
+
+    model.memmap.page_mut(800).unwrap().flags |= buddy::PG_HEAD;
+    let second = model.memmap.page_mut(801).unwrap();
+    second.flags = (second.flags & !0xff) | (buddy::free::MAX_PAGE_ORDER as u64 + 1);
+    assert_eq!(
+        synchronize_rcu(&mut state, &mut model, &zonelist),
+        Err(slub::slab::SlabError::Buddy(
+            buddy::BuddyObjError::OrderRange {
+                order: buddy::free::MAX_PAGE_ORDER + 1
+            }
+        ))
+    );
+    assert!(slabmem::is_slab(&model, 800));
+    assert_eq!(state.vmstat.unreclaimable_b, 4096);
+    assert_eq!(state.rcu.pending_len(), 1);
+
+    model.memmap.page_mut(800).unwrap().flags = head_flags;
+    model.memmap.page_mut(801).unwrap().flags = second_flags;
+    assert_eq!(synchronize_rcu(&mut state, &mut model, &zonelist), Ok(1));
+    assert!(!slabmem::is_slab(&model, 800));
+    assert_eq!(state.rcu.pending_len(), 0);
+    assert_eq!(state.vmstat.unreclaimable_b, 0);
+}
