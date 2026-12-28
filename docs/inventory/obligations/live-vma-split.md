@@ -207,8 +207,8 @@ now preflights records, checks iteration and post-split reads and `set`, account
 only after a successful write, and checks the successful-path merge. The fixed
 regression is in `mlock-read-after.log.gz`; remaining address-selection and
 `remap_file_pages` read-error paths stay open. Debug workspace job
-`06efe6d72c36` passed 1,954 tests with matching staged inputs; the full release
-workspace and Miri verification remain open.
+`06efe6d72c36` and full release workspace job `398c12dd0730` passed 1,954 tests
+at revision `2e63310b`; Miri verification remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, `brk`, and `mlock` fixes and currently has

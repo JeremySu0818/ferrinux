@@ -149,8 +149,11 @@ in-tree stores are migrated. The default start-split operation returns
   preserve the pre-existing fmt failure at the exact base and candidate.
   `mlock-workspace.log.gz` records job `06efe6d72c36`: exit 0, 1,954 passed tests
   in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
-  identities matching the index. The full release workspace and Miri runs for
-  this caller remain pending.
+  identities matching the index. `mlock-release-workspace.log.gz` records job
+  `398c12dd0730` at revision `2e63310b`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `7b1e47bb82731a229f4993d541eeb3e430ddb1abb7a1231a9312d08df6cb4bee`.
+  Affected Miri and live integration verification remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

@@ -15,8 +15,9 @@ candidate has a scratch regression and native passes; debug workspace job
 `ba2659389355` and full release workspace job `4dea0b82cd1f` passed 1,954 tests
 at revision `dbacdff0`; affected Miri runs remain pending. The current `do_mlock`
 candidate has a scratch regression and native passes. Debug workspace job
-`06efe6d72c36` passed 1,954 tests; the full release workspace and affected Miri
-runs remain pending. Allocator/VMA recovery is not closed. Handoff:
+`06efe6d72c36` and full release workspace job `398c12dd0730` passed 1,954 tests
+at revision `2e63310b`; affected Miri runs remain pending. Allocator/VMA recovery
+is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
