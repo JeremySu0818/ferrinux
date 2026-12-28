@@ -1302,7 +1302,7 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
             return Err(-12);
         }
     }
-    mm.try_merge_adjacent()?;
+    mm.try_merge_adjacent_range(start, end)?;
     if gap {
         return Err(-12); // -ENOMEM
     }
@@ -1544,8 +1544,8 @@ pub fn do_mlock<S: VmaStore>(
         i += 1;
     }
     // `mlock_fixup` merges VMAs whose flags
-    // became identical again.
-    mm.try_merge_adjacent()?;
+    // became identical again, but only within the modified range.
+    mm.try_merge_adjacent_range(start, end)?;
     Ok(())
 }
 

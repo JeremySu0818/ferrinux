@@ -2750,4 +2750,188 @@ mod checked_read_tests {
             .join()
             .unwrap();
     }
+
+    #[test]
+    fn madvise_mlock_scope_preserves_outside_records() {
+        let a = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ | crate::VM_MAYREAD,
+            vm_pgoff: 1,
+            vm_file: 0,
+            allocated: true,
+        };
+        let c = VmArea {
+            vm_start: 0x4000,
+            vm_end: 0x5000,
+            vm_flags: crate::VM_READ | crate::VM_MAYREAD,
+            vm_pgoff: 4,
+            ..a
+        };
+        let d = VmArea {
+            vm_start: 0x5000,
+            vm_end: 0x6000,
+            vm_pgoff: 5,
+            ..c
+        };
+        let mut madv = crate::MmStruct::default();
+        madv.vmas[0] = Some(a);
+        madv.vmas[1] = Some(c);
+        madv.vmas[2] = Some(d);
+        madv.map_count = 3;
+        let madv_result = crate::do_madvise(
+            &mut madv,
+            0x1000,
+            0x1000,
+            crate::MADV_DONTFORK,
+        );
+        std::println!(
+            "madvise_scope result={madv_result:?} map_count={} final_a={:?} final_c={:?} final_d={:?}",
+            madv.map_count,
+            madv.vmas[0],
+            madv.vmas[1],
+            madv.vmas[2]
+        );
+        assert_eq!(madv_result, Ok(()));
+        assert_eq!(madv.map_count, 3);
+        assert_eq!(
+            madv.vmas[0].unwrap().vm_flags & crate::VM_DONTCOPY,
+            crate::VM_DONTCOPY
+        );
+        assert_eq!(madv.vmas[1], Some(c));
+        assert_eq!(madv.vmas[2], Some(d));
+
+        let mut lock = crate::MmStruct::default();
+        lock.vmas[0] = Some(a);
+        lock.vmas[1] = Some(c);
+        lock.vmas[2] = Some(d);
+        lock.map_count = 3;
+        let lock_result = crate::do_mlock(
+            &mut lock,
+            0x1000,
+            0x1000,
+            true,
+            u64::MAX,
+            true,
+            true,
+        );
+        std::println!(
+            "mlock_scope result={lock_result:?} map_count={} final_a={:?} final_c={:?} final_d={:?}",
+            lock.map_count,
+            lock.vmas[0],
+            lock.vmas[1],
+            lock.vmas[2]
+        );
+        assert_eq!(lock_result, Ok(()));
+        assert_eq!(lock.map_count, 3);
+        assert_eq!(
+            lock.vmas[0].unwrap().vm_flags & crate::VM_LOCKED,
+            crate::VM_LOCKED
+        );
+        assert_eq!(lock.vmas[1], Some(c));
+        assert_eq!(lock.vmas[2], Some(d));
+    }
+
+    #[test]
+    fn slab_sibling_scope_preserves_outside_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(operation: u8, fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 3 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: crate::VM_READ | crate::VM_MAYREAD,
+                        vm_pgoff: 1,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let c = VmArea {
+                        vm_start: 0x4000,
+                        vm_end: 0x5000,
+                        vm_flags: crate::VM_READ | crate::VM_MAYREAD,
+                        vm_pgoff: 4,
+                        ..a
+                    };
+                    let d = VmArea {
+                        vm_start: 0x5000,
+                        vm_end: 0x6000,
+                        vm_pgoff: 5,
+                        ..c
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(c).unwrap();
+                    mm.insert(d).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let result = match operation {
+                        0 => crate::do_madvise(
+                            &mut mm,
+                            0x1000,
+                            0x1000,
+                            crate::MADV_DONTFORK,
+                        ),
+                        1 => crate::do_mlock(
+                            &mut mm,
+                            0x1000,
+                            0x1000,
+                            true,
+                            u64::MAX,
+                            true,
+                            true,
+                        ),
+                        _ => unreachable!(),
+                    };
+                    let expected_a = VmArea {
+                        vm_flags: if operation == 0 {
+                            a.vm_flags | crate::VM_DONTCOPY
+                        } else {
+                            a.vm_flags | crate::VM_LOCKED
+                        },
+                        ..a
+                    };
+                    let expected_locked = if operation == 0 { 0 } else { 1 };
+                    std::println!(
+                        "slab_sibling operation={operation} fail_free={fail_free} result={result:?} map_count={} final_a={:?} final_c={:?} final_d={:?} locked_vm={}",
+                        mm.map_count(),
+                        mm.get(0),
+                        mm.get(1),
+                        mm.get(2),
+                        mm.locked_vm()
+                    );
+                    assert_eq!(result, Ok(()));
+                    assert_eq!(mm.map_count(), 3);
+                    assert_eq!(mm.get(0), Some(expected_a));
+                    assert_eq!(mm.get(1), Some(c));
+                    assert_eq!(mm.get(2), Some(d));
+                    assert_eq!(mm.locked_vm(), expected_locked);
+                }
+                for operation in 0..2 {
+                    run(operation, false, 965 + operation as u64 * 2);
+                    run(operation, true, 966 + operation as u64 * 2);
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }

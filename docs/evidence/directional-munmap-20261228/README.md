@@ -285,6 +285,23 @@ in-tree stores are migrated. The default start-split operation returns
   `1d6a32511af186091263762ae74da91b045b44e93ac2aa72c65ffee7bc8444f2`.
   Affected Miri remains pending. The `do_madvise` and `do_mlock` global merge
   callers remain follow-up.
+- `sibling-read-before.log.gz` shows A-only `do_madvise` and `do_mlock` calls
+  coalescing unrelated C/D records. The candidate switches both final merge
+  calls to `try_merge_adjacent_range`; `sibling-read-after.log.gz` verifies C/D
+  remain unchanged. `sibling-inline-focused.log.gz` and
+  `sibling-slab-focused.log.gz` cover inline and slab normal and forced-free
+  cases. `sibling-lib-debug.log.gz` and `sibling-lib-release.log.gz` each pass
+  25 lib tests; native debug and release each pass 46 integration tests;
+  `sibling-clippy.log.gz` passes. `sibling-fmt-base.log.gz` and
+  `sibling-fmt-final.log.gz` preserve the pre-existing fmt failure.
+  `sibling-workspace.log.gz` records job `a844d30f75b9`: exit 0, 1,954 passed
+  tests in 351 result blocks, zero failed and zero ignored, with both staged
+  Rust blob identities matching the index. Its raw SHA-256 is
+  `2a8d66f8ddac9b511606d9f77ae9d7f2fb3879a82f26de6b99f4a8fcb41be59d`.
+  The workspace uses `mmap` with `test = false`; the focused sibling logs remain
+  the regression evidence. Full release workspace and affected Miri remain
+  pending. No production global merge callers remain; compatibility defaults
+  are retained for external stores.
 - `replace-all-preflight-probe.log.gz` verifies that insufficient `pool.inuse`
   and a shortened backing window each make `SlabMmStruct::replace_all` return
   `-ENOMEM` with the original record and map count unchanged. The permanent

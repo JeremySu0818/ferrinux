@@ -164,10 +164,12 @@ read-error audit is explicitly scoped as follows:
   userfaultfd, and anonymous-VMA attributes and write failure atomicity remain
   open; represented `VM_SOFTDIRTY` sticky merge handling is covered separately.
 - `do_mlock`: preflight, checked iteration and post-split reads, checked `set`,
-  accounting after a successful write, and checked successful-path merge are
-  implemented; split/write/merge failure atomicity remains open.
+  accounting after a successful write, and range-scoped successful-path merge
+  are implemented; unrelated records outside the range are preserved, while
+  split/write/merge failure atomicity remains open.
 - `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
-  merge now use checked operations with pre-mutation read validation; original
+  range-scoped merge now use checked operations with pre-mutation read
+  validation; unrelated records outside the range are preserved, while original
   record write/release failure injection remains open.
 - `mmap_region` / `do_mmap_inner` / `do_mremap`: fixed-target and region
   intersection calls now use `try_find_vma_intersection`.
@@ -179,8 +181,8 @@ read-error audit is explicitly scoped as follows:
   mismatches retain `-EINVAL`.
 - Merge recovery (`try_merge_adjacent` / `insert_region`): failed removal now
   restores the current left record; earlier completed merges may persist.
-  `do_brk` and early `do_mprotect` compatibility merge calls, rollback failure,
-  and dual-error ownership remain open.
+  Production merge callers use checked or range-scoped operations; external
+  compatibility defaults, rollback failure, and dual-error ownership remain open.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
   methods still convert backing read failures to `None`; checked variants or an
   explicit error contract are required before those paths can be called
@@ -308,7 +310,19 @@ its raw log is `scope-workspace.log.gz`. Full release workspace and affected Mir
 remain open. Full release workspace job `a0f93b2454c0` passed 1,954 tests at
 committed revision `1031522f` with a clean source tree; its raw log is
 `scope-release-workspace.log.gz`. Affected Miri remains open. The `do_madvise`
-and `do_mlock` global merge callers remain follow-up.
+and `do_mlock` callers now use the same scoped operation.
+
+A disposable-export sibling scope probe
+(`docs/evidence/directional-munmap-20261228/sibling-read-before.log.gz`) showed
+A-only `do_madvise` and `do_mlock` calls coalescing unrelated C/D records. The
+candidate switches both final merge calls to `try_merge_adjacent_range`;
+`sibling-read-after.log.gz` verifies C/D remain unchanged. Inline and slab
+normal and forced-free regressions pass, along with native lib/integration debug
+and release suites and Clippy. Debug workspace job `a844d30f75b9` passed 1,954
+tests with zero failures or ignores and matching staged Rust inputs; its raw log
+is `sibling-workspace.log.gz`. Full release workspace and affected Miri remain
+pending. No production global merge callers remain; compatibility defaults are
+retained for external stores.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed
