@@ -1031,6 +1031,30 @@ struct RemapSegment {
     target_offset: u64,
 }
 
+fn clear_locked_vma<S: VmaStore>(mm: &mut S, addr: u64) -> Result<bool, i32> {
+    for i in 0..mm.map_count() {
+        let Some(v) = mm.try_get(i)? else {
+            continue;
+        };
+        if v.vm_start <= addr && addr < v.vm_end {
+            let was_locked = v.vm_flags & VM_LOCKED != 0;
+            if was_locked
+                && !mm.set(
+                    i,
+                    VmArea {
+                        vm_flags: v.vm_flags & !(VM_LOCKED | VM_LOCKONFAULT),
+                        ..v
+                    },
+                )
+            {
+                return Err(-12);
+            }
+            return Ok(was_locked);
+        }
+    }
+    Err(-14)
+}
+
 /// Move a fixed, equal-length range one source segment at a time, preserving
 /// the source gaps and per-VMA attributes as `remap_move()` does.
 fn remap_move_fixed<S: VmaStore>(
@@ -1110,7 +1134,11 @@ fn remap_move_fixed<S: VmaStore>(
             new_vma.vm_pgoff,
             new_vma.vm_file,
         )?;
-        if !dont_unmap {
+        if dont_unmap {
+            if clear_locked_vma(mm, segment.source_start)? {
+                mm.add_locked_vm(-((segment.source_len >> PAGE_SHIFT) as i64));
+            }
+        } else {
             do_munmap(mm, segment.source_start, segment.source_len)?;
         }
         if first_target.is_none() {

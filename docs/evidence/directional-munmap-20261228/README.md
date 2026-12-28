@@ -394,7 +394,28 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- Map-count preflight follow-up adds the pinned early headroom arithmetic before
+- `DONTUNMAP` lock-accounting follow-up clears lock bits on the old VMA after
+  copying and undoes the destination locked-page charge when the old VMA was
+  locked: `locked-before.log.gz` shows the source still locked with
+  `locked_vm = 2`; `locked-after-scratch.log.gz` passes locked and unlocked
+  probes; `locked-existing-after.log.gz` is the full scratch crate pass.
+  Production clears `VM_LOCKED | VM_LOCKONFAULT` on the source and subtracts the
+  copied locked pages only after a successful clear. `locked-focused-debug.log.gz`
+  and `locked-focused-release.log.gz` each pass 35 `mmap_tests` tests;
+  `locked-integration-debug.log.gz` and `locked-integration-release.log.gz` each
+  pass 60 integration tests; `locked-lib-debug.log.gz` and
+  `locked-lib-release.log.gz` each pass 27 lib tests; `locked-clippy.log.gz`
+  passes. `locked-workspace.log.gz` (debug) and
+  `locked-release-workspace.log.gz` (release) each pass 1,968 tests with zero
+  failures and zero ignores; their raw SHA-256 values are
+  `8b5a7d0ad5e3db8c5e724b51d8859b8891e584d523fbeb632b04ce4f6559990d` and
+  `495075004109614e3dd1d5a48c933c8bb5082b7b6047ea78ce91048f88944234`.
+  `locked-fmt-base.log.gz` and `locked-fmt-candidate.log.gz` have the same 12
+  normalized pre-existing diff blocks. Self-merge behavior, later failure
+  ownership, the source-unmap conflict, runtime C differential, and affected
+  Miri remain open.
+- Map-count preflight follow-up (superseded by the lock-accounting follow-up above)
+  adds the pinned early headroom arithmetic before
   destination unmap, using the model's `MAX_VMAS` limit: `capacity-before.log.gz`
   shows a count-63 move succeeding after unmap instead of returning `-ENOMEM`;
   `capacity-after-scratch-2.log.gz` passes the `+2` boundaries 62/63/64 and the

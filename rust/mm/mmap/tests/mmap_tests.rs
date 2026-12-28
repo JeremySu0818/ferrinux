@@ -603,6 +603,21 @@ fn mremap_full_mm(count: usize) -> MmStruct {
     mm
 }
 
+fn mremap_locked_mm(locked: bool) -> MmStruct {
+    let mut mm = MmStruct::default();
+    mm.vmas[0] = Some(VmArea {
+        vm_start: 0x1000,
+        vm_end: 0x2000,
+        vm_flags: VM_READ | VM_MAYREAD | if locked { VM_LOCKED } else { 0 },
+        vm_pgoff: 0,
+        vm_file: 0,
+        allocated: true,
+    });
+    mm.map_count = 1;
+    mm.locked_vm = if locked { 1 } else { 0 };
+    mm
+}
+
 fn mremap_record(mm: &MmStruct, start: u64, end: u64) -> VmArea {
     mm.vmas[mm.find_vma_intersection(start, end).unwrap()].unwrap()
 }
@@ -916,6 +931,42 @@ fn do_mremap_map_count_preflight() {
             assert_eq!(mm.vmas, before);
         }
     }
+}
+
+#[test]
+fn do_mremap_dontunmap_lock_accounting() {
+    let mut mm = mremap_locked_mm(true);
+    let result = do_mremap(
+        &mut mm,
+        0x1000,
+        PAGE_SIZE,
+        PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE | MREMAP_DONTUNMAP,
+        0x4000,
+    );
+    assert_eq!(result, Ok(0x4000));
+    let source = mremap_record(&mm, 0x1000, 0x2000);
+    let target = mremap_record(&mm, 0x4000, 0x5000);
+    assert_eq!(source.vm_flags & VM_LOCKED, 0);
+    assert_ne!(target.vm_flags & VM_LOCKED, 0);
+    assert_eq!(mm.locked_vm, 1);
+
+    let mut mm = mremap_locked_mm(false);
+    let result = do_mremap(
+        &mut mm,
+        0x1000,
+        PAGE_SIZE,
+        PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE | MREMAP_DONTUNMAP,
+        0x4000,
+    );
+    assert_eq!(result, Ok(0x4000));
+    assert_eq!(mm.locked_vm, 0);
+    assert!(mm
+        .vmas
+        .iter()
+        .flatten()
+        .all(|v| v.vm_flags & VM_LOCKED == 0));
 }
 
 #[test]

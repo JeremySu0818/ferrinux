@@ -455,6 +455,16 @@ tests at base `3a71ed78`. Live `max_map_count` sysctl mapping, file-specific
 restrictions, later failure ownership, the source-unmap conflict, runtime C
 differential, and affected Miri remain open.
 
+The `DONTUNMAP` lock-accounting follow-up clears `VM_LOCKED | VM_LOCKONFAULT`
+on the old VMA after copying and subtracts copied locked pages only after a
+successful clear, preserving the destination lock and initial `locked_vm`.
+Regressions cover locked and unlocked sources. Native debug/release pass 27 lib
+and 60 integration tests each, Clippy passes, and
+`locked-workspace.log.gz`/`locked-release-workspace.log.gz` each pass 1,968
+tests at base `71be1f51`. Self-merge behavior, live `max_map_count` sysctl
+mapping, file-specific restrictions, later failure ownership, the source-unmap
+conflict, runtime C differential, and affected Miri remain open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target
