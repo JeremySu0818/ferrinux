@@ -2035,6 +2035,48 @@ fn bulk_alloc_slow_error_still_frees_fast_path_object() {
 }
 
 #[test]
+fn bulk_refill_rejects_bad_freelist_before_detach() {
+    let mut model = seeded_model();
+    seed_blocks(&mut model, 921, 1);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let (a, _b) = setup_ab(&mut state, &mut model, &zonelist);
+    let _main = setup_main(&mut state, a);
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("block 921");
+    assert_eq!(slab.base_pfn, 921);
+    let mut out = [0u64; 64];
+    take_from_slab(&mut state, &mut model, a, 921, &mut out, 61);
+
+    // Write a raw invalid next address: set_freepointer correctly rejects this
+    // value, so the fixture must inject the corrupted backing bytes directly.
+    let bad_next = object_address(921, 64, 999).to_le_bytes();
+    slabmem::write_bytes(&mut model, object_address(921, 64, 61), &bad_next).unwrap();
+
+    let sentinel = 0xdead_beef_cafe_f00d;
+    let mut p = [sentinel];
+    let result = kmem_cache_alloc_bulk(&mut state, &mut model, &zonelist, a, GFP_KERNEL, &mut p);
+    assert_eq!(result, Err(SlabError::ObjectIndexOutOfRange(999)));
+    let observed = (
+        slabmem::inuse(&model, 921).unwrap(),
+        slabmem::freelist_head(&model, 921).unwrap(),
+        slabmem::on_partial(&model, 921).unwrap(),
+        state.node_lists[a as usize].partial_len(),
+        p[0],
+    );
+    assert_eq!(observed, (61, 61, true, 1, sentinel));
+}
+
+#[test]
 fn discard_typesafe_defer_error_preserves_uncommitted_last_free() {
     use slub::rcu::{RcuKind, RCU_QUEUE_CAP};
 

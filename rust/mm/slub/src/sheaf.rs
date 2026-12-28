@@ -2338,6 +2338,55 @@ pub(crate) fn __kmem_cache_free_bulk_with_remainder(
 // The partial-collection + the partial chain (slub.c:3820-4045).
 // ---------------------------------------------------------------------------
 
+/// Validate the free chain that `__refill_objects_node` will detach and copy.
+/// This is a read-only model guard for corrupted backing: valid Linux chains
+/// have exactly `objects - inuse` links and a NULL terminal link.  It runs while
+/// the node lock is held and before the collection move, so rejection cannot
+/// strand a detached slab or overwrite the caller's output prefix.
+fn preflight_refill_freelist(
+    model: &BuddyObjModel<'_>,
+    cache: &KmemCache,
+    base_pfn: u64,
+    snapshot: &crate::slabmem::FreelistSnapshot,
+) -> Result<(), SlabError> {
+    let (inuse, objects, _) = crate::slabmem::counters(snapshot.counters);
+    if inuse > objects {
+        return Err(SlabError::InvalidInuse(inuse, objects));
+    }
+    let count = objects - inuse;
+    if count as usize > MAX_OBJS_PER_SLAB {
+        return Err(SlabError::ObjectsOverflow(count));
+    }
+    let mut cur = snapshot.freelist as i64 as i32;
+    if count == 0 {
+        if cur != -1 {
+            return Err(SlabError::ObjectsOverflow(1));
+        }
+        return Ok(());
+    }
+    for i in 0..count {
+        if cur < 0 {
+            return Err(SlabError::FreelistEmpty);
+        }
+        let idx = cur as u32;
+        if idx >= objects || idx as usize >= MAX_OBJS_PER_SLAB {
+            return Err(SlabError::ObjectIndexOutOfRange(idx));
+        }
+        let next = crate::slabmem::get_freepointer(model, base_pfn, cache.size, cache.offset, idx)?;
+        if i + 1 == count {
+            if next != -1 {
+                if next < 0 {
+                    return Err(SlabError::FreelistEmpty);
+                }
+                return Err(SlabError::ObjectsOverflow(count + 1));
+            }
+        } else {
+            cur = next;
+        }
+    }
+    Ok(())
+}
+
 /// `struct partial_bulk_context` (slub.c:231-236) — the collection
 /// context. The model: the `flags` field (the pfmemalloc_match input —
 /// dead: pfmemalloc always matches) dropped; the `slabs` LIST (B4b):
@@ -2422,6 +2471,55 @@ pub fn get_partial_node_bulk_with_flags<S: SlabFreeState + ?Sized>(
     max_objects: u32,
     allow_spin: bool,
 ) -> Result<bool, SlabError> {
+    get_partial_node_bulk_with_flags_impl(
+        state,
+        model,
+        cache_id,
+        pc,
+        min_objects,
+        max_objects,
+        allow_spin,
+        None,
+    )
+}
+
+/// Refill-only collection with the free-chain preflight enabled.  The cache
+/// snapshot is supplied by the caller so this does not change the public
+/// partial-collection API or its error precedence.
+#[allow(clippy::too_many_arguments)]
+fn get_partial_node_bulk_for_refill_with_flags<S: SlabFreeState + ?Sized>(
+    state: &mut S,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    pc: &mut PartialBulkContext,
+    min_objects: u32,
+    max_objects: u32,
+    allow_spin: bool,
+    cache: &KmemCache,
+) -> Result<bool, SlabError> {
+    get_partial_node_bulk_with_flags_impl(
+        state,
+        model,
+        cache_id,
+        pc,
+        min_objects,
+        max_objects,
+        allow_spin,
+        Some(cache),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn get_partial_node_bulk_with_flags_impl<S: SlabFreeState + ?Sized>(
+    state: &mut S,
+    model: &mut BuddyObjModel<'_>,
+    cache_id: u32,
+    pc: &mut PartialBulkContext,
+    min_objects: u32,
+    max_objects: u32,
+    allow_spin: bool,
+    preflight_cache: Option<&KmemCache>,
+) -> Result<bool, SlabError> {
     let lists = &mut state.node_lists()[cache_id as usize];
     // 1. the racy gate.  The pin returns before INIT_LIST_HEAD on this
     // exit, so a caller-supplied context remains untouched.
@@ -2463,6 +2561,9 @@ pub fn get_partial_node_bulk_with_flags<S: SlabFreeState + ?Sized>(
             // "we have already min and this would get us over the max"
             if pc.total_free >= min_objects && next_total > max_objects {
                 break;
+            }
+            if let Some(cache) = preflight_cache {
+                preflight_refill_freelist(model, cache, pfn, &snapshot)?;
             }
             visits += 1;
             pc.total_free = next_total;
@@ -2741,7 +2842,7 @@ pub fn __refill_objects_node_with_flags<S: SlabFreeState + ?Sized>(
     }
     let mut pc = PartialBulkContext::new();
     // 1. the collection.
-    if !get_partial_node_bulk_with_flags(
+    if !get_partial_node_bulk_for_refill_with_flags(
         state,
         model,
         cache_id,
@@ -2749,6 +2850,7 @@ pub fn __refill_objects_node_with_flags<S: SlabFreeState + ?Sized>(
         min_objects,
         max_objects,
         allow_spin,
+        &s,
     )? {
         return Ok(0);
     }

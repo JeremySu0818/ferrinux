@@ -128,5 +128,8 @@ link after one PCS object has been taken. The pre-fix trace leaves slab 921 at
 (`inuse=1`, head `0`) before propagating the original error; repair plus retry
 returns exactly slab 922 indices 1 and 2 without reusing it. This does not change
 the public-free remainder issue
-above. A slow refill that has already produced objects before an `Err` still needs
-count-aware cleanup; no new remaining-count ABI was introduced.
+above. A refill-only preflight now rejects malformed free chains before collection
+or detach; `bulk_refill_rejects_bad_freelist_before_detach` verifies the same error
+with the original slab and output buffer unchanged. Other slow-refill errors that
+occur after output still need count-aware cleanup; no new remaining-count ABI was
+introduced.

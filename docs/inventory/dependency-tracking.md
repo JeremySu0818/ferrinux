@@ -65,6 +65,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   separate from the unresolved public-free remainder and count-aware slow-refill
   error cases, and does not close live concurrency. Workspace job `ddb87e8d084a`
   passed 1,932 tests with matching staged identity.
+- Refill-only freelist preflight rejects malformed chains before collection or
+  detach without changing direct partial-collection callers. Native suites pass
+  321 tests/profile; workspace job `75a7c5c0554a` passed 1,933 tests with matching
+  staged identity. Other post-output recovery and live concurrency remain open.
 - [Allocation and consumers](foundations.md), [locking](slub-locking-audit.md)
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,

@@ -191,3 +191,26 @@ result blocks and matching staged identity
 predates the exact assertion and is historical. This is a fast-prefix cleanup
 fix only: the public-free remainder contract and count-aware cleanup after a
 partially produced slow refill remain open.
+
+## Refill freelist preflight
+
+`bulk_refill_rejects_bad_freelist_before_detach` builds a slab with 61 allocated
+and three free objects, then writes a raw next address for object index 999.
+The pre-fix trace in `bulk-refill-preflight-before.log.gz` shows the same
+`ObjectIndexOutOfRange(999)` error but with slab 921 detached (`inuse=64`,
+freelist `-1`, off partial) and `p[0]` overwritten. The refill-only preflight
+runs under the node lock after collection selection and before the partial move
+or freelist detach, returning the same error with `(61, 61, true, 1, sentinel)`
+unchanged. Direct partial-collection callers do not enable this guard.
+
+The affected free, sheaf, and shared partial-collection targets pass 30, 51, and
+3 tests in both profiles. The complete SLUB native suite passes **321 tests in
+each profile** (`bulk-refill-preflight-slub-debug.log.gz` and
+`bulk-refill-preflight-slub-release.log.gz`); formatting and Clippy are clean
+(`bulk-refill-preflight-clippy.log.gz`). An initial full debug link failed with
+`SIGBUS`; its log is retained as `bulk-refill-preflight-slub-debug-failed.log.gz`,
+and the separate retry passed. Debug workspace job `75a7c5c0554a` passed
+**1,933 tests** with 351 result blocks and matching staged identity
+(`workspace-bulk-refill-preflight.log.gz`,
+`workspace-runner-75a7c5c0554a.log.gz`, and
+`workspace-75a7c5c0554a-job.json`).
