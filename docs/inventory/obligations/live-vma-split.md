@@ -140,8 +140,9 @@ read-error audit is explicitly scoped as follows:
 - `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
   merge now use checked operations with pre-mutation read validation; original
   record write/release failure injection remains open.
-- `mmap_region` / `do_mmap_inner`: `find_vma_intersection` uses, including the
-  `do_mremap` fixed-target intersection and area-selection paths.
+- `mmap_region` / `do_mmap_inner` / `do_mremap`: fixed-target and region
+  intersection calls now use `try_find_vma_intersection`; address-selection
+  `find_vma` and iteration paths remain subject to the read-error audit.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
   methods still convert backing read failures to `None`; checked variants or an
   explicit error contract are required before those paths can be called
@@ -157,7 +158,20 @@ and `set`, and uses checked slab merging. The fixed regression passes in
 tests with matching staged inputs. Full release workspace job `0a9e86906143`
 also passed 1,954 tests at revision `9d2e2db7`; affected Miri remains open.
 
-Queued Miri job `fb1867c92eb6` predates the `do_mremap` and `do_madvise` fixes
+A disposable-export `MAP_FIXED_NOREPLACE` probe
+(`docs/evidence/directional-munmap-20261228/mmap-noreplace-read-before.log.gz`)
+showed a readable control returning `-EEXIST`, while an unreadable second VMA
+returned `Ok(8192)` after extending the readable predecessor over it. The
+candidate now checks region/fixed-target intersections and preflights every slab
+record before `insert_region` merge decisions, while checking update and remove
+results. The fixed regression covers both the real caller and direct insertion
+in `mmap-noreplace-read-after.log.gz`. Merge write/remove failure atomicity and
+remaining address-selection callers stay open. Debug workspace job
+`526ac18881ba` passed 1,954 tests with matching staged inputs; the full release
+workspace for this candidate and Miri verification remain open.
+
+Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, and
+intersection fixes
 and currently has `matches_index: false`. Its result must not be used for the
 latest inputs. A fresh Miri snapshot is required after memory admission becomes
 available.

@@ -181,6 +181,12 @@ pub trait VmaStore {
     fn add_locked_vm(&mut self, delta: i64);
     fn find_vma(&self, addr: u64) -> Option<VmArea>;
     fn find_vma_intersection(&self, start: u64, end: u64) -> Option<usize>;
+    /// Checked intersection lookup for callers that must not treat a backing
+    /// read failure as an empty range. External stores retain compatibility
+    /// behavior by default; the slab store overrides it.
+    fn try_find_vma_intersection(&self, start: u64, end: u64) -> Result<Option<usize>, i32> {
+        Ok(self.find_vma_intersection(start, end))
+    }
     fn for_each_vma(&self, f: &mut dyn FnMut(&VmArea));
     /// Insert with the `vma_merge` prev/next merge legs
     /// (`insert_region`); callers reject overlaps first.
@@ -474,7 +480,7 @@ pub fn mmap_region<S: VmaStore>(
     pgoff: u64,
     file: usize,
 ) -> Result<u64, i32> {
-    if mm.find_vma_intersection(start, end).is_some() {
+    if mm.try_find_vma_intersection(start, end)?.is_some() {
         return Err(-12); // -ENOMEM (overlap)
     }
     if start >= end {
@@ -1006,7 +1012,7 @@ pub fn do_mremap<S: VmaStore>(
     // Move: allocate the target (fixed or first-fit).
     let target = if flags & MREMAP_FIXED != 0 {
         if mm
-            .find_vma_intersection(new_addr, new_addr + new_len)
+            .try_find_vma_intersection(new_addr, new_addr + new_len)?
             .is_some()
         {
             return Err(-22);
@@ -1652,12 +1658,12 @@ fn do_mmap_inner<S: VmaStore>(
         return Err(-12);
     }
     if flags & MAP_FIXED != 0 {
-        if noreplace && mm.find_vma_intersection(start, end).is_some() {
+        if noreplace && mm.try_find_vma_intersection(start, end)?.is_some() {
             return Err(-17); // -EEXIST
         }
         // `unmap_region`: clear any existing
         // mappings in the fixed range first.
-        if mm.find_vma_intersection(start, end).is_some() {
+        if mm.try_find_vma_intersection(start, end)?.is_some() {
             do_munmap(mm, start, len)?;
         }
     }

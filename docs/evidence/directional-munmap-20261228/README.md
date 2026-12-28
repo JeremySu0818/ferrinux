@@ -87,6 +87,21 @@ in-tree stores are migrated. The default start-split operation returns
   `cargo fmt --check -p mmap` fails at both `HEAD` and the candidate because of
   pre-existing formatting in unchanged files. No formatting-only reformat is
   included.
+- `mmap-noreplace-read-before.log.gz`: a disposable-export probe showed a
+  readable `MAP_FIXED_NOREPLACE` control returning `-EEXIST`, while an unreadable
+  second VMA returned `Ok(8192)` after extending the readable predecessor over
+  it. `mmap-noreplace-read-after.log.gz` covers the fixed caller and direct
+  `insert_region`: both short-window cases return `-ENOMEM` with both records
+  unchanged, and the readable control remains `-EEXIST`.
+  `mmap-intersection-native-debug.log.gz` and
+  `mmap-intersection-native-release.log.gz` each pass 46 integration tests;
+  `mmap-intersection-clippy.log.gz` passes. `mmap-intersection-fmt-base.log.gz`
+  and `mmap-intersection-fmt-final.log.gz` preserve the same pre-existing fmt
+  failure at the exact base and candidate. `mmap-intersection-workspace.log.gz`
+  records job `526ac18881ba`: exit 0, 1,954 passed tests in 351 result blocks,
+  zero failed and zero ignored, with both staged Rust blob identities matching
+  the index. Affected Miri and the full release workspace for this candidate
+  remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

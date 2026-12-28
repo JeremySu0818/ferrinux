@@ -25,7 +25,7 @@ use slub::pool::{BackedObjectPool, PoolParts};
 use slub::slab::SlabError;
 use slub::slabmem;
 
-use super::{DetachedVma, VmArea, VmaStore, MAX_VMAS, VMA_STORAGE_CAP, VM_SPECIAL};
+use super::{DetachedVma, VmArea, VmaStore, MAX_VMAS, PAGE_SHIFT, VMA_STORAGE_CAP, VM_SPECIAL};
 
 /// The record size in backing bytes (one pool object).
 pub const VMA_RECORD_LEN: usize = 64;
@@ -562,6 +562,18 @@ impl VmaStore for SlabMmStruct<'_, '_> {
     fn find_vma_intersection(&self, start: u64, end: u64) -> Option<usize> {
         SlabMmStruct::find_vma_intersection(self, start, end)
     }
+    fn try_find_vma_intersection(&self, start: u64, end: u64) -> Result<Option<usize>, i32> {
+        for (i, slot) in self.slots.iter().enumerate() {
+            let Some(addr) = slot else {
+                continue;
+            };
+            let vma = self.read_record(*addr).map_err(|_| -12)?;
+            if vma.vm_start < end && start < vma.vm_end {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    }
     fn for_each_vma(&self, f: &mut dyn FnMut(&VmArea)) {
         for slot in self.slots.iter().flatten() {
             if let Ok(vma) = self.read_record(*slot) {
@@ -577,10 +589,15 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         pgoff: u64,
         file: usize,
     ) -> Result<u64, i32> {
+        // Validate every record before selecting a merge leg.  An unreadable
+        // next VMA must not be mistaken for the end of the list.
+        for i in 0..self.map_count() {
+            self.try_get(i)?;
+        }
         // Prev merge: the last VMA ending at or before `start`.
         let mut prev: Option<(usize, VmArea)> = None;
         for i in 0..self.map_count() {
-            match self.get(i) {
+            match self.try_get(i)? {
                 Some(v) if v.vm_end <= start => prev = Some((i, v)),
                 _ => break,
             }
@@ -590,38 +607,51 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                 && prev.vm_flags == flags
                 && prev.vm_file == file
                 && prev.vm_flags & VM_SPECIAL == 0
-                && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> 12) == pgoff
+                && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> PAGE_SHIFT) == pgoff
             {
-                self.update(pi, |v| v.vm_end = end);
-                // Next merge: extend into an adjacent following VMA.
-                if let Some(next) = self.get(pi + 1) {
-                    if next.vm_start == end
-                        && next.vm_flags == flags
-                        && next.vm_file == file
-                        && next.vm_flags & VM_SPECIAL == 0
-                        && next.vm_pgoff == pgoff + ((end - start) >> 12)
+                let (merged_end, merge_next) = match self.try_get(pi + 1)? {
+                    Some(next)
+                        if next.vm_start == end
+                            && next.vm_flags == flags
+                            && next.vm_file == file
+                            && next.vm_flags & VM_SPECIAL == 0
+                            && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT) =>
                     {
-                        self.update(pi, |v| v.vm_end = next.vm_end);
-                        self.unmap(pi + 1);
+                        (next.vm_end, true)
                     }
+                    _ => (end, false),
+                };
+                if !self.update(pi, |v| v.vm_end = merged_end) {
+                    return Err(-12);
+                }
+                if merge_next && !self.unmap(pi + 1) {
+                    return Err(-12);
                 }
                 return Ok(start);
             }
         }
         // Next-only merge (top-down placements insert below a VMA).
-        if let Some(ni) =
-            (0..self.map_count()).find(|&i| self.get(i).is_some_and(|v| v.vm_start == end))
-        {
-            let next = self.get(ni).expect("next slot");
+        let mut next_index = None;
+        for i in 0..self.map_count() {
+            if let Some(next) = self.try_get(i)? {
+                if next.vm_start == end {
+                    next_index = Some((i, next));
+                    break;
+                }
+            }
+        }
+        if let Some((ni, next)) = next_index {
             if next.vm_flags == flags
                 && next.vm_file == file
                 && next.vm_flags & VM_SPECIAL == 0
-                && next.vm_pgoff == pgoff + ((end - start) >> 12)
+                && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
             {
-                self.update(ni, |v| {
+                if !self.update(ni, |v| {
                     v.vm_start = start;
                     v.vm_pgoff = pgoff;
-                });
+                }) {
+                    return Err(-12);
+                }
                 return Ok(start);
             }
         }
@@ -912,6 +942,119 @@ mod checked_read_tests {
                 assert_eq!(mm.get(0), Some(first));
                 assert_eq!(mm.get(1), Some(second));
                 assert_eq!(mm.map_count(), 2);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn mmap_noreplace_read_failure_preserves_records() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(short: bool, seed: u64, direct: bool) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::vm_flags_from(
+                        crate::PROT_READ,
+                        crate::MAP_PRIVATE | crate::MAP_ANONYMOUS,
+                    );
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags,
+                        vm_pgoff: 0,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_flags: flags,
+                        vm_pgoff: 1,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    let base = mm.pool.base_pfn;
+                    let base_addr = base << 12;
+                    let mut addresses = [mm.slots[0].unwrap(), mm.slots[1].unwrap()];
+                    addresses.sort();
+                    let (low, high) = (addresses[0], addresses[1]);
+                    assert_eq!(low, base_addr);
+                    assert_eq!(high, base_addr + 64);
+                    // A is readable in the first object; B is in the object
+                    // hidden by the short window below.
+                    mm.slots[0] = Some(low);
+                    mm.slots[1] = Some(high);
+                    mm.write_record(low, &a).unwrap();
+                    mm.write_record(high, &b).unwrap();
+                    let original_window = if short {
+                        let bytes = mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec();
+                        let short_bytes = Box::leak(vec![0u8; 64].into_boxed_slice());
+                        short_bytes.copy_from_slice(&bytes);
+                        let short = buddy::PageData::new(base, short_bytes);
+                        Some(core::mem::replace(&mut mm.model.page_data, short))
+                    } else {
+                        None
+                    };
+                    let result = if direct {
+                        mm.insert_region(0x2000, 0x3000, flags, 1, 0)
+                    } else {
+                        crate::do_mmap(
+                            &mut mm,
+                            0,
+                            0x2000,
+                            0x1000,
+                            crate::PROT_READ,
+                            crate::MAP_FIXED_NOREPLACE
+                                | crate::MAP_PRIVATE
+                                | crate::MAP_ANONYMOUS,
+                            1,
+                            crate::DEFAULT_MAX_MAP_COUNT,
+                            false,
+                        )
+                    };
+                    let a_after = mm.get(0);
+                    let b_after = mm.get(1);
+                    if let Some(window) = original_window {
+                        mm.model.page_data = window;
+                    }
+                    std::println!(
+                        "short={short} direct={direct} result={result:?} a_after={a_after:?}"
+                    );
+                    if short {
+                        assert_eq!(result, Err(-12));
+                        assert!(b_after.is_none());
+                    } else {
+                        assert_eq!(result, Err(-17));
+                        assert_eq!(b_after, Some(b));
+                    }
+                    assert_eq!(a_after, Some(a));
+                    assert_eq!(mm.get(0), Some(a));
+                    assert_eq!(mm.get(1), Some(b));
+                    assert_eq!(mm.map_count(), 2);
+                }
+                run(false, 904, false);
+                run(true, 905, false);
+                run(true, 906, true);
             })
             .unwrap()
             .join()

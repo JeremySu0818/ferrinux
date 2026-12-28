@@ -11,8 +11,10 @@ Prior allocator gates and preflight receipts are under
 The consolidated directional candidate has a 1,954-test workspace pass, 46 mmap
 tests in debug and release, Clippy, and a checked-read lib pass. The committed
 `do_madvise` candidate `9d2e2db7` also passed full release workspace job
-`0a9e86906143` with 1,954 tests. VMA/SLUB Miri remains pending; allocator/VMA
-recovery is not closed. Locate the local handoff with
+`0a9e86906143` with 1,954 tests. The current checked-intersection candidate has
+a scratch before/after regression and native debug/release/Clippy passes. Debug
+workspace job `526ac18881ba` passed 1,954 tests; the full release workspace and
+affected Miri runs remain pending. Allocator/VMA recovery is not closed. Locate the local handoff with
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an
