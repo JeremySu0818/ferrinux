@@ -68,6 +68,27 @@ fn slab_unmergeable_gates() {
 }
 
 #[test]
+fn existing_ctor_cache_is_not_merge_target() {
+    let args = KmemCacheArgs::new();
+    let mut ctor_cache = cache(64, 0, 1);
+    ctor_cache.ctor = Some(dummy_ctor);
+    let ctor_only = registry_with(&[ctor_cache]);
+    let found = find_mergeable(&ctor_only, 64, 0, &args);
+    let mut with_control = registry_with(&[ctor_cache, cache(64, 0, 1)]);
+    let alias = __kmem_cache_alias(&mut with_control, 64, 0, &args);
+    println!(
+        "ctor-only={found:?} alias={alias:?} refcounts={},{}",
+        with_control.get(2).unwrap().refcount,
+        with_control.get(3).unwrap().refcount
+    );
+    assert!(slab_unmergeable(&ctor_cache));
+    assert_eq!(found, None);
+    assert_eq!(alias, Some(3));
+    assert_eq!(with_control.get(2).unwrap().refcount, 1);
+    assert_eq!(with_control.get(3).unwrap().refcount, 2);
+}
+
+#[test]
 fn slab_args_unmergeable_gates() {
     let mut args = KmemCacheArgs::new();
     args.ctor = Some(dummy_ctor);

@@ -1,0 +1,4 @@
+command: CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/tmp/opencode/ctor-combined-workspace-target cargo test --workspace --locked
+workdir: /tmp/opencode/ctor-merge-scratch/rust
+exit: 0
+note: foreground scratch run; raw log has no synthetic Exit marker

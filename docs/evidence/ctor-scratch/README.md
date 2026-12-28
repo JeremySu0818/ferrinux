@@ -74,3 +74,62 @@ drift, see [reclaim](../reclaim/README.md)).
 
 `backing` (owned page storage replacing the bounded pool) gates
 closure; pool/large rechecks consume this fix.
+
+## Merge-gate finding and scratch repair
+
+Pinned `slab_unmergeable` (`mm/slab_common.c:155-175`) rejects an existing
+cache with `s->ctor`, but Rust omitted the `KmemCache::ctor` check even though
+`calculate_sizes` stores `args.ctor`. The first live baseline build hit scratch
+quota and ran no tests; a disposable export then reproduced the divergence.
+
+The distinguishing case is an existing id-2 cache with `size = object_size = 64`,
+`flags = 0`, `refcount = 1`, and `ctor = Some(dummy_ctor)`, followed by a new
+64-byte request with `args.ctor = None`. Pinned `find_mergeable` skips id 2 and
+returns no target; the current Rust walk can return id 2 and `__kmem_cache_alias`
+increments its refcount. A neighboring constructor-free cache is the control and
+must remain mergeable. The regression will exercise both `find_mergeable` and
+`__kmem_cache_alias`, then add the pinned ctor rejection in `slab_unmergeable`.
+
+Caller trace: `kmem_cache_create` calls `__kmem_cache_alias`, which calls
+`find_mergeable`; each candidate passes through `slab_unmergeable`. On the
+non-merge path, `create_cache` calls `calculate_sizes`, whose final step stores
+`args.ctor` in the new `KmemCache` (`cache.rs:540-541`). Therefore the existing
+cache can carry a constructor even though the new request has none, and the
+missing candidate-side check is reachable through the production alias path.
+
+## Scratch verification
+
+`ctor-merge-before.log.gz` records `ctor-only=Some(2)`, `alias=Some(2)` and
+refcounts `2,1`, followed by the expected assertion failure.
+`ctor-merge-after.log.gz` records `ctor-only=None`, `alias=Some(3)` and
+refcounts `1,2`, with the constructor-free control merging normally.
+`ctor-merge-create-debug.log.gz` and `ctor-merge-create-release.log.gz` each
+pass all 9 `create_tests`; `ctor-merge-fmt.log.gz` is empty after a successful
+format check. The first full export omitted `tools/oracle/slub-init/scenarios.txt`;
+`ctor-merge-full-debug-missing-input.log.gz` and
+`ctor-merge-full-release-missing-input.log.gz` preserve that missing-input
+failure and are not code-regression evidence. After adding the required scratch
+input, `ctor-merge-full-debug.log.gz` and `ctor-merge-full-release.log.gz` each
+pass 331 tests in 28 result blocks with zero failures or ignores.
+`ctor-merge-clippy.log.gz` passes. `ctor-merge-scratch.patch.gz` contains the
+scratch-only repair. The combined export with the staged mmap change initially
+lacked `docs/evidence/vfs-range/reference.txt`; `combined-workspace-missing-input.log.gz`
+preserves that attempt. After adding the input, `combined-workspace.log.gz`
+passes 2,028 tests in 352 result blocks with zero failures or ignores;
+`combined-workspace-exit.txt` records the foreground exit status without adding
+a synthetic marker to the raw log. `combined-workspace-release-runner.log.gz`
+records the combined release run: 2,028 tests in 352 result blocks, zero
+failures or ignores, and `Exit 0`.
+
+The allocator repair is now in the live tree. `live-focused.log.gz` passes the
+discriminating regression, and `live-slub-debug.log.gz` and
+`live-slub-release.log.gz` each pass 331 SLUB tests in 28 result blocks with
+zero failures or ignores. `live-fmt.log.gz` and `live-clippy.log.gz` record the
+successful format and lint checks. Combined debug job `2d185d3e5c25` passed
+2,028 tests. The first post-change exercise failed in the linker and is
+preserved as `live-workspace-exercise-failed.log.gz`; the fresh retry
+`live-workspace-exercise-retry.log.gz` passed 2,028 tests. Single-job release
+`269fd56d84ce` was interrupted and is preserved as
+`live-workspace-release-single-job-interrupted.log.gz`; 24-job retry
+`ade6bd37a355` passed 2,028 tests. `live-workspace-release-24.log.gz`
+preserves its raw result before the allocator commit.

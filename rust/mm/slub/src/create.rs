@@ -129,14 +129,14 @@ pub const SLAB_NOMERGE: bool = false;
 /// ```
 ///
 /// The reference config: `slab_nomerge = false`; HARDENED_USERCOPY unset
-/// (no usersize). The `ctor` gate: the mirror's [`KmemCache`] carries no
-/// ctor field (out of slice) — the corpus's existing caches (boot/kmalloc/
-/// consumer-created) carry no ctor; the NEW cache's ctor unmergeability
-/// is checked at the args level ([`slab_args_unmergeable`]). Recorded
-/// limitation (the ctor-on-an-existing-cache case is out of the f.2
-/// corpus).
+/// (no usersize). Existing caches use the represented [`KmemCache::ctor`]
+/// for the pinned gate; new-cache constructor unmergeability is checked
+/// separately at the args level ([`slab_args_unmergeable`]).
 pub fn slab_unmergeable(s: &KmemCache) -> bool {
     if SLAB_NOMERGE || (s.flags & SLAB_NEVER_MERGE) != 0 {
+        return true;
+    }
+    if s.ctor.is_some() {
         return true;
     }
     if s.refcount < 0 {

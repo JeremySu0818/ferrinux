@@ -21,8 +21,9 @@ Post-preflight failure injection, lock-clear rollback/dual-error ownership,
 affected Miri, unmodeled merge attributes, anonymous fault lineage state,
 and real page-table/`VM_ACCOUNT`/live move-path verification remain open.
 No production global merge callers remain. Allocator/VMA recovery is not closed.
-The scratch ctor merge repair passes 331 SLUB tests per profile; production
-promotion awaits the active workspace review. Handoff:
+The ctor merge repair passes 331 SLUB tests per profile in the live tree;
+combined debug job `2d185d3e5c25` and fresh exercise passed 2,028 tests.
+Combined debug and 24-job release workspaces passed 2,028 tests (`2d185d3e5c25`, fresh exercise, `ade6bd37a355`). Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 The earlier `0be734f1ad96` Miri failure and CAS rwlock repair are recorded under
