@@ -17,8 +17,9 @@ workspace job `526ac18881ba` and full release workspace job `463a068dcd87`
 passed 1,954 tests each; affected Miri runs remain pending. The current
 `do_mprotect` candidate has a scratch before/after regression and native
 debug/release/Clippy passes. Debug workspace job `57cb771a8612` passed 1,954
-tests; the full release workspace and affected Miri runs remain pending.
-Allocator/VMA recovery is not closed. Locate the local handoff with
+tests, and full release workspace job `23c9ee417096` passed 1,954 tests at
+revision `1fb5cc09`; affected Miri runs remain pending. Allocator/VMA recovery
+is not closed. Locate the local handoff with
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

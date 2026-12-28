@@ -180,8 +180,8 @@ preflights records before coverage, checks initial/coverage/post-split reads and
 `set`, and checks the successful-path merge. The fixed regression is in
 `mprotect-read-after.log.gz`; remaining address-selection, `do_brk`, `do_mlock`,
 and `remap_file_pages` read-error paths stay open. Debug workspace job
-`57cb771a8612` passed 1,954 tests with matching staged inputs; the full release
-workspace and Miri verification remain open.
+`57cb771a8612` and full release workspace job `23c9ee417096` passed 1,954 tests
+at revision `1fb5cc09`; Miri verification remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, and `mprotect` fixes and currently has `matches_index: false`. Its result must not be used for the

@@ -115,8 +115,13 @@ in-tree stores are migrated. The default start-split operation returns
   `mprotect-fmt-final.log.gz` preserve the pre-existing fmt failure at the exact
   base and candidate. `mprotect-workspace.log.gz` records job `57cb771a8612`:
   exit 0, 1,954 passed tests in 351 result blocks, zero failed and zero ignored,
-  with both staged Rust blob identities matching the index. The full release
-  workspace and Miri runs for this caller remain pending.
+  with both staged Rust blob identities matching the index. Miri runs for this
+  caller remain pending.
+  `mprotect-release-workspace.log.gz` records job `23c9ee417096` at revision
+  `1fb5cc09`: the full release workspace exited 0 with 1,954 passed tests, zero
+  failed and zero ignored. Its raw SHA-256 is
+  `1dd991fa82ba6cac229237d5ba688a407eb7e99c7750b3163453fc56da6fa335`.
+  Affected Miri and live integration verification remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
