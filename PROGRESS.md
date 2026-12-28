@@ -12,8 +12,8 @@ Earlier directional recovery has 46-test native debug/release and Clippy passes.
 Debug/release workspace jobs passed 1,954 tests for `do_madvise` (`9d2e2db7`),
 intersection (`ab6d23a9`), and `do_mprotect` (`1fb5cc09`). The current `do_brk`
 candidate has a scratch regression and native passes; debug workspace job
-`ba2659389355` passed 1,954 tests. Its full release workspace and affected Miri
-remain pending. Allocator/VMA recovery is not closed. Handoff:
+`ba2659389355` and full release workspace job `4dea0b82cd1f` passed 1,954 tests
+at revision `dbacdff0`; affected Miri runs remain pending. Allocator/VMA recovery is not closed. Handoff:
 `python3 tools/tests/local_paths.py handoff`.
 
 Miri `0be734f1ad96` failed in `defer_tests`: a whole-state retag raced an

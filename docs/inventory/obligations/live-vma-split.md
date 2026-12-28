@@ -192,8 +192,9 @@ unreadable record returned `0x3000` and extended A. The candidate now checks
 all records before shrink/grow mutation, uses checked lookup and iteration, and
 checks the extend-path `set`. The fixed regression is in `brk-read-after.log.gz`;
 remaining address-selection, `do_mlock`, and `remap_file_pages` read-error paths
-stay open. Debug workspace job `ba2659389355` passed 1,954 tests with matching
-staged inputs; the full release workspace and Miri verification remain open.
+stay open. Debug workspace job `ba2659389355` and full release workspace job
+`4dea0b82cd1f` passed 1,954 tests at revision `dbacdff0`; Miri verification
+remains open.
 
 Queued Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`,
 intersection, `mprotect`, and `brk` fixes and currently has `matches_index: false`. Its result must not be used for the

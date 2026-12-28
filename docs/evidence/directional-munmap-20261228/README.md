@@ -133,8 +133,11 @@ in-tree stores are migrated. The default start-split operation returns
   preserve the pre-existing fmt failure at the exact base and candidate.
   `brk-workspace.log.gz` records job `ba2659389355`: exit 0, 1,954 passed tests
   in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
-  identities matching the index. The full release workspace and Miri runs for
-  this caller remain pending.
+  identities matching the index. `brk-release-workspace.log.gz` records job
+  `4dea0b82cd1f` at revision `dbacdff0`: the full release workspace exited 0
+  with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
+  `8be78c4fcab1858ade952bfc2b41b185dbee8bb78b5d2edf84c97fa95e43d71a`.
+  Affected Miri and live integration verification remain pending.
 - Affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was
