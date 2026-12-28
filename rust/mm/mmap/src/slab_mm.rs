@@ -3338,6 +3338,8 @@ mod checked_read_tests {
     struct FailSetStore {
         inner: crate::MmStruct,
         fail_remove: bool,
+        fail_set: usize,
+        delegate_set: bool,
     }
 
     impl FailSetStore {
@@ -3345,6 +3347,8 @@ mod checked_read_tests {
             Self {
                 inner,
                 fail_remove: false,
+                fail_set: 0,
+                delegate_set: false,
             }
         }
 
@@ -3352,6 +3356,17 @@ mod checked_read_tests {
             Self {
                 inner,
                 fail_remove: true,
+                fail_set: 0,
+                delegate_set: false,
+            }
+        }
+
+        fn failing_set(inner: crate::MmStruct, failures: usize) -> Self {
+            Self {
+                inner,
+                fail_remove: false,
+                fail_set: failures,
+                delegate_set: true,
             }
         }
     }
@@ -3387,8 +3402,16 @@ mod checked_read_tests {
         fn get(&self, idx: usize) -> Option<VmArea> {
             VmaStore::get(&self.inner, idx)
         }
-        fn set(&mut self, _idx: usize, _vma: VmArea) -> bool {
-            false
+        fn set(&mut self, idx: usize, vma: VmArea) -> bool {
+            if self.fail_set != 0 {
+                self.fail_set -= 1;
+                return false;
+            }
+            if self.delegate_set {
+                VmaStore::set(&mut self.inner, idx, vma)
+            } else {
+                false
+            }
         }
         fn remove_at(&mut self, idx: usize) -> bool {
             if self.fail_remove {
@@ -3442,6 +3465,187 @@ mod checked_read_tests {
         assert_eq!(result, Err(-12));
         assert_eq!(store.inner.vmas[0].unwrap().vm_end, 0x2000);
         assert_eq!(store.inner.locked_vm, 1);
+    }
+
+    #[test]
+    fn dontunmap_set_failure_retry_preserves_ownership() {
+        let source = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ | crate::VM_LOCKED,
+            vm_pgoff: 1,
+            ..vma()
+        };
+        let mut inner = crate::MmStruct::default();
+        inner.vmas[0] = Some(source);
+        inner.map_count = 1;
+        inner.locked_vm = 1;
+        let mut store = FailSetStore::failing_set(inner, 2);
+        let flags = crate::MREMAP_FIXED | crate::MREMAP_MAYMOVE | crate::MREMAP_DONTUNMAP;
+        let first = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x4000,
+        );
+        std::println!(
+            "dontunmap first result={first:?} map_count={} source={:?} target={:?} locked_vm={}",
+            store.inner.map_count,
+            store.inner.vmas[0],
+            store.inner.vmas[1],
+            store.inner.locked_vm
+        );
+        assert_eq!(first, Err(-12));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 2);
+        let source_after = store.inner.vmas[0];
+        let target_after = store.inner.vmas[1];
+        assert!(source_after.unwrap().vm_flags & crate::VM_LOCKED != 0);
+        assert!(target_after.unwrap().vm_flags & crate::VM_LOCKED != 0);
+
+        let second = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x4000,
+        );
+        std::println!(
+            "dontunmap retry result={second:?} map_count={} source={:?} target={:?} locked_vm={}",
+            store.inner.map_count,
+            store.inner.vmas[0],
+            store.inner.vmas[1],
+            store.inner.locked_vm
+        );
+        assert_eq!(second, Err(-12));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 2);
+        assert_eq!(store.inner.vmas[0], source_after);
+        assert_eq!(store.inner.vmas[1], target_after);
+
+        let third = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x4000,
+        );
+        std::println!(
+            "dontunmap third result={third:?} map_count={} source={:?} target={:?} locked_vm={}",
+            store.inner.map_count,
+            store.inner.vmas[0],
+            store.inner.vmas[1],
+            store.inner.locked_vm
+        );
+        assert_eq!(third, Ok(0x4000));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 1);
+        assert_eq!(store.inner.vmas[0].unwrap().vm_flags & crate::VM_LOCKED, 0);
+        assert!(store.inner.vmas[1].unwrap().vm_flags & crate::VM_LOCKED != 0);
+
+        assert_eq!(
+            crate::do_munmap(&mut store, 0x4000, crate::PAGE_SIZE),
+            Ok(())
+        );
+        assert_eq!(
+            crate::do_munmap(&mut store, 0x1000, crate::PAGE_SIZE),
+            Ok(())
+        );
+        std::println!(
+            "dontunmap teardown map_count={} locked_vm={}",
+            store.inner.map_count,
+            store.inner.locked_vm
+        );
+        assert_eq!(store.inner.map_count, 0);
+        assert_eq!(store.inner.locked_vm, 0);
+    }
+
+    #[test]
+    fn dontunmap_cleanup_failure_retains_records_and_charges() {
+        let source = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ | crate::VM_LOCKED,
+            vm_pgoff: 1,
+            ..vma()
+        };
+        let mut inner = crate::MmStruct::default();
+        inner.vmas[0] = Some(source);
+        inner.map_count = 1;
+        inner.locked_vm = 1;
+        let mut store = FailSetStore::failing_set(inner, 1);
+        store.fail_remove = true;
+        let flags = crate::MREMAP_FIXED | crate::MREMAP_MAYMOVE | crate::MREMAP_DONTUNMAP;
+        let first = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x4000,
+        );
+        assert_eq!(first, Err(-12));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 2);
+        let source_after = store.inner.vmas[0];
+        let target_after = store.inner.vmas[1];
+
+        let second = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            flags,
+            0x4000,
+        );
+        std::println!(
+            "dontunmap cleanup failure result={second:?} map_count={} source={:?} target={:?} locked_vm={}",
+            store.inner.map_count,
+            store.inner.vmas[0],
+            store.inner.vmas[1],
+            store.inner.locked_vm
+        );
+        assert_eq!(second, Err(-12));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 2);
+        assert_eq!(store.inner.vmas[0], source_after);
+        assert_eq!(store.inner.vmas[1], target_after);
+
+        store.fail_remove = false;
+        assert_eq!(
+            crate::do_mremap(
+                &mut store,
+                0x1000,
+                crate::PAGE_SIZE,
+                crate::PAGE_SIZE,
+                flags,
+                0x4000,
+            ),
+            Ok(0x4000)
+        );
+        assert_eq!(store.inner.locked_vm, 1);
+        store.fail_remove = true;
+        assert_eq!(
+            crate::do_munmap(&mut store, 0x4000, crate::PAGE_SIZE),
+            Err(-12)
+        );
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.locked_vm, 1);
+        store.fail_remove = false;
+        assert_eq!(
+            crate::do_munmap(&mut store, 0x4000, crate::PAGE_SIZE),
+            Ok(())
+        );
+        assert_eq!(
+            crate::do_munmap(&mut store, 0x1000, crate::PAGE_SIZE),
+            Ok(())
+        );
+        assert_eq!(store.inner.map_count, 0);
+        assert_eq!(store.inner.locked_vm, 0);
     }
 
     #[test]
