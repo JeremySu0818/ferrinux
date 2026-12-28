@@ -520,6 +520,25 @@ fn mremap_blocked_source() -> (MmStruct, u64) {
     (mm, source)
 }
 
+fn mremap_occupied_source() -> (MmStruct, u64, u64) {
+    let (mut mm, source) = mremap_source();
+    let target = do_mmap(
+        &mut mm,
+        0,
+        0x4000,
+        PAGE_SIZE,
+        PROT_WRITE,
+        MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS,
+        2,
+        DEFAULT_MAX_MAP_COUNT,
+        false,
+    )
+    .unwrap();
+    assert_eq!(target, 0x4000);
+    assert_eq!(mm.map_count, 2);
+    (mm, source, target)
+}
+
 #[test]
 fn do_mremap_dontunmap_requires_maymove() {
     let (mut mm, source) = mremap_source();
@@ -620,6 +639,30 @@ fn do_mremap_maymove_hint_expand_ignores_hint() {
 }
 
 #[test]
+fn do_mremap_fixed_replaces_occupied_target() {
+    let (mut mm, source, target) = mremap_occupied_source();
+    let result = do_mremap(
+        &mut mm,
+        source,
+        PAGE_SIZE,
+        PAGE_SIZE,
+        MREMAP_FIXED | MREMAP_MAYMOVE,
+        target,
+    );
+    assert_eq!(result, Ok(target));
+    assert_eq!(mm.map_count, 1);
+    assert!(mm
+        .find_vma_intersection(source, source + PAGE_SIZE)
+        .is_none());
+    let index = mm
+        .find_vma_intersection(target, target + PAGE_SIZE)
+        .unwrap();
+    let moved = mm.vmas[index].unwrap();
+    assert_eq!(moved.vm_pgoff, 0);
+    assert_eq!(moved.vm_flags & VM_ACCESS_FLAGS, VM_READ);
+}
+
+#[test]
 fn do_mremap_shrink_and_grow_in_place() {
     let mut mm = MmStruct::default();
     let a = do_mmap(
@@ -690,7 +733,7 @@ fn do_mremap_move_fixed_and_maymove() {
         Ok(0x6000_0000)
     );
     assert_eq!(mm.map_count, 2);
-    // FIXED onto an occupied range: -EINVAL.
+    // FIXED replaces an occupied target and then removes the source.
     assert_eq!(
         do_mremap(
             &mut mm,
@@ -700,8 +743,11 @@ fn do_mremap_move_fixed_and_maymove() {
             MREMAP_MAYMOVE | MREMAP_FIXED,
             0x5000_0000
         ),
-        Err(-22)
+        Ok(0x5000_0000)
     );
+    assert_eq!(mm.map_count, 1);
+    assert!(mm.find_vma_intersection(0x5000_0000, 0x5000_4000).is_some());
+    assert!(mm.find_vma_intersection(0x6000_0000, 0x6000_4000).is_none());
     // Top-down pair: the second lands below.
     let b = do_mmap(
         &mut mm,

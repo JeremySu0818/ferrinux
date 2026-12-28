@@ -2937,11 +2937,22 @@ mod checked_read_tests {
 
     struct FailSetStore {
         inner: crate::MmStruct,
+        fail_remove: bool,
     }
 
     impl FailSetStore {
         fn new(inner: crate::MmStruct) -> Self {
-            Self { inner }
+            Self {
+                inner,
+                fail_remove: false,
+            }
+        }
+
+        fn failing_remove(inner: crate::MmStruct) -> Self {
+            Self {
+                inner,
+                fail_remove: true,
+            }
         }
     }
 
@@ -2987,7 +2998,11 @@ mod checked_read_tests {
             false
         }
         fn remove_at(&mut self, idx: usize) -> bool {
-            VmaStore::remove_at(&mut self.inner, idx)
+            if self.fail_remove {
+                false
+            } else {
+                VmaStore::remove_at(&mut self.inner, idx)
+            }
         }
         fn split_vma(&mut self, idx: usize, addr: u64) -> Result<usize, i32> {
             VmaStore::split_vma(&mut self.inner, idx, addr)
@@ -3030,5 +3045,46 @@ mod checked_read_tests {
         assert_eq!(result, Err(-12));
         assert_eq!(store.inner.vmas[0].unwrap().vm_end, 0x2000);
         assert_eq!(store.inner.locked_vm, 1);
+    }
+
+    #[test]
+    fn mremap_fixed_destination_remove_failure_preserves_records() {
+        let mut inner = crate::MmStruct::default();
+        let source = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: crate::VM_READ | crate::VM_MAYREAD,
+            vm_pgoff: 1,
+            vm_file: 0,
+            allocated: true,
+        };
+        let target = VmArea {
+            vm_start: 0x4000,
+            vm_end: 0x5000,
+            vm_flags: crate::VM_WRITE | crate::VM_MAYWRITE,
+            vm_pgoff: 2,
+            vm_file: 0,
+            allocated: true,
+        };
+        inner.vmas[0] = Some(source);
+        inner.vmas[1] = Some(target);
+        inner.map_count = 2;
+        let mut store = FailSetStore::failing_remove(inner);
+        let result = crate::do_mremap(
+            &mut store,
+            0x1000,
+            crate::PAGE_SIZE,
+            crate::PAGE_SIZE,
+            crate::MREMAP_FIXED | crate::MREMAP_MAYMOVE,
+            0x4000,
+        );
+        std::println!(
+            "mremap_fixed_destination_remove result={result:?} map_count={} source={:?} target={:?}",
+            store.inner.map_count, store.inner.vmas[0], store.inner.vmas[1]
+        );
+        assert_eq!(result, Err(-12));
+        assert_eq!(store.inner.map_count, 2);
+        assert_eq!(store.inner.vmas[0], Some(source));
+        assert_eq!(store.inner.vmas[1], Some(target));
     }
 }

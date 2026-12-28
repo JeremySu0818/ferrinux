@@ -394,7 +394,30 @@ in-tree stores are migrated. The default start-split operation returns
   `66dc45277b488d618ec81ec2e958cd570fb09ddc8628318e2c9fa1ae8dfc083e`.
   Affected Miri remains pending. The `do_brk` compatibility merge caller, prior
   split/write failure, rollback failure, and dual-error ownership remain open.
-- `vrm_overlaps` follow-up adds pinned wrapping source/target rejection before
+- Fixed-target replacement follow-up unmaps the fixed destination before
+  copying and revalidates the source: `fixed-target-before.log.gz` shows
+  `-EINVAL` with both records intact, while `fixed-target-after-scratch.log.gz`
+  verifies successful replacement with the source flags and `pgoff`.
+  `fixed-target-existing-after.log.gz` and `fixed-target-existing-after-2.log.gz`
+  retain the old assertion and fixture failures; `fixed-target-existing-after-3.log.gz`
+  is the corrected full scratch pass. `fixed-target-remove-failure-invalid.log.gz`
+  retains a zero-test invocation; the valid `fixed-target-remove-failure.log.gz`
+  verifies `-ENOMEM` with both original records intact and no target published.
+  `fixed-target-focused-debug.log.gz` and `fixed-target-focused-release.log.gz`
+  each pass 29 `mmap_tests` tests; `fixed-target-integration-debug.log.gz` and
+  `fixed-target-integration-release.log.gz` each pass 54 integration tests;
+  `fixed-target-lib-debug.log.gz` and `fixed-target-lib-release.log.gz` each pass
+  27 lib tests; `fixed-target-clippy.log.gz` passes. `fixed-target-workspace.log.gz`
+  (debug) and `fixed-target-release-workspace.log.gz` (release) each pass 1,962
+  tests with zero failures and zero ignores; their raw SHA-256 values are
+  `996b08f49e79e4f5ae19ed8d34df6dc23a12af52dd10668e92c8901468135dd3` and
+  `5088d8280dc1a75b256965d72b173f0068b90512ab7fce03e896aff7e4976976`.
+  `fixed-target-fmt-base.log.gz` and `fixed-target-fmt-candidate.log.gz` have the
+  same 12 normalized pre-existing diff blocks. The separate source-unmap
+  best-effort conflict, broader remap audit, runtime C differential, and affected
+  Miri remain open.
+- `vrm_overlaps` follow-up (superseded by the fixed-target follow-up above) adds
+  pinned wrapping source/target rejection before
   source lookup: `overlap-before.log.gz` shows a missing-source overlap returning
   `-EFAULT` instead of `-EINVAL`, with disjoint and existing-source controls
   passing; `overlap-after.log.gz` passes all three probes and

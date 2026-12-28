@@ -1079,7 +1079,7 @@ pub fn do_mremap<S: VmaStore>(
         }
     }
     let vma_idx = vma_idx.ok_or(-14)?;
-    let vma = mm.try_get(vma_idx)?.ok_or(-14)?;
+    let mut vma = mm.try_get(vma_idx)?.ok_or(-14)?;
     // check_prep_vma() only performs the range bound when a new mapping or
     // an explicit-target remap will be needed. Shrinks and no-resize
     // requests without an implied target return before this check.
@@ -1129,12 +1129,14 @@ pub fn do_mremap<S: VmaStore>(
     // to the area search in that case.
     let target_hint = if implies_new_addr { new_addr } else { 0 };
     let target = if flags & MREMAP_FIXED != 0 {
-        if mm
-            .try_find_vma_intersection(new_addr, new_addr + new_len)?
-            .is_some()
-        {
-            return Err(-22);
+        // mremap_to() unmaps a fixed destination before copying the source,
+        // then revalidates the source because the unmap may invalidate VMAs.
+        do_munmap(mm, new_addr, new_len)?;
+        let current = mm.try_find_vma(addr)?.ok_or(-14)?;
+        if current.vm_start > addr || current.vm_end <= addr {
+            return Err(-14);
         }
+        vma = current;
         new_addr
     } else {
         match get_unmapped_area(mm, target_hint, new_len) {

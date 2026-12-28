@@ -412,6 +412,16 @@ passes, and `overlap-workspace.log.gz`/`overlap-release-workspace.log.gz` each
 pass 1,961 tests at base `ea1edbf2`. Fixed-target replacement behavior, the
 broader remap audit, runtime C differential, and affected Miri remain open.
 
+The fixed-target follow-up unmaps the fixed destination before copying and
+revalidates the source. Its success regression verifies the source flags and
+`pgoff`; its removal-failure regression verifies `-ENOMEM` with both original
+records intact and no target published. Native debug/release pass 27 lib and 54
+integration tests each, Clippy passes, and
+`fixed-target-workspace.log.gz`/`fixed-target-release-workspace.log.gz` each
+pass 1,962 tests at base `8b646d6a`. The separate source-unmap best-effort
+conflict, broader remap audit, runtime C differential, and affected Miri remain
+open.
+
 Miri job `fb1867c92eb6` predates the `do_mremap`, `do_madvise`, intersection,
 `mprotect`, `brk`, `mlock`, address-selection, `remap_file_pages`, merge-recovery,
 and brk-overlap fixes and has `matches_index: false`. It failed with target
