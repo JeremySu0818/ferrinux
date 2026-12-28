@@ -239,8 +239,27 @@ in-tree stores are migrated. The default start-split operation returns
   `e3d4ca3e1972` at revision `90defe0f`: the full release workspace exited 0
   with 1,954 passed tests, zero failed and zero ignored. Its raw SHA-256 is
   `9630dce2660971a96aec6b1805f472c42236381129f61b1e08ccfeac7158a272`.
-  Affected Miri remains pending. Sticky/policy/uffd/anon merge attributes and
-  live differential verification remain open.
+  Affected Miri remains pending. `VM_MAYBE_GUARD`/policy/uffd/anon merge
+  attributes and live differential verification remain open; represented
+  `VM_SOFTDIRTY` handling is covered below.
+- `sticky-read-before.log.gz` shows `mmap_region` leaving two records and dropping
+  `VM_SOFTDIRTY` when adjacent VMAs differ only by that sticky flag. The candidate
+  ignores represented sticky flags for merge compatibility and unions them into
+  the result; `sticky-read-after.log.gz` and `sticky-slab-candidate.log.gz` verify
+  one merged record in inline and slab stores. `sticky-focused.log.gz` covers
+  previous-only, next-only, two-sided, `do_madvise`, and forced-free rollback
+  cases. `sticky-lib-debug.log.gz` and `sticky-lib-release.log.gz` each pass 20 lib
+  tests; native debug and release each pass 46 integration tests;
+  `sticky-clippy.log.gz` passes. `sticky-fmt-base.log.gz` and
+  `sticky-fmt-final.log.gz` preserve the pre-existing fmt failure.
+  `sticky-workspace.log.gz` records job `f5b9d08ab411`: exit 0, 1,954 passed tests
+  in 351 result blocks, zero failed and zero ignored, with both staged Rust blob
+  identities matching the index. Its raw SHA-256 is
+  `d6f946d8b4f4af418286a849066667fdae911bfdd8cd4d07c7c41a4842ba2e29`.
+  The workspace uses `mmap` with `test = false`; the focused sticky logs remain
+  the regression evidence. Full release workspace and affected Miri remain
+  pending. `VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes
+  remain unmodeled.
 - The `mprotect-early-*` artifacts record the intermediate removal-only candidate,
   superseded by the checked candidate below. `mprotect-early-probe-fixture-failure.log.gz` retains an initial scratch fixture
   with too few pool objects. `mprotect-early-read-before.log.gz` is the valid

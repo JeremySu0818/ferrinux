@@ -145,8 +145,9 @@ read-error audit is explicitly scoped as follows:
   and `[base, newbrk)` intersection now reject overlap or backing read failure
   with `oldbrk` before mutation. Extension requires the represented flags, file,
   and pgoff merge attributes to match; otherwise a new data VMA is allocated.
-  The unrelated post-extension global merge is removed. Sticky/policy/uffd/anon
-  attributes and write failure atomicity remain open.
+  The unrelated post-extension global merge is removed. `VM_MAYBE_GUARD`, policy,
+  userfaultfd, and anonymous-VMA attributes and write failure atomicity remain
+  open; represented `VM_SOFTDIRTY` sticky merge handling is covered separately.
 - `do_mlock`: preflight, checked iteration and post-split reads, checked `set`,
   accounting after a successful write, and checked successful-path merge are
   implemented; split/write/merge failure atomicity remains open.
@@ -275,8 +276,23 @@ failures or ignores and matching staged Rust inputs; its raw log is
 `brk-attributes-workspace.log.gz`. Full release workspace job `e3d4ca3e1972`
 passed 1,954 tests at committed revision `90defe0f` with a clean source tree;
 its raw log is `brk-attributes-release-workspace.log.gz`. Affected Miri
-verification remains open. Sticky/policy/uffd/anon merge attributes, prior brk
-write failure atomicity, and live differential verification remain open.
+verification remains open. `VM_MAYBE_GUARD`/policy/uffd/anon merge attributes,
+prior brk write failure atomicity, and live differential verification remain open;
+represented `VM_SOFTDIRTY` handling is covered separately.
+
+A disposable-export sticky merge probe
+(`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed
+`mmap_region` leaving two records and dropping `VM_SOFTDIRTY` when adjacent VMAs
+differed only by that flag. Pinned `VMA_IGNORE_MERGE_FLAGS` ignores sticky flags
+for compatibility and propagates them to the merged VMA. The candidate applies
+the represented sticky mask and union in inline/slab insertion, adjacent merge,
+and brk paths. `sticky-focused.log.gz` covers previous-only, next-only, two-sided,
+`do_madvise`, and forced-free rollback cases; native lib/integration debug and
+release suites and Clippy pass. Debug workspace job `f5b9d08ab411` passed 1,954
+tests with zero failures or ignores and matching staged Rust inputs; its raw log
+is `sticky-workspace.log.gz`. Full release workspace and affected Miri remain
+open. `VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes remain
+unmodeled.
 
 A disposable-export early-`do_mprotect` probe
 (`docs/evidence/directional-munmap-20261228/mprotect-early-read-before.log.gz`)

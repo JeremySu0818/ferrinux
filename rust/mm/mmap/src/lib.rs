@@ -83,6 +83,17 @@ pub const VM_ACCOUNT: u64 = 1 << 20;
 pub const VM_DONTEXPAND: u64 = 1 << 18;
 pub const VM_DONTDUMP: u64 = 1 << 26;
 pub const VM_SOFTDIRTY: u64 = 1 << 27;
+/// Sticky flags represented by this model.  `VM_MAYBE_GUARD` is not modeled.
+pub(crate) const VM_STICKY_FLAGS: u64 = VM_SOFTDIRTY;
+
+pub(crate) fn vma_flags_mergeable(a: u64, b: u64) -> bool {
+    (a & !VM_STICKY_FLAGS) == (b & !VM_STICKY_FLAGS)
+}
+
+pub(crate) fn vma_merged_flags(a: u64, b: u64) -> u64 {
+    a | b
+}
+
 pub const VM_MERGEABLE: u64 = 1 << 31;
 pub const VM_SEQ_READ: u64 = 1 << 15;
 pub const VM_RAND_READ: u64 = 1 << 16;
@@ -269,12 +280,19 @@ pub trait VmaStore {
                 continue;
             };
             if a.vm_end == b.vm_start
-                && a.vm_flags == b.vm_flags
+                && vma_flags_mergeable(a.vm_flags, b.vm_flags)
                 && a.vm_file == b.vm_file
                 && a.vm_flags & VM_SPECIAL == 0
                 && a.vm_pgoff + ((a.vm_end - a.vm_start) >> PAGE_SHIFT) == b.vm_pgoff
             {
-                self.set(i, VmArea { vm_end: b.vm_end, ..a });
+                self.set(
+                    i,
+                    VmArea {
+                        vm_end: b.vm_end,
+                        vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
+                        ..a
+                    },
+                );
                 self.remove_at(i + 1);
             } else {
                 i += 1;
@@ -534,7 +552,7 @@ fn insert_region(
         .copied();
     if let Some(prev) = prev {
         if prev.vm_end == start
-            && prev.vm_flags == flags
+            && vma_flags_mergeable(prev.vm_flags, flags)
             && prev.vm_file == file
             && prev.vm_flags & VM_SPECIAL == 0
             && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> PAGE_SHIFT) == pgoff
@@ -546,6 +564,7 @@ fn insert_region(
                 .unwrap();
             let mut merged = prev;
             merged.vm_end = end;
+            merged.vm_flags = vma_merged_flags(prev.vm_flags, flags);
             // Next VMA merge (pgoff of `next` follows
             // the new range).
             let next_idx = mm
@@ -554,12 +573,13 @@ fn insert_region(
                 .position(|s| s.as_ref().is_some_and(|v| v.vm_start == end));
             if let Some(ni) = next_idx {
                 let next = mm.vmas[ni].unwrap();
-                if next.vm_flags == flags
+                if vma_flags_mergeable(next.vm_flags, flags)
                     && next.vm_file == file
                     && next.vm_flags & VM_SPECIAL == 0
                     && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
                 {
                     merged.vm_end = next.vm_end;
+                    merged.vm_flags = vma_merged_flags(merged.vm_flags, next.vm_flags);
                     // Remove the next slot, shifting
                     // the dense prefix down by one.
                     for j in ni..mm.map_count - 1 {
@@ -589,7 +609,7 @@ fn insert_region(
         .position(|s| s.as_ref().is_some_and(|v| v.vm_start == end))
     {
         let next = mm.vmas[ni].unwrap();
-        if next.vm_flags == flags
+        if vma_flags_mergeable(next.vm_flags, flags)
             && next.vm_file == file
             && next.vm_flags & VM_SPECIAL == 0
             && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
@@ -597,6 +617,7 @@ fn insert_region(
             mm.vmas[ni] = Some(VmArea {
                 vm_start: start,
                 vm_pgoff: pgoff,
+                vm_flags: vma_merged_flags(next.vm_flags, flags),
                 ..next
             });
             return Ok(start);
@@ -1347,7 +1368,7 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
         match mm.try_get(i) {
             Ok(Some(v)) if v.vm_end == base => {
                 let pages = (v.vm_end - v.vm_start) >> PAGE_SHIFT;
-                if v.vm_flags == data_flags
+                if vma_flags_mergeable(v.vm_flags, data_flags)
                     && v.vm_file == 0
                     && v.vm_pgoff + pages == base >> PAGE_SHIFT
                 {
@@ -1364,6 +1385,7 @@ pub fn do_brk<S: VmaStore>(mm: &mut S, brk: u64, max_map_count: usize) -> u64 {
             i,
             VmArea {
                 vm_end: newbrk,
+                vm_flags: vma_merged_flags(current.vm_flags, data_flags),
                 ..current
             },
         ) {

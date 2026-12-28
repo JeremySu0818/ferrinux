@@ -25,7 +25,10 @@ use slub::pool::{BackedObjectPool, PoolParts};
 use slub::slab::SlabError;
 use slub::slabmem;
 
-use super::{DetachedVma, VmArea, VmaStore, MAX_VMAS, PAGE_SHIFT, VMA_STORAGE_CAP, VM_SPECIAL};
+use super::{
+    vma_flags_mergeable, vma_merged_flags, DetachedVma, VmArea, VmaStore, MAX_VMAS, PAGE_SHIFT,
+    VMA_STORAGE_CAP, VM_SPECIAL,
+};
 
 /// The record size in backing bytes (one pool object).
 pub const VMA_RECORD_LEN: usize = 64;
@@ -494,7 +497,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                 continue;
             };
             if a.vm_end == b.vm_start
-                && a.vm_flags == b.vm_flags
+                && vma_flags_mergeable(a.vm_flags, b.vm_flags)
                 && a.vm_file == b.vm_file
                 && a.vm_flags & VM_SPECIAL == 0
                 && a.vm_pgoff + ((a.vm_end - a.vm_start) >> 12) == b.vm_pgoff
@@ -503,6 +506,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                     i,
                     VmArea {
                         vm_end: b.vm_end,
+                        vm_flags: vma_merged_flags(a.vm_flags, b.vm_flags),
                         ..a
                     },
                 ) {
@@ -632,24 +636,31 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         }
         if let Some((pi, prev)) = prev {
             if prev.vm_end == start
-                && prev.vm_flags == flags
+                && vma_flags_mergeable(prev.vm_flags, flags)
                 && prev.vm_file == file
                 && prev.vm_flags & VM_SPECIAL == 0
                 && prev.vm_pgoff + ((prev.vm_end - prev.vm_start) >> PAGE_SHIFT) == pgoff
             {
-                let (merged_end, merge_next) = match self.try_get(pi + 1)? {
+                let (merged_end, merged_flags, merge_next) = match self.try_get(pi + 1)? {
                     Some(next)
                         if next.vm_start == end
-                            && next.vm_flags == flags
+                            && vma_flags_mergeable(next.vm_flags, flags)
                             && next.vm_file == file
                             && next.vm_flags & VM_SPECIAL == 0
                             && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT) =>
                     {
-                        (next.vm_end, true)
+                        (
+                            next.vm_end,
+                            vma_merged_flags(vma_merged_flags(prev.vm_flags, flags), next.vm_flags),
+                            true,
+                        )
                     }
-                    _ => (end, false),
+                    _ => (end, vma_merged_flags(prev.vm_flags, flags), false),
                 };
-                if !self.update(pi, |v| v.vm_end = merged_end) {
+                if !self.update(pi, |v| {
+                    v.vm_end = merged_end;
+                    v.vm_flags = merged_flags;
+                }) {
                     return Err(-12);
                 }
                 if merge_next && !self.unmap(pi + 1) {
@@ -670,7 +681,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
             }
         }
         if let Some((ni, next)) = next_index {
-            if next.vm_flags == flags
+            if vma_flags_mergeable(next.vm_flags, flags)
                 && next.vm_file == file
                 && next.vm_flags & VM_SPECIAL == 0
                 && next.vm_pgoff == pgoff + ((end - start) >> PAGE_SHIFT)
@@ -678,6 +689,7 @@ impl VmaStore for SlabMmStruct<'_, '_> {
                 if !self.update(ni, |v| {
                     v.vm_start = start;
                     v.vm_pgoff = pgoff;
+                    v.vm_flags = vma_merged_flags(v.vm_flags, flags);
                 }) {
                     return Err(-12);
                 }
@@ -2195,6 +2207,292 @@ mod checked_read_tests {
                 }
                 run(false, 952);
                 run(true, 953);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn sticky_merge_preserves_softdirty() {
+        let flags = crate::VM_READ
+            | crate::VM_WRITE
+            | crate::VM_MAYREAD
+            | crate::VM_MAYWRITE
+            | crate::VM_MAYEXEC;
+        for scenario in 0..3 {
+            let mut mm = crate::MmStruct::default();
+            let a = VmArea {
+                vm_start: 0x1000,
+                vm_end: 0x2000,
+                vm_flags: flags | crate::VM_SOFTDIRTY,
+                vm_pgoff: 1,
+                vm_file: 0,
+                allocated: true,
+            };
+            let b = VmArea {
+                vm_start: 0x3000,
+                vm_end: 0x4000,
+                vm_flags: flags,
+                vm_pgoff: 3,
+                ..a
+            };
+            let (expected_start, expected_end, expected_pgoff) = match scenario {
+                0 => {
+                    mm.vmas[0] = Some(a);
+                    mm.vmas[1] = Some(b);
+                    mm.map_count = 2;
+                    (0x1000, 0x4000, 1)
+                }
+                1 => {
+                    mm.vmas[0] = Some(VmArea {
+                        vm_flags: flags | crate::VM_SOFTDIRTY,
+                        ..b
+                    });
+                    mm.map_count = 1;
+                    (0x2000, 0x4000, 2)
+                }
+                2 => {
+                    mm.vmas[0] = Some(a);
+                    mm.map_count = 1;
+                    (0x1000, 0x3000, 1)
+                }
+                _ => unreachable!(),
+            };
+            let result = crate::mmap_region(&mut mm, 0x2000, 0x3000, flags, 2, 0);
+            std::println!(
+                "sticky scenario={scenario} result={result:?} map_count={} final_a={:?} final_b={:?}",
+                mm.map_count,
+                mm.vmas[0],
+                mm.vmas[1]
+            );
+            assert_eq!(result, Ok(0x2000));
+            assert_eq!(mm.map_count, 1);
+            let merged = mm.vmas[0].unwrap();
+            assert_eq!(merged.vm_start, expected_start);
+            assert_eq!(merged.vm_end, expected_end);
+            assert_eq!(merged.vm_pgoff, expected_pgoff);
+            assert_eq!(merged.vm_flags, flags | crate::VM_SOFTDIRTY);
+            assert!(mm.vmas[1].is_none());
+        }
+    }
+
+    #[test]
+    fn sticky_slab_merge_preserves_softdirty_and_rolls_back() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::VM_READ
+                        | crate::VM_WRITE
+                        | crate::VM_MAYREAD
+                        | crate::VM_MAYWRITE
+                        | crate::VM_MAYEXEC;
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags | crate::VM_SOFTDIRTY,
+                        vm_pgoff: 1,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x3000,
+                        vm_end: 0x4000,
+                        vm_flags: flags,
+                        vm_pgoff: 3,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let result = crate::mmap_region(&mut mm, 0x2000, 0x3000, flags, 2, 0);
+                    std::println!(
+                        "sticky_slab fail_free={fail_free} result={result:?} map_count={} final_a={:?} final_b={:?}",
+                        mm.map_count(),
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    if fail_free {
+                        assert_eq!(result, Err(-12));
+                        assert_eq!(mm.get(0), Some(a));
+                        assert_eq!(mm.get(1), Some(b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        assert_eq!(result, Ok(0x2000));
+                        assert_eq!(mm.map_count(), 1);
+                        let merged = mm.get(0).unwrap();
+                        assert_eq!(merged.vm_start, 0x1000);
+                        assert_eq!(merged.vm_end, 0x4000);
+                        assert_eq!(merged.vm_pgoff, 1);
+                        assert_eq!(merged.vm_flags, flags | crate::VM_SOFTDIRTY);
+                        assert!(mm.get(1).is_none());
+                    }
+                }
+                run(false, 955);
+                run(true, 956);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn sticky_madvise_merge_preserves_softdirty() {
+        let flags = crate::VM_READ
+            | crate::VM_WRITE
+            | crate::VM_MAYREAD
+            | crate::VM_MAYWRITE
+            | crate::VM_MAYEXEC;
+        let a = VmArea {
+            vm_start: 0x1000,
+            vm_end: 0x2000,
+            vm_flags: flags | crate::VM_SOFTDIRTY,
+            vm_pgoff: 1,
+            vm_file: 0,
+            allocated: true,
+        };
+        let b = VmArea {
+            vm_start: 0x2000,
+            vm_end: 0x3000,
+            vm_flags: flags,
+            vm_pgoff: 2,
+            ..a
+        };
+        let mut mm = crate::MmStruct::default();
+        mm.vmas[0] = Some(a);
+        mm.vmas[1] = Some(b);
+        mm.map_count = 2;
+        let result = crate::do_madvise(&mut mm, 0x1000, 0x2000, crate::MADV_DONTFORK);
+        std::println!(
+            "sticky_madvise result={result:?} map_count={} final_a={:?} final_b={:?}",
+            mm.map_count,
+            mm.vmas[0],
+            mm.vmas[1]
+        );
+        assert_eq!(result, Ok(()));
+        assert_eq!(mm.map_count, 1);
+        let merged = mm.vmas[0].unwrap();
+        assert_eq!(merged.vm_start, 0x1000);
+        assert_eq!(merged.vm_end, 0x3000);
+        assert_eq!(merged.vm_pgoff, 1);
+        assert_eq!(
+            merged.vm_flags,
+            flags | crate::VM_DONTCOPY | crate::VM_SOFTDIRTY
+        );
+        assert!(mm.vmas[1].is_none());
+    }
+
+    #[test]
+    fn sticky_slab_madvise_merge_rolls_back() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                fn run(fail_free: bool, seed: u64) {
+                    let mut model = seeded_model();
+                    model
+                        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+                        .unwrap();
+                    let mut cache = cache();
+                    cache.oo = KmemCacheOrderObjects { x: 2 };
+                    cache.min = cache.oo;
+                    let mut mm = SlabMmStruct::new(
+                        &mut model,
+                        &[ZONE_DMA],
+                        0,
+                        &cache,
+                        0,
+                        gfp::GFP_ALLOWED_MASK_BOOT,
+                        SLAB_ALLOC_DEFAULT,
+                        NUMA_NO_NODE,
+                    )
+                    .unwrap();
+                    let flags = crate::VM_READ
+                        | crate::VM_WRITE
+                        | crate::VM_MAYREAD
+                        | crate::VM_MAYWRITE
+                        | crate::VM_MAYEXEC;
+                    let a = VmArea {
+                        vm_start: 0x1000,
+                        vm_end: 0x2000,
+                        vm_flags: flags | crate::VM_SOFTDIRTY,
+                        vm_pgoff: 1,
+                        vm_file: 0,
+                        allocated: true,
+                    };
+                    let b = VmArea {
+                        vm_start: 0x2000,
+                        vm_end: 0x3000,
+                        vm_flags: flags,
+                        vm_pgoff: 2,
+                        ..a
+                    };
+                    mm.insert(a).unwrap();
+                    mm.insert(b).unwrap();
+                    if fail_free {
+                        mm.pool.inuse = 0;
+                    }
+                    let result = crate::do_madvise(
+                        &mut mm,
+                        0x1000,
+                        0x2000,
+                        crate::MADV_DONTFORK,
+                    );
+                    let advised_a = VmArea {
+                        vm_flags: a.vm_flags | crate::VM_DONTCOPY,
+                        ..a
+                    };
+                    let advised_b = VmArea {
+                        vm_flags: b.vm_flags | crate::VM_DONTCOPY,
+                        ..b
+                    };
+                    std::println!(
+                        "sticky_slab_madvise fail_free={fail_free} result={result:?} map_count={} final_a={:?} final_b={:?}",
+                        mm.map_count(),
+                        mm.get(0),
+                        mm.get(1)
+                    );
+                    if fail_free {
+                        assert_eq!(result, Err(-12));
+                        assert_eq!(mm.get(0), Some(advised_a));
+                        assert_eq!(mm.get(1), Some(advised_b));
+                        assert_eq!(mm.map_count(), 2);
+                    } else {
+                        assert_eq!(result, Ok(()));
+                        assert_eq!(mm.map_count(), 1);
+                        let merged = mm.get(0).unwrap();
+                        assert_eq!(merged.vm_start, 0x1000);
+                        assert_eq!(merged.vm_end, 0x3000);
+                        assert_eq!(merged.vm_pgoff, 1);
+                        assert_eq!(
+                            merged.vm_flags,
+                            flags | crate::VM_DONTCOPY | crate::VM_SOFTDIRTY
+                        );
+                        assert!(mm.get(1).is_none());
+                    }
+                }
+                run(false, 957);
+                run(true, 958);
             })
             .unwrap()
             .join()
