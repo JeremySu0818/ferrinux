@@ -466,6 +466,37 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         let addr = self.slots[idx].ok_or(-12)?;
         self.read_record(addr).map(Some).map_err(|_| -12)
     }
+    fn try_merge_adjacent(&mut self) -> Result<(), i32> {
+        let mut i = 0;
+        while i + 1 < self.map_count() {
+            let (Some(a), Some(b)) = (self.try_get(i)?, self.try_get(i + 1)?) else {
+                i += 1;
+                continue;
+            };
+            if a.vm_end == b.vm_start
+                && a.vm_flags == b.vm_flags
+                && a.vm_file == b.vm_file
+                && a.vm_flags & VM_SPECIAL == 0
+                && a.vm_pgoff + ((a.vm_end - a.vm_start) >> 12) == b.vm_pgoff
+            {
+                if !self.set(
+                    i,
+                    VmArea {
+                        vm_end: b.vm_end,
+                        ..a
+                    },
+                ) {
+                    return Err(-12);
+                }
+                if !self.remove_at(i + 1) {
+                    return Err(-12);
+                }
+            } else {
+                i += 1;
+            }
+        }
+        Ok(())
+    }
     fn set(&mut self, idx: usize, vma: VmArea) -> bool {
         SlabMmStruct::set(self, idx, vma)
     }
@@ -831,6 +862,56 @@ mod checked_read_tests {
                 assert_eq!(mm.map_count(), 1);
                 assert!(mm.unmap(0));
                 assert_eq!(mm.insert(original), Ok(0));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn do_madvise_read_failure_prevents_mutation() {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 903)
+                    .unwrap();
+                let mut cache = cache();
+                cache.oo = KmemCacheOrderObjects { x: 2 };
+                cache.min = cache.oo;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .unwrap();
+                let first = vma();
+                let mut second = first;
+                second.vm_start = 0x5000;
+                second.vm_end = 0x9000;
+                mm.insert(second).unwrap();
+                mm.insert(first).unwrap();
+                let base = mm.pool.base_pfn;
+                let base_addr = base << 12;
+                let original_bytes = mm.model.page_data.bytes(base_addr, 64).unwrap().to_vec();
+                let short_bytes = Box::leak(vec![0u8; 64].into_boxed_slice());
+                short_bytes.copy_from_slice(&original_bytes);
+                let short = buddy::PageData::new(base, short_bytes);
+                let original_window = core::mem::replace(&mut mm.model.page_data, short);
+                let result = crate::do_madvise(&mut mm, 0x3000, 0x6000, crate::MADV_DONTFORK);
+                let second_flags = mm.get(1).map(|v| v.vm_flags);
+                mm.model.page_data = original_window;
+                assert_eq!(result, Err(-12));
+                assert_eq!(second_flags, Some(second.vm_flags));
+                assert_eq!(mm.get(0), Some(first));
+                assert_eq!(mm.get(1), Some(second));
+                assert_eq!(mm.map_count(), 2);
             })
             .unwrap()
             .join()

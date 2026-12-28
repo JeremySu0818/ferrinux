@@ -266,6 +266,14 @@ pub trait VmaStore {
             }
         }
     }
+
+    /// Checked form of the adjacent-VMA merge pass.  External stores retain
+    /// the compatibility behavior by default; the slab store overrides it to
+    /// propagate read, write, and removal failures.
+    fn try_merge_adjacent(&mut self) -> Result<(), i32> {
+        self.merge_adjacent();
+        Ok(())
+    }
 }
 
 impl VmaStore for MmStruct {
@@ -1113,6 +1121,11 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
         return Ok(());
     }
     let end = start + len;
+    // Validate every record before the coverage walk or any flag update.  A
+    // backing read failure must not result in a partial madvise transition.
+    for i in 0..mm.map_count() {
+        mm.try_get(i)?;
+    }
     // Coverage walk: collect overlapping VMAs
     // and detect gaps (head, middle, trailing).
     let mut idxs: [usize; VMA_STORAGE_CAP] = [0; VMA_STORAGE_CAP];
@@ -1120,7 +1133,7 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
     let mut cursor = start;
     let mut gap = false;
     for i in 0..mm.map_count() {
-        let Some(v) = mm.get(i) else { continue };
+        let Some(v) = mm.try_get(i)? else { continue };
         if v.vm_end <= start || v.vm_start >= end {
             continue;
         }
@@ -1142,7 +1155,7 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
         return if gap { Err(-12) } else { Ok(()) };
     }
     for &i in &idxs[..n] {
-        let v = mm.get(i).expect("madvise VMA");
+        let v = mm.try_get(i)?.ok_or(-12)?;
         let mut flags = v.vm_flags;
         match behavior {
             MADV_NORMAL => flags &= !(VM_SEQ_READ | VM_RAND_READ),
@@ -1172,12 +1185,17 @@ pub fn do_madvise<S: VmaStore>(mm: &mut S, start: u64, len_in: u64, behavior: i3
             // Page-level behaviors: no VMA state.
             _ => {}
         }
-        mm.set(i, VmArea {
-            vm_flags: flags,
-            ..v
-        });
+        if !mm.set(
+            i,
+            VmArea {
+                vm_flags: flags,
+                ..v
+            },
+        ) {
+            return Err(-12);
+        }
     }
-    mm.merge_adjacent();
+    mm.try_merge_adjacent()?;
     if gap {
         return Err(-12); // -ENOMEM
     }

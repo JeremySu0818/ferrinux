@@ -68,9 +68,21 @@ in-tree stores are migrated. The default start-split operation returns
   runs remain pending.
 - `madvise-read-before.log.gz`: a temporary probe showed `do_madvise` returning
   `-ENOMEM` after changing the second VMA’s flags from `1` to `131073` when the
-  first VMA’s read failed. The fixture was restored; checked coverage reads and
-  pre-mutation validation remain required, with fresh workspace and Miri runs
-  pending.
+  first VMA’s read failed. The fixture was restored.
+- `madvise-read-after.log.gz`: the checked preflight regression passes. The
+  caller now validates every record before coverage or flag updates, uses
+  checked coverage/subsequent reads and `set`, and propagates slab merge
+  failures. `madvise-native-debug.log.gz` and `madvise-native-release.log.gz`
+  each pass 46 integration tests; `madvise-clippy.log.gz` passes. The checked
+  merge is scoped to `do_madvise`; unrelated `do_mprotect`, `do_mlock`, and
+  `do_brk` merge behavior is unchanged. `madvise-workspace.log.gz` records job
+  `acb01680759f`: exit 0, 1,954 passed tests in 351 result blocks, zero failed
+  and zero ignored, with both staged Rust blob identities matching the index.
+  Affected Miri and the full release workspace remain pending.
+- `madvise-fmt-base.log.gz` and `madvise-fmt-final.log.gz` record that
+  `cargo fmt --check -p mmap` fails at both `HEAD` and the candidate because of
+  pre-existing formatting in unchanged files. No formatting-only reformat is
+  included.
 - Full release workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/
   CPU-hotplug/direct-C verification remain pending.
 - No repository C oracle or reliable `vm_area_dup` fault-injection harness was

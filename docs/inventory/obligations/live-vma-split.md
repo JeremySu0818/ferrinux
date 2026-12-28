@@ -137,7 +137,9 @@ read-error audit is explicitly scoped as follows:
 
 - `do_mprotect`: `find_vma` and `get` uses in its coverage and split paths.
 - `do_brk`: `find_vma`, indexed `get` uses, and split-result reads.
-- `do_madvise`: coverage-walk `get` uses and split-result reads.
+- `do_madvise`: the coverage walk, subsequent record reads, `set`, and final
+  merge now use checked operations with pre-mutation read validation; original
+  record write/release failure injection remains open.
 - `mmap_region` / `do_mmap_inner`: `find_vma_intersection` uses, including the
   `do_mremap` fixed-target intersection and area-selection paths.
 - `SlabMmStruct` compatibility `get`, `find_vma`, and `find_vma_intersection`
@@ -146,14 +148,16 @@ read-error audit is explicitly scoped as follows:
   failure-complete.
 
 A temporary `do_madvise` probe (`docs/evidence/directional-munmap-20261228/madvise-read-before.log.gz`)
-confirmed that an unreadable first VMA does not prevent a later VMA from being
+confirmed that an unreadable first VMA did not prevent a later VMA from being
 modified: the call returned `-ENOMEM` after changing the second VMA’s flags from
-`1` to `131073`. `do_madvise` therefore needs checked coverage reads and
-pre-mutation validation, not only error propagation after the flag update. The
-fixture was restored; the caller fix and fresh workspace/Miri verification remain
-open.
+`1` to `131073`. The fixture was restored. The candidate now preflights every
+record with `try_get` before coverage or flag updates, checks subsequent reads
+and `set`, and uses checked slab merging. The fixed regression passes in
+`madvise-read-after.log.gz`; debug workspace job `acb01680759f` passed 1,954
+tests with matching staged inputs. Affected Miri and the full release workspace
+remain open.
 
-Queued Miri job `fb1867c92eb6` predates the `do_mremap` fix and currently has
-`matches_index: false`. Its result must not be used for the latest inputs. A
-fresh Miri snapshot is required after memory admission becomes available; no
-further Rust edits should be made until that verification can be run.
+Queued Miri job `fb1867c92eb6` predates the `do_mremap` and `do_madvise` fixes
+and currently has `matches_index: false`. Its result must not be used for the
+latest inputs. A fresh Miri snapshot is required after memory admission becomes
+available.
