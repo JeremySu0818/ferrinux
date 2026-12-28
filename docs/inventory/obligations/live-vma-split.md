@@ -336,9 +336,10 @@ failed `set`. The candidate checks `set` before updating locked accounting;
 `locked_vm` unchanged. The permanent regression and native lib/integration debug
 and release suites and Clippy pass. Debug workspace job `05438f4a0936` passed
 1,954 tests with zero failures or ignores and matching staged Rust inputs; its
-raw log is `mremap-set-workspace.log.gz`. Full release workspace and affected
-Miri remain pending. The move path’s partial failure after target creation
-remains open.
+raw log is `mremap-set-workspace.log.gz`. Full release workspace job `18542ca7b029` passed 1,954 tests at
+committed revision `31c3b632` with a clean source tree; its raw log is
+`mremap-set-release-workspace.log.gz`. Affected Miri remains open. The move
+path’s partial failure after target creation remains open.
 
 A disposable-export sticky merge probe
 (`docs/evidence/directional-munmap-20261228/sticky-read-before.log.gz`) showed
