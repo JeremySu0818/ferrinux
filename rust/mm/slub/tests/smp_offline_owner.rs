@@ -12,6 +12,7 @@ use slub::cpuhp::{
 use slub::flush::register_slub_cpuhp;
 use slub::sheaf::{new_slab, SlubState};
 use slub::slab::{alloc_from_new_slab, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -38,6 +39,152 @@ fn duplicate_cb(
     _cpu: usize,
 ) -> Result<(), SlabError> {
     Ok(())
+}
+
+static WALK_EVENTS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+fn walk_event(event: &'static str) {
+    WALK_EVENTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(event);
+}
+
+fn ap_callback(
+    _state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    walk_event("ap");
+    Ok(())
+}
+
+fn control_callback(
+    _state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    walk_event("control");
+    Ok(())
+}
+
+fn slub_callback(
+    _state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    walk_event("slub");
+    Ok(())
+}
+
+struct RecordingOwner;
+
+impl CpuhpRcuOwner for RecordingOwner {
+    fn report_dead(&mut self, _cpu: usize) {
+        walk_event("report");
+    }
+
+    fn dead_cpu(&mut self, _cpu: usize) {
+        walk_event("dead");
+    }
+
+    fn migrate_callbacks(&mut self, _outgoing: usize, _destination: usize) {
+        walk_event("migrate");
+    }
+}
+
+#[test]
+fn owner_operations_follow_cpuhp_walk_boundaries() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    WALK_EVENTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    // CPUHP_AP_CACHECTRL_STARTING=86 is in the outgoing AP teardown
+    // range. State 42 is a lower control-CPU callback after RCUTREE_PREP.
+    for (step, callback) in [
+        (86, ap_callback as slub::cpuhp::CpuhpCallback),
+        (42, control_callback as slub::cpuhp::CpuhpCallback),
+        (10, slub_callback as slub::cpuhp::CpuhpCallback),
+    ] {
+        state
+            .cpuhp
+            .setup_state_nocalls(step, Some("walk-order"), None, Some(callback))
+            .unwrap();
+    }
+
+    let mut owner = RecordingOwner;
+    cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner).unwrap();
+
+    let events = WALK_EVENTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    assert_eq!(
+        events,
+        vec!["ap", "report", "migrate", "dead", "control", "slub"]
+    );
+}
+
+static RETRY_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn fail_once_control(
+    _state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    if RETRY_CALLS.fetch_add(1, Ordering::SeqCst) == 0 {
+        Err(SlabError::RcuQueueOverflow)
+    } else {
+        Ok(())
+    }
+}
+
+#[test]
+fn owner_retry_preserves_completed_rcu_transitions() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+    RETRY_CALLS.store(0, Ordering::SeqCst);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state
+        .cpuhp
+        .setup_state_nocalls(42, Some("retry-control"), None, Some(fail_once_control))
+        .unwrap();
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner).unwrap();
+    drop(owner);
+    assert_eq!(RETRY_CALLS.load(Ordering::SeqCst), 2);
+    assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
 }
 
 #[test]
@@ -203,6 +350,29 @@ fn owner_rejects_unstarted_destination() {
 
     let owner = RcuOfflineOwner::new(0).unwrap();
     assert_eq!(owner.validate(0, 1), Err(SlabError::RcuCpuUnavailable(1)));
+}
+
+#[test]
+fn owner_rejects_duplicate_rcutree_startup_callback() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            CPUHP_RCUTREE_PREP,
+            Some("duplicate-rcu-startup"),
+            Some(duplicate_cb),
+            None,
+        )
+        .unwrap();
+    let mut owner = NoopOwner;
+
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner),
+        Err(SlabError::CpuhpBusy(CPUHP_RCUTREE_PREP))
+    );
 }
 
 #[test]

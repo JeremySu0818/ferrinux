@@ -42,12 +42,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 - The production RCU offline owner now connects the real GP/per-CPU guards and
   outgoing task to `rcutree_report_cpu_dead`, the `CPUHP_RCUTREE_PREP` count
   update, and callback migration through the real `slub_cpu_dead` callback.
-  The pre-fix integration leaves `n_online_cpus=2`; the validation-hardened
-  staged workspace passes 2,151 tests and SLUB debug/release pass 389 each,
-  including uninitialized, unstarted-destination, and duplicate-callback
-  rejection. Payload build/verify and QEMU pass 20/20 with first-attempt boots.
-  Evidence: `docs/evidence/smp-locking/rcu-offline-owner-20261230/`. A live
-  payload offline entry point and the other hotplug/dependent gates remain open.
+  The pre-fix integration leaves `n_online_cpus=2`; the ordering/retry repair
+  also covers the pinned idle-dead boundary, same-owner recovery, and both
+  duplicate RCU callback directions. The fresh staged workspace exercise passes
+  2,154 tests and SLUB debug/release pass 392 each. Payload build/verify passed;
+  matrix job `36f951af263e` was rejected for a truncated `reg-4096` capture,
+  and fresh matrix job `39ef61810f54` passed 20/20 after a full-log audit.
+  Evidence:
+  `docs/evidence/smp-locking/rcu-offline-ordering-20261230/` and
+  `docs/evidence/smp-locking/rcu-offline-owner-20261230/`. A live payload
+  offline entry point and the other hotplug/dependent gates remain open.
 - CPUHP transition entry points now release `transition_active` through an
   RAII guard on callback unwinding. The pre-fix offline/up retries fail with
   `CpuhpTransitionActive`; the repaired staged workspace passes 2,147 tests

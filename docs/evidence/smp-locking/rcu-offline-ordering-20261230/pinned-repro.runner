@@ -1,0 +1,5 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/ferrinux-smp-repro/qemu-logs/rcu-offline-ordering-reg4096-pinned-repro-20261229T211856Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
+Exit 0

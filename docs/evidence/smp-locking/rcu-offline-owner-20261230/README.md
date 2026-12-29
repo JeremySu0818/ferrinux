@@ -18,13 +18,14 @@ callback; before the repair, the offline walk left `n_online_cpus=2` instead of
 `cpuhp_offline_with_owner`. `RcuOfflineOwner` holds the real GP machine and
 per-CPU bank guards in the established GP-then-bank order, plus the outgoing
 task guard. Validation covers task CPU identity and destination bounds before
-mutation. The walk now:
-
-1. disables outgoing IRQs and calls `rcutree_report_cpu_dead` with the live
-   reader;
-2. calls `rcutree_dead_cpu` at `CPUHP_RCUTREE_PREP` with an underflow check;
-3. runs the real `slub_cpu_dead` callback and then migrates callbacks to a
-   different online destination under an IRQ-restoration guard.
+mutation. The serialized walk now reports the outgoing CPU at
+`CPUHP_AP_OFFLINE`, changes its state to `CPUHP_AP_IDLE_DEAD`, and migrates
+callbacks to a different online destination before the lower control-CPU
+callback range. `rcutree_dead_cpu` remains at `CPUHP_RCUTREE_PREP` with an
+underflow check, and the real `slub_cpu_dead` callback runs at its registered
+state. The architecture online-mask/IRQ handoff remains a separate boundary.
+See `docs/evidence/smp-locking/rcu-offline-ordering-20261230/` for the ordering
+and same-owner retry regressions.
 
 Owner construction requires initialized RCU SMP state and a task pool. The
 wrapper also rejects an unstarted source or destination and a registry that

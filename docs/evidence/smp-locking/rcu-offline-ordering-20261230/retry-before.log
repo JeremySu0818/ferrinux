@@ -1,0 +1,23 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/smp_offline_owner.rs (target/debug/deps/smp_offline_owner-1e5ad8d5134c9e8c)
+
+running 1 test
+test owner_retry_preserves_completed_rcu_transitions ... FAILED
+
+failures:
+
+---- owner_retry_preserves_completed_rcu_transitions stdout ----
+
+thread 'owner_retry_preserves_completed_rcu_transitions' (2192096) panicked at mm/slub/tests/smp_offline_owner.rs:183:77:
+called `Result::unwrap()` on an `Err` value: RcuCpuUnavailable(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owner_retry_preserves_completed_rcu_transitions
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_offline_owner`
+Exit 101

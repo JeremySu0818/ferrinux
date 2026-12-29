@@ -17,10 +17,14 @@ metadata. A fresh matrix passes 20/20 with metadata required. All six crates
 pass formatting. See `docs/evidence/boot-conditions-20261230/`.
 
 The scoped CPU-unwind guard, deferred-queue claims, CPUHP transition guards,
-and production RCU offline owner preserve reader and callback ownership.
-Workspace 2,151 and SLUB 389 debug/release and 40 tooling tests pass; payload
-build/verify and QEMU 20/20 pass with all first-attempt boots. See
-`docs/evidence/smp-locking/rcu-offline-owner-20261230/` and
+and production RCU offline owner preserve reader and callback ownership. The
+ordering/retry repair also passes its focused seven tests. The fresh workspace
+exercise passes 2,154 tests, SLUB debug/release pass 392 each, and 40 tooling
+tests pass; payload build/verify passed. Matrix job `36f951af263e` was rejected
+for a truncated `reg-4096` capture; fresh matrix job `39ef61810f54` passed 20/20
+after an independent full-log audit. See
+`docs/evidence/smp-locking/rcu-offline-ordering-20261230/`,
+`docs/evidence/smp-locking/rcu-offline-owner-20261230/`, and
 `docs/evidence/smp-locking/cpuhp-unwind-20261230/`.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,

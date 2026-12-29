@@ -31,6 +31,10 @@ pub const CPUHP_OFFLINE: i32 = 0;
 pub const CPUHP_SLUB_DEAD: i32 = 10;
 /// `CPUHP_RCUTREE_PREP` (include/linux/cpuhotplug.h:104).
 pub const CPUHP_RCUTREE_PREP: i32 = 43;
+/// `CPUHP_AP_IDLE_DEAD` (include/linux/cpuhotplug.h:131).
+pub const CPUHP_AP_IDLE_DEAD: i32 = 84;
+/// `CPUHP_AP_OFFLINE` (include/linux/cpuhotplug.h:132).
+pub const CPUHP_AP_OFFLINE: i32 = 85;
 /// `CPUHP_BRINGUP_CPU` (include/linux/cpuhotplug.h:125), the last
 /// control-CPU/BP state before the AP STARTING section.
 pub const CPUHP_BRINGUP_CPU: i32 = 83;
@@ -265,6 +269,12 @@ pub struct RcuOfflineOwner {
     gp: rcu::slot::Guard<rcu::gp::Machine>,
     cpus: rcu::slot::SharedGuard<[rcu::RcuDataCell; rcu::gp::RCU_MODEL_CPUS]>,
     task_id: usize,
+    /// Completed steps are idempotent so a caller can retry this same
+    /// transition owner after a later callback fails. A new offline/online
+    /// cycle requires a fresh owner.
+    reported_dead: bool,
+    callbacks_migrated: bool,
+    dead_count_updated: bool,
 }
 
 impl RcuOfflineOwner {
@@ -281,20 +291,30 @@ impl RcuOfflineOwner {
         if gp.state.ncpus == 0 {
             return Err(SlabError::RcuCpuUnavailable(task_id));
         }
-        Ok(Self { gp, cpus, task_id })
+        Ok(Self {
+            gp,
+            cpus,
+            task_id,
+            reported_dead: false,
+            callbacks_migrated: false,
+            dead_count_updated: false,
+        })
     }
 }
 
 #[allow(unsafe_code)]
 impl CpuhpRcuOwner for RcuOfflineOwner {
     fn validate(&self, outgoing: usize, destination: usize) -> Result<(), SlabError> {
+        if outgoing >= self.cpus.len() {
+            return Err(SlabError::CpuOutOfRange(outgoing));
+        }
+        if destination >= self.cpus.len() {
+            return Err(SlabError::CpuOutOfRange(destination));
+        }
         if task::task_cpu(self.task_id) != outgoing {
             return Err(SlabError::CpuMigrationBlocked(outgoing));
         }
-        if destination >= NR_POSSIBLE_CPUS {
-            return Err(SlabError::CpuOutOfRange(destination));
-        }
-        if !self.cpus[outgoing].cpu_started {
+        if !self.reported_dead && !self.cpus[outgoing].cpu_started {
             return Err(SlabError::RcuCpuUnavailable(outgoing));
         }
         if !self.cpus[destination].cpu_started {
@@ -304,6 +324,9 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
     }
 
     fn report_dead(&mut self, cpu: usize) {
+        if self.reported_dead {
+            return;
+        }
         assert!(
             self.cpus[cpu].cpu_started,
             "outgoing RCU CPU is not started"
@@ -320,17 +343,25 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
             self.gp
                 .rcutree_report_cpu_dead(&self.cpus[..], cpu, &mut *current)
         };
+        self.reported_dead = true;
     }
 
     fn dead_cpu(&mut self, _cpu: usize) {
+        if self.dead_count_updated {
+            return;
+        }
         assert!(
             self.gp.state.n_online_cpus > 0,
             "RCU online count underflow"
         );
         self.gp.rcutree_dead_cpu();
+        self.dead_count_updated = true;
     }
 
     fn migrate_callbacks(&mut self, outgoing: usize, destination: usize) {
+        if self.callbacks_migrated {
+            return;
+        }
         assert!(
             !self.cpus[outgoing].cpu_started,
             "outgoing RCU CPU still started"
@@ -345,6 +376,7 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
             self.gp
                 .rcutree_migrate_callbacks(&self.cpus[..], outgoing, destination)
         };
+        self.callbacks_migrated = true;
     }
 }
 
@@ -439,7 +471,9 @@ pub fn cpuhp_offline_with_owner(
     if state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE {
         return cpuhp_offline(state, model, zonelist, cpu);
     }
-    if state.cpuhp.callback(CPUHP_RCUTREE_PREP, false).is_some() {
+    if state.cpuhp.callback(CPUHP_RCUTREE_PREP, true).is_some()
+        || state.cpuhp.callback(CPUHP_RCUTREE_PREP, false).is_some()
+    {
         return Err(SlabError::CpuhpBusy(CPUHP_RCUTREE_PREP));
     }
     if destination >= NR_POSSIBLE_CPUS {
@@ -481,14 +515,33 @@ fn cpuhp_offline_inner(
     if previous == CPUHP_OFFLINE {
         return Ok(());
     }
-    if let Some(context) = rcu.as_mut() {
+    if rcu.is_some() {
         // The outgoing CPU must not introduce a new reader after this point.
+        // The architecture's exact online-mask/IRQ handoff remains a separate
+        // integration boundary; the RCU report itself is deferred to the
+        // pinned idle-dead transition below.
         state.cpus[cpu].set_interrupts_enabled(false);
-        context.owner.report_dead(cpu);
     }
 
     let mut current = previous;
     while current > CPUHP_OFFLINE {
+        if current == CPUHP_AP_OFFLINE {
+            if let Some(context) = rcu.as_mut() {
+                // `do_idle` reports the outgoing CPU at CPUHP_AP_OFFLINE and
+                // changes its state to CPUHP_AP_IDLE_DEAD. `takedown_cpu` then
+                // migrates callbacks on the control CPU before the lower
+                // control callback range resumes. Keep the destination IRQ
+                // restoration scoped to the migration, including unwinding.
+                context.owner.report_dead(cpu);
+                state.cpuhp.cpu_state[cpu] = CPUHP_AP_IDLE_DEAD;
+                {
+                    let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
+                    context.owner.migrate_callbacks(cpu, context.destination);
+                }
+                current = CPUHP_AP_IDLE_DEAD;
+                continue;
+            }
+        }
         // cpuhp_next_state returns the callback state in `current` but
         // leaves st->state at current - 1 while that callback runs.
         let step = current;
@@ -512,10 +565,6 @@ fn cpuhp_offline_inner(
         // recorded boundary, while control flow stays identical.
     }
     state.cpuhp.cpu_state[cpu] = CPUHP_OFFLINE;
-    if let Some(context) = rcu {
-        let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
-        context.owner.migrate_callbacks(cpu, context.destination);
-    }
     Ok(())
 }
 

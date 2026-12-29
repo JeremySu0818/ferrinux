@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running tests/smp_offline_owner.rs (target/debug/deps/smp_offline_owner-1e5ad8d5134c9e8c)
+
+running 7 tests
+test owner_rejects_uninitialized_rcu ... ok
+test owner_operations_follow_cpuhp_walk_boundaries ... ok
+test offline_owner_preserves_reader_and_migrates_callback ... ok
+test owner_rejects_duplicate_rcutree_callback ... ok
+test owner_rejects_unstarted_destination ... ok
+test owner_retry_preserves_completed_rcu_transitions ... ok
+test owner_rejects_duplicate_rcutree_startup_callback ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Exit 0

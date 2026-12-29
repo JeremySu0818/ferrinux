@@ -1,0 +1,23 @@
+{
+  "id": "39ef61810f54",
+  "state": "passed",
+  "started": 1798579161.3336852,
+  "head": "172ee45633aa30e8562091208ca60059ab3b933b",
+  "snapshot": "live",
+  "why": "Reboot the RCU offline ordering payload after capture audit",
+  "work": "Finalize the invalid-capture evidence and current state while a fresh matrix runs",
+  "resume": "Audit every boot log for late-stage records as well as all comparisons, then ACK only a complete matrix; keep live hotplug gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh rcu-offline-ordering-20261230-retry /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/ferrinux-smp-repro/owner-ordering-payload-matrix-retry.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2225259,
+  "exit": 0,
+  "ended": 1798579181.29324,
+  "delivered_at": 1798579181.4736636
+}

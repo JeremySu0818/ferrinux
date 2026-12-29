@@ -1,0 +1,25 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/smp_offline_owner.rs (target/debug/deps/smp_offline_owner-1e5ad8d5134c9e8c)
+
+running 1 test
+test owner_rejects_duplicate_rcutree_startup_callback ... FAILED
+
+failures:
+
+---- owner_rejects_duplicate_rcutree_startup_callback stdout ----
+
+thread 'owner_rejects_duplicate_rcutree_startup_callback' (2192903) panicked at mm/slub/tests/smp_offline_owner.rs:372:5:
+assertion `left == right` failed
+  left: Ok(())
+ right: Err(CpuhpBusy(43))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owner_rejects_duplicate_rcutree_startup_callback
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_offline_owner`
+Exit 101

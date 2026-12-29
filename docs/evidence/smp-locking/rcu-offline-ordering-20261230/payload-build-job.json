@@ -1,0 +1,23 @@
+{
+  "id": "a839d7d79dfd",
+  "state": "passed",
+  "started": 1798578855.9998922,
+  "head": "172ee45633aa30e8562091208ca60059ab3b933b",
+  "snapshot": "live",
+  "why": "Build the RCU offline ordering repair payload",
+  "work": "Finalize the ordering evidence and current state while the production payload builds",
+  "resume": "Inspect the build record and raw log, verify the immutable image, then run the QEMU matrix; keep live hotplug and dependent gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone rcu-offline-ordering-20261230 --record build-record-rcu-offline-ordering-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/owner-ordering-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2218104,
+  "exit": 0,
+  "ended": 1798578866.5041943,
+  "delivered_at": 1798578866.617316
+}

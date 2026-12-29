@@ -1,0 +1,25 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/smp_offline_owner.rs (target/debug/deps/smp_offline_owner-1e5ad8d5134c9e8c)
+
+running 1 test
+test owner_operations_follow_cpuhp_walk_boundaries ... FAILED
+
+failures:
+
+---- owner_operations_follow_cpuhp_walk_boundaries stdout ----
+
+thread 'owner_operations_follow_cpuhp_walk_boundaries' (2190880) panicked at mm/slub/tests/smp_offline_owner.rs:122:5:
+assertion `left == right` failed
+  left: ["report", "ap", "dead", "control", "slub", "migrate"]
+ right: ["ap", "report", "migrate", "dead", "control", "slub"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owner_operations_follow_cpuhp_walk_boundaries
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_offline_owner`
+Exit 101

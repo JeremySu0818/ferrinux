@@ -1,0 +1,39 @@
+   Compiling decompress-gz v0.0.0 (/home/jeremy/ferrinux/rust/lib/decompress)
+   Compiling xtask v0.0.0 (/home/jeremy/ferrinux/tools/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/gz_tests.rs (target/debug/deps/gz_tests-6c21510f72ce018f)
+
+running 15 tests
+test baseline_error_strings ... ok
+test crc32_known_vectors ... ok
+test error_corrupt_stream_never_panics ... ok
+test error_header_truncated ... ok
+test error_not_a_gzip_file ... ok
+test error_dst_exhausted ... ok
+test error_truncated_stream ... ok
+test gunzip_stored_blocks ... ok
+test gunzip_tolerates_trailing_data ... ok
+test inflate_fixed_huffman ... ok
+test gunzip_header_variants ... ok
+test gunzip_dynamic_huffman ... ok
+test inflate_dynamic ... ok
+test inflate_stored ... ok
+test baseline_payload_differential ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
+
+     Running unittests src/main.rs (target/debug/deps/xtask-f660e290ebb0b334)
+
+running 4 tests
+test tests::init_size_vo_wins_when_blob_incompressible ... ok
+test tests::init_size_reference_arithmetic ... ok
+test tests::init_size_small_case_hand_computed ... ok
+test tests::pagealign_matches_kernel_semantics ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests decompress_gz
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

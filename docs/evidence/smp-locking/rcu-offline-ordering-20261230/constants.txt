@@ -1,0 +1,8 @@
+Compiled probe of the pinned enum in ../ferrinux-ref/linux/include/linux/cpuhotplug.h:
+BRINGUP=83
+AP_IDLE_DEAD=84
+AP_OFFLINE=85
+AP_ONLINE=141
+TEARDOWN=142
+RCUTREE_PREP=43
+ONLINE=235

@@ -1,0 +1,23 @@
+{
+  "id": "413955954ba3",
+  "state": "passed",
+  "started": 1798578777.4347992,
+  "head": "172ee45633aa30e8562091208ca60059ab3b933b",
+  "snapshot": "live",
+  "why": "Verify the kernel workspace after RCU offline ordering repairs",
+  "work": "Finalize the ordering evidence and current state while the rust workspace suite runs",
+  "resume": "Inspect the raw rust workspace log and staged input identity, then run the payload build and QEMU matrix; keep live hotplug and dependent gates open",
+  "command": "bash -c 'cd /home/jeremy/ferrinux/rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked'",
+  "log": "/tmp/opencode/ferrinux-smp-repro/owner-ordering-kernel-workspace.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2199638,
+  "exit": 0,
+  "ended": 1798578789.5637584,
+  "delivered_at": 1798578789.7389445
+}

@@ -1,0 +1,5 @@
+MATRIX-AUDIT PASS
+comparisons=20 DIFF-PASS; failures=0; skips=0
+boot_logs=8; metadata=8; all_attempts=1
+all_logs_have_W+X_1295_Run_init_and_completion=true
+qemu=11.1.4; image_sha256=78e95ca6ef129f490a6e67f9451faf02869bc822695652495852893d1fb99976
