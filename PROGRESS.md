@@ -41,7 +41,7 @@ fallback, non-pair reads, live scheduler/IRQ, workqueue/vmalloc/CPU-hotplug
 producers, and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15238-15295 rust/kernel/rcu/tests/boot_concurrency.rs:6-119
+python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15284-15337 rust/kernel/rcu/tests/boot_concurrency.rs:6-119
 ```
 
 Jobs: docs/engineering/job-delivery.md.
