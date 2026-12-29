@@ -133,3 +133,22 @@ preserved as `live-workspace-exercise-failed.log.gz`; the fresh retry
 `live-workspace-release-single-job-interrupted.log.gz`; 24-job retry
 `ade6bd37a355` passed 2,028 tests. `live-workspace-release-24.log.gz`
 preserves its raw result before the allocator commit.
+
+## Post-backing revalidation — 2026-12-29
+
+At Ferrinux HEAD `6fce3ac543556b1ed682f20349326f6ec49ddad6`, with pinned Linux
+`d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`, fresh checks produced:
+
+- `cargo test --locked -p slub --test slab_tests ctor_`: 3 passed, 19 filtered
+  by the intentional test-name filter (`post-backing-focused.log.gz`).
+- `cargo test --locked -p slub --test create_tests ctor_`: 1 passed, 8 filtered
+  by the intentional test-name filter (`post-backing-create.log.gz`).
+- Full `cargo test --locked -p slub` and `--release -p slub`: 331 passed in 28
+  result blocks in each profile, with zero failures, ignored tests, filtered
+  tests, or count mismatches (`post-backing-slub-debug.log.gz`,
+  `post-backing-slub-release.log.gz`).
+
+These results revalidate the existing constructor implementation after the
+`backing` row closed. They are recheck evidence only: they do not constitute
+the `context.py --verify` closure proof or close `ctor`. The registered
+acceptance proof and consumer review remain open.
