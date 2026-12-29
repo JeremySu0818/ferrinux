@@ -21,7 +21,7 @@ use crate::flush::flush_all;
 use crate::gfp;
 use crate::sheaf::{
     cache_snapshot, free_empty_sheaf, kmem_cache_alloc, sheaf_flush_unused, slab_alloc_node,
-    SlabAllocContext, SlabFreeState, SlubState,
+    SlabAllocContext, SlubState,
 };
 use crate::slab::{SlabError, SLAB_ALLOC_DEFAULT};
 
@@ -170,7 +170,7 @@ fn preflight_deferred_discard(
         let objects = crate::slabmem::objects(model, pfn)?;
         if inuse == 0 && objects != 0 {
             crate::slab::preflight_free_page_zone(model, pfn)?;
-            state.rcu().validate_slab_defer(model, pfn)?;
+            crate::rcu::validate_slab_defer_for_state(state, model, pfn)?;
         }
         cur = crate::slabmem::list_next(model, pfn)?;
     }

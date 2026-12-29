@@ -1,0 +1,17 @@
+Base HEAD: b440b58ec0876f5cc7136e5040b19fcd9f90841e
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Workspace log: workspace-debug.log.gz (2079 passed; staged Rust input identity)
+
+76202a8f -> 503635e9  rust/kernel/rcu/src/gp.rs
+1d29e801 -> 1f481a89  rust/kernel/rcu/src/lib.rs
+00000000 -> d8c48944  rust/kernel/rcu/tests/barrier_tests.rs
+bda4244e -> a8ffede6  rust/mm/slub/src/free.rs
+aa22fcfe -> aedffd52  rust/mm/slub/src/rcu.rs
+801f814d -> 3800d50b  rust/mm/slub/src/shared.rs
+40d22bf6 -> 3df979cd  rust/mm/slub/src/sheaf.rs
+3841cf4b -> 1c543001  rust/mm/slub/src/shrink.rs
+21a74b96 -> 22d01d82  rust/mm/slub/tests/rcu_tests.rs
+
+Payload image SHA-256: ceb26a1d42c47192754faa603024bcbd9ddb0b61e2ed5da1473395c19ade9d2c
+Payload build-record SHA-256: 327b751130f28c7612f6430a5664e06946ef71be9ed9279a31028b0bc4bfbe48
+QEMU: 20/20 DIFF-PASS; all eight boots first attempt; four metadata conditions skipped.

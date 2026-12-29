@@ -955,6 +955,9 @@ pub struct SlubState {
     pub rcu: crate::rcu::RcuQueue,
     /// Deferred RCU callback queues for possible CPUs 1 through 3.
     pub rcu_secondary: [crate::rcu::RcuQueue; NR_POSSIBLE_CPUS - 1],
+    /// Indexed barrier-head records used when a token is linked outside an
+    /// inline queue.  These are safe handles, not raw callback pointers.
+    pub rcu_barriers: [crate::rcu::RcuBarrierNode; crate::rcu::RCU_BARRIER_CAP],
     /// Identifier allocated for the next SLUB barrier ordering token.
     pub(crate) next_rcu_barrier_id: u64,
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
@@ -1027,6 +1030,8 @@ impl SlubState {
             restore_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
             rcu_secondary: [const { crate::rcu::RcuQueue::new() }; NR_POSSIBLE_CPUS - 1],
+            rcu_barriers: [const { crate::rcu::RcuBarrierNode::new() };
+                crate::rcu::RCU_BARRIER_CAP],
             next_rcu_barrier_id: 0,
             cpu_online: [true; NR_POSSIBLE_CPUS],
             slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
@@ -1071,32 +1076,72 @@ impl SlubState {
         }
     }
 
-    /// Borrow two distinct per-CPU queues without aliasing the CPU0 queue or
-    /// the secondary array.  The caller handles same-CPU migration as a no-op.
-    pub(crate) fn rcu_pair(
-        &mut self,
+    fn rcu_pair_fields<'a>(
+        rcu: &'a mut crate::rcu::RcuQueue,
+        secondary: &'a mut [crate::rcu::RcuQueue; NR_POSSIBLE_CPUS - 1],
         first: usize,
         second: usize,
-    ) -> Result<(&mut crate::rcu::RcuQueue, &mut crate::rcu::RcuQueue), SlabError> {
+    ) -> Result<(&'a mut crate::rcu::RcuQueue, &'a mut crate::rcu::RcuQueue), SlabError> {
         if first >= NR_POSSIBLE_CPUS || second >= NR_POSSIBLE_CPUS {
             return Err(SlabError::CpuOutOfRange(first.max(second)));
         }
         assert!(first != second, "RCU queue pair requires distinct CPUs");
         if first == 0 {
-            let second = &mut self.rcu_secondary[second - 1];
-            return Ok((&mut self.rcu, second));
+            let second = &mut secondary[second - 1];
+            return Ok((rcu, second));
         }
         if second == 0 {
-            let first = &mut self.rcu_secondary[first - 1];
-            return Ok((first, &mut self.rcu));
+            let first = &mut secondary[first - 1];
+            return Ok((first, rcu));
         }
         if first < second {
-            let (left, right) = self.rcu_secondary.split_at_mut(second - 1);
+            let (left, right) = secondary.split_at_mut(second - 1);
             Ok((&mut left[first - 1], &mut right[0]))
         } else {
-            let (left, right) = self.rcu_secondary.split_at_mut(first - 1);
+            let (left, right) = secondary.split_at_mut(first - 1);
             Ok((&mut right[0], &mut left[second - 1]))
         }
+    }
+
+    /// Borrow the current queue and the indexed barrier records together.
+    pub(crate) fn rcu_and_barriers(
+        &mut self,
+        cpu: usize,
+    ) -> Result<
+        (
+            &mut crate::rcu::RcuQueue,
+            &mut [crate::rcu::RcuBarrierNode; crate::rcu::RCU_BARRIER_CAP],
+        ),
+        SlabError,
+    > {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        let queue = if cpu == 0 {
+            &mut self.rcu
+        } else {
+            &mut self.rcu_secondary[cpu - 1]
+        };
+        Ok((queue, &mut self.rcu_barriers))
+    }
+
+    /// Borrow a migration pair and the shared barrier records in one field
+    /// split, so no whole-state mutable reference aliases either queue.
+    pub(crate) fn rcu_pair_and_barriers(
+        &mut self,
+        first: usize,
+        second: usize,
+    ) -> Result<
+        (
+            &mut crate::rcu::RcuQueue,
+            &mut crate::rcu::RcuQueue,
+            &mut [crate::rcu::RcuBarrierNode; crate::rcu::RCU_BARRIER_CAP],
+        ),
+        SlabError,
+    > {
+        let (src, dst) =
+            Self::rcu_pair_fields(&mut self.rcu, &mut self.rcu_secondary, first, second)?;
+        Ok((src, dst, &mut self.rcu_barriers))
     }
 
     /// Migrate the modeled execution context to `cpu` only when no lock or
@@ -1929,6 +1974,22 @@ pub trait SlabFreeState: sealed::Sealed {
     fn cache_snapshot(&self, cache_id: u32) -> Result<KmemCache, SlabError>;
     fn node_lists(&mut self) -> &mut [NodeLists; CACHE_CAP];
     fn rcu(&mut self) -> &mut crate::rcu::RcuQueue;
+    fn defer_slab_rcu(
+        &mut self,
+        model: &mut buddy::BuddyObjModel<'_>,
+        pfn: u64,
+        cache_id: u32,
+    ) -> Result<(), SlabError> {
+        self.rcu().defer_slab(model, pfn, cache_id)
+    }
+    fn validate_slab_defer_rcu(
+        &mut self,
+        model: &buddy::BuddyObjModel<'_>,
+        pfn: u64,
+    ) -> Result<(), SlabError> {
+        let context = crate::rcu::RcuContext::slab_only(model);
+        self.rcu().validate_slab_defer_ctx(pfn, &context)
+    }
     fn vmstat(&mut self) -> &mut SlabVmstat;
     fn record_restore_error(&self, error: SlabError);
 }
@@ -1946,6 +2007,32 @@ impl SlabFreeState for SlubState {
         let cpu = self.current_cpu;
         self.rcu_for_cpu(cpu)
             .expect("SlubState current_cpu is outside the possible-CPU set")
+    }
+
+    fn defer_slab_rcu(
+        &mut self,
+        model: &mut buddy::BuddyObjModel<'_>,
+        pfn: u64,
+        cache_id: u32,
+    ) -> Result<(), SlabError> {
+        let cpu = self.current_cpu;
+        let (queue, barriers) = self.rcu_and_barriers(cpu)?;
+        queue.defer_slab_ctx(
+            pfn,
+            cache_id,
+            &mut crate::rcu::RcuContextMut::new(model, barriers),
+        )
+    }
+
+    fn validate_slab_defer_rcu(
+        &mut self,
+        model: &buddy::BuddyObjModel<'_>,
+        pfn: u64,
+    ) -> Result<(), SlabError> {
+        let cpu = self.current_cpu;
+        let (queue, barriers) = self.rcu_and_barriers(cpu)?;
+        let context = crate::rcu::RcuContext::new(model, barriers);
+        queue.validate_slab_defer_ctx(pfn, &context)
     }
 
     fn vmstat(&mut self) -> &mut SlabVmstat {
@@ -2020,7 +2107,7 @@ pub(crate) fn __slab_free_with_commit<S: SlabFreeState + ?Sized>(
         && state.node_lists()[df.cache_id as usize].partial_len() as u32 >= s.min_partial
     {
         crate::slab::preflight_free_page_zone(model, base_pfn)?;
-        state.rcu().validate_slab_defer(model, base_pfn)?;
+        state.validate_slab_defer_rcu(model, base_pfn)?;
     }
 
     // An immediate discard has the same ownership boundary: validate the
@@ -2337,7 +2424,7 @@ pub fn __kmem_cache_free_bulk(
     validate_bulk_objects(state, model, cache_id, p)?;
     // Reject an invalid existing continuation before the first internal group
     // can commit.  Flush and PCS fallback callers share this ownership boundary.
-    state.rcu().validate_continuations(model)?;
+    crate::rcu::validate_continuations_for_state(state, model)?;
     let mut size = p.len();
     while size != 0 {
         size = free_bulk_group(state, model, cache_id, p, size)?;
@@ -2393,7 +2480,7 @@ pub(crate) fn __kmem_cache_free_bulk_with_remainder(
     // The remainder-aware flush family has the same pre-commit boundary as the
     // public entry: validate existing continuations before changing the sheaf,
     // slab records, or queued ownership.
-    state.rcu().validate_continuations(model)?;
+    crate::rcu::validate_continuations_for_state(state, model)?;
     let mut size = p.len();
     *remaining = size;
     while size != 0 {

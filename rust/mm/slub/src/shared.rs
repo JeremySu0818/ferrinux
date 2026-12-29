@@ -39,6 +39,7 @@ struct SharedFreeState<'a> {
     registry: &'a CacheRegistry,
     node_lists: &'a mut [NodeLists; CACHE_CAP],
     rcu: &'a mut RcuQueue,
+    barriers: &'a mut [crate::rcu::RcuBarrierNode; crate::rcu::RCU_BARRIER_CAP],
     vmstat: &'a mut SlabVmstat,
     restore_error: &'a Cell<Option<SlabError>>,
 }
@@ -56,6 +57,30 @@ impl SlabFreeState for SharedFreeState<'_> {
 
     fn rcu(&mut self) -> &mut RcuQueue {
         &mut *self.rcu
+    }
+
+    fn defer_slab_rcu(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        pfn: u64,
+        cache_id: u32,
+    ) -> Result<(), SlabError> {
+        let SharedFreeState { rcu, barriers, .. } = self;
+        rcu.defer_slab_ctx(
+            pfn,
+            cache_id,
+            &mut crate::rcu::RcuContextMut::new(model, barriers),
+        )
+    }
+
+    fn validate_slab_defer_rcu(
+        &mut self,
+        model: &BuddyObjModel<'_>,
+        pfn: u64,
+    ) -> Result<(), SlabError> {
+        let SharedFreeState { rcu, barriers, .. } = self;
+        let context = crate::rcu::RcuContext::new(model, barriers);
+        rcu.validate_slab_defer_ctx(pfn, &context)
     }
 
     fn vmstat(&mut self) -> &mut SlabVmstat {
@@ -482,12 +507,14 @@ impl<'a> SharedSlub<'a> {
         } else {
             unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu_secondary[cpu - 1]) }
         };
+        let barriers = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu_barriers) };
         let vmstat = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).vmstat) };
         let restore_error = unsafe { &*core::ptr::addr_of!((*state_ptr).restore_error) };
         let mut free_state = SharedFreeState {
             registry,
             node_lists,
             rcu,
+            barriers,
             vmstat,
             restore_error,
         };

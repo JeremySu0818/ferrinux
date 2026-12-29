@@ -1,9 +1,10 @@
 # Inline offline RCU callback migration
 
-Status: inline offline queue migration and barrier-token ordering are implemented
-and host-verified. Slab-owned linked continuations, migration capacity beyond the
-inline bound, and the kernel RCU `rcu_barrier_entrain` state machine remain open.
-This is not complete offline or live-hotplug closure.
+Status: the inline offline queue migration and barrier-token ordering unit is
+implemented and host-verified.  Linked slab continuations are covered by the
+follow-up `docs/design/offline-linked-migration.md`; the kernel RCU
+`rcu_barrier_entrain` helper/state is also implemented there.  Neither document
+claims complete offline or live-hotplug closure.
 
 ## Counterexample and ownership
 
@@ -35,10 +36,10 @@ preceding callbacks, which is also when `rcu_barrier` may return.
 
 `rcu_barrier` selects an online destination, preflights every offline queue
 before changing any of them, migrates offline inline queues, and then drains all
-possible CPUs in their owning contexts. Linked continuations return
-`RcuMigrationLinked`; capacity overflow returns `RcuQueueOverflow` without a
-silent loss. These are bounded-model failures, not claims of pinned Linux
-failure behavior.
+possible CPUs in their owning contexts.  The follow-up linked-migration unit
+transfers slab-owned continuations and retains `RcuQueueOverflow` for an
+unrepresentable bounded-model order without silent loss.  These are bounded-model
+failures, not claims of pinned Linux failure behavior.
 
 ## Verification
 
@@ -57,6 +58,8 @@ failure behavior.
   Evidence: `docs/evidence/smp-locking/qemu-offline-inline-migration-20261229/`.
 - Clippy and formatting checks pass.
 
-No focused or full SLUB SMP Miri result is claimed for this snapshot. Linked
-continuation migration and kernel barrier sequence/head/snapshot/count/
-completion state remain open in `docs/design/cpuhp-boot-state.md`.
+No focused or full SLUB SMP Miri result is claimed for this snapshot.  The
+follow-up linked continuation and kernel barrier helper work is recorded in
+`docs/design/offline-linked-migration.md`; the full blocking kernel barrier
+driver and live offline transition remain open in
+`docs/design/cpuhp-boot-state.md`.

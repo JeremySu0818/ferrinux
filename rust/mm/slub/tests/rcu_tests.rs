@@ -1014,3 +1014,387 @@ fn rcu_barrier_migrates_offline_inline_queue() {
         assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
     }
 }
+
+struct LinkedFixture {
+    cache: u32,
+    source_sheaves: Vec<u32>,
+    old_sheaf: Option<u32>,
+    old_slab: Option<u64>,
+    source_slab: u64,
+}
+
+fn make_linked_fixture(
+    state: &mut SlubState,
+    model: &mut Model,
+    old_slab_on_destination: bool,
+) -> LinkedFixture {
+    seed_blocks(model, 900, 2);
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let mut old_sheaf = None;
+    let mut old_slab = None;
+    if old_slab_on_destination {
+        let slab = new_slab(
+            state,
+            model,
+            &[ZONE_DMA],
+            cache,
+            0,
+            SLAB_ALLOC_DEFAULT,
+            NUMA_NO_NODE,
+        )
+        .unwrap()
+        .unwrap();
+        free_slab_deferred(state, model, cache, slab.base_pfn).unwrap();
+        old_slab = Some(slab.base_pfn);
+    } else {
+        let sheaf = state.sheaf_pool.alloc(cache, 4).unwrap();
+        state
+            .rcu_for_cpu(0)
+            .unwrap()
+            .call_rcu(RcuKind::SheafNoBarn(sheaf, cache))
+            .unwrap();
+        old_sheaf = Some(sheaf);
+    }
+
+    state.current_cpu = 1;
+    let mut source_sheaves = Vec::new();
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(cache, 4).unwrap();
+        state
+            .rcu_for_cpu(1)
+            .unwrap()
+            .call_rcu(RcuKind::SheafNoBarn(sheaf, cache))
+            .unwrap();
+        source_sheaves.push(sheaf);
+    }
+    state.rcu_for_cpu(1).unwrap().completed_gp = 1;
+    let slab = new_slab(
+        state,
+        model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(state, model, cache, slab.base_pfn).unwrap();
+    LinkedFixture {
+        cache,
+        source_sheaves,
+        old_sheaf,
+        old_slab,
+        source_slab: slab.base_pfn,
+    }
+}
+
+fn make_slab_source(
+    state: &mut SlubState,
+    model: &mut Model,
+    cpu: usize,
+    base: u64,
+) -> (u32, Vec<u64>) {
+    seed_blocks(model, base, slub::rcu::RCU_QUEUE_CAP + 1);
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    state.current_cpu = cpu;
+    let mut pfns = Vec::new();
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        let slab = new_slab(
+            state,
+            model,
+            &[ZONE_DMA],
+            cache,
+            0,
+            SLAB_ALLOC_DEFAULT,
+            NUMA_NO_NODE,
+        )
+        .unwrap()
+        .unwrap();
+        free_slab_deferred(state, model, cache, slab.base_pfn).unwrap();
+        pfns.push(slab.base_pfn);
+    }
+    state.rcu_for_cpu(cpu).unwrap().completed_gp = 1;
+    let slab = new_slab(
+        state,
+        model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(state, model, cache, slab.base_pfn).unwrap();
+    pfns.push(slab.base_pfn);
+    (cache, pfns)
+}
+
+fn make_sheaf_source(
+    state: &mut SlubState,
+    model: &mut Model,
+    cpu: usize,
+    base: u64,
+) -> (u32, Vec<u32>, u64) {
+    seed_blocks(model, base, 1);
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    state.current_cpu = cpu;
+    let mut sheaves = Vec::new();
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        let sheaf = state.sheaf_pool.alloc(cache, 4).unwrap();
+        state
+            .rcu_for_cpu(cpu)
+            .unwrap()
+            .call_rcu(RcuKind::SheafNoBarn(sheaf, cache))
+            .unwrap();
+        sheaves.push(sheaf);
+    }
+    let slab = new_slab(
+        state,
+        model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(state, model, cache, slab.base_pfn).unwrap();
+    (cache, sheaves, slab.base_pfn)
+}
+
+fn pending_kinds(state: &SlubState, model: &Model, cpu: usize) -> Vec<(RcuKind, u64)> {
+    state
+        .rcu_for_cpu_ref(cpu)
+        .unwrap()
+        .pending_with_context(slub::rcu::RcuContext::new(model, &state.rcu_barriers))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+}
+
+#[test]
+fn offline_linked_migration_retains_slab_chain() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    seed_blocks(&mut model, 900, 1);
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let queue = state.rcu_for_cpu(1).unwrap();
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        queue.call_rcu(RcuKind::SheafNoBarn(7, cache)).unwrap();
+    }
+    state.current_cpu = 1;
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, slab.base_pfn).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 33);
+    state.cpu_online[1] = false;
+
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 34);
+    assert!(slabmem::is_slab(&model, slab.base_pfn));
+}
+
+#[test]
+fn offline_linked_migration_orders_and_drains_real_callbacks() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    let fixture = make_linked_fixture(&mut state, &mut model, true);
+    state.cpu_online[1] = false;
+
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    let entries = pending_kinds(&state, &model, 0);
+    assert_eq!(entries.len(), 35);
+    for (index, sheaf) in fixture.source_sheaves.iter().enumerate() {
+        assert_eq!(
+            entries[index].0,
+            RcuKind::SheafNoBarn(*sheaf, fixture.cache)
+        );
+    }
+    assert_eq!(
+        entries[32].0,
+        RcuKind::Slab(fixture.old_slab.unwrap(), fixture.cache)
+    );
+    assert_eq!(
+        entries[33].0,
+        RcuKind::Slab(fixture.source_slab, fixture.cache)
+    );
+    assert_eq!(entries[34].0, RcuKind::Barrier(42));
+
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for sheaf in fixture.source_sheaves {
+        assert!(state.sheaf_pool.get(sheaf).is_err());
+    }
+    assert!(!slabmem::is_slab(&model, fixture.old_slab.unwrap()));
+    assert!(!slabmem::is_slab(&model, fixture.source_slab));
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+}
+
+#[test]
+fn offline_linked_migration_rolls_back_and_retries() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    let fixture = make_linked_fixture(&mut state, &mut model, false);
+    state.cpu_online[1] = false;
+    let source_before = pending_kinds(&state, &model, 1);
+    let destination_before = pending_kinds(&state, &model, 0);
+
+    assert_eq!(
+        slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(pending_kinds(&state, &model, 1), source_before);
+    assert_eq!(pending_kinds(&state, &model, 0), destination_before);
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+
+    // Remove the destination's inline sheaf, which was the callback that
+    // could not be represented beyond the inline bound.  The original source
+    // chain is unchanged and can now be retried without a duplicate token.
+    state.current_cpu = 0;
+    synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert!(state.sheaf_pool.get(fixture.old_sheaf.unwrap()).is_err());
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 34);
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for sheaf in fixture.source_sheaves {
+        assert!(state.sheaf_pool.get(sheaf).is_err());
+    }
+    assert!(!slabmem::is_slab(&model, fixture.source_slab));
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+}
+
+#[test]
+fn offline_linked_migration_multiple_sources_is_atomic_and_drains() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(2048);
+    let mut state = SlubState::new();
+    let (_cache1, pfns1) = make_slab_source(&mut state, &mut model, 1, 100);
+    let (_cache2, pfns2) = make_slab_source(&mut state, &mut model, 2, 200);
+    state.cpu_online[1] = false;
+    state.cpu_online[2] = false;
+
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for pfn in pfns1.into_iter().chain(pfns2) {
+        assert!(!slabmem::is_slab(&model, pfn), "slab {pfn} released once");
+    }
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+}
+
+#[test]
+fn offline_linked_migration_later_failure_is_atomic_and_retryable() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(2048);
+    let mut state = SlubState::new();
+    let (_cache1, pfns1) = make_slab_source(&mut state, &mut model, 1, 100);
+    let (_cache2, sheaves2, slab2) = make_sheaf_source(&mut state, &mut model, 2, 200);
+    state.cpu_online[1] = false;
+    state.cpu_online[2] = false;
+    let source1_before = pending_kinds(&state, &model, 1);
+    let source2_before = pending_kinds(&state, &model, 2);
+
+    assert_eq!(
+        slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(pending_kinds(&state, &model, 1), source1_before);
+    assert_eq!(pending_kinds(&state, &model, 2), source2_before);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+
+    // Migrate the later source through the real offline caller into CPU0,
+    // then drain there.  This does not invent startup for offline CPU2.
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 2, 0, 43).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(2).unwrap().pending_len(), 0);
+    state.current_cpu = 0;
+    while state.rcu_for_cpu_ref(0).unwrap().pending_len() != 0 {
+        synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    }
+    for sheaf in sheaves2 {
+        assert!(state.sheaf_pool.get(sheaf).is_err());
+    }
+    assert!(!slabmem::is_slab(&model, slab2));
+
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for pfn in pfns1 {
+        assert!(!slabmem::is_slab(&model, pfn));
+    }
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+}
+
+#[test]
+fn offline_migration_rejects_duplicate_slab_ownership() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    seed_blocks(&mut model, 900, 1);
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, slab.base_pfn).unwrap();
+    state
+        .rcu_for_cpu(1)
+        .unwrap()
+        .call_rcu(RcuKind::Slab(slab.base_pfn, cache))
+        .unwrap();
+    state.cpu_online[1] = false;
+    let destination_before = pending_kinds(&state, &model, 0);
+    let source_before = pending_kinds(&state, &model, 1);
+
+    assert_eq!(
+        slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::ListCorrupt(slab.base_pfn))
+    );
+    assert_eq!(pending_kinds(&state, &model, 0), destination_before);
+    assert_eq!(pending_kinds(&state, &model, 1), source_before);
+}

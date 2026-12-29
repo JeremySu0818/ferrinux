@@ -176,6 +176,12 @@ pub fn rcu_seq_done_exact(cur_s: u64, s: u64) -> bool {
         || (cur_s.wrapping_sub(s.wrapping_sub(2 * RCU_SEQ_GP)) as i64) < 0
 }
 
+/// `rcu_seq_done` (kernel/rcu/rcu.h:163-166) — the wrap-safe
+/// update-side completion test used by `rcu_barrier`'s early exit.
+pub fn rcu_seq_done(cur_s: u64, s: u64) -> bool {
+    (cur_s.wrapping_sub(s) as i64) >= 0
+}
+
 /// `rcu_seq_snap` (kernel/rcu/rcu.h:136-143): `(s + 2 *
 /// RCU_SEQ_STATE_MASK + 1) & ~RCU_SEQ_STATE_MASK` — the earliest
 /// sequence value indicating a FULL GP elapsed since `s` (the
@@ -306,6 +312,12 @@ pub struct RcuData {
     pub rcu_urgent_qs: bool,
     /// `rcu_need_heavy_qs` (tree.h:230, tree.c:727).
     pub rcu_need_heavy_qs: bool,
+    /// `barrier_seq_snap` (tree.h:228): the last barrier sequence observed
+    /// by this CPU's barrier head.
+    pub barrier_seq_snap: u64,
+    /// `barrier_head` (tree.h:229): the per-CPU ordering callback.  Its
+    /// address remains stable for the lifetime of the per-CPU `RcuData`.
+    pub barrier_head: RcuHead,
 }
 
 impl RcuData {
@@ -349,6 +361,11 @@ impl RcuData {
             last_fqs_resched: 0,
             rcu_urgent_qs: false,
             rcu_need_heavy_qs: false,
+            barrier_seq_snap: 0,
+            barrier_head: RcuHead {
+                next: core::ptr::null_mut(),
+                func: None,
+            },
         }
     }
 }

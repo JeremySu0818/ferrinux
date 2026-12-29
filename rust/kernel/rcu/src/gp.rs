@@ -71,11 +71,11 @@
 //! mbs, the rcu_qs barrier and the cleanup root-node mb.
 
 use crate::{
-    rcu_seq_ctr, rcu_seq_snap, rcu_seq_state, GpPollState, RcuCblist, RcuData, RcuGpSeq,
-    DEFAULT_MAX_RCU_BLIMIT, DEFAULT_RCU_BLIMIT, DEFAULT_RCU_QHIMARK, DEFAULT_RCU_QLOMARK,
-    RCU_DONE_TAIL, RCU_NEXT_READY_TAIL, RCU_SEQ_STATE_MASK,
+    rcu_seq_ctr, rcu_seq_done, rcu_seq_snap, rcu_seq_state, GpPollState, RcuCblist, RcuData,
+    RcuGpSeq, RcuHead, DEFAULT_MAX_RCU_BLIMIT, DEFAULT_RCU_BLIMIT, DEFAULT_RCU_QHIMARK,
+    DEFAULT_RCU_QLOMARK, RCU_DONE_TAIL, RCU_NEXT_READY_TAIL, RCU_SEQ_STATE_MASK,
 };
-use core::sync::atomic::{fence, Ordering};
+use core::sync::atomic::{fence, AtomicBool, AtomicI32, Ordering};
 
 /// `RCU_GP_FLAG_INIT` (kernel/rcu/tree.h:445) — a new GP needs to be
 /// initiated.
@@ -312,6 +312,20 @@ pub trait RcuBlockedTask: crate::reader::RcuTaskState + 'static {
     fn set_links(addr: u64, next: u64, prev: u64);
 }
 
+/// The callback side of `rcu_state.barrier_cpu_count` and
+/// `rcu_state.barrier_completion`.  These are singleton atomics because the
+/// C callback implicitly accesses global `rcu_state`; keeping them atomic
+/// lets the real stored callback run without aliasing a `&mut Machine`.
+struct RcuBarrierState {
+    cpu_count: AtomicI32,
+    completion: AtomicBool,
+}
+
+static RCU_BARRIER_STATE: RcuBarrierState = RcuBarrierState {
+    cpu_count: AtomicI32::new(0),
+    completion: AtomicBool::new(false),
+};
+
 /// `struct rcu_state` (kernel/rcu/tree.h:356-427) — the GP
 /// bookkeeping the frozen fragments write. `gp_kthread` is modeled
 /// by the `gp_kthread_exists` boolean (false: the payload has no
@@ -376,6 +390,9 @@ pub struct RcuState {
     pub cbovld: bool,
     /// `cbovldnext` (tree.h:408).
     pub cbovldnext: bool,
+    /// `barrier_sequence` (tree.h:385): start/end sequence for the
+    /// singleton `rcu_barrier` operation.
+    pub barrier_sequence: u64,
 }
 
 impl RcuState {
@@ -406,6 +423,7 @@ impl RcuState {
             n_force_qs_gpstart: 0,
             cbovld: false,
             cbovldnext: false,
+            barrier_sequence: 0,
         }
     }
 }
@@ -594,6 +612,10 @@ pub const WARN_SITE_CTXT_XOR_EXP: u32 = 36;
 /// task corpus's P1 unbalanced-decrement shape), skipping that
 /// tick's QS report.
 pub const WARN_SITE_FLAVOR_DEPTH: u32 = 37;
+/// `rcu_seq_start` in `rcu_barrier`.
+pub const WARN_SITE_BARRIER_SEQ_START: u32 = 38;
+/// `rcu_seq_end` in `rcu_barrier`.
+pub const WARN_SITE_BARRIER_SEQ_END: u32 = 39;
 
 /// The grace-period machine: `rcu_state` + the single `rcu_node` +
 /// the environment constants + the seam counters. The per-CPU GP
@@ -728,6 +750,21 @@ fn seq_end(sp: &mut u64) -> bool {
     warn
 }
 
+/// `rcu_barrier_callback` (tree.c:3814-3825).  The sequence value is
+/// captured before the atomic decrement for the (elided) trace record.  The
+/// head's self-link is the invocation marker, and the last callback completes
+/// the singleton barrier completion.
+///
+/// # Safety
+/// `rhp` must be the live, exclusively owned `RcuData::barrier_head` which was
+/// entrained by [`Machine::rcu_barrier_entrain`].
+pub unsafe fn rcu_barrier_callback(rhp: *mut RcuHead) {
+    (*rhp).next = rhp;
+    if RCU_BARRIER_STATE.cpu_count.fetch_sub(1, Ordering::SeqCst) == 1 {
+        RCU_BARRIER_STATE.completion.store(true, Ordering::Release);
+    }
+}
+
 /// The two execution contexts in a grace-period poll. Distinct caller
 /// and GP-thread CPUs use disjoint mutable slots; no process-global
 /// current-CPU projection is shared by the two contexts.
@@ -776,6 +813,86 @@ impl Machine {
         }
     }
 
+    /// Reset the singleton barrier operation and its sequence.  Scenario
+    /// resets use this as well; standalone barrier fixtures can use it without
+    /// disturbing the grace-period machine.
+    pub fn reset_barrier_state(&mut self) {
+        self.state.barrier_sequence = 0;
+        RCU_BARRIER_STATE.cpu_count.store(0, Ordering::SeqCst);
+        RCU_BARRIER_STATE.completion.store(false, Ordering::SeqCst);
+    }
+
+    pub fn barrier_cpu_count(&self) -> i32 {
+        RCU_BARRIER_STATE.cpu_count.load(Ordering::SeqCst)
+    }
+
+    pub fn barrier_completion(&self) -> bool {
+        RCU_BARRIER_STATE.completion.load(Ordering::Acquire)
+    }
+
+    /// Start one barrier operation.  `snapshot` is the caller's
+    /// `rcu_seq_snap(&rcu_state.barrier_sequence)` value; a completed snapshot
+    /// takes the pinned early exit without changing count or completion.
+    pub fn rcu_barrier_begin(&mut self, snapshot: u64) -> Option<u64> {
+        if rcu_seq_done(self.state.barrier_sequence, snapshot) {
+            fence(Ordering::SeqCst); // early-exit smp_mb
+            return None;
+        }
+        if seq_start(&mut self.state.barrier_sequence) {
+            self.warn_once(WARN_SITE_BARRIER_SEQ_START);
+        }
+        RCU_BARRIER_STATE.completion.store(false, Ordering::SeqCst);
+        RCU_BARRIER_STATE.cpu_count.store(2, Ordering::SeqCst);
+        Some(self.state.barrier_sequence)
+    }
+
+    /// `rcu_barrier_entrain` (tree.c:3830-3862), with NOCB operations reduced
+    /// to the reference configuration's false/offloaded legs.  The per-CPU
+    /// head is appended only when the sequence guard admits this barrier.
+    pub fn rcu_barrier_entrain(&mut self, rdp: &mut RcuData) -> bool {
+        let gseq = self.state.barrier_sequence;
+        fence(Ordering::Acquire);
+        let lseq = rdp.barrier_seq_snap;
+        if rcu_seq_state(lseq) != 0
+            || rcu_seq_state(gseq) == 0
+            || rcu_seq_ctr(lseq) != rcu_seq_ctr(gseq)
+        {
+            return false;
+        }
+        rdp.barrier_head.func = Some(rcu_barrier_callback);
+        let head = &raw mut rdp.barrier_head;
+        // SAFETY: `rdp` and its barrier head are stable for this operation;
+        // `SegCbList::entrain` keeps the head live until callback invocation.
+        let entrained = unsafe { rdp.cblist.entrain(head) };
+        if entrained {
+            RCU_BARRIER_STATE.cpu_count.fetch_add(1, Ordering::SeqCst);
+        }
+        fence(Ordering::Release);
+        rdp.barrier_seq_snap = gseq;
+        entrained
+    }
+
+    /// Remove the two initial references after all possible CPUs have been
+    /// visited.  Immediate callback invocation is safe because the initial
+    /// count prevents a premature zero.
+    pub fn rcu_barrier_remove_initial_count(&mut self) {
+        if RCU_BARRIER_STATE.cpu_count.fetch_sub(2, Ordering::SeqCst) == 2 {
+            RCU_BARRIER_STATE.completion.store(true, Ordering::Release);
+        }
+    }
+
+    /// End the barrier sequence and publish the end snapshot to every
+    /// possible CPU, including CPUs which had no callbacks.
+    pub fn rcu_barrier_end(&mut self, cpus: &mut [RcuData]) {
+        if seq_end(&mut self.state.barrier_sequence) {
+            self.warn_once(WARN_SITE_BARRIER_SEQ_END);
+        }
+        let gseq = self.state.barrier_sequence;
+        for rdp in cpus {
+            rdp.barrier_seq_snap = gseq;
+        }
+    }
+
     /// The boot model (design §5): the rcu_cpu_starting
     /// (CPU_STARTING) effect per online CPU — the node/state half
     /// (`rnp->qsmaskinitnext |= rdp->grpmask`, ncpus/n_online_cpus);
@@ -799,6 +916,7 @@ impl Machine {
     /// `g_warn_count` resets (the harness's dump-state contract).
     pub fn reset_scenario(&mut self) {
         self.state = RcuState::zeroed();
+        self.reset_barrier_state();
         self.node = RcuNode::zeroed();
         self.qhimark = DEFAULT_RCU_QHIMARK;
         self.qlowmark = DEFAULT_RCU_QLOMARK;

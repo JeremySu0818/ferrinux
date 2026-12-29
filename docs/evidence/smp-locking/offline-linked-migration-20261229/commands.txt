@@ -1,0 +1,9 @@
+cargo test --locked -p slub --test rcu_tests
+cargo test --locked -p slub
+cargo test --release --locked -p slub
+cargo test --locked -p rcu
+cargo test --release --locked -p rcu
+cargo fmt -p slub -p rcu
+cargo clippy --locked -p slub --all-targets
+cargo clippy --locked -p rcu --all-targets
+python3 tools/tests/context.py --exercise docs/evidence/smp-locking/offline-linked-migration-20261229/workspace-debug.log.gz

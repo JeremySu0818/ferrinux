@@ -73,10 +73,12 @@ RCU online integration and live CPU hotplug remain separate open work.
 The pinned `rcutree_report_cpu_dead` (`kernel/rcu/tree.c:4468-4515`) reports a
 required quiescent state before clearing `qsmaskinitnext`, and
 `rcutree_dead_cpu` (`:4580-4583`) decrements `n_online_cpus`. The current Rust
-RCU model has no corresponding production offline operation; `cpuhp_offline`
-covers only the SLUB callback registry. Do not claim RCU offline closure. The
-next unit must define the owner and locking for a reader spanning offline,
-callback migration, and retry, and test those transitions through real callers.
+RCU model still has no corresponding production offline operation; `cpuhp_offline`
+covers only the SLUB callback registry. The linked queue transfer and kernel
+barrier helper/state now exist, but they do not supply the dead-CPU mask/count
+transition. Do not claim RCU offline closure. The next unit must define the
+owner and locking for a reader spanning offline, callback migration, and retry,
+and test those transitions through real callers.
 
 ## Offline counterexample and regression plan
 
@@ -94,22 +96,28 @@ subsequent online/retry restores a consistent state. A neighboring control
 with no reader and no callback must show the same mask/count transition without
 inventing work. This remains a design requirement, not an implemented or
 verified offline path. SLUB now has per-CPU callback queues, an all-possible-
-CPU barrier dispatch, and inline offline queue migration
-(`docs/design/offline-inline-migration.md`). Linked slab continuations and the
-kernel RCU barrier callback still require complete migration and entrain state;
-no offline or live-hotplug closure is claimed. The AP handoff uses the serialized
-control-CPU protocol and retained zonelist described above; an AP never
-concurrently mutates `MB13E_SLUB_STATE`. Offline RCU still needs linked
-continuation migration and kernel barrier/entrain state.
+CPU barrier dispatch, inline offline queue migration
+(`docs/design/offline-inline-migration.md`), and linked continuation transfer
+(`docs/design/offline-linked-migration.md`). The kernel RCU barrier helper and
+its sequence/head/snapshot/count/completion state are implemented and tested,
+but the dead-CPU transition and live hotplug remain open. The AP handoff uses
+the serialized control-CPU protocol and retained zonelist described above; an
+AP never concurrently mutates `MB13E_SLUB_STATE`.
 
 ## Offline barrier prerequisite
 
 Pinned `rcutree_migrate_callbacks` calls `rcu_barrier_entrain` before merging
 callbacks. That operation uses `rcu_state.barrier_sequence`, `rdp->barrier_seq_snap`,
 `rdp->barrier_head`, and `rcu_state.barrier_cpu_count`, together with the barrier
-callback and completion machinery. Those fields and operations are absent from
-the current Rust model. A correct offline implementation must add or explicitly
-account for them before migration; skipping entrain would change barrier ordering.
+callback and completion machinery. The Rust kernel model now represents those
+fields and helper operations and tests them in `barrier_tests.rs`. The SLUB
+linked transfer has its own safe queue representation and does not silently
+claim to be the same callback-list implementation.
+
+The remaining offline work is the production dead-CPU driver: it must capture
+the dead sequence/state, report the required quiescent state, migrate callbacks
+through the real owner, and only then update masks/counts. The full blocking
+kernel `rcu_barrier` driver and live hotplug integration are still open.
 
 ## RCU model prerequisites
 
@@ -119,10 +127,10 @@ The pinned structures also contain `cpu_started`, `rcu_ofl_gp_seq`,
 (`:67`), and the online/offline GP snapshot fields are represented. Online
 fields are used for starting/retry history; offline fields have boot-time
 representation but no offline transition consumes them. A complete offline
-implementation must capture the dead sequence/state and add
-callback ownership and barrier/entrain state before changing masks or counts;
-otherwise it cannot represent the pinned dead transition or its retry history.
-This is a model prerequisite, not a license to invent placeholder state.
+implementation must capture the dead sequence/state and add callback ownership
+and barrier/entrain state before changing masks or counts; the helper/state now
+exists, but the transition itself remains unimplemented. This is a model
+prerequisite, not a license to invent placeholder state.
 
 ## Online snapshot transition (verified)
 

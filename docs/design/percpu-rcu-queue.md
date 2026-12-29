@@ -1,10 +1,11 @@
 # Per-CPU SLUB RCU queues and barrier dispatch
 
 Status: CPU-owned callback storage, all-possible-CPU SLUB barrier dispatch, and
-inline offline queue migration are implemented and host-verified. Slab-owned
-linked continuations and the kernel RCU `rcu_barrier_entrain` state machine
-remain open; this is not complete offline closure. See
-`docs/design/offline-inline-migration.md` for the migration protocol.
+inline offline queue migration are implemented and host-verified.  Linked slab
+continuations and the kernel RCU `rcu_barrier_entrain` helper/state are covered
+by `docs/design/offline-linked-migration.md`; this is not complete offline or
+live-hotplug closure.  See `docs/design/offline-inline-migration.md` for the
+original inline protocol.
 
 ## Ownership mismatch and counterexample
 
@@ -34,10 +35,11 @@ online a CPU or hide an unavailable-CPU error.
 
 Inline offline migration follows the pinned order: entrain the barrier token
 before merging and empty the outgoing queue only after a successful transfer.
-Linked continuations and fixed-capacity overflow still require a complete
-migration representation and must not be silently dropped. The kernel RCU
-barrier sequence/head/snapshot/count/completion state remains open in
-`docs/design/cpuhp-boot-state.md`.
+Linked continuations now use the complete migration representation in
+`docs/design/offline-linked-migration.md`; fixed-capacity and unrepresentable
+orders still fail loudly rather than dropping callbacks.  The kernel RCU
+barrier helper/state is implemented there too, while the full blocking driver
+and live offline transition remain open in `docs/design/cpuhp-boot-state.md`.
 
 ## Verification
 

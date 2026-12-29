@@ -4,48 +4,33 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Reader unlock/AP startup (`38465afa`) and CPUHP BP/rollback (`580c8073`) are
-committed with focused/workspace Miri, payload and QEMU evidence under
-`docs/evidence/smp-locking/`; regular-boot metadata conditions remain skipped.
+Committed AP/RCU startup, per-CPU queues, inline migration, and payload/QEMU
+units remain recorded under `docs/evidence/smp-locking/`. The linked
+slab-continuation and kernel `rcu_barrier_entrain` candidate passes focused
+SLUB 27, complete SLUB 352 in both profiles, complete RCU 50 in both profiles,
+and staged workspace 2,079. Evidence:
+`docs/evidence/smp-locking/offline-linked-migration-20261229/`. Payload
+`xtask verify` and QEMU pass 20/20 on first-attempt boots; image SHA-256
+`ceb26a1d42c47192754faa603024bcbd9ddb0b61e2ed5da1473395c19ade9d2c`.
 
-Miri `6eec72a6b67e`, `635d62f1f0a8`, and stopped `5d70c8320fbd` remain
-failed/unverified; the full 149-test gate is open. The corrected
-`cpu_started`/`beenonline` model passes host RCU 46/46 and workspace
-2,059/2,059 in both profiles; focused Miri `aef31a7429c2` passed 7/7. Payload
-verify and QEMU `0ffb6e04dafa` passed 20/20 (four metadata checks skipped).
-Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
-`docs/evidence/smp-locking/cpuhp-ap-20261229/`, and
-`docs/evidence/smp-locking/qemu-ap-handoff-20261229/`.
-Next: full Miri when memory permits. AP SLUB handoff and online GP snapshots
-are implemented; offline RCU still needs dead capture/callback/barrier state (see
-`docs/design/cpuhp-boot-state.md`).
+The full 149-test SLUB SMP Miri group remains unlaunched: latest available
+memory was 13,077 MiB versus the 13,312 MiB admission threshold. Failed or
+interrupted Miri jobs `6eec72a6b67e`, `635d62f1f0a8`, `5d70c8320fbd`, and
+pool job `6bd1d73721a5` remain unverified; fresh pool Miri is open.
 
-Independent units pass host, workspace, payload, QEMU. Per-CPU queues,
-inline migration, and the all-CPU SLUB barrier landed; linked migration
-and `files` remain recheck (see `docs/design/`).
-
-Open: general RCU concurrency and full initialization, real scheduler/IRQ/
-migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,
-worker prerequisites, and full split-phase AP/RCU online integration. Keep
-`workers`, `offline`, and `flush` in recheck.
-
-Historical pool Miri `6bd1d73721a5` lacks logs; results/identity are
-unverified and fresh pool Miri is open.
-
-`ctor` is closed by formal differential at `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a` (`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`).
-Registry remains recheck: an 80-cache probe hits the 64-entry cap and needs
-descriptor/per-cache creation rollback. Allocator/VMA recovery, public-bulk,
-Maple Tree, live page-table/`VM_ACCOUNT`, and full SLUB SMP Miri remain open
-(full-group admission is 13,312 MiB; focused targets passed). Regular
-payload/QEMU metadata conditions remain skipped.
+The full blocking kernel `rcu_barrier` driver, dead-CPU transition, live
+SMP/IRQ/hotplug, registry/pool, general RCU concurrency, and other rewrite
+obligations remain open. Keep `workers`, `offline`, and `flush` in recheck.
+Registry still needs dynamic storage and descriptor/per-cache creation rollback.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
-real scheduler/IRQ/migration/hotplug, non-pair readers, and Miri>. Full refill
-fallback, non-pair reads, live scheduler/IRQ, workqueue/vmalloc/CPU-hotplug
-producers, and full rollback remain open.
+real scheduler/IRQ/migration/hotplug, non-pair readers, and Miri>. Next: run the
+full SLUB SMP Miri group when memory permits, then continue registry/pool and
+live hotplug work. See `docs/design/offline-linked-migration.md` for this unit's
+remaining bounded-model limits.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15284-15337 rust/kernel/rcu/tests/boot_concurrency.rs:82-176
+python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/mm/slub/src/rcu.rs:1091-1160 rust/mm/slub/tests/rcu_tests.rs:1223-1260
 ```
 
 Jobs: docs/engineering/job-delivery.md.

@@ -43,6 +43,113 @@ pub enum RcuKind {
 /// The pending-callback bound (fail-loud overflow).
 pub const RCU_QUEUE_CAP: usize = 32;
 
+/// Indexed storage for barrier heads which cannot fit in the inline FIFO.
+/// The bound is a model resource bound, not a Linux callback-list bound;
+/// exhaustion is reported before migration rather than losing a token.
+pub const RCU_BARRIER_CAP: usize = NR_POSSIBLE_CPUS * RCU_QUEUE_CAP;
+
+const RCU_NODE_TAG_MASK: u64 = (1u64 << 62) | (1u64 << 63);
+const RCU_NODE_BARRIER_TAG: u64 = 1u64 << 63;
+
+fn barrier_node_handle(index: usize) -> u64 {
+    RCU_NODE_BARRIER_TAG | index as u64
+}
+
+fn barrier_node_index(handle: u64) -> Option<usize> {
+    if handle & RCU_NODE_TAG_MASK != RCU_NODE_BARRIER_TAG {
+        return None;
+    }
+    let index = (handle & !RCU_NODE_TAG_MASK) as usize;
+    (index < RCU_BARRIER_CAP).then_some(index)
+}
+
+/// A barrier head which is linked outside the inline FIFO.  The index is a
+/// safe handle, not a raw pointer; the owning `SlubState` keeps the record at
+/// a stable address for the whole queue operation.
+#[derive(Clone, Copy, Debug)]
+pub struct RcuBarrierNode {
+    pub id: u64,
+    pub stamp: u64,
+    pub next: u64,
+    pub in_use: bool,
+}
+
+impl RcuBarrierNode {
+    pub const fn new() -> Self {
+        Self {
+            id: 0,
+            stamp: 0,
+            next: PARTIAL_NULL,
+            in_use: false,
+        }
+    }
+}
+
+impl Default for RcuBarrierNode {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Read-only callback-node context.  Slab links stay in the pinned slab
+/// records; barrier links stay in the indexed records above.
+#[derive(Clone, Copy)]
+pub struct RcuContext<'a, 'm> {
+    model: &'a BuddyObjModel<'m>,
+    barriers: Option<&'a [RcuBarrierNode; RCU_BARRIER_CAP]>,
+}
+
+impl<'a, 'm> RcuContext<'a, 'm> {
+    pub fn new(
+        model: &'a BuddyObjModel<'m>,
+        barriers: &'a [RcuBarrierNode; RCU_BARRIER_CAP],
+    ) -> Self {
+        Self {
+            model,
+            barriers: Some(barriers),
+        }
+    }
+
+    pub(crate) fn slab_only(model: &'a BuddyObjModel<'m>) -> Self {
+        Self {
+            model,
+            barriers: None,
+        }
+    }
+}
+
+/// Mutable callback-node context used by transfer and deferral operations.
+pub struct RcuContextMut<'a, 'm> {
+    model: &'a mut BuddyObjModel<'m>,
+    barriers: Option<&'a mut [RcuBarrierNode; RCU_BARRIER_CAP]>,
+}
+
+impl<'a, 'm> RcuContextMut<'a, 'm> {
+    pub(crate) fn new(
+        model: &'a mut BuddyObjModel<'m>,
+        barriers: &'a mut [RcuBarrierNode; RCU_BARRIER_CAP],
+    ) -> Self {
+        Self {
+            model,
+            barriers: Some(barriers),
+        }
+    }
+
+    fn slab_only(model: &'a mut BuddyObjModel<'m>) -> Self {
+        Self {
+            model,
+            barriers: None,
+        }
+    }
+
+    fn read(&self) -> RcuContext<'_, '_> {
+        RcuContext {
+            model: &*self.model,
+            barriers: self.barriers.as_deref(),
+        }
+    }
+}
+
 /// `tree.c:417 DEFAULT_RCU_BLIMIT` (non-`RCU_STRICT_GRACE_PERIOD`):
 /// the boot `rdp->blimit`, the per-`rcu_do_batch` callback quantum.
 pub const DEFAULT_RCU_BLIMIT: usize = rcu::DEFAULT_RCU_BLIMIT as usize;
@@ -81,7 +188,158 @@ pub struct RcuQueue {
     not_before: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct RcuNodeRef {
+    kind: RcuKind,
+    stamp: u64,
+    next: u64,
+    barrier: Option<usize>,
+}
+
+struct RcuPendingIter<'a, 'b, 'm> {
+    queue: &'a RcuQueue,
+    context: RcuContext<'b, 'm>,
+    inline: usize,
+    node: u64,
+    remaining: usize,
+}
+
+impl Iterator for RcuPendingIter<'_, '_, '_> {
+    type Item = Result<(RcuKind, u64), SlabError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.inline < self.queue.len {
+            let item = self.queue.pending[self.inline].expect("dense RCU queue");
+            self.inline += 1;
+            return Some(Ok(item));
+        }
+        if self.remaining == 0 {
+            return None;
+        }
+        match self.queue.read_node(self.node, &self.context) {
+            Ok(node) => {
+                self.node = node.next;
+                self.remaining -= 1;
+                Some(Ok((node.kind, node.stamp)))
+            }
+            Err(error) => {
+                self.remaining = 0;
+                Some(Err(error))
+            }
+        }
+    }
+}
+
 impl RcuQueue {
+    fn read_node(
+        &self,
+        handle: u64,
+        context: &RcuContext<'_, '_>,
+    ) -> Result<RcuNodeRef, SlabError> {
+        if handle == PARTIAL_NULL {
+            return Err(SlabError::ListCorrupt(handle));
+        }
+        if handle & RCU_NODE_TAG_MASK == 0 {
+            let cache = slabmem::cache_id(context.model, handle)?;
+            let stamp = slabmem::list_prev(context.model, handle)?;
+            let next = slabmem::list_next(context.model, handle)?;
+            return Ok(RcuNodeRef {
+                kind: RcuKind::Slab(handle, cache),
+                stamp,
+                next,
+                barrier: None,
+            });
+        }
+        let index = barrier_node_index(handle).ok_or(SlabError::ListCorrupt(handle))?;
+        let barriers = context.barriers.ok_or(SlabError::RcuMigrationLinked)?;
+        let node = barriers.get(index).ok_or(SlabError::ListCorrupt(handle))?;
+        if !node.in_use {
+            return Err(SlabError::ListCorrupt(handle));
+        }
+        Ok(RcuNodeRef {
+            kind: RcuKind::Barrier(node.id),
+            stamp: node.stamp,
+            next: node.next,
+            barrier: Some(index),
+        })
+    }
+
+    fn write_node_next(
+        handle: u64,
+        next: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        if handle & RCU_NODE_TAG_MASK == 0 {
+            return slabmem::set_list_next(context.model, handle, next);
+        }
+        let index = barrier_node_index(handle).ok_or(SlabError::ListCorrupt(handle))?;
+        let barriers = context
+            .barriers
+            .as_deref_mut()
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        let node = barriers
+            .get_mut(index)
+            .ok_or(SlabError::ListCorrupt(handle))?;
+        if !node.in_use {
+            return Err(SlabError::ListCorrupt(handle));
+        }
+        node.next = next;
+        Ok(())
+    }
+
+    fn write_node_stamp(
+        handle: u64,
+        stamp: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        if handle & RCU_NODE_TAG_MASK == 0 {
+            return slabmem::set_list_prev(context.model, handle, stamp);
+        }
+        let index = barrier_node_index(handle).ok_or(SlabError::ListCorrupt(handle))?;
+        let barriers = context
+            .barriers
+            .as_deref_mut()
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        let node = barriers
+            .get_mut(index)
+            .ok_or(SlabError::ListCorrupt(handle))?;
+        if !node.in_use {
+            return Err(SlabError::ListCorrupt(handle));
+        }
+        node.stamp = stamp;
+        Ok(())
+    }
+
+    fn allocate_barrier(
+        id: u64,
+        stamp: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<u64, SlabError> {
+        let barriers = context
+            .barriers
+            .as_deref_mut()
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        let index = barriers
+            .iter()
+            .position(|node| !node.in_use)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        barriers[index] = RcuBarrierNode {
+            id,
+            stamp,
+            next: PARTIAL_NULL,
+            in_use: true,
+        };
+        Ok(barrier_node_handle(index))
+    }
+
+    fn release_barrier(index: usize, context: &mut RcuContextMut<'_, '_>) {
+        if let Some(barriers) = context.barriers.as_deref_mut() {
+            if let Some(node) = barriers.get_mut(index) {
+                *node = RcuBarrierNode::new();
+            }
+        }
+    }
+
     /// The empty queue (grace period 0).
     pub const fn new() -> Self {
         Self {
@@ -109,9 +367,11 @@ impl RcuQueue {
         }
     }
 
-    /// `call_rcu()`: defer `kind` until the grace period it stamps.
+    /// `call_rcu()`: defer `kind` until the grace period it stamps.  The
+    /// context-free form retains the original bounded inline behavior.  A
+    /// linked queue is never silently reordered by appending an inline item.
     pub fn call_rcu(&mut self, kind: RcuKind) -> Result<(), SlabError> {
-        if self.pending_len() >= RCU_QUEUE_CAP {
+        if self.linked != 0 || self.len >= RCU_QUEUE_CAP {
             return Err(SlabError::RcuQueueOverflow);
         }
         let stamp = self.stamp();
@@ -120,73 +380,107 @@ impl RcuQueue {
         Ok(())
     }
 
-    /// Entrain an ordering token behind the last pending callback.  The token
-    /// shares that callback's stamp, so it does not invent a new grace period.
-    pub(crate) fn entrain_barrier(&mut self, id: u64) -> Result<(), SlabError> {
-        if self.len == 0 {
-            return Ok(());
+    fn last_stamp(&self, context: &RcuContext<'_, '_>) -> Result<u64, SlabError> {
+        if self.linked != 0 {
+            return Ok(self.read_node(self.last, context)?.stamp);
+        }
+        self.pending[self.len - 1]
+            .map(|entry| entry.1)
+            .ok_or(SlabError::ListCorrupt(PARTIAL_NULL))
+    }
+
+    fn append_handle(
+        &mut self,
+        handle: u64,
+        stamp: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        let old = self.read_node(handle, &context.read())?;
+        Self::write_node_stamp(handle, stamp, context)?;
+        if let Err(error) = Self::write_node_next(handle, PARTIAL_NULL, context) {
+            Self::write_node_stamp(handle, old.stamp, context)?;
+            return Err(error);
         }
         if self.linked != 0 {
-            return Err(SlabError::RcuMigrationLinked);
+            if let Err(error) = Self::write_node_next(self.last, handle, context) {
+                Self::write_node_next(handle, old.next, context)?;
+                Self::write_node_stamp(handle, old.stamp, context)?;
+                return Err(error);
+            }
         }
-        if self.len >= RCU_QUEUE_CAP {
-            return Err(SlabError::RcuQueueOverflow);
+        if self.linked == 0 {
+            self.first = handle;
         }
-        let stamp = self.pending[self.len - 1].expect("dense RCU queue").1;
-        self.pending[self.len] = Some((RcuKind::Barrier(id), stamp));
-        self.len += 1;
+        self.last = handle;
+        self.linked += 1;
         Ok(())
     }
 
-    /// Merge an inline source queue using the pinned done/pending split.
-    /// Done entries precede the destination's old entries; pending entries
-    /// follow them.  The source is empty only after the complete transfer.
-    pub(crate) fn merge_inline_from(
+    /// Append one callback without changing its awaited generation.  This is
+    /// used by migration, where the stamp belongs to the original enqueue.
+    fn push_back_ctx(
         &mut self,
-        src: &mut RcuQueue,
-        model: &BuddyObjModel<'_>,
+        kind: RcuKind,
+        stamp: u64,
+        context: &mut RcuContextMut<'_, '_>,
     ) -> Result<(), SlabError> {
-        if self.linked != 0 || src.linked != 0 {
-            return Err(SlabError::RcuMigrationLinked);
-        }
-        if src.len == 0 {
+        if self.linked == 0 && self.len < RCU_QUEUE_CAP {
+            self.pending[self.len] = Some((kind, stamp));
+            self.len += 1;
             return Ok(());
         }
-        let done = src.done_prefix(model)?;
-        let total = self
-            .len
-            .checked_add(src.len)
-            .ok_or(SlabError::RcuQueueOverflow)?;
-        if total > RCU_QUEUE_CAP {
-            return Err(SlabError::RcuQueueOverflow);
+        match kind {
+            RcuKind::Slab(pfn, cache) => {
+                self.validate_slab_defer_ctx(pfn, &context.read())?;
+                let actual_cache = slabmem::cache_id(context.model, pfn)?;
+                if actual_cache != cache {
+                    return Err(SlabError::ObjectCacheMismatch(pfn, cache, actual_cache));
+                }
+                self.append_handle(pfn, stamp, context)
+            }
+            RcuKind::Barrier(id) => {
+                let handle = Self::allocate_barrier(id, stamp, context)?;
+                if let Err(error) = self.append_handle(handle, stamp, context) {
+                    if let Some(index) = barrier_node_index(handle) {
+                        Self::release_barrier(index, context);
+                    }
+                    return Err(error);
+                }
+                Ok(())
+            }
+            RcuKind::Sheaf(_, _) | RcuKind::SheafNoBarn(_, _) => {
+                // Sheaf callbacks retain the original inline ownership rule;
+                // never put one ahead of an existing linked suffix.
+                Err(SlabError::RcuQueueOverflow)
+            }
         }
+    }
 
-        let mut merged = [None; RCU_QUEUE_CAP];
-        let mut next = 0;
-        for slot in &src.pending[..done] {
-            merged[next] = *slot;
-            next += 1;
+    /// Entrain an ordering token behind the last pending callback.  Inline
+    /// queues keep their original representation; a linked or full queue gets
+    /// an indexed barrier node so the token remains behind every callback.
+    pub(crate) fn entrain_barrier_ctx(
+        &mut self,
+        id: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        if self.pending_len() == 0 {
+            return Ok(());
         }
-        for slot in &self.pending[..self.len] {
-            merged[next] = *slot;
-            next += 1;
+        self.validate_continuations_ctx(&context.read())?;
+        let stamp = self.last_stamp(&context.read())?;
+        if self.linked == 0 && self.len < RCU_QUEUE_CAP {
+            self.pending[self.len] = Some((RcuKind::Barrier(id), stamp));
+            self.len += 1;
+            return Ok(());
         }
-        for slot in &src.pending[done..src.len] {
-            merged[next] = *slot;
-            next += 1;
+        let handle = Self::allocate_barrier(id, stamp, context)?;
+        if let Err(error) = self.append_handle(handle, stamp, context) {
+            if let Some(index) = barrier_node_index(handle) {
+                Self::release_barrier(index, context);
+            }
+            return Err(error);
         }
-        let last_stamp = merged[total - 1].expect("nonempty merged RCU queue").1;
-        let next_stamp = last_stamp
-            .checked_add(1)
-            .ok_or(SlabError::RcuQueueOverflow)?;
-        if self.not_before == 0 || rcu::gp::ULONG_CMP_LT(self.not_before, next_stamp) {
-            self.not_before = next_stamp;
-        }
-        self.pending = merged;
-        self.len = total;
-        src.pending = [None; RCU_QUEUE_CAP];
-        src.len = 0;
-        src.not_before = 0;
         Ok(())
     }
 
@@ -195,19 +489,22 @@ impl RcuQueue {
         self.len + self.linked
     }
 
-    /// Validate every slab-owned continuation before a caller can commit a
-    /// free or append another link.  The bounded walk also rejects cycles,
+    /// Validate every linked continuation before a caller can commit a free
+    /// or append another link.  The bounded walk also rejects cycles,
     /// premature termination, and a tail pointer that disagrees with the chain.
-    pub(crate) fn validate_continuations(
-        &self,
-        model: &BuddyObjModel<'_>,
-    ) -> Result<(), SlabError> {
+    fn validate_continuations_ctx(&self, context: &RcuContext<'_, '_>) -> Result<(), SlabError> {
+        if self.linked == 0 {
+            return if self.first == PARTIAL_NULL && self.last == PARTIAL_NULL {
+                Ok(())
+            } else {
+                Err(SlabError::ListCorrupt(self.last))
+            };
+        }
         let mut cur = self.first;
         let mut previous = PARTIAL_NULL;
         for index in 0..self.linked {
-            slabmem::cache_id(model, cur)?;
-            slabmem::list_prev(model, cur)?;
-            let next = slabmem::list_next(model, cur)?;
+            let node = self.read_node(cur, context)?;
+            let next = node.next;
             if next == cur {
                 return Err(SlabError::ListCorrupt(cur));
             }
@@ -221,7 +518,7 @@ impl RcuQueue {
             previous = cur;
             cur = next;
         }
-        if self.linked != 0 && (cur != PARTIAL_NULL || previous != self.last) {
+        if cur != PARTIAL_NULL || previous != self.last {
             return Err(SlabError::ListCorrupt(self.last));
         }
         Ok(())
@@ -230,51 +527,54 @@ impl RcuQueue {
     /// Validate the records that a slab-owned continuation will read or
     /// write. The caller can use this before committing any other free
     /// effects; `defer_slab` repeats the same check before its first write.
-    pub(crate) fn validate_slab_defer(
+    pub(crate) fn validate_slab_defer_ctx(
         &self,
-        model: &BuddyObjModel<'_>,
         pfn: u64,
+        context: &RcuContext<'_, '_>,
     ) -> Result<(), SlabError> {
-        self.validate_continuations(model)?;
-        slabmem::cache_id(model, pfn)?;
-        slabmem::list_next(model, pfn)?;
-        slabmem::list_prev(model, pfn)?;
+        self.validate_continuations_ctx(context)?;
+        slabmem::cache_id(context.model, pfn)?;
+        slabmem::list_next(context.model, pfn)?;
+        slabmem::list_prev(context.model, pfn)?;
         let mut cur = self.first;
         for _ in 0..self.linked {
             if cur == pfn {
                 return Err(SlabError::ListCorrupt(pfn));
             }
-            cur = slabmem::list_next(model, cur)?;
+            cur = self.read_node(cur, context)?.next;
         }
         Ok(())
     }
 
-    fn defer_slab(
+    pub(crate) fn defer_slab(
         &mut self,
         model: &mut BuddyObjModel<'_>,
         pfn: u64,
         cache: u32,
     ) -> Result<(), SlabError> {
+        self.defer_slab_ctx(pfn, cache, &mut RcuContextMut::slab_only(model))
+    }
+
+    pub(crate) fn defer_slab_ctx(
+        &mut self,
+        pfn: u64,
+        cache: u32,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
         if self.linked == 0 && self.len < RCU_QUEUE_CAP {
             return self.call_rcu(RcuKind::Slab(pfn, cache));
         }
         // The slab is off the partial list. Its two link words now store
-        // the next PFN and the awaited grace period until promoted to
+        // the next handle and the awaited grace period until promoted to
         // the FIFO.  Linux call_rcu() is infallible; a full inline array
-        // therefore extends the slab-owned chain instead of rejecting the
-        // already-committed free or losing the callback.
-        self.validate_slab_defer(model, pfn)?;
-        slabmem::set_list_next(model, pfn, PARTIAL_NULL)?;
-        let stamp = self.stamp();
-        slabmem::set_list_prev(model, pfn, stamp)?;
-        if self.linked == 0 {
-            self.first = pfn;
-        } else {
-            slabmem::set_list_next(model, self.last, pfn)?;
+        // therefore extends the linked chain instead of losing the callback.
+        self.validate_slab_defer_ctx(pfn, &context.read())?;
+        let actual_cache = slabmem::cache_id(context.model, pfn)?;
+        if actual_cache != cache {
+            return Err(SlabError::ObjectCacheMismatch(pfn, cache, actual_cache));
         }
-        self.last = pfn;
-        self.linked += 1;
-        Ok(())
+        let stamp = self.stamp();
+        self.append_handle(pfn, stamp, context)
     }
 
     /// The inline prefix of the queued callbacks (FIFO order, with their
@@ -284,32 +584,37 @@ impl RcuQueue {
         &self.pending[..self.len]
     }
 
-    /// Include the slab-owned suffix in the ownership audit.
+    /// Include linked callbacks in the ownership audit.  The slab-only
+    /// compatibility view rejects an indexed barrier rather than inventing
+    /// its identity; production callers provide the barrier records.
     pub fn pending<'a>(
         &'a self,
         model: &'a BuddyObjModel<'_>,
     ) -> impl Iterator<Item = Result<(RcuKind, u64), SlabError>> + 'a {
-        let mut pfn = self.first;
-        self.pending_slice()
-            .iter()
-            .flatten()
-            .copied()
-            .map(Ok)
-            .chain((0..self.linked).map(move |_| {
-                let item = (
-                    RcuKind::Slab(pfn, slabmem::cache_id(model, pfn)?),
-                    slabmem::list_prev(model, pfn)?,
-                );
-                pfn = slabmem::list_next(model, pfn)?;
-                Ok(item)
-            }))
+        self.pending_with_context(RcuContext::slab_only(model))
+    }
+
+    pub fn pending_with_context<'a, 'm>(
+        &'a self,
+        context: RcuContext<'a, 'm>,
+    ) -> impl Iterator<Item = Result<(RcuKind, u64), SlabError>> + 'a
+    where
+        'm: 'a,
+    {
+        RcuPendingIter {
+            queue: self,
+            context,
+            inline: 0,
+            node: self.first,
+            remaining: self.linked,
+        }
     }
 
     /// The prefix of queued callbacks whose stamped grace period has
     /// completed (the DONE segment `rcu_segcblist_advance` produces
     /// and `rcu_do_batch` dispatches; stamps are non-decreasing, so
     /// the first stamp beyond the completed generation ends it).
-    fn done_prefix(&self, model: &BuddyObjModel<'_>) -> Result<usize, SlabError> {
+    fn done_prefix_ctx(&self, context: &RcuContext<'_, '_>) -> Result<usize, SlabError> {
         let mut n = 0;
         for slot in &self.pending[..self.len] {
             match slot {
@@ -317,13 +622,14 @@ impl RcuQueue {
                 _ => return Ok(n),
             }
         }
-        let mut pfn = self.first;
+        let mut cur = self.first;
         for _ in 0..self.linked {
-            if rcu::gp::ULONG_CMP_LT(self.completed_gp, slabmem::list_prev(model, pfn)?) {
+            let node = self.read_node(cur, context)?;
+            if rcu::gp::ULONG_CMP_LT(self.completed_gp, node.stamp) {
                 break;
             }
             n += 1;
-            pfn = slabmem::list_next(model, pfn)?;
+            cur = node.next;
         }
         Ok(n)
     }
@@ -331,33 +637,83 @@ impl RcuQueue {
     /// Validate the records that `pop_completed` will read before a callback
     /// can commit or the queue can be shifted. The promotion is fallible, so
     /// its preflight must precede the callback's first observable effect.
-    fn validate_pop_completed(&self, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
+    fn validate_pop_completed_ctx(&self, context: &RcuContext<'_, '_>) -> Result<(), SlabError> {
         if self.linked != 0 {
-            let pfn = self.first;
-            slabmem::cache_id(model, pfn)?;
-            slabmem::list_prev(model, pfn)?;
-            slabmem::list_next(model, pfn)?;
+            let first = self.read_node(self.first, context)?;
+            if self.len == 0 && self.linked > 1 {
+                self.read_node(first.next, context)?;
+            }
         }
         Ok(())
     }
 
-    fn pop_completed(&mut self, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
-        self.pending.copy_within(1..self.len, 0);
-        self.len -= 1;
-        self.pending[self.len] = None;
-        if self.linked != 0 {
-            let pfn = self.first;
-            let cache = slabmem::cache_id(model, pfn)?;
-            let gp = slabmem::list_prev(model, pfn)?;
-            self.first = slabmem::list_next(model, pfn)?;
-            self.linked -= 1;
-            if self.linked == 0 {
-                self.last = PARTIAL_NULL;
-            }
-            self.pending[self.len] = Some((RcuKind::Slab(pfn, cache), gp));
-            self.len += 1;
+    fn promote_first_linked(
+        &mut self,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        if self.linked == 0 {
+            return Ok(());
         }
+        let node = self.read_node(self.first, &context.read())?;
+        if self.len >= RCU_QUEUE_CAP {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        self.first = node.next;
+        self.linked -= 1;
+        if self.linked == 0 {
+            self.last = PARTIAL_NULL;
+        }
+        if let Some(index) = node.barrier {
+            Self::release_barrier(index, context);
+        }
+        self.pending[self.len] = Some((node.kind, node.stamp));
+        self.len += 1;
         Ok(())
+    }
+
+    /// Remove the oldest callback without invoking it.  Migration uses this
+    /// to transfer complete callbacks while retaining their original stamps.
+    fn pop_front_ctx(
+        &mut self,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<Option<(RcuKind, u64)>, SlabError> {
+        if self.pending_len() == 0 {
+            return Ok(None);
+        }
+        if self.len != 0 {
+            // Preflight the promotion before shifting the inline prefix.
+            if self.linked != 0 {
+                self.read_node(self.first, &context.read())?;
+            }
+            let item = self.pending[0].expect("dense RCU queue");
+            self.pending.copy_within(1..self.len, 0);
+            self.len -= 1;
+            self.pending[self.len] = None;
+            self.promote_first_linked(context)?;
+            return Ok(Some(item));
+        }
+
+        // With no inline prefix, remove the first linked callback and promote
+        // its successor, if any, into the inline prefix.  Read both before
+        // mutation so a bad successor cannot leave a half-transfer.
+        let first = self.read_node(self.first, &context.read())?;
+        if self.linked > 1 {
+            self.read_node(first.next, &context.read())?;
+        }
+        self.first = first.next;
+        self.linked -= 1;
+        if self.linked == 0 {
+            self.last = PARTIAL_NULL;
+        }
+        if let Some(index) = first.barrier {
+            Self::release_barrier(index, context);
+        }
+        self.promote_first_linked(context)?;
+        Ok(Some((first.kind, first.stamp)))
+    }
+
+    fn pop_completed_ctx(&mut self, context: &mut RcuContextMut<'_, '_>) -> Result<(), SlabError> {
+        self.pop_front_ctx(context).map(|_| ())
     }
 }
 
@@ -438,7 +794,7 @@ pub fn free_slab_deferred<S: SlabFreeState + ?Sized>(
 ) -> Result<(), SlabError> {
     let flags = state.cache_snapshot(cache_id)?.flags;
     if flags & SLAB_TYPESAFE_BY_RCU != 0 {
-        state.rcu().defer_slab(model, base_pfn, cache_id)
+        state.defer_slab_rcu(model, base_pfn, cache_id)
     } else {
         rcu_free_slab(state, model, cache_id, base_pfn)
     }
@@ -487,6 +843,69 @@ pub fn synchronize_rcu(
     dispatch_batch(state, model, zonelist, usize::MAX)
 }
 
+pub(crate) fn validate_continuations_for_state(
+    state: &mut SlubState,
+    model: &BuddyObjModel<'_>,
+) -> Result<(), SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    let context = RcuContext::new(model, barriers);
+    queue.validate_continuations_ctx(&context)
+}
+
+pub(crate) fn validate_slab_defer_for_state(
+    state: &mut SlubState,
+    model: &BuddyObjModel<'_>,
+    pfn: u64,
+) -> Result<(), SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    let context = RcuContext::new(model, barriers);
+    queue.validate_slab_defer_ctx(pfn, &context)
+}
+
+fn queue_done_prefix(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+) -> Result<usize, SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    let context = RcuContextMut::new(model, barriers);
+    queue.done_prefix_ctx(&context.read())
+}
+
+fn queue_validate_pop_completed(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+) -> Result<(), SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    let context = RcuContextMut::new(model, barriers);
+    queue.validate_pop_completed_ctx(&context.read())
+}
+
+fn queue_front_kind(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+) -> Result<RcuKind, SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    let context = RcuContextMut::new(model, barriers);
+    if queue.len != 0 {
+        return Ok(queue.pending[0].expect("dense RCU queue").0);
+    }
+    Ok(queue.read_node(queue.first, &context.read())?.kind)
+}
+
+fn queue_pop_completed(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+) -> Result<(), SlabError> {
+    let cpu = state.current_cpu;
+    let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+    queue.pop_completed_ctx(&mut RcuContextMut::new(model, barriers))
+}
+
 fn dispatch_batch(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -495,7 +914,7 @@ fn dispatch_batch(
 ) -> Result<usize, SlabError> {
     // An entrained barrier can drain a DONE prefix without waiting
     // through another GP. A synchronize request still needs a full GP.
-    if limit == usize::MAX || state.rcu().done_prefix(model)? == 0 {
+    if limit == usize::MAX || queue_done_prefix(state, model)? == 0 {
         let cpu = state.current_cpu;
         if !task::try_poll_grace_period_on_cpu(&mut state.rcu().waiting, cpu, 0)
             .map_err(SlabError::RcuCpuUnavailable)?
@@ -511,12 +930,12 @@ fn dispatch_batch(
     // count is snapshotted before the first callback — the
     // extraction precedes invocation, so a nested call_rcu joins a
     // later batch.
-    let done = state.rcu().done_prefix(model)?;
+    let done = queue_done_prefix(state, model)?;
     let quantum = DEFAULT_RCU_BLIMIT.max(done >> RCU_DIVISOR);
     let mut dispatched = 0usize;
     for _ in 0..done.min(quantum).min(limit) {
-        state.rcu().validate_pop_completed(model)?;
-        let (kind, _) = state.rcu().pending[0].expect("dense RCU queue");
+        queue_validate_pop_completed(state, model)?;
+        let kind = queue_front_kind(state, model)?;
         let ran = match kind {
             RcuKind::Sheaf(sheaf_id, cache_id) => {
                 rcu_free_sheaf(state, model, zonelist, sheaf_id, cache_id)
@@ -532,17 +951,143 @@ fn dispatch_batch(
         // On failure the failed callback and everything behind it
         // stay queued; the error stays loud for the next attempt.
         ran?;
-        state.rcu().pop_completed(model)?;
+        queue_pop_completed(state, model)?;
         dispatched += 1;
         state.rcu().n_cbs_invoked += 1;
     }
     Ok(dispatched)
 }
 
-/// Migrate one offline CPU's inline callback queue to an online destination.
-/// The barrier token is entrained before the done/pending merge and moves with
-/// the callbacks.  Linked continuations and capacity overflow are rejected
-/// before any queue is changed.
+fn check_transfer_sequence(
+    sequence: impl Iterator<Item = Result<(RcuKind, u64), SlabError>>,
+) -> Result<Option<u64>, SlabError> {
+    let mut last_stamp = None;
+    for (index, item) in sequence.enumerate() {
+        let (kind, stamp) = item?;
+        if index >= RCU_QUEUE_CAP
+            && matches!(kind, RcuKind::Sheaf(_, _) | RcuKind::SheafNoBarn(_, _))
+        {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        last_stamp = Some(stamp);
+    }
+    Ok(last_stamp)
+}
+
+fn validate_inline_slabs(queue: &RcuQueue, context: &RcuContext<'_, '_>) -> Result<(), SlabError> {
+    for slot in &queue.pending[..queue.len] {
+        if let Some((RcuKind::Slab(pfn, cache), _)) = slot {
+            let actual = slabmem::cache_id(context.model, *pfn)?;
+            if actual != *cache {
+                return Err(SlabError::ObjectCacheMismatch(*pfn, *cache, actual));
+            }
+            slabmem::list_next(context.model, *pfn)?;
+            slabmem::list_prev(context.model, *pfn)?;
+        }
+    }
+    Ok(())
+}
+
+fn count_barriers(queue: &RcuQueue, context: &RcuContext<'_, '_>) -> Result<usize, SlabError> {
+    let mut count = queue.pending[..queue.len]
+        .iter()
+        .flatten()
+        .filter(|(kind, _)| matches!(kind, RcuKind::Barrier(_)))
+        .count();
+    let mut cur = queue.first;
+    for _ in 0..queue.linked {
+        let node = queue.read_node(cur, context)?;
+        count += usize::from(matches!(node.kind, RcuKind::Barrier(_)));
+        cur = node.next;
+    }
+    Ok(count)
+}
+
+fn slab_identity(kind: RcuKind) -> Option<u64> {
+    match kind {
+        RcuKind::Slab(pfn, _) => Some(pfn),
+        _ => None,
+    }
+}
+
+/// Reject duplicate slab ownership before any transfer.  Sheaf IDs retain
+/// the existing model's permissive fixture behavior; slab PFNs are unique
+/// owning objects and a duplicate would make a later double free possible.
+fn validate_distinct_slabs(state: &SlubState, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
+    let context = RcuContext::new(model, &state.rcu_barriers);
+    for first_cpu in 0..NR_POSSIBLE_CPUS {
+        let first_queue = state.rcu_for_cpu_ref(first_cpu)?;
+        for (first_index, first) in first_queue.pending_with_context(context).enumerate() {
+            let first = first?;
+            let Some(pfn) = slab_identity(first.0) else {
+                continue;
+            };
+            for second_cpu in first_cpu..NR_POSSIBLE_CPUS {
+                let second_queue = state.rcu_for_cpu_ref(second_cpu)?;
+                for (second_index, second) in second_queue.pending_with_context(context).enumerate()
+                {
+                    if first_cpu == second_cpu && second_index <= first_index {
+                        continue;
+                    }
+                    let second = second?;
+                    if slab_identity(second.0) == Some(pfn) {
+                        return Err(SlabError::ListCorrupt(pfn));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+impl RcuQueue {
+    fn remove_entrained_barrier(
+        &mut self,
+        id: u64,
+        context: &mut RcuContextMut<'_, '_>,
+    ) -> Result<(), SlabError> {
+        if self.linked == 0 {
+            if self.len == 0
+                || !matches!(self.pending[self.len - 1], Some((RcuKind::Barrier(token), _)) if token == id)
+            {
+                return Err(SlabError::ListCorrupt(self.last));
+            }
+            self.len -= 1;
+            self.pending[self.len] = None;
+            return Ok(());
+        }
+        let mut cur = self.first;
+        let mut previous = PARTIAL_NULL;
+        for _ in 1..self.linked {
+            previous = cur;
+            cur = self.read_node(cur, &context.read())?.next;
+        }
+        let node = self.read_node(cur, &context.read())?;
+        if node.next != PARTIAL_NULL
+            || cur != self.last
+            || !matches!(node.kind, RcuKind::Barrier(token) if token == id)
+        {
+            return Err(SlabError::ListCorrupt(cur));
+        }
+        if previous == PARTIAL_NULL {
+            self.first = PARTIAL_NULL;
+        } else {
+            Self::write_node_next(previous, PARTIAL_NULL, context)?;
+        }
+        self.last = previous;
+        self.linked -= 1;
+        if let Some(index) = node.barrier {
+            Self::release_barrier(index, context);
+        }
+        Ok(())
+    }
+}
+
+/// Migrate one offline CPU's callback queue to an online destination.  The
+/// barrier token is entrained before the done/pending split.  Two private
+/// scratch FIFOs make the pinned order explicit: source-done, old destination,
+/// then source-pending.  Every fallible observation and representation check
+/// precedes the transfer; the token is removed again on preflight failure.
 pub fn migrate_rcu_callbacks(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -556,36 +1101,276 @@ pub fn migrate_rcu_callbacks(
     if outgoing == destination {
         return Ok(());
     }
-    let (src, dst) = state.rcu_pair(outgoing, destination)?;
-    if src.pending_len() == 0 {
+    if state.rcu_for_cpu_ref(outgoing)?.pending_len() == 0 {
         return Ok(());
     }
-    if src.linked != 0 || dst.linked != 0 {
-        return Err(SlabError::RcuMigrationLinked);
-    }
-    let required = src
-        .len
-        .checked_add(1)
-        .and_then(|len| len.checked_add(dst.len))
-        .ok_or(SlabError::RcuQueueOverflow)?;
-    if required > RCU_QUEUE_CAP {
-        return Err(SlabError::RcuQueueOverflow);
-    }
-    // Validate the source view before entraining the token.  Inline queues
-    // need no backing reads, but keep the same fallible observation point as
-    // the general merge so failures cannot follow a partial transfer.
-    let _ = src.done_prefix(model)?;
-    src.entrain_barrier(barrier_id)?;
-    if let Err(error) = dst.merge_inline_from(src, model) {
-        // merge_inline_from commits only after its complete temporary array is
-        // built.  Remove the just-entrained token if a later validation fails.
-        if src.len != 0
-            && matches!(src.pending[src.len - 1], Some((RcuKind::Barrier(id), _)) if id == barrier_id)
-        {
-            src.len -= 1;
-            src.pending[src.len] = None;
+    validate_distinct_slabs(state, model)?;
+    let (src, dst, barriers) = state.rcu_pair_and_barriers(outgoing, destination)?;
+    let mut context = RcuContextMut::new(model, barriers);
+    src.entrain_barrier_ctx(barrier_id, &mut context)?;
+
+    let preflight = (|| {
+        let read = context.read();
+        src.validate_continuations_ctx(&read)?;
+        dst.validate_continuations_ctx(&read)?;
+        let done = src.done_prefix_ctx(&read)?;
+        // These are the three private/final FIFO shapes used below.  A
+        // sheaf beyond the inline bound would be reordered, so reject it
+        // before changing any queue; slab and barrier links are lossless.
+        let _ = check_transfer_sequence(src.pending_with_context(read).take(done))?;
+        let _ = check_transfer_sequence(dst.pending_with_context(read))?;
+        let final_last = check_transfer_sequence(
+            src.pending_with_context(read)
+                .take(done)
+                .chain(dst.pending_with_context(read))
+                .chain(src.pending_with_context(read).skip(done)),
+        )?
+        .ok_or(SlabError::ListCorrupt(PARTIAL_NULL))?;
+        let next_stamp = final_last
+            .checked_add(1)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        validate_inline_slabs(src, &read)?;
+        validate_inline_slabs(dst, &read)?;
+        let barriers = count_barriers(src, &read)?
+            .checked_add(count_barriers(dst, &read)?)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        if barriers > RCU_BARRIER_CAP {
+            return Err(SlabError::RcuQueueOverflow);
         }
-        return Err(error);
+        Ok::<(usize, u64), SlabError>((done, next_stamp))
+    })();
+    let (done_count, next_stamp) = match preflight {
+        Ok(preflight) => preflight,
+        Err(error) => {
+            let rollback = src.remove_entrained_barrier(barrier_id, &mut context);
+            return match rollback {
+                Ok(()) => Err(error),
+                Err(rollback_error) => Err(rollback_error),
+            };
+        }
+    };
+
+    // The complete preflight above makes these transfers infallible.  Keep
+    // the assertions explicit: a violated invariant must not become a silent
+    // partial migration or a dropped callback.
+    let mut done_queue = RcuQueue::new();
+    let mut old_queue = RcuQueue::new();
+    for _ in 0..done_count {
+        let (kind, stamp) = src
+            .pop_front_ctx(&mut context)
+            .expect("preflighted source pop")
+            .expect("preflighted source callback");
+        done_queue
+            .push_back_ctx(kind, stamp, &mut context)
+            .expect("preflighted done scratch append");
+    }
+    while dst.pending_len() != 0 {
+        let (kind, stamp) = dst
+            .pop_front_ctx(&mut context)
+            .expect("preflighted destination pop")
+            .expect("preflighted destination callback");
+        old_queue
+            .push_back_ctx(kind, stamp, &mut context)
+            .expect("preflighted old scratch append");
+    }
+    while done_queue.pending_len() != 0 {
+        let (kind, stamp) = done_queue
+            .pop_front_ctx(&mut context)
+            .expect("preflighted done scratch pop")
+            .expect("preflighted done callback");
+        dst.push_back_ctx(kind, stamp, &mut context)
+            .expect("preflighted destination append");
+    }
+    while old_queue.pending_len() != 0 {
+        let (kind, stamp) = old_queue
+            .pop_front_ctx(&mut context)
+            .expect("preflighted old scratch pop")
+            .expect("preflighted old callback");
+        dst.push_back_ctx(kind, stamp, &mut context)
+            .expect("preflighted destination append");
+    }
+    while src.pending_len() != 0 {
+        let (kind, stamp) = src
+            .pop_front_ctx(&mut context)
+            .expect("preflighted source pop")
+            .expect("preflighted source callback");
+        dst.push_back_ctx(kind, stamp, &mut context)
+            .expect("preflighted destination append");
+    }
+
+    if dst.not_before == 0 || rcu::gp::ULONG_CMP_LT(dst.not_before, next_stamp) {
+        dst.not_before = next_stamp;
+    }
+    src.not_before = 0;
+    Ok(())
+}
+
+const BARRIER_PLAN_CAP: usize = 1 + 3 * NR_POSSIBLE_CPUS;
+
+#[derive(Clone, Copy)]
+struct BarrierPlanLeaf {
+    cpu: usize,
+    start: usize,
+    len: usize,
+    token: Option<(RcuKind, u64)>,
+}
+
+#[derive(Clone, Copy)]
+enum BarrierPlanNode {
+    Empty,
+    Leaf(BarrierPlanLeaf),
+    Concat(usize, usize, usize),
+}
+
+struct BarrierPlanReader<'a, 'm> {
+    state: &'a SlubState,
+    model: &'a BuddyObjModel<'m>,
+}
+
+impl BarrierPlanReader<'_, '_> {
+    fn leaf_items(
+        &self,
+        leaf: BarrierPlanLeaf,
+    ) -> impl Iterator<Item = Result<(RcuKind, u64), SlabError>> + '_ {
+        let queue = self
+            .state
+            .rcu_for_cpu_ref(leaf.cpu)
+            .expect("barrier plan CPU");
+        let context = RcuContext::new(self.model, &self.state.rcu_barriers);
+        queue
+            .pending_with_context(context)
+            .skip(leaf.start)
+            .take(leaf.len)
+            .chain(leaf.token.into_iter().map(Ok))
+    }
+}
+
+fn visit_barrier_plan(
+    plan: &[BarrierPlanNode; BARRIER_PLAN_CAP],
+    node: usize,
+    reader: &BarrierPlanReader<'_, '_>,
+    visit: &mut dyn FnMut(Result<(RcuKind, u64), SlabError>) -> Result<(), SlabError>,
+) -> Result<(), SlabError> {
+    match plan[node] {
+        BarrierPlanNode::Empty => Err(SlabError::ListCorrupt(PARTIAL_NULL)),
+        BarrierPlanNode::Leaf(leaf) => {
+            for item in reader.leaf_items(leaf) {
+                visit(item)?;
+            }
+            Ok(())
+        }
+        BarrierPlanNode::Concat(left, middle, right) => {
+            visit_barrier_plan(plan, left, reader, visit)?;
+            visit_barrier_plan(plan, middle, reader, visit)?;
+            visit_barrier_plan(plan, right, reader, visit)
+        }
+    }
+}
+
+fn check_barrier_plan(
+    plan: &[BarrierPlanNode; BARRIER_PLAN_CAP],
+    root: usize,
+    reader: &BarrierPlanReader<'_, '_>,
+) -> Result<Option<u64>, SlabError> {
+    let mut index = 0usize;
+    let mut last_stamp = None;
+    visit_barrier_plan(plan, root, reader, &mut |item| {
+        let (kind, stamp) = item?;
+        if index >= RCU_QUEUE_CAP
+            && matches!(kind, RcuKind::Sheaf(_, _) | RcuKind::SheafNoBarn(_, _))
+        {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        index += 1;
+        last_stamp = Some(stamp);
+        Ok(())
+    })?;
+    Ok(last_stamp)
+}
+
+fn push_barrier_plan(
+    plan: &mut [BarrierPlanNode; BARRIER_PLAN_CAP],
+    next: &mut usize,
+    node: BarrierPlanNode,
+) -> usize {
+    let index = *next;
+    plan[index] = node;
+    *next += 1;
+    index
+}
+
+/// Preflight the complete sequence of offline migrations before the first
+/// token is changed.  Each plan leaf refers to an original queue range; each
+/// concat node is source-done + old destination + source-pending.  This is a
+/// read-only rope, not a second callback store, and its depth is bounded by
+/// the possible-CPU count.
+fn preflight_barrier_migrations(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    destination: usize,
+    barrier_id: u64,
+) -> Result<(), SlabError> {
+    let reader = BarrierPlanReader { state, model };
+    let read = RcuContext::new(model, &state.rcu_barriers);
+    let mut plan = [BarrierPlanNode::Empty; BARRIER_PLAN_CAP];
+    let mut next_node = 1usize;
+    let destination_len = state.rcu_for_cpu_ref(destination)?.pending_len();
+    plan[0] = BarrierPlanNode::Leaf(BarrierPlanLeaf {
+        cpu: destination,
+        start: 0,
+        len: destination_len,
+        token: None,
+    });
+    let mut root = 0usize;
+    let _ = check_barrier_plan(&plan, root, &reader)?;
+
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        if state.cpu_online[cpu] {
+            continue;
+        }
+        let source = state.rcu_for_cpu_ref(cpu)?;
+        let source_len = source.pending_len();
+        if source_len == 0 {
+            continue;
+        }
+        let done_original = source.done_prefix_ctx(&read)?;
+        let token_stamp = source.last_stamp(&read)?;
+        let token = (RcuKind::Barrier(barrier_id), token_stamp);
+        let token_done = done_original == source_len;
+        let done_leaf = BarrierPlanLeaf {
+            cpu,
+            start: 0,
+            len: done_original,
+            token: token_done.then_some(token),
+        };
+        let pending_leaf = BarrierPlanLeaf {
+            cpu,
+            start: done_original,
+            len: source_len - done_original,
+            token: (!token_done).then_some(token),
+        };
+        let done_node =
+            push_barrier_plan(&mut plan, &mut next_node, BarrierPlanNode::Leaf(done_leaf));
+        let pending_node = push_barrier_plan(
+            &mut plan,
+            &mut next_node,
+            BarrierPlanNode::Leaf(pending_leaf),
+        );
+        // The done scratch and the old destination are separate private
+        // FIFOs in the transfer.  Check both shapes, then the resulting
+        // destination which becomes the next migration's old scratch.
+        let _ = check_barrier_plan(&plan, done_node, &reader)?;
+        let new_root = push_barrier_plan(
+            &mut plan,
+            &mut next_node,
+            BarrierPlanNode::Concat(done_node, root, pending_node),
+        );
+        let final_last = check_barrier_plan(&plan, new_root, &reader)?
+            .ok_or(SlabError::ListCorrupt(PARTIAL_NULL))?;
+        final_last
+            .checked_add(1)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        root = new_root;
     }
     Ok(())
 }
@@ -630,39 +1415,76 @@ pub fn rcu_barrier(
         return Err(SlabError::RcuBarrierStall);
     };
 
-    // Reject known migration failures before changing any queue.  Offline
-    // queues are then entrained and merged into the selected online CPU.
+    let mut offline_count = 0usize;
     let mut required = state.rcu_for_cpu_ref(destination)?.pending_len();
+    let mut has_linked = state.rcu_for_cpu_ref(destination)?.linked != 0;
     for cpu in 0..NR_POSSIBLE_CPUS {
         if state.cpu_online[cpu] || state.rcu_for_cpu_ref(cpu)?.pending_len() == 0 {
             continue;
         }
-        let (src, dst) = state.rcu_pair(cpu, destination)?;
-        if src.linked != 0 || dst.linked != 0 {
-            return Err(SlabError::RcuMigrationLinked);
-        }
-        let additional = src
-            .pending_len()
-            .checked_add(1)
-            .ok_or(SlabError::RcuQueueOverflow)?;
+        offline_count += 1;
+        let source = state.rcu_for_cpu_ref(cpu)?;
+        has_linked |= source.linked != 0;
         required = required
-            .checked_add(additional)
+            .checked_add(
+                source
+                    .pending_len()
+                    .checked_add(1)
+                    .ok_or(SlabError::RcuQueueOverflow)?,
+            )
             .ok_or(SlabError::RcuQueueOverflow)?;
-        if required > RCU_QUEUE_CAP {
-            return Err(SlabError::RcuQueueOverflow);
+    }
+    // Preserve the original inline-only aggregate failure.  A queue which
+    // already owns a linked continuation opts into the lossless linked
+    // representation checked by the plan below.
+    if required > RCU_QUEUE_CAP && !has_linked {
+        return Err(SlabError::RcuQueueOverflow);
+    }
+    validate_distinct_slabs(state, model)?;
+
+    // Validate every source and destination before the first token is
+    // entrained.  This also makes the multi-source, within-bound path
+    // atomic with respect to malformed chains and slab records.
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        if state.cpu_online[cpu] || state.rcu_for_cpu_ref(cpu)?.pending_len() == 0 {
+            continue;
         }
-        let _ = src.done_prefix(model)?;
+        let (src, dst, barriers) = state.rcu_pair_and_barriers(cpu, destination)?;
+        let context = RcuContextMut::new(model, barriers);
+        let read = context.read();
+        src.validate_continuations_ctx(&read)?;
+        dst.validate_continuations_ctx(&read)?;
+        let _ = src.done_prefix_ctx(&read)?;
+        validate_inline_slabs(src, &read)?;
+        validate_inline_slabs(dst, &read)?;
+    }
+    let mut barrier_total = 0usize;
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        let (queue, barriers) = state.rcu_and_barriers(cpu)?;
+        let context = RcuContextMut::new(model, barriers);
+        barrier_total = barrier_total
+            .checked_add(count_barriers(queue, &context.read())?)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+    }
+    barrier_total = barrier_total
+        .checked_add(offline_count)
+        .ok_or(SlabError::RcuQueueOverflow)?;
+    if barrier_total > RCU_BARRIER_CAP {
+        return Err(SlabError::RcuQueueOverflow);
     }
     let barrier_id = state
         .next_rcu_barrier_id
         .checked_add(1)
         .ok_or(SlabError::RcuQueueOverflow)?;
-    state.next_rcu_barrier_id = barrier_id;
+    if offline_count != 0 {
+        preflight_barrier_migrations(state, model, destination, barrier_id)?;
+    }
     for cpu in 0..NR_POSSIBLE_CPUS {
         if !state.cpu_online[cpu] && state.rcu_for_cpu_ref(cpu)?.pending_len() != 0 {
             migrate_rcu_callbacks(state, model, cpu, destination, barrier_id)?;
         }
     }
+    state.next_rcu_barrier_id = barrier_id;
     for cpu in 0..NR_POSSIBLE_CPUS {
         state.with_cpu(cpu, |state| rcu_barrier_on_cpu(state, model, zonelist))?;
     }

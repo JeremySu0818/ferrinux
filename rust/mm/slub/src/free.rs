@@ -1266,7 +1266,7 @@ pub fn kmem_cache_free_bulk(
     // This is read-only and preserves the public bulk API's existing result
     // boundary while preventing a later chain error from stranding earlier
     // committed groups and compacted identities in `p`.
-    state.rcu().validate_continuations(model)?;
+    crate::rcu::validate_continuations_for_state(state, model)?;
     // 2. the sheaf branch (cache_has_sheaves ≡ sheaf_capacity != 0 —
     //    slab.h:1384 harness counterpart).
     if s.sheaf_capacity != 0 {
