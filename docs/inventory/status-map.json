@@ -221,6 +221,7 @@
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/combined-preflight-20261228/",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/",
         "dist/build-record-smp-relock-final-20261228.json",
+        "dist/build-record-smp-cpu-unwind-20261230.json",
         "docs/evidence/smp-locking/review-a817e93.tar.gz",
         "docs/evidence/smp-locking/queue-a60767b.tar.gz",
         "docs/evidence/smp-locking/live-record-miri-summary.txt",

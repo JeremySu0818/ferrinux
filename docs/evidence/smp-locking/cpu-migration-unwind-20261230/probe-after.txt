@@ -1,0 +1,9 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/ferrinux-smp-repro`
+
+thread 'main' (2063025) panicked at src/main.rs:10:13:
+distinguishing callback unwind
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+current_cpu=0
+
+Exit 0

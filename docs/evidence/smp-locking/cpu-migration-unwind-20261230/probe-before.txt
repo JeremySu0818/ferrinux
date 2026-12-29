@@ -1,0 +1,14 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/ferrinux-smp-repro-before`
+
+thread 'main' (2062951) panicked at src/main.rs:10:13:
+distinguishing callback unwind
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+current_cpu=1
+
+thread 'main' (2062951) panicked at src/main.rs:15:5:
+assertion `left == right` failed: the previous CPU was not restored
+  left: 1
+ right: 0
+
+Exit 101

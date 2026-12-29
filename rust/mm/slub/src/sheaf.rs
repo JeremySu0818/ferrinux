@@ -1210,10 +1210,11 @@ impl SlubState {
         Ok(())
     }
 
-    /// Run `f` in `cpu` and restore the previous CPU on every ordinary
-    /// return.  If the callback itself fails and restoration also fails,
-    /// the callback error is retained in [`Self::restore_error`] and the
-    /// restoration error is returned; neither failure is suppressed.
+    /// Run `f` in `cpu` and restore the previous CPU on every return,
+    /// including callback unwinding.  If the callback itself fails and
+    /// restoration also fails, the callback error is retained in
+    /// [`Self::restore_error`] and the restoration error is returned; neither
+    /// failure is suppressed.
     pub fn with_cpu<T>(
         &mut self,
         cpu: usize,
@@ -1222,8 +1223,18 @@ impl SlubState {
         self.restore_error.set(None);
         let previous = self.current_cpu;
         self.migrate_to(cpu)?;
-        let result = f(self);
-        let restore = self.migrate_to(previous);
+        let mut guard = CpuRestoreGuard {
+            state: self,
+            previous,
+            armed: true,
+        };
+        let result = f(&mut *guard.state);
+        // The callback returned normally.  Disarm the panic guard and use the
+        // ordinary error-aware restoration path below; if the callback
+        // unwinds, the guard remains armed and performs the best-effort restore.
+        guard.armed = false;
+        let restore = guard.state.migrate_to(previous);
+        drop(guard);
         match (result, restore) {
             (Ok(value), Ok(())) => Ok(value),
             (Err(error), Ok(())) => Err(error),
@@ -1243,6 +1254,27 @@ impl SlubState {
     /// The original error retained by a dual-failure scoped migration.
     pub fn restore_error(&self) -> Option<SlabError> {
         self.restore_error.get()
+    }
+}
+
+/// Restore the scoped CPU if the callback unwinds before the ordinary
+/// error-aware restoration path can run.
+struct CpuRestoreGuard<'a> {
+    state: &'a mut SlubState,
+    previous: usize,
+    armed: bool,
+}
+
+impl Drop for CpuRestoreGuard<'_> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        if let Err(error) = self.state.migrate_to(self.previous) {
+            // Do not replace the active panic with a second panic.  Retain the
+            // restoration failure so the caller can inspect and recover it.
+            self.state.set_restore_error(error);
+        }
     }
 }
 

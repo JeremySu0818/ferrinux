@@ -39,6 +39,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The 2026-12-30 scoped CPU restoration repair adds an RAII guard for
+  `SlubState::with_cpu` callback unwinding. The isolated pre-fix probe observes
+  `current_cpu=1` and exits 101; the repaired probe observes `current_cpu=0`
+  and exits 0. The staged workspace gate passes 2,142 tests; payload build/verify
+  and QEMU pass 20/20 with one documented PIT retry. Evidence:
+  `docs/evidence/smp-locking/cpu-migration-unwind-20261230/`. This covers only
+  callback unwinding; live SMP scheduling, IRQ interleaving, lock ordering,
+  migration/hotplug and the other dependent gates remain open. The pre-existing
+  W+X parity gap remains documented in `docs/evidence/initmem/`.
 - SLUB RCU callback ownership is per possible CPU, the SLUB barrier dispatches
   every possible CPU, and inline plus linked offline migration preserve
   done/pending order; see `docs/design/offline-inline-migration.md`,

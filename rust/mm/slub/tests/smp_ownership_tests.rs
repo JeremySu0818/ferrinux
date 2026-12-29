@@ -53,6 +53,20 @@ fn migration_checks_the_current_owners_lock() {
 }
 
 #[test]
+fn migration_restores_previous_cpu_on_callback_unwind() {
+    let mut state = SlubState::new();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = state.with_cpu(1, |_| -> Result<(), SlabError> {
+            panic!("distinguishing callback unwind");
+        });
+    }));
+
+    assert!(result.is_err(), "the callback must unwind");
+    assert_eq!(state.current_cpu, 0);
+    assert_eq!(state.restore_error(), None);
+}
+
+#[test]
 fn node_and_barn_shared_owner_words_are_independent() {
     let mut state = SlubState::new();
     let cache = state.registry.insert(KmemCache::new_zero()).unwrap();

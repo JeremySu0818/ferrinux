@@ -1,0 +1,23 @@
+{
+  "id": "3ee3676cb86c",
+  "state": "passed",
+  "started": 1798576742.2226956,
+  "head": "6b737a8ebfebbd1edf323e04adbc35576e828a55",
+  "snapshot": "live",
+  "why": "Build and verify the scoped CPU-unwind repair",
+  "work": "Finalize the SMP evidence and dependency notes while the immutable payload image builds",
+  "resume": "Inspect the build record and image verification, then run the payload QEMU matrix; keep live SMP and hotplug gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone smp-cpu-unwind-20261230 --record build-record-smp-cpu-unwind-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2063286,
+  "exit": 0,
+  "ended": 1798576759.3543682,
+  "delivered_at": 1798576759.5442479
+}

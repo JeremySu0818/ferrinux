@@ -1,0 +1,9 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/blocked`
+
+thread 'main' (2065453) panicked at src/bin/blocked.rs:11:13:
+blocked callback unwind
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+current_cpu=1 restore_error=Some(CpuMigrationBlocked(1))
+
+Exit 0
