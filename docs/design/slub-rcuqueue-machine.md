@@ -116,7 +116,7 @@ Four legacy corpora unchanged x8; corpus-task grows (new slub-*
 scenarios; first 692 lines byte-preserved); slub-init + backing +
 reclaim oracle runs (their OWN corpora, originals) — byte-
 identity or recorded divergences per §3; workspace green; task/
-slub unit Miri as applicable; debug==release on touched crates;
+native SLUB tests; debug==release on touched crates;
 probes on each new model leg (stamp-gate off, quantum ignored,
 reader-clause ignored) each DETECTED + byte-identical revert
 (copy-back + md5 protocol — NEVER git-checkout a dirty file,

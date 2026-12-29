@@ -1,0 +1,50 @@
+# Baseline regression run (production implementation unchanged).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-rollback-baseline-final-20261230 \
+  cargo test --locked -p fs-core --test memfd
+
+# Fixed focused runs and complete fs-core gates (from rust/).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-rollback-fixed-20261230 \
+  cargo test --locked -p fs-core --test memfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-final-focused-release-20261230 \
+  cargo test --release --locked -p fs-core --test memfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-final-fs-core-debug-20261230 \
+  cargo test --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-final-fs-core-release-20261230 \
+  cargo test --release --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-clippy-20261230 \
+  cargo clippy --locked -p fs-core --all-targets
+rustfmt --edition 2021 --check rust/fs/core/src/memfd.rs rust/fs/core/tests/memfd.rs
+
+# Official staged workspace gate (from the scratch root; external target avoids
+# tmpfs quota).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/memfd-creation-rollback-20261230/workspace-debug.log.gz
+
+# External old/new allocation probes (disposable crate outside the repository).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-probe-target-20261230 \
+  cargo run --manifest-path /tmp/opencode/memfd-probe/Cargo.toml
+
+# Payload build and verification (from the scratch root). Temporary symlinks from
+# rust/target and rust/arch/x86/boot/compressed/target to the external
+# CARGO_TARGET_DIR were removed afterward, as were generated build files.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone memfd-fd-rollback-20261230 \
+  --record build-record-memfd-fd-rollback-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/memfd-payload-20261230 \
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+# Failed original QEMU job 5e27cb4a577e was interrupted after the shared image
+# path was overwritten; it is retained only as a failed harness run.
+# Fresh recovery job c0f101d61aaa completed 20/20 with exit 0 and was ACKed after
+# preserving the recovered matrix, attempts, image metadata, and independent input
+# review. It used the recovered original image at a distinct path and the main
+# checkout's pinned goldens; flag4096 passed on attempt 2 after a retained PIT flake.
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  memfd-fd-rollback-20261230-recovered-golden \
+  /tmp/opencode/memfd-original-23d6665da7b6c9ba396dd9cdbddf3bb9537cb1c8dfff83fc12fcc601edf95578.bin

@@ -123,7 +123,7 @@ fn path_openat_walk_error_and_stale_remap() {
 
 #[test]
 fn path_openat_special_dispatch() {
-    let (inodes, dentries, _file) = setup();
+    let (inodes, dentries, file) = setup();
     let mut files = FileTable::default();
     let op = OpenFlags {
         open_flag: __O_TMPFILE,
@@ -145,12 +145,39 @@ fn path_openat_special_dispatch() {
     // The special handler returned 0 without FMODE_OPENED.
     assert_eq!(h, Err(-EINVAL));
     assert_eq!(files.files.iter().filter(|s| s.is_some()).count(), 0);
-    // O_PATH dispatches to the OPath arm.
+
+    // O_PATH performs the lookup and vfs_open, so a successful open returns
+    // the file with the pinned path-only mode bits.
     let op = OpenFlags {
         open_flag: O_PATH,
         acc_mode: 0,
         ..Default::default()
     };
+    let mut files = FileTable::default();
+    let h = run(
+        &mut files,
+        &dentries,
+        &inodes,
+        &op,
+        0,
+        &mut || {
+            Ok(Path {
+                mnt: 0,
+                dentry: file,
+            })
+        },
+        &mut |_f, kind| {
+            assert_eq!(kind, SpecialKind::OPath);
+            0
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        files.get(h).unwrap().f_mode,
+        FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY
+    );
+
+    // An open failure still releases the allocated file.
     let mut files = FileTable::default();
     assert_eq!(
         run(
@@ -159,14 +186,15 @@ fn path_openat_special_dispatch() {
             &inodes,
             &op,
             0,
-            &mut || panic!("no walk"),
-            &mut |_f, kind| {
-                assert_eq!(kind, SpecialKind::OPath);
-                0
-            },
+            &mut || Ok(Path {
+                mnt: 0,
+                dentry: file
+            }),
+            &mut |_f, _kind| -22,
         ),
-        Err(-EINVAL)
+        Err(-22)
     );
+    assert_eq!(files.files.iter().filter(|s| s.is_some()).count(), 0);
 }
 
 #[test]
@@ -231,6 +259,10 @@ fn do_o_path_and_do_tmpfile() {
         0
     );
     assert_eq!(files.get(h).unwrap().f_path, Path { mnt: 3, dentry: 5 });
+    assert_eq!(
+        files.get(h).unwrap().f_mode,
+        FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY
+    );
     // do_tmpfile: lookup error, write-gate error, happy path.
     assert_eq!(do_tmpfile(h, || Err(-22), || 0, |_| 0), -22);
     assert_eq!(

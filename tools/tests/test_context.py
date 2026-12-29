@@ -211,6 +211,24 @@ elif sys.argv[2] == "POST":
         self.assertIn("launch-error", result.stdout)
         self.assertNotIn("LAUNCHED ONLY", result.stdout)
 
+    def test_snapshot_includes_staged_external_fixtures(self):
+        fixture = "docs/evidence/vfs-range/reference.txt"
+        self.stage("rust/a.rs", "staged")
+        scenario = "tools/oracle/buddy-alloc/scenarios.txt"
+        self.stage(scenario, "cases")
+        self.stage(fixture, "reference")
+        (self.root / fixture).write_text("unstaged")
+        log = self.root.parent / "fixture.log"
+        result = self.job("run", "--rust-snapshot", "--log", str(log),
+                          "--why", "fixture", "--work", "trace", "--resume", "check",
+                          "--", "cat", fixture, scenario)
+        job = result.split()[0]
+        self.assertEqual(log.read_text(), "referencecases")
+        self.assertTrue(json.loads(self.job("show", job))["matches_index"])
+        self.stage(fixture, "changed")
+        self.assertFalse(json.loads(self.job("show", job))["matches_index"])
+        self.job("ack", job)
+
     def test_background_handoff(self):
         self.stage("rust/a.rs", "staged")
         (self.root / "rust/a.rs").write_text("unstaged")
@@ -338,35 +356,6 @@ if data["event"] == "finished":
         self.job("ack", job)
         self.assertTrue((self.root / "raw").exists())
 
-    def test_job_snapshot_duplicate_excludes_output_path(self):
-        flag = self.root / "finish"
-        self.stage("tools/tests/run_miri.py", """import sys,time,pathlib
-for _ in range(100):
-    if pathlib.Path(sys.argv[1]).exists():
-        break
-    time.sleep(.05)
-""")
-        def launch(log):
-            return subprocess.run(["python3", "tools/tests/jobs.py", "start", "--rust-snapshot",
-                                   "--why", "test", "--work", "next", "--resume", "check",
-                                   "--log", log, "--", "python3", "tools/tests/run_miri.py",
-                                   str(flag), "--log-dir", log + "-out"],
-                                  cwd=self.root, capture_output=True, text=True)
-        first = launch("first")
-        try:
-            self.assertEqual(first.returncode, 0, first.stderr)
-            second = launch("second")
-            self.assertNotEqual(second.returncode, 0)
-            self.assertIn(first.stdout.split()[0], second.stderr)
-            self.assertFalse((self.root / "second").exists())
-        finally:
-            flag.touch()
-        for _ in range(40):
-            if "passed(0)" in self.job("list"):
-                break
-            time.sleep(.05)
-        self.assertIn("passed(0)", self.job("list"))
-
     def test_reference_resolution_uses_common_checkout_and_explicit_overrides(self):
         linked = self.root.parent / "nested" / "work tree"
         git(self.root, "worktree", "add", "--detach", str(linked))
@@ -453,7 +442,7 @@ for _ in range(100):
     def test_new_case_reminds_the_next_session_about_target_placement(self):
         self.load()
         self.stage("rust/mm/slub/tests/smp_next.rs", "#[test]\nfn next_case() {}")
-        self.assertIn("--slub-smp --list-targets", self.context("--skills"))
+        self.assertIn("tests/smp_<topic>.rs", self.context("--skills"))
 
     def test_risk_delivery(self):
         self.load(assess=False)

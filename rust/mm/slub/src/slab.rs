@@ -181,6 +181,9 @@ pub enum SlabError {
     /// -ENOMEM — the cache-creation failure path; recorded unreachable
     /// in the slice's buddy window).
     SheafBootstrapFailed,
+    /// A creation rollback found objects still allocated from a sheaf.
+    /// The pin leaves such objects in place rather than hiding the violation.
+    SheafNotEmpty(u32),
     /// The `__slab_free` inuse underflow (`new.inuse -= cnt` with
     /// inuse < cnt — a model violation).
     InuseUnderflow(u32, u32),
@@ -299,6 +302,16 @@ pub enum SlabError {
     /// NULL oops — slub.c:8646/:8649 — the outcome-equivalent halt —
     /// init_chain.rs). M-B.13c.4.
     ZallocOom,
+    /// A custom freepointer offset is outside the object, unaligned, or
+    /// requested without `SLAB_TYPESAFE_BY_RCU` or a constructor. The
+    /// pinned `create_cache` rejects this with `-EINVAL` before allocating
+    /// a descriptor (slab_common.c:240-246).
+    InvalidFreeptrOffset,
+    /// A cache-creation flag is outside `SLAB_FLAGS_PERMITTED`. The pinned
+    /// `__kmem_cache_create_args` rejects it with `-EINVAL` before alias
+    /// lookup; only `SLAB_PANIC` changes the caller-visible failure to a
+    /// panic (slab_common.c:357-360 and :396-405).
+    InvalidSlabFlags,
 }
 
 impl From<BuddyObjError> for SlabError {
@@ -405,6 +418,18 @@ impl CacheRegistry {
             return Err(SlabError::CacheIdOutOfRange(id));
         }
         Ok(&mut self.caches[id as usize])
+    }
+
+    /// Remove the newest entry during creation rollback.
+    ///
+    /// Creation inserts at `count`, so rollback is valid only for that entry;
+    /// arbitrary destruction and ID reuse remain separate operations.
+    pub(crate) fn remove_newest(&mut self, id: u32) -> Result<KmemCache, SlabError> {
+        if id as usize + 1 != self.count {
+            return Err(SlabError::CacheIdOutOfRange(id));
+        }
+        self.count -= 1;
+        Ok(core::mem::take(&mut self.caches[id as usize]))
     }
 
     /// The cache count.
@@ -519,6 +544,38 @@ impl Default for NodeLists {
 }
 
 impl NodeLists {
+    /// Validate the new slab and the current partial-list boundaries without
+    /// changing either the records or the list head.
+    fn validate_add_partial(
+        &self,
+        model: &BuddyObjModel<'_>,
+        base_pfn: u64,
+    ) -> Result<(), SlabError> {
+        if !crate::slabmem::is_slab(model, base_pfn) {
+            return Err(SlabError::SlabNotFound(base_pfn));
+        }
+        if self.partial_first != crate::slabmem::PARTIAL_NULL {
+            crate::slabmem::resolve_list_link(model, self.partial_first)?;
+        }
+        if self.partial_last != crate::slabmem::PARTIAL_NULL {
+            crate::slabmem::resolve_list_link(model, self.partial_last)?;
+        }
+        Ok(())
+    }
+
+    /// Read-only counterpart of the later locked add. In particular, lock
+    /// contention is reported before a caller performs any object effects.
+    fn preflight_add_partial(
+        &self,
+        model: &BuddyObjModel<'_>,
+        base_pfn: u64,
+    ) -> Result<(), SlabError> {
+        if self.list_lock.busy() {
+            return Err(SlabError::LocalLockContended);
+        }
+        self.validate_add_partial(model, base_pfn)
+    }
+
     /// `list_add(&slab->slab_list, &n->partial)` (list.h) — the entry
     /// links written, the neighbor boundary rewired, `n->partial.next`
     /// updated. The entry's `prev`/`next` neighbor side carries the
@@ -530,19 +587,10 @@ impl NodeLists {
         at_head: bool,
     ) -> Result<(), SlabError> {
         use crate::slabmem;
-        // The pin's callers hold a live slab; the gate is the catcher.
-        if !slabmem::is_slab(model, base_pfn) {
-            return Err(SlabError::SlabNotFound(base_pfn));
-        }
-        // Validate the current boundaries BEFORE the first write (the
-        // `__list_add` neighbor resolution family — corruption lands
-        // here, not in a half-joined chain).
-        if self.partial_first != slabmem::PARTIAL_NULL {
-            slabmem::resolve_list_link(model, self.partial_first)?;
-        }
-        if self.partial_last != slabmem::PARTIAL_NULL {
-            slabmem::resolve_list_link(model, self.partial_last)?;
-        }
+        // Validate the new slab and current boundaries BEFORE the first
+        // write (the `__list_add` neighbor resolution family — corruption
+        // lands here, not in a half-joined chain).
+        self.validate_add_partial(model, base_pfn)?;
         if at_head {
             let old_first = self.partial_first;
             slabmem::set_list_next(model, base_pfn, old_first)?;
@@ -1432,6 +1480,12 @@ pub fn alloc_from_new_slab(
     let mut iter = SlabObjIter::new();
     let stride = s.size;
     let block_len = crate::slabmem::backing_len(model, base_pfn)?;
+    if needs_add_partial {
+        // The later add can reject lock contention or a corrupt boundary.
+        // Validate both before taking an object, running a ctor, setting
+        // inuse, or building any freelist links.
+        lists.preflight_add_partial(model, base_pfn)?;
+    }
     let mut allocated = 0u32;
     while allocated < count {
         let obj = iter.next_index();
@@ -1472,9 +1526,9 @@ pub fn alloc_from_new_slab(
 // __free_slab (slub.c:3522-3537) — the buddy return.
 // ---------------------------------------------------------------------------
 
-/// Validate the zone, order, alignment, range, and PCP gates before any
-/// slab-record or accounting mutation. Other buddy-free failure legs have
-/// separate commit boundaries and remain caller-owned.
+/// Validate the zone, order, alignment, range, PCP gates, prepare extent,
+/// and selected PCP drain entries before any slab-record or accounting
+/// mutation. Later intrusive buddy-list recovery remains caller-owned.
 pub(crate) fn preflight_free_page_zone(
     model: &BuddyObjModel<'_>,
     base_pfn: u64,
@@ -1553,9 +1607,10 @@ pub(crate) fn preflight_free_page_zone(
 /// (page_alloc.c:1418-1421, model objfree) drops the `PGTY_slab` tag
 /// and the flags sanitization clears `SL_partial` — the record
 /// teardown needs no separate step (B4a design §7.4: no tombstone).
-/// The model's `free_page` failing (an internal-invariant violation
-/// upstream cannot hit) after the metadata legs is unobservable on
-/// every production path — recorded.
+/// The read-only buddy preflight runs before the record/accounting
+/// mutations and again at the buddy entry. It covers prepare extents and
+/// the PCP entries selected by the current drain batch; later intrusive
+/// buddy-list recovery remains a separate model obligation.
 pub fn free_slab(
     model: &mut BuddyObjModel<'_>,
     vmstat: &mut SlabVmstat,
@@ -1566,6 +1621,9 @@ pub fn free_slab(
     // gate + the second page's order byte (the __GFP_COMP prep).
     let order = crate::slabmem::order(model, base_pfn)?;
     preflight_free_page_zone(model, base_pfn)?;
+    model
+        .preflight_free_frozen_pages(base_pfn, order)
+        .map_err(SlabError::Buddy)?;
 
     // [mm_account_reclaimed_pages — boot-time no-op (reclaim_state
     //  NULL — recorded).]

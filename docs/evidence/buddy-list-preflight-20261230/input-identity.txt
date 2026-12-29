@@ -1,0 +1,20 @@
+Scratch export: /tmp/opencode/registry-rollback-probe
+Base commit: 796c133e46b0b6f3b75f9ca91ea737ed59df8e52
+Linux pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Staged Rust/tools/tests raw-diff SHA-256:
+b40b3995cd18b0f39b7a8bcbcdf7103eb1c73984e4fe7ac0780ada2142065b7a
+
+Staged Rust inputs:
+  rust/mm/page_alloc/src/objfree.rs
+  rust/mm/slub/tests/pool_tests.rs
+
+Authoritative official workspace log:
+  docs/evidence/buddy-list-preflight-20261230/workspace.log.gz
+  compressed SHA-256: d5eb25bdd9ea3e79b9469e1cb478716e2332704ea6edd408e39db298f19c7750
+  result: exit 0; 2099 passed; 364 result blocks; 0 failed; 0 ignored.
+
+The main checkout remains at d0493136b38449d39dc1732b521c887c1c252130 and was
+not used as the tested source for this scratch increment. The isolated RCU
+job 42c7f051b9c8 uses a separate staged snapshot and is not evidence for this
+buddy-list change.

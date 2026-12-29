@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_rcu_window.py", line 1538, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_rcu_window.py", line 276, in main
+    golden = read_messages(args.golden)
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_rcu_window.py", line 224, in read_messages
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/opencode/registry-rollback-probe/tests/golden/reference-m256-boot.log'

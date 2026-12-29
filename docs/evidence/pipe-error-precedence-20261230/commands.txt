@@ -1,0 +1,48 @@
+# Baseline regression run (production implementation unchanged).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-error-baseline-final-20261230 \
+  cargo test --locked -p fs-core --test pipe
+
+# Fixed focused runs and complete fs-core gates (from rust/).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-error-fixed-20261230 \
+  cargo test --locked -p fs-core --test pipe
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-final-focused-release-20261230 \
+  cargo test --release --locked -p fs-core --test pipe
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-final-fs-core-debug-20261230 \
+  cargo test --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-final-fs-core-release-20261230 \
+  cargo test --release --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-clippy-20261230 \
+  cargo clippy --locked -p fs-core --all-targets
+rustfmt --edition 2021 --check rust/fs/core/src/pipe.rs rust/fs/core/tests/pipe.rs
+
+# Official staged workspace gate (from the scratch root; external target avoids
+# tmpfs quota).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/pipe-error-precedence-20261230/workspace-debug.log.gz
+
+# External old/new allocation probes (disposable crate outside the repository).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-probe-target-20261230 \
+  cargo run --manifest-path /tmp/opencode/pipe-probe/Cargo.toml
+
+# Payload build and verification (from the scratch root). Temporary symlinks from
+# rust/target and rust/arch/x86/boot/compressed/target to the external
+# CARGO_TARGET_DIR were removed afterward, as were generated build files.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone pipe-error-precedence-20261230 \
+  --record build-record-pipe-error-precedence-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/pipe-payload-20261230 \
+  cargo run --locked -p xtask -- verify \
+  /tmp/opencode/pipe-image-a332a286dd5ec90e91b86ac699d21c251050f4f5eb3efa31cdca1980eddcf19e.bin
+
+# Completed and ACKed pipe QEMU job 43701bbc972f, using the distinct preserved
+# image path and the main checkout's pinned goldens. All 20 comparisons passed;
+# every boot completed on its first attempt.
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  pipe-error-precedence-20261230-golden \
+  /tmp/opencode/pipe-image-a332a286dd5ec90e91b86ac699d21c251050f4f5eb3efa31cdca1980eddcf19e.bin

@@ -48,7 +48,7 @@ fn page_window() -> buddy::PageData<'static> {
 
 fn sparse_backing(memory: &RegionList) -> SectionTable<'static> {
     // Keep frequently read roots and usage metadata separate from the
-    // per-page writes in Miri's allocation-local race tracking. Each
+    // per-page writes. Each
     // sparse request owns a fresh, pinned, zeroed allocation. Rounding
     // up consumes at most align - 1 bytes of the extra space.
     let roots = Box::leak(vec![0u64; NR_SECTION_ROOTS].into_boxed_slice());

@@ -189,7 +189,7 @@ pub fn do_epoll_create(
         created.dentry = Some(d);
         dentries.d_instantiate(d, ino);
         let file_flags = O_RDWR | (flags & O_CLOEXEC);
-        let f = files.alloc_empty_file(file_flags)?;
+        let f = files.alloc_anon_file(file_flags)?;
         created.file = Some(f);
         {
             let f = files.get_mut(f).unwrap();

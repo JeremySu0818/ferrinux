@@ -57,7 +57,7 @@ use crate::cache::{
     SLAB_RECLAIM_ACCOUNT, SLAB_RED_ZONE, SLAB_STORE_USER, SLAB_TRACE, SLAB_TYPESAFE_BY_RCU,
 };
 use crate::geometry::OrderConfig;
-use crate::init_chain::{desc_zalloc, do_kmem_cache_create_tail};
+use crate::init_chain::{desc_zalloc, do_kmem_cache_create_tail_transaction};
 use crate::sheaf::SlubState;
 use crate::slab::{CacheRegistry, SlabError};
 
@@ -268,17 +268,22 @@ fn create_cache(
     align: u32,
     flags: SlabFlags,
 ) -> Result<u32, SlabError> {
-    // The custom-freeptr-offset sanity (:240-246): -EINVAL. The corpus
-    // never requests a custom offset (use_freeptr_offset false) — a
-    // violation is a caller bug (fail-loud; the baseline panics under
-    // SLAB_PANIC).
+    // The custom-freeptr-offset sanity (:240-246): -EINVAL before the
+    // descriptor allocation. A custom offset is meaningful only for an
+    // RCU-typesafe cache or a constructor; the other two predicates are
+    // the object bound and the freeptr word alignment.
     if args.use_freeptr_offset
-        && (args.freeptr_offset >= object_size || !is_aligned(args.freeptr_offset, SIZEOF_VOID_P))
+        && (args.freeptr_offset >= object_size
+            || (flags & SLAB_TYPESAFE_BY_RCU == 0 && args.ctor.is_none())
+            || !is_aligned(args.freeptr_offset, SIZEOF_VOID_P))
     {
-        panic!(
-            "create_cache({name}): invalid freeptr_offset {} (object_size {object_size})",
-            args.freeptr_offset
-        );
+        if flags & SLAB_PANIC != 0 {
+            panic!(
+                "create_cache({name}): invalid freeptr_offset {} (object_size {object_size})",
+                args.freeptr_offset
+            );
+        }
+        return Err(SlabError::InvalidFreeptrOffset);
     }
     // kmem_cache_zalloc(kmem_cache, GFP_KERNEL) (:249) — the descriptor.
     let s_id = desc_zalloc(state, model, zonelist)?;
@@ -309,7 +314,7 @@ fn create_cache(
     // The tail (min_partial / the node init / the per-CPU sheaves —
     // slub.c:8861-8889). The Err propagation (the baseline's err path —
     // kmem_cache_free + ERR_PTR; the corpus's node init succeeds).
-    do_kmem_cache_create_tail(state, model, zonelist, s_id)?;
+    do_kmem_cache_create_tail_transaction(state, model, zonelist, s_id)?;
     // s->refcount = 1 (:256) + the registry membership (:257).
     state
         .registry
@@ -353,11 +358,14 @@ pub fn kmem_cache_create(
     }
     // kmem_cache_sanity_check (:352 — CONFIG_DEBUG_VM unset → no-op).
     kmem_cache_sanity_check(object_size)?;
-    // flags & ~SLAB_FLAGS_PERMITTED → -EINVAL (:357-360). The corpus's
-    // flags are within the permitted set; a violation is a caller bug
-    // (fail-loud — the baseline panics under SLAB_PANIC).
+    // flags & ~SLAB_FLAGS_PERMITTED → -EINVAL before alias lookup
+    // (:357-360). The outer error path panics only for SLAB_PANIC;
+    // otherwise the caller receives the failure and can report it.
     if flags & !SLAB_FLAGS_PERMITTED != 0 {
-        panic!("kmem_cache_create({name}): flags {flags:#x} outside SLAB_FLAGS_PERMITTED");
+        if flags & SLAB_PANIC != 0 {
+            panic!("kmem_cache_create({name}): flags {flags:#x} outside SLAB_FLAGS_PERMITTED");
+        }
+        return Err(SlabError::InvalidSlabFlags);
     }
     // [the memcg SLAB_MAY_ACCOUNT block (:366-367) — MEMCG unset →
     //  skipped; the usercopy block (:369-374) — HARDENED_USERCOPY unset

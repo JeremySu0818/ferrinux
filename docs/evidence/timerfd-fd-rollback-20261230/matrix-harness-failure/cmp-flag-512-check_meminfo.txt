@@ -1,0 +1,13 @@
+[pair] golden      = /tmp/opencode/registry-rollback-probe/tests/golden/reference-m512-boot.log
+[pair] replacement = /tmp/opencode/matrix-timerfd-fd-rollback-20261230/logs/flag-512.log
+Traceback (most recent call last):
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_meminfo.py", line 231, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_meminfo.py", line 211, in main
+    check_pair(args.golden, args.replacement, fails, notes)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_meminfo.py", line 114, in check_pair
+    g = open(golden_path, "rb").read()
+        ~~~~^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/opencode/registry-rollback-probe/tests/golden/reference-m512-boot.log'

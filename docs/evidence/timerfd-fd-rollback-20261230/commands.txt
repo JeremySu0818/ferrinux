@@ -1,0 +1,74 @@
+# Base and pin
+# Scratch HEAD: 10b7834072bff6244de8b179c28a81e623545edf
+# Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+# Disposable pre-fix archive; only the new timerfd tests were overlaid.
+mkdir -p /tmp/opencode/timerfd-baseline-20261230-final
+git archive HEAD rust | tar -x -C /tmp/opencode/timerfd-baseline-20261230-final
+cp rust/fs/core/tests/timerfd.rs /tmp/opencode/timerfd-baseline-20261230-final/rust/fs/core/tests/timerfd.rs
+cd /tmp/opencode/timerfd-baseline-20261230-final/rust
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-baseline-20261230-target \
+  cargo test --locked -p fs-core --test timerfd
+
+# Fixed host-cell tests and complete fs-core gates.
+cd /tmp/opencode/registry-rollback-probe/rust
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/freeptr-offset-20261230-target \
+  cargo test --locked -p fs-core --test timerfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/freeptr-offset-20261230-target \
+  cargo test --release --locked -p fs-core --test timerfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-fs-core-debug-20261230 \
+  cargo test --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-fs-core-release-20261230 \
+  cargo test --release --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-clippy-20261230 \
+  cargo clippy --locked -p fs-core --all-targets
+cd /tmp/opencode/registry-rollback-probe
+rustfmt --edition 2021 --check rust/fs/core/src/timerfd.rs rust/fs/core/tests/timerfd.rs
+
+# Official staged workspace gate. The external target avoids the tmpfs quota;
+# the log header records the staged Rust snapshot and the command itself.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/timerfd-fd-rollback-20261230/workspace-debug-retry.log.gz
+
+# Payload build. xtask has hardcoded target lookups, so temporary symlinks from
+# rust/target and rust/arch/x86/boot/compressed/target to the external target
+# were used for the final attempt. Generated timestamp/header files were
+# restored afterward; the image was not rebuilt during the QEMU matrix.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone timerfd-fd-rollback-20261230 \
+  --record build-record-timerfd-fd-rollback-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/timerfd-payload-20261230 \
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+# First QEMU attempt f6ea67300bd1: missing scratch golden inputs; retained as a
+# harness failure, not a test pass.
+env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash tools/tests/run_matrix.sh timerfd-fd-rollback-20261230
+
+# Corrected QEMU job 49a76752be01 (main checkout, same immutable image).
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  timerfd-fd-rollback-20261230-golden \
+  /tmp/opencode/registry-rollback-probe/dist/ferrinux-mb1-x86_64.bin
+
+# Supplementary condition checks with explicit .log.meta paths. Each regular
+# boot also has a qemu-input-review.log.gz receipt covering all eight boots.
+for mem in 256 512 2048 4096; do
+  runner="/tmp/opencode/matrix-timerfd-fd-rollback-20261230-golden/logs/attempts/reg${mem}.try1.runner"
+  log=$(sed -n 's/^\[run_kernel\] log: *//p' "$runner")
+  case "$mem" in
+    256) golden=reference-m256-boot ;;
+    512) golden=reference-m512-boot ;;
+    2048) golden=reference-defconfig-boot ;;
+    4096) golden=reference-m4096-boot ;;
+  esac
+  python3 /home/jeremy/ferrinux/tools/tests/compare_boot.py \
+    --golden "/home/jeremy/ferrinux/tests/golden/${golden}.log" \
+    --replacement "$log" --replacement-meta "$log.meta"
+done

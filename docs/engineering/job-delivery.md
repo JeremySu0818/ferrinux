@@ -49,21 +49,6 @@ pass. After a machine restart, run these commands to recover the outbox.
 An unavailable recipient leaves a visible pending record for manual review.
 No running daemon is required for the local registry.
 
-## Resource policy
-
-Use `tools/tests/run_miri.py` for full targets. The runner takes one common
-repository lock before the build and holds it through the suite. Direct
-Cargo invocations and old runner versions do not participate. The launcher
-rejects concurrent identical snapshot requests differing only by log output.
-It never counts a different job as a passing test.
-
-By default the runner reserves 2048 MiB of available memory for other work
-and budgets 11264 MiB per target, based on the measured sheaf peak above
-10 GiB. Set `FERRINUX_MIRI_RESERVE_MIB` and `FERRINUX_MIRI_WORKER_MIB` for
-the host. Admission waits for one slot and rechecks every 15 seconds.
-Unknown telemetry permits one worker. These estimates cannot guarantee peak
-RSS. The scheduler never stops an active test or manages unrelated processes.
-
 ## Portable inputs
 
 `tools/ref_paths.py` resolves the reference directory beside the main checkout.

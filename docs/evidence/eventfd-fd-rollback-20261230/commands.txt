@@ -1,0 +1,63 @@
+# Baseline regression run (production implementation unchanged).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-rollback-baseline-20261230 \
+  cargo test --locked -p fs-core --test eventfd
+
+# Disposable old-HEAD archive with the direct next_id assertion first.
+mkdir -p /tmp/opencode/eventfd-baseline-id-20261230
+git archive be03cf53ced55cbe251db15e98a4dede3f8b33eb rust | tar -x -C /tmp/opencode/eventfd-baseline-id-20261230
+cp rust/fs/core/tests/eventfd.rs /tmp/opencode/eventfd-baseline-id-20261230/rust/fs/core/tests/eventfd.rs
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-baseline-id-20261230-target \
+  cargo test --locked -p fs-core --test eventfd
+
+# Fixed focused runs and complete fs-core gates.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-rollback-fixed-20261230 \
+  cargo test --locked -p fs-core --test eventfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-rollback-fixed-20261230 \
+  cargo test --release --locked -p fs-core --test eventfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-fs-core-debug-20261230 \
+  cargo test --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-fs-core-release-20261230 \
+  cargo test --release --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-clippy-20261230 \
+  cargo clippy --locked -p fs-core --all-targets
+rustfmt --edition 2021 --check rust/fs/core/src/eventfd.rs rust/fs/core/tests/eventfd.rs
+
+# Official staged workspace gate (external target avoids tmpfs quota).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/eventfd-fd-rollback-20261230/workspace-debug-final2.log.gz
+
+# Payload build and verification. Temporary target symlinks were needed because
+# xtask has hardcoded artifact lookups; generated metadata was restored after.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone eventfd-fd-rollback-20261230 \
+  --record build-record-eventfd-fd-rollback-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/eventfd-payload-20261230 \
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+# Completed and ACKed QEMU job d2c40015fdd6, using the main checkout's pinned
+# goldens and the same immutable image. flag256 succeeded on its third attempt
+# after the documented bounded PIT retries; all final comparisons passed.
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  eventfd-fd-rollback-20261230-golden \
+  /tmp/opencode/registry-rollback-probe/dist/ferrinux-mb1-x86_64.bin
+
+# Supplementary condition checks with explicit .log.meta paths.
+for mem in 256 512 2048 4096; do
+  runner="/tmp/opencode/matrix-eventfd-fd-rollback-20261230-golden/logs/attempts/reg${mem}.try1.runner"
+  log=$(sed -n 's/^\[run_kernel\] log: *//p' "$runner")
+  case "$mem" in
+    256) golden=reference-m256-boot ;;
+    512) golden=reference-m512-boot ;;
+    2048) golden=reference-defconfig-boot ;;
+    4096) golden=reference-m4096-boot ;;
+  esac
+  python3 /home/jeremy/ferrinux/tools/tests/compare_boot.py \
+    --golden "/home/jeremy/ferrinux/tests/golden/${golden}.log" \
+    --replacement "$log" --replacement-meta "$log.meta"
+done

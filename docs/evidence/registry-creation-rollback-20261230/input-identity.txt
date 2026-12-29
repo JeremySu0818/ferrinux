@@ -1,0 +1,7 @@
+Main base: d0493136b38449d39dc1732b521c887c1c252130
+Scratch initial commit: 3371f0afabd509f13d98113d27294d99757739b0
+Linux pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged Rust/tools/tests raw-diff SHA-256: a03a8a10a90123225fe214022102dbbdfaf2099ac89725d41df61610b9e69a90
+Official workspace log: docs/evidence/registry-creation-rollback-20261230/workspace-final.log.gz
+Pre-fix regression log: docs/evidence/registry-creation-rollback-20261230/regression-before.log.gz
+The generated, ignored x86 build_info_gen.rs was supplied only for the payload build and is not staged.

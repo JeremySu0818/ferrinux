@@ -29,14 +29,11 @@ pass on the repaired input.
 
 Still open:
 
-1. The two `SharedSlub` cases in `sheaf_tests` now pass 2/2, but a complete
-   final SLUB Miri group must still pass on the final staged revision; earlier
-   passes do not cover every consumer or revision.
+1. Cover every affected consumer with the final native SLUB suite.
 2. Audit every whole-state and field-split unsafe projection under the new lock,
    including unwinding and nested guard order. Preserve the documented unsafe
    invariants and add compile-fail coverage where safe callers could violate them.
 3. Real SMP scheduling, IRQ interleaving, CPU migration/hotplug, and direct
-   pinned-C differential execution remain unverified. Serialized fixtures and
-   Miri do not close those gates.
+   pinned-C differential execution remain unverified. Serialized fixtures do not close those gates.
 4. The separate VMA, pool, `krealloc`, public-bulk remainder, and prefill/Maple
    Tree obligations remain open independently of this lock repair.

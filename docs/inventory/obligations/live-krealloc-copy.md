@@ -77,3 +77,25 @@ Still open:
   `new == p` was found, so it remains an unexercised defensive branch.
 - Large-object growth retains `KreallocLargeGrow`; its byte-copy boundary and
   all charge reversal cases remain subject to the original `large` gate.
+
+## Allocation zeroing increment — 2026-12-30 (scratch)
+
+The scratch candidate now clears the complete slab `object_size` and large
+order span for public zalloc paths, and clears the spare tail of preserved
+`krealloc` objects when `__GFP_ZERO` is present. The new backing helper
+preflights the entire range before writing. Tracked allocation ownership is
+used for cleanup after a failed public allocation zeroing; the wrapper uses
+the same atomic helper. Short-window tests check the original error, unchanged
+bytes and accounting after cleanup, and retry after repair. Source-derived
+counterexamples and the debug/release/workspace results are recorded in
+`docs/evidence/kmalloc-zeroing-20261230/README.md`.
+
+This does not close the `large` row. Large-object growth still returns
+`KreallocLargeGrow`; old-object free and dual-error ownership remain open as
+above. The low-level `slab_alloc_node` still records the zeroing decision while
+the production zalloc wrappers perform backing writes, so direct external
+callers supplying `__GFP_ZERO` outside those wrappers remain an audit item.
+The in-tree `desc_zalloc` caller is covered by
+`docs/evidence/desc-zalloc-zeroing-20261230/`; other direct callers remain
+subject to that audit. No Miri, payload, QEMU, or full-rewrite closure is
+claimed.

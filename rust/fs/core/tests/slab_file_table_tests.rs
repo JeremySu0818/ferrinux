@@ -4,18 +4,18 @@
 //! exhaustion, and object recycling after the last fput.
 
 use buddy::{
-    BuddyObjModel, MIGRATE_UNMOVABLE, MemmapSpan, NR_SECTION_ROOTS, PAGES_PER_SECTION, PageArena,
-    SECTION_MAP_SIZE, SectionTable, ZONE_DMA, zone_spans,
+    zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
+    NR_SECTION_ROOTS, PAGES_PER_SECTION, SECTION_MAP_SIZE, ZONE_DMA,
 };
-use fs_core::MAX_FILES;
 use fs_core::dentry::DentryTable;
 use fs_core::inode::InodeTable;
 use fs_core::mount::Path;
 use fs_core::open::O_RDWR;
-use fs_core::open::{O_RDONLY, O_TRUNC, OpenOps, dentry_open, do_open, vfs_open};
-use fs_core::path_openat::{OpenFlags, do_o_path, path_openat};
-use fs_core::slab_file_table::{FILE_RECORD_LEN, SlabFileTable, deserialize, serialize};
-use fs_core::{FMODE_OPENED, NIL, S_IFDIR, S_IFREG};
+use fs_core::open::{dentry_open, do_open, vfs_open, FileStore, OpenOps, O_RDONLY, O_TRUNC};
+use fs_core::path_openat::{do_o_path, path_openat, OpenFlags};
+use fs_core::slab_file_table::{deserialize, serialize, SlabFileTable, FILE_RECORD_LEN};
+use fs_core::MAX_FILES;
+use fs_core::{FMODE_NONOTIFY, FMODE_OPENED, FMODE_PATH, NIL, S_IFDIR, S_IFREG};
 use memblock::RegionList;
 use slub::cache::KmemCache;
 use slub::geometry::KmemCacheOrderObjects;
@@ -104,6 +104,39 @@ fn new_table<'w>(model: &'w mut Model) -> SlabFileTable<'w, 'static> {
         NUMA_NO_NODE,
     )
     .expect("table")
+}
+
+/// A backed store that makes the newly allocated record's refcount zero.
+/// This is a safe failure injection through the public record update API;
+/// the subsequent fput must reject the invalid state rather than hide it.
+struct ZeroCountStore<'w, 'a: 'w> {
+    inner: SlabFileTable<'w, 'a>,
+    allocated: Option<usize>,
+}
+
+impl FileStore for ZeroCountStore<'_, '_> {
+    fn alloc_empty_file(&mut self, flags: u32) -> Result<usize, i32> {
+        let handle = self.inner.alloc_empty_file(flags)?;
+        assert!(self.inner.update(handle, |file| file.count = 0));
+        self.allocated = Some(handle);
+        Ok(handle)
+    }
+
+    fn get(&self, handle: usize) -> Option<fs_core::open::File> {
+        self.inner.get(handle)
+    }
+
+    fn update(&mut self, handle: usize, f: impl FnMut(&mut fs_core::open::File)) -> bool {
+        self.inner.update(handle, f)
+    }
+
+    fn fget(&mut self, handle: usize) -> bool {
+        self.inner.fget(handle)
+    }
+
+    fn fput(&mut self, handle: usize) -> bool {
+        self.inner.fput(handle)
+    }
 }
 
 #[test]
@@ -326,6 +359,123 @@ fn dentry_open_and_vfs_open_through_backed_table() {
 }
 
 #[test]
+fn failed_fput_is_fail_loud_and_retryable() {
+    #[derive(Clone, Copy)]
+    enum OpenKind {
+        Dentry,
+        PathError,
+        TmpfileNotOpened,
+    }
+
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            for (index, kind) in [
+                OpenKind::Dentry,
+                OpenKind::PathError,
+                OpenKind::TmpfileNotOpened,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(
+                        ZONE_DMA,
+                        0,
+                        MIGRATE_UNMOVABLE as usize,
+                        605 + index as u64,
+                    )
+                    .unwrap();
+                let (dentries, inodes, file) = setup_reg();
+                let mut store = ZeroCountStore {
+                    inner: new_table(&mut model),
+                    allocated: None,
+                };
+                let path = Path {
+                    mnt: 0,
+                    dentry: file,
+                };
+
+                let result =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match kind {
+                        OpenKind::Dentry => {
+                            dentry_open(&mut store, path, O_RDWR, || -22).map(|_| ())
+                        }
+                        OpenKind::PathError => {
+                            let op = OpenFlags {
+                                open_flag: O_RDONLY,
+                                acc_mode: fs_core::MAY_READ,
+                                ..Default::default()
+                            };
+                            let mut ops = OpenOps {
+                                complete_walk: &mut || 0,
+                                may_open: &mut |_| 0,
+                                open_file: &mut || 0,
+                                truncate: &mut || 0,
+                                post_open: &mut |_| 0,
+                            };
+                            path_openat(
+                                &mut store,
+                                &dentries,
+                                &inodes,
+                                &op,
+                                0,
+                                &mut || Err(-2),
+                                &mut |_, _| 0,
+                                &mut ops,
+                            )
+                            .map(|_| ())
+                        }
+                        OpenKind::TmpfileNotOpened => {
+                            let op = OpenFlags {
+                                open_flag: fs_core::open::__O_TMPFILE,
+                                acc_mode: 0,
+                                ..Default::default()
+                            };
+                            let mut ops = OpenOps {
+                                complete_walk: &mut || 0,
+                                may_open: &mut |_| 0,
+                                open_file: &mut || 0,
+                                truncate: &mut || 0,
+                                post_open: &mut |_| 0,
+                            };
+                            path_openat(
+                                &mut store,
+                                &dentries,
+                                &inodes,
+                                &op,
+                                0,
+                                &mut || panic!("walk must not run for tmpfile"),
+                                &mut |_, _| 0,
+                                &mut ops,
+                            )
+                            .map(|_| ())
+                        }
+                    }));
+                assert!(
+                    result.is_err(),
+                    "failed fput was hidden instead of failing loud"
+                );
+
+                let handle = store.allocated.expect("allocation was not recorded");
+                assert!(store.inner.get(handle).is_some());
+                assert_eq!(store.inner.inuse(), 1);
+
+                // Repair the corrupted record and retry the same ownership
+                // transition. The handle and object must both be released.
+                assert!(store.inner.update(handle, |file| file.count = 1));
+                assert!(store.inner.fput(handle));
+                assert!(store.inner.get(handle).is_none());
+                assert_eq!(store.inner.inuse(), 0);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn alloc_exhaustion_is_enomem() {
     std::thread::Builder::new()
         .stack_size(8 * 1024 * 1024)
@@ -410,16 +560,50 @@ fn path_openat_and_do_o_path_through_backed_table() {
             );
             assert_eq!(table.inuse(), 1, "the failed open recycled its object");
 
-            // do_o_path binds f_path through the backing record.
-            let h2 = table.alloc_empty_file(O_RDONLY).unwrap();
+            // do_o_path binds f_path and the O_PATH mode through the backing record.
+            let h2 = table.alloc_empty_file(fs_core::open::O_PATH).unwrap();
             assert_eq!(
                 do_o_path(&mut table, h2, || Ok(Path { mnt: 3, dentry: 5 }), || 0),
                 0
             );
             assert_eq!(table.get(h2).unwrap().f_path, Path { mnt: 3, dentry: 5 });
             assert_eq!(
+                table.get(h2).unwrap().f_mode,
+                FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY
+            );
+            assert_eq!(
                 do_o_path(&mut table, h2, || Err(-2), || panic!("no open")),
                 -2
+            );
+
+            // The path_openat O_PATH branch uses the same vfs_open transition
+            // through the backed store and returns the opened handle.
+            let op = OpenFlags {
+                open_flag: fs_core::open::O_PATH,
+                acc_mode: 0,
+                ..Default::default()
+            };
+            let mut ops = OpenOps {
+                complete_walk: &mut || 0,
+                may_open: &mut |_| 0,
+                open_file: &mut || 0,
+                truncate: &mut || 0,
+                post_open: &mut |_| 0,
+            };
+            let h3 = path_openat(
+                &mut table,
+                &dentries,
+                &inodes,
+                &op,
+                0,
+                &mut || Ok(Path { mnt: 3, dentry: 5 }),
+                &mut |_, _| 0,
+                &mut ops,
+            )
+            .unwrap();
+            assert_eq!(
+                table.get(h3).unwrap().f_mode,
+                FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY
             );
         })
         .unwrap()

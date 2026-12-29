@@ -9,7 +9,7 @@
 use super::dentry::DentryTable;
 use super::inode::InodeTable;
 use super::mount::Path;
-use super::open::{do_open, FileStore, OpenOps, __O_TMPFILE, O_PATH};
+use super::open::{do_open, vfs_open, FileStore, OpenOps, __O_TMPFILE, O_PATH};
 use super::{ECHILD, EINVAL, ENOMEM, EOPENSTALE, ESTALE, FMODE_OPENED, LOOKUP_RCU, LOOKUP_REVAL};
 
 /// `struct open_flags` (fs/namei.c) value model.
@@ -52,7 +52,7 @@ pub fn path_openat<S: FileStore>(
     let error = if op.open_flag & __O_TMPFILE != 0 {
         special(file, SpecialKind::Tmpfile)
     } else if op.open_flag & O_PATH != 0 {
-        special(file, SpecialKind::OPath)
+        do_o_path(files, file, walk, || special(file, SpecialKind::OPath))
     } else {
         match walk() {
             Err(e) => e,
@@ -69,7 +69,10 @@ pub fn path_openat<S: FileStore>(
         }
     };
     if error != 0 {
-        files.fput(file);
+        assert!(
+            files.fput(file),
+            "path_openat cleanup after {error}: file fput failed"
+        );
         return Err(if error == -EOPENSTALE {
             if flags & LOOKUP_RCU != 0 {
                 -ECHILD
@@ -84,7 +87,10 @@ pub fn path_openat<S: FileStore>(
         .get(file)
         .is_some_and(|f| f.f_mode & FMODE_OPENED != 0);
     if !opened {
-        files.fput(file);
+        assert!(
+            files.fput(file),
+            "path_openat cleanup after -EINVAL: file fput failed"
+        );
         return Err(-EINVAL);
     }
     Ok(file)
@@ -117,10 +123,7 @@ pub fn do_o_path<S: FileStore>(
     do_dentry_open: impl FnOnce() -> i32,
 ) -> i32 {
     match lookup() {
-        Ok(path) => {
-            files.update(file, |f| f.f_path = path);
-            do_dentry_open()
-        }
+        Ok(path) => vfs_open(files, file, path, do_dentry_open),
         Err(e) => e,
     }
 }

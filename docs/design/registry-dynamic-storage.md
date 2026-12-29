@@ -13,10 +13,10 @@ registry cap. `__kmem_cache_create_args` allocates a descriptor with
 barriers and shutdown (`mm/slab_common.c:534-607`). The Rust mirror instead
 owns `[KmemCache; CACHE_CAP]` (`rust/mm/slub/src/slab.rs:343-408`) and uses the
 same ID to index `node_lists`, `barns`, `cache_sheaves`, and `sheaf_locks`
-(`rust/mm/slub/src/sheaf.rs:913-1037`). The candidate retains the allocated
-descriptor object through registry insertion and rolls it back on insertion
-failure (`rust/mm/slub/src/init_chain.rs:203-252`); dynamic registry storage and
-a Rust `kmem_cache_destroy` operation remain open.
+(`rust/mm/slub/src/sheaf.rs:913-1037`). The creation transaction now retains
+descriptor, node, and barn identities and rolls back insertion and later
+initialization failures (`rust/mm/slub/src/init_chain.rs`); dynamic registry
+storage and a Rust `kmem_cache_destroy` operation remain open.
 
 ## Reproduced mismatch
 
@@ -74,23 +74,19 @@ boot creation path also executes that release before its caller panics. The
 replacement must therefore treat creation as one rollback transaction, not
 only as a registry-array insertion.
 
-The candidate now retains the descriptor handle through registry insertion and
-returns it through `kmem_cache_free` if insertion fails
-(`rust/mm/slub/src/init_chain.rs:223-252`). The insertion-failure regression
-passes 16/16 init-chain tests. Later node/barn and per-CPU sheaf initialization
-can still fail after registry and per-cache mutations (`init_chain.rs:299-305`,
-called at `:684-686`); the complete pinned release/rollback sequence for those
-later failures remains unimplemented.
+The candidate now retains descriptor, node, and barn handles through creation
+and applies the pinned cleanup sequence on insertion, node/barn, and per-CPU
+sheaf failures (`rust/mm/slub/src/init_chain.rs`). The transaction wrapper is
+used by `create_cache`, kmalloc creation, and boot initialization; the original
+low-level tail remains available for bounded-model tests. Public creation
+failure/retry and descriptor cleanup-retry regressions pass, and init-chain
+passes 18/18 tests.
 
-The next representation must implement the applicable per-cache release
-operations and roll back registry IDs, counts, lists, locks, sheaves, and buddy
-ownership on every failure. It must also make retry after insertion, node/barn,
-or per-CPU sheaf failure safe.
-The existing 80-cache cap reproduction does not test these rollback cases;
-fault injection must cover failure after a successful descriptor allocation,
-after partial node/barn initialization, and after partial per-CPU sheaf
-initialization, checking prior registry state and allocator ownership as well
-as a successful retry.
+The next representation must still replace the fixed registry and its parallel
+per-cache arrays with stable dynamic storage. It must implement arbitrary cache
+destruction, ID reuse, shared-reader lifetime rules, and a real no_std production
+allocator. The existing 80-cache cap reproduction remains the distinguishing
+case for that later unit; the creation rollback regressions do not close it.
 
 ## Alternatives assessed
 

@@ -262,7 +262,7 @@ pub const DEFER_QS_PENDING: i32 = 1;
 /// list leg: the acting task `t` is passed by `&mut` and its entry
 /// address NEVER occurs as a head-or-neighbor address being
 /// resolved (the C's list ops never resolve `new` itself; a
-/// violation would alias two `&mut` — Miri-faithful, fail-loud by
+/// violation would alias two `&mut` — fail-loud by
 /// construction in the callers).
 ///
 /// `rcu_blocked_node` (sched.h:954): modeled as the rcu_node SLOT

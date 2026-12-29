@@ -1,0 +1,23 @@
+Scratch export: /tmp/opencode/registry-rollback-probe
+Base commit: 7843c96a52b953994802af8039d23af5c2b82ecd
+Linux pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Staged Rust/tools/tests raw-diff SHA-256:
+e07fbdd55c2381ab6bccaa9d5da19612c6c563dd4e40fc763f52dc9352a2367c
+
+Staged Rust inputs:
+  rust/mm/page_alloc/src/objfree.rs
+  rust/mm/slub/src/slab.rs
+  rust/mm/slub/tests/pool_tests.rs
+
+Authoritative official workspace log:
+  docs/evidence/pool-pcp-preflight-20261230/workspace-retry.log.gz
+  compressed SHA-256: 19d32f28837e6c016924a9cc240bd5eeed5249a2acf4531549139e9f8ab44467
+  result: exit 0; 2098 passed; 364 result blocks; 0 failed; 0 ignored.
+
+Earlier workspace logs are superseded and are not input-identity receipts for
+this final source. The quota failure is retained separately as
+workspace-quota-failure.log.gz.
+
+The main checkout remains at d0493136b38449d39dc1732b521c887c1c252130 and was
+not used as the tested source for this scratch increment.

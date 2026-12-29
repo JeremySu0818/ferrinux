@@ -1,0 +1,99 @@
+Historical jobs retired by operator request. No result applies to the integrated revision.
+First three cancelled. Live jobs have no verified input identity. Last interrupted log unavailable.
+42c7f051b9c8 d0493136b38449d39dc1732b521c887c1c252130 53c57acaf0a62cb57346834adafacd1ef27da9a5310582d542cfab8a66de87bc failed 1
+runner.log 256ad9cba55226cbced7070a9d30113a798f77b32efe9fbefbe5f088163d0277
+Waiting for repository Miri slot
+TOTAL passed=0 failed=0 ignored=0 expected=32
+RESULT FAIL
+rcu_tests.log 4c76ca4934f11b91cf238888e7d7f2015e654a084319be255a6284053d649836
+test barrier_leaves_nested_slab_for_next_gp ... warning: integer-to-pointer cast
+test current_cpu_flush_locks_and_restores_its_own_slot ... ok
+test deferred_continuation_error_preserves_new_slab_links ... warning: integer-to-pointer cast
+test deferred_order_failure_preserves_slab_and_retry ... ok
+test deferred_slab_pcp_failure_preserves_ownership ... ok
+test flush_rcu_free_overflow_retains_slot ... ok
+test flush_rcu_free_overflow_retry_defers_and_frees_once ... ok
+test migration_barrier_pool_capacity_is_atomic ... ok
+test migration_stamp_floor_accepts_max_minus_one ... ok
+test migration_stamp_overflow_rolls_back ... ok
+test nested_slab_callbacks_progress_at_capacity ... ok
+test offline_inline_migration_preserves_order_and_stamp_floor ... ok
+test offline_linked_migration_later_failure_is_atomic_and_retryable ... ok
+test offline_linked_migration_malformed_chain_is_atomic_and_retryable ... ok
+test offline_linked_migration_multiple_sources_is_atomic_and_drains ... ok
+test offline_linked_migration_orders_and_drains_real_callbacks ... ok
+test offline_linked_migration_retains_slab_chain ... ok
+test offline_linked_migration_rolls_back_and_retries ... ok
+test offline_migration_capacity_preflight_is_atomic ... ok
+test offline_migration_destination_failure_rolls_back_and_retries ... ok
+test offline_migration_rejects_duplicate_slab_ownership ... ok
+test rcu_barrier_migrates_offline_inline_queue ... ok
+test rcu_burst_dispatches_blimit_quanta ...
+45dadce0b9ef d0493136b38449d39dc1732b521c887c1c252130 53c57acaf0a62cb57346834adafacd1ef27da9a5310582d542cfab8a66de87bc failed -15
+runner.log 3618ff0ffdad1f9ea4bf0dd4f136a101a96ea21260be3dd65f11d2d472fd6ab4
+Waiting for repository Miri slot
+5d83482145a8 d0493136b38449d39dc1732b521c887c1c252130 53c57acaf0a62cb57346834adafacd1ef27da9a5310582d542cfab8a66de87bc failed -15
+runner.log 3618ff0ffdad1f9ea4bf0dd4f136a101a96ea21260be3dd65f11d2d472fd6ab4
+Waiting for repository Miri slot
+21ce5e3556b4 33a1efa1b04b486aeacd1fd8f5c5fecb06d4a124 live passed 0
+runner.log 949fbe0590aa0590139e48a17a13481e3b924609c4bf8a84ba0c96708aa4700e
+Waiting for repository Miri slot
+TOTAL passed=7 failed=0 ignored=0 expected=7
+RESULT PASS
+cpuhp_up_tests.log 9ceee10372df74945bccb101ac28bdbc21568f7b044a8a4e1404d69e89a7bc82
+test ap_online_failure_preserves_mask_and_original_error ... warning: integer-to-pointer cast
+test ap_target_preserves_final_target_and_publication_boundary ... ok
+test failed_startup_rolls_back_and_can_retry ... ok
+test rollback_failure_preserves_partial_state_and_both_errors ... ok
+test up_rejects_ap_target_and_preserves_later_state ... ok
+test up_rejects_bad_cpu_and_nested_transition_atomically ... ok
+test up_walk_preserves_online_publication_boundary ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.75s
+52890558d023 33a1efa1b04b486aeacd1fd8f5c5fecb06d4a124 live passed 0
+runner.log bd90f51007041e53464d7775587a7d2bd9191cf12c54e74b6414e8d62540420c
+Waiting for repository Miri slot
+TOTAL passed=6 failed=0 ignored=0 expected=6
+RESULT PASS
+pool_tests.log 0971f8602e03bb992149ed76caa008aa90bd9f2440c8f12b3f48df8a73aadbc5
+test alloc_write_failure_restores_freelist ... warning: integer-to-pointer cast
+test pool_alloc_write_read_recycle ... warning: integer-to-pointer cast
+test pool_constructs_once_and_rejects_stale_head_before_mutation ... ok
+test pool_exhaustion_and_failed_new ... ok
+test pool_record_inuse_tracks_alloc_and_free ... ok
+test pool_release_failure_preserves_parts_for_retry ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 466.18s
+4da76cf27399 33a1efa1b04b486aeacd1fd8f5c5fecb06d4a124 live passed 0
+runner2.log 08ff570c70663a6ec13a1e8a1677184cae2f081dd883412825cb8a17f11fe227
+Waiting for repository Miri slot
+TOTAL passed=27 failed=0 ignored=0 expected=27
+RESULT PASS
+rcu_tests.log eb348c97ae10ef159aa76df28dcee8944f45c638d019330fe2c1e84b7fd7fe2d
+test barrier_leaves_nested_slab_for_next_gp ... warning: integer-to-pointer cast
+test current_cpu_flush_locks_and_restores_its_own_slot ... ok
+test deferred_continuation_error_preserves_new_slab_links ... warning: integer-to-pointer cast
+test deferred_order_failure_preserves_slab_and_retry ... ok
+test deferred_slab_pcp_failure_preserves_ownership ... ok
+test flush_rcu_free_overflow_retains_slot ... ok
+test flush_rcu_free_overflow_retry_defers_and_frees_once ... ok
+test nested_slab_callbacks_progress_at_capacity ... ok
+test offline_inline_migration_preserves_order_and_stamp_floor ... ok
+test offline_linked_migration_later_failure_is_atomic_and_retryable ... ok
+test offline_linked_migration_multiple_sources_is_atomic_and_drains ... ok
+test offline_linked_migration_orders_and_drains_real_callbacks ... ok
+test offline_linked_migration_retains_slab_chain ... ok
+test offline_linked_migration_rolls_back_and_retries ... ok
+test offline_migration_capacity_preflight_is_atomic ... ok
+test offline_migration_rejects_duplicate_slab_ownership ... ok
+test rcu_barrier_migrates_offline_inline_queue ... ok
+test rcu_burst_dispatches_blimit_quanta ... ok
+test rcu_defer_stamps_the_awaited_grace_period ... ok
+test rcu_pop_failure_preserves_queue ... ok
+test rcu_queue_overflow_fails_loud ... ok
+test rcu_sheaf_flush_rcu_free_deferred ... ok
+test rcu_slab_deferred_until_grace_period ... ok
+test rcu_slab_non_typesafe_frees_immediately ... ok
+test secondary_cpu_enqueue_does_not_use_bsp_queue ... ok
+test sync_rcu_callback_failure_preserves_pending_fifo ... ok
+test sync_rcu_nested_slab_free_waits_next_gp ... ok
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1244.82s
+6bd1d73721a5 c3186f0a126ac405c2c71b4ff858647d38e2e328 live interrupted None

@@ -70,12 +70,12 @@ Work autonomously. Check official docs, specifications, patches and mailing list
 against the pin as needed. Record blockers, try alternatives, work during tests
 and retrieve results. [Test affected paths first](docs/engineering/verification.md#when-to-run-full-suites).
 Run full suites once per stable candidate. Check existing jobs and evidence
-before launching. Documentation and evidence alone do not trigger fresh Miri.
-Put independent expensive Miri cases in separate integration targets.
-Keep race-sensitive groups together. Preserve existing suites. For SLUB SMP
-use `rust/mm/slub/tests/smp_<topic>.rs`. Check discovery with
-`python3 tools/tests/run_miri.py -p slub --slub-smp --list-targets`.
-Use `--slub-smp` for the full group and `-t NAME` for a focused run.
+before launching. Do not install, invoke, schedule or require Miri. Historical
+reports do not create new gates. Keep native tests and race-sensitive groups.
+Use 24 parallel jobs for builds when supported (CARGO_BUILD_JOBS=24, make -j24).
+Reduce only for tool or resource constraints. Preserve required test ordering.
+Keep development and commits on main here. Use temporary exports only for
+isolated tests or probes. Never turn them into development repositories.
 
 For long tests use the [temporary handoff](docs/engineering/context.md#running-tests-while-working)
 with foreground `jobs.py start` (no `&`). Immediately do the named work, then

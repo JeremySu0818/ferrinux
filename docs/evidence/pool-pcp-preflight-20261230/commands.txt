@@ -1,0 +1,36 @@
+# Focused pre-fix reproduction (base 7843c96, test-only change)
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-target cargo test --locked -p slub --test pool_tests pool_release_rejects_bad_pcp_drain_before_mutation -- --exact --nocapture > /tmp/opencode/pool-pcp-preflight-before-clean.log 2>&1
+# The diagnostic trace with the actual BadRange and mutated PCP state is
+# /tmp/opencode/pool-pcp-preflight-probe2.log.
+
+# Fixed focused release tests
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-target cargo test --locked -p slub --test pool_tests pool_release_ > /tmp/opencode/pool-pcp-preflight-focused3.log 2>&1
+
+# Complete affected native suites
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-target cargo test --locked -p slub > /tmp/opencode/pool-pcp-preflight-slub-debug3.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-target cargo test --release --locked -p slub > /tmp/opencode/pool-pcp-preflight-slub-release3.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-buddy-target cargo test --locked -p buddy > /tmp/opencode/pool-pcp-preflight-buddy-debug3.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-buddy-target cargo test --release --locked -p buddy > /tmp/opencode/pool-pcp-preflight-buddy-release3.log 2>&1
+
+# Touched-crate lint and formatting
+CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-preflight-clippy-target cargo clippy --locked -p slub -p buddy --all-targets > /tmp/opencode/pool-pcp-preflight-clippy4.log 2>&1
+cargo fmt -p slub -- --check > /tmp/opencode/pool-pcp-fmt-slub.log 2>&1
+cargo fmt -p buddy -- --check > /tmp/opencode/pool-pcp-fmt-buddy.log 2>&1
+# The buddy check retains four pre-existing objfree.rs hunks and other
+# pre-existing buddy hunks. The base-file comparison is in
+# /tmp/opencode/pool-pcp-fmt-buddy-base.log; no changed-range hunk is present.
+
+# Authoritative official staged workspace gate
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-workspace-retry-target python3 tools/tests/context.py --exercise docs/evidence/pool-pcp-preflight-20261230/workspace-retry.log.gz
+# Result: exit 0; 2098 passed; inspect and stage the original log before --review.
+
+# Earlier quota failure (retained as workspace-quota-failure.log.gz)
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/tmp/opencode/pool-pcp-workspace-final2-target python3 tools/tests/context.py --exercise docs/evidence/pool-pcp-preflight-20261230/workspace-final2.log.gz
+# Result: Errno 122 (disk quota exceeded); no passing result is claimed.
+
+# Full documentation check in the complete disposable export (see
+# documentation-check.txt for export construction and prompts exclusion)
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py --write
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py
+# Both: PASS: 12274 startup bytes, 95 map units, 18 dependencies, archives,
+# indexes and links.

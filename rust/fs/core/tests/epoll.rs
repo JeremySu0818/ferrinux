@@ -3,7 +3,6 @@
 
 use fs_core::dentry::DentryTable;
 use fs_core::epoll::*;
-use fs_core::fcntl::O_CLOEXEC;
 use fs_core::fdtable::FdTable;
 use fs_core::inode::InodeTable;
 use fs_core::open::{FileTable, O_RDWR};
@@ -26,10 +25,7 @@ fn epoll_create_flags() {
     .unwrap();
     assert_eq!(fd, 0);
     assert!(fds.get(0).unwrap().cloexec);
-    assert_eq!(
-        files.get(fds.get(0).unwrap().file).unwrap().f_flags,
-        O_RDWR | O_CLOEXEC
-    );
+    assert_eq!(files.get(fds.get(0).unwrap().file).unwrap().f_flags, O_RDWR);
     assert!(eps.eps[0].is_some());
     // Unknown flag: -EINVAL.
     assert_eq!(

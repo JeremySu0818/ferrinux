@@ -45,7 +45,7 @@ use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
 use crate::slab::{object_address, object_index, SlabError, MAX_OBJS_PER_SLAB};
 use buddy::{BuddyObjModel, PageData, PageObj, PGTY_SLAB};
 
-#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[cfg(target_arch = "x86_64")]
 use core::arch::asm;
 
 /// slub.c:197 `SL_partial = PG_workingset` — the node-partial-list
@@ -206,7 +206,7 @@ pub struct FreelistCounters {
 /// Raw x86-64 `lock cmpxchg16b` operation.  `pair` points at the first of
 /// two adjacent, 16-byte-aligned atomic words.  It is used only for the
 /// assembly memory operand; no Rust reference to the record overlay is formed.
-#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[cfg(target_arch = "x86_64")]
 #[allow(unsafe_code)]
 unsafe fn compare_exchange_raw(
     pair: *const AtomicU64,
@@ -285,7 +285,7 @@ fn compare_exchange_pair(
     expected: FreelistSnapshot,
     desired: FreelistSnapshot,
 ) -> Result<(), FreelistSnapshot> {
-    #[cfg(all(target_arch = "x86_64", not(miri)))]
+    #[cfg(target_arch = "x86_64")]
     if has_cmpxchg16b() {
         // SAFETY: both words are adjacent in `FreelistCounters` or in the
         // `PageObj` slab overlay.  `FreelistCounters` is `repr(C, align(16))`;
@@ -326,7 +326,7 @@ impl FreelistCounters {
     /// equals `expected`.  On conflict, return the pair observed by the
     /// failed operation so the caller can rebuild its next transaction.
     ///
-    /// x86-64 uses the pin's `cmpxchg16b` fast path.  Miri and targets without
+    /// x86-64 uses the pin's `cmpxchg16b` fast path.  Targets without
     /// that instruction use a locked atomic fallback; it preserves the same
     /// all-or-nothing pair transition without claiming to be lock-free.
     pub fn compare_exchange(
@@ -340,7 +340,7 @@ impl FreelistCounters {
 
 /// x86-64 CPUID.1 ECX.CX16 (bit 13), used to select the same fast/slow
 /// split as the pin's `system_has_freelist_aba()`.
-#[cfg(all(target_arch = "x86_64", not(miri)))]
+#[cfg(target_arch = "x86_64")]
 fn has_cmpxchg16b() -> bool {
     // CPUID leaf 1 is always present on x86-64 and has no side effects
     // beyond returning feature bits.
@@ -850,6 +850,31 @@ pub fn write_bytes(model: &mut BuddyObjModel<'_>, addr: u64, data: &[u8]) -> Res
     window
         .write_bytes(addr, data)
         .ok_or(SlabError::BackingOutOfRange(addr, data.len()))
+}
+
+/// Zero `len` bytes at kernel address `addr` as one backing transaction.
+///
+/// The slab extent, order, and page-window coverage are all checked before
+/// the first byte is changed.  This is the backing form of the SLUB
+/// `slab_post_alloc_hook` memset: a short or corrupt window cannot leave a
+/// partially zeroed object behind.
+pub fn zero_bytes(model: &mut BuddyObjModel<'_>, addr: u64, len: usize) -> Result<(), SlabError> {
+    let base_pfn = page_slab_of_addr(model, addr)?;
+    let block_start = base_pfn << PAGE_SHIFT;
+    let base_off = addr
+        .checked_sub(block_start)
+        .ok_or(SlabError::BackingOutOfRange(addr, len))?;
+    let end = base_off
+        .checked_add(len as u64)
+        .ok_or(SlabError::BackingOutOfRange(addr, len))?;
+    if end > backing_len(model, base_pfn)? || !model.page_data.covers(addr, len) {
+        return Err(SlabError::BackingOutOfRange(addr, len));
+    }
+    model
+        .page_data
+        .fill_bytes(addr, len, 0)
+        .ok_or(SlabError::BackingOutOfRange(addr, len))?;
+    Ok(())
 }
 
 /// Read `buf.len()` bytes at kernel address `addr` into `buf`

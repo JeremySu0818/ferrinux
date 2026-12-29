@@ -241,6 +241,398 @@ fn pool_release_failure_preserves_parts_for_retry() {
 }
 
 #[test]
+fn pool_release_rejects_bad_pcp_drain_before_mutation() {
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 505)
+        .unwrap();
+    let mut pool = new_pool(&mut model);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+    let base = parts.base_pfn;
+    let clean_pcp = model.pcp;
+
+    // The drain starts at the list immediately before the newly freed
+    // order-0 slab's list.  Give that list an aligned but unbacked PFN;
+    // all accesses in the model remain checked integer lookups.
+    let mt = model.get_pfnblock_migratetype(base);
+    let mt = if mt >= buddy::MIGRATE_PCPTYPES {
+        buddy::MIGRATE_MOVABLE
+    } else {
+        mt
+    };
+    let target = mt as usize;
+    let nlists = model.pcp.lens.len();
+    let bad = (target + nlists - 1) % nlists;
+    let bad_order = bad / buddy::MIGRATE_PCPTYPES as usize;
+    model.pcp.lens[bad] = 1;
+    model.pcp.lists[bad][0] = 0x1_0000_0000;
+    model.pcp.count = 1usize << bad_order;
+    model.pcp.high = 2;
+    model.pcp.high_min = 2;
+    model.pcp.high_max = 2;
+    model.pcp.batch = 2;
+    let injected_pcp = model.pcp;
+
+    let page_state = |m: &Model| {
+        let page = m.memmap.page(base).unwrap();
+        (
+            page.flags,
+            page.next,
+            page.prev,
+            page.mapping,
+            page.page_type(),
+            page.page_private(),
+            page.ref_count(),
+        )
+    };
+    let pcp_state = |p: &buddy::PcpState| {
+        (
+            p.count,
+            p.high,
+            p.high_min,
+            p.high_max,
+            p.batch,
+            p.flags,
+            p.alloc_factor,
+            p.free_count,
+            p.lists,
+            p.lens,
+        )
+    };
+    let before_page = page_state(&model);
+    let before_free_head = parts.free_head;
+    let before_inuse = parts.inuse;
+    let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+
+    assert!(matches!(
+        parts.free_pool_mut(&mut model),
+        Err(SlabError::Buddy(buddy::BuddyObjError::BadRange {
+            pfn: 0x1_0000_0000,
+            zone: ZONE_DMA,
+        }))
+    ));
+    assert_eq!(parts.base_pfn, base);
+    assert_eq!(parts.free_head, before_free_head);
+    assert_eq!(parts.inuse, before_inuse);
+    assert_eq!(
+        (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+        before_vmstat
+    );
+    assert_eq!(page_state(&model), before_page);
+    assert_eq!(pcp_state(&model.pcp), pcp_state(&injected_pcp));
+    assert!(slabmem::is_slab(&model, base));
+
+    // Repair only the injected drain state and retry the same owned slab.
+    model.pcp = clean_pcp;
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.base_pfn, 0);
+    assert_eq!(parts.inuse, 0);
+    assert!(!slabmem::is_slab(&model, base));
+    assert!(list_pfns(&model, 0, MIGRATE_UNMOVABLE as usize).contains(&base));
+}
+
+#[test]
+fn pool_release_does_not_reject_unvisited_pcp_entry() {
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 506)
+        .unwrap();
+    let mut pool = new_pool(&mut model);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+    let base = parts.base_pfn;
+
+    // A batch of one pops only the newly freed order-0 entry.  The bad
+    // entry in the following list is not a precondition of this release.
+    let mt = model.get_pfnblock_migratetype(base);
+    let mt = if mt >= buddy::MIGRATE_PCPTYPES {
+        buddy::MIGRATE_MOVABLE
+    } else {
+        mt
+    };
+    let target = mt as usize;
+    let nlists = model.pcp.lens.len();
+    let bad = (target + 1) % nlists;
+    let bad_order = bad / buddy::MIGRATE_PCPTYPES as usize;
+    let bad_pfn = 0x1_0000_0000;
+    model.pcp.lens[bad] = 1;
+    model.pcp.lists[bad][0] = bad_pfn;
+    model.pcp.count = 1usize << bad_order;
+
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.base_pfn, 0);
+    assert_eq!(model.pcp.lens[bad], 1);
+    assert_eq!(model.pcp.lists[bad][0], bad_pfn);
+    assert!(!slabmem::is_slab(&model, base));
+}
+
+#[test]
+fn pool_release_rejects_corrupt_first_buddy_before_mutation() {
+    fn run(corrupt: bool, seed: u64) {
+        let mut model = seeded_model();
+        for pfn in [seed, seed + 1] {
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, pfn)
+                .unwrap();
+        }
+        let mut pool = new_pool(&mut model);
+        pool.alloc(&mut model).unwrap();
+        let mut parts = pool.into_parts();
+        let base = parts.base_pfn;
+        let buddy = base ^ 1;
+        let buddy_page = model.memmap.page(buddy).unwrap();
+        assert!(buddy_page.is_buddy());
+        assert_eq!(buddy_page.buddy_order(), 0);
+        let saved_prev = buddy_page.prev;
+        if corrupt {
+            model.memmap.page_mut(buddy).unwrap().prev = buddy::LIST_POISON2;
+        }
+
+        let page_state = |m: &Model, pfn: u64| {
+            let page = m.memmap.page(pfn).unwrap();
+            (
+                page.flags,
+                page.next,
+                page.prev,
+                page.mapping,
+                page.page_type(),
+                page.page_private(),
+                page.ref_count(),
+            )
+        };
+        let pcp_state = |p: &buddy::PcpState| {
+            (
+                p.count,
+                p.high,
+                p.high_min,
+                p.high_max,
+                p.batch,
+                p.flags,
+                p.alloc_factor,
+                p.free_count,
+                p.lists,
+                p.lens,
+            )
+        };
+        let before_base = page_state(&model, base);
+        let before_buddy = page_state(&model, buddy);
+        let before_pcp = pcp_state(&model.pcp);
+        let before_free_head = parts.free_head;
+        let before_inuse = parts.inuse;
+        let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+
+        if corrupt {
+            assert!(matches!(
+                parts.free_pool_mut(&mut model),
+                Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+            ));
+            assert_eq!(parts.base_pfn, base);
+            assert_eq!(parts.free_head, before_free_head);
+            assert_eq!(parts.inuse, before_inuse);
+            assert_eq!(
+                (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+                before_vmstat
+            );
+            assert_eq!(page_state(&model, base), before_base);
+            assert_eq!(page_state(&model, buddy), before_buddy);
+            assert_eq!(pcp_state(&model.pcp), before_pcp);
+            assert!(slabmem::is_slab(&model, base));
+            model.memmap.page_mut(buddy).unwrap().prev = saved_prev;
+        }
+
+        parts.free_pool_mut(&mut model).unwrap();
+        assert_eq!(parts.base_pfn, 0);
+        assert_eq!(parts.inuse, 0);
+        assert!(!slabmem::is_slab(&model, base));
+        assert!(model.pfn_in_buddy(base).unwrap());
+    }
+
+    run(false, 508);
+    run(true, 510);
+}
+
+#[test]
+fn pool_release_rejects_corrupt_second_buddy_before_mutation() {
+    fn run(corrupt: bool, seed: u64) {
+        let mut model = seeded_model();
+        for (order, pfn) in [(0, seed), (0, seed + 1), (1, seed + 2)] {
+            model
+                .oracle_seed_buddy_block(ZONE_DMA, order, MIGRATE_UNMOVABLE as usize, pfn)
+                .unwrap();
+        }
+        let mut pool = new_pool(&mut model);
+        pool.alloc(&mut model).unwrap();
+        let mut parts = pool.into_parts();
+        let base = parts.base_pfn;
+        assert_eq!(base, seed);
+        let first = base ^ 1;
+        let second = base ^ 2;
+        assert_eq!(model.memmap.page(first).unwrap().buddy_order(), 0);
+        assert_eq!(model.memmap.page(second).unwrap().buddy_order(), 1);
+        let saved_prev = model.memmap.page(second).unwrap().prev;
+        if corrupt {
+            model.memmap.page_mut(second).unwrap().prev = buddy::LIST_POISON2;
+        }
+
+        let page_state = |m: &Model, pfn: u64| {
+            let page = m.memmap.page(pfn).unwrap();
+            (
+                page.flags,
+                page.next,
+                page.prev,
+                page.mapping,
+                page.page_type(),
+                page.page_private(),
+                page.ref_count(),
+            )
+        };
+        let pcp_state = |p: &buddy::PcpState| {
+            (
+                p.count,
+                p.high,
+                p.high_min,
+                p.high_max,
+                p.batch,
+                p.flags,
+                p.alloc_factor,
+                p.free_count,
+                p.lists,
+                p.lens,
+            )
+        };
+        let before_base = page_state(&model, base);
+        let before_first = page_state(&model, first);
+        let before_second = page_state(&model, second);
+        let before_pcp = pcp_state(&model.pcp);
+        let before_free_head = parts.free_head;
+        let before_inuse = parts.inuse;
+        let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+
+        if corrupt {
+            assert!(matches!(
+                parts.free_pool_mut(&mut model),
+                Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+            ));
+            assert_eq!(parts.base_pfn, base);
+            assert_eq!(parts.free_head, before_free_head);
+            assert_eq!(parts.inuse, before_inuse);
+            assert_eq!(
+                (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+                before_vmstat
+            );
+            assert_eq!(page_state(&model, base), before_base);
+            assert_eq!(page_state(&model, first), before_first);
+            assert_eq!(page_state(&model, second), before_second);
+            assert_eq!(pcp_state(&model.pcp), before_pcp);
+            assert!(slabmem::is_slab(&model, base));
+            model.memmap.page_mut(second).unwrap().prev = saved_prev;
+        }
+
+        parts.free_pool_mut(&mut model).unwrap();
+        assert_eq!(parts.base_pfn, 0);
+        assert_eq!(parts.inuse, 0);
+        assert!(!slabmem::is_slab(&model, base));
+        assert!(model.pfn_in_buddy(base).unwrap());
+    }
+
+    run(false, 508);
+    run(true, 512);
+}
+
+#[test]
+fn pool_release_rejects_corrupt_final_free_list_before_mutation() {
+    fn run(corrupt: bool, seed: u64) {
+        let mut model = seeded_model();
+        model
+            .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, seed)
+            .unwrap();
+        let mut pool = new_pool(&mut model);
+        pool.alloc(&mut model).unwrap();
+        let mut parts = pool.into_parts();
+        let base = parts.base_pfn;
+        assert_eq!(base, seed);
+        let mt = model.get_pfnblock_migratetype(base);
+        let mt = if mt >= buddy::MIGRATE_PCPTYPES {
+            buddy::MIGRATE_MOVABLE
+        } else {
+            mt
+        };
+        let head = &mut model.zones[ZONE_DMA].free_area[0].free_list[mt as usize];
+        let saved_next = head.next;
+        if corrupt {
+            head.next = buddy::LIST_POISON1;
+        }
+        let before_head = (head.next, head.prev);
+        let before_area_free = model.zones[ZONE_DMA].free_area[0].nr_free;
+        let before_zone_free = model.zones[ZONE_DMA].nr_free_pages;
+
+        let page_state = |m: &Model| {
+            let page = m.memmap.page(base).unwrap();
+            (
+                page.flags,
+                page.next,
+                page.prev,
+                page.mapping,
+                page.page_type(),
+                page.page_private(),
+                page.ref_count(),
+            )
+        };
+        let pcp_state = |p: &buddy::PcpState| {
+            (
+                p.count,
+                p.high,
+                p.high_min,
+                p.high_max,
+                p.batch,
+                p.flags,
+                p.alloc_factor,
+                p.free_count,
+                p.lists,
+                p.lens,
+            )
+        };
+        let before_page = page_state(&model);
+        let before_pcp = pcp_state(&model.pcp);
+        let before_free_head = parts.free_head;
+        let before_inuse = parts.inuse;
+        let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+
+        if corrupt {
+            assert!(matches!(
+                parts.free_pool_mut(&mut model),
+                Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+            ));
+            assert_eq!(parts.base_pfn, base);
+            assert_eq!(parts.free_head, before_free_head);
+            assert_eq!(parts.inuse, before_inuse);
+            assert_eq!(
+                (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+                before_vmstat
+            );
+            assert_eq!(page_state(&model), before_page);
+            assert_eq!(pcp_state(&model.pcp), before_pcp);
+            let head = &model.zones[ZONE_DMA].free_area[0].free_list[mt as usize];
+            assert_eq!((head.next, head.prev), before_head);
+            assert_eq!(model.zones[ZONE_DMA].free_area[0].nr_free, before_area_free);
+            assert_eq!(model.zones[ZONE_DMA].nr_free_pages, before_zone_free);
+            assert!(slabmem::is_slab(&model, base));
+            model.zones[ZONE_DMA].free_area[0].free_list[mt as usize].next = saved_next;
+        }
+
+        parts.free_pool_mut(&mut model).unwrap();
+        assert_eq!(parts.base_pfn, 0);
+        assert_eq!(parts.inuse, 0);
+        assert!(!slabmem::is_slab(&model, base));
+        assert!(model.pfn_in_buddy(base).unwrap());
+    }
+
+    run(false, 516);
+    run(true, 518);
+}
+
+#[test]
 fn alloc_write_failure_restores_freelist() {
     let mut model = seeded_model();
     model

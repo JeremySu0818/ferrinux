@@ -1,0 +1,40 @@
+# Baseline regression run (production implementation unchanged).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-rollback-baseline-20261230 \
+  cargo test --locked -p fs-core --test signalfd
+
+# Fixed focused runs and complete fs-core gates.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-rollback-fixed-20261230 \
+  cargo test --locked -p fs-core --test signalfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-rollback-fixed-20261230 \
+  cargo test --release --locked -p fs-core --test signalfd
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-fs-core-debug-20261230 \
+  cargo test --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-fs-core-release-20261230 \
+  cargo test --release --locked -p fs-core
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-clippy-20261230 \
+  cargo clippy --locked -p fs-core --all-targets
+rustfmt --edition 2021 --check rust/fs/core/src/signalfd.rs rust/fs/core/tests/signalfd.rs
+
+# Official staged workspace gate (external target avoids tmpfs quota).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/signalfd-fd-rollback-20261230/workspace-debug.log.gz
+
+# Payload build and verification. Temporary target symlinks were needed because
+# xtask has hardcoded artifact lookups; generated metadata was restored after.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone signalfd-fd-rollback-20261230 \
+  --record build-record-signalfd-fd-rollback-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/signalfd-payload-20261230 \
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+# Tracked QEMU job b36001241104, using the main checkout's pinned goldens and
+# the same immutable image.
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  signalfd-fd-rollback-20261230-golden \
+  /tmp/opencode/registry-rollback-probe/dist/ferrinux-mb1-x86_64.bin

@@ -55,19 +55,20 @@ pub fn kmem_cache_zalloc(
     cache_id: u32,
     gfp: u32,
 ) -> Result<Option<u64>, SlabError> {
+    let object_size = state.registry.get(cache_id)?.object_size as usize;
     let addr = kmem_cache_alloc(state, model, zonelist, cache_id, gfp | gfp::GFP_ZERO)?;
     if let Some(addr) = addr {
-        // Zero the object bytes (the slab_alloc_node
-        // boundary: __GFP_ZERO propagates, the bytes are
-        // written here through the backing).
-        let mut remaining = state.registry.get(cache_id)?.object_size as usize;
-        let mut off = 0usize;
-        while remaining > 0 {
-            let chunk = remaining.min(256);
-            let zeros = [0u8; 256];
-            crate::slabmem::write_bytes(model, addr + off as u64, &zeros[..chunk])?;
-            off += chunk;
-            remaining -= chunk;
+        if let Err(error) = crate::slabmem::zero_bytes(model, addr, object_size) {
+            // Do not publish a partially zeroed object.  The cache id is
+            // known here, so a failed cleanup is an invariant violation rather
+            // than an error that can be hidden from the caller.
+            if let Err(cleanup_error) = crate::large::kfree(state, model, zonelist, cache_id, addr)
+            {
+                panic!(
+                    "kmem_cache_zalloc zeroing rollback failed after {error:?}: {cleanup_error:?}"
+                );
+            }
+            return Err(error);
         }
     }
     Ok(addr)

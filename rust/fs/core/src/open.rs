@@ -5,7 +5,10 @@
 use super::dentry::DentryTable;
 use super::inode::InodeTable;
 use super::mount::Path;
-use super::{EEXIST, EFTYPE, EINVAL, EISDIR, ENOENT, ENOMEM, FMODE_CREATED, FMODE_OPENED};
+use super::{
+    EEXIST, EFTYPE, EINVAL, EISDIR, ENOENT, ENOMEM, FMODE_CREATED, FMODE_NONOTIFY, FMODE_OPENED,
+    FMODE_PATH,
+};
 
 /// `O_*` flags (uapi/asm-generic/fcntl.h).
 pub const O_ACCMODE: u32 = 3;
@@ -58,6 +61,12 @@ impl Default for FileTable {
 }
 
 impl FileTable {
+    /// fs/anon_inodes.c:164-165 filters file status flags before allocation.
+    /// The caller installs close-on-exec separately in the descriptor table.
+    pub(crate) fn alloc_anon_file(&mut self, flags: u32) -> Result<usize, i32> {
+        self.alloc_empty_file(flags & (O_ACCMODE | O_NONBLOCK))
+    }
+
     /// `alloc_empty_file()` (fs/file_table.c): allocate
     /// with `f_mode` from `flags` (O_ACCMODE → READ/WRITE).
     pub fn alloc_empty_file(&mut self, flags: u32) -> Result<usize, i32> {
@@ -277,7 +286,15 @@ pub fn vfs_open<S: FileStore>(
     files.update(file, |f| f.f_path = path);
     let ret = do_dentry_open();
     if ret == 0 {
-        files.update(file, |f| f.f_mode |= FMODE_OPENED);
+        files.update(file, |f| {
+            if f.f_flags & O_PATH != 0 {
+                // do_dentry_open's O_PATH arm installs the path-only mode
+                // and marks the file opened and non-notifying.
+                f.f_mode = FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY;
+            } else {
+                f.f_mode |= FMODE_OPENED;
+            }
+        });
     }
     ret
 }
@@ -293,7 +310,10 @@ pub fn dentry_open<S: FileStore>(
     let handle = files.alloc_empty_file(flags)?;
     let ret = vfs_open(files, handle, path, do_dentry_open);
     if ret != 0 {
-        files.fput(handle);
+        assert!(
+            files.fput(handle),
+            "dentry_open rollback after {ret}: file fput failed"
+        );
         return Err(ret);
     }
     Ok(handle)

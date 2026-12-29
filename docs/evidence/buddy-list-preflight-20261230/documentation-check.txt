@@ -1,0 +1,17 @@
+Full documentation check — final scratch source
+
+The complete disposable export at `/tmp/opencode/pool-pcp-doccheck-20261230`
+was refreshed with the exact scratch documentation, tools, startup files,
+manifests, and Rust tree. It was originally created with
+`git archive HEAD -- . ':(top,exclude)prompts/**'`; `prompts/` was excluded.
+No main checkout or running snapshot was modified.
+
+Commands (from the export):
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py --write
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py
+
+Both passed:
+  PASS: 12130 startup bytes, 95 map units, 18 dependencies, archives, indexes and links
+
+The regenerated `docs/evidence/index.md` and `docs/inventory/workspace.tsv`
+were copied back into the scratch unit and staged.

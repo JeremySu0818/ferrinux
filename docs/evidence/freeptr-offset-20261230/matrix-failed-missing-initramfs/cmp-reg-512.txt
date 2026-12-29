@@ -1,0 +1,16 @@
+warning: golden meta not found (/tmp/opencode/registry-rollback-probe/tests/golden/reference-m512-boot.meta); conditions unchecked
+warning: replacement meta not found (/tmp/matrix-freeptr-offset-20261230/logs/reg-512.meta); conditions unchecked
+Traceback (most recent call last):
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/compare_boot.py", line 883, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/compare_boot.py", line 866, in main
+    gpath.read_text(errors="replace"),
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 787, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 771, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/opencode/registry-rollback-probe/tests/golden/reference-m512-boot.log'

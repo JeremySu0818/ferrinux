@@ -1,0 +1,29 @@
+# Pre-fix reproduction (base b2a4397, test-only change)
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-preflight-target cargo test --locked -p slub --test pool_tests pool_release_rejects_corrupt_final_free_list_before_mutation -- --exact --nocapture > /tmp/opencode/final-free-list-preflight-before.log 2>&1
+# Expected CorruptList is reached; the following vmstat assertion fails with
+# left (0, 0), right (0, 4096).
+
+# Fixed focused and complete native suites
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-preflight-target cargo test --locked -p slub --test pool_tests pool_release_ > /tmp/opencode/final-free-list-preflight-pool.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-preflight-target cargo test --locked -p slub > /tmp/opencode/final-free-list-preflight-slub-debug.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-preflight-target cargo test --release --locked -p slub > /tmp/opencode/final-free-list-preflight-slub-release.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-buddy-target cargo test --locked -p buddy > /tmp/opencode/final-free-list-preflight-buddy-debug.log 2>&1
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-buddy-target cargo test --release --locked -p buddy > /tmp/opencode/final-free-list-preflight-buddy-release.log 2>&1
+
+# Touched-crate lint and formatting
+CARGO_TARGET_DIR=/tmp/opencode/final-free-list-clippy-target cargo clippy --locked -p slub -p buddy --all-targets > /tmp/opencode/final-free-list-preflight-clippy.log 2>&1
+cargo fmt -p slub -- --check > /tmp/opencode/final-free-list-fmt-slub.log 2>&1
+cargo fmt -p buddy -- --check > /tmp/opencode/final-free-list-fmt-buddy.log 2>&1
+# The buddy check retains the base's four pre-existing objfree.rs hunks;
+# fmt-buddy-base.log.gz records the base-file comparison.
+
+# Authoritative official staged workspace gate
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/tmp/opencode/final-free-list-workspace-target python3 tools/tests/context.py --exercise docs/evidence/final-free-list-preflight-20261230/workspace.log.gz
+# Result: exit 0; 2101 passed. Inspect and stage the original log before --review.
+
+# Full documentation check in the complete disposable export (see
+# documentation-check.txt for export construction and prompts exclusion)
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py --write
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref python3 tools/tests/check_docs.py
+# Both: PASS: 12231 startup bytes, 95 map units, 18 dependencies, archives,
+# indexes and links.

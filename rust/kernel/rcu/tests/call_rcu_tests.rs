@@ -31,7 +31,7 @@ fn handle(rdp: &RcuDataCell) -> RcuDataRef {
 }
 
 // Compare the exact stored pointers. Reifying the same function
-// again can yield a different address (including under Miri).
+// again can yield a different address.
 static CB_A: unsafe fn(*mut RcuHead) = cb_a;
 static CB_B: unsafe fn(*mut RcuHead) = cb_b;
 

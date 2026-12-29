@@ -1,0 +1,10 @@
+MB13E_SLUB_STATE layout comparison (nm -S)
+
+Scratch parent e35984656ac3dbce306ffd982487524c76e8a76f:
+0000000001146100 000000000003a2d8 d _RNvCsjWaLBLr4zyK_15ferrinux_x86_6416MB13E_SLUB_STATE
+
+Candidate with pending_descriptor:
+0000000001146720 000000000003a2f0 d _RNvCsjWaLBLr4zyK_15ferrinux_x86_6416MB13E_SLUB_STATE
+
+Size: 0x3a2d8 -> 0x3a2f0 (238296 -> 238320 bytes), delta 0x18 (24 bytes).
+The candidate payload build, xtask verify, and 20/20 QEMU matrix checks pass.

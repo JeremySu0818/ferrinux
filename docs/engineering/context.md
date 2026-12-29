@@ -86,16 +86,6 @@ Commits with a scope and body. Write in English.
   retries, skips, timeouts and pending work. For evidence-only commits, say
   what the result establishes and what remains open.
 
-Example from a focused verification run
-
-```text
-docs(slub): record discard-order sh8 Miri pass
-
-The focused sh8_free_core regression passed under Miri (1/1 in 67.81s).
-This covers discard ordering only. The earlier group run remains
-incomplete.
-```
-
 ## Running tests while working
 
 Check [when to run full suites](verification.md#when-to-run-full-suites)
@@ -103,7 +93,7 @@ and reuse matching work before launching another job.
 Use `tools/tests/jobs.py start` in a short foreground shell for long tests.
 Leave shell background mode off and omit the trailing `&`. Supply
 a purpose, concrete independent work, a result-specific follow-up and a
-fresh log path. See [the Miri example](verification.md#parallel-miri-targets).
+fresh log path.
 
 The launcher waits for process creation. A detached worker owns the command,
 log, snapshot and final exit code. A successful launch proves only that the
@@ -138,7 +128,7 @@ After an interrupted shell, check the process and logs before retrying.
 `context.py` and `jobs.py list` recover the handoff even if notification
 was lost. The default without a receiver is local recording only.
 
-`--rust-snapshot` exports the staged Rust tree and Miri runner to a private
+`--rust-snapshot` exports the staged Rust tree, VFS range data, ACPI fixtures and oracle inputs to a private
 directory. Stage every intended input before launch. Use absolute external
 log paths. Keep build outputs inside the snapshot. The digest covers the
 exported Git entries. `matches_index` compares those entries only. Check
@@ -168,9 +158,7 @@ completeness and build assumptions. Inspect commands before running them.
 Keep inputs identical, logs separate and build outputs disposable. Add probes
 only in scratch. For example, from the exported Rust workspace use
 `cargo test --release --locked -p NAME` for profile-dependent behavior and
-`cargo +nightly miri test --locked -p NAME --test TEST` for one applicable host
-path, or `python3 tools/tests/run_miri.py` with every required `--target` for a
-build-once parallel target pool. Apply [verification](verification.md) across
+`cargo test --locked -p NAME --test TEST` for a focused host path. Apply [verification](verification.md) across
 all applicable dimensions.
 Leave receipts, working trees, register and operator files untouched.
 

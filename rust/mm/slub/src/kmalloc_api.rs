@@ -12,19 +12,16 @@
 //! `kmalloc_array` overflow → NULL gate, and the
 //! `krealloc` preserve / alloc-copy-free decision.
 //!
-//! Recorded boundaries: the `__GFP_ZERO` zeroing of large
-//! allocations goes through `kasan_kmalloc_large` upstream
-//! (KASAN off at the pin) — slab objects are zeroed here
-//! through the backing; large-object `krealloc` growth
-//! needs a byte copy the buddy memmap model does not
-//! expose, so it fails loud instead of dropping data.
+//! Allocation zeroing is performed through the backing for both slab objects
+//! (the complete cache `object_size`) and large allocations (the complete order
+//! span).  Large-object `krealloc` growth still needs a byte copy the buddy
+//! memmap model does not expose, so it fails loud instead of dropping data.
 
 use buddy::BuddyObjModel;
 
 use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
-use crate::kmalloc::KMALLOC_MAX_CACHE_SIZE;
 use crate::ksize::ZERO_SIZE_PTR;
-use crate::sheaf::{kmalloc_charge, kmalloc_large, SlubState};
+use crate::sheaf::{kmalloc_charge_tracked, ChargedObject, SlubState};
 use crate::slab::{SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use crate::{gfp, large};
 
@@ -43,15 +40,23 @@ pub fn kmalloc_node(
     if size == 0 {
         return Ok(Some(ZERO_SIZE_PTR));
     }
-    let addr = if size > KMALLOC_MAX_CACHE_SIZE {
-        kmalloc_large(state, model, zonelist, size, gfp, node)?
-    } else {
-        kmalloc_charge(state, model, zonelist, size, gfp, SLAB_ALLOC_DEFAULT, node)?
+    let Some(charged) =
+        kmalloc_charge_tracked(state, model, zonelist, size, gfp, SLAB_ALLOC_DEFAULT, node)?
+    else {
+        return Ok(None);
     };
-    if let Some(addr) = addr {
-        zero_if_requested(model, addr, size, gfp)?;
+    if let Err(error) = zero_if_requested(state, model, charged, gfp) {
+        // The allocation has not been published to the caller.  Release it
+        // through its tracked owner; if that release also fails, abort loudly
+        // rather than returning an error while losing the only handle.
+        if let Err(cleanup_error) =
+            large::kfree(state, model, zonelist, charged.cache_id, charged.addr)
+        {
+            panic!("kmalloc zeroing rollback failed after {error:?}: {cleanup_error:?}");
+        }
+        return Err(error);
     }
-    Ok(addr)
+    Ok(Some(charged.addr))
 }
 
 /// `kmalloc(size, flags)` (slab.h:1056): the BSP-node
@@ -159,7 +164,20 @@ pub fn krealloc(
         Err(e) => return Err(e),
     };
     if new_size <= ks {
-        // The old object fits: preserve it (no free, no copy).
+        // The old object fits: preserve it (no free, no copy).  With
+        // __GFP_ZERO, clear only the spare tail; the requested prefix keeps
+        // its old bytes.  The helpers preflight the whole tail before writing.
+        if gfp & gfp::GFP_ZERO != 0 && new_size < ks {
+            let zero_start = p
+                .checked_add(new_size as u64)
+                .ok_or(SlabError::BackingOutOfRange(p, ks as usize))?;
+            let zero_len = (ks - new_size) as usize;
+            if is_slab {
+                crate::slabmem::zero_bytes(model, zero_start, zero_len)?;
+            } else {
+                zero_window(model, zero_start, zero_len)?;
+            }
+        }
         return Ok(Some(p));
     }
     if !is_slab {
@@ -219,29 +237,45 @@ fn free_replacement(
     large::kfree(state, model, zonelist, cache_id, object)
 }
 
-/// `__GFP_ZERO` zeroing of a slab-backed object (large
-/// allocations take the kasan boundary — module doc).
+/// Apply the allocation-side `__GFP_ZERO` contract through backing.
+///
+/// Slab allocations clear the cache's complete `object_size`, as
+/// `slab_post_alloc_hook` does, rather than only the requested bytes.  Large
+/// allocations clear the complete order span selected by the buddy, matching
+/// `post_alloc_hook` when KASAN is disabled.  The tracked cache id keeps the
+/// owner available for the caller's cleanup if either operation fails.
 fn zero_if_requested(
+    state: &SlubState,
     model: &mut BuddyObjModel<'_>,
-    addr: u64,
-    size: u32,
+    charged: ChargedObject,
     gfp: u32,
 ) -> Result<(), SlabError> {
     if gfp & gfp::GFP_ZERO == 0 {
         return Ok(());
     }
-    if crate::sheaf::virt_to_slab(model, addr).is_err() {
-        return Ok(());
+    if charged.cache_id == crate::sheaf::KMALLOC_CACHE_MISSING {
+        let (base_pfn, order) = state
+            .large_kmalloc
+            .base_at(charged.addr >> PAGE_SHIFT)
+            .ok_or(SlabError::SlabNotFound(charged.addr))?;
+        let start = base_pfn << PAGE_SHIFT;
+        let len = (PAGE_SIZE as usize) << order;
+        zero_window(model, start, len)
+    } else {
+        let object_size = state.registry.get(charged.cache_id)?.object_size as usize;
+        crate::slabmem::zero_bytes(model, charged.addr, object_size)
     }
-    let mut remaining = size as usize;
-    let mut off = 0usize;
-    while remaining > 0 {
-        let chunk = remaining.min(256);
-        let zeros = [0u8; 256];
-        crate::slabmem::write_bytes(model, addr + off as u64, &zeros[..chunk])?;
-        off += chunk;
-        remaining -= chunk;
+}
+
+/// Zero a buddy-backed range after checking the complete window extent.
+fn zero_window(model: &mut BuddyObjModel<'_>, addr: u64, len: usize) -> Result<(), SlabError> {
+    if !model.page_data.covers(addr, len) {
+        return Err(SlabError::BackingOutOfRange(addr, len));
     }
+    model
+        .page_data
+        .fill_bytes(addr, len, 0)
+        .ok_or(SlabError::BackingOutOfRange(addr, len))?;
     Ok(())
 }
 

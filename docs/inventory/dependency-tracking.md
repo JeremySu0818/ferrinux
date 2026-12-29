@@ -56,14 +56,128 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/rcu-online-snapshots-20261229/`. This verifies the
   starting/retry snapshot transition only. The serialized offline callback
   transition and blocking barrier driver are covered by the 2026-12-30 candidate;
-  live hotplug and the full SLUB SMP Miri gate remain open.
+  live hotplug remains open.
 - The 2026-12-30 whole-`RcuData` candidate preserves embedded callback layouts
   with stable cell/handle access and adds serialized offline/barrier and
   descriptor-insertion rollback coverage. Official staged workspace passes 2094,
   focused Miri passes 43 plus layout 1, and combined SLUB passes 358 in both
   profiles. Evidence: `docs/evidence/smp-locking/rcu-whole-access-20261230/`.
-  Live hotplug, the full 149-test SLUB SMP Miri group, dynamic registry storage,
+  Live hotplug, dynamic registry storage,
   and pool release/stale-handle gates remain open.
+- The 2026-12-30 registry creation rollback candidate adds transactional cleanup
+  for descriptor, node/barn, per-CPU sheaf, and newest-registry-entry failures,
+  with cleanup-retry and successful-retry regressions. Official staged workspace
+  passes 2096; init-chain passes 18 and complete SLUB passes 360 in both profiles.
+  Evidence: `docs/evidence/registry-creation-rollback-20261230/`. Dynamic registry
+  storage, arbitrary destruction/ID reuse, and live
+  hotplug remain open.
+- The 2026-12-30 custom-freepointer creation repair matches the pinned
+  `create_cache` `-EINVAL` predicates and preserves alias-before-validation
+  ordering. Init-chain/create tests pass 22 + 9 in debug and release, the
+  official staged workspace passes 2112, and payload verification plus the
+  QEMU matrix pass 20/20. Evidence:
+  `docs/evidence/freeptr-offset-20261230/README.md`. This does not close the
+  `registry` row: dynamic storage, arbitrary destruction/ID reuse, pool
+  release/stale handles, and live hotplug remain open.
+- The 2026-12-30 invalid-flag repair returns `InvalidSlabFlags` before alias
+  lookup for non-PANIC callers and preserves the `SLAB_PANIC` branch. Focused
+  debug/release tests pass 23 + 9, staged workspace passes 2113, and payload
+  verification plus QEMU pass 20/20. Evidence:
+  `docs/evidence/invalid-cache-flags-20261230/README.md`. The registry, pool, and live-hotplug obligations remain open.
+- The 2026-12-30 failed-`fput` cleanup repair makes `dentry_open` and both
+  `path_openat` cleanup branches fail loud on a model invariant violation.
+  A real backed-pool regression covers dentry, path-error, and O_PATH cleanup
+  plus repair/retry. `fs-core` passes 192 in debug/release, staged workspace
+  passes 2114, and payload verification plus QEMU pass 20/20. Evidence:
+  `docs/evidence/failed-fput-cleanup-20261230/README.md`. Whole-slab release
+  policy, other stale-handle consumers, dynamic registry, and live
+  hotplug remain open.
+- The 2026-12-30 O_PATH repair routes `do_o_path` through `vfs_open` and makes
+  the O_PATH arm of `path_openat` perform the pinned lookup/open sequence with
+  `FMODE_PATH | FMODE_OPENED | FMODE_NONOTIFY`. Fs-core passes 192 in
+  debug/release, staged workspace passes 2114, and payload verification plus
+  QEMU pass 20/20. Evidence: `docs/evidence/o-path-open-20261230/README.md`.
+  Tmpfile behavior and failed-`fput` cleanup remain covered; broader pool,
+  registry, and hotplug gates remain open.
+- The 2026-12-30 pipe fd-allocation repair adds an owned rollback guard for
+  pipe files, pseudo-dentry, inode, and reserved/installed fds. `nofile=0/1`
+  regressions verify complete cleanup and retry; fs-core passes 193 in
+  debug/release, staged workspace passes 2115, and payload verification plus
+  QEMU pass 20/20. Evidence: `docs/evidence/pipe-fd-rollback-20261230/README.md`.
+  Other creation paths, pool release/stale handles, dynamic registry, and live hotplug remain open.
+- The 2026-12-30 timerfd creation repair reserves the fd before anonymous
+  inode/dentry/file allocation and unwinds the context, file, pseudo-dentry,
+  inode, and reserved/installed fd in pinned order on failure. Fd, inode,
+  dentry, and file exhaustion plus retry pass 6/6 in debug/release; fs-core
+  passes 197 in both profiles, staged workspace passes 2119, and payload
+  verification plus the corrected QEMU matrix pass 20/20. Evidence:
+  `docs/evidence/timerfd-fd-rollback-20261230/README.md`. Singleton anonymous-
+  inode/private-data representation, payload integration, pool release/stale
+  handles, dynamic registry, and live hotplug remain open.
+- The 2026-12-30 fresh-slab partial-list repair validates lock ownership and
+  boundaries before object, `inuse`, and freelist effects in
+  `alloc_from_new_slab`. Lock-contention and poisoned-boundary regressions pass,
+  full SLUB passes 379 in debug/release, staged workspace passes 2121, and
+  payload verification and the corrected QEMU matrix pass 20/20; job
+  `f542e6557784` was ACKed after evidence preservation. Evidence:
+  `docs/evidence/slab-partial-preflight-20261230/README.md`.
+  Whole-slab release/stale handles, later buddy recovery, dynamic registry, and live hotplug remain open.
+- The 2026-12-30 eventfd creation repair reserves the fd before anonymous
+  inode/dentry/file allocation, assigns the IDA identity after file preparation,
+  and unwinds the context, file, pseudo-dentry, inode, and reserved/installed fd
+  in pinned order on failure. Fd, inode, dentry, and file exhaustion plus retry
+  pass 6/6 in debug/release; fs-core passes 201 in both profiles, staged
+  workspace passes 2125, and payload verification and the corrected QEMU matrix
+  pass 20/20; job `d2c40015fdd6` was ACKed after evidence preservation. Evidence:
+  `docs/evidence/eventfd-fd-rollback-20261230/README.md`. Singleton anonymous-
+  inode and IDA lifecycle semantics, payload integration, pool release/stale
+  handles, dynamic registry, and live hotplug remain open.
+- The 2026-12-30 signalfd creation repair reserves the fd before anonymous
+  inode/dentry/file allocation and unwinds the context, file, pseudo-dentry,
+  inode, and reserved/installed fd in pinned order on failure. Fd, inode,
+  dentry, and file exhaustion plus retry pass 6/6 in debug/release; fs-core
+  passes 205 in both profiles, staged workspace passes 2129, and payload
+  verification passes. QEMU job `b36001241104` passed **20/20** with exit 0 and
+  was ACKed after preserving the matrix, attempts, image metadata, and independent
+  input review. Evidence: `docs/evidence/signalfd-fd-rollback-20261230/README.md`.
+  Singleton anonymous-inode and signal-delivery semantics, payload integration,
+  pool release/stale handles, dynamic registry, and live hotplug remain
+  open.
+- The 2026-12-30 inotify creation repair reserves the fd before anonymous
+  inode/dentry/file allocation and unwinds the group, file, pseudo-dentry, inode,
+  and reserved/installed fd in pinned order on failure. Fd, inode, dentry, and file
+  exhaustion plus retry pass 7/7 in debug/release; fs-core passes 209 in both
+  profiles, staged workspace passes 2133, and payload verification passes. QEMU
+  job `113551bdc46e` passed **20/20** with exit 0 and was ACKed after preserving
+  the matrix, attempts, image metadata, and independent input review. Evidence:
+  `docs/evidence/inotify-creation-rollback-20261230/README.md`. Singleton
+  anonymous-inode and group lifetime semantics, the fixed 16-group registry,
+  payload integration, pool release/stale handles, dynamic registry,
+  and live hotplug remain open.
+- The 2026-12-30 memfd creation repair reserves the fd before shmem file/inode/
+  dentry allocation and unwinds the entry, file, pseudo-dentry, inode, and
+  reserved/installed fd in pinned order on failure. A full 64-entry `MemfdTable`
+  returns `-ENOMEM` rather than publishing without private state. Fd, inode,
+  dentry, file, and full-registry exhaustion plus retry pass 7/7 in debug/release;
+  fs-core passes 214 in both profiles, staged workspace passes 2138, and payload
+  verification passes. Original QEMU job `5e27cb4a577e` was interrupted after a
+  shared-image overwrite and was ACKed only as a failed harness run. Fresh recovery
+  job `c0f101d61aaa` passed **20/20** with exit 0 and was ACKed after preserving the
+  recovered matrix, attempts, image metadata, and independent input review. Evidence:
+  `docs/evidence/memfd-creation-rollback-20261230/README.md`. Shmem/hugetlb
+  representation, fixed 64-entry registry, seal/release lifetime, payload
+  integration, pool release/stale handles, dynamic registry, and live
+  hotplug remain open.
+- The 2026-12-30 pipe error-precedence repair propagates `d_alloc_pseudo` errors
+  while preserving the pinned inode `-ENFILE` special case. Dentry and second-file
+  exhaustion plus retry and the inode control pass 6/6 in debug/release; fs-core
+  passes 217 in both profiles, staged workspace passes 2141, and payload
+  verification passes. QEMU job `43701bbc972f` passed **20/20** with exit 0 and
+  was ACKed after preserving the matrix, attempts, image metadata, and independent
+  input review using the distinct preserved image path. Evidence:
+  `docs/evidence/pipe-error-precedence-20261230/README.md`. Notification-pipe watch
+  queues, shared pipe inode lifetime, payload integration, pool release/stale
+  handles, dynamic registry, and live hotplug remain open.
 - Offline GP boot snapshots are initialized in the same RCU path and checked
   to remain unchanged during starting; see
   `docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`. Dead

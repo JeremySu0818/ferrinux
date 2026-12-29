@@ -1,0 +1,16 @@
+# Official staged-input workspace exercise
+FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-exercise-final-target python3 tools/tests/context.py --exercise docs/evidence/registry-creation-rollback-20261230/workspace-final.log.gz
+# Result: exit 0; 2096 passed.
+
+# Focused and neighboring host gates
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-target cargo test --locked -p slub --test init_chain_tests
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-target cargo test --locked -p slub
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-release-retry-target cargo test --release --locked -p slub
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-target cargo clippy --locked -p slub --all-targets
+
+# Pre-fix and rollback regressions
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-target cargo test --locked -p slub --test init_chain_tests creation_tail_failure_rolls_back_partial_initialization -- --exact --nocapture
+CARGO_TARGET_DIR=/tmp/opencode/registry-rollback-target cargo test --locked -p slub --test init_chain_tests descriptor_cleanup_retry_finishes_after_registry_removal -- --exact --nocapture
+
+# The first workspace attempt hit the /tmp quota and is retained separately as
+# workspace-quota-failure.log.gz; it is not a passing result.

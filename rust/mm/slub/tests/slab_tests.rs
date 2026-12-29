@@ -1271,6 +1271,67 @@ fn bk3_alloc_from_new_slab_preflights() {
 }
 
 #[test]
+fn alloc_from_new_slab_lock_failure_is_atomic() {
+    let mut model = seeded_model();
+    let mut lists = NodeLists::new();
+    let base = 0x700u64;
+    slabmem::init_slab(&mut model, base, 0, 0, 16, 64, 32).unwrap();
+    let mut s = test_cache("t", 64, 64, 0, gfp::GFP_COMP, oo(0, 16), oo(0, 16));
+    s.offset = 32;
+
+    let saved = lists.lock_irqsave().unwrap();
+    let mut out = [0u64; 16];
+    assert_eq!(
+        alloc_from_new_slab(&mut model, &mut lists, &s, base, &mut out, 1),
+        Err(SlabError::LocalLockContended)
+    );
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 0);
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), -1);
+    assert_eq!(out[0], 0);
+    assert_eq!(lists.partial_len(), 0);
+    assert!(lists.list_lock.held);
+    assert!(!lists.irq_enabled);
+
+    lists.unlock_irqrestore(saved).unwrap();
+    assert_eq!(
+        alloc_from_new_slab(&mut model, &mut lists, &s, base, &mut out, 1).unwrap(),
+        1
+    );
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 1);
+    assert!(slabmem::on_partial(&model, base).unwrap());
+}
+
+#[test]
+fn alloc_from_new_slab_boundary_failure_is_atomic() {
+    let mut model = seeded_model();
+    let mut lists = NodeLists::new();
+    let existing = 0x500u64;
+    let base = 0x700u64;
+    slabmem::init_slab(&mut model, existing, 0, 0, 8, 64, 32).unwrap();
+    slabmem::init_slab(&mut model, base, 0, 0, 16, 64, 32).unwrap();
+    lists.add_partial(&mut model, existing).unwrap();
+    slabmem::set_list_next(&mut model, existing, buddy::LIST_POISON1).unwrap();
+    // The failed removal leaves the head poisoned through the public list
+    // operations. This is fixture setup, not a successful teardown claim.
+    assert!(lists.remove_partial(&mut model, existing).is_err());
+
+    let mut s = test_cache("t", 64, 64, 0, gfp::GFP_COMP, oo(0, 16), oo(0, 16));
+    s.offset = 32;
+    let mut out = [0u64; 16];
+    assert_eq!(
+        alloc_from_new_slab(&mut model, &mut lists, &s, base, &mut out, 1),
+        Err(SlabError::ListCorrupt(buddy::LIST_POISON1))
+    );
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 0);
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), -1);
+    assert_eq!(out[0], 0);
+    assert_eq!(lists.partial_len(), 1);
+
+    assert!(!lists.list_lock.held);
+    assert!(lists.irq_enabled);
+}
+
+#[test]
 fn bk4_window_coverage() {
     // The retired pin (chunk-pool exhaustion) dies with the pool: an
     // init is bounded by the page window's coverage — there is no

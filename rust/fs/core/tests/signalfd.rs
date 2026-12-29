@@ -18,6 +18,16 @@ fn setup() -> (FdTable, FileTable, DentryTable, InodeTable, SignalfdTable) {
     )
 }
 
+fn create_new(
+    fds: &mut FdTable,
+    files: &mut FileTable,
+    dentries: &mut DentryTable,
+    inodes: &mut InodeTable,
+    ctxs: &mut SignalfdTable,
+) -> Result<i32, i32> {
+    do_signalfd4(fds, files, dentries, inodes, ctxs, -1, sigmask(10), 0)
+}
+
 #[test]
 fn signalfd_create_and_mask_sanitize() {
     let (mut fds, mut files, mut dentries, mut inodes, mut ctxs) = setup();
@@ -122,4 +132,110 @@ fn signalfd_update_and_gates() {
         ),
         Err(-22)
     );
+}
+
+#[test]
+fn signalfd_fd_failure_releases_and_retries() {
+    let (mut fds, mut files, mut dentries, mut inodes, mut ctxs) = setup();
+    fds.nofile = 0;
+    assert_eq!(
+        create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs),
+        Err(-fs_core::EMFILE)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(ctxs.ctxs.iter().all(|slot| slot.is_none()));
+
+    fds.nofile = fs_core::MAX_FDS as u32;
+    let fd = create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs).unwrap();
+    assert_eq!(fd, 0);
+    assert_eq!(ctxs.ctxs[0].as_ref().unwrap().sigmask, sigmask(10));
+    assert_eq!(files.files.iter().filter(|slot| slot.is_some()).count(), 1);
+    assert_eq!(
+        inodes.inodes.iter().filter(|slot| slot.is_some()).count(),
+        1
+    );
+    assert_eq!(
+        dentries
+            .dentries
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn signalfd_inode_failure_releases_fd_and_context() {
+    let (mut fds, mut files, mut dentries, mut inodes, mut ctxs) = setup();
+    for slot in &mut inodes.inodes {
+        *slot = Some(fs_core::inode::Inode::default());
+    }
+    assert_eq!(
+        create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(ctxs.ctxs.iter().all(|slot| slot.is_none()));
+    assert!(inodes
+        .inodes
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|inode| !inode.allocated)));
+
+    inodes.inodes[0] = None;
+    let fd = create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs).unwrap();
+    assert_eq!(fd, 0);
+    assert_eq!(ctxs.ctxs[0].as_ref().unwrap().sigmask, sigmask(10));
+}
+
+#[test]
+fn signalfd_dentry_failure_releases_fd_inode_and_context() {
+    let (mut fds, mut files, mut dentries, mut inodes, mut ctxs) = setup();
+    for slot in &mut dentries.dentries {
+        *slot = Some(fs_core::dentry::Dentry::default());
+    }
+    assert_eq!(
+        create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(ctxs.ctxs.iter().all(|slot| slot.is_none()));
+    assert!(dentries
+        .dentries
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|dentry| !dentry.allocated)));
+
+    dentries.dentries[0] = None;
+    let fd = create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs).unwrap();
+    assert_eq!(fd, 0);
+    assert_eq!(ctxs.ctxs[0].as_ref().unwrap().sigmask, sigmask(10));
+}
+
+#[test]
+fn signalfd_file_failure_releases_fd_and_context() {
+    let (mut fds, mut files, mut dentries, mut inodes, mut ctxs) = setup();
+    for slot in &mut files.files {
+        *slot = Some(fs_core::open::File::default());
+    }
+    assert_eq!(
+        create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(ctxs.ctxs.iter().all(|slot| slot.is_none()));
+    assert_eq!(files.files.iter().filter(|slot| slot.is_some()).count(), 32);
+
+    files.files[0] = None;
+    let fd = create_new(&mut fds, &mut files, &mut dentries, &mut inodes, &mut ctxs).unwrap();
+    assert_eq!(fd, 0);
+    assert_eq!(ctxs.ctxs[0].as_ref().unwrap().sigmask, sigmask(10));
+    assert_eq!(files.files.iter().filter(|slot| slot.is_some()).count(), 32);
 }

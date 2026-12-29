@@ -245,6 +245,16 @@ pub struct Sheaf {
     pub objects: [u64; SHEAF_CAP],
 }
 
+/// An allocated object and the cache that owns it.
+///
+/// Large kmalloc allocations use [`KMALLOC_CACHE_MISSING`] because their
+/// release goes through `large::kfree` rather than a slab-cache free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChargedObject {
+    pub addr: u64,
+    pub cache_id: u32,
+}
+
 impl Sheaf {
     /// The zeroed sheaf (the `__GFP_ZERO` charging → zero by
     /// construction; the pool release re-zeroes — the model hygiene,
@@ -895,6 +905,19 @@ pub struct SlabAllocContext {
 // The SlubState (the c.2 umbrella).
 // ---------------------------------------------------------------------------
 
+/// Transient ownership recorded while a cache is being created.
+///
+/// This is rollback metadata, not another cache store. Each field is cleared
+/// as its corresponding release completes so a cleanup retry cannot free the
+/// same object twice.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CreationRollback {
+    pub descriptor: Option<ChargedObject>,
+    pub node: Option<ChargedObject>,
+    pub barn: Option<ChargedObject>,
+    pub registry_removed: bool,
+}
+
 /// The c.2 umbrella state — the allocation-path working set: the c.1
 /// core (the registry + the vmstat) + the sheaf layer (the pool + the
 /// per-cache node lists/barns/sheaves parallel to the registry ids) +
@@ -913,6 +936,13 @@ pub struct SlabAllocContext {
 pub struct SlubState {
     /// The cache registry (c.1).
     pub registry: CacheRegistry,
+    /// Transient descriptor/node/barn ownership for creation rollback.
+    pub(crate) creation_rollback: [Option<CreationRollback>; CACHE_CAP],
+    /// A descriptor whose registry insertion failed but whose cleanup has not
+    /// completed.  This is model-only ownership metadata, not a C ABI field.
+    /// It is retained only for pre-mutation cleanup failures so a later caller
+    /// can repair and retry without losing the object identity.
+    pub(crate) pending_descriptor: Option<ChargedObject>,
     /// The slab vmstat (c.1).
     pub vmstat: SlabVmstat,
     /// The `__SetPageLargeKmalloc` page-state table (the M-B.19b
@@ -1007,6 +1037,8 @@ impl SlubState {
     pub const fn new() -> Self {
         Self {
             registry: CacheRegistry::new(),
+            creation_rollback: [const { None }; CACHE_CAP],
+            pending_descriptor: None,
             vmstat: SlabVmstat {
                 reclaimable_b: 0,
                 unreclaimable_b: 0,
@@ -1441,7 +1473,7 @@ pub fn __alloc_empty_sheaf(
 
     // 3. the kmalloc charging (the __GFP_ZERO strip is the caller's —
     //    alloc_empty_sheaf; the charging adds __GFP_ZERO here).
-    let charged = kmalloc_charge(
+    let charged = kmalloc_charge_tracked(
         state,
         model,
         zonelist,
@@ -1460,10 +1492,9 @@ pub fn __alloc_empty_sheaf(
     //    sheaf (free_to_pcs); the model tracks the charging address +
     //    the source cache (the sheaf_size decode — the same decode
     //    kmalloc_charge used) so the release models the return.
-    let charged_obj = charged.expect("charging succeeded above");
-    let ty = kmalloc_type_decode(gfp | gfp::GFP_ZERO);
-    let idx = kmalloc_index_decode(sheaf_size);
-    let mem_cache_id = state.kmalloc_maps.caches[ty as usize][idx as usize];
+    let charged = charged.expect("charging succeeded above");
+    let charged_obj = charged.addr;
+    let mem_cache_id = charged.cache_id;
     let id = if capacity > SHEAF_CAP as u32 {
         state.sheaf_pool.alloc_oversize(cache_id, capacity)
     } else {
@@ -1473,7 +1504,7 @@ pub fn __alloc_empty_sheaf(
         Ok(id) => id,
         Err(error) => {
             if let Err(free_error) =
-                crate::free::kmem_cache_free(state, model, zonelist, mem_cache_id, charged_obj)
+                crate::large::kfree(state, model, zonelist, mem_cache_id, charged_obj)
             {
                 state.set_restore_error(error);
                 return Err(free_error);
@@ -1544,7 +1575,7 @@ pub fn free_empty_sheaf(
         (sheaf.charged_obj, sheaf.mem_cache_id)
     };
     if charged_obj != 0 {
-        crate::free::kmem_cache_free(state, model, zonelist, mem_cache_id, charged_obj)?;
+        crate::large::kfree(state, model, zonelist, mem_cache_id, charged_obj)?;
     }
     state.sheaf_pool.release(sheaf_id)
 }
@@ -1753,8 +1784,19 @@ pub(crate) fn validate_bulk_objects(
 /// Validate the lookups that `kmem_cache_free` performs before `slab_free`.
 /// Later free-path failures remain caller-owned; this only prevents an
 /// invalid charged object from being discovered after barn lists are detached.
-fn preflight_charged_object(model: &BuddyObjModel<'_>, sheaf: &Sheaf) -> Result<(), SlabError> {
+fn preflight_charged_object(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    sheaf: &Sheaf,
+) -> Result<(), SlabError> {
     if sheaf.charged_obj == 0 {
+        return Ok(());
+    }
+    if sheaf.mem_cache_id == KMALLOC_CACHE_MISSING {
+        let pfn = sheaf.charged_obj >> crate::geometry::PAGE_SHIFT;
+        if state.large_kmalloc.base_at(pfn).is_none() {
+            return Err(SlabError::SlabNotFound(sheaf.charged_obj));
+        }
         return Ok(());
     }
     let base = virt_to_slab(model, sheaf.charged_obj)?;
@@ -1797,7 +1839,7 @@ pub(crate) fn preflight_barn_shrink(
             cache_id,
             &sheaf.objects[..sheaf.size as usize],
         )?;
-        preflight_charged_object(model, sheaf)?;
+        preflight_charged_object(state, model, sheaf)?;
     }
     Ok(())
 }
@@ -4006,7 +4048,7 @@ pub fn kmalloc_large(
 ///    kmalloc-cache self-recursion — recorded at
 ///    [`__alloc_empty_sheaf`]).
 /// 5. [kasan_kmalloc / trace — dead.]
-pub fn kmalloc_charge(
+pub fn kmalloc_charge_tracked(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
@@ -4014,10 +4056,14 @@ pub fn kmalloc_charge(
     gfp: u32,
     alloc_flags: u32,
     node: i32,
-) -> Result<Option<u64>, SlabError> {
+) -> Result<Option<ChargedObject>, SlabError> {
     // 1. the large branch (slub.c:5482-5487 — the trace_kmalloc dead).
     if size > KMALLOC_MAX_CACHE_SIZE {
-        return kmalloc_large(state, model, zonelist, size, gfp, node);
+        let object = kmalloc_large(state, model, zonelist, size, gfp, node)?;
+        return Ok(object.map(|addr| ChargedObject {
+            addr,
+            cache_id: KMALLOC_CACHE_MISSING,
+        }));
     }
     // 2. the zero boundary (the charging never requests 0 — fail-loud).
     if size == 0 {
@@ -4035,7 +4081,23 @@ pub fn kmalloc_charge(
         orig_size: size,
         alloc_flags,
     };
-    slab_alloc_node(state, model, zonelist, cache_id, gfp, node, ac)
+    let object = slab_alloc_node(state, model, zonelist, cache_id, gfp, node, ac)?;
+    Ok(object.map(|addr| ChargedObject { addr, cache_id }))
+}
+
+pub fn kmalloc_charge(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    size: u32,
+    gfp: u32,
+    alloc_flags: u32,
+    node: i32,
+) -> Result<Option<u64>, SlabError> {
+    Ok(
+        kmalloc_charge_tracked(state, model, zonelist, size, gfp, alloc_flags, node)?
+            .map(|charged| charged.addr),
+    )
 }
 
 /// `size_mul(a, b)` — saturating multiplication (overflow.h:330-338 —

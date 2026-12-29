@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/registry-rollback-probe/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/freeptr-offset-qemu-logs/mxb-freeptr-offset-20261230-qemu-flag2048-20261229T181631Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

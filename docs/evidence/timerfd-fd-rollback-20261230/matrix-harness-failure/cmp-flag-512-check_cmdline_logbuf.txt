@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_cmdline_logbuf.py", line 175, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_cmdline_logbuf.py", line 81, in main
+    golden = read_messages(args.golden)
+  File "/tmp/opencode/registry-rollback-probe/tools/tests/check_cmdline_logbuf.py", line 49, in read_messages
+    with open(path, "rb") as f:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/opencode/registry-rollback-probe/tests/golden/reference-m512-boot.log'

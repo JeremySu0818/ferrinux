@@ -205,6 +205,134 @@ fn kmalloc_and_kzalloc_zeroing() {
 }
 
 #[test]
+fn kzalloc_zeroes_full_cache_object() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("alloc");
+    slabmem::write_bytes(&mut model, p, &[0xA5; 128]).unwrap();
+    let cache_id = slabmem::cache_id(&model, p >> 12).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, cache_id, p).unwrap();
+
+    let q = kzalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("kzalloc");
+    assert_eq!(q, p, "the recycled object must be the one under test");
+    let mut buf = [0xA5u8; 128];
+    slabmem::read_into(&model, q, &mut buf).unwrap();
+    assert!(
+        buf.iter().all(|&b| b == 0),
+        "the whole cache object, not only the requested 64 bytes, must be zero"
+    );
+}
+
+#[test]
+fn kzalloc_slab_zeroing_failure_releases_replacement() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("alloc");
+    slabmem::write_bytes(&mut model, p, &[0xA5; 128]).unwrap();
+    let cache_id = slabmem::cache_id(&model, p >> 12).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, cache_id, p).unwrap();
+    let inuse_before = slabmem::inuse(&model, p >> 12).unwrap();
+    let mut before = [0u8; 128];
+    slabmem::read_into(&model, p, &mut before).unwrap();
+
+    // Keep the freepointer byte range available for cleanup, but make the
+    // full 128-byte zeroing preflight fail before any object byte changes.
+    let short_len = p as usize + 64;
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; short_len].into_boxed_slice())),
+    );
+    let result = kzalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::BackingOutOfRange(p, 128)));
+    assert_eq!(slabmem::inuse(&model, p >> 12).unwrap(), inuse_before);
+    let mut after = [0u8; 128];
+    slabmem::read_into(&model, p, &mut after).unwrap();
+    assert_eq!(after, before, "cleanup must not leave a partial zeroing");
+
+    let q = kzalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("retry after repair");
+    assert_eq!(q, p);
+    let mut buf = [0xA5u8; 128];
+    slabmem::read_into(&model, q, &mut buf).unwrap();
+    assert!(buf.iter().all(|&b| b == 0));
+}
+
+#[test]
+fn kzalloc_zeroes_large_allocation_span() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large alloc");
+    let order = state.large_kmalloc.order_at(p >> 12).unwrap();
+    let span = (slub::geometry::PAGE_SIZE as usize) << order;
+    model.page_data.write_bytes(p, &vec![0xA5; span]).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, 0, p).unwrap();
+
+    let q = kzalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large kzalloc");
+    assert_eq!(q, p, "the recycled large range must be the one under test");
+    let mut buf = vec![0xA5u8; span];
+    model.page_data.read_bytes(q, &mut buf).unwrap();
+    assert!(
+        buf.iter().all(|&b| b == 0),
+        "the whole large allocation span must be zero"
+    );
+}
+
+#[test]
+fn kzalloc_large_zeroing_failure_releases_replacement() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large alloc");
+    let order = state.large_kmalloc.order_at(p >> 12).unwrap();
+    let span = (slub::geometry::PAGE_SIZE as usize) << order;
+    model.page_data.write_bytes(p, &vec![0xA5; span]).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, 0, p).unwrap();
+    let vmstat_before = state.vmstat.unreclaimable_b;
+
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
+    );
+    let result = kzalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::BackingOutOfRange(p, span)));
+    assert!(state.large_kmalloc.is_empty(), "replacement was released");
+    assert_eq!(state.vmstat.unreclaimable_b, vmstat_before);
+    let mut before_retry = vec![0u8; span];
+    model.page_data.read_bytes(p, &mut before_retry).unwrap();
+    assert!(before_retry.iter().all(|&b| b == 0xA5));
+
+    let q = kzalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("retry after repair");
+    assert_eq!(q, p);
+    let mut buf = vec![0xA5u8; span];
+    model.page_data.read_bytes(q, &mut buf).unwrap();
+    assert!(buf.iter().all(|&b| b == 0));
+}
+
+#[test]
 fn kmalloc_array_overflow_is_null() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
@@ -254,6 +382,85 @@ fn krealloc_preserve_grow_and_zero_size() {
         krealloc(&mut state, &mut model, &zonelist, q, 0, GFP_KERNEL).unwrap(),
         Some(ZERO_SIZE_PTR)
     );
+}
+
+#[test]
+fn krealloc_zeroes_spare_slab_bytes_when_preserved() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("alloc");
+    slabmem::write_bytes(&mut model, p, &[0xA5; 128]).unwrap();
+
+    // The preserved-path tail clear is also atomic on a short window.
+    let short_len = p as usize + 96;
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; short_len].into_boxed_slice())),
+    );
+    let failed = krealloc(
+        &mut state,
+        &mut model,
+        &zonelist,
+        p,
+        32,
+        GFP_KERNEL | gfp::GFP_ZERO,
+    );
+    model.page_data = original_window;
+    assert_eq!(failed, Err(SlabError::BackingOutOfRange(p + 32, 96)));
+    let mut unchanged = [0u8; 128];
+    slabmem::read_into(&model, p, &mut unchanged).unwrap();
+    assert!(unchanged.iter().all(|&b| b == 0xA5));
+
+    let q = krealloc(
+        &mut state,
+        &mut model,
+        &zonelist,
+        p,
+        32,
+        GFP_KERNEL | gfp::GFP_ZERO,
+    )
+    .unwrap()
+    .expect("preserved allocation");
+    assert_eq!(q, p);
+    let mut buf = [0xA5u8; 128];
+    slabmem::read_into(&model, q, &mut buf).unwrap();
+    assert!(buf[..32].iter().all(|&b| b == 0xA5));
+    assert!(buf[32..].iter().all(|&b| b == 0));
+}
+
+#[test]
+fn krealloc_zeroes_spare_large_bytes_when_preserved() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large alloc");
+    let order = state.large_kmalloc.order_at(p >> 12).unwrap();
+    let span = (slub::geometry::PAGE_SIZE as usize) << order;
+    model.page_data.write_bytes(p, &vec![0xA5; span]).unwrap();
+    let new_size = 8192usize;
+
+    let q = krealloc(
+        &mut state,
+        &mut model,
+        &zonelist,
+        p,
+        new_size as u32,
+        GFP_KERNEL | gfp::GFP_ZERO,
+    )
+    .unwrap()
+    .expect("preserved large allocation");
+    assert_eq!(q, p);
+    let mut buf = vec![0xA5u8; span];
+    model.page_data.read_bytes(q, &mut buf).unwrap();
+    assert!(buf[..new_size].iter().all(|&b| b == 0xA5));
+    assert!(buf[new_size..].iter().all(|&b| b == 0));
 }
 
 #[test]

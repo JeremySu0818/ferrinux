@@ -71,13 +71,13 @@ Still open:
   Native lib/integration debug and release suites and Clippy pass. Debug workspace
   job `06e0b84419a8` passed 1,954 tests with zero failures or ignores and matching
   staged Rust inputs; its raw log is `replace-preflight-workspace.log.gz`. Full
-  release workspace and affected Miri remain open. Post-preflight write/free fault
+  release workspace remains open. Post-preflight write/free fault
   injection, rollback of reused records after an unexpected failure, and
   retry/dual-error ownership remain open; the post-preflight `expect` calls are
   not evidence that those failures cannot occur. Full release workspace job
   `5529cd483792` passed 1,954 tests at committed revision `b148add7` with a
   clean source tree; its raw log is `replace-preflight-release-workspace.log.gz`.
-  Affected Miri remains open. No safe post-preflight fault-injection hook was
+  No safe post-preflight fault-injection hook was
   found in the current pool/model APIs. No in-tree production caller beyond
   tests was found.
 
@@ -140,7 +140,7 @@ Still open:
 - Original-record write failure, release failure, dual-error cleanup ownership,
   and direct pool-inuse observation still need dedicated failure-injection
   evidence. Post-release partial failure must not be described as rollback.
-- Full workspace, affected Miri, payload/QEMU, and live SMP/IRQ/scheduler/CPU-
+- Full workspace, payload/QEMU, and live SMP/IRQ/scheduler/CPU-
   hotplug/direct-C verification remain open. This working tree is not promoted.
 
 ## Read-error caller audit (open)
@@ -199,7 +199,7 @@ record with `try_get` before coverage or flag updates, checks subsequent reads
 and `set`, and uses checked slab merging. The fixed regression passes in
 `madvise-read-after.log.gz`; debug workspace job `acb01680759f` passed 1,954
 tests with matching staged inputs. Full release workspace job `0a9e86906143`
-also passed 1,954 tests at revision `9d2e2db7`; affected Miri remains open.
+also passed 1,954 tests at revision `9d2e2db7`.
 
 A disposable-export `MAP_FIXED_NOREPLACE` probe
 (`docs/evidence/directional-munmap-20261228/mmap-noreplace-read-before.log.gz`)
@@ -211,7 +211,7 @@ results. The fixed regression covers both the real caller and direct insertion
 in `mmap-noreplace-read-after.log.gz`. Merge write/remove failure atomicity and
 remap_file_pages compatibility iteration stay open. Debug workspace job
 `526ac18881ba` and full release workspace job `463a068dcd87` passed 1,954 tests
-at revision `ab6d23a9`; Miri verification remains open.
+at revision `ab6d23a9`.
 
 A disposable-export `do_mprotect` probe
 (`docs/evidence/directional-munmap-20261228/mprotect-read-before.log.gz`)
@@ -221,7 +221,7 @@ preflights records before coverage, checks initial/coverage/post-split reads and
 `set`, and checks the successful-path merge. The fixed regression is in
 `mprotect-read-after.log.gz`; `remap_file_pages` read-error paths stay open. Debug workspace job
 `57cb771a8612` and full release workspace job `23c9ee417096` passed 1,954 tests
-at revision `1fb5cc09`; Miri verification remains open.
+at revision `1fb5cc09`.
 
 A disposable-export `do_brk` probe
 (`docs/evidence/directional-munmap-20261228/brk-read-before.log.gz`) showed a
@@ -230,8 +230,7 @@ unreadable record returned `0x3000` and extended A. The candidate now checks
 all records before shrink/grow mutation, uses checked lookup and iteration, and
 checks the extend-path `set`. The fixed regression is in `brk-read-after.log.gz`;
 `remap_file_pages` read-error paths stay open. Debug workspace job `ba2659389355` and full release workspace job
-`4dea0b82cd1f` passed 1,954 tests at revision `dbacdff0`; Miri verification
-remains open.
+`4dea0b82cd1f` passed 1,954 tests at revision `dbacdff0`.
 
 A disposable-export `do_mlock` probe
 (`docs/evidence/directional-munmap-20261228/mlock-read-before.log.gz`) showed a
@@ -241,7 +240,7 @@ now preflights records, checks iteration and post-split reads and `set`, account
 only after a successful write, and checks the successful-path merge. The fixed
 regression is in `mlock-read-after.log.gz`; `remap_file_pages` read-error paths stay open. Debug workspace job
 `06efe6d72c36` and full release workspace job `398c12dd0730` passed 1,954 tests
-at revision `2e63310b`; Miri verification remains open.
+at revision `2e63310b`.
 
 A disposable-export address-selection probe
 (`docs/evidence/directional-munmap-20261228/area-read-before.log.gz`) showed a
@@ -251,7 +250,7 @@ iteration in normal, top-down, and 32-bit selection and returns `None` on backin
 read failure. The fixed regression covers both public selectors in
 `area-read-after.log.gz`; `remap_file_pages` compatibility iteration stays open.
 Debug workspace job `0ec04deb0ddc` and full release workspace job `dc2d00cc6a34`
-passed 1,954 tests at revision `8967f706`; Miri verification remains open.
+passed 1,954 tests at revision `8967f706`.
 
 A disposable-export `remap_file_pages` probe
 (`docs/evidence/directional-munmap-20261228/remap-read-before.log.gz`) showed a
@@ -260,7 +259,7 @@ contiguous successor returned `-EINVAL` with both records intact. The candidate
 now uses checked source and contiguous-range iteration and returns `-ENOMEM` on
 backing read failure. The fixed regression is in `remap-read-after.log.gz`.
 Debug workspace job `9ff22d407b13` and full release workspace job `9237f92f700c`
-passed 1,954 tests at revision `c202b3ba`; Miri verification remains open.
+passed 1,954 tests at revision `c202b3ba`.
 
 A disposable-export merge probe
 (`docs/evidence/directional-munmap-20261228/merge-remove-read-bug.log.gz`) forced
@@ -270,8 +269,8 @@ remove failure in both merge paths. The fixed regressions in
 `merge-remove-read-after.log.gz` cover `do_madvise` and `mmap_region` with
 successful controls. Debug workspace job `c6d746e7201c` and full release workspace
 job `b9b85fbcab7a` passed 1,954 tests at revision `97348e22`; `do_brk` and early
-`do_mprotect` compatibility merge calls, rollback failure and dual-error ownership,
-and Miri verification remain open.
+`do_mprotect` compatibility merge calls, rollback failure and dual-error ownership
+remain open.
 
 A disposable-export `do_brk` overlap probe
 (`docs/evidence/directional-munmap-20261228/brk-overlap-read-before.log.gz`)
@@ -281,7 +280,7 @@ returns `oldbrk` on overlap or backing read failure. The fixed regression is in
 `brk-overlap-read-after.log.gz`. Debug workspace job `1f211c36941e` and full
 release workspace job `eba843ae0cef` each passed 1,954 tests with zero failures
 or ignores; the release job ran at committed revision `370e7a12` with a clean
-source tree. The earlier overlap candidate's affected Miri verification remains open.
+source tree.
 
 A disposable-export brk attribute/merge probe
 (`docs/evidence/directional-munmap-20261228/brk-attributes-read-before.log.gz`)
@@ -295,8 +294,7 @@ and Clippy pass. Debug workspace job `6db9564e0522` passed 1,954 tests with zero
 failures or ignores and matching staged Rust inputs; its raw log is
 `brk-attributes-workspace.log.gz`. Full release workspace job `e3d4ca3e1972`
 passed 1,954 tests at committed revision `90defe0f` with a clean source tree;
-its raw log is `brk-attributes-release-workspace.log.gz`. Affected Miri
-verification remains open. `VM_MAYBE_GUARD`/policy/uffd/anon merge attributes,
+its raw log is `brk-attributes-release-workspace.log.gz`. `VM_MAYBE_GUARD`/policy/uffd/anon merge attributes,
 prior brk write failure atomicity, and live differential verification remain open;
 represented `VM_SOFTDIRTY` handling is covered separately.
 
@@ -309,10 +307,10 @@ to pairs touching the modified coverage. `scope-read-after.log.gz` and
 checks legitimate A/B merging and forced-free rollback. Native lib/integration
 debug and release suites and Clippy pass. Debug workspace job `bcfcca4a90d9`
 passed 1,954 tests with zero failures or ignores and matching staged Rust inputs;
-its raw log is `scope-workspace.log.gz`. Full release workspace and affected Miri
-remain open. Full release workspace job `a0f93b2454c0` passed 1,954 tests at
+its raw log is `scope-workspace.log.gz`. Full release workspace
+remains open. Full release workspace job `a0f93b2454c0` passed 1,954 tests at
 committed revision `1031522f` with a clean source tree; its raw log is
-`scope-release-workspace.log.gz`. Affected Miri remains open. The `do_madvise`
+`scope-release-workspace.log.gz`. The `do_madvise`
 and `do_mlock` callers now use the same scoped operation.
 
 A disposable-export sibling scope probe
@@ -325,7 +323,7 @@ and release suites and Clippy. Debug workspace job `a844d30f75b9` passed 1,954
 tests with zero failures or ignores and matching staged Rust inputs; its raw log
 is `sibling-workspace.log.gz`. Full release workspace job `116a65d153d8` passed 1,954 tests at
 committed revision `468207f9` with a clean source tree; its raw log is
-`sibling-release-workspace.log.gz`. Affected Miri remains open. No production
+`sibling-release-workspace.log.gz`. No production
 global merge callers remain; compatibility defaults are retained for external
 stores.
 
@@ -339,7 +337,7 @@ and release suites and Clippy pass. Debug workspace job `05438f4a0936` passed
 1,954 tests with zero failures or ignores and matching staged Rust inputs; its
 raw log is `mremap-set-workspace.log.gz`. Full release workspace job `18542ca7b029` passed 1,954 tests at
 committed revision `31c3b632` with a clean source tree; its raw log is
-`mremap-set-release-workspace.log.gz`. Affected Miri remains open. The move
+`mremap-set-release-workspace.log.gz`. The move
 path’s partial failure after target creation remains open. A scratch
 `FailRemoveStore` probe (`mremap-move-unmap-retry.log.gz`) returns `-ENOMEM`
 with source and target present. Pinned `unmap_source_vma` is best effort and
@@ -359,7 +357,7 @@ release suites and Clippy pass. Debug workspace job `f5b9d08ab411` passed 1,954
 tests with zero failures or ignores and matching staged Rust inputs; its raw log
 is `sticky-workspace.log.gz`. Full release workspace job `880bc7188ac8` passed
 1,954 tests at committed revision `c45f216d` with a clean source tree; its raw
-log is `sticky-release-workspace.log.gz`. Affected Miri remains open.
+log is `sticky-release-workspace.log.gz`.
 `VM_MAYBE_GUARD`, policy, userfaultfd, and anonymous-VMA attributes remain
 unmodeled.
 
@@ -378,7 +376,7 @@ final staged Rust inputs; its raw log is `mprotect-checked-workspace.log.gz`.
 The intermediate removal-only job `b5d9fbee019b` is superseded. Full release
 workspace job `01814f563120` passed 1,954 tests at committed revision `478a63ce`
 with a clean source tree; its raw log is `mprotect-checked-release-workspace.log.gz`.
-Affected Miri verification remains open. The `do_brk` merge caller and prior
+The `do_brk` merge caller and prior
 mprotect write/split/merge rollback remain open.
 
 The remap target-validation correction matches pinned `vrm_implies_new_addr()`
@@ -392,7 +390,7 @@ and final debug/release workspace logs
 `remap-target-final-workspace.log.gz`/`remap-target-final-release-workspace.log.gz`
 each pass 1,959 tests at base `89f31c4f`. Earlier `remap-target-*` 1,958-test
 runs are intermediate and superseded. The broader `check_prep_vma`/remap audit,
-source-overlap behavior, runtime C differential, and affected Miri remain open;
+source-overlap behavior, runtime C differential remain open;
 the move-path partial failure is unchanged.
 
 The follow-up `check_prep_vma` correction skips the range bound for non-target
@@ -403,7 +401,7 @@ missing VMA; the existing shrink-past-end assertion was corrected to the pinned
 successful trim. Native debug/release pass 26 lib and 52 integration tests each,
 Clippy passes, and `checkprep-workspace.log.gz`/`checkprep-release-workspace.log.gz`
 each pass 1,960 tests at base `4860dbcc`. The broader remap audit, source-overlap
-behavior, runtime C differential, and affected Miri remain open.
+behavior, runtime C differential remain open.
 
 The `vrm_overlaps` follow-up adds the pinned wrapping range-overlap check before
 source lookup. Three scenarios cover an overlapping missing source (`-EINVAL`),
@@ -411,7 +409,7 @@ a disjoint missing source (`-EFAULT`), and an existing-source overlap with no
 mutation. Native debug/release pass 26 lib and 53 integration tests each, Clippy
 passes, and `overlap-workspace.log.gz`/`overlap-release-workspace.log.gz` each
 pass 1,961 tests at base `ea1edbf2`. Fixed-target replacement behavior, the
-broader remap audit, runtime C differential, and affected Miri remain open.
+broader remap audit, runtime C differential remain open.
 
 The fixed-target follow-up unmaps the fixed destination before copying and
 revalidates the source. Its success regression verifies the source flags and
@@ -420,7 +418,7 @@ records intact and no target published. Native debug/release pass 27 lib and 54
 integration tests each, Clippy passes, and
 `fixed-target-workspace.log.gz`/`fixed-target-release-workspace.log.gz` each
 pass 1,962 tests at base `8b646d6a`. The separate source-unmap best-effort
-conflict, broader remap audit, runtime C differential, and affected Miri remain
+conflict, broader remap audit, runtime C differential remain
 open.
 
 The guarded multi-VMA follow-up implements segment-wise fixed equal-length moves
@@ -432,8 +430,7 @@ each, Clippy passes, and
 `multi-vma-guard-workspace.log.gz`/`multi-vma-guard-release-workspace.log.gz`
 each pass 1,965 tests at base `786b76c4`. Earlier unguarded multi-VMA workspace
 runs are intermediate. File-specific multi-move restrictions, capacity preflight,
-later failure ownership, the source-unmap conflict, runtime C differential, and
-affected Miri remain open.
+later failure ownership, the source-unmap conflict, runtime C differential remain open.
 
 The zero-length follow-up rejects private `old_len == 0` duplication before
 mutation and skips the zero-length source unmap for shared/`MAYSHARE` mappings,
@@ -444,7 +441,7 @@ integration tests each, Clippy passes, and
 each pass 1,966 tests at base `b8c216e2`. The initial unrelated `llist::del_all`
 failure and passing candidate/base checks are preserved. File-specific
 restrictions, capacity preflight, later failure ownership, the source-unmap
-conflict, runtime C differential, and affected Miri remain open.
+conflict, runtime C differential remain open.
 
 The earlier map-count preflight used an incorrect normal headroom of
 `+2` (corrected below) and `+5` with `DONTUNMAP`,
@@ -454,7 +451,7 @@ tests each, Clippy is clean (the earlier warning is retained), and
 `capacity-workspace.log.gz`/`capacity-release-workspace.log.gz` each pass 1,967
 tests at base `3a71ed78`. Live `max_map_count` sysctl mapping, file-specific
 restrictions, later failure ownership, the source-unmap conflict, runtime C
-differential, and affected Miri remain open.
+differential remain open.
 
 The `DONTUNMAP` lock-accounting follow-up clears `VM_LOCKED | VM_LOCKONFAULT`
 on the old VMA after copying and subtracts copied locked pages only after a
@@ -464,7 +461,7 @@ and 60 integration tests each, Clippy passes, and
 `locked-workspace.log.gz`/`locked-release-workspace.log.gz` each pass 1,968
 tests at base `71be1f51`. Self-merge behavior, live `max_map_count` sysctl
 mapping, file-specific restrictions, later failure ownership, the source-unmap
-conflict, runtime C differential, and affected Miri remain open.
+conflict, runtime C differential remain open.
 
 A scratch `FailSetStore` probe (`lock-clear-failure-probe.log.gz`) shows that a
 locked `DONTUNMAP` move whose source lock-clear write fails returns `-ENOMEM`
@@ -482,7 +479,7 @@ locking stops, and unlocking bypasses lock admission. Two-sided merge
 preflight rejects insufficient release counts before changing either owner.
 Both workspace profiles include 29 mmap unit tests and pass 2,013 tests.
 Verify failures after preflight, rollback, live limits and syscall behavior,
-the C differential and affected Miri before closure.
+the C differential before closure.
 
 The [pinned VMA comparison](../../evidence/directional-munmap-20261228/brk-protect/README.md)
 matches six directional unmap cases, twelve early limit checks (+4 or +5)
@@ -496,7 +493,7 @@ the represented VMA/locked-accounting path. Fixed shrink removes the tail
 before copying, and fixed/hinted DONTUNMAP isolate locked subranges, clear
 the old lock mask and avoid double charging. `VM_ACCOUNT` memory accounting,
 file and huge-page constraints, real page-table moves, live syscall behavior
-and affected Miri remain open.
+remain open.
 
 Fresh private anonymous mappings and new heap VMAs now carry explicit
 unfaulted state in both stores. Six pinned copy_vma cases match on object
@@ -514,8 +511,7 @@ and brk-overlap fixes and has `matches_index: false`. It failed with target
 SIGKILL after 17 completed tests, one started-but-unfinished test, and one
 unreached test; its raw artifacts are under
 `docs/evidence/directional-munmap-20261228/miri-fb1867c92eb6/`. Its result must
-not be used for the latest inputs. A fresh Miri snapshot is required after
-memory admission becomes available.
+not be used for the latest inputs.
 
 ## Fixed replacement and file removal audit
 

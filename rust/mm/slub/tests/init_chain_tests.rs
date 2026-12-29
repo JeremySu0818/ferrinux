@@ -26,15 +26,17 @@ use buddy::{
 use memblock::RegionList;
 use slub::boot::{self, EINVAL};
 use slub::cache::{
-    calculate_min_partial, KmemCache, SLAB_CACHE_DMA, SLAB_KMALLOC, SLAB_RECLAIM_ACCOUNT,
+    calculate_min_partial, KmemCache, KmemCacheArgs, SLAB_CACHE_DMA, SLAB_KMALLOC, SLAB_NO_MERGE,
+    SLAB_RECLAIM_ACCOUNT, SLAB_TYPESAFE_BY_RCU,
 };
 use slub::geometry::{OrderConfig, OO_SHIFT};
 use slub::init_chain::{
     bootstrap, bootstrap_cache_sheaves, bootstrap_kmalloc_sheaves, create_kmalloc_cache,
-    desc_zalloc, do_kmem_cache_create_tail, early_kmem_cache_node_alloc, init_kmem_cache_nodes,
-    kmem_cache_init, new_kmalloc_cache, BOOT_CACHE_FLAGS, BOOT_KMEM_CACHE_SIZE, CACHE_NONE, ENOMEM,
-    KMEM_CACHE_NODE_SIZE, NODE_BARN_SIZE, NR_CPU_IDS, NR_NODE_IDS, SLAB_STATE_DOWN,
-    SLAB_STATE_FULL, SLAB_STATE_PARTIAL, SLAB_STATE_UP,
+    desc_zalloc, do_kmem_cache_create_tail, do_kmem_cache_create_tail_transaction,
+    early_kmem_cache_node_alloc, init_kmem_cache_nodes, kmem_cache_init, new_kmalloc_cache,
+    BOOT_CACHE_FLAGS, BOOT_KMEM_CACHE_SIZE, CACHE_NONE, ENOMEM, KMEM_CACHE_NODE_SIZE,
+    NODE_BARN_SIZE, NR_CPU_IDS, NR_NODE_IDS, SLAB_STATE_DOWN, SLAB_STATE_FULL, SLAB_STATE_PARTIAL,
+    SLAB_STATE_UP,
 };
 use slub::kmalloc::{
     KmallocCacheType, ALL_KMALLOC_TYPES, KMALLOC_CREATE_INDEXES, KMALLOC_INFO_SIZE, KMALLOC_NAMES,
@@ -561,6 +563,162 @@ fn ic4_desc_zalloc_and_tail() {
     // The CACHE_NONE guard is a separate test (ic4b): a second live
     // SlubState alongside this one would put two backing pools on
     // the test thread's stack.
+}
+
+#[test]
+fn desc_zalloc_zeroes_recycled_descriptor_bytes() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let b = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = b;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, b).unwrap();
+
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    let cache = *state.registry.get(b).unwrap();
+    let recycled = object_address(1000, cache.size, 1);
+    let saved_freepointer =
+        slabmem::get_freepointer(&model, 1000, cache.size, cache.offset, 1).unwrap();
+    slabmem::write_bytes(
+        &mut model,
+        recycled,
+        &vec![0xA5; cache.object_size as usize],
+    )
+    .unwrap();
+    slabmem::set_freepointer(
+        &mut model,
+        1000,
+        cache.size,
+        cache.offset,
+        1,
+        saved_freepointer,
+    )
+    .unwrap();
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), 2);
+
+    let mut bytes = vec![0u8; cache.object_size as usize];
+    slabmem::read_into(&model, recycled, &mut bytes).unwrap();
+    assert!(bytes.iter().all(|&byte| byte == 0));
+}
+
+#[test]
+fn desc_zalloc_zeroing_failure_retries() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let b = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = b;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, b).unwrap();
+
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    let cache = *state.registry.get(b).unwrap();
+    let recycled = object_address(1000, cache.size, 1);
+    let saved_freepointer =
+        slabmem::get_freepointer(&model, 1000, cache.size, cache.offset, 1).unwrap();
+    slabmem::write_bytes(
+        &mut model,
+        recycled,
+        &vec![0xA5; cache.object_size as usize],
+    )
+    .unwrap();
+    slabmem::set_freepointer(
+        &mut model,
+        1000,
+        cache.size,
+        cache.offset,
+        1,
+        saved_freepointer,
+    )
+    .unwrap();
+    let inuse_before = slabmem::inuse(&model, 1000).unwrap();
+    let mut before = vec![0u8; cache.object_size as usize];
+    slabmem::read_into(&model, recycled, &mut before).unwrap();
+
+    let freepointer_end = (cache.offset + 8) as usize;
+    assert!(freepointer_end < cache.object_size as usize);
+    let short_len = recycled as usize + freepointer_end;
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; short_len].into_boxed_slice())),
+    );
+    let result = desc_zalloc(&mut state, &mut model, &zonelist);
+    model.page_data = original_window;
+    assert_eq!(
+        result,
+        Err(SlabError::BackingOutOfRange(
+            recycled,
+            cache.object_size as usize
+        ))
+    );
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), inuse_before);
+    let mut after = vec![0u8; cache.object_size as usize];
+    slabmem::read_into(&model, recycled, &mut after).unwrap();
+    assert_eq!(after, before);
+
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), inuse_before + 1);
+    let mut bytes = vec![0u8; cache.object_size as usize];
+    slabmem::read_into(&model, recycled, &mut bytes).unwrap();
+    assert!(bytes.iter().all(|&byte| byte == 0));
+}
+
+#[test]
+fn descriptor_insert_cleanup_failure_preserves_object() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    let geometry = *state.registry.get(cache).unwrap();
+    let object = object_address(1000, geometry.size, 0);
+    let main = state.sheaf_pool.alloc(cache, 4).unwrap();
+    {
+        let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+        sheaf.objects[0] = object;
+        sheaf.size = 1;
+    }
+    state.cache_sheaves[cache as usize].percpu[0].main = main;
+    state.registry.get_mut(cache).unwrap().sheaf_capacity = 4;
+    while state.registry.len() < slub::slab::CACHE_CAP {
+        state.registry.insert(KmemCache::new_zero()).unwrap();
+    }
+    slabmem::set_cache_id(&mut model, 1000, 1).unwrap();
+
+    let result = desc_zalloc(&mut state, &mut model, &zonelist);
+    assert!(matches!(
+        result,
+        Err(SlabError::ObjectCacheMismatch(obj, 0, 1)) if obj == object
+    ));
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0);
+
+    // Repair the record identity.  Retrying the pending cleanup returns the
+    // object to its source sheaf without allocating a second descriptor.
+    slabmem::set_cache_id(&mut model, 1000, cache).unwrap();
+    assert_eq!(
+        desc_zalloc(&mut state, &mut model, &zonelist),
+        Err(SlabError::CacheRegistryOverflow)
+    );
+    assert_eq!(state.sheaf_pool.get(main).unwrap().size, 1);
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), 1);
+
+    // Drop only the newest zero-filled filler to make a registry slot, then
+    // verify that creation can complete through the real caller.
+    let mut shortened = slub::slab::CacheRegistry::new();
+    for id in 0..slub::slab::CACHE_CAP - 1 {
+        shortened
+            .insert(*state.registry.get(id as u32).unwrap())
+            .unwrap();
+    }
+    state.registry = shortened;
+    let created = desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    assert_eq!(created as usize, slub::slab::CACHE_CAP - 1);
+    assert_eq!(state.registry.len(), slub::slab::CACHE_CAP);
 }
 
 #[test]
@@ -1146,6 +1304,138 @@ fn ic8_sheaf_enomem_surface() {
     assert!(state.barns[x_id as usize].allocated);
 }
 
+#[test]
+fn creation_tail_failure_rolls_back_partial_initialization() {
+    // The SheafBootstrapFailed surface (the init_percpu_sheaves None →
+    // the -ENOMEM mapping — slab_common.c:8888-8889): a capacity-60
+    // cache (the non-kmalloc flags — the calculate_sizes capacity path)
+    // whose sheaf charging hits the buddy exhaustion. The setup: the
+    // desc block (1000) + the kn node block (1001) + the k64 barn slab
+    // (1002); NO o1 block (the k512 sheaf charging fails).
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64, 1001, 1002]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let b = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = b;
+    let kn = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
+    state.kmem_cache_node_id = kn;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    // The global sheaf inits (the creation-tail counterparts).
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, b).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, kn).unwrap();
+    // The k64 + k512 caches (the charging targets — the maps).
+    new_kmalloc_cache(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        KmallocCacheType::Normal,
+        6,
+    )
+    .unwrap();
+    new_kmalloc_cache(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        KmallocCacheType::Normal,
+        9,
+    )
+    .unwrap();
+    // Drive the public creation entry so descriptor allocation and the
+    // transactional tail are both covered.  The flags 0 select the capacity
+    // 60 sheaf path and the final charging exhaustion.
+    let before = state.registry.len();
+    let x_id = before as u32;
+    let err = slub::create::kmem_cache_create(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        "x-enomem",
+        64,
+        &KmemCacheArgs::new(),
+        SLAB_NO_MERGE,
+    )
+    .unwrap_err();
+    assert_eq!(err, SlabError::SheafBootstrapFailed);
+    // The errno mapping cross-check (the -ENOMEM / -EINVAL constants).
+    assert_eq!(ENOMEM, 12);
+    assert_eq!(EINVAL, 22);
+    assert_eq!(state.registry.len(), before);
+    assert!(!state.barns[x_id as usize].allocated);
+    assert_eq!(slabmem::inuse(&model, 1001).unwrap(), 2);
+    assert_eq!(slabmem::inuse(&model, 1002).unwrap(), 0);
+    assert!(state.cache_sheaves[x_id as usize]
+        .percpu
+        .iter()
+        .all(|pcs| pcs.main == SHEAF_NONE));
+
+    // Supply the missing order-1 block and retry the same creation.  The
+    // rolled-back ID is reusable, and the retry publishes one live cache.
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 1, MIGRATE_UNMOVABLE as usize, 1004)
+        .unwrap();
+    let retry = slub::create::kmem_cache_create(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        "x-enomem",
+        64,
+        &KmemCacheArgs::new(),
+        SLAB_NO_MERGE,
+    )
+    .unwrap();
+    assert_eq!(retry as usize, before);
+    assert_eq!(state.registry.len(), before + 1);
+    assert_eq!(state.registry.get(retry).unwrap().sheaf_capacity, 60);
+    assert!(state.barns[retry as usize].allocated);
+}
+
+#[test]
+fn descriptor_cleanup_retry_finishes_after_registry_removal() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let b = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = b;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, b).unwrap();
+
+    let x_id = desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    {
+        let s = state.registry.get_mut(x_id).unwrap();
+        boot::create_boot_cache(s, "x-cleanup", 64, 0, &ref_order_cfg());
+    }
+    let before = state.registry.len() - 1;
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), 1);
+    state.kmem_cache_node_id = CACHE_NONE;
+    model.zones[ZONE_DMA].initialized = false;
+
+    // The tail fails before node allocation.  Registry removal succeeds, but
+    // descriptor release fails in the buddy preflight and leaves the handle
+    // for a later cleanup retry.
+    assert!(matches!(
+        do_kmem_cache_create_tail_transaction(&mut state, &mut model, &zonelist, x_id),
+        Err(SlabError::Buddy(_))
+    ));
+    assert_eq!(state.registry.len(), before);
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), 1);
+
+    model.zones[ZONE_DMA].initialized = true;
+    assert_eq!(
+        do_kmem_cache_create_tail_transaction(&mut state, &mut model, &zonelist, x_id),
+        Err(SlabError::CacheIdOutOfRange(CACHE_NONE))
+    );
+    assert_eq!(state.registry.len(), before);
+    assert!(matches!(
+        slabmem::inuse(&model, 1000),
+        Err(SlabError::SlabNotFound(1000))
+    ));
+}
+
 // ===========================================================================
 // IC9: the sub-unit coverage (the new_kmalloc_cache map guard + the
 // bootstrap_cache_sheaves capacity-0 exit + the bootstrap_kmalloc_
@@ -1233,6 +1523,131 @@ fn ic9_sub_units() {
     // The create_kmalloc_caches loop shape (the IC5 coverage — the
     // 39-cache type-major sequence).
     assert_eq!(ALL_KMALLOC_TYPES.len() * KMALLOC_CREATE_INDEXES.len(), 39);
+}
+
+#[test]
+fn custom_freeptr_offset_requires_rcu_or_ctor_before_descriptor_allocation() {
+    fn dummy_ctor(_obj: &mut [u8]) {}
+
+    let mut model = seeded_model();
+    let zonelist = [ZONE_DMA];
+    let mut state = SlubState::new();
+    let mut args = KmemCacheArgs {
+        use_freeptr_offset: true,
+        freeptr_offset: 32,
+        ..KmemCacheArgs::new()
+    };
+    let create = |state: &mut SlubState, model: &mut Model, args: &KmemCacheArgs, flags: u32| {
+        slub::create::kmem_cache_create(
+            state,
+            model,
+            &zonelist,
+            &ref_order_cfg(),
+            "freeptr",
+            64,
+            args,
+            flags,
+        )
+    };
+
+    // The pin rejects an aligned, in-bounds offset when neither RCU nor a
+    // constructor makes it meaningful. This happens before desc_zalloc,
+    // so the uninitialized global is not touched and no object is charged.
+    assert_eq!(
+        create(&mut state, &mut model, &args, 0),
+        Err(SlabError::InvalidFreeptrOffset)
+    );
+    for offset in [64, 31] {
+        args.freeptr_offset = offset;
+        assert_eq!(
+            create(&mut state, &mut model, &args, 0),
+            Err(SlabError::InvalidFreeptrOffset)
+        );
+    }
+    args.freeptr_offset = 32;
+    assert_eq!(state.registry.len(), 0);
+
+    // The neighboring valid inputs pass the same sanity check and reach
+    // the production descriptor-allocation guard. CACHE_NONE makes that
+    // later failure deterministic without hiding the validation result.
+    assert_eq!(
+        create(&mut state, &mut model, &args, SLAB_TYPESAFE_BY_RCU),
+        Err(SlabError::CacheIdOutOfRange(CACHE_NONE))
+    );
+    args.ctor = Some(dummy_ctor);
+    assert_eq!(
+        create(&mut state, &mut model, &args, 0),
+        Err(SlabError::CacheIdOutOfRange(CACHE_NONE))
+    );
+    assert_eq!(state.registry.len(), 0);
+
+    // Alias lookup precedes create_cache in the pin. A merge hit therefore
+    // returns the existing cache even when the later sanity check would
+    // reject this argument set; an eager outer validation would miss this.
+    args.ctor = None;
+    state.registry.insert(KmemCache::new_zero()).unwrap();
+    state.registry.insert(KmemCache::new_zero()).unwrap();
+    let mut mergeable = KmemCache::new_zero();
+    mergeable.object_size = 64;
+    mergeable.size = 64;
+    mergeable.inuse = 64;
+    mergeable.refcount = 1;
+    assert_eq!(state.registry.insert(mergeable), Ok(2));
+    assert_eq!(create(&mut state, &mut model, &args, 0), Ok(2));
+    assert_eq!(state.registry.get(2).unwrap().refcount, 2);
+    assert_eq!(state.registry.len(), 3);
+}
+
+#[test]
+fn invalid_cache_flags_are_rejected_before_alias_lookup() {
+    let mut model = seeded_model();
+    let zonelist = [ZONE_DMA];
+    let args = KmemCacheArgs::new();
+    let mut state = SlubState::new();
+    state.registry.insert(KmemCache::new_zero()).unwrap();
+    state.registry.insert(KmemCache::new_zero()).unwrap();
+    let mut mergeable = KmemCache::new_zero();
+    mergeable.object_size = 64;
+    mergeable.size = 64;
+    mergeable.inuse = 64;
+    mergeable.refcount = 1;
+    assert_eq!(state.registry.insert(mergeable), Ok(2));
+
+    // The high bit is outside the permitted mask. The pin rejects it before
+    // the alias walk, so the existing cache is not merged or refcounted.
+    assert_eq!(
+        slub::create::kmem_cache_create(
+            &mut state,
+            &mut model,
+            &zonelist,
+            &ref_order_cfg(),
+            "invalid-flags",
+            64,
+            &args,
+            1 << 31,
+        ),
+        Err(SlabError::InvalidSlabFlags)
+    );
+    assert_eq!(state.registry.get(2).unwrap().refcount, 1);
+    assert_eq!(state.registry.len(), 3);
+
+    // A permitted flag set follows the normal path and reaches the same
+    // deterministic descriptor-allocation guard on a fresh state.
+    let mut fresh = SlubState::new();
+    assert_eq!(
+        slub::create::kmem_cache_create(
+            &mut fresh,
+            &mut model,
+            &zonelist,
+            &ref_order_cfg(),
+            "valid-flags",
+            64,
+            &args,
+            0,
+        ),
+        Err(SlabError::CacheIdOutOfRange(CACHE_NONE))
+    );
+    assert_eq!(fresh.registry.len(), 0);
 }
 
 #[test]

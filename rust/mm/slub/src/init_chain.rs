@@ -190,8 +190,9 @@ pub const ENOMEM: i32 = 12;
 ///
 /// The model: the descriptor OBJECT is allocated from the `kmem_cache`
 /// global cache (the consumption — the slab inuse — observable); the
-/// object ADDRESS is DISCARDED (the descriptor identity = the registry
-/// id — recorded); the zeroing = [`KmemCache::new_zero`] (the full
+/// object ADDRESS is retained in transient `creation_rollback` metadata for
+/// failure cleanup (the registry identity remains the cache id); the zeroing =
+/// [`KmemCache::new_zero`] (the full
 /// `object_size` = 200 bytes — the whole descriptor).
 ///
 /// The baseline's NULL (the allocation failure): the caller's OOM path
@@ -205,6 +206,29 @@ pub fn desc_zalloc(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<u32, SlabError> {
+    // Retry a descriptor whose previous registry insertion failed but whose
+    // cleanup did not complete.  Only the pre-mutation cache mismatch is
+    // retryable; any later cleanup failure is an invariant violation.
+    let retrying_pending = state.pending_descriptor.is_some();
+    if let Some(pending) = state.pending_descriptor {
+        match crate::free::kmem_cache_free(state, model, zonelist, pending.cache_id, pending.addr) {
+            Ok(()) => {
+                state.pending_descriptor = None;
+                if state.restore_error.get() == Some(SlabError::CacheRegistryOverflow) {
+                    state.restore_error.set(None);
+                }
+            }
+            Err(free_error @ SlabError::ObjectCacheMismatch(..)) => {
+                return Err(free_error);
+            }
+            Err(free_error) => {
+                panic!("pending descriptor cleanup failed for {pending:?} with {free_error:?}");
+            }
+        }
+    }
+    if retrying_pending && state.registry.len() >= crate::slab::CACHE_CAP {
+        return Err(SlabError::CacheRegistryOverflow);
+    }
     // The kmem_cache global (fail-loud: CACHE_NONE → the baseline's
     // NULL dereference oops — unreachable within the chain: the
     // callers run after the global is wired).
@@ -234,21 +258,47 @@ pub fn desc_zalloc(
         return Err(SlabError::ZallocOom);
     }
     let obj = obj.expect("descriptor allocation returned an address");
-    // The memset(0, object_size) → the zeroed descriptor.  Registry
-    // insertion is the list_add counterpart; if it fails, return the
+    // kmem_cache_zalloc clears the complete descriptor object before the
+    // caller copies or publishes it.  Keep the allocation private until that
+    // backing transaction succeeds.
+    if let Err(error) = crate::slabmem::zero_bytes(model, obj, kc.object_size as usize) {
+        if let Err(cleanup_error) = crate::free::kmem_cache_free(state, model, zonelist, kc_id, obj)
+        {
+            panic!("descriptor zalloc zeroing rollback failed after {error:?}: {cleanup_error:?}");
+        }
+        return Err(error);
+    }
+    // Registry insertion is the list_add counterpart; if it fails, return the
     // descriptor object to its source cache before propagating the error.
     let id = match state.registry.insert(KmemCache::new_zero()) {
         Ok(id) => id,
         Err(error) => {
-            if let Err(free_error) =
-                crate::free::kmem_cache_free(state, model, zonelist, kc_id, obj)
-            {
-                state.set_restore_error(error);
-                return Err(free_error);
+            state.pending_descriptor = Some(sheaf::ChargedObject {
+                addr: obj,
+                cache_id: kc_id,
+            });
+            match crate::free::kmem_cache_free(state, model, zonelist, kc_id, obj) {
+                Ok(()) => {
+                    state.pending_descriptor = None;
+                    return Err(error);
+                }
+                Err(free_error @ SlabError::ObjectCacheMismatch(..)) => {
+                    state.set_restore_error(error);
+                    return Err(free_error);
+                }
+                Err(free_error) => {
+                    panic!("descriptor insertion cleanup failed after {error:?} with {free_error:?} for object {obj:#x}");
+                }
             }
-            return Err(error);
         }
     };
+    state.creation_rollback[id as usize] = Some(sheaf::CreationRollback {
+        descriptor: Some(sheaf::ChargedObject {
+            addr: obj,
+            cache_id: kc_id,
+        }),
+        ..Default::default()
+    });
     Ok(id)
 }
 
@@ -317,6 +367,121 @@ pub fn do_kmem_cache_create_tail(
     // 7. the per-CPU sheaf init (slub.c:8888).
     init_percpu_sheaves(state, model, zonelist, cache_id)?;
     // 8. err = 0; the sysfs skip (slab_state <= UP — recorded).
+    Ok(())
+}
+
+/// Roll back a failed cache creation through the pinned release order.
+///
+/// The original error is returned after a successful cleanup. If cleanup
+/// itself fails, the original error is retained in `restore_error` and the
+/// cleanup error is returned. Completed steps are cleared from the transient
+/// handle so a later cleanup retry does not free them again.
+fn rollback_creation(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    error: SlabError,
+) -> Result<(), SlabError> {
+    if cache_id as usize >= state.registry.len()
+        && state
+            .creation_rollback
+            .get(cache_id as usize)
+            .is_none_or(Option::is_none)
+    {
+        return Err(error);
+    }
+    let mut rollback = state.creation_rollback[cache_id as usize].unwrap_or_default();
+    let result = (|| {
+        // pcs_destroy: free each initialized main sheaf in CPU order.  The
+        // bootstrap sentinel is not an allocation and needs no release.
+        for cpu in 0..NR_POSSIBLE_CPUS {
+            let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
+            if main == sheaf::SHEAF_NONE || main == sheaf::SHEAF_BOOTSTRAP {
+                continue;
+            }
+            if state.sheaf_pool.get(main)?.size != 0 {
+                return Err(SlabError::SheafNotEmpty(main));
+            }
+            sheaf::free_empty_sheaf(state, model, zonelist, main)?;
+            state.cache_sheaves[cache_id as usize].percpu[cpu].main = sheaf::SHEAF_NONE;
+        }
+        state.cache_sheaves[cache_id as usize] = sheaf::CacheSheaves::ZERO;
+
+        // free_kmem_cache_nodes: release the barn before the node object.
+        if let Some(barn) = rollback.barn.take() {
+            crate::large::kfree(state, model, zonelist, barn.cache_id, barn.addr)?;
+            state.barns[cache_id as usize] = Barn::new();
+            if let Some(entry) = state.creation_rollback[cache_id as usize].as_mut() {
+                entry.barn = None;
+            }
+        }
+        if let Some(node) = rollback.node.take() {
+            crate::large::kfree(state, model, zonelist, node.cache_id, node.addr)?;
+            if let Some(entry) = state.creation_rollback[cache_id as usize].as_mut() {
+                entry.node = None;
+            }
+        }
+
+        // create_cache's out_free_cache: remove only the newest registry
+        // entry, then release the descriptor object.  A completed registry
+        // removal is remembered so a descriptor cleanup retry is safe.
+        if !rollback.registry_removed {
+            state.registry.remove_newest(cache_id)?;
+            rollback.registry_removed = true;
+            if let Some(entry) = state.creation_rollback[cache_id as usize].as_mut() {
+                entry.registry_removed = true;
+            }
+        }
+        if let Some(descriptor) = rollback.descriptor.take() {
+            crate::large::kfree(state, model, zonelist, descriptor.cache_id, descriptor.addr)?;
+            if let Some(entry) = state.creation_rollback[cache_id as usize].as_mut() {
+                entry.descriptor = None;
+            }
+        }
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => {
+            state.creation_rollback[cache_id as usize] = None;
+            Err(error)
+        }
+        Err(cleanup_error) => {
+            state.set_restore_error(error);
+            Err(cleanup_error)
+        }
+    }
+}
+
+/// Transactional form of `do_kmem_cache_create_tail` used by production
+/// creation callers.  The low-level tail remains available for bounded-model
+/// tests; this wrapper supplies the pinned failure cleanup and commits the
+/// descriptor/node/barn ownership on success.
+pub fn do_kmem_cache_create_tail_transaction(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+) -> Result<(), SlabError> {
+    if cache_id as usize >= state.registry.len() {
+        if state
+            .creation_rollback
+            .get(cache_id as usize)
+            .is_some_and(Option::is_some)
+        {
+            let error = state
+                .restore_error
+                .get()
+                .unwrap_or(SlabError::CacheIdOutOfRange(cache_id));
+            return rollback_creation(state, model, zonelist, cache_id, error);
+        }
+        return Err(SlabError::CacheIdOutOfRange(cache_id));
+    }
+    if let Err(error) = do_kmem_cache_create_tail(state, model, zonelist, cache_id) {
+        return rollback_creation(state, model, zonelist, cache_id, error);
+    }
+    state.creation_rollback[cache_id as usize] = None;
     Ok(())
 }
 
@@ -396,9 +561,16 @@ pub fn init_kmem_cache_nodes(
         if n.is_none() {
             return Ok(false);
         }
+        let node = n.expect("node allocation returned an address");
+        state.creation_rollback[cache_id as usize]
+            .get_or_insert_with(Default::default)
+            .node = Some(sheaf::ChargedObject {
+            addr: node,
+            cache_id: kn_id,
+        });
         // [init_kmem_cache_node(n) — the fresh NodeLists (recorded);
-        //  s->per_node[node].node = n — the address discarded
-        //  (recorded).]
+        //  s->per_node[node].node = n — the address is retained in
+        //  `creation_rollback` for PARTIAL-branch failure cleanup (recorded).]
     }
 
     // 4. the barn gate (slub.c:7951-7952).
@@ -408,8 +580,9 @@ pub fn init_kmem_cache_nodes(
     }
 
     // The barn loop (slub.c:7954-7964 — the FULL-state path — the
-    // M-B.13f consumers; the charging address discarded — recorded).
-    match sheaf::kmalloc_charge(
+    // M-B.13f consumers; the charging address is retained in
+    // `creation_rollback` for failure cleanup — recorded).
+    match sheaf::kmalloc_charge_tracked(
         state,
         model,
         zonelist,
@@ -418,7 +591,10 @@ pub fn init_kmem_cache_nodes(
         SLAB_ALLOC_DEFAULT,
         0,
     )? {
-        Some(_addr) => {
+        Some(charged) => {
+            state.creation_rollback[cache_id as usize]
+                .get_or_insert_with(Default::default)
+                .barn = Some(charged);
             // barn_init(barn) (slub.c:3296-3304 — the ≡ fresh Barn +
             // the allocated flag).
             state.barns[cache_id as usize] = Barn::new();
@@ -608,6 +784,8 @@ pub fn bootstrap(
     }
 
     // [4. the list_add — the registry membership (recorded).]
+    // The descriptor and moved per-cache state are now owned by the registry.
+    state.creation_rollback[s_id as usize] = None;
     Ok(s_id)
 }
 
@@ -694,7 +872,7 @@ pub fn create_kmalloc_cache(
         // mergeable state — overrides create_boot_cache's -1; M-B.13f.2).
         s.refcount = 1;
     }
-    if let Err(e) = do_kmem_cache_create_tail(state, model, zonelist, s_id) {
+    if let Err(e) = do_kmem_cache_create_tail_transaction(state, model, zonelist, s_id) {
         panic_or_propagate(name, KMALLOC_INFO_SIZE[idx], e)?;
     }
     // [3./4. — the recorded steps.]
@@ -982,7 +1160,7 @@ pub fn kmem_cache_init<W: Write>(
             order_cfg,
         );
     }
-    if let Err(e) = do_kmem_cache_create_tail(state, model, zonelist, static_kn_id) {
+    if let Err(e) = do_kmem_cache_create_tail_transaction(state, model, zonelist, static_kn_id) {
         panic_or_propagate("kmem_cache_node", KMEM_CACHE_NODE_SIZE, e)?;
     }
     // [6. the hotplug_node_notifier — recorded.]
@@ -1004,7 +1182,7 @@ pub fn kmem_cache_init<W: Write>(
             order_cfg,
         );
     }
-    if let Err(e) = do_kmem_cache_create_tail(state, model, zonelist, static_kc_id) {
+    if let Err(e) = do_kmem_cache_create_tail_transaction(state, model, zonelist, static_kc_id) {
         panic_or_propagate("kmem_cache", BOOT_KMEM_CACHE_SIZE, e)?;
     }
 

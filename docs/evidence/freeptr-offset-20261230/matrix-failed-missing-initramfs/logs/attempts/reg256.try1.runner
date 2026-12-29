@@ -1,0 +1,1 @@
+error: initramfs not found: /tmp/opencode/ferrinux-ref/initramfs-test.cpio.gz (build with tools/tests/initramfs/build_initramfs.sh)

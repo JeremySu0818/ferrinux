@@ -13,7 +13,7 @@ use super::mount::Path;
 use super::open::{FileTable, O_RDWR};
 use super::truncate::O_LARGEFILE;
 use super::{
-    EACCES, EINVAL, ENFILE, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_READ, FMODE_WRITE, NIL, S_IFREG,
+    EACCES, EINVAL, ENOMEM, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_READ, FMODE_WRITE, NIL, S_IFREG,
 };
 
 /// `MFD_*` (uapi/linux/memfd.h).
@@ -76,6 +76,99 @@ impl Default for MemfdTable {
     }
 }
 
+impl MemfdTable {
+    /// Allocate an unpublished memfd entry, or report the model registry's
+    /// exhaustion instead of publishing a file without its private state.
+    fn alloc_entry(&mut self, entry: Memfd) -> Result<usize, i32> {
+        for (i, slot) in self.memfds.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = Some(entry);
+                return Ok(i);
+            }
+        }
+        Err(-ENOMEM)
+    }
+
+    /// Release an entry whose file was never published.
+    fn free_entry(&mut self, handle: usize) -> bool {
+        if self
+            .memfds
+            .get(handle)
+            .is_some_and(|entry| entry.as_ref().is_some_and(|entry| entry.allocated))
+        {
+            self.memfds[handle] = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Default)]
+struct MemfdCreation {
+    memfd: Option<usize>,
+    inode: Option<usize>,
+    dentry: Option<usize>,
+    file: Option<usize>,
+    fd: Option<usize>,
+    fd_installed: bool,
+}
+
+impl MemfdCreation {
+    /// Undo a failed creation in the pinned `FD_ADD` cleanup order. Every
+    /// handle was allocated under these exclusive table borrows, so a failed
+    /// cleanup is a model invariant violation rather than a new errno path.
+    fn cleanup(
+        self,
+        fds: &mut FdTable,
+        dentries: &mut DentryTable,
+        inodes: &mut InodeTable,
+        files: &mut FileTable,
+        memfds: &mut MemfdTable,
+        error: i32,
+    ) {
+        if let Some(fd) = self.fd {
+            if self.fd_installed {
+                let file = self.file.expect("installed fd without file");
+                assert!(
+                    fds.get(fd).is_some_and(|entry| entry.file == file),
+                    "memfd_create rollback after {error}: fd/file mismatch"
+                );
+                fds.fds[fd] = None;
+            } else {
+                assert!(
+                    fds.put_unused_fd(fd),
+                    "memfd_create rollback after {error}: fd release failed"
+                );
+            }
+        }
+        if let Some(file) = self.file {
+            assert!(
+                files.fput(file),
+                "memfd_create rollback after {error}: file fput failed"
+            );
+        }
+        if let Some(dentry) = self.dentry {
+            assert!(
+                dentries.dput(dentry),
+                "memfd_create rollback after {error}: dentry dput failed"
+            );
+        }
+        if let Some(inode) = self.inode {
+            assert!(
+                inodes.iput(inode),
+                "memfd_create rollback after {error}: inode iput failed"
+            );
+        }
+        if let Some(handle) = self.memfd {
+            assert!(
+                memfds.free_entry(handle),
+                "memfd_create rollback after {error}: entry free failed"
+            );
+        }
+    }
+}
+
 /// `sanitize_flags()` (mm/memfd.c:415): unknown
 /// bits (allowing the huge-page encoding only
 /// with `MFD_HUGETLB`), the `MFD_EXEC` /
@@ -128,50 +221,62 @@ pub fn memfd_create(
     name[..MFD_NAME_PREFIX.len()].copy_from_slice(MFD_NAME_PREFIX);
     name[MFD_NAME_PREFIX.len()..MFD_NAME_PREFIX.len() + uname.len()].copy_from_slice(uname);
     let name_len = MFD_NAME_PREFIX.len() + uname.len();
-    let ino = inodes.new_inode(0).map_err(|_| -ENFILE)?;
-    let mut mode = S_IFREG | 0o600;
-    if flags & MFD_NOEXEC_SEAL != 0 {
-        mode &= !0o111; // exec bits cleared
-    }
-    inodes.get_mut(ino).unwrap().i_mode = mode;
-    let d = dentries
-        .d_alloc(NIL, &name[..name_len])
-        .map_err(|_| -ENFILE)?;
-    dentries.d_instantiate(d, ino);
-    let f = files.alloc_empty_file(O_RDWR | O_LARGEFILE)?;
-    {
-        let f = files.get_mut(f).unwrap();
-        f.f_path = Path {
-            mnt: NIL,
-            dentry: d,
+    let mut created = MemfdCreation::default();
+    let result = (|| -> Result<usize, i32> {
+        // FD_ADD reserves the fd before evaluating memfd_alloc_file. The
+        // private Memfd entry is allocated after file preparation and before
+        // publication, so a full registry cannot produce a partial success.
+        let fd = fds.alloc_fd(0)?;
+        created.fd = Some(fd);
+        let ino = inodes.new_inode(0)?;
+        created.inode = Some(ino);
+        let mut mode = S_IFREG | 0o600;
+        if flags & MFD_NOEXEC_SEAL != 0 {
+            mode &= !0o111; // exec bits cleared
+        }
+        inodes.get_mut(ino).unwrap().i_mode = mode;
+        let d = dentries.d_alloc_pseudo(&name[..name_len])?;
+        created.dentry = Some(d);
+        dentries.d_instantiate(d, ino);
+        let f = files.alloc_empty_file(O_RDWR | O_LARGEFILE)?;
+        created.file = Some(f);
+        {
+            let f = files.get_mut(f).unwrap();
+            f.f_path = Path {
+                mnt: NIL,
+                dentry: d,
+            };
+            f.f_mode = FMODE_READ
+                | FMODE_WRITE
+                | FMODE_CAN_READ
+                | FMODE_CAN_WRITE
+                | super::FMODE_LSEEK
+                | super::FMODE_PREAD
+                | super::FMODE_PWRITE
+                | super::FMODE_ATOMIC_POS;
+        }
+        let entry = Memfd {
+            name,
+            name_len,
+            flags,
+            seals: if flags & MFD_NOEXEC_SEAL != 0 {
+                F_SEAL_EXEC
+            } else {
+                0
+            },
+            allocated: true,
         };
-        f.f_mode = FMODE_READ
-            | FMODE_WRITE
-            | FMODE_CAN_READ
-            | FMODE_CAN_WRITE
-            | super::FMODE_LSEEK
-            | super::FMODE_PREAD
-            | super::FMODE_PWRITE
-            | super::FMODE_ATOMIC_POS;
-    }
-    let entry = Memfd {
-        name,
-        name_len,
-        flags,
-        seals: if flags & MFD_NOEXEC_SEAL != 0 {
-            F_SEAL_EXEC
-        } else {
-            0
-        },
-        allocated: true,
-    };
-    for slot in memfds.memfds.iter_mut() {
-        if slot.is_none() {
-            *slot = Some(entry);
-            break;
+        let handle = memfds.alloc_entry(entry)?;
+        created.memfd = Some(handle);
+        fds.install(fd, f, flags & MFD_CLOEXEC != 0)?;
+        created.fd_installed = true;
+        Ok(fd)
+    })();
+    match result {
+        Ok(fd) => Ok(fd),
+        Err(error) => {
+            created.cleanup(fds, dentries, inodes, files, memfds, error);
+            Err(error)
         }
     }
-    let fd = fds.alloc_fd(0)?;
-    fds.install(fd, f, flags & MFD_CLOEXEC != 0)?;
-    Ok(fd)
 }

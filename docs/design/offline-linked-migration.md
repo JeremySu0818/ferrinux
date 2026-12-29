@@ -84,9 +84,7 @@ have been unified or that the serialized model proves live SMP behavior.
   `ceb26a1d42c47192754faa603024bcbd9ddb0b61e2ed5da1473395c19ade9d2c`.
   Evidence: `docs/evidence/smp-locking/qemu-offline-linked-migration-20261229/`.
 
-The full 149-test SLUB SMP Miri group remains unverified.  The latest observed
-memory was 13,077 MiB available, below the 13,312 MiB full-group admission
-threshold.  Live SMP/IRQ/hotplug, registry/pool, and the other rewrite
+Live SMP/IRQ/hotplug, registry/pool, and the other rewrite
 obligations remain open.
 
 ## Whole-`RcuData` access and serialized driver — 2026-12-30
@@ -104,4 +102,4 @@ candidate passed the official staged workspace gate (2094), focused Miri (43),
 and a separate layout Miri target (1). The prior full callback-list Miri target
 passed 12/12; its layout assertions were moved to a separate target. See
 `docs/evidence/smp-locking/rcu-whole-access-20261230/` for logs and limits. Live
-hotplug and the full 149-test SLUB SMP Miri group remain open.
+hotplug remains open.

@@ -107,3 +107,62 @@ and rollback compare the prior head and count with one recorded pair.
 an injected stale head at unchanged inuse and constructor writes across
 reuse. Release of a nonempty pool, policy flags and multislab allocation
 remain open.
+
+## PCP-drain preflight increment — 2026-12-30 (scratch)
+
+The scratch candidate adds read-only prepare, all-zone trylock, split-geometry,
+and selected-PCP-drain preflight before the SLUB record/accounting commit and
+at the buddy free entry. The out-of-range PCP drain regression now preserves
+the pool, page metadata, vmstat, PCP state, and slab membership on `BadRange`,
+and a repaired retry returns the slab to the buddy. An unvisited bad PCP entry
+remains a neighboring success control. See
+[the focused evidence](../../evidence/pool-pcp-preflight-20261230/README.md).
+
+This does not close the pool row. Later intrusive buddy-list failures,
+consumer-side failure injection between buddy return and slot clearing,
+whole-slab policy through a real production teardown caller, multi-slab growth,
+cache flags, and all stale-handle consumers remain open. Live hotplug remains a separate gate.
+
+## First-buddy list preflight increment — 2026-12-30 (scratch)
+
+The next scratch increment validates the first buddy merge's migratetype and
+both intrusive-list link resolutions read-only before the SLUB record/accounting
+commit and at the buddy free entry. A corrupted `prev` link now returns
+`CorruptList` without losing the pool, page metadata, vmstat, PCP state, or buddy
+links; repairing it permits retry, while a valid-buddy control still succeeds.
+See [the focused evidence](../../evidence/buddy-list-preflight-20261230/README.md).
+Later merge iterations and the other boundaries above remain open; this does not
+close `pool`, `files`, or `smp`.
+
+## Second-buddy merge preflight increment — 2026-12-30 (scratch)
+
+The next scratch increment walks same-migratetype buddy deletions in merge order
+read-only. A corrupted second buddy's `prev` link now returns `CorruptList`
+before the SLUB record/accounting and earlier buddy state are lost; repairing it
+permits retry, and a valid-chain control still coalesces and releases. See
+[the focused evidence](../../evidence/second-buddy-preflight-20261230/README.md).
+Map-changing merges, later recovery, and the other boundaries above remain open;
+this does not close `pool`, `files`, or `smp`.
+
+## Final free-list insertion preflight increment — 2026-12-30 (scratch)
+
+The next scratch increment validates the final merge plan's migratetype and
+destination head `next` link read-only. A corrupted final free-list link now
+returns `CorruptList` before the SLUB record/accounting, PCP state, page
+metadata, free-area links, or counters are lost; repairing it permits retry,
+and a valid-head control still releases. See
+[the focused evidence](../../evidence/final-free-list-preflight-20261230/README.md).
+Map-changing plans, later recovery, and the other boundaries above remain open;
+this does not close `pool`, `files`, or `smp`.
+
+## Map-changing reachability audit — 2026-12-30 (scratch)
+
+The attempted usemap failure injection did not reach `change_pageblock_range`:
+clearing the section pointer makes every migratetype read zero, eliminating the
+cross-migratetype branch. The large-kmalloc dispatch was reached, but the free
+returned `Ok(())`; this is a fixture limitation, not a passing recovery proof or
+a new production defect. Experimental test edits were reverted. A future test
+must preserve initial migratetype reads while independently failing the later
+usemap write, or use another production-backed counterexample. See
+[the audit evidence](../../evidence/map-changing-reachability-20261230/README.md).
+The map-changing recovery gate remains open.

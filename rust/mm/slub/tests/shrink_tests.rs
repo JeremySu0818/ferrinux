@@ -277,6 +277,78 @@ fn kmem_cache_zalloc_zeroes_and_alloc_node() {
 }
 
 #[test]
+fn kmem_cache_zalloc_full_object_failure_and_retry() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let mut cache = test_cache("shrink-z128");
+    cache.object_size = 128;
+    cache.size = 128;
+    cache.oo = oo(1, 32);
+    cache.min = cache.oo;
+    let a = state.registry.insert(cache).unwrap();
+    state.barns[a as usize].allocated = true;
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 1, MIGRATE_UNMOVABLE as usize, 3030)
+        .unwrap();
+    let zonelist = [ZONE_DMA];
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zonelist,
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("seeded slab");
+    assert_eq!(slab.base_pfn, 3030);
+    let mut out = [0u64; 1];
+    let s = *state.registry.get(a).unwrap();
+    alloc_from_new_slab(
+        &mut model,
+        &mut state.node_lists[a as usize],
+        &s,
+        slab.base_pfn,
+        &mut out,
+        1,
+    )
+    .unwrap();
+    let main = state.sheaf_pool.alloc(a, 4).unwrap();
+    let sheaf = state.sheaf_pool.get_mut(main).unwrap();
+    sheaf.objects[0] = out[0];
+    sheaf.size = 1;
+    state.cache_sheaves[a as usize].percpu[0].main = main;
+
+    let p = out[0];
+    slabmem::write_bytes(&mut model, p, &[0xA5; 128]).unwrap();
+    slub::free::kmem_cache_free(&mut state, &mut model, &zonelist, a, p).unwrap();
+    let inuse_before = slabmem::inuse(&model, p >> 12).unwrap();
+    let mut before = [0u8; 128];
+    slabmem::read_into(&model, p, &mut before).unwrap();
+    let short_len = p as usize + 64;
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; short_len].into_boxed_slice())),
+    );
+    let result = kmem_cache_zalloc(&mut state, &mut model, &zonelist, a, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::BackingOutOfRange(p, 128)));
+    assert_eq!(slabmem::inuse(&model, p >> 12).unwrap(), inuse_before);
+    let mut after = [0u8; 128];
+    slabmem::read_into(&model, p, &mut after).unwrap();
+    assert_eq!(after, before, "cleanup must not leave a partial zeroing");
+
+    let q = kmem_cache_zalloc(&mut state, &mut model, &zonelist, a, GFP_KERNEL)
+        .unwrap()
+        .expect("retry after repair");
+    assert_eq!(q, p);
+    let mut buf = [0xA5u8; 128];
+    slabmem::read_into(&model, q, &mut buf).unwrap();
+    assert!(buf.iter().all(|&b| b == 0));
+}
+
+#[test]
 fn kmem_cache_shrink_flushes_then_shrinks() {
     let mut model = seeded_model();
     let mut state = SlubState::new();

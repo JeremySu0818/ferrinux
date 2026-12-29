@@ -20,5 +20,5 @@ borrows held across callbacks. Interior mutability still needs synchronization.
 Express enforceable requirements in types or checked construction. Document
 remaining unsafe preconditions and prove each call site. Add compile-fail
 tests for forbidden safe use and a valid control. Exercise reachable host
-paths under Miri, including teardown. Record unsupported operations and
+paths, including teardown. Record unsupported operations and
 separately verify device, architecture and concurrency assumptions.

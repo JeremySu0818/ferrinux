@@ -11,8 +11,8 @@ use super::inode::InodeTable;
 use super::mount::Path;
 use super::open::{FileTable, O_NONBLOCK, O_RDWR};
 use super::{
-    EINVAL, ENFILE, ENOMEM, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_NOWAIT, FMODE_READ, FMODE_WRITE,
-    NIL, S_IFCHR,
+    EINVAL, ENOMEM, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_NOWAIT, FMODE_READ, FMODE_WRITE, NIL,
+    S_IFCHR,
 };
 
 /// `EFD_SEMAPHORE` (uapi/linux/eventfd.h).
@@ -54,21 +54,123 @@ impl Default for EventfdTable {
 }
 
 impl EventfdTable {
-    /// Allocate a ctx with the next ida identity.
+    /// Allocate an unpublished context slot. The IDA identity is assigned
+    /// separately after file preparation, as in the pinned operation.
     pub fn alloc(&mut self, count: u64, flags: u32) -> Result<usize, i32> {
         for (i, slot) in self.ctxs.iter_mut().enumerate() {
             if slot.is_none() {
                 *slot = Some(EventfdCtx {
                     count,
                     flags,
-                    id: self.next_id,
+                    id: u32::MAX,
                     allocated: true,
                 });
-                self.next_id += 1;
                 return Ok(i);
             }
         }
         Err(-ENOMEM)
+    }
+
+    /// Assign the next IDA identity after the anonymous file exists.
+    fn assign_id(&mut self, handle: usize) {
+        let ctx = self.ctxs[handle].as_mut().expect("eventfd context missing");
+        assert_eq!(ctx.id, u32::MAX, "eventfd ID assigned twice");
+        ctx.id = self.next_id;
+        self.next_id += 1;
+    }
+
+    /// Release a context that has not been retained by a published file.
+    pub fn free(&mut self, handle: usize) -> bool {
+        if self
+            .ctxs
+            .get(handle)
+            .is_some_and(|ctx| ctx.as_ref().is_some_and(|ctx| ctx.allocated))
+        {
+            self.ctxs[handle] = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Default)]
+struct EventfdCreation {
+    ctx: Option<usize>,
+    inode: Option<usize>,
+    dentry: Option<usize>,
+    file: Option<usize>,
+    fd: Option<usize>,
+    fd_installed: bool,
+}
+
+fn release_eventfd_fd(
+    fds: &mut FdTable,
+    fd: usize,
+    file: Option<usize>,
+    installed: bool,
+    error: i32,
+) {
+    if installed {
+        let file = file.expect("installed fd without file");
+        assert!(
+            fds.get(fd).is_some_and(|entry| entry.file == file),
+            "eventfd cleanup after {error}: fd/file mismatch"
+        );
+        fds.fds[fd] = None;
+    } else {
+        assert!(
+            fds.put_unused_fd(fd),
+            "eventfd cleanup after {error}: fd release failed"
+        );
+    }
+}
+
+impl EventfdCreation {
+    fn new(ctx: usize) -> Self {
+        Self {
+            ctx: Some(ctx),
+            ..Default::default()
+        }
+    }
+
+    /// Undo a failed creation in the pinned `FD_PREPARE` cleanup order.
+    fn cleanup(
+        self,
+        fds: &mut FdTable,
+        dentries: &mut DentryTable,
+        inodes: &mut InodeTable,
+        files: &mut FileTable,
+        ctxs: &mut EventfdTable,
+        error: i32,
+    ) {
+        if let Some(fd) = self.fd {
+            release_eventfd_fd(fds, fd, self.file, self.fd_installed, error);
+        }
+        if let Some(file) = self.file {
+            assert!(
+                files.fput(file),
+                "eventfd cleanup after {error}: file fput failed"
+            );
+        }
+        if let Some(dentry) = self.dentry {
+            assert!(
+                dentries.dput(dentry),
+                "eventfd cleanup after {error}: dentry dput failed"
+            );
+        }
+        if let Some(inode) = self.inode {
+            assert!(
+                inodes.iput(inode),
+                "eventfd cleanup after {error}: inode iput failed"
+            );
+        }
+        if let Some(ctx) = self.ctx {
+            assert!(
+                ctxs.free(ctx),
+                "eventfd cleanup after {error}: context free failed"
+            );
+        }
     }
 }
 
@@ -89,25 +191,43 @@ pub fn do_eventfd(
         return Err(-EINVAL);
     }
     let ctx = ctxs.alloc(count, flags)?;
-    let ino = inodes.new_inode(0).map_err(|_| -ENFILE)?;
-    {
-        let o = inodes.get_mut(ino).unwrap();
-        o.i_mode = S_IFCHR | 0o600;
+    let mut created = EventfdCreation::new(ctx);
+    let result = (|| -> Result<usize, i32> {
+        // FD_PREPARE reserves the fd before evaluating the anonymous file
+        // allocation. Earlier failures must not consume an IDA identity.
+        let fd = fds.alloc_fd(0)?;
+        created.fd = Some(fd);
+        let ino = inodes.new_inode(0)?;
+        created.inode = Some(ino);
+        {
+            let o = inodes.get_mut(ino).unwrap();
+            o.i_mode = S_IFCHR | 0o600;
+        }
+        let d = dentries.d_alloc_pseudo(b"[eventfd]")?;
+        created.dentry = Some(d);
+        dentries.d_instantiate(d, ino);
+        let file_flags = (flags & EFD_SHARED_FCNTL_FLAGS) | O_RDWR;
+        let f = files.alloc_anon_file(file_flags)?;
+        created.file = Some(f);
+        {
+            let f = files.get_mut(f).unwrap();
+            f.f_path = Path {
+                mnt: NIL,
+                dentry: d,
+            };
+            f.f_mode = FMODE_READ | FMODE_WRITE | FMODE_CAN_READ | FMODE_CAN_WRITE | FMODE_NOWAIT;
+        }
+        // The pin assigns ctx->id after file preparation and before publication.
+        ctxs.assign_id(ctx);
+        fds.install(fd, f, flags & O_CLOEXEC != 0)?;
+        created.fd_installed = true;
+        Ok(fd)
+    })();
+    match result {
+        Ok(fd) => Ok(fd),
+        Err(error) => {
+            created.cleanup(fds, dentries, inodes, files, ctxs, error);
+            Err(error)
+        }
     }
-    let d = dentries.d_alloc(NIL, b"[eventfd]").map_err(|_| -ENFILE)?;
-    dentries.d_instantiate(d, ino);
-    let file_flags = (flags & EFD_SHARED_FCNTL_FLAGS) | O_RDWR;
-    let f = files.alloc_empty_file(file_flags)?;
-    {
-        let f = files.get_mut(f).unwrap();
-        f.f_path = Path {
-            mnt: NIL,
-            dentry: d,
-        };
-        f.f_mode = FMODE_READ | FMODE_WRITE | FMODE_CAN_READ | FMODE_CAN_WRITE | FMODE_NOWAIT;
-    }
-    let fd = fds.alloc_fd(0)?;
-    fds.install(fd, f, flags & O_CLOEXEC != 0)?;
-    let _ = ctx;
-    Ok(fd)
 }

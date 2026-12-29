@@ -12,8 +12,8 @@ use super::inode::InodeTable;
 use super::mount::Path;
 use super::open::{FileTable, O_NONBLOCK, O_RDONLY};
 use super::{
-    EBADF, EEXIST, EINVAL, ENFILE, ENOMEM, FMODE_CAN_READ, FMODE_READ, LOOKUP_DIRECTORY,
-    LOOKUP_FOLLOW, NIL, S_IFDIR, S_IFMT,
+    EBADF, EEXIST, EINVAL, ENOMEM, FMODE_CAN_READ, FMODE_READ, LOOKUP_DIRECTORY, LOOKUP_FOLLOW,
+    NIL, S_IFDIR, S_IFMT,
 };
 
 /// `IN_*` event bits (uapi/linux/inotify.h).
@@ -136,6 +136,90 @@ impl InotifyTable {
         }
         Err(-ENOMEM)
     }
+
+    /// Release a newly allocated group whose file was never published.
+    fn free_group(&mut self, handle: usize) -> bool {
+        if self.groups.get(handle).is_some_and(|group| {
+            group.as_ref().is_some_and(|group| {
+                group.allocated && group.watches.iter().all(|watch| watch.is_none())
+            })
+        }) {
+            self.groups[handle] = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[derive(Default)]
+struct InotifyCreation {
+    group: usize,
+    inode: Option<usize>,
+    dentry: Option<usize>,
+    file: Option<usize>,
+    fd: Option<usize>,
+    fd_installed: bool,
+}
+
+impl InotifyCreation {
+    fn new(group: usize) -> Self {
+        Self {
+            group,
+            ..Default::default()
+        }
+    }
+
+    /// Undo a failed creation in the pinned `FD_ADD` cleanup order. Every
+    /// handle was allocated under these exclusive table borrows, so a failed
+    /// cleanup is a model invariant violation rather than a new errno path.
+    fn cleanup(
+        self,
+        fds: &mut FdTable,
+        dentries: &mut DentryTable,
+        inodes: &mut InodeTable,
+        files: &mut FileTable,
+        groups: &mut InotifyTable,
+        error: i32,
+    ) {
+        if let Some(fd) = self.fd {
+            if self.fd_installed {
+                let file = self.file.expect("installed fd without file");
+                assert!(
+                    fds.get(fd).is_some_and(|entry| entry.file == file),
+                    "do_inotify_init rollback after {error}: fd/file mismatch"
+                );
+                fds.fds[fd] = None;
+            } else {
+                assert!(
+                    fds.put_unused_fd(fd),
+                    "do_inotify_init rollback after {error}: fd release failed"
+                );
+            }
+        }
+        if let Some(file) = self.file {
+            assert!(
+                files.fput(file),
+                "do_inotify_init rollback after {error}: file fput failed"
+            );
+        }
+        if let Some(dentry) = self.dentry {
+            assert!(
+                dentries.dput(dentry),
+                "do_inotify_init rollback after {error}: dentry dput failed"
+            );
+        }
+        if let Some(inode) = self.inode {
+            assert!(
+                inodes.iput(inode),
+                "do_inotify_init rollback after {error}: inode iput failed"
+            );
+        }
+        assert!(
+            groups.free_group(self.group),
+            "do_inotify_init rollback after {error}: group free failed"
+        );
+    }
 }
 
 /// `inotify_arg_to_mask()` (fs/notify/inotify/inotify_user.c:99).
@@ -175,23 +259,43 @@ pub fn do_inotify_init(
         return Err(-EINVAL);
     }
     let group = groups.alloc_group()?;
-    let ino = inodes.new_inode(0).map_err(|_| -ENFILE)?;
-    inodes.get_mut(ino).unwrap().i_private = group as u64;
-    inodes.get_mut(ino).unwrap().i_fop = INOTIFY_FOPS;
-    let d = dentries.d_alloc(NIL, b"inotify").map_err(|_| -ENFILE)?;
-    dentries.d_instantiate(d, ino);
-    let f = files.alloc_empty_file(O_RDONLY | flags)?;
-    {
-        let f = files.get_mut(f).unwrap();
-        f.f_path = Path {
-            mnt: NIL,
-            dentry: d,
-        };
-        f.f_mode = FMODE_READ | FMODE_CAN_READ;
+    let mut created = InotifyCreation::new(group);
+    let result = (|| -> Result<usize, i32> {
+        // FD_ADD reserves the fd before evaluating the anonymous file
+        // allocation. Earlier failures must release the group as well.
+        let fd = fds.alloc_fd(0)?;
+        created.fd = Some(fd);
+        let ino = inodes.new_inode(0)?;
+        created.inode = Some(ino);
+        {
+            let o = inodes.get_mut(ino).unwrap();
+            o.i_private = group as u64;
+            o.i_fop = INOTIFY_FOPS;
+        }
+        let d = dentries.d_alloc_pseudo(b"inotify")?;
+        created.dentry = Some(d);
+        dentries.d_instantiate(d, ino);
+        let f = files.alloc_anon_file(O_RDONLY | flags)?;
+        created.file = Some(f);
+        {
+            let f = files.get_mut(f).unwrap();
+            f.f_path = Path {
+                mnt: NIL,
+                dentry: d,
+            };
+            f.f_mode = FMODE_READ | FMODE_CAN_READ;
+        }
+        fds.install(fd, f, flags & IN_CLOEXEC != 0)?;
+        created.fd_installed = true;
+        Ok(fd)
+    })();
+    match result {
+        Ok(fd) => Ok(fd),
+        Err(error) => {
+            created.cleanup(fds, dentries, inodes, files, groups, error);
+            Err(error)
+        }
     }
-    let fd = fds.alloc_fd(0)?;
-    fds.install(fd, f, flags & IN_CLOEXEC != 0)?;
-    Ok(fd)
 }
 
 /// Resolve the inotify group for an fd; `-EBADF`

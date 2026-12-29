@@ -1,0 +1,54 @@
+# Baseline regression run (production implementation unchanged).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-preflight-baseline-20261230 \
+  cargo test --locked -p slub --test slab_tests alloc_from_new_slab_
+
+# Fixed focused run and complete SLUB gates.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-preflight-fixed-20261230 \
+  cargo test --locked -p slub --test slab_tests alloc_from_new_slab_
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-slub-debug-20261230 \
+  cargo test --locked -p slub
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-slub-release-20261230 \
+  cargo test --release --locked -p slub
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-clippy-20261230 \
+  cargo clippy --locked -p slub --all-targets
+rustfmt --edition 2021 --check rust/mm/slub/src/slab.rs rust/mm/slub/tests/slab_tests.rs
+
+# Official staged workspace gate (external target avoids tmpfs quota).
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-workspace-20261230 \
+  FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  python3 tools/tests/context.py --exercise \
+  docs/evidence/slab-partial-preflight-20261230/workspace-debug.log.gz
+
+# Payload build and verification. Temporary target symlinks were needed because
+# xtask has hardcoded artifact lookups; generated metadata was restored after.
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-payload-20261230 \
+  cargo run --locked -p xtask -- build \
+  --milestone slab-partial-preflight-20261230 \
+  --record build-record-slab-partial-preflight-20261230.json
+CARGO_TARGET_DIR=/home/jeremy/.cache/ferrinux/slab-partial-payload-20261230 \
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+# Completed and ACKed QEMU job f542e6557784, using the main checkout's pinned
+# goldens and the same immutable image. The flag256 second attempt was the
+# documented bounded PIT retry; all final comparisons passed.
+env FERRINUX_REF_ROOT=/home/jeremy/ferrinux-ref \
+  FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  TMPDIR=/tmp/opencode \
+  bash /home/jeremy/ferrinux/tools/tests/run_matrix.sh \
+  slab-partial-preflight-20261230-golden \
+  /tmp/opencode/registry-rollback-probe/dist/ferrinux-mb1-x86_64.bin
+
+# Supplementary condition checks with explicit .log.meta paths.
+for mem in 256 512 2048 4096; do
+  runner="/tmp/opencode/matrix-slab-partial-preflight-20261230-golden/logs/attempts/reg${mem}.try1.runner"
+  log=$(sed -n 's/^\[run_kernel\] log: *//p' "$runner")
+  case "$mem" in
+    256) golden=reference-m256-boot ;;
+    512) golden=reference-m512-boot ;;
+    2048) golden=reference-defconfig-boot ;;
+    4096) golden=reference-m4096-boot ;;
+  esac
+  python3 /home/jeremy/ferrinux/tools/tests/compare_boot.py \
+    --golden "/home/jeremy/ferrinux/tests/golden/${golden}.log" \
+    --replacement "$log" --replacement-meta "$log.meta"
+done

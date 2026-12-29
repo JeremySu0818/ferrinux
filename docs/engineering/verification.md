@@ -44,7 +44,7 @@ observations unchanged, add a distinguishing case or keep the gate open.
 ## When to run full suites
 
 - **During edits**, reproduce the failure and exercise the affected path,
-  its neighboring control and the caller. Use a focused Miri case for quick
+  its neighboring control and the caller. Use a focused regression for quick
   feedback on an unsafe change. Finish related edits, formatting, lint fixes
   and cheap checks before launching expensive suites.
 - **Before launch**, check `python3 tools/tests/jobs.py list` and existing
@@ -54,15 +54,14 @@ observations unchanged, add a distinguishing case or keep the gate open.
   insufficient. Keep working on independent tasks while a matching job runs.
 - **At a stable candidate**, run each required full gate once. A targeted
   probe cannot satisfy a full gate. Preserve all cases and concurrency checks.
-  The group command below selects the SLUB SMP suite. Adding a
-  progress note or collecting evidence does not trigger it.
+  Progress notes and evidence alone do not trigger a new suite.
 - **After a change**, identify which results it invalidates. Retest the
   affected targets. For example, changing only a defer test requires a fresh
   defer target. A shared allocator change can invalidate every consumer.
   If impact is uncertain, cover the full affected set. Preserve the workspace
   hook's exact HEAD and staged input requirements and all closure rules.
 - **For documentation or evidence only**, run documentation and review
-  checks. Do not repeat Miri, payload builds or boot matrices unless their
+  checks. Do not repeat payload builds or boot matrices unless their
   inputs changed, evidence is missing for a required claim or a discrepancy
   needs investigation. An interrupted run remains unverified.
 
@@ -120,60 +119,19 @@ establish coverage.
 | Trigger | Probe and observation |
 |---|---|
 | Arithmetic, assertions, cfg or optimization-sensitive effects | Run affected crates with `cargo test --release --locked -p NAME`. Compare boundary results and state across profiles and relevant configurations. |
-| Unsafe, layout or address stability | Run reachable host paths under Miri, compile-fail misuse and valid controls. Check actual target layout and caller lifetimes separately. |
+| Unsafe, layout or address stability | Run reachable host paths with compile-fail misuse and valid controls. Check actual target layout and caller lifetimes separately. |
 | Ownership, partial effects or fallible transfer | Inject failure around publication. Observe rollback, identity, retry, teardown and reuse. |
 | Shared state, callbacks or device activity | Force adverse schedules and pressure. Check permitted orders, restoration, eventual progress and hardware effects. |
 | Interface or configuration | Vary representation, permissions, feature selection and error precedence through a real consumer. |
 | Oracle or runner changes | Feed a known divergence, missing case and failed process. Verify rejection and retention of diagnostics. |
 
-### Parallel Miri targets
+### Native targets
 
-Each independent expensive group should be a separate integration target.
-For SLUB SMP put it directly in `rust/mm/slub/tests/smp_<topic>.rs`.
-Use small fixtures when they exercise the full contract. Keep cases that
-need the same process to expose shared state races together. Preserve
-existing full suites including `sheaf_tests`. A new page-heavy case there
-repeats a 65,536-page setup. Check the new group in the native test list
-and with `python3 tools/tests/run_miri.py -p slub --slub-smp --list-targets`.
-This preview runs no tests. The group keeps the original six required
-targets and includes every direct `smp_*.rs` test. Add explicit `-t` options
-for affected targets outside the group. Use the appropriate package for
-other crates.
-
-Stage the intended Rust inputs. Use the build-once runner for multiple
-integration targets with a [detached worker](context.md#running-tests-while-working).
-Adapt the handoff fields to the actual work.
-
-```sh
-run=$(mktemp -d)
-export MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1'
-python3 tools/tests/jobs.py start --rust-snapshot \
-  --why 'Check SLUB ownership and IRQ retries under Miri' \
-  --work 'Trace the next independent allocator caller against the pin' \
-  --resume 'Inspect every target log and count, compare the staged snapshot' \
-  --log "$run/runner.log" -- python3 tools/tests/run_miri.py -p slub \
-  --slub-smp --log-dir "$run/miri"
-```
-
-The runner preserves `MIRIFLAGS` (the default is the existing
-`-Zmiri-ignore-leaks` gate), builds all artifacts once, and invokes each
-JSON run-info artifact directly with `cargo-miri runner`. It does not filter or
-partition tests within a target: Miri/nextest per-test recompilation and the
-associated cross-test race blind spot would change the validation semantics.
-Check memory and active jobs before raising concurrency. A single sheaf
-process exceeded 10 GiB RSS here. The 4 GiB estimate below can be low.
-Prioritize unrelated work over duplicating a running target.
-The pool overlaps independent targets only; an individual target remains
-single-actual-CPU bound. A host `--list` pass and exact observed-test/count checks prevent a subset or
-warning-interrupted test from passing silently. A target must pass every listed
-test. Empty suites and any ignored tests fail the gate, even when the child
-process exits successfully. All targets run, and raw logs,
-`summary.txt`, and `results.json` are retained. The runner serializes suites across worktrees. Within a suite, CPU affinity,
-target count and memory guide the default parallelism. `--jobs` or
-`FERRINUX_MIRI_JOBS` requests a worker count subject to the memory budget.
-See [job delivery](job-delivery.md) for memory settings and limitations.
-See
-`docs/evidence/smp-locking/miri-parallel.md` for measurements and limitations.
+Keep independent expensive groups in separate integration targets and shared
+race checks together. For SLUB SMP use `rust/mm/slub/tests/smp_<topic>.rs`.
+From `rust/`, check discovery with `cargo test --locked -p slub -- --list`.
+Run a focused target with `cargo test --locked -p slub --test NAME` and the
+complete crate with `cargo test --locked -p slub`. Inspect counts and skips.
 
 ## Full acceptance
 

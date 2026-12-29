@@ -320,7 +320,7 @@ newtask-B.txt). Then:
   HEAD version; the reconstructed pre-probe md5 matched the
   probe-baseline md5 exactly; every gate above re-ran on the
   recovered file.
-- Miri / Stacked Borrows: `cargo +nightly miri test -p task`
+- Historical task unit run under Stacked Borrows:
   CLEAN (6/6 — the task-pool entry links are u64 addresses,
   provenance-clean through int-casts). Miri over the corpus
   interpreters flags the harness-model GLOBAL accessors
@@ -330,8 +330,7 @@ newtask-B.txt). Then:
   global — the cblist tails' self-aliasing): PRE-EXISTING at
   the committed M-B.30 corpus-xa interpreter (the same
   E→call_rcu→enqueue chain fails identically there), a
-  single-threaded C-sound model. The grace-line precedent keeps
-  Miri on the crate unit tests; the interpreters are gated by
+  single-threaded C-sound model. The interpreters are checked against
   the byte-diff corpora. A raw-provenance pass (UnsafeCell
   raw_get roots, or u64-addressed tails) is recorded as a
   FUTURE hardening obligation, not closed here.

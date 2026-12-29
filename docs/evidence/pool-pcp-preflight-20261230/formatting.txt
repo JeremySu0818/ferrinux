@@ -1,0 +1,12 @@
+Formatting checks for the final scratch source
+
+`cargo fmt -p slub -- --check` passed (empty log).
+
+`cargo fmt -p buddy -- --check` exits 1 because of pre-existing formatting in
+buddy files. The current objfree.rs diagnostics are exactly the same four
+hunks at lines 114, 396, 845, and 1091 as the base-file `rustfmt --check`;
+there is no diagnostic in the newly added 1406-1660 range. The complete
+current and base logs are `fmt-buddy.log.gz` and `fmt-buddy-base.log.gz`.
+No unrelated buddy file was reformatted.
+
+`git diff --cached --check` and `git diff --check` pass.

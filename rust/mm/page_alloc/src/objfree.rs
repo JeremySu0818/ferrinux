@@ -114,15 +114,15 @@
 //! `pfn < max_pfn` bound) — the same partition the F.3b region-
 //! overlap witness computed.
 
-use crate::alloc::{PCP_BATCH_SCALE_MAX, PCPF_FREE_HIGH_BATCH, PCPF_PREV_FREE_HIGH_ORDER};
+use crate::alloc::{PCPF_FREE_HIGH_BATCH, PCPF_PREV_FREE_HIGH_ORDER, PCP_BATCH_SCALE_MAX};
 use crate::free::{
-    FreeRangeWalk, MAX_NR_ZONES, MAX_PAGE_ORDER, MIGRATE_MOVABLE, MIGRATE_PCPTYPES, MIGRATE_TYPES,
-    NR_PAGE_ORDERS, PAGEBLOCK_NR_PAGES, PAGEBLOCK_ORDER, ZONE_MOVABLE, ZoneSpans,
-    migratetype_is_mergeable,
+    migratetype_is_mergeable, FreeRangeWalk, ZoneSpans, MAX_NR_ZONES, MAX_PAGE_ORDER,
+    MIGRATE_MOVABLE, MIGRATE_PCPTYPES, MIGRATE_TYPES, NR_PAGE_ORDERS, PAGEBLOCK_NR_PAGES,
+    PAGEBLOCK_ORDER, ZONE_MOVABLE,
 };
-use crate::obj::{ObjError, PAGE_FLAGS_CHECK_AT_PREP, PAGE_TYPE_NONE, PG_HEAD, PageObj};
+use crate::obj::{ObjError, PageObj, PAGE_FLAGS_CHECK_AT_PREP, PAGE_TYPE_NONE, PG_HEAD};
 use crate::store::{PageArena, PageData};
-use memblock::{RegionList, pfn_down, pfn_up};
+use memblock::{pfn_down, pfn_up, RegionList};
 
 /// mmzone.h struct free_area (the DWARF pin at the module head).
 #[repr(C)]
@@ -396,8 +396,8 @@ impl<'a> BuddyObjModel<'a> {
     ///   memblock-RESERVED memory, never freed while the boot slice
     ///   runs).
     #[allow(unsafe_code)] // see the crate-level note (the single
-    // reviewed exception): the raw writes here are the payload
-    // static-slot in-place construction (boot-stack budget).
+                          // reviewed exception): the raw writes here are the payload
+                          // static-slot in-place construction (boot-stack budget).
     pub unsafe fn init_in_place(
         dst: *mut BuddyObjModel<'a>,
         memmap: PageArena<'a>,
@@ -845,8 +845,8 @@ impl<'a> BuddyObjModel<'a> {
             // compaction_capture: capc NULL at boot → false.
 
             buddy_pfn = pfn ^ (1u64 << order); // __find_buddy_pfn
-            // find_buddy_page_pfn + page_is_buddy — the arena bound is
-            // the validity argument's LIVE carrier.
+                                               // find_buddy_page_pfn + page_is_buddy — the arena bound is
+                                               // the validity argument's LIVE carrier.
             let buddy = self
                 .memmap
                 .page(buddy_pfn)
@@ -1091,9 +1091,9 @@ impl<'a> BuddyObjModel<'a> {
             for j in 0..MAX_NR_ZONES {
                 if j == ZONE_MOVABLE {
                     continue; // empty pre-userconfig (the movable_zone
-                    // leg; the payload boot slice: ZONE_MOVABLE is
-                    // never populated — spans 0 — the guard is the
-                    // populated_zone skip below, kept for clarity)
+                              // leg; the payload boot slice: ZONE_MOVABLE is
+                              // never populated — spans 0 — the guard is the
+                              // populated_zone skip below, kept for clarity)
                 }
                 if self.zones[j].present_pages == 0 {
                     continue; // populated_zone
@@ -1403,12 +1403,357 @@ impl<'a> BuddyObjModel<'a> {
         pindex / (MIGRATE_PCPTYPES as usize)
     }
 
+    /// Validate the page extent read by `__free_pages_prepare` without
+    /// changing any page metadata.  The real prepare loop can fail after
+    /// earlier tail pages have already been changed; this read-only pass
+    /// makes that failure visible before the SLUB record commit.
+    fn preflight_free_pages_prepare(&self, pfn: u64, order: u32) -> Result<(), BuddyObjError> {
+        if order > MAX_PAGE_ORDER {
+            return Err(BuddyObjError::OrderRange { order });
+        }
+        self.memmap
+            .page(pfn)
+            .ok_or(BuddyObjError::PfnOutOfRange { pfn })?;
+        if order > 0 {
+            let nr = 1u64 << order;
+            for i in 1..nr {
+                let tail = pfn
+                    .checked_add(i)
+                    .ok_or(BuddyObjError::PfnOutOfRange { pfn })?;
+                self.memmap
+                    .page(tail)
+                    .ok_or(BuddyObjError::PfnOutOfRange { pfn: tail })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The geometry gates at the start of `__free_one_page_core`, kept
+    /// read-only so a caller can reject an invalid drain entry before any
+    /// PCP or SLUB bookkeeping changes.
+    fn preflight_free_one_page_geometry(
+        &self,
+        zone: usize,
+        pfn: u64,
+        order: u32,
+    ) -> Result<(), BuddyObjError> {
+        if !self.zones[zone].initialized {
+            return Err(BuddyObjError::ZoneUninitialized { zone });
+        }
+        if order > MAX_PAGE_ORDER {
+            return Err(BuddyObjError::OrderRange { order });
+        }
+        if pfn & ((1u64 << order) - 1) != 0 {
+            return Err(BuddyObjError::MisalignedFree { pfn, order });
+        }
+        let zone_record = &self.zones[zone];
+        let end = zone_record
+            .zone_start_pfn
+            .checked_add(zone_record.spanned_pages)
+            .ok_or(BuddyObjError::BadRange { pfn, zone })?;
+        if pfn < zone_record.zone_start_pfn || pfn >= end {
+            return Err(BuddyObjError::BadRange { pfn, zone });
+        }
+        Ok(())
+    }
+
+    /// The `free_one_page` lock/drain and geometry preconditions.  The
+    /// intrusive buddy-list mutation itself is deliberately not simulated.
+    fn preflight_free_one_page(
+        &self,
+        zone: usize,
+        pfn: u64,
+        order: u32,
+        fpi: u32,
+    ) -> Result<(), BuddyObjError> {
+        if fpi & (FPI_NOLOCK | FPI_PREPARED) != 0 {
+            return Err(BuddyObjError::FpiLeg(fpi));
+        }
+        if self.trylock_free_pages.iter().any(|head| *head != 0) {
+            return Err(BuddyObjError::LlistDrain);
+        }
+        self.preflight_split_large_buddy(zone, pfn, order)
+    }
+
+    /// Validate the first buddy deletion without changing its intrusive
+    /// list.  This is the read-only counterpart of the migratetype gate and
+    /// the two link resolutions in `del_page_from_free_list`.
+    fn preflight_delete_from_free_list(
+        &self,
+        pfn: u64,
+        zone: usize,
+        order: u32,
+        mt: u8,
+    ) -> Result<(), BuddyObjError> {
+        let found = self.get_pfnblock_migratetype(pfn);
+        if found != mt {
+            return Err(BuddyObjError::MigratetypeMismatch {
+                pfn,
+                expected: mt,
+                found,
+            });
+        }
+        let head = Slot::Head(zone, order as usize, mt);
+        let entry = Slot::Page(pfn);
+        let next = self.read_next(entry);
+        let prev = self.read_prev(entry);
+        self.resolve_slot(next, head)?;
+        self.resolve_slot(prev, head)?;
+        Ok(())
+    }
+
+    /// Validate same-migratetype buddy deletions in merge order without
+    /// changing the intrusive lists. Map-changing merges and later recovery
+    /// retain their own obligations.
+    fn preflight_buddy_merges(
+        &self,
+        zone: usize,
+        pfn: u64,
+        order: u32,
+        mt: u8,
+    ) -> Result<Option<(u64, u32, u8)>, BuddyObjError> {
+        let mut pfn = pfn;
+        let mut order = order;
+        while order < MAX_PAGE_ORDER {
+            let buddy_pfn = pfn ^ (1u64 << order);
+            let buddy = self.page(buddy_pfn)?;
+            if !buddy.is_buddy() || buddy.buddy_order() != order as u64 {
+                break;
+            }
+            if self.page(pfn)?.zone_id() != buddy.zone_id() {
+                break;
+            }
+            let buddy_mt = if order >= PAGEBLOCK_ORDER {
+                self.get_pfnblock_migratetype(buddy_pfn)
+            } else {
+                mt
+            };
+            if order >= PAGEBLOCK_ORDER
+                && mt != buddy_mt
+                && !(migratetype_is_mergeable(mt) && migratetype_is_mergeable(buddy_mt))
+            {
+                break;
+            }
+            self.preflight_delete_from_free_list(buddy_pfn, zone, order, buddy_mt)?;
+            if buddy_mt != mt {
+                // Later iterations can change pageblock metadata. Do not
+                // infer their state from the original model.
+                return Ok(None);
+            }
+            pfn &= buddy_pfn;
+            order += 1;
+        }
+        Ok(Some((pfn, order, mt)))
+    }
+
+    /// Validate the final head insertion's migratetype and `next` link without
+    /// changing the free area. `free_frozen_pages` uses `list_add`, not the
+    /// tail-insertion variant.
+    fn preflight_add_to_free_list(
+        &self,
+        pfn: u64,
+        zone: usize,
+        order: u32,
+        mt: u8,
+    ) -> Result<(), BuddyObjError> {
+        let found = self.get_pfnblock_migratetype(pfn);
+        if found != mt {
+            return Err(BuddyObjError::MigratetypeMismatch {
+                pfn,
+                expected: mt,
+                found,
+            });
+        }
+        let head = Slot::Head(zone, order as usize, mt);
+        let next = self.read_next(head);
+        self.resolve_slot(next, head)?;
+        Ok(())
+    }
+
+    /// Read-only counterpart of `split_large_buddy`'s chunk geometry.  The
+    /// caller has already checked the FPI and trylock-list gates.
+    fn preflight_split_large_buddy(
+        &self,
+        zone: usize,
+        pfn: u64,
+        order: u32,
+    ) -> Result<(), BuddyObjError> {
+        if order > MAX_PAGE_ORDER {
+            return Err(BuddyObjError::OrderRange { order });
+        }
+        let end = pfn
+            .checked_add(1u64 << order)
+            .ok_or(BuddyObjError::PfnOutOfRange { pfn })?;
+        let mut chunk_pfn = pfn;
+        let chunk_order = order.min(PAGEBLOCK_ORDER);
+        loop {
+            self.preflight_free_one_page_geometry(zone, chunk_pfn, chunk_order)?;
+            let mt = self.get_pfnblock_migratetype(chunk_pfn);
+            if let Some((final_pfn, final_order, final_mt)) =
+                self.preflight_buddy_merges(zone, chunk_pfn, chunk_order, mt)?
+            {
+                self.preflight_add_to_free_list(final_pfn, zone, final_order, final_mt)?;
+            }
+            let next = chunk_pfn
+                .checked_add(1u64 << chunk_order)
+                .ok_or(BuddyObjError::PfnOutOfRange { pfn: chunk_pfn })?;
+            if next == end {
+                break;
+            }
+            if next > end {
+                return Err(BuddyObjError::PfnOutOfRange { pfn: chunk_pfn });
+            }
+            chunk_pfn = next;
+        }
+        Ok(())
+    }
+
+    /// Simulate the PCP commit and drain bookkeeping on a copied state,
+    /// validating each page that the current batch would actually free.
+    /// No page, PCP, zone, or SLUB state is changed by this pass.
+    fn preflight_free_frozen_page_commit(
+        &self,
+        zone: usize,
+        pfn: u64,
+        order: u32,
+        mt: u8,
+    ) -> Result<(), BuddyObjError> {
+        let mut pcp = self.pcp;
+        pcp.alloc_factor >>= 1;
+        let pindex = Self::obj_order_to_pindex(mt, order);
+        let n = pcp.lens[pindex];
+        if n >= crate::alloc::PCP_LIST_CAP {
+            return Err(BuddyObjError::PcpOverflow);
+        }
+        for i in (0..n).rev() {
+            pcp.lists[pindex][i + 1] = pcp.lists[pindex][i];
+        }
+        pcp.lists[pindex][0] = pfn;
+        pcp.lens[pindex] = n + 1;
+        pcp.count = pcp
+            .count
+            .checked_add(1usize << order)
+            .ok_or(BuddyObjError::PcpOverflow)?;
+
+        let batch = pcp.batch;
+        let mut free_high = false;
+        if order != 0 && order <= crate::alloc::PAGE_ALLOC_COSTLY_ORDER {
+            let high_threshold = batch
+                .checked_add(pcp.high_min / 2)
+                .ok_or(BuddyObjError::PcpOverflow)?;
+            free_high = pcp.free_count >= high_threshold
+                && (pcp.flags & PCPF_PREV_FREE_HIGH_ORDER != 0)
+                && ((pcp.flags & PCPF_FREE_HIGH_BATCH == 0) || pcp.count >= batch);
+            pcp.flags |= PCPF_PREV_FREE_HIGH_ORDER;
+        } else if pcp.flags & PCPF_PREV_FREE_HIGH_ORDER != 0 {
+            pcp.flags &= !PCPF_PREV_FREE_HIGH_ORDER;
+        }
+        if batch > (usize::MAX >> crate::alloc::PCP_BATCH_SCALE_MAX) {
+            return Err(BuddyObjError::PcpOverflow);
+        }
+        let batch_scale = batch << crate::alloc::PCP_BATCH_SCALE_MAX;
+        if pcp.free_count < batch_scale {
+            pcp.free_count = pcp
+                .free_count
+                .checked_add(1usize << order)
+                .ok_or(BuddyObjError::PcpOverflow)?;
+        }
+
+        if pcp.high_min > pcp.high_max {
+            return Err(BuddyObjError::PcpOverflow);
+        }
+        pcp.high = pcp.high.clamp(pcp.high_min, pcp.high_max);
+        let high = if pcp.high == 0 { 0 } else { pcp.high };
+        if pcp.count < high {
+            return Ok(());
+        }
+        let mut to_free = if free_high {
+            pcp.count.min(batch_scale)
+        } else if high < batch {
+            1
+        } else {
+            batch
+        };
+        while to_free > 0 && pcp.count > 0 {
+            let to_free_batched = to_free.min(batch);
+            if to_free_batched == 0 {
+                return Err(BuddyObjError::PcpOverflow);
+            }
+            let pcp_count = i64::try_from(pcp.count).map_err(|_| BuddyObjError::PcpOverflow)?;
+            let batch_count =
+                i64::try_from(to_free_batched).map_err(|_| BuddyObjError::PcpOverflow)?;
+            let mut count = pcp_count.min(batch_count);
+            let mut scan = pindex as i64 - 1;
+            while count > 0 {
+                let pi;
+                let mut scanned = 0;
+                loop {
+                    scan += 1;
+                    if scan > crate::alloc::NR_PCP_LISTS as i64 - 1 {
+                        scan = 0;
+                    }
+                    let candidate = scan as usize;
+                    if !pcp.list_empty(candidate) {
+                        pi = candidate;
+                        break;
+                    }
+                    scanned += 1;
+                    if scanned > crate::alloc::NR_PCP_LISTS {
+                        return Err(BuddyObjError::PcpOverflow);
+                    }
+                }
+                let drain_order = Self::obj_pindex_to_order(pi) as u32;
+                let nr_pages = 1usize << drain_order;
+                loop {
+                    let ln = pcp.lens[pi];
+                    if ln == 0 || ln > crate::alloc::PCP_LIST_CAP {
+                        return Err(BuddyObjError::PcpOverflow);
+                    }
+                    let page_pfn = pcp.lists[pi][ln - 1];
+                    pcp.lens[pi] = ln - 1;
+                    count -= nr_pages as i64;
+                    pcp.count = pcp
+                        .count
+                        .checked_sub(nr_pages)
+                        .ok_or(BuddyObjError::PcpOverflow)?;
+                    self.preflight_free_one_page(zone, page_pfn, drain_order, FPI_NONE)?;
+                    if count <= 0 || pcp.list_empty(pi) {
+                        break;
+                    }
+                }
+            }
+            to_free -= to_free_batched;
+            if to_free == 0 || pcp.count == 0 {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Read-only preflight for `free_frozen_pages`.  It covers prepare
+    /// extents and the PCP entries selected by the current drain batch;
+    /// later intrusive buddy-list recovery remains a separate obligation.
+    pub fn preflight_free_frozen_pages(&self, pfn: u64, order: u32) -> Result<(), BuddyObjError> {
+        let zone = self.page_zone(pfn)?;
+        self.preflight_free_pages_prepare(pfn, order)?;
+        if self.pcp_allowed_order(order) {
+            let mut mt = self.get_pfnblock_migratetype(pfn);
+            if mt >= MIGRATE_PCPTYPES {
+                mt = MIGRATE_MOVABLE;
+            }
+            self.preflight_free_frozen_page_commit(zone, pfn, order, mt)
+        } else {
+            self.preflight_free_one_page(zone, pfn, order, FPI_NONE)
+        }
+    }
+
     /// `__free_frozen_pages` (page_alloc.c:2975-3020) — the frozen
     /// free entry (the caller pre-sets the refcount; the live
     /// consumer is `free_reserved_pages` :6556). The FPI_NOLOCK
     /// llist leg is dead (single-threaded boot), pcp_spin_trylock
     /// always succeeds (no lock in the model).
     pub fn free_frozen_pages(&mut self, pfn: u64, order: u32) -> Result<(), BuddyObjError> {
+        self.preflight_free_frozen_pages(pfn, order)?;
         let zone = self.page_zone(pfn)?;
         if !self.pcp_allowed_order(order) {
             // :2984-2987 — __free_pages_ok (the prepare is INSIDE —

@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import ref_paths
 
+# Keep compile-time and runtime test data in the same snapshot and digest.
+RUST_INPUTS = ("rust", "docs/evidence/vfs-range/reference.txt", "tests/fixtures/acpi",
+               "tools/oracle/*/scenarios.txt", "tools/oracle/irq-matrix/out/boot_scenarios.txt",
+               "tools/oracle/irq-matrix/out/corpus.txt", "tools/oracle/irq-matrix/out/provenance.json")
 ID = re.compile(r"[0-9a-f]{12}")
 
 
@@ -152,7 +156,7 @@ def report(ack=None):
 
 def rust_inputs():
     # Freeze the index entries themselves, so later staging cannot race checkout.
-    return git("ls-files", "--stage", "-z", "--", "rust", "tools/tests/run_miri.py")
+    return git("ls-files", "--stage", "-z", "--", *RUST_INPUTS)
 
 
 def checkout(folder, entries):
@@ -236,7 +240,7 @@ def run(args, command):
                head=git("rev-parse", "HEAD").decode().strip(),
                snapshot=hashlib.sha256(entries).hexdigest() if entries else "live",
                why=args.why, work=args.work, resume=args.resume, command=shlex.join(command),
-               log=str(args.log.absolute()), miriflags=os.getenv("MIRIFLAGS"))
+               log=str(args.log.absolute()))
     detached = args.action == "_worker"
     route = job_notify.route(ROOT) if detached else None
     job.update(origin=str(ROOT), route=route, wake_if_idle=args.wake_if_idle,
@@ -245,23 +249,7 @@ def run(args, command):
         raise ValueError("Job metadata exceeds 8 KiB")
     with ExitStack() as owner:
         with locked(root):
-            records = collect(root)
-            if entries and any(Path(arg).name == "run_miri.py" for arg in command):
-                # Only block duplicate simultaneous requests. A finished result
-                # always needs a human/agent check of the full toolchain identity.
-                args_key = list(command)
-                if "--log-dir" in args_key:
-                    i = args_key.index("--log-dir")
-                    del args_key[i:i+2]
-                key = [job["snapshot"], args_key, job["miriflags"], os.getenv("RUSTFLAGS"),
-                       os.getenv("CARGO"), os.getenv("RUSTUP_TOOLCHAIN")]
-                job["request"] = hashlib.sha256(json.dumps(key).encode()).hexdigest()
-                for other in records:
-                    if other["state"] == "running" and other.get("request") == job["request"]:
-                        if detached:
-                            print(json.dumps(dict(job, state="duplicate",
-                                                  error="Matching Miri request running: " + other["id"])), flush=True)
-                        raise ValueError("Matching Miri request running: " + other["id"])
+            collect(root)
             folder.mkdir()
             fd = owner.enter_context(locked(folder))
             save(folder, job)
@@ -271,7 +259,6 @@ def run(args, command):
             with args.log.open("xb") as out:
                 cwd = checkout(folder, entries) if entries is not None else ROOT
                 env = os.environ.copy()
-                env["FERRINUX_JOB_STATE"] = str(root.parent)
                 env["FERRINUX_REF_ROOT"] = str(ref_paths.BASE)
                 if entries is not None:
                     env["CARGO_TARGET_DIR"] = str(cwd / "rust/target")
@@ -324,7 +311,7 @@ def main():
                         help="permit the receiver to resume a normally idle session after completion")
     launch.add_argument("--log", type=Path, required=True)
     launch.add_argument("--rust-snapshot", action="store_true",
-                        help="run from isolated staged rust/ and tools/tests/run_miri.py")
+                        help="run from isolated staged rust/ and external test fixtures")
     launch.add_argument("command", nargs=argparse.REMAINDER)
     sub.add_parser("run", parents=[launch], help="wait and return the actual test exit code")
     sub.add_parser("start", parents=[launch], help="detach and return after launch only")
@@ -375,7 +362,7 @@ def main():
             if (origin and (Path(origin) / ".git").exists()
                     and job_notify.common(origin) == job_notify.common(ROOT)):
                 entries = subprocess.check_output(
-                    ["git", "ls-files", "--stage", "-z", "--", "rust", "tools/tests/run_miri.py"],
+                    ["git", "ls-files", "--stage", "-z", "--", *RUST_INPUTS],
                     cwd=origin, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
                 job["matches_index"] = job["snapshot"] == hashlib.sha256(entries).hexdigest()
         print(json.dumps(job, indent=2, ensure_ascii=False))

@@ -97,3 +97,229 @@ fn memfd_creation() {
         Err(-22)
     );
 }
+
+fn create_new(
+    fds: &mut FdTable,
+    dentries: &mut DentryTable,
+    inodes: &mut InodeTable,
+    files: &mut FileTable,
+    memfds: &mut MemfdTable,
+) -> Result<usize, i32> {
+    memfd_create(fds, dentries, inodes, files, memfds, b"test", 0, 0)
+}
+
+#[test]
+fn memfd_fd_failure_releases_and_retries() {
+    let (mut fds, mut dentries, mut inodes, mut files, mut memfds) = setup();
+    fds.nofile = 0;
+    assert_eq!(
+        create_new(
+            &mut fds,
+            &mut dentries,
+            &mut inodes,
+            &mut files,
+            &mut memfds
+        ),
+        Err(-fs_core::EMFILE)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(memfds.memfds.iter().all(|slot| slot.is_none()));
+
+    fds.nofile = fs_core::MAX_FDS as u32;
+    let fd = create_new(
+        &mut fds,
+        &mut dentries,
+        &mut inodes,
+        &mut files,
+        &mut memfds,
+    )
+    .unwrap();
+    assert_eq!(fd, 0);
+    assert!(memfds.memfds[0].as_ref().unwrap().allocated);
+    assert_eq!(files.files.iter().filter(|slot| slot.is_some()).count(), 1);
+    assert_eq!(
+        inodes.inodes.iter().filter(|slot| slot.is_some()).count(),
+        1
+    );
+    assert_eq!(
+        dentries
+            .dentries
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn memfd_inode_failure_releases_fd_and_entry() {
+    let (mut fds, mut dentries, mut inodes, mut files, mut memfds) = setup();
+    for slot in &mut inodes.inodes {
+        *slot = Some(fs_core::inode::Inode::default());
+    }
+    assert_eq!(
+        create_new(
+            &mut fds,
+            &mut dentries,
+            &mut inodes,
+            &mut files,
+            &mut memfds
+        ),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(memfds.memfds.iter().all(|slot| slot.is_none()));
+    assert!(inodes
+        .inodes
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|inode| !inode.allocated)));
+
+    inodes.inodes[0] = None;
+    let fd = create_new(
+        &mut fds,
+        &mut dentries,
+        &mut inodes,
+        &mut files,
+        &mut memfds,
+    )
+    .unwrap();
+    assert_eq!(fd, 0);
+    assert!(memfds.memfds[0].as_ref().unwrap().allocated);
+}
+
+#[test]
+fn memfd_dentry_failure_releases_fd_inode_and_entry() {
+    let (mut fds, mut dentries, mut inodes, mut files, mut memfds) = setup();
+    for slot in &mut dentries.dentries {
+        *slot = Some(fs_core::dentry::Dentry::default());
+    }
+    assert_eq!(
+        create_new(
+            &mut fds,
+            &mut dentries,
+            &mut inodes,
+            &mut files,
+            &mut memfds
+        ),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(memfds.memfds.iter().all(|slot| slot.is_none()));
+    assert!(dentries
+        .dentries
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|dentry| !dentry.allocated)));
+
+    dentries.dentries[0] = None;
+    let fd = create_new(
+        &mut fds,
+        &mut dentries,
+        &mut inodes,
+        &mut files,
+        &mut memfds,
+    )
+    .unwrap();
+    assert_eq!(fd, 0);
+    assert!(memfds.memfds[0].as_ref().unwrap().allocated);
+}
+
+#[test]
+fn memfd_file_failure_releases_fd_inode_dentry_and_entry() {
+    let (mut fds, mut dentries, mut inodes, mut files, mut memfds) = setup();
+    for slot in &mut files.files {
+        *slot = Some(fs_core::open::File::default());
+    }
+    assert_eq!(
+        create_new(
+            &mut fds,
+            &mut dentries,
+            &mut inodes,
+            &mut files,
+            &mut memfds
+        ),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(memfds.memfds.iter().all(|slot| slot.is_none()));
+    assert_eq!(
+        files.files.iter().filter(|slot| slot.is_some()).count(),
+        files.files.len()
+    );
+
+    files.files[0] = None;
+    let fd = create_new(
+        &mut fds,
+        &mut dentries,
+        &mut inodes,
+        &mut files,
+        &mut memfds,
+    )
+    .unwrap();
+    assert_eq!(fd, 0);
+    assert!(memfds.memfds[0].as_ref().unwrap().allocated);
+    assert_eq!(
+        files.files.iter().filter(|slot| slot.is_some()).count(),
+        files.files.len()
+    );
+}
+
+#[test]
+fn memfd_full_registry_fails_without_publication_and_retries() {
+    let (mut fds, mut dentries, mut inodes, mut files, mut memfds) = setup();
+    for slot in &mut memfds.memfds {
+        *slot = Some(Memfd::default());
+    }
+    assert_eq!(
+        create_new(
+            &mut fds,
+            &mut dentries,
+            &mut inodes,
+            &mut files,
+            &mut memfds
+        ),
+        Err(-fs_core::ENOMEM)
+    );
+    assert!(fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(files.files.iter().all(|slot| slot.is_none()));
+    assert!(inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert_eq!(
+        memfds.memfds.iter().filter(|slot| slot.is_some()).count(),
+        memfds.memfds.len()
+    );
+
+    memfds.memfds[0] = None;
+    let fd = create_new(
+        &mut fds,
+        &mut dentries,
+        &mut inodes,
+        &mut files,
+        &mut memfds,
+    )
+    .unwrap();
+    assert_eq!(fd, 0);
+    assert!(memfds.memfds[0].as_ref().unwrap().allocated);
+    assert_eq!(&memfds.memfds[0].as_ref().unwrap().name[..6], b"memfd:");
+    assert_eq!(files.files.iter().filter(|slot| slot.is_some()).count(), 1);
+    assert_eq!(
+        inodes.inodes.iter().filter(|slot| slot.is_some()).count(),
+        1
+    );
+    assert_eq!(
+        dentries
+            .dentries
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count(),
+        1
+    );
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/pipe-image-a332a286dd5ec90e91b86ac699d21c251050f4f5eb3efa31cdca1980eddcf19e.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux-ref/qemu-logs/mxb-pipe-error-precedence-20261230-golden-flag256-20261229T195823Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

@@ -19,25 +19,38 @@ struct World {
     dir: usize,
 }
 
-fn world() -> World {
-    let fds = FdTable::default();
-    let dentries = DentryTable::default();
-    let mut inodes = InodeTable::default();
-    let files = FileTable::default();
-    let groups = InotifyTable::default();
-    let file = inodes.new_inode(0).unwrap();
-    inodes.get_mut(file).unwrap().i_mode = S_IFREG | 0o644;
-    let dir = inodes.new_inode(0).unwrap();
-    inodes.get_mut(dir).unwrap().i_mode = S_IFDIR | 0o755;
+fn empty_world() -> World {
     World {
-        fds,
-        files,
-        dentries,
-        inodes,
-        groups,
-        file,
-        dir,
+        fds: FdTable::default(),
+        files: FileTable::default(),
+        dentries: DentryTable::default(),
+        inodes: InodeTable::default(),
+        groups: InotifyTable::default(),
+        file: usize::MAX,
+        dir: usize::MAX,
     }
+}
+
+fn world() -> World {
+    let mut world = empty_world();
+    let file = world.inodes.new_inode(0).unwrap();
+    world.file = file;
+    world.inodes.get_mut(file).unwrap().i_mode = S_IFREG | 0o644;
+    let dir = world.inodes.new_inode(0).unwrap();
+    world.dir = dir;
+    world.inodes.get_mut(dir).unwrap().i_mode = S_IFDIR | 0o755;
+    world
+}
+
+fn create_empty(world: &mut World) -> Result<usize, i32> {
+    do_inotify_init(
+        &mut world.fds,
+        &mut world.dentries,
+        &mut world.inodes,
+        &mut world.files,
+        &mut world.groups,
+        0,
+    )
 }
 
 #[test]
@@ -49,11 +62,15 @@ fn inotify_init_and_watch_create() {
         &mut w.inodes,
         &mut w.files,
         &mut w.groups,
-        IN_CLOEXEC,
+        IN_CLOEXEC | IN_NONBLOCK,
     )
     .unwrap();
     assert_eq!(fd, 0);
     assert!(w.fds.get(0).unwrap().cloexec);
+    assert_eq!(
+        w.files.get(w.fds.get(fd).unwrap().file).unwrap().f_flags,
+        IN_NONBLOCK
+    );
     // Watch the regular file: wd 1, mask gets FS_UNMOUNT.
     let wd = inotify_add_watch(
         &w.fds,
@@ -332,5 +349,111 @@ fn inotify_gates() {
             IN_CREATE | IN_ONLYDIR
         ),
         Ok(2)
+    );
+}
+
+#[test]
+fn inotify_fd_failure_releases_and_retries() {
+    let mut w = empty_world();
+    w.fds.nofile = 0;
+    assert_eq!(create_empty(&mut w), Err(-fs_core::EMFILE));
+    assert!(w.fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(w.files.files.iter().all(|slot| slot.is_none()));
+    assert!(w.inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(w.dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(w.groups.groups.iter().all(|slot| slot.is_none()));
+
+    w.fds.nofile = fs_core::MAX_FDS as u32;
+    let fd = create_empty(&mut w).unwrap();
+    assert_eq!(fd, 0);
+    assert!(w.groups.groups[0].as_ref().unwrap().allocated);
+    assert_eq!(w.groups.groups[0].as_ref().unwrap().next_wd, 1);
+    assert_eq!(
+        w.files.files.iter().filter(|slot| slot.is_some()).count(),
+        1
+    );
+    assert_eq!(
+        w.inodes.inodes.iter().filter(|slot| slot.is_some()).count(),
+        1
+    );
+    assert_eq!(
+        w.dentries
+            .dentries
+            .iter()
+            .filter(|slot| slot.is_some())
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn inotify_inode_failure_releases_fd_and_group() {
+    let mut w = empty_world();
+    for slot in &mut w.inodes.inodes {
+        *slot = Some(fs_core::inode::Inode::default());
+    }
+    assert_eq!(create_empty(&mut w), Err(-fs_core::ENOMEM));
+    assert!(w.fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(w.files.files.iter().all(|slot| slot.is_none()));
+    assert!(w.dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(w.groups.groups.iter().all(|slot| slot.is_none()));
+    assert!(w
+        .inodes
+        .inodes
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|inode| !inode.allocated)));
+
+    w.inodes.inodes[0] = None;
+    let fd = create_empty(&mut w).unwrap();
+    assert_eq!(fd, 0);
+    assert!(w.groups.groups[0].as_ref().unwrap().allocated);
+}
+
+#[test]
+fn inotify_dentry_failure_releases_fd_inode_and_group() {
+    let mut w = empty_world();
+    for slot in &mut w.dentries.dentries {
+        *slot = Some(fs_core::dentry::Dentry::default());
+    }
+    assert_eq!(create_empty(&mut w), Err(-fs_core::ENOMEM));
+    assert!(w.fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(w.files.files.iter().all(|slot| slot.is_none()));
+    assert!(w.inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(w.groups.groups.iter().all(|slot| slot.is_none()));
+    assert!(w
+        .dentries
+        .dentries
+        .iter()
+        .all(|slot| slot.as_ref().is_none_or(|dentry| !dentry.allocated)));
+
+    w.dentries.dentries[0] = None;
+    let fd = create_empty(&mut w).unwrap();
+    assert_eq!(fd, 0);
+    assert!(w.groups.groups[0].as_ref().unwrap().allocated);
+}
+
+#[test]
+fn inotify_file_failure_releases_fd_inode_dentry_and_group() {
+    let mut w = empty_world();
+    for slot in &mut w.files.files {
+        *slot = Some(fs_core::open::File::default());
+    }
+    assert_eq!(create_empty(&mut w), Err(-fs_core::ENOMEM));
+    assert!(w.fds.fds.iter().all(|slot| slot.is_none()));
+    assert!(w.inodes.inodes.iter().all(|slot| slot.is_none()));
+    assert!(w.dentries.dentries.iter().all(|slot| slot.is_none()));
+    assert!(w.groups.groups.iter().all(|slot| slot.is_none()));
+    assert_eq!(
+        w.files.files.iter().filter(|slot| slot.is_some()).count(),
+        w.files.files.len()
+    );
+
+    w.files.files[0] = None;
+    let fd = create_empty(&mut w).unwrap();
+    assert_eq!(fd, 0);
+    assert!(w.groups.groups[0].as_ref().unwrap().allocated);
+    assert_eq!(
+        w.files.files.iter().filter(|slot| slot.is_some()).count(),
+        w.files.files.len()
     );
 }
