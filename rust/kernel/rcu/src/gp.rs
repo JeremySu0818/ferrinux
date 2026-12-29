@@ -2717,10 +2717,31 @@ pub fn gp_state() -> Guard<Machine> {
     G_GP_STATE.borrow()
 }
 
+/// Acquire the node and per-CPU slots in the boot driver's order. If the
+/// per-CPU bank is busy, the node guard is dropped with the `?` early return.
+fn try_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>)> {
+    Some((G_GP_STATE.try_borrow()?, G_RCU_DATA.try_borrow()?))
+}
+
 /// A poll can overlap AP startup. Acquire in the boot driver's order,
 /// dropping the node guard immediately if the per-CPU bank is busy.
 pub fn try_poll_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>)> {
-    Some((G_GP_STATE.try_borrow()?, G_RCU_DATA.try_borrow()?))
+    try_state()
+}
+
+/// Acquire both slots for reader special cleanup without panicking when AP
+/// startup or a GP poll holds either one. Try in the same order as boot and
+/// poll, releasing the node guard if the per-CPU bank is busy; this avoids a
+/// lock-order cycle while the pinned reader waits for the RCU-node lock.
+/// The caller must not already hold either slot (the pinned lock is
+/// non-reentrant).
+pub(crate) fn borrow_read_unlock_state() -> (Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>) {
+    loop {
+        if let Some(state) = try_state() {
+            return state;
+        }
+        core::hint::spin_loop();
+    }
 }
 
 /// Acquire a boot-time slot, waiting for a guard held by another execution

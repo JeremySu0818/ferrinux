@@ -128,5 +128,6 @@ pub fn rcu_read_unlock_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize
 /// reaches `this_cpu_ptr(&rcu_data)` in the calling context; the explicit
 /// CPU projection preserves that ownership without a global current CPU.
 fn rcu_read_unlock_special_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize) {
-    crate::gp::gp_state().read_unlock_special(t, &mut crate::gp::rcu_data_on_cpu(cpu))
+    let (mut gp, mut cpus) = crate::gp::borrow_read_unlock_state();
+    gp.read_unlock_special(t, &mut cpus[cpu]);
 }

@@ -1,0 +1,6 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/startup_race.rs (target/debug/deps/startup_race-a93f1ecd01ded143)
+ap_startup_waits_for_reader_cleanup_and_gp_progress: test
+blocked_reader_cleanup_races_ap_startup: test
+
+2 tests, 0 benchmarks

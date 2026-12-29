@@ -1,0 +1,1280 @@
+{
+ "generated_utc": "2026-12-29T02:57:40.367172+00:00",
+ "ref_tree": "/home/jeremy/ferrinux-ref/linux",
+ "baseline": "linux-stable-v7.3.9@d88db0afbbce",
+ "config": "/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config",
+ "config_pins": {
+  "CONFIG_TREE_RCU": 1,
+  "CONFIG_TINY_RCU": 0,
+  "CONFIG_RCU_LAZY": 0,
+  "CONFIG_RCU_NOCB_CPU": 0,
+  "CONFIG_RCU_EXPERT": 0,
+  "CONFIG_DEBUG_OBJECTS": 0,
+  "CONFIG_RCU_TRACE": 1,
+  "CONFIG_NR_CPUS": 64,
+  "CONFIG_PREEMPT_RCU": 1,
+  "CONFIG_PREEMPT": 0,
+  "CONFIG_RCU_BOOST": 0,
+  "CONFIG_RCU_STALL_COMMON": 1,
+  "CONFIG_NO_HZ_FULL": 0,
+  "CONFIG_HOTPLUG_CPU": 1,
+  "CONFIG_XARRAY_MULTI": 1,
+  "CONFIG_BASE_SMALL": 0,
+  "CONFIG_XARRAY_DEBUG": 0,
+  "CONFIG_LOCKDEP": 0,
+  "CONFIG_KASAN_HW_TAGS": 0,
+  "CONFIG_PROVE_LOCKING": 0,
+  "CONFIG_RCU_STRICT_GRACE_PERIOD": 0
+ },
+ "fragments": [
+  {
+   "label": "callback_head",
+   "anchor": "struct callback_head {",
+   "source": "include/linux/types.h",
+   "start_line": 254,
+   "end_line": 270,
+   "sha256": "2c51e8aa5878a35da956ef3f2a04eb0f9867e1399940e03cca6c1acc0032fdd8",
+   "mode": "span"
+  },
+  {
+   "label": "rcu_gp_seq",
+   "anchor": "struct rcu_gp_seq {",
+   "source": "include/linux/rcupdate.h",
+   "start_line": 61,
+   "end_line": 64,
+   "sha256": "88afeac15204c95d18031746dabaac5a82dc1d3a1717e440f05e72c424f0f80e",
+   "mode": "func"
+  },
+  {
+   "label": "seq_consts",
+   "anchor": "#define RCU_SEQ_CTR_SHIFT",
+   "source": "include/linux/rcupdate.h",
+   "start_line": 47,
+   "end_line": 48,
+   "sha256": "387cdfb65a9b1d392ab84befbf7e3627e640d654e9b31c53f82dd1e9640abd39",
+   "mode": "span"
+  },
+  {
+   "label": "get_state_consts",
+   "anchor": "#define RCU_GET_STATE_COMPLETED",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 66,
+   "end_line": 67,
+   "sha256": "a7196fc8f14b325b0b5acadb5ebe3ae51a34be379187d73e8063ec1ca2ae3860",
+   "mode": "span"
+  },
+  {
+   "label": "seq_gp",
+   "anchor": "#define RCU_SEQ_GP",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 70,
+   "end_line": 70,
+   "sha256": "81c45ad088f84381fde4b048deee5c45f57c0e9cc6e008b2f998b812bf115550",
+   "mode": "line"
+  },
+  {
+   "label": "rcu_seq_ctr",
+   "anchor": "static inline unsigned long rcu_seq_ctr(unsigned long s)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 78,
+   "end_line": 81,
+   "sha256": "3b1d892fb341aea2b8805e53447e425081000c072d5c0f5fac39ca8840e28121",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_seq_state",
+   "anchor": "static inline int rcu_seq_state(unsigned long s)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 87,
+   "end_line": 90,
+   "sha256": "711911a396f0ec4eeaf60a922d35d418a9b489c07a18a495eeca8194aa5beb12",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_seq_current",
+   "anchor": "static inline unsigned long rcu_seq_current(unsigned long *sp)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 145,
+   "end_line": 148,
+   "sha256": "f13b944f87f9ff5558fa33a22bc8d6a3be36d4a80715c21f87147baf75c4a0e0",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_seq_done_exact",
+   "anchor": "static inline bool rcu_seq_done_exact(unsigned long *sp, unsigned long s)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 182,
+   "end_line": 187,
+   "sha256": "5d391e1587e15feccc7c0ad6ad1e9f0665746dab638bace5b5f510b29aabb5d9",
+   "mode": "func"
+  },
+  {
+   "label": "debug_rcu_head_queue",
+   "anchor": "static inline int debug_rcu_head_queue(struct rcu_head *head)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 260,
+   "end_line": 263,
+   "sha256": "47ccb28dff52cd4d540944e675a66657217178a93250b7437a6c5e0494336e01",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_async_should_hurry_off",
+   "anchor": "static inline bool rcu_async_should_hurry(void) { return false; }",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 532,
+   "end_line": 532,
+   "sha256": "a727113902b66602107c1c9b206ad4f68fc33eea4da730cf06df3818ddff3757",
+   "mode": "line"
+  },
+  {
+   "label": "segcbl_consts",
+   "anchor": "#define RCU_DONE_TAIL",
+   "source": "include/linux/rcu_segcblist.h",
+   "start_line": 62,
+   "end_line": 66,
+   "sha256": "025191fa00b2f4adb02b17fdc71435c3d3e700c1098ef213545cabf62441c56d",
+   "mode": "span"
+  },
+  {
+   "label": "rcu_cblist_struct",
+   "anchor": "struct rcu_cblist {",
+   "source": "include/linux/rcu_segcblist.h",
+   "start_line": 21,
+   "end_line": 25,
+   "sha256": "f1082426cb670bb5bcf8eca9a78a7366606a087abfff9a2a748eb4a3cbba1ac0",
+   "mode": "func"
+  },
+  {
+   "label": "segcblist_struct",
+   "anchor": "struct rcu_segcblist {",
+   "source": "include/linux/rcu_segcblist.h",
+   "start_line": 192,
+   "end_line": 203,
+   "sha256": "9d84bfa6707600a0878f30ba31ebafa4e165c168a5f33e594b4df338c80e18c9",
+   "mode": "func"
+  },
+  {
+   "label": "segcblist_flags",
+   "anchor": "#define SEGCBLIST_ENABLED",
+   "source": "include/linux/rcu_segcblist.h",
+   "start_line": 189,
+   "end_line": 190,
+   "sha256": "b349d5e4aa0d7e4310a27450969e528d3e719532d2e58a358e781adc2b1f98d8",
+   "mode": "span"
+  },
+  {
+   "label": "kern_segcbl_h",
+   "anchor": "<wholefile>",
+   "source": "kernel/rcu/rcu_segcblist.h",
+   "start_line": 1,
+   "end_line": 146,
+   "sha256": "4f9eeb282efafa8d28094ca8d112ced480dbf6c69ad0fefae71a98e63f871294",
+   "mode": "wholefile"
+  },
+  {
+   "label": "kern_segcbl_c",
+   "anchor": "<wholefile>",
+   "source": "kernel/rcu/rcu_segcblist.c",
+   "start_line": 1,
+   "end_line": 673,
+   "sha256": "923a3da8a5dfb6db37dcd8d1c52a4356ff6fa5ea9d964732d0caab2eb5836099",
+   "mode": "wholefile"
+  },
+  {
+   "label": "rcu_gp_in_progress",
+   "anchor": "static int rcu_gp_in_progress(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 220,
+   "end_line": 223,
+   "sha256": "02b52ac7d2a81e1c03e53c73b352d263deec4521086f523786d4ae22c32b8eb8",
+   "mode": "func"
+  },
+  {
+   "label": "poll_unordered",
+   "anchor": "static bool poll_state_synchronize_rcu_full_unordered(struct rcu_gp_seq *gsp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3620,
+   "end_line": 3629,
+   "sha256": "6f776adb80f17c9851decc2165d1e04475d4c296306397f83d22468014fd2b32",
+   "mode": "func"
+  },
+  {
+   "label": "poll_full",
+   "anchor": "bool poll_state_synchronize_rcu_full(struct rcu_gp_seq *gsp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3664,
+   "end_line": 3672,
+   "sha256": "ec3791c4fcbe9c91d07a2686829379b336ce79bcf51171cfcfd57dcc9f67dd12",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_rdp_is_offloaded",
+   "anchor": "static bool rcu_rdp_is_offloaded(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 16,
+   "end_line": 39,
+   "sha256": "3c580e392f556c2f4d9da627168de12dacc9bfbc04d8fd5f728afb32f5a1ef5c",
+   "mode": "func"
+  },
+  {
+   "label": "check_cb_ovld_locked",
+   "anchor": "static void check_cb_ovld_locked(struct rcu_data *rdp, struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3115,
+   "end_line": 3124,
+   "sha256": "bfee81c0763bccf9d4f33fc0273326f6cd1fcbd0ae8b569713513f53684f5648",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "check_cb_ovld",
+   "anchor": "static void check_cb_ovld(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3138,
+   "end_line": 3149,
+   "sha256": "a444e352ef10aa2fe205cab7209aa96d00f10f43019ce86f2b2c4cd92b149d7d",
+   "mode": "func"
+  },
+  {
+   "label": "rcutree_enqueue",
+   "anchor": "static void rcutree_enqueue(struct rcu_data *rdp, struct rcu_head *head)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3048,
+   "end_line": 3054,
+   "sha256": "d80e20b2cff0bf37b006b2d5c4388cdfcd3b386b3717208319e3632daa2673e1",
+   "mode": "func"
+  },
+  {
+   "label": "call_rcu_core",
+   "anchor": "static void call_rcu_core(struct rcu_data *rdp, struct rcu_head *head,",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3059,
+   "end_line": 3100,
+   "sha256": "5489b0963e57c9b9f8decd35c5d40ccdfa0b60d7544c3af5f2b7f7f2d17f2e10",
+   "mode": "func"
+  },
+  {
+   "label": "call_rcu",
+   "anchor": "void call_rcu(struct rcu_head *head, rcu_callback_t func)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3299,
+   "end_line": 3302,
+   "sha256": "0e53c765805698632186c2a87058437eafb5ed0b04b7de8bad1a267bafb2f5ce",
+   "mode": "func"
+  },
+  {
+   "label": "call_rcu_common",
+   "anchor": "__call_rcu_common(struct rcu_head *head, rcu_callback_t func, bool lazy_in)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3151,
+   "end_line": 3207,
+   "sha256": "a9ea1cdba83e51cd24c4ccf605604cdf3dee4ca68543b925ba6ec7e4a4d15c64",
+   "mode": "backfunc"
+  },
+  {
+   "label": "seq_start",
+   "anchor": "static inline void rcu_seq_start(unsigned long *sp)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 103,
+   "end_line": 108,
+   "sha256": "8fadd1c230319aafcb7e16d2469e4cc5250e33652f8e111432ce464e54dcb00a",
+   "mode": "func"
+  },
+  {
+   "label": "seq_endval",
+   "anchor": "static inline unsigned long rcu_seq_endval(unsigned long *sp)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 111,
+   "end_line": 114,
+   "sha256": "784a263c4ed8866ab51c2b6ea8046e98c151ded975755ef510f1e0aac5034c32",
+   "mode": "func"
+  },
+  {
+   "label": "seq_end",
+   "anchor": "static inline void rcu_seq_end(unsigned long *sp)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 117,
+   "end_line": 122,
+   "sha256": "eb150035521acc351cabd1209fbd6b3df4fd36f5d24dbb8c4f37964eb6796826",
+   "mode": "func"
+  },
+  {
+   "label": "seq_snap",
+   "anchor": "static inline unsigned long rcu_seq_snap(unsigned long *sp)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 135,
+   "end_line": 142,
+   "sha256": "eab0f13f86ccde201f497d7c6e62ac4b8aff90c0e953ae20129c5e8cf5919919",
+   "mode": "func"
+  },
+  {
+   "label": "seq_started",
+   "anchor": "static inline bool rcu_seq_started(unsigned long *sp, unsigned long s)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 154,
+   "end_line": 157,
+   "sha256": "e7dba0d52802892c2d6fa61fad702f099ab36a7f0271b687d6541199591387ef",
+   "mode": "func"
+  },
+  {
+   "label": "seq_completed_gp",
+   "anchor": "static inline bool rcu_seq_completed_gp(unsigned long old, unsigned long new)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 192,
+   "end_line": 195,
+   "sha256": "b05a958e3ce735074ff322af931147768092dde844d9f31f54ebfe39156c0e6b",
+   "mode": "func"
+  },
+  {
+   "label": "seq_new_gp",
+   "anchor": "static inline bool rcu_seq_new_gp(unsigned long old, unsigned long new)",
+   "source": "kernel/rcu/rcu.h",
+   "start_line": 200,
+   "end_line": 204,
+   "sha256": "2a51b0ad6e62edfd74ecf5c61919ee317026201f13ea34f54ee9fb88359ee210",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_gpnum_ovf",
+   "anchor": "static void rcu_gpnum_ovf(struct rcu_node *rnp, struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 803,
+   "end_line": 813,
+   "sha256": "e8f98e74b4db2b3dc50ab2c077010d658a49eab82e77687f530e4a6b65be19a0",
+   "mode": "func"
+  },
+  {
+   "label": "accel_cbs",
+   "anchor": "static bool rcu_accelerate_cbs(struct rcu_node *rnp, struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1139,
+   "end_line": 1176,
+   "sha256": "9fc2d3401549d29216902805f0573fe4b3ec7c4fd214164df700148b0fc49835",
+   "mode": "func"
+  },
+  {
+   "label": "accel_cbs_unlocked",
+   "anchor": "static void rcu_accelerate_cbs_unlocked(struct rcu_node *rnp,",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1185,
+   "end_line": 1203,
+   "sha256": "f12def2b392d7920fae1c8993c8b972e0cb85a07cdab085c6e4514a8af58b4d8",
+   "mode": "func"
+  },
+  {
+   "label": "start_this_gp",
+   "anchor": "static bool rcu_start_this_gp(struct rcu_node *rnp_start, struct rcu_data *rdp,",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1014,
+   "end_line": 1082,
+   "sha256": "4e40dc1a6b6e60ddd24552fa34462569ff714b818a97e96f245d3b5231c07f51",
+   "mode": "func"
+  },
+  {
+   "label": "future_gp_cleanup",
+   "anchor": "static bool rcu_future_gp_cleanup(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1088,
+   "end_line": 1098,
+   "sha256": "10133b13550256ae7c150f08148e75be5f9a1fe9a0022392a761a8f1b44ad8b4",
+   "mode": "func"
+  },
+  {
+   "label": "kthread_wake",
+   "anchor": "static void rcu_gp_kthread_wake(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1115,
+   "end_line": 1125,
+   "sha256": "9f81e1b30be8b5860ab36a9638d3ab53a67781c6541a19891988c5e25eabe989",
+   "mode": "func"
+  },
+  {
+   "label": "advance_cbs",
+   "anchor": "static bool rcu_advance_cbs(struct rcu_node *rnp, struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1215,
+   "end_line": 1232,
+   "sha256": "44c524d92238ef001aeda260bcfaf8e983afe96a89ce84204010f822b262d168",
+   "mode": "func"
+  },
+  {
+   "label": "note_gp_changes",
+   "anchor": "static void note_gp_changes(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1318,
+   "end_line": 1337,
+   "sha256": "fd61d62af44bd7acfc131c74b9ea117fa90d1af36698a094356b2ac7f3e8314f",
+   "mode": "func"
+  },
+  {
+   "label": "strict_gp_check_qs",
+   "anchor": "static void rcu_strict_gp_check_qs(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1255,
+   "end_line": 1261,
+   "sha256": "5a6b96893924e04804ec4b766ad13bd92034464ca4dfce89be0d8a605be8da94",
+   "mode": "func"
+  },
+  {
+   "label": "note_gp_core",
+   "anchor": "static bool __note_gp_changes(struct rcu_node *rnp, struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1269,
+   "end_line": 1316,
+   "sha256": "f6bc94557c3852ebacf2e8c5ad9bed063601c740d7ef69b7b6dbd9ac93ba3937",
+   "mode": "func"
+  },
+  {
+   "label": "gp_slow",
+   "anchor": "static void rcu_gp_slow(int delay)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1366,
+   "end_line": 1371,
+   "sha256": "b109f832ddf2366e4c89526aa83d2cda5425744ef1e120144421b94e58540c5e",
+   "mode": "func"
+  },
+  {
+   "label": "get_state_full",
+   "anchor": "void get_state_synchronize_rcu_full(struct rcu_gp_seq *gsp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3488,
+   "end_line": 3502,
+   "sha256": "e1ca0647d87423c633e7e5bb113cdd81dedd523248159e63d8fdbceae58ccb1e",
+   "mode": "func"
+  },
+  {
+   "label": "sr_is_wait_head",
+   "anchor": "static bool rcu_sr_is_wait_head(struct llist_node *node)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1603,
+   "end_line": 1607,
+   "sha256": "7ddcab2210ba4ceef8c7773f9315e1143d4733855b216478f08f12f7d7a386cc",
+   "mode": "func"
+  },
+  {
+   "label": "sr_get_wait_head",
+   "anchor": "static struct llist_node *rcu_sr_get_wait_head(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1609,
+   "end_line": 1622,
+   "sha256": "4aac12681e6887f7a11fb21ecd1552289d5e37fdb094e1f879a0e8b0aed030d4",
+   "mode": "func"
+  },
+  {
+   "label": "sr_normal_gp_init",
+   "anchor": "static bool rcu_sr_normal_gp_init(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1773,
+   "end_line": 1803,
+   "sha256": "98f586423da9dffa3b9b1749651eaa1e50c41d0c11279583e87f72b60a7e8b11",
+   "mode": "func"
+  },
+  {
+   "label": "sr_normal_gp_cleanup",
+   "anchor": "static void rcu_sr_normal_gp_cleanup(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1712,
+   "end_line": 1768,
+   "sha256": "16c739e30df509dce93ee0b7afb463a95e074758283808e883648364973644e2",
+   "mode": "func"
+  },
+  {
+   "label": "poll_seq_start",
+   "anchor": "static void rcu_poll_gp_seq_start(unsigned long *snap)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1408,
+   "end_line": 1421,
+   "sha256": "13a93e5ff0ed737c34a58819fa9654702cd8ecc4a784f1ed296abe5cef798ef2",
+   "mode": "func"
+  },
+  {
+   "label": "poll_seq_end",
+   "anchor": "static void rcu_poll_gp_seq_end(unsigned long *snap)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1424,
+   "end_line": 1441,
+   "sha256": "cf204de7fee07b51172348dab71e4567f921592aa1d39425e2ec5b4c8d420c17",
+   "mode": "func"
+  },
+  {
+   "label": "init_new_rnp",
+   "anchor": "static void rcu_init_new_rnp(struct rcu_node *rnp_leaf)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 4191,
+   "end_line": 4211,
+   "sha256": "73a7feb5d3902c6c3e81bf35f4d943f51f0e3b92d7c7cb9bc915054450640a33",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "cleanup_dead_rnp",
+   "anchor": "static void rcu_cleanup_dead_rnp(struct rcu_node *rnp_leaf)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 4157,
+   "end_line": 4183,
+   "sha256": "371c7a16c5e3e82deefdc3d26332c7f3ce61f972432f5d52ad5f9d834dac4222",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "gp_init",
+   "anchor": "static noinline_for_stack bool rcu_gp_init(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1831,
+   "end_line": 2026,
+   "sha256": "51d7e178fd32ce192bb484fe9acd83f436088d4fdc8b580867041909ef2eae7b",
+   "mode": "func"
+  },
+  {
+   "label": "fqs_check_wake",
+   "anchor": "static bool rcu_gp_fqs_check_wake(int *gfp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2032,
+   "end_line": 2050,
+   "sha256": "846414767b5b0c61ee8b18ecc2acaa6260f28b5bb38a557a6d4d2da57eacf222",
+   "mode": "func"
+  },
+  {
+   "label": "gp_cleanup",
+   "anchor": "static noinline void rcu_gp_cleanup(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2177,
+   "end_line": 2299,
+   "sha256": "ebda2f76131cd0d761e95730f9cab8ee94abf210820e833acb12e192cae64583",
+   "mode": "func"
+  },
+  {
+   "label": "report_rsp",
+   "anchor": "static void rcu_report_qs_rsp(unsigned long flags)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2348,
+   "end_line": 2356,
+   "sha256": "ad31cb332daf6344ffaca54eb4e28b8bc57e7c0caddaafe3ee15b7f00ef0f510",
+   "mode": "func"
+  },
+  {
+   "label": "report_rnp",
+   "anchor": "static void rcu_report_qs_rnp(unsigned long mask, struct rcu_node *rnp,",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2372,
+   "end_line": 2427,
+   "sha256": "dd9128075b4e08bbfbfedc7c71ad0e215335a3d1b799455fa6ee086d79f5bdf2",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "report_rdp",
+   "anchor": "rcu_report_qs_rdp(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2475,
+   "end_line": 2522,
+   "sha256": "1c4e5694e18ec2d046d3a6a7f278720be7fa22ffe1cfe666915775605988b192",
+   "note": "2 hits, selected #1",
+   "mode": "backfunc"
+  },
+  {
+   "label": "check_quiescent",
+   "anchor": "rcu_check_quiescent_state(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2530,
+   "end_line": 2555,
+   "sha256": "212fd4a3989b83e586cf330780b4b837074b8102899baec2699eec62e0abb4cf",
+   "mode": "backfunc"
+  },
+  {
+   "label": "watching_in_eqs",
+   "anchor": "static bool rcu_watching_snap_in_eqs(int snap)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 294,
+   "end_line": 297,
+   "sha256": "24a91dd07064558a687ff45c4207da18eae05024807376a53844ce90ee9edc60",
+   "mode": "func"
+  },
+  {
+   "label": "watching_stopped_since",
+   "anchor": "static bool rcu_watching_snap_stopped_since(struct rcu_data *rdp, int snap)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 312,
+   "end_line": 326,
+   "sha256": "9362451fcce15c1efd936eceeaaf4852a3daca3efd9a8f58dc4a248803459f5a",
+   "mode": "func"
+  },
+  {
+   "label": "watching_snap_save",
+   "anchor": "static int rcu_watching_snap_save(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 820,
+   "end_line": 840,
+   "sha256": "14c770f79aa0f5b909f1ab38e469072e52bdc57b0a1a0582daa79797285e94ee",
+   "mode": "func"
+  },
+  {
+   "label": "watching_snap_recheck",
+   "anchor": "static int rcu_watching_snap_recheck(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 856,
+   "end_line": 987,
+   "sha256": "e65fdbc4ab4ebd0cd8802b39293519d55d250ee82816f9450b4c112e2790ae65",
+   "mode": "func"
+  },
+  {
+   "label": "gp_fqs",
+   "anchor": "static void rcu_gp_fqs(bool first_time)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2055,
+   "end_line": 2086,
+   "sha256": "9757d1fbd259d20b81223f82938feeb63c2d111f48e8f727a5938019c3ee0e08",
+   "mode": "func"
+  },
+  {
+   "label": "force_qs_rnp",
+   "anchor": "static void force_qs_rnp(int (*f)(struct rcu_data *rdp))",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2765,
+   "end_line": 2818,
+   "sha256": "7df3cf57869cfc378753aae6296f36dc4db8cc8870390e3e71a4f5cc9c15dc8b",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "force_quiescent_state",
+   "anchor": "void rcu_force_quiescent_state(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2824,
+   "end_line": 2856,
+   "sha256": "6719fc0ff0762c10475cef8a1ee06b399f6440d6da00b3f4318a5d1bd8851d4b",
+   "mode": "func"
+  },
+  {
+   "label": "do_batch_check_time",
+   "anchor": "static bool rcu_do_batch_check_time(long count, long tlimit,",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2558,
+   "end_line": 2567,
+   "sha256": "14ef061a4e8b7f0c9b175977bef7b67174789b66023c789848a1c411ca0ba8ab",
+   "mode": "func"
+  },
+  {
+   "label": "do_batch",
+   "anchor": "static void rcu_do_batch(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2573,
+   "end_line": 2719,
+   "sha256": "2bf2844751b3551c5845295e7a9d34e85e95f52e2fdffc831a84d0653d14dc51",
+   "mode": "func"
+  },
+  {
+   "label": "core",
+   "anchor": "static __latent_entropy void rcu_core(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2868,
+   "end_line": 2932,
+   "sha256": "117fa26f793c605f607ec5e108a7297912df16d4bc084ba48f1a66506e93e856",
+   "mode": "func"
+  },
+  {
+   "label": "invoke_rcu_core",
+   "anchor": "static void invoke_rcu_core(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2965,
+   "end_line": 2973,
+   "sha256": "d0c0f2a4f35310f70b8c3fc611fddb1ad549c007fb325119f1bfa26fa237f4fe",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "check_gp_start_stall",
+   "anchor": "static void rcu_check_gp_start_stall(struct rcu_node *rnp, const unsigned long gpssdelay)",
+   "source": "kernel/rcu/tree_stall.h",
+   "start_line": 1017,
+   "end_line": 1068,
+   "sha256": "e9765f36b03f9b1d4517804f097397421af4f56c209c1e3984ef269f1fc4531e",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_need_deferred_qs",
+   "anchor": "static notrace bool rcu_preempt_need_deferred_qs(struct task_struct *t)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 600,
+   "end_line": 605,
+   "sha256": "7b9d1e4671075f92bade34d456cf5db78998909f2972f1a3ad3d98bc9a1fd70a",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_deferred_qs",
+   "anchor": "notrace void rcu_preempt_deferred_qs(struct task_struct *t)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 614,
+   "end_line": 648,
+   "sha256": "0453d40978db7cdcc10a778f81baf8c570493865b2b1e4395bdc8f234ca2e6ea",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "sched_clock_irq",
+   "anchor": "void rcu_sched_clock_irq(int user)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2729,
+   "end_line": 2756,
+   "sha256": "a16795e07a32877d09eeb900528bc7aee02e2e248f3d620738086c5bfbfc4860",
+   "mode": "func"
+  },
+  {
+   "label": "pending",
+   "anchor": "static int rcu_pending(int user)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 3734,
+   "end_line": 3792,
+   "sha256": "c12084b1f6b3102ce92cb9caa3ef795793feb59ce3a4fa2725072679da9fd0be",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "flavor_sched_clock_irq",
+   "anchor": "static void rcu_flavor_sched_clock_irq(int user)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 836,
+   "end_line": 861,
+   "sha256": "97071a85597e26e995ec5e2e70739fa20500deefd6dbdff47cea53fb4c2e5dfd",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "check_cpu_stall",
+   "anchor": "static void check_cpu_stall(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree_stall.h",
+   "start_line": 776,
+   "end_line": 871,
+   "sha256": "0bc1c11fc55834a3b527f6e9b33c7cfdbf99dbfd1e7da808e60aa8b6f053e45c",
+   "mode": "func"
+  },
+  {
+   "label": "stall_kick_kthreads",
+   "anchor": "static void rcu_stall_kick_kthreads(void)",
+   "source": "kernel/rcu/tree_stall.h",
+   "start_line": 227,
+   "end_line": 242,
+   "sha256": "2152ed196613710f73ca7abab32e33c614b652ab2656008280a98ad2e81467b6",
+   "mode": "func"
+  },
+  {
+   "label": "stall_check_time",
+   "anchor": "static void record_gp_stall_check_time(void)",
+   "source": "kernel/rcu/tree_stall.h",
+   "start_line": 201,
+   "end_line": 213,
+   "sha256": "67cc63be93cad6354fe177e50021edcb15eb72cd2e85d794c87adda30cfd8bdf",
+   "mode": "func"
+  },
+  {
+   "label": "zero_stall_ticks",
+   "anchor": "static void zero_cpu_stall_ticks(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree_stall.h",
+   "start_line": 216,
+   "end_line": 221,
+   "sha256": "b84506ab46de5f920a08ad8d841ab545ad35d88f99163513a45bd945a8b8ec4d",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_qs",
+   "anchor": "static void rcu_qs(void)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 298,
+   "end_line": 309,
+   "sha256": "7eab8ba6d8aac429df59c849f633111751aa22c299c84347a5cfd00bf80404f5",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "blocked_readers_cgp",
+   "anchor": "static int rcu_preempt_blocked_readers_cgp(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 381,
+   "end_line": 384,
+   "sha256": "1c8eee35e7453f1e59eccd04aa091a3ea96ae85610a1fce32f06996d7593d0a4",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_has_tasks",
+   "anchor": "static bool rcu_preempt_has_tasks(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 467,
+   "end_line": 470,
+   "sha256": "9205b8684f944b9b256bfb68da683ae39ec1e9cb60360cc08c667c8e110fb113",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_check_blocked",
+   "anchor": "static void rcu_preempt_check_blocked_tasks(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 810,
+   "end_line": 827,
+   "sha256": "c897ac19137921445dda25b1c142dd3cad7238fdbf73b0ac2329edf96d0f2c6f",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_boost_start_gp",
+   "anchor": "static void rcu_preempt_boost_start_gp(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 1392,
+   "end_line": 1394,
+   "sha256": "1a2d98b7faea62487185ee5201075150a50a808c9c0dc4c1252f9a4ecfbdda7f",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "nocb_gp_cleanup_off",
+   "anchor": "static void rcu_nocb_gp_cleanup(struct swait_queue_head *sq)",
+   "source": "kernel/rcu/tree_nocb.h",
+   "start_line": 1711,
+   "end_line": 1713,
+   "sha256": "106dae3c2f8141d5b6fd506cb5f95cef992979c925026fdc2bc6f48a2bc5ecf6",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "nocb_gp_get_off",
+   "anchor": "static struct swait_queue_head *rcu_nocb_gp_get(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_nocb.h",
+   "start_line": 1715,
+   "end_line": 1718,
+   "sha256": "c46f01a6a7648b6cf5e3e1b94937cad9353a66b11a853d7f74b5ec6a94824695",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "disable_urgency_upon_qs",
+   "anchor": "static void rcu_disable_urgency_upon_qs(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 722,
+   "end_line": 731,
+   "sha256": "5995f3a972b206f197a77ee97e0054c1b1bb50e3385f0922bbed9f0fbb8e297d",
+   "mode": "func"
+  },
+  {
+   "label": "gp_slow_suppressed",
+   "anchor": "static bool rcu_gp_slow_is_suppressed(void)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 1359,
+   "end_line": 1364,
+   "sha256": "a5ff947b477d507384ada85e00ae2d16d6da3bdb1a30d3db2004022659e03470",
+   "mode": "func"
+  },
+  {
+   "label": "gfp_enum",
+   "anchor": "___GFP_DMA_BIT,",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 26,
+   "end_line": 59,
+   "sha256": "ee7666c4c1eccba52b6fc76ea609369bbc20a75506537d613cc4851abfc6b262",
+   "mode": "enumspan"
+  },
+  {
+   "label": "gfp_bits",
+   "anchor": "#define ___GFP_DMA",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 62,
+   "end_line": 94,
+   "sha256": "0adc172feda3e3e351888883b64a0c9f035c05ff2183fc6ae0c7f2cc6c21b80f",
+   "note": "2 hits, selected #0",
+   "mode": "span",
+   "pad": "#else\n#define ___GFP_NOLOCKDEP\t0\n#endif"
+  },
+  {
+   "label": "gfp_defs",
+   "anchor": "#define __GFP_DMA\t",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 106,
+   "end_line": 290,
+   "sha256": "742ca5f6140f464b8a2f6612734d876fd7c07f10e3b12faad148755334159ce7",
+   "mode": "span"
+  },
+  {
+   "label": "gfp_bits_shift",
+   "anchor": "#define __GFP_BITS_SHIFT",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 293,
+   "end_line": 293,
+   "sha256": "20a1c7b5ef3c215e172d6d984a2f6e35ed31f2b4c5d0971e6d4cdd8d4091da76",
+   "mode": "line"
+  },
+  {
+   "label": "gfp_kernel",
+   "anchor": "#define GFP_KERNEL\t",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 371,
+   "end_line": 371,
+   "sha256": "3f321b768a8646ce1509846a22d376e14fcc2e4450fdf7979996b1d89286a731",
+   "mode": "line"
+  },
+  {
+   "label": "gfp_nowait",
+   "anchor": "#define GFP_NOWAIT",
+   "source": "include/linux/gfp_types.h",
+   "start_line": 373,
+   "end_line": 373,
+   "sha256": "a07753ced629998989e0cfedd8a78dfeda167a3a2cdb5e4f1f2df0f9bf77c729",
+   "mode": "line"
+  },
+  {
+   "label": "gfp_allow_blocking",
+   "anchor": "static inline bool gfpflags_allow_blocking(const gfp_t gfp_flags)",
+   "source": "include/linux/gfp.h",
+   "start_line": 20,
+   "end_line": 23,
+   "sha256": "98fb7e1f76f1eade75696e79301ff54cc9c300e319c00b1aaebd286ed8507349",
+   "mode": "func"
+  },
+  {
+   "label": "xarray_h",
+   "anchor": "<wholefile>",
+   "source": "include/linux/xarray.h",
+   "start_line": 1,
+   "end_line": 1903,
+   "sha256": "675394cb846ccb9ef37f51472524109c4cfdff99fe5d60fbe3d3168a8f11e064",
+   "mode": "wholefile"
+  },
+  {
+   "label": "rt_node_alias",
+   "anchor": "#define radix_tree_node",
+   "source": "include/linux/radix-tree.h",
+   "start_line": 26,
+   "end_line": 26,
+   "sha256": "fe9d514173811be54d22f2598273612a76dc95444b7efdc1c3e67e4b6f868eeb",
+   "mode": "line"
+  },
+  {
+   "label": "rt_node_rcu_free",
+   "anchor": "void radix_tree_node_rcu_free(struct rcu_head *head)",
+   "source": "lib/radix-tree.c",
+   "start_line": 290,
+   "end_line": 305,
+   "sha256": "4102196dc5b413722d42e35b4a7904dd786f88d495def0a2cd6a439e6848ebeb",
+   "mode": "func"
+  },
+  {
+   "label": "xa_core",
+   "anchor": "static inline unsigned int xa_lock_type(const struct xarray *xa)",
+   "source": "lib/xarray.c",
+   "start_line": 33,
+   "end_line": 961,
+   "sha256": "e05b7f553852117a769089d4731177dcaff63434bc969e93c4c269adb5b20a9a",
+   "mode": "span"
+  },
+  {
+   "label": "xa_wrappers",
+   "anchor": "void *xa_load(struct xarray *xa, unsigned long index)",
+   "source": "lib/xarray.c",
+   "start_line": 1617,
+   "end_line": 1744,
+   "sha256": "43477546e53e43f65010fe4e05172c8a2459c309383e5d60e93afc8e4a89b3e3",
+   "mode": "span"
+  },
+  {
+   "label": "xa_cmpxchg_insert",
+   "anchor": "static inline void *__xa_cmpxchg_raw(struct xarray *xa, unsigned long index,",
+   "source": "lib/xarray.c",
+   "start_line": 1746,
+   "end_line": 1825,
+   "sha256": "73a6807c0272064ca4df3dfca39b4775c572b065b0caa65bb444f8384bd3703d",
+   "note": "2 hits, selected #0",
+   "mode": "span"
+  },
+  {
+   "label": "rcu_nest_pmax",
+   "anchor": "#define RCU_NEST_PMAX",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 387,
+   "end_line": 387,
+   "sha256": "034f4c4c2875556046928e90261bdd2fd82e90913d0683e79d34efcd425bf3d5",
+   "mode": "line"
+  },
+  {
+   "label": "preempt_read_enter",
+   "anchor": "static void rcu_preempt_read_enter(void)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 389,
+   "end_line": 392,
+   "sha256": "2938be909454606090138d57c2273c5c8a5924ae0257377d367138b675f7b49b",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_read_exit",
+   "anchor": "static int rcu_preempt_read_exit(void)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 394,
+   "end_line": 400,
+   "sha256": "d3144733e381cb04d5f34b5e65c1f66782ee657f362cd34721567cbd72332c03",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_depth_set",
+   "anchor": "static void rcu_preempt_depth_set(int val)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 402,
+   "end_line": 405,
+   "sha256": "3019bdc44bc533050daefd8ccd470753b05570103c15b7e523c58edbb02b9cc8",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_read_lock_frozen",
+   "anchor": "void __rcu_read_lock(void)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 412,
+   "end_line": 420,
+   "sha256": "b24e6bfad982e50255d845ba99528a1382845d05d6a04eff1720cd3c1b98e9b9",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_read_unlock_frozen",
+   "anchor": "void __rcu_read_unlock(void)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 430,
+   "end_line": 445,
+   "sha256": "672d0fd619db13982380c47a6a7e246766518b014a8fa2545a38dcae899000f1",
+   "mode": "func"
+  },
+  {
+   "label": "rcu_preempt_depth_macro",
+   "anchor": "#define rcu_preempt_depth()",
+   "source": "include/linux/rcupdate.h",
+   "start_line": 100,
+   "end_line": 100,
+   "sha256": "2608b56f2ced7e2dcb209c31d4e78a57b467a53ba8cc4f0428f63b2b7426227a",
+   "mode": "line"
+  },
+  {
+   "label": "defer_qs_consts",
+   "anchor": "#define DEFER_QS_IDLE",
+   "source": "kernel/rcu/tree.h",
+   "start_line": 185,
+   "end_line": 186,
+   "sha256": "2ba9137eae9603c24261a463c607e79117b7e139b32bd74381c0ff1b77f8f1af",
+   "mode": "span"
+  },
+  {
+   "label": "defer_qs_clear",
+   "anchor": "static inline void rcu_defer_qs_clear(struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree.h",
+   "start_line": 299,
+   "end_line": 302,
+   "sha256": "c58bb5ca4792b262eda30276d23c1719c32067e63ea1580cabb7af7194abbedf",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_next_node_entry",
+   "anchor": "rcu_next_node_entry(struct task_struct *t,",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 452,
+   "end_line": 461,
+   "sha256": "b671f7cdc342e582d384fb5aaac31aee88ada6ee8ccc79550032cb8db534650d",
+   "mode": "backfunc"
+  },
+  {
+   "label": "sync_exp_done",
+   "anchor": "static bool sync_rcu_exp_done(struct rcu_node *rnp)",
+   "source": "kernel/rcu/tree_exp.h",
+   "start_line": 161,
+   "end_line": 166,
+   "sha256": "a1310b2a530ddc7830077d26e30aa9c0b956f9ea576376ff059273bbc34dcfec",
+   "mode": "func"
+  },
+  {
+   "label": "report_unblock_qs_rnp",
+   "anchor": "rcu_report_unblock_qs_rnp(struct rcu_node *rnp, unsigned long flags)",
+   "source": "kernel/rcu/tree.c",
+   "start_line": 2436,
+   "end_line": 2469,
+   "sha256": "9cf9e4884e9f73b345762e3420fbabc79c2f547ac64feed180c513bd426a91b8",
+   "mode": "backfunc"
+  },
+  {
+   "label": "deferred_qs_irqrestore",
+   "anchor": "rcu_preempt_deferred_qs_irqrestore(struct task_struct *t, unsigned long flags)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 477,
+   "end_line": 589,
+   "sha256": "932fd27a7337e80be7a307307ffdc321d028983ad6b1ceb4330494ff3ca8798b",
+   "mode": "backfunc"
+  },
+  {
+   "label": "unlock_needs_exp_handling",
+   "anchor": "static bool rcu_unlock_needs_exp_handling(struct task_struct *t,",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 694,
+   "end_line": 744,
+   "sha256": "a2fbb88db7009c96a245d9f3cb05544425db98bbe533a190e638791918ed6b2b",
+   "mode": "func"
+  },
+  {
+   "label": "read_unlock_special",
+   "anchor": "static void rcu_read_unlock_special(struct task_struct *t)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 751,
+   "end_line": 799,
+   "sha256": "4ec58e6e3008fff3838ded06344ebe48bed0eee52990a45f911e70332233149d",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  },
+  {
+   "label": "preempt_ctxt_queue",
+   "anchor": "static void rcu_preempt_ctxt_queue(struct rcu_node *rnp, struct rcu_data *rdp)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 162,
+   "end_line": 279,
+   "sha256": "7e9b6bb420ad122414bd8b86fd70131e9405f6cc116f8b566b35ba8d69d53f84",
+   "mode": "func"
+  },
+  {
+   "label": "note_context_switch",
+   "anchor": "void rcu_note_context_switch(bool preempt)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 324,
+   "end_line": 373,
+   "sha256": "703ac6e02625c2c99319a86ec21742d7e1e31f4bfa2c9d5cc80dbf645a3b8908",
+   "note": "2 hits, selected #0",
+   "mode": "func"
+  },
+  {
+   "label": "initiate_boost_off",
+   "anchor": "static void rcu_initiate_boost(struct rcu_node *rnp, unsigned long flags)",
+   "source": "kernel/rcu/tree_plugin.h",
+   "start_line": 1386,
+   "end_line": 1390,
+   "sha256": "afdcdcf704aa3afc0fd0c85b8ee49f67161a43ea4c6afe746a15566acffd3f59",
+   "note": "2 hits, selected #1",
+   "mode": "func"
+  }
+ ],
+ "occurrence_notes": [
+  [
+   "debug_rcu_head_queue",
+   2,
+   1
+  ],
+  [
+   "check_cb_ovld_locked",
+   2,
+   1
+  ],
+  [
+   "init_new_rnp",
+   2,
+   1
+  ],
+  [
+   "cleanup_dead_rnp",
+   2,
+   1
+  ],
+  [
+   "report_rnp",
+   2,
+   1
+  ],
+  [
+   "report_rdp",
+   2,
+   1
+  ],
+  [
+   "force_qs_rnp",
+   2,
+   1
+  ],
+  [
+   "invoke_rcu_core",
+   2,
+   1
+  ],
+  [
+   "preempt_need_deferred_qs",
+   2,
+   0
+  ],
+  [
+   "preempt_deferred_qs",
+   2,
+   0
+  ],
+  [
+   "pending",
+   2,
+   1
+  ],
+  [
+   "flavor_sched_clock_irq",
+   2,
+   0
+  ],
+  [
+   "rcu_qs",
+   2,
+   0
+  ],
+  [
+   "blocked_readers_cgp",
+   2,
+   0
+  ],
+  [
+   "preempt_has_tasks",
+   2,
+   0
+  ],
+  [
+   "preempt_check_blocked",
+   2,
+   0
+  ],
+  [
+   "preempt_boost_start_gp",
+   2,
+   1
+  ],
+  [
+   "nocb_gp_cleanup_off",
+   2,
+   1
+  ],
+  [
+   "nocb_gp_get_off",
+   2,
+   1
+  ],
+  [
+   "gfp_bits",
+   2,
+   0
+  ],
+  [
+   "xa_cmpxchg_insert",
+   2,
+   0
+  ],
+  [
+   "read_unlock_special",
+   2,
+   1
+  ],
+  [
+   "note_context_switch",
+   2,
+   0
+  ],
+  [
+   "initiate_boost_off",
+   2,
+   1
+  ]
+ ],
+ "corpus_scenarios": 23,
+ "corpus_ops": 2892,
+ "corpus_gp_scenarios": 20,
+ "corpus_gp_ops": 271
+}

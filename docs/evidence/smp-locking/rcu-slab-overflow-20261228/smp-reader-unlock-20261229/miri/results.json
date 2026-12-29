@@ -1,0 +1,24 @@
+{
+  "package": "task",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "startup_race",
+      "returncode": 0,
+      "seconds": 1.070295041999998,
+      "expected_tests": [
+        "ap_startup_waits_for_reader_cleanup_and_gp_progress",
+        "blocked_reader_cleanup_races_ap_startup"
+      ],
+      "observed_tests": [
+        "ap_startup_waits_for_reader_cleanup_and_gp_progress",
+        "blocked_reader_cleanup_races_ap_startup"
+      ],
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/ferrinux-startup-race-miri/miri/startup_race.log",
+      "error": ""
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/startup_race.rs (target/debug/deps/startup_race-a93f1ecd01ded143)
+
+running 2 tests
+
+thread '<unnamed>' (25542) panicked at kernel/rcu/src/slot.rs:53:27:
+overlapping kernel state borrow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'ap_startup_waits_for_reader_cleanup_and_gp_progress' (25539) panicked at kernel/task/tests/startup_race.rs:47:19:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+test ap_startup_waits_for_reader_cleanup_and_gp_progress ... FAILED
+
+thread '<unnamed>' (25544) panicked at kernel/rcu/src/slot.rs:53:27:
+overlapping kernel state borrow
+
+thread 'blocked_reader_cleanup_races_ap_startup' (25540) panicked at kernel/task/tests/startup_race.rs:102:19:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+test blocked_reader_cleanup_races_ap_startup ... FAILED
+
+failures:
+
+failures:
+    ap_startup_waits_for_reader_cleanup_and_gp_progress
+    blocked_reader_cleanup_races_ap_startup
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p task --test startup_race`

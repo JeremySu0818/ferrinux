@@ -1,0 +1,9 @@
+Previous image (preserved at /tmp/opencode/ferrinux-pre-reader-unlock.bin):
+5fc909e4088c645f7ff0ac0be6ff6f80af4979a2290e8abea72aaa74ae80a816
+
+Candidate image (dist/ferrinux-mb1-x86_64.bin):
+2f424ffcaeb915a080d7a090ad08e8e0bfc17cce2a7c99d3b12cac5e69d8c3e9
+
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+Version: 11.1.4
+Matrix job: 4bb0a3392e95 (passed and ACKed; 20/20 DIFF-PASS, no retries)

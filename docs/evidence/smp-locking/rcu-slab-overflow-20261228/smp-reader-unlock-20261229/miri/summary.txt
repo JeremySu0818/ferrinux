@@ -1,0 +1,4 @@
+MIRI PARALLEL package=task jobs=1
+startup_race: rc=0 seconds=1.070 passed=2 failed=0 ignored=0 log=/tmp/opencode/ferrinux-startup-race-miri/miri/startup_race.log
+TOTAL passed=2 failed=0 ignored=0 expected=2
+RESULT PASS

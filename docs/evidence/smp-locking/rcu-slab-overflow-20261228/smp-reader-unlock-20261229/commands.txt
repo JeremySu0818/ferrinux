@@ -1,0 +1,82 @@
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Base Ferrinux HEAD: 1de7df4059e72cc0e870e75eebe705f024da3e49
+
+Baseline reproduction (disposable archive, no worktree or branch):
+  scratch=/tmp/opencode/ferrinux-startup-race-base.Fn675b
+  git archive HEAD rust | tar -x -C "$scratch"
+  cp rust/kernel/task/tests/startup_race.rs "$scratch/rust/kernel/task/tests/startup_race.rs"
+  (cd "$scratch/rust" && cargo test --locked -p task --test startup_race -- --nocapture)
+Result: exit 101; both tests failed with `overlapping kernel state borrow` at
+rust/kernel/rcu/src/slot.rs:53. Raw log: before-final.log.
+
+Fixed focused debug:
+  (cd rust && cargo test --locked -p task --test startup_race -- --nocapture)
+Result: 2 passed, 0 failed, 0 ignored. Raw log: after-final-debug.log.gz.
+
+Focused Miri (job a6566cc8199e):
+  env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=4096 \
+    python3 tools/tests/run_miri.py -p task -t startup_race --jobs 1 \
+    --log-dir /tmp/opencode/ferrinux-startup-race-miri/miri
+Result: job exit 0; startup_race rc=0; 2 passed, 0 failed, 0 ignored;
+expected and observed test names are identical. Raw artifacts: miri/ and
+miri-runner.log; job record: miri-job.json.
+
+Staged workspace gate:
+  python3 tools/tests/context.py --exercise \
+    docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-reader-unlock-20261229/workspace.log.gz
+Result: exit 0; 2,053 passed in 358 result blocks; zero failed and zero ignored.
+
+Live input identity at Miri review:
+  git hash-object rust/kernel/rcu/src/gp.rs
+    = 0e0c074d12cdb9bc9944d803b2c68ba2a2dae9c8
+  git hash-object rust/kernel/rcu/src/reader.rs
+    = 2518aaa0e278f5ef23716f9a11007985874350ca
+  git hash-object rust/kernel/task/tests/startup_race.rs
+    = ec13f563c0fa8c819c704b0f94b7997849f16856
+  `git rev-parse :<same paths>` produced the same three object IDs, and
+  `git diff -- <same paths>` was empty. The Miri build log records the rcu
+  rebuild and the task/startup_race rebuild after those edits.
+
+Affected release suites:
+  (cd rust && cargo test --release --locked -p rcu -p task -p slub)
+Result: 393 passed in 44 result blocks; zero failed and zero ignored.
+Raw log: affected-release-final.log.gz.
+
+Full release workspace:
+  (cd rust && cargo test --workspace --release --locked)
+Result: 2,053 passed in 358 result blocks; zero failed and zero ignored.
+Raw log: workspace-release-final.log.gz.
+
+Formatting and lint:
+  (cd rust && cargo fmt --check -p rcu)
+  (cd rust && cargo fmt --check -p task)
+  (cd rust && cargo clippy --locked -p rcu --all-targets)
+  (cd rust && cargo clippy --locked -p task --all-targets)
+Result: all four commands exited 0. Raw logs: fmt-*-final.log and
+clippy-*-final.log.
+
+Pinned differential:
+  env FERRINUX_ID=task \
+    FERRINUX_REFERENCE=d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5 \
+    FERRINUX_REVISION=1de7df4059e72cc0e870e75eebe705f024da3e49 \
+    tools/oracle/rcu/run.sh
+Result: PASS; all four corpora matched with x8 repeats (8,724, 1,386, 740,
+1,337 dump lines). Raw log and receipts: oracle-final.log and oracle-* files.
+
+Payload:
+  cargo run --locked -p xtask -- build --milestone smp-reader-unlock-20261229 \
+    --record build-record-smp-reader-unlock-20261229.json
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+Result: both exited 0. Image SHA-256:
+2f424ffcaeb915a080d7a090ad08e8e0bfc17cce2a7c99d3b12cac5e69d8c3e9.
+Raw logs: payload-build-final.log and payload-verify-final.log.gz.
+
+QEMU matrix (job 4bb0a3392e95, ACKed after review):
+  env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    bash tools/tests/run_matrix.sh smp-reader-unlock-20261229
+Result: exit 0; MATRIX pass=20 fail=0 (of 20). All 20 comparison files contain
+DIFF-PASS; all eight boots reached the model on attempt 1 with no retries.
+The image SHA-256 remained 2f424ffcaeb915a080d7a090ad08e8e0bfc17cce2a7c99d3b12cac5e69d8c3e9.
+Raw artifacts: matrix/, matrix-runner.log, matrix-job.json. The four regular-boot
+condition-equivalence checks are SKIPPED because replacement .meta files were
+not supplied; no live SMP/IRQ claim is made.

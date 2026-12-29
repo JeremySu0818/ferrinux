@@ -1,0 +1,23 @@
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1412:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_preempt_check_blocked.h: In function ‘rcu_preempt_check_blocked_tasks’:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_preempt_check_blocked.h:4:29: warning: variable ‘t’ set but not used [-Wunused-but-set-variable=]
+    4 |         struct task_struct *t;
+      |                             ^
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1432:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_poll_seq_start.h: In function ‘rcu_poll_gp_seq_start’:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_poll_seq_start.h:4:26: warning: unused variable ‘rnp’ [-Wunused-variable]
+    4 |         struct rcu_node *rnp = rcu_get_root();
+      |                          ^~~
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1433:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_poll_seq_end.h: In function ‘rcu_poll_gp_seq_end’:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_poll_seq_end.h:4:26: warning: unused variable ‘rnp’ [-Wunused-variable]
+    4 |         struct rcu_node *rnp = rcu_get_root();
+      |                          ^~~
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1576:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_xa_core.h: At top level:
+/home/jeremy/ferrinux/tools/oracle/rcu/out/frag_xa_core.h:132:13: warning: ‘xas_next_offset’ defined but not used [-Wunused-function]
+  132 | static void xas_next_offset(struct xa_state *xas)
+      |             ^~~~~~~~~~~~~~~
+/home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:479:14: warning: ‘rcu_stall_count’ defined but not used [-Wunused-variable]
+  479 | static ulong rcu_stall_count;           /* CONFIG_SYSFS counter */
+      |              ^~~~~~~~~~~~~~~

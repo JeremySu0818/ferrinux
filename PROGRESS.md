@@ -8,15 +8,23 @@ fallback and stale-pair regression are landed.
 Audit repairs based on 6cd8043e cover SLUB RCU poll admission and retry,
 ordered page references, backed pool constructors and stale head rejection,
 fixed VMA replacement capacity, and MADV_REMOVE through VFS. See
-`docs/evidence/mm-audit-20261229/README.md`. Debug and release each pass 2,051.
-QEMU passes 20/20 without retries. The VMA oracle matches 35 cases and
-the isolated MADV_REMOVE probe matches 144.
+`docs/evidence/mm-audit-20261229/README.md`; that earlier debug/release run
+passed 2,051 and its QEMU matrix passed 20/20. The VMA oracle matches 35 cases
+and the isolated MADV_REMOVE probe matches 144.
 SMP keeps the caller/GP split, CPU projection, migration guards, serialized
-direct-AP RCU startup and boot-time guard waits. General RCU concurrency,
-full initialization, real scheduler/IRQ/migration/hotplug remain open.
-The startup/poll probe passed with a held reader. Next test AP startup
-overlapping reader unlock and GP progress on distinct CPUs.
-Retest non-pair readers, live hotplug and the worker prerequisites.
+direct-AP RCU startup and boot-time guard waits. The reader-unlock/AP-startup
+candidate adds joint retrying GP/per-CPU acquisition and need-QS and blocked-
+reader regressions. Its debug and release workspaces each pass 2,053; affected
+release passes 393; focused Miri job `a6566cc8199e` passed 2/2 and was ACKed
+after live/staged input hashes matched. The pinned four-corpus differential,
+payload build and `xtask verify` pass. Evidence:
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-reader-unlock-20261229/README.md`.
+QEMU matrix job `4bb0a3392e95` passed 20/20 `DIFF-PASS` with no retries and was
+ACKed after raw-log and image-hash review; regular-boot metadata conditions
+remain skipped.
+General RCU concurrency, full initialization, real scheduler/IRQ/migration/
+hotplug, concurrent poll/task-pool borrowing, non-pair readers, live hotplug
+and the worker prerequisites remain open. Retest those next.
 
 Job `6bd1d73721a5` is historical pool Miri on c3186f0a12, before the pair
 and audit changes. Inspect its five tests and save logs before ACK. Fresh
