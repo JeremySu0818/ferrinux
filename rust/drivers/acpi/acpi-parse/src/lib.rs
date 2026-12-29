@@ -188,7 +188,7 @@ pub fn hotplug_sta_value(result: Result<exec::OutVal, AcpiErr>, out: &[u8]) -> A
             }
             Ok(value)
         }
-        Ok(exec::OutVal::Pkg(_)) => Err(AcpiErr::AmlReturnBufferOverflow),
+        Ok(exec::OutVal::Pkg) => Err(AcpiErr::AmlReturnBufferOverflow),
         Err(error) => Err(error),
     }
 }

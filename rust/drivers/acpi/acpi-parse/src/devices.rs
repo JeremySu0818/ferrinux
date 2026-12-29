@@ -360,7 +360,7 @@ fn bus_get_status(ns: &Namespace<'_>, regs: &mut dyn RegionOps, path: &str) -> A
                 let mut out = [0u8; 64];
                 match eval_method_with(x, &mut [], ns, regs, &mut out)? {
                     OutVal::Int(v) => Ok(v),
-                    OutVal::Buf(_) | OutVal::Pkg(_) => Err(AcpiErr::AmlOperandType),
+                    OutVal::Buf(_) | OutVal::Pkg => Err(AcpiErr::AmlOperandType),
                 }
             }
             _ => Err(AcpiErr::DevMethodEval),

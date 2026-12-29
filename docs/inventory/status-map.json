@@ -106,7 +106,8 @@
       ],
       "evidence": [
         "docs/inventory/workspace.tsv",
-        "docs/evidence/smp-locking/hotplug-sta-package-20261230/"
+        "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
+        "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
       ]
     },
     "fs": {
@@ -391,7 +392,8 @@
         "docs/evidence/mb17b2d-qspinlock-oracle-20261217/",
         "docs/evidence/mb21c-rcu-oracle-20261217/",
         "docs/evidence/mb24-boot-mid-window-20261218/",
-        "docs/evidence/smp-locking/hotplug-sta-package-20261230/"
+        "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
+        "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
       ]
     },
     "ipc": {

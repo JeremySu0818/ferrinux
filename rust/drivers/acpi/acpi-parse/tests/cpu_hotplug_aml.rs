@@ -322,6 +322,19 @@ fn hotplug_sta_return_objects_follow_acpica_copy_rules() {
     ];
     let mut out = [0u8; 24];
     let evaluated = eval_sta_image(&package, &mut out);
+    assert!(matches!(&evaluated, Ok(exec::OutVal::Pkg)));
+    assert_eq!(
+        acpi_parse::hotplug_sta_value(evaluated, &out),
+        Err(AcpiErr::AmlReturnBufferOverflow)
+    );
+
+    // A nonempty package follows the same externalization rule and exposes
+    // no interpreter-slot index to the caller.
+    let nonempty_package = [
+        0x14, 0x0c, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x12, 0x03, 0x01, 0x01, 0x00,
+    ];
+    let evaluated = eval_sta_image(&nonempty_package, &mut out);
+    assert!(matches!(&evaluated, Ok(exec::OutVal::Pkg)));
     assert_eq!(
         acpi_parse::hotplug_sta_value(evaluated, &out),
         Err(AcpiErr::AmlReturnBufferOverflow)

@@ -1599,9 +1599,9 @@ pub enum OutVal {
     Int(u64),
     /// Buffer bytes: `out[..n]`.
     Buf(usize),
-    /// A package object, retained by its interpreter slot.  Callers that do
-    /// not model package externalization reject it explicitly.
-    Pkg(u8),
+    /// A package object.  Its contents are not exposed after evaluation;
+    /// callers that do not model package externalization reject it explicitly.
+    Pkg,
 }
 
 /// Namespace-aware method evaluation for the link programs
@@ -1680,7 +1680,7 @@ pub fn eval_method_with<'a>(
             let b = ev.fr.lbuf(loc)?;
             Ok(OutVal::Int(le_extract(b, off, width)?))
         }
-        Val::Pkg(pkg) => Ok(OutVal::Pkg(pkg)),
+        Val::Pkg(_) => Ok(OutVal::Pkg),
         Val::PkgElem { .. } | Val::Break => Err(AcpiErr::AmlOperandType),
     }
 }
