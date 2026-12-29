@@ -19,14 +19,16 @@ Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
 Next: full Miri when memory permits. The bounded AP SLUB handoff is implemented;
 offline RCU still needs per-CPU callback ownership and barrier/entrain state.
 
+Independent epoll rollback passes 191 tests/profile and workspace 2,065;
+`files` stays recheck (`docs/design/epoll-creation-rollback.md`).
+
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,
 worker prerequisites, and full split-phase AP/RCU online integration. Keep
 `workers`, `offline`, and `flush` in recheck.
 
-Historical pool Miri `6bd1d73721a5` (c3186f0a) is interrupted; its recorded
-raw logs are missing. Inspect all five tests, logs, and input identity before
-ACK; fresh pool Miri remains open.
+Historical pool Miri `6bd1d73721a5` is interrupted with missing raw logs;
+its five results/input identity remain unverified and fresh pool Miri is open.
 
 `ctor` is closed by formal differential at `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a` (`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`).
 Registry remains recheck: an 80-cache probe hits the 64-entry cap and needs

@@ -23,6 +23,10 @@ pub struct Dentry {
     /// Set by `d_drop()` (the model tracks hash
     /// membership explicitly; v7.3.9 has no flag bit).
     pub unhashed: bool,
+    /// `d_alloc_pseudo()` lookup-less file dentry.  Such a positive dentry
+    /// is released at zero count even though ordinary positive dentries are
+    /// retained by this model until explicit eviction.
+    pub pseudo: bool,
 }
 
 impl Default for Dentry {
@@ -40,6 +44,7 @@ impl Default for Dentry {
             hashed: false,
             allocated: false,
             unhashed: false,
+            pseudo: false,
         }
     }
 }
@@ -92,6 +97,15 @@ impl DentryTable {
         Err(-ENOMEM)
     }
 
+    /// `d_alloc_pseudo()` (fs/dcache.c): allocate the unhashed, lookup-less
+    /// dentry used by `alloc_file_pseudo`.  The allocation and name checks are
+    /// shared with `d_alloc`; the pseudo marker controls zero-count release.
+    pub fn d_alloc_pseudo(&mut self, name: &[u8]) -> Result<usize, i32> {
+        let handle = self.d_alloc(NIL, name)?;
+        self.dentries[handle].as_mut().unwrap().pseudo = true;
+        Ok(handle)
+    }
+
     pub fn get(&self, handle: usize) -> Option<&Dentry> {
         self.dentries.get(handle).and_then(|s| s.as_ref())
     }
@@ -128,10 +142,9 @@ impl DentryTable {
         }
     }
 
-    /// `dput()` (fs/dcache.c): drop a reference; at
-    /// zero the dentry is freed (negative dentries are
-    /// dropped, positive ones kept for the model —
-    /// `d_drop` handles the eviction).
+    /// `dput()` (fs/dcache.c): drop a reference; at zero negative and
+    /// pseudo-dentries are freed.  Ordinary positive dentries are retained
+    /// for the model until `d_drop` handles eviction.
     pub fn dput(&mut self, handle: usize) -> bool {
         let Some(d) = self.get_mut(handle) else {
             return false;
@@ -140,7 +153,7 @@ impl DentryTable {
             return false;
         }
         d.count -= 1;
-        if d.count == 0 && d.is_negative() {
+        if d.count == 0 && (d.is_negative() || (d.pseudo && !d.hashed)) {
             self.dentries[handle] = None;
         }
         true

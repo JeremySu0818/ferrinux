@@ -1,0 +1,60 @@
+   Compiling list v0.0.0 (/tmp/opencode/epoll-before/rust/lib/list)
+   Compiling e820 v0.0.0 (/tmp/opencode/epoll-before/rust/arch/x86/kernel/e820)
+   Compiling irq-work v0.0.0 (/tmp/opencode/epoll-before/rust/kernel/irq_work)
+   Compiling rcu v0.0.0 (/tmp/opencode/epoll-before/rust/kernel/rcu)
+   Compiling workqueue v0.0.0 (/tmp/opencode/epoll-before/rust/kernel/workqueue)
+   Compiling memblock v0.0.0 (/tmp/opencode/epoll-before/rust/mm/memblock)
+   Compiling buddy v0.0.0 (/tmp/opencode/epoll-before/rust/mm/page_alloc)
+   Compiling task v0.0.0 (/tmp/opencode/epoll-before/rust/kernel/task)
+   Compiling slub v0.0.0 (/tmp/opencode/epoll-before/rust/mm/slub)
+   Compiling fs-core v0.0.0 (/tmp/opencode/epoll-before/rust/fs/core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.00s
+     Running tests/epoll_rollback.rs (/tmp/opencode/epoll-before-target/debug/deps/epoll_rollback-565b6c6dfbf20024)
+
+running 4 tests
+test dentry_exhaustion_releases_reserved_fd_and_inode ... FAILED
+test inode_exhaustion_releases_reserved_fd_and_epoll ... FAILED
+test file_exhaustion_releases_reserved_fd_inode_and_dentry ... FAILED
+test fd_exhaustion_leaves_no_creation_allocations_and_retries ... FAILED
+
+failures:
+
+---- dentry_exhaustion_releases_reserved_fd_and_inode stdout ----
+
+thread 'dentry_exhaustion_releases_reserved_fd_and_inode' (428570) panicked at fs/core/tests/epoll_rollback.rs:99:5:
+assertion `left == right` failed
+  left: Err(-23)
+ right: Err(-12)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- inode_exhaustion_releases_reserved_fd_and_epoll stdout ----
+
+thread 'inode_exhaustion_releases_reserved_fd_and_epoll' (428573) panicked at fs/core/tests/epoll_rollback.rs:75:5:
+assertion `left == right` failed
+  left: Err(-23)
+ right: Err(-12)
+
+---- file_exhaustion_releases_reserved_fd_inode_and_dentry stdout ----
+
+thread 'file_exhaustion_releases_reserved_fd_inode_and_dentry' (428572) panicked at fs/core/tests/epoll_rollback.rs:134:5:
+assertion `left == right` failed
+  left: [1, 1, 1, 32, 0]
+ right: [0, 0, 0, 32, 0]
+
+---- fd_exhaustion_leaves_no_creation_allocations_and_retries stdout ----
+
+thread 'fd_exhaustion_leaves_no_creation_allocations_and_retries' (428571) panicked at fs/core/tests/epoll_rollback.rs:47:5:
+assertion `left == right` failed
+  left: [1, 1, 1, 1, 0]
+ right: [0, 0, 0, 0, 0]
+
+
+failures:
+    dentry_exhaustion_releases_reserved_fd_and_inode
+    fd_exhaustion_leaves_no_creation_allocations_and_retries
+    file_exhaustion_releases_reserved_fd_inode_and_dentry
+    inode_exhaustion_releases_reserved_fd_and_epoll
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p fs-core --test epoll_rollback`

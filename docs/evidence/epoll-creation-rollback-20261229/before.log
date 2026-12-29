@@ -1,0 +1,51 @@
+   Compiling fs-core v0.0.0 (/tmp/opencode/epoll-before/rust/fs/core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/epoll_rollback.rs (/tmp/opencode/epoll-before-target/debug/deps/epoll_rollback-565b6c6dfbf20024)
+
+running 4 tests
+test file_exhaustion_releases_reserved_fd_inode_and_dentry ... FAILED
+test dentry_exhaustion_releases_reserved_fd_and_inode ... FAILED
+test inode_exhaustion_releases_reserved_fd_and_epoll ... FAILED
+test fd_exhaustion_leaves_no_creation_allocations_and_retries ... FAILED
+
+failures:
+
+---- file_exhaustion_releases_reserved_fd_inode_and_dentry stdout ----
+
+thread 'file_exhaustion_releases_reserved_fd_inode_and_dentry' (442170) panicked at fs/core/tests/epoll_rollback.rs:164:5:
+assertion `left == right` failed
+  left: [1, 1, 1, 32, 0]
+ right: [0, 0, 0, 32, 0]
+
+---- dentry_exhaustion_releases_reserved_fd_and_inode stdout ----
+
+thread 'dentry_exhaustion_releases_reserved_fd_and_inode' (442168) panicked at fs/core/tests/epoll_rollback.rs:114:5:
+assertion `left == right` failed
+  left: Err(-23)
+ right: Err(-12)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- inode_exhaustion_releases_reserved_fd_and_epoll stdout ----
+
+thread 'inode_exhaustion_releases_reserved_fd_and_epoll' (442171) panicked at fs/core/tests/epoll_rollback.rs:75:5:
+assertion `left == right` failed
+  left: Err(-23)
+ right: Err(-12)
+
+---- fd_exhaustion_leaves_no_creation_allocations_and_retries stdout ----
+
+thread 'fd_exhaustion_leaves_no_creation_allocations_and_retries' (442169) panicked at fs/core/tests/epoll_rollback.rs:47:5:
+assertion `left == right` failed
+  left: [1, 1, 1, 1, 0]
+ right: [0, 0, 0, 0, 0]
+
+
+failures:
+    dentry_exhaustion_releases_reserved_fd_and_inode
+    fd_exhaustion_leaves_no_creation_allocations_and_retries
+    file_exhaustion_releases_reserved_fd_inode_and_dentry
+    inode_exhaustion_releases_reserved_fd_and_epoll
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p fs-core --test epoll_rollback`

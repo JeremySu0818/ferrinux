@@ -40,6 +40,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [do-shrink](do-shrink/README.md)
 - [driver-exit](driver-exit/README.md)
 - [driver-init](driver-init/README.md)
+- [epoll-creation-rollback-20261229](epoll-creation-rollback-20261229/README.md)
 - [f1-initrd-release-20261219](f1-initrd-release-20261219/README.md)
 - [f10a-pnpacpi-20261219](f10a-pnpacpi-20261219/README.md)
 - [f10b-button-input-20261219](f10b-button-input-20261219/README.md)

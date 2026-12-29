@@ -11,7 +11,7 @@ use super::inode::InodeTable;
 use super::mount::Path;
 use super::open::{FileTable, O_RDWR};
 use super::{
-    EINVAL, ENFILE, ENOMEM, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_READ, FMODE_WRITE, NIL, S_IFCHR,
+    EINVAL, ENOMEM, FMODE_CAN_READ, FMODE_CAN_WRITE, FMODE_READ, FMODE_WRITE, NIL, S_IFCHR,
 };
 
 /// `EPOLL_CLOEXEC` (uapi/linux/eventpoll.h).
@@ -79,9 +79,86 @@ impl EpollTable {
     }
 }
 
+/// The allocations owned by one `do_epoll_create` attempt.  The guard is
+/// consumed only on an error; successful publication transfers the fd and
+/// file to their tables and leaves the epoll alive.
+struct EpollCreation {
+    ep: usize,
+    fd: Option<usize>,
+    fd_installed: bool,
+    inode: Option<usize>,
+    dentry: Option<usize>,
+    file: Option<usize>,
+}
+
+impl EpollCreation {
+    fn new(ep: usize) -> Self {
+        Self {
+            ep,
+            fd: None,
+            fd_installed: false,
+            inode: None,
+            dentry: None,
+            file: None,
+        }
+    }
+
+    /// Undo a failed creation in the pinned cleanup order.  Every handle was
+    /// allocated under these exclusive table borrows, so a failed cleanup is
+    /// a model invariant violation, not a recoverable allocation error.
+    fn cleanup(
+        self,
+        fds: &mut FdTable,
+        dentries: &mut DentryTable,
+        inodes: &mut InodeTable,
+        files: &mut FileTable,
+        eps: &mut EpollTable,
+        original: i32,
+    ) {
+        if let Some(fd) = self.fd {
+            if self.fd_installed {
+                let file = self.file.expect("installed fd without file");
+                assert!(
+                    fds.get(fd).is_some_and(|entry| entry.file == file),
+                    "do_epoll_create rollback after {original}: installed fd/file mismatch"
+                );
+                fds.fds[fd] = None;
+            } else {
+                assert!(
+                    fds.put_unused_fd(fd),
+                    "do_epoll_create rollback after {original}: reserved fd cleanup failed"
+                );
+            }
+        }
+        if let Some(file) = self.file {
+            assert!(
+                files.fput(file),
+                "do_epoll_create rollback after {original}: file fput failed"
+            );
+        }
+        if let Some(dentry) = self.dentry {
+            assert!(
+                dentries.dput(dentry),
+                "do_epoll_create rollback after {original}: dentry dput failed"
+            );
+        }
+        if let Some(inode) = self.inode {
+            assert!(
+                inodes.iput(inode),
+                "do_epoll_create rollback after {original}: inode iput failed"
+            );
+        }
+        assert!(
+            eps.eps[self.ep].take().is_some(),
+            "do_epoll_create rollback after {original}: epoll slot missing"
+        );
+    }
+}
+
 /// `do_epoll_create()` (fs/eventpoll.c:2509): only
 /// `EPOLL_CLOEXEC` may be set; an `O_RDWR` file
-/// over an anon inode.
+/// over an anon inode.  `FD_PREPARE` reserves the fd before creating the
+/// file, and every error releases the partial allocation chain.
 #[allow(clippy::too_many_arguments)] // the pinned do_epoll_create context
 pub fn do_epoll_create(
     fds: &mut FdTable,
@@ -95,29 +172,46 @@ pub fn do_epoll_create(
         return Err(-EINVAL);
     }
     let ep = eps.alloc()?;
-    let ino = inodes.new_inode(0).map_err(|_| -ENFILE)?;
-    {
-        let o = inodes.get_mut(ino).unwrap();
-        o.i_mode = S_IFCHR | 0o600;
-        o.i_private = ep as u64;
+    let mut created = EpollCreation::new(ep);
+    let result = (|| -> Result<usize, i32> {
+        // FD_PREPARE: get_unused_fd_flags precedes anon_inode_getfile.
+        let fd = fds.alloc_fd(0)?;
+        created.fd = Some(fd);
+
+        let ino = inodes.new_inode(0)?;
+        created.inode = Some(ino);
+        {
+            let o = inodes.get_mut(ino).unwrap();
+            o.i_mode = S_IFCHR | 0o600;
+            o.i_private = ep as u64;
+        }
+        let d = dentries.d_alloc_pseudo(b"[eventpoll]")?;
+        created.dentry = Some(d);
+        dentries.d_instantiate(d, ino);
+        let file_flags = O_RDWR | (flags & O_CLOEXEC);
+        let f = files.alloc_empty_file(file_flags)?;
+        created.file = Some(f);
+        {
+            let f = files.get_mut(f).unwrap();
+            f.f_path = Path {
+                mnt: NIL,
+                dentry: d,
+            };
+            f.f_mode = FMODE_READ | FMODE_WRITE | FMODE_CAN_READ | FMODE_CAN_WRITE;
+            f.f_op = EPOLL_FOPS;
+            f.can_poll = true;
+        }
+        fds.install(fd, f, flags & O_CLOEXEC != 0)?;
+        created.fd_installed = true;
+        Ok(fd)
+    })();
+    match result {
+        Ok(fd) => Ok(fd),
+        Err(error) => {
+            created.cleanup(fds, dentries, inodes, files, eps, error);
+            Err(error)
+        }
     }
-    let d = dentries.d_alloc(NIL, b"[eventpoll]").map_err(|_| -ENFILE)?;
-    dentries.d_instantiate(d, ino);
-    let file_flags = O_RDWR | (flags & O_CLOEXEC);
-    let f = files.alloc_empty_file(file_flags)?;
-    {
-        let f = files.get_mut(f).unwrap();
-        f.f_path = Path {
-            mnt: NIL,
-            dentry: d,
-        };
-        f.f_mode = FMODE_READ | FMODE_WRITE | FMODE_CAN_READ | FMODE_CAN_WRITE;
-        f.f_op = EPOLL_FOPS;
-        f.can_poll = true;
-    }
-    let fd = fds.alloc_fd(0)?;
-    fds.install(fd, f, flags & O_CLOEXEC != 0)?;
-    Ok(fd)
 }
 
 /// `epoll_create()` (fs/eventpoll.c:2545): the

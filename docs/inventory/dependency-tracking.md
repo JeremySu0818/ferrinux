@@ -39,6 +39,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The bounded epoll creation rollback in `docs/design/epoll-creation-rollback.md`
+  verifies fd/inode/dentry/file exhaustion and retry through `do_epoll_create`.
+  It does not close `files`: singleton anonymous-inode/private-data representation,
+  `next_ino`, payload integration, and the existing pool/grace/stale-handle gates
+  remain open. Evidence is in `docs/evidence/epoll-creation-rollback-20261229/`.
 - The 2026-12-28 detached-slab RCU overflow correction is recorded in
   [the focused evidence](../evidence/smp-locking/rcu-slab-overflow-20261228/README.md);
   it does not close `smp`, `discard`, or `reclaim`, and sheaf/deferred

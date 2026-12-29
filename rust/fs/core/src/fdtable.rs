@@ -69,6 +69,20 @@ impl FdTable {
         Err(-EMFILE)
     }
 
+    /// `put_unused_fd()` (fs/file.c): release a reserved, not-yet-installed
+    /// descriptor.  An installed descriptor or an invalid handle is rejected
+    /// instead of being silently cleared.
+    pub fn put_unused_fd(&mut self, fd: usize) -> bool {
+        let Some(entry) = self.get(fd) else {
+            return false;
+        };
+        if entry.file != NIL || !entry.allocated {
+            return false;
+        }
+        self.fds[fd] = None;
+        true
+    }
+
     /// Whether `fd` holds an installed file (as
     /// opposed to a reserved placeholder).
     pub fn is_installed(&self, fd: usize) -> bool {

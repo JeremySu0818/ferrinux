@@ -1,0 +1,14 @@
+# Pre-fix disposable archive (from /home/jeremy/ferrinux)
+git archive HEAD rust | tar -x -C /tmp/opencode/epoll-before
+cp rust/fs/core/tests/epoll_rollback.rs /tmp/opencode/epoll-before/rust/fs/core/tests/epoll_rollback.rs
+cd /tmp/opencode/epoll-before/rust
+CARGO_TARGET_DIR=/tmp/opencode/epoll-before-target cargo test --locked -p fs-core --test epoll_rollback
+
+# Fixed tree (from /home/jeremy/ferrinux/rust)
+cargo test --locked -p fs-core --test epoll_rollback
+cargo test --locked -p fs-core
+cargo test --release --locked -p fs-core
+cargo clippy --locked -p fs-core --all-targets
+
+# Staged workspace gate (from /home/jeremy/ferrinux)
+python3 tools/tests/context.py --exercise docs/evidence/epoll-creation-rollback-20261229/workspace-debug-final.log.gz
