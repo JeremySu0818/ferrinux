@@ -184,15 +184,41 @@ impl BackedObjectPool {
         Ok((head, next))
     }
 
+    /// The local working set and the authoritative slab record must agree
+    /// before a mutation. A mismatch is a model violation, not something to
+    /// hide by overwriting either representation.
+    fn check_inuse(&self, model: &BuddyObjModel<'_>) -> Result<(), SlabError> {
+        let recorded = crate::slabmem::inuse(model, self.base_pfn)?;
+        if recorded != self.inuse {
+            return Err(SlabError::PoolInuseMismatch(recorded, self.inuse));
+        }
+        Ok(())
+    }
+
+    /// Pop one object and commit its inuse transition. The record write is
+    /// the last fallible operation before the infallible local updates, so a
+    /// failure leaves both representations unchanged.
+    fn take_object(&mut self, model: &mut BuddyObjModel<'_>) -> Result<(u64, u32, u32), SlabError> {
+        let (head, next) = self.pop_freelist(model)?;
+        self.check_inuse(model)?;
+        let old_inuse = self.inuse;
+        let new_inuse = old_inuse + 1;
+        crate::slabmem::set_inuse(model, self.base_pfn, new_inuse)?;
+        self.free_head = next;
+        self.inuse = new_inuse;
+        Ok((
+            object_address(self.base_pfn, self.cache.size, head as u32),
+            head as u32,
+            old_inuse,
+        ))
+    }
+
     /// Take the freelist head (the `get_from_partial` pop). The
     /// freed object's freepointer slot is left as-is (upstream
     /// leaves stale freepointers in allocated objects; the caller
     /// must write before reading).
     pub fn alloc(&mut self, model: &mut BuddyObjModel<'_>) -> Result<u64, SlabError> {
-        let (head, next) = self.pop_freelist(model)?;
-        self.free_head = next;
-        self.inuse += 1;
-        Ok(object_address(self.base_pfn, self.cache.size, head as u32))
+        self.take_object(model).map(|(addr, _, _)| addr)
     }
 
     /// Allocate and initialize an object as one model transaction. The
@@ -203,18 +229,21 @@ impl BackedObjectPool {
         model: &mut BuddyObjModel<'_>,
         data: &[u8],
     ) -> Result<u64, SlabError> {
-        let (head, next) = self.pop_freelist(model)?;
-        self.free_head = next;
-        self.inuse += 1;
-        let addr = object_address(self.base_pfn, self.cache.size, head as u32);
+        let (addr, head, old_inuse) = self.take_object(model)?;
         let result = if data.len() > self.cache.size as usize {
             Err(SlabError::BackingOutOfRange(addr, data.len()))
         } else {
             self.write_object(model, addr, data)
         };
         if let Err(error) = result {
-            self.free_head = head;
-            self.inuse -= 1;
+            // The backing write is all-or-nothing. Restore the record first;
+            // a rollback failure is an invariant violation and reports both
+            // errors instead of hiding the original failure.
+            if let Err(rollback) = crate::slabmem::set_inuse(model, self.base_pfn, old_inuse) {
+                panic!("pool alloc_write rollback failed after {error:?}: {rollback:?}");
+            }
+            self.free_head = head as i32;
+            self.inuse = old_inuse;
             return Err(error);
         }
         Ok(addr)
@@ -240,16 +269,25 @@ impl BackedObjectPool {
         if self.inuse == 0 {
             return Err(SlabError::InuseUnderflow(0, 1));
         }
-        crate::slabmem::set_freepointer(
+        self.check_inuse(model)?;
+        let old_inuse = self.inuse;
+        let new_inuse = old_inuse - 1;
+        crate::slabmem::set_inuse(model, self.base_pfn, new_inuse)?;
+        if let Err(error) = crate::slabmem::set_freepointer(
             model,
             self.base_pfn,
             self.cache.size,
             self.cache.offset,
             idx,
             self.free_head,
-        )?;
+        ) {
+            if let Err(rollback) = crate::slabmem::set_inuse(model, self.base_pfn, old_inuse) {
+                panic!("pool free rollback failed after {error:?}: {rollback:?}");
+            }
+            return Err(error);
+        }
         self.free_head = idx as i32;
-        self.inuse -= 1;
+        self.inuse = new_inuse;
         Ok(())
     }
 

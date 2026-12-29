@@ -307,6 +307,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [percpu-embedded](percpu-embedded/README.md)
 - [perf-info](perf-info/README.md)
 - [perflib](perflib/README.md)
+- [pool-inuse-20261229](pool-inuse-20261229/README.md)
 - [power-exit](power-exit/README.md)
 - [power-info](power-info/README.md)
 - [power-state](power-state/README.md)

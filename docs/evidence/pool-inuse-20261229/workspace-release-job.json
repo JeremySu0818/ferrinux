@@ -1,0 +1,24 @@
+{
+  "id": "dd21a32d1f3f",
+  "state": "passed",
+  "started": 1798509768.9264371,
+  "head": "cb5d8d72ceff5c4902478aebeb8b4ef9b9000845",
+  "snapshot": "live",
+  "why": "Run full release workspace for pool inuse repair",
+  "work": "Review pool transaction invariants and remaining registry design",
+  "resume": "Inspect all result counts, raw logs, and live source identity before ACK; pool and general SMP closure remain open",
+  "command": "bash -c 'cd rust && cargo test --workspace --locked --release'",
+  "log": "/tmp/opencode/workspace-pool-inuse-release-job.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1288147,
+  "exit": 0,
+  "ended": 1798509789.0845928,
+  "delivered_at": 1798509789.2103255
+}

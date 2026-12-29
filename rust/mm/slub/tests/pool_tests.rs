@@ -280,3 +280,39 @@ fn alloc_write_failure_restores_freelist() {
     pool.read_object(&model, addr, &mut got).unwrap();
     assert!(got.iter().all(|&b| b == 0xAB));
 }
+
+#[test]
+fn pool_record_inuse_tracks_alloc_and_free() {
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 510)
+        .unwrap();
+    let mut pool = new_pool(&mut model);
+    let base = pool.base_pfn;
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 0);
+
+    let a = pool.alloc(&mut model).unwrap();
+    let _b = pool.alloc(&mut model).unwrap();
+    assert_eq!(pool.inuse, 2);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 2);
+
+    pool.free(&mut model, a).unwrap();
+    assert_eq!(pool.inuse, 1);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 1);
+
+    let before = slabmem::inuse(&model, base).unwrap();
+    assert!(pool.alloc_write(&mut model, &[0xAB; 65]).is_err());
+    assert_eq!(pool.inuse, before);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), before);
+
+    let local = pool.inuse;
+    slabmem::set_inuse(&mut model, base, local + 1).unwrap();
+    assert!(matches!(
+        pool.alloc(&mut model),
+        Err(SlabError::PoolInuseMismatch(recorded, expected))
+            if recorded == local + 1 && expected == local
+    ));
+    assert_eq!(pool.inuse, local);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), local + 1);
+    slabmem::set_inuse(&mut model, base, local).unwrap();
+}

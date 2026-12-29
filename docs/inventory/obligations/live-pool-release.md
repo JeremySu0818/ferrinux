@@ -53,6 +53,12 @@ proof.
 
 ## Scratch repair and remaining boundaries
 
+The pool now also validates local/record `inuse` agreement, commits both
+representations on allocation/free, and restores them on failed writes. The
+regression and mismatch evidence is in `../../evidence/pool-inuse-20261229/`.
+This addresses item 1 only; the release-policy, failure-injection, multi-slab,
+cache-flag, and stale-handle gaps below remain open.
+
 The existing pool and file-table tests release slabs with nonzero `inuse`, so
 the candidate preserves that whole-owned-slab teardown policy rather than
 introducing an upstream-unsupported rejection or per-object flush. Returning

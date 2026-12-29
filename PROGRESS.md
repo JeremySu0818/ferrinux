@@ -7,8 +7,9 @@ fallback and stale-pair regression are landed.
 
 SMP adds caller/GP split, per-task CPU projection, preflight/migration guard,
 serialized direct-AP RCU initialization, and boot-time waiting for runtime
-GP/per-CPU guards. Affected suites pass 388/profile; debug/release workspaces
-pass 2,045 tests in 356 clean blocks each. Prior xtask, 20/20 QEMU, and
+GP/per-CPU guards. Boot-guard affected suites pass 388/profile; the pool
+inuse repair adds one SLUB regression (333/profile). Debug/release workspaces
+pass 2,046 tests in 356 clean blocks each. Prior xtask, 20/20 QEMU, and
 four-corpus oracle evidence remains. Evidence:
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-caller-gp-20261229/`
 and `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-boot-rcu-init-20261229/`.
@@ -39,7 +40,7 @@ Keep `workers`, `offline` and `flush` in recheck. Live workqueue, vmalloc,
 CPU-hotplug producers and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15238-15295 rust/kernel/rcu/tests/boot_concurrency.rs:6-34
+python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15238-15295 rust/kernel/rcu/tests/boot_concurrency.rs:6-76
 ```
 
 Jobs: docs/engineering/job-delivery.md.

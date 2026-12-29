@@ -184,6 +184,9 @@ pub enum SlabError {
     /// The `__slab_free` inuse underflow (`new.inuse -= cnt` with
     /// inuse < cnt — a model violation).
     InuseUnderflow(u32, u32),
+    /// A backed pool's local inuse differs from the authoritative slab
+    /// record. The fields are `(recorded, local)`.
+    PoolInuseMismatch(u32, u32),
     /// The barn list exceeded [`crate::sheaf::MAX_FULL_SHEAVES`] /
     /// [`crate::sheaf::MAX_EMPTY_SHEAVES`] (the baseline ignores the
     /// limits on the put paths — "Breaching the barn's sheaf limits
