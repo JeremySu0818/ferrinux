@@ -21,10 +21,10 @@
 //! sets `blocked`/`rcu_blocked_node` and list-adds `rcu_node_entry`
 //! into the machine's blkd_tasks (the `RcuBlockedTask` entry
 //! contract — the static pool's addresses are the links), and
-//! `rcu_read_unlock_special`'s family clears them. What the task
-//! row still does NOT carry (tracked obligations): scheduler
-//! identity beyond the corpus-observed `pid` and the remaining
-//! task_struct fields.
+//! `rcu_read_unlock_special`'s family clears them. The explicit
+//! `G_TASK_CPU` map carries modeled scheduler CPU identity; real
+//! migration/context-switch ordering and the remaining task_struct fields
+//! are still tracked obligations.
 //!
 //! The global pool + current slot mirror the oracle harness's
 //! `g_task_pool[]`/`g_cur_task` (tools/oracle/rcu/oracle_main.c):
@@ -239,6 +239,10 @@ impl rcu::gp::RcuBlockedTask for Task {
 static G_TASK_POOL: [Slot<Task>; NUM_TASKS] = [const { Slot::new(Task::new()) }; NUM_TASKS];
 static G_CUR: AtomicUsize = AtomicUsize::new(0);
 static G_NR_TASKS: AtomicUsize = AtomicUsize::new(0);
+/// The modeled execution CPU for each task. This is scheduler metadata,
+/// not an additional task_struct field; the default is the BSP for every
+/// existing corpus and BSP caller.
+static G_TASK_CPU: [AtomicUsize; NUM_TASKS] = [const { AtomicUsize::new(0) }; NUM_TASKS];
 
 fn entry_task(addr: u64) -> Guard<Task> {
     for slot in &G_TASK_POOL {
@@ -265,6 +269,7 @@ pub fn nr_tasks() -> usize {
 pub fn boot_task_pool(n: usize) {
     assert!((1..=NUM_TASKS).contains(&n), "task count out of range");
     for (i, cell) in G_TASK_POOL.iter().enumerate() {
+        G_TASK_CPU[i].store(0, Ordering::Release);
         let mut t = cell.borrow();
         *t = Task::new();
         if i < n {
@@ -281,6 +286,48 @@ pub fn set_current(id: usize) {
     G_CUR.store(id, Ordering::Release);
 }
 
+/// Return the modeled execution CPU for a task. The mapping is explicit
+/// scheduler state; it does not alter the pinned RCU task fields.
+pub fn task_cpu(id: usize) -> usize {
+    assert!(id < nr_tasks().max(1), "task id out of range");
+    G_TASK_CPU[id].load(Ordering::Acquire)
+}
+
+fn validate_cpu_mapping(id: usize, cpu: usize) {
+    assert!(id < nr_tasks().max(1), "task id out of range");
+    assert!(cpu < rcu::gp::RCU_MODEL_CPUS, "RCU CPU out of range");
+    let task = G_TASK_POOL[id]
+        .try_borrow()
+        .expect("task state busy during CPU mapping");
+    if task.rcu_read_lock_nesting > 0 {
+        assert_eq!(
+            G_TASK_CPU[id].load(Ordering::Acquire),
+            cpu,
+            "active task CPU migration requires a context switch"
+        );
+    }
+}
+
+/// Set a task's modeled execution CPU after validating both identifiers.
+/// CPU migration and hotplug transitions remain separate obligations.
+pub fn set_task_cpu(id: usize, cpu: usize) {
+    validate_cpu_mapping(id, cpu);
+    G_TASK_CPU[id].store(cpu, Ordering::Release);
+}
+
+/// Switch the current task and its execution CPU with validated inputs.
+/// An active task cannot change CPU without the scheduler context-switch
+/// operation; that operation remains a separate SMP obligation.
+pub fn set_current_on_cpu(id: usize, cpu: usize) {
+    validate_cpu_mapping(id, cpu);
+    set_current(id);
+    G_TASK_CPU[id].store(cpu, Ordering::Release);
+}
+
+pub fn current_cpu() -> usize {
+    task_cpu(cur_id())
+}
+
 pub fn current() -> Guard<Task> {
     task_mut(cur_id())
 }
@@ -289,8 +336,9 @@ pub fn rcu_read_lock() {
     reader::rcu_read_lock(&mut *current());
 }
 
+/// Unlock on the current task's modeled CPU (BSP by default).
 pub fn rcu_read_unlock() {
-    rcu_read_unlock_on_cpu(0)
+    rcu_read_unlock_on_cpu(current_cpu())
 }
 
 /// Unlock the current task's outermost RCU read-side critical section in
@@ -299,11 +347,59 @@ pub fn rcu_read_unlock_on_cpu(cpu: usize) {
     reader::rcu_read_unlock_on_cpu(&mut *current(), cpu)
 }
 
-/// A normal GP wait in the serialized BSP execution model. Preemption
-/// transfers each live reader to blkd_tasks before the GP thread runs.
-/// Preserve the snapshot while blocked so retries cannot move the goal.
+/// Poll without implicitly scheduling remote quiescent states. The default
+/// task CPU map is BSP; explicit SMP callers use [`poll_grace_period_on_cpu`].
+/// Preemption transfers each live reader to blkd_tasks before the GP thread
+/// runs. Preserve the snapshot while blocked so retries cannot move the goal.
 /// No callback runs under these borrows.
 pub fn poll_grace_period(wait: &mut Option<u64>) -> bool {
+    poll_grace_period_impl(wait, 0, 0, false)
+}
+
+fn require_rcu_cpu(rdp: &rcu::RcuData, cpu: usize) {
+    assert!(
+        rdp.beenonline
+            && rdp.grpmask == (1u64 << cpu)
+            && rdp.mynode_is_root
+            && rdp.cblist.is_enabled(),
+        "RCU CPU {cpu} is not initialized"
+    );
+}
+
+fn poll_split(
+    gp: &mut rcu::gp::Machine,
+    cpus: &mut [rcu::RcuData],
+    caller_cpu: usize,
+    gp_cpu: usize,
+    target: u64,
+) -> bool {
+    if caller_cpu == gp_cpu {
+        gp.poll_normal(&mut cpus[caller_cpu], target)
+    } else if caller_cpu < gp_cpu {
+        let (left, right) = cpus.split_at_mut(gp_cpu);
+        gp.poll_normal_split(&mut left[caller_cpu], &mut right[0], target)
+    } else {
+        let (left, right) = cpus.split_at_mut(caller_cpu);
+        gp.poll_normal_split(&mut right[0], &mut left[gp_cpu], target)
+    }
+}
+
+/// Poll with distinct caller and GP-thread CPU contexts. The caller's
+/// slot is used for `start_poll_synchronize_rcu_common`; the GP thread's
+/// slot is used for `rcu_gp_init` and `rcu_gp_cleanup`. Each active reader
+/// is context-switched on its own modeled CPU, with all such CPUs validated
+/// before the first mutation. The default [`poll_grace_period`] wrapper does
+/// not implicitly schedule remote QS.
+pub fn poll_grace_period_on_cpu(wait: &mut Option<u64>, caller_cpu: usize, gp_cpu: usize) -> bool {
+    poll_grace_period_impl(wait, caller_cpu, gp_cpu, true)
+}
+
+fn poll_grace_period_impl(
+    wait: &mut Option<u64>,
+    caller_cpu: usize,
+    gp_cpu: usize,
+    schedule_remote: bool,
+) -> bool {
     // Independent host allocators can poll concurrently. Serialize only
     // the GP thread step, never the wait for a reader to exit.
     static DRIVER: Slot<()> = Slot::new(());
@@ -313,20 +409,72 @@ pub fn poll_grace_period(wait: &mut Option<u64>) -> bool {
         }
         core::hint::spin_loop();
     };
+    assert!(
+        caller_cpu < rcu::gp::RCU_MODEL_CPUS && gp_cpu < rcu::gp::RCU_MODEL_CPUS,
+        "RCU CPU out of range"
+    );
     let mut gp = rcu::gp::gp_state();
-    let mut cpu = rcu::gp::rcu_data_this_cpu();
-    gp.boot_bsp(&mut cpu);
+    let mut cpus = rcu::gp::rcu_data_cpus();
+    if gp.state.ncpus == 0 {
+        assert!(
+            caller_cpu == 0 && gp_cpu == 0,
+            "SMP RCU bank not initialized"
+        );
+        gp.boot_bsp(&mut cpus[0]);
+    }
+    let online = gp.node.qsmaskinitnext;
+    for cpu in 0..rcu::gp::RCU_MODEL_CPUS {
+        if online & (1u64 << cpu) != 0 {
+            require_rcu_cpu(&cpus[cpu], cpu);
+        }
+    }
+    require_rcu_cpu(&cpus[caller_cpu], caller_cpu);
+    require_rcu_cpu(&cpus[gp_cpu], gp_cpu);
+    assert!(
+        online & (1u64 << caller_cpu) != 0 && online & (1u64 << gp_cpu) != 0,
+        "RCU caller or GP CPU is offline"
+    );
+    // Validate every active reader's own CPU before the first context
+    // switch can mutate the blocked list or a per-CPU QS slot.
+    for i in 0..nr_tasks().max(1) {
+        let cpu = task_cpu(i);
+        let t = task_mut(i);
+        if t.rcu_read_lock_nesting > 0 {
+            require_rcu_cpu(&cpus[cpu], cpu);
+            assert!(online & (1u64 << cpu) != 0, "RCU reader CPU is offline");
+        }
+    }
     let target = *wait.get_or_insert_with(|| rcu::rcu_seq_snap(gp.state.gp_seq));
     for i in 0..nr_tasks().max(1) {
+        let context_cpu = task_cpu(i);
         let mut t = task_mut(i);
         if t.rcu_read_lock_nesting > 0 && t.rcu_blocked_node.is_none() {
             if t.rcu_node_entry.next == 0 {
                 t.rcu_node_entry.init();
             }
-            gp.note_context_switch(&mut *t, &mut cpu, true);
+            gp.note_context_switch(&mut *t, &mut cpus[context_cpu], true);
         }
     }
-    if !gp.poll_normal(&mut cpu, target) {
+    let mut completed = poll_split(&mut gp, &mut *cpus, caller_cpu, gp_cpu, target);
+    if schedule_remote && !completed && !gp.preempt_blocked_readers_cgp() {
+        // A pending GP still owes quiescent states from the other online
+        // CPUs. Run each in its own context; the GP thread's own QS was
+        // already emitted by gp_init. Blocked readers remain gated by
+        // note_context_switch and are not hidden by this schedule.
+        for cpu in 0..rcu::gp::RCU_MODEL_CPUS {
+            if cpu != gp_cpu && online & (1u64 << cpu) != 0 {
+                // The first event arms a newly started GP; the second
+                // reports the CPU's quiescent state for that GP.
+                gp.quiesce_cpu(&mut cpus[cpu]);
+                gp.quiesce_cpu(&mut cpus[cpu]);
+            }
+        }
+        // Give the GP thread one bounded opportunity to finish after the
+        // other CPUs report. A blocked reader or an unfinished CPU still
+        // returns RcuGracePending rather than spinning or hiding the wait.
+        completed = poll_split(&mut gp, &mut *cpus, caller_cpu, gp_cpu, target);
+    }
+    if !completed {
         return false;
     }
     *wait = None;

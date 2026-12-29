@@ -56,11 +56,11 @@ resource	rust/kernel/resource/Cargo.toml	yes	8
 rtc-core	rust/drivers/rtc/Cargo.toml	yes	1
 security-keys	rust/security/keys/Cargo.toml	yes	1
 shrinker	rust/mm/shrinker/Cargo.toml	yes	3
-slub	rust/mm/slub/Cargo.toml	yes	27
+slub	rust/mm/slub/Cargo.toml	yes	28
 softirq	rust/kernel/softirq/Cargo.toml	yes	1
 sound-core	rust/sound/core/Cargo.toml	yes	1
 spinlock	rust/kernel/locking/spinlock/Cargo.toml	yes	5
-task	rust/kernel/task/Cargo.toml	yes	3
+task	rust/kernel/task/Cargo.toml	yes	4
 tick	rust/kernel/time/tick/Cargo.toml	yes	1
 time-timer	rust/kernel/time/timer/Cargo.toml	yes	4
 timekeeping	rust/kernel/time/timekeeping/Cargo.toml	yes	1

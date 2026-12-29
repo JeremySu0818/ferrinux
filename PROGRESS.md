@@ -6,34 +6,35 @@
 node-refill path now has a production optimistic-return/remainder-fallback
 operation and a stale-pair regression with a no-conflict control.
 
-Prior allocator gates and preflight receipts are under
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`.
-VMA recovery now covers raw brk failures, guard gaps, per-record
-mprotect, madvise and mlock changes, and best-effort mremap source cleanup.
-Native mmap passes 119 per profile, fmt and Clippy pass, and the stock 35 C
-comparisons plus three pinned move-cleanup comparisons match. See
-`docs/evidence/directional-munmap-20261228/brk-protect/` and
-`docs/evidence/directional-munmap-20261228/move-cleanup-20261229/`.
-Debug and release workspaces each passed 2,027 tests (`4fa9435c306d`,
-`96af06f30a4d`, and fresh debug exercise). Miri admission remains blocked at
-7,765 MiB available vs 13,312 required. The operator stopped stale job `fb1867c92eb6` on different inputs.
-Post-preflight failure injection, lock-clear rollback/dual-error ownership,
-affected Miri, unmodeled merge attributes, anonymous fault lineage state,
-and real page-table/`VM_ACCOUNT`/live move-path verification remain open.
-No production global merge callers remain. Allocator/VMA recovery is not closed.
-The ctor merge repair passes 331 SLUB tests per profile in the live tree;
-combined debug job `2d185d3e5c25` and fresh exercise passed 2,028 tests.
-Combined debug and 24-job release workspaces passed 2,028 tests (`2d185d3e5c25`, fresh exercise, `ade6bd37a355`). Handoff:
-`python3 tools/tests/local_paths.py handoff`.
+Latest SMP recovery adds the caller/GP `rcu_data` split, per-task CPU
+projection, blocked-reader preflight, and active-migration guard. Final
+affected suites pass 386 tests per profile; full debug and release workspaces
+each pass 2,043 tests in 355 clean result blocks, and the proper four-corpus
+oracle passes with x8 identical repeats. Final release job `db7d7b02f45b`
+passed and was acknowledged after raw-log inspection. Evidence:
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-caller-gp-20261229/`.
+The earlier caller-only candidate is superseded by the remote-reader
+false-completion fix. `smp` remains recheck: live RCU-bank initialization,
+real scheduler/IRQ/migration/hotplug execution, and Miri remain open.
+
+Prior allocator/VMA evidence remains under
+`docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`
+and `docs/evidence/directional-munmap-20261228/`. Allocator/VMA recovery,
+ctor/registry, payload/QEMU, public-bulk, and Maple Tree work remain open.
+Miri admission remains blocked at the last recorded 7,985 MiB available vs
+13,312 required; affected Miri and live page-table/`VM_ACCOUNT` verification
+remain open. Handoff: `python3 tools/tests/local_paths.py handoff`.
 
 The earlier `0be734f1ad96` Miri failure and CAS rwlock repair are recorded under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/`.
-Refcount/DONTUNMAP 2,038; reader final 2,039+oracle-pass; ctor recheck;
-payload, QEMU, public-bulk, prefill/Maple Tree, and SMP/IRQ/hotplug
-remain open; `smp` recheck (init blocker), QEMU 11.1.4.
+Refcount/DONTUNMAP 2,038; reader final 2,039+oracle-pass; latest SMP candidate
+2,043+oracle-pass; ctor recheck; payload, QEMU, public-bulk,
+prefill/Maple Tree, and SMP/IRQ/hotplug remain open; `smp` recheck (init
+blocker), QEMU 11.1.4.
 
-Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
-readers, live sheaf scheduler callers, and CPU-hotplug execution>
+Blocked workers on smp <live RCU-bank initialization, real SMP scheduling,
+IRQ interleaving, task migration, non-pair record readers, and CPU-hotplug
+execution>
 
 Full refill fallback, non-pair reads, and live scheduler/IRQ remain open;
 `smp` stays recheck until real execution is verified.
@@ -42,7 +43,7 @@ Keep `workers`, `offline` and `flush` in recheck. Live system workqueue,
 vmalloc and CPU-hotplug producers and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp mm/slub.c:7361-7430 rust/mm/slub/src/sheaf.rs:1828-1910 rust/mm/slub/tests/smp_partial_collection.rs:433-536
+python3 tools/tests/context.py smp kernel/rcu/tree.c:3509-3529 rust/kernel/task/src/lib.rs:393-480 rust/kernel/task/tests/smp_reader_context.rs:8-123
 ```
 
 Jobs: docs/engineering/job-delivery.md.

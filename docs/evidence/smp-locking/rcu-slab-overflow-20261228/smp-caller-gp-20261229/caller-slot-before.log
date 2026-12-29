@@ -1,0 +1,31 @@
+   Compiling slub v0.0.0 (/tmp/opencode/smp-reader-work/rust/mm/slub)
+warning: function `test_cache` is never used
+  --> mm/slub/tests/rcu_fixture/mod.rs:80:8
+   |
+80 | pub fn test_cache(flags: u32) -> KmemCache {
+   |        ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `slub` (test "smp_context_tests") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/smp_context_tests.rs (target/debug/deps/smp_context_tests-6301017b23ae8ef1)
+
+running 1 test
+control=(12, 222) caller1=(12, 222)
+
+thread 'caller_start_updates_the_caller_slot_not_the_gp_slot' (1058098) panicked at mm/slub/tests/smp_context_tests.rs:49:5:
+assertion `left == right` failed
+  left: (12, 222)
+ right: (111, 12)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test caller_start_updates_the_caller_slot_not_the_gp_slot ... FAILED
+
+failures:
+
+failures:
+    caller_start_updates_the_caller_slot_not_the_gp_slot
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_context_tests`

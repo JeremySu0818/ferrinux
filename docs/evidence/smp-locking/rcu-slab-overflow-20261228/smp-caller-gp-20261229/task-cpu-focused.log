@@ -1,0 +1,17 @@
+   Compiling rcu v0.0.0 (/home/jeremy/ferrinux/rust/kernel/rcu)
+   Compiling task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/smp_reader_context.rs (target/debug/deps/smp_reader_context-432aacd7cbaf49b2)
+
+running 2 tests
+before reader: gp_seq=1 node_seq=1 qsmask=4 gp_tasks=None
+after poll: completed=false wait=Some(4) gp_seq=1 node_seq=1 qsmask=4 gp_tasks=Some(94825388143856) nesting=1 blocked=1
+
+thread 'invalid_reader_cpu_is_rejected_before_any_context_switch' (1101699) panicked at kernel/task/src/lib.rs:345:5:
+RCU CPU 2 is not initialized
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test remote_reader_cannot_be_hidden_by_caller_qs_schedule ... ok
+test invalid_reader_cpu_is_rejected_before_any_context_switch ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

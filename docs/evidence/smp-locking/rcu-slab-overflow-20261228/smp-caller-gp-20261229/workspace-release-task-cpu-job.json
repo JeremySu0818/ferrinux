@@ -1,0 +1,24 @@
+{
+  "id": "495740ee2dfa",
+  "state": "passed",
+  "started": 1798506565.4142625,
+  "head": "d7ea0733308f3647d6b80238bd6177a63ba92f60",
+  "snapshot": "live",
+  "why": "Verify the task-CPU-safe SMP caller/GP split in a fresh live release workspace",
+  "work": "Review the final staged diff and prepare scoped evidence while the release workspace runs",
+  "resume": "Inspect exit status, all result counts, skipped cases, raw log, and staged/live source identity; preserve evidence before ACK",
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "log": "/tmp/opencode/smp-caller-gp-workspace-release-task-cpu.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1118554,
+  "exit": 0,
+  "ended": 1798506613.7018688,
+  "delivered_at": 1798506613.8629127
+}

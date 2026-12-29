@@ -1,0 +1,21 @@
+   Compiling task v0.0.0 (/tmp/opencode/smp-reader-work/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/smp_reader_context.rs (target/debug/deps/smp_reader_context-432aacd7cbaf49b2)
+
+running 1 test
+before reader: gp_seq=1 node_seq=1 qsmask=4 gp_tasks=None
+after poll: completed=true wait=None gp_seq=4 node_seq=4 qsmask=0 gp_tasks=None nesting=1 blocked=1
+
+thread 'remote_reader_cannot_be_hidden_by_caller_qs_schedule' (1094684) panicked at kernel/task/tests/smp_reader_context.rs:49:5:
+an active remote reader must keep the GP pending
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test remote_reader_cannot_be_hidden_by_caller_qs_schedule ... FAILED
+
+failures:
+
+failures:
+    remote_reader_cannot_be_hidden_by_caller_qs_schedule
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p task --test smp_reader_context`

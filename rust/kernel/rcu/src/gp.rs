@@ -721,6 +721,33 @@ fn seq_end(sp: &mut u64) -> bool {
     warn
 }
 
+/// The two execution contexts in a grace-period poll. Distinct caller
+/// and GP-thread CPUs use disjoint mutable slots; no process-global
+/// current-CPU projection is shared by the two contexts.
+enum PollRdp<'a> {
+    Same(&'a mut RcuData),
+    Split {
+        caller: &'a mut RcuData,
+        gp: &'a mut RcuData,
+    },
+}
+
+impl<'a> PollRdp<'a> {
+    fn caller(&mut self) -> &mut RcuData {
+        match self {
+            Self::Same(rdp) => rdp,
+            Self::Split { caller, .. } => caller,
+        }
+    }
+
+    fn gp(&mut self) -> &mut RcuData {
+        match self {
+            Self::Same(rdp) => rdp,
+            Self::Split { gp, .. } => gp,
+        }
+    }
+}
+
 impl Machine {
     /// A freshly reset machine (the legacy static-zero premise —
     /// [`Machine::boot_gp`] layers the CPU_STARTING effects on top).
@@ -1245,6 +1272,14 @@ impl Machine {
         }
         // "Tell RCU we are done."
         self.report_qs_rdp(rdp);
+    }
+
+    /// Run one CPU's tick/core quiescent-state pair in its own context.
+    /// This is the serialized scheduler operation for an online CPU other
+    /// than the GP thread; it does not initialize or change the CPU mask.
+    pub fn quiesce_cpu(&mut self, rdp: &mut RcuData) {
+        self.rcu_qs(rdp);
+        self.check_quiescent_state(rdp);
     }
 
     /// `rcu_qs` (tree_plugin.h:298-309): the per-CPU norm-bit clear
@@ -2810,14 +2845,38 @@ impl Machine {
         }
     }
 
-    /// Poll for a complete normal GP. A request made during a GP needs
-    /// the next boundary too. Remote CPUs must report their own QS.
+    /// Poll for a complete normal GP in one execution context. A request
+    /// made during a GP needs the next boundary too. Remote CPUs must
+    /// report their own QS.
     pub fn poll_normal(&mut self, rdp: &mut RcuData, target: u64) -> bool {
+        self.poll_normal_inner(&mut PollRdp::Same(rdp), target)
+    }
+
+    /// Poll with the caller's `this_cpu_ptr(&rcu_data)` and the GP
+    /// thread's separate `this_cpu_ptr(&rcu_data)`. Only the caller slot
+    /// is used by `start_poll_synchronize_rcu_common`; GP init and cleanup
+    /// use the GP thread's slot, matching `rcu_gp_kthread` in tree.c.
+    pub fn poll_normal_split(
+        &mut self,
+        caller_rdp: &mut RcuData,
+        gp_rdp: &mut RcuData,
+        target: u64,
+    ) -> bool {
+        self.poll_normal_inner(
+            &mut PollRdp::Split {
+                caller: caller_rdp,
+                gp: gp_rdp,
+            },
+            target,
+        )
+    }
+
+    fn poll_normal_inner(&mut self, rdp: &mut PollRdp<'_>, target: u64) -> bool {
         while ULONG_CMP_LT(self.state.gp_seq, target) {
-            if self.start_this_gp(rdp, target) {
+            if self.start_this_gp(rdp.caller(), target) {
                 self.kthread_wake();
             }
-            if !self.gp_in_progress() && !self.gp_init(rdp) {
+            if !self.gp_in_progress() && !self.gp_init(rdp.gp()) {
                 return false;
             }
             let mut flags = self.state.gp_flags;
@@ -2827,7 +2886,7 @@ impl Machine {
             {
                 return false;
             }
-            self.gp_cleanup(rdp);
+            self.gp_cleanup(rdp.gp());
         }
         fence(Ordering::SeqCst);
         true

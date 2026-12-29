@@ -1,0 +1,19 @@
+   Compiling task v0.0.0 (/tmp/opencode/smp-reader-work/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/smp_reader_context.rs (target/debug/deps/smp_reader_context-432aacd7cbaf49b2)
+
+running 1 test
+
+thread 'invalid_reader_cpu_is_rejected_before_any_context_switch' (1097454) panicked at kernel/task/tests/smp_reader_context.rs:82:5:
+assertion failed: result.is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test invalid_reader_cpu_is_rejected_before_any_context_switch ... FAILED
+
+failures:
+
+failures:
+    invalid_reader_cpu_is_rejected_before_any_context_switch
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p task --test smp_reader_context`

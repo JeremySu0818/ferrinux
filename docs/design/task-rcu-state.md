@@ -135,3 +135,21 @@ no interpreter-side arithmetic).
   while current WAS task 1 — the d-op's swap-in leg (the pinned
   setter only ever touches current) was not exercised against a
   NON-current target. The scenario moved `d 1 7` after `j 0`.
+
+## 6. Execution CPU metadata (partial SMP model)
+
+The task pool also carries `G_TASK_CPU`, scheduler metadata outside the
+pinned `task_struct` field subset. It defaults to CPU 0 for every existing
+corpus and BSP caller, so the original reader and oracle behavior is
+unchanged. `set_current_on_cpu` and `set_task_cpu` validate task and CPU
+indices; `current_cpu` drives the default unlock projection. Polling uses
+the same per-task mapping for `rcu_note_context_switch`, and validates every
+active reader's CPU before the first blocked-list or QS mutation.
+
+Changing the CPU of an active reader is rejected unless it is already the
+same CPU: real migration requires the scheduler context-switch operation,
+which is not implemented by this metadata. Real IRQ interleaving, CPU
+migration, and hotplug remain open. The explicit SMP polling entry also
+uses separate caller and GP-thread `rcu_data` slots and the pinned two-Q
+per-CPU schedule; the legacy `poll_grace_period` wrapper does not implicitly
+schedule remote QS.

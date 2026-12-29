@@ -439,6 +439,7 @@ fn shrink_flush_overflow_retains_and_retries() {
             .unwrap();
     }
 
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
     state.current_cpu = 1;
     // Overflow: the completed spare flush stands, but the
     // rejected `rcu_free` handoff returns to its slot.

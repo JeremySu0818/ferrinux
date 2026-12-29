@@ -413,7 +413,7 @@ fn dispatch_batch(
     // An entrained barrier can drain a DONE prefix without waiting
     // through another GP. A synchronize request still needs a full GP.
     if limit == usize::MAX || state.rcu.done_prefix(model)? == 0 {
-        if !task::poll_grace_period(&mut state.rcu.waiting) {
+        if !task::poll_grace_period_on_cpu(&mut state.rcu.waiting, state.current_cpu, 0) {
             return Err(SlabError::RcuGracePending);
         }
         state.rcu.completed_gp = state.rcu.completed_gp.wrapping_add(1);
