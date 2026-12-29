@@ -195,6 +195,33 @@ impl BackedObjectPool {
         Ok(())
     }
 
+    /// Commit the freelist head and inuse as one record pair. The expected
+    /// snapshot also preserves the object count and frozen bit. A conflict is
+    /// returned with both pairs instead of being hidden by a later overwrite.
+    fn commit_record(
+        &self,
+        model: &BuddyObjModel<'_>,
+        head: i32,
+        inuse: u32,
+    ) -> Result<(), SlabError> {
+        let record = crate::slabmem::FreelistRecord::from_model(model, self.base_pfn)?;
+        let expected = record.snapshot();
+        let (_, objects, frozen) = crate::slabmem::counters(expected.counters);
+        let desired = crate::slabmem::FreelistSnapshot {
+            freelist: head as i64 as u64,
+            counters: crate::slabmem::pack_counters(inuse, objects, frozen),
+        };
+        match record.compare_exchange(expected, desired) {
+            Ok(()) => Ok(()),
+            Err(actual) => Err(SlabError::PoolRecordConflict(
+                expected.freelist,
+                expected.counters,
+                actual.freelist,
+                actual.counters,
+            )),
+        }
+    }
+
     /// Pop one object and commit its inuse transition. The record write is
     /// the last fallible operation before the infallible local updates, so a
     /// failure leaves both representations unchanged.
@@ -203,7 +230,7 @@ impl BackedObjectPool {
         self.check_inuse(model)?;
         let old_inuse = self.inuse;
         let new_inuse = old_inuse + 1;
-        crate::slabmem::set_inuse(model, self.base_pfn, new_inuse)?;
+        self.commit_record(model, next, new_inuse)?;
         self.free_head = next;
         self.inuse = new_inuse;
         Ok((
@@ -239,7 +266,7 @@ impl BackedObjectPool {
             // The backing write is all-or-nothing. Restore the record first;
             // a rollback failure is an invariant violation and reports both
             // errors instead of hiding the original failure.
-            if let Err(rollback) = crate::slabmem::set_inuse(model, self.base_pfn, old_inuse) {
+            if let Err(rollback) = self.commit_record(model, head as i32, old_inuse) {
                 panic!("pool alloc_write rollback failed after {error:?}: {rollback:?}");
             }
             self.free_head = head as i32;
@@ -270,18 +297,19 @@ impl BackedObjectPool {
             return Err(SlabError::InuseUnderflow(0, 1));
         }
         self.check_inuse(model)?;
+        let old_head = self.free_head;
         let old_inuse = self.inuse;
         let new_inuse = old_inuse - 1;
-        crate::slabmem::set_inuse(model, self.base_pfn, new_inuse)?;
+        self.commit_record(model, idx as i32, new_inuse)?;
         if let Err(error) = crate::slabmem::set_freepointer(
             model,
             self.base_pfn,
             self.cache.size,
             self.cache.offset,
             idx,
-            self.free_head,
+            old_head,
         ) {
-            if let Err(rollback) = crate::slabmem::set_inuse(model, self.base_pfn, old_inuse) {
+            if let Err(rollback) = self.commit_record(model, old_head, old_inuse) {
                 panic!("pool free rollback failed after {error:?}: {rollback:?}");
             }
             return Err(error);

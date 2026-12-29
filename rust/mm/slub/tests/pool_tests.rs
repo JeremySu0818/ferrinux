@@ -292,18 +292,23 @@ fn pool_record_inuse_tracks_alloc_and_free() {
     assert_eq!(slabmem::inuse(&model, base).unwrap(), 0);
 
     let a = pool.alloc(&mut model).unwrap();
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 1);
     let _b = pool.alloc(&mut model).unwrap();
     assert_eq!(pool.inuse, 2);
     assert_eq!(slabmem::inuse(&model, base).unwrap(), 2);
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 2);
 
     pool.free(&mut model, a).unwrap();
     assert_eq!(pool.inuse, 1);
     assert_eq!(slabmem::inuse(&model, base).unwrap(), 1);
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 0);
 
     let before = slabmem::inuse(&model, base).unwrap();
+    let before_head = slabmem::freelist_head(&model, base).unwrap();
     assert!(pool.alloc_write(&mut model, &[0xAB; 65]).is_err());
     assert_eq!(pool.inuse, before);
     assert_eq!(slabmem::inuse(&model, base).unwrap(), before);
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), before_head);
 
     let local = pool.inuse;
     slabmem::set_inuse(&mut model, base, local + 1).unwrap();

@@ -187,6 +187,9 @@ pub enum SlabError {
     /// A backed pool's local inuse differs from the authoritative slab
     /// record. The fields are `(recorded, local)`.
     PoolInuseMismatch(u32, u32),
+    /// A backed pool record compare-exchange conflict. The fields are the
+    /// expected freelist/counters followed by the observed freelist/counters.
+    PoolRecordConflict(u64, u64, u64, u64),
     /// The barn list exceeded [`crate::sheaf::MAX_FULL_SHEAVES`] /
     /// [`crate::sheaf::MAX_EMPTY_SHEAVES`] (the baseline ignores the
     /// limits on the put paths — "Breaching the barn's sheaf limits

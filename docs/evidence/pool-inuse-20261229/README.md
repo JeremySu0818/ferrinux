@@ -16,6 +16,13 @@ workspace log is under
 This does not close the pool row: whole-slab release policy, consumer-side
 failure injection, multi-slab growth, cache flags, and stale-handle consumers
 remain subject to the original pool/files gates. General SMP and registry
-closures are separate and remain open. After the focused Miri run, extend the
-existing short-backing-window failure test to assert the authoritative record
-counter as well as the local freelist state.
+closures are separate and remain open.
+
+The follow-up record-pair regression also checks the authoritative freelist
+head after allocation, free, and failed-write rollback. Its focused SLUB,
+backed VMA, and file-table suites pass in debug and release, and the staged
+full debug workspace passes 2,046 tests in 356 clean result blocks. A fresh
+full release-workspace run and pair-focused Miri verification remain open.
+Job `6bd1d73721a5` was launched at `c3186f0a12` before the pair edits and is
+still running; its raw logs under `/tmp/opencode/miri-pool-inuse-20261229-c3186f0a/`
+are historical for this follow-up, not pair verification.
