@@ -1,0 +1,70 @@
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/Cargo.toml b/tmp/opencode/ferrinux-probe/rust/arch/x86/kernel/kernel-x86-64/Cargo.toml
+index 372c1f83..585cee49 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/Cargo.toml
++++ b/tmp/opencode/ferrinux-probe/rust/arch/x86/kernel/kernel-x86-64/Cargo.toml
+@@ -34,6 +34,8 @@ task = { path = "../../../../kernel/task" }
+ # M-B.19b.3: the vmalloc node layer (mm/vmalloc.c mirror; rust/vmalloc
+ # — design §3.19 M-B.19): vmap_init_nodes over the large-kmalloc path.
+ vmalloc = { path = "../../../../mm/vmalloc" }
++# Disposable probe only: exercise the real XArray node-free caller.
++xarray = { path = "../../../../lib/xarray" }
+ # M-B.18f.3: the per-cpu allocator arithmetic (mm/percpu.c mirror;
+ # rust/percpu — design percpu-slice.md §7.3 f.3): the sizing/layout/
+ # embed-flow pipeline + the delta producer (the f.4 consumers: the
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs b/tmp/opencode/ferrinux-probe/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+index cedc8ea0..2671eead 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
++++ b/tmp/opencode/ferrinux-probe/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+@@ -6366,6 +6366,29 @@ fn mb18f4_vbq_init() {
+     }
+ }
+ 
++/// Disposable probe: produce real XArray node callbacks on the outgoing
++/// CPU's modeled execution context.  This is not a production caller.
++#[no_mangle]
++pub extern "C" fn f_probe_xarray_store_erase() {
++    unsafe {
++        let state = &*core::ptr::addr_of!(MB18F_PERCPU_STATE);
++        let vbq = state.layout.per_cpu_ptr(
++            core::ptr::addr_of!(MB18F_VMAP_BLOCK_QUEUE),
++            state.delta,
++            1,
++        ) as *mut vmalloc::VmapBlockQueue;
++        xarray::node_cache().rebuild(8);
++        task::set_current_on_cpu(1, 1);
++        let value = xarray::xa_mk_value(9);
++        let old = xarray::xa_store(&(*vbq).vmap_blocks, 64, value, xarray::GFP_KERNEL);
++        let erased = xarray::xa_erase(&(*vbq).vmap_blocks, 64);
++        task::set_current_on_cpu(0, 0);
++        if old != 0 || erased != value || (*vbq).vmap_blocks.xa_head.load(core::sync::atomic::Ordering::Relaxed) != 0 {
++            panic_model_vbq_init();
++        }
++    }
++}
++
+ /// M-B.18f.4c: the vbq-loop fail-loud sentinel (the model-violation
+ /// path — a per-cpu initializer store that did not land, a layout
+ /// drift, or the per_cpu_ptr arithmetic contradicting the f.3
+@@ -31848,6 +31871,7 @@ fn mb5c_memory_accounting(zp: usize) {
+         // SILENT on success (the golden emits nothing here); the boot
+         // verification pass re-reads every field the loop stored.
+         mb18f4_vbq_init();
++        f_probe_xarray_store_erase();
+ 
+         // --- M-B.19b.3: the vmap_init_nodes window (design §3.19 M-B.19;
+         // mm/vmalloc.c:5558). AFTER mb16c (the :5558 call follows the
+diff --git a/rust/lib/xarray/src/lib.rs b/tmp/opencode/ferrinux-probe/rust/lib/xarray/src/lib.rs
+index cb01825c..262356db 100644
+--- a/rust/lib/xarray/src/lib.rs
++++ b/tmp/opencode/ferrinux-probe/rust/lib/xarray/src/lib.rs
+@@ -1280,7 +1280,9 @@ pub unsafe fn xa_node_free(node: u64) {
+     // XA_NODE_BUG_ON(!list_empty(&node->private_list)) — the model's
+     // list_empty is the zero encoding, always true (a never-linked
+     // list) — the check cannot fire (the same in the C harness).
+-    let cpu = rcu_data_this_cpu();
++    // Disposable probe: honor the modeled current task CPU so the outgoing
++    // CPU's real XArray mutation can enqueue on its own RCU bank.
++    let cpu = rcu::gp::rcu_data_on_cpu(task::current_cpu());
+     // SAFETY: the per-CPU guard remains alive for this call and serializes the
+     // cell; the embedded callback head belongs to the detached node.
+     call_rcu(

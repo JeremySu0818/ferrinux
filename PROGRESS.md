@@ -4,40 +4,23 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Integrated the 37 scratch increments through `16d7854e`; continue on main.
-The temporary export is superseded. Registry rollback, slab zeroing, pool
-preflight, O_PATH, and descriptor creation repairs are bounded. RCU barrier
-and SLUB callback queues remain separate. Prior integration evidence:
-`docs/evidence/main-integration-20261230/` and
-`docs/evidence/boot-conditions-20261230/` (2,141 workspace tests and 20/20
-QEMU comparisons).
+Continue on main. RCU barrier and SLUB callback queues remain separate. Scoped
+CPU-unwind, deferred-queue, CPUHP and offline-owner repairs pass focused tests;
+latest verified workspace 2173, SLUB 395+395, tooling 40. Hotplug+STA image
+`7d454300…` and matrix `389b717ee37a` passed 20/20. Evidence:
+`docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/`.
 
-The scoped CPU-unwind guard, deferred-queue claims, CPUHP transition guards,
-and production RCU offline owner preserve reader and callback ownership. The
-ordering/retry repair and partial idle-dead validation pass eight focused
-owner tests; the fresh workspace exercise passes 2,155 tests, SLUB debug/release
-pass 393 each, and 40 tooling tests pass. Payload build/verify passed. Matrix
-job `d3e235c96beb` passed 20/20 but is stale after a comment-only Rust
-correction; final workspace refresh passed 2,155 tests and final payload
-build/verify passed. Final QEMU matrix job `a7d1d4f73907` passed 20/20 after
-an independent full-log audit. Interrupted migration and count-update recovery
-now passes ten focused owner tests; the workspace exercise passes 2,157 tests,
-SLUB debug/release pass 395 each, and 40 tooling tests pass. Payload
-build/verify passed and recovery QEMU matrix job `b845845d90c0` passed 20/20
-after an independent full-log audit. See
-`docs/evidence/smp-locking/rcu-offline-recovery-20261230/`,
-`docs/evidence/smp-locking/rcu-offline-partial-state-20261230/`,
-`docs/evidence/smp-locking/rcu-offline-ordering-20261230/`, and
-`docs/evidence/smp-locking/cpuhp-unwind-20261230/`.
-
-Hotplug+STA: 2173 workspace; SLUB 395+395; tooling 40. Image `7d454300…`;
-matrix `389b717ee37a` 20/20. Package/buffer outcomes match.
-Evidence: `docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/`.
-Insertion re-add aborts in QEMU; fresh-slot add passes. Rust SMP=3 and
-live RCU production remain open.
+Insertion re-add aborts in QEMU; fresh-slot add passes. Rust SMP=3 and permanent
+live RCU production remain open. A disposable XArray probe proved two real
+`xa_node_free` callbacks migrate unchanged from CPU 1 to CPU 0 during QMP
+removal, but its probe-only CPU-context/caller changes are not production
+evidence; see `docs/evidence/smp-locking/hotplug-xarray-probe-20261230/`.
+General AML, insertion/online transitions, scheduler/IRQ interleaving,
+`maxcpus>4`, and W+X parity also remain open.
 
 Blocked workers on smp <RCU/node-tree/workqueue, scheduler/IRQ/migration,
-non-pair readers>. Next: RCU producer/topology; registry/descriptor lifetime
+non-pair readers>. Next: possible/present/online topology and a permanent real
+RCU producer through a live production caller; registry/descriptor lifetime
 separate. Keep stale handles/VMA/partial release open.
 
 ```sh

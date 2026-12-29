@@ -1,0 +1,14 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+before [{"callbacks": [], "cpu": 0, "head": 0, "length": 0}, {"callbacks": [{"func": 17908096, "head": 20987112, "next": 20986536, "node_id": 1}, {"func": 17908096, "head": 20986536, "next": 0, "node_id": 0}], "cpu": 1, "head": 20987112, "length": 2}, {"callbacks": [], "cpu": 2, "head": 0, "length": 0}, {"callbacks": [], "cpu": 3, "head": 0, "length": 0}]
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798587375, 'microseconds': 901760}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798587375, 'microseconds': 903594}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event {'timestamp': {'seconds': 1798587375, 'microseconds': 905027}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+after [{"callbacks": [{"func": 17908096, "head": 20987112, "next": 20986536, "node_id": 1}, {"func": 17908096, "head": 20986536, "next": 0, "node_id": 0}], "cpu": 0, "head": 20987112, "length": 2}, {"callbacks": [], "cpu": 1, "head": 0, "length": 0}, {"callbacks": [], "cpu": 2, "head": 0, "length": 0}, {"callbacks": [], "cpu": 3, "head": 0, "length": 0}]
+online-mask 01135cb0: 0x0000000d 0x00000000
+
+checks {"all_source_callbacks_are_xarray_rcu_free": true, "destination_has_two_callbacks": true, "destination_was_initially_empty": true, "expected_callback_symbol": 17908096, "offline_cpu1_is_empty": true, "same_callback_identities_migrated_to_cpu0": true, "source_had_two_real_xarray_callbacks": true, "source_was_cpu1": true}
+event {'timestamp': {'seconds': 1798587380, 'microseconds': 908817}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
