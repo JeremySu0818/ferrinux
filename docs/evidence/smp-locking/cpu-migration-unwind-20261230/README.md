@@ -42,15 +42,20 @@ The regression is `migration_restores_previous_cpu_on_callback_unwind` in
 - Focused regression: from `rust/`,
   `CARGO_BUILD_JOBS=24 cargo test --locked -p slub --test smp_ownership_tests migration_restores_previous_cpu_on_callback_unwind -- --exact`
   passed `1/1`.
-- Final `slub-debug-final.log` and `slub-release-final.log` each pass `380`
-  tests with zero ignored cases and zero failure lines. Final
-  `slub-clippy-final.log`, `cargo clippy --locked -p slub --all-targets -- -D
-  warnings`, and `cargo fmt --check -p slub` pass.
+- `slub-debug-recovery.log` and `slub-release-recovery.log` each pass `381`
+  tests with zero ignored cases and zero failure lines, including the blocked
+  owner/retry regression. `slub-clippy-recovery.log`, Clippy with warnings
+  denied, and `cargo fmt --check -p slub` pass. The earlier `*-final.log` files
+  retain the `ffdbf4d0` profile results.
 - `workspace.log.gz`: the required staged gate from the repository root,
   `python3 tools/tests/context.py --exercise docs/evidence/smp-locking/cpu-migration-unwind-20261230/workspace.log.gz`.
   Its header binds the base, Linux pin and both staged Rust inputs. The raw log
   has 364 result lines, 2,142 passes, zero ignored cases and zero failure
   lines, and ends in `Exit 0`.
+- `workspace-recovery.log.gz`: the fresh staged gate after adding the blocked
+  owner/retry regression. It binds `ffdbf4d0`, the Linux pin and the updated
+  SMP test blob; it passes `2,143` tests with zero ignored cases or failures
+  and ends in `Exit 0`.
 
 Payload build job `3ee3676cb86c` exited `0`; its raw log and job receipt are
 `payload-build.log` and `payload-build-job.json`. The resulting image SHA256 is

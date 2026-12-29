@@ -18,8 +18,9 @@ pass formatting. See `docs/evidence/boot-conditions-20261230/`.
 
 The scoped CPU-unwind guard restores unlocked callbacks and records blocked
 restores. Pre/post probes: 101/`current_cpu=1` -> 0/`current_cpu=0`.
-Workspace 2,142 and SLUB 380 debug/release pass; payload build/verify and QEMU
-20/20 pass (reg256 retry was the documented PIT flake). See
+Workspace 2,143 and SLUB 381 debug/release pass; payload build/verify and QEMU
+20/20 pass (reg256 retry was the documented PIT flake). The blocked recovery
+regression also passes; production payload is unchanged from `ffdbf4d0`. See
 `docs/evidence/smp-locking/cpu-migration-unwind-20261230/`.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,

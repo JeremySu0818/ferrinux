@@ -67,6 +67,32 @@ fn migration_restores_previous_cpu_on_callback_unwind() {
 }
 
 #[test]
+fn blocked_unwind_preserves_owner_and_allows_retry() {
+    let mut state = SlubState::new();
+    let cache = state.registry.insert(KmemCache::new_zero()).unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = state.with_cpu(1, |state| -> Result<(), SlabError> {
+            state.sheaf_lock(cache).unwrap();
+            panic!("blocked callback unwind");
+        });
+    }));
+
+    assert!(result.is_err(), "the callback must unwind");
+    assert_eq!(state.current_cpu, 1);
+    assert!(state.sheaf_locks[cache as usize][1].held);
+    assert_eq!(
+        state.restore_error(),
+        Some(SlabError::CpuMigrationBlocked(1))
+    );
+
+    // Recovery must not force migration through the held lock.  Releasing the
+    // owner makes the same transition legal and lets the next consumer proceed.
+    state.sheaf_unlock(cache).unwrap();
+    state.migrate_to(0).unwrap();
+    assert_eq!(state.current_cpu, 0);
+}
+
+#[test]
 fn node_and_barn_shared_owner_words_are_independent() {
     let mut state = SlubState::new();
     let cache = state.registry.insert(KmemCache::new_zero()).unwrap();
