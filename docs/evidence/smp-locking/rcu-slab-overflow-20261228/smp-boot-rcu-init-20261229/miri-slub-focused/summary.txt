@@ -1,0 +1,7 @@
+MIRI PARALLEL package=slub jobs=1
+smp_ownership_tests: rc=0 seconds=1.136 passed=4 failed=0 ignored=0 log=/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_ownership_tests.log
+smp_context_tests: rc=0 seconds=1.944 passed=1 failed=0 ignored=0 log=/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_context_tests.log
+smp_partial_collection: rc=0 seconds=10.962 passed=3 failed=0 ignored=0 log=/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_partial_collection.log
+smp_sheaf_retry: rc=0 seconds=0.661 passed=1 failed=0 ignored=0 log=/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_sheaf_retry.log
+TOTAL passed=9 failed=0 ignored=0 expected=9
+RESULT PASS

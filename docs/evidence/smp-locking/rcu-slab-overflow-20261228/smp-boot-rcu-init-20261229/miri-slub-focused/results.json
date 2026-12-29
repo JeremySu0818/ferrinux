@@ -1,0 +1,80 @@
+{
+  "package": "slub",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "smp_ownership_tests",
+      "returncode": 0,
+      "seconds": 1.1361084720119834,
+      "expected_tests": [
+        "migration_checks_the_current_owners_lock",
+        "node_and_barn_shared_owner_words_are_independent",
+        "shared_and_serialized_entries_exclude_each_other",
+        "shared_owner_acquire_has_one_winner"
+      ],
+      "observed_tests": [
+        "migration_checks_the_current_owners_lock",
+        "node_and_barn_shared_owner_words_are_independent",
+        "shared_and_serialized_entries_exclude_each_other",
+        "shared_owner_acquire_has_one_winner"
+      ],
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_ownership_tests.log",
+      "error": ""
+    },
+    {
+      "target": "smp_context_tests",
+      "returncode": 0,
+      "seconds": 1.94367244199384,
+      "expected_tests": [
+        "caller_start_updates_the_caller_slot_not_the_gp_slot"
+      ],
+      "observed_tests": [
+        "caller_start_updates_the_caller_slot_not_the_gp_slot"
+      ],
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_context_tests.log",
+      "error": ""
+    },
+    {
+      "target": "smp_partial_collection",
+      "returncode": 0,
+      "seconds": 10.961805985018145,
+      "expected_tests": [
+        "shared_node_refill_returns_leftover_to_partial_tail",
+        "shared_partial_prefix_and_slow_free_preserve_ownership",
+        "shared_refill_conflict_uses_remainder_fallback"
+      ],
+      "observed_tests": [
+        "shared_node_refill_returns_leftover_to_partial_tail",
+        "shared_partial_prefix_and_slow_free_preserve_ownership",
+        "shared_refill_conflict_uses_remainder_fallback"
+      ],
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_partial_collection.log",
+      "error": ""
+    },
+    {
+      "target": "smp_sheaf_retry",
+      "returncode": 0,
+      "seconds": 0.6614101849845611,
+      "expected_tests": [
+        "retry_keeps_detached_tail_and_a_full_new_batch"
+      ],
+      "observed_tests": [
+        "retry_keeps_detached_tail_and_a_full_new_batch"
+      ],
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-slub-focused-20261229-2bba07ac/smp_sheaf_retry.log",
+      "error": ""
+    }
+  ]
+}

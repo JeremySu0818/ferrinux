@@ -1,0 +1,24 @@
+{
+  "id": "ada6eea02f6a",
+  "state": "passed",
+  "started": 1798509235.9412668,
+  "head": "2bba07acc0415bd3625e7c19873644fe305e13da",
+  "snapshot": "live",
+  "why": "Run focused SLUB SMP ownership and context Miri targets",
+  "work": "Review remaining RCU guard ownership and registry design while the focused targets run",
+  "resume": "Inspect every target log, expected test set, counts, and source identity before ACK; full SLUB SMP and general concurrency remain open",
+  "command": "env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=4096 python3 tools/tests/run_miri.py -p slub -t smp_ownership_tests -t smp_context_tests -t smp_partial_collection -t smp_sheaf_retry --jobs 1 --log-dir /tmp/opencode/miri-slub-focused-20261229-2bba07ac",
+  "log": "/tmp/opencode/miri-slub-focused-job.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1234328,
+  "exit": 0,
+  "ended": 1798509251.7306561,
+  "delivered_at": 1798509251.8831568
+}

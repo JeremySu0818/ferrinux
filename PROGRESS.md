@@ -24,9 +24,9 @@ and Maple Tree remain open.
 Earlier allocator/VMA evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`
 and `docs/evidence/directional-munmap-20261228/`. Regular payload/QEMU meta
 conditions remain skipped. Full SLUB SMP Miri remains admission-blocked
-(13,312 MiB default vs 8,947 available); focused RCU boot_concurrency passed
-1/1 with one worker (2,048/4,096 MiB budget). Live page-table/`VM_ACCOUNT`
-verification remains open.
+(13,312 MiB default vs 8,947 available); focused RCU and four SLUB SMP targets
+passed 1/1 and 9/9 with one worker (2,048/4,096 MiB budget). Live
+page-table/`VM_ACCOUNT` verification remains open.
 Handoff: `python3 tools/tests/local_paths.py handoff`.
 
 Earlier Miri/CAS evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/`.
