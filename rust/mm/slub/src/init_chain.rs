@@ -233,9 +233,22 @@ pub fn desc_zalloc(
     if obj.is_none() {
         return Err(SlabError::ZallocOom);
     }
-    // [obj — the descriptor ADDRESS — discarded (recorded).]
-    // The memset(0, object_size) → the zeroed descriptor:
-    let id = state.registry.insert(KmemCache::new_zero())?;
+    let obj = obj.expect("descriptor allocation returned an address");
+    // The memset(0, object_size) → the zeroed descriptor.  Registry
+    // insertion is the list_add counterpart; if it fails, return the
+    // descriptor object to its source cache before propagating the error.
+    let id = match state.registry.insert(KmemCache::new_zero()) {
+        Ok(id) => id,
+        Err(error) => {
+            if let Err(free_error) =
+                crate::free::kmem_cache_free(state, model, zonelist, kc_id, obj)
+            {
+                state.set_restore_error(error);
+                return Err(free_error);
+            }
+            return Err(error);
+        }
+    };
     Ok(id)
 }
 

@@ -1,8 +1,8 @@
 # Linked offline RCU callback migration
 
-Status: slab-owned linked continuation transfer and the kernel RCU
-`rcu_barrier_entrain` state/helper are implemented and host-verified.  This is
-not complete offline, general RCU, or live-hotplug closure.
+Status: slab-owned linked continuation transfer, stable whole-`RcuData` access,
+and serialized offline/barrier model operations are implemented and verified.
+This is not complete general RCU or live-hotplug closure.
 
 ## Counterexample and ownership
 
@@ -62,10 +62,11 @@ publication.  Sequence start/end, initial-count removal, early exit, callback
 marking, completion, and a subsequent barrier are covered by
 `rust/kernel/rcu/tests/barrier_tests.rs`.
 
-The full blocking kernel `rcu_barrier` driver, the RCU dead-CPU transition, and
-integration with live CPU hotplug remain open.  The SLUB queue model and the
-kernel RCU callback-list model are still separate implementations; this unit
-does not claim that they have been unified.
+The serialized model `rcu_barrier` driver and RCU dead-CPU transition are
+implemented and covered by host/Miri regressions. Integration with live CPU
+hotplug remains open. The SLUB queue model and the kernel RCU callback-list
+model are still separate implementations; this unit does not claim that they
+have been unified or that the serialized model proves live SMP behavior.
 
 ## Verification
 
@@ -87,3 +88,20 @@ The full 149-test SLUB SMP Miri group remains unverified.  The latest observed
 memory was 13,077 MiB available, below the 13,312 MiB full-group admission
 threshold.  Live SMP/IRQ/hotplug, registry/pool, and the other rewrite
 obligations remain open.
+
+## Whole-`RcuData` access and serialized driver — 2026-12-30
+
+`RcuDataCell` provides stable `UnsafeCell<RcuData>` storage and `RcuDataRef`
+provides guard-scoped handles with documented unsafe invariants. Embedded
+`barrier_head` links are derived from the cell's raw storage pointer, and
+cross-CPU list surgery uses cell-derived list pointers; no indexed callback pool
+or exposed-provenance escape is introduced. The existing callback layouts and
+intrusive pointer semantics are preserved.
+
+The serialized driver covers offline/dead-transition, migration, empty and
+pending barriers, blocked-reader retry, and an offline source CPU. The exact
+candidate passed the official staged workspace gate (2094), focused Miri (43),
+and a separate layout Miri target (1). The prior full callback-list Miri target
+passed 12/12; its layout assertions were moved to a separate target. See
+`docs/evidence/smp-locking/rcu-whole-access-20261230/` for logs and limits. Live
+hotplug and the full 149-test SLUB SMP Miri group remain open.

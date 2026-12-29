@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use rcu::gp::{gp_state, rcu_data_cpus, rcu_data_this_cpu};
+use rcu::{RcuDataCell, RcuDataRef};
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // the complete operation.
+    unsafe { rdp.handle() }
+}
 
 #[test]
 fn linked_neighbors_and_remote_qs() {
@@ -14,9 +21,10 @@ fn linked_neighbors_and_remote_qs() {
         assert!(std::panic::catch_unwind(|| gp_state().gp_in_progress()).is_err());
         g.reset_scenario();
         g.boot_gp(2);
-        let mut cpus = rcu_data_cpus();
+        let cpus = rcu_data_cpus();
         assert!(std::panic::catch_unwind(|| rcu_data_this_cpu().beenonline).is_err());
-        for (cpu, rdp) in cpus[..2].iter_mut().enumerate() {
+        for (cpu, rdp) in cpus[..2].iter().enumerate() {
+            let mut rdp = handle(rdp);
             rdp.grpmask = 1 << cpu;
             rdp.beenonline = true;
             rdp.cpu_started = true;
@@ -40,7 +48,8 @@ fn linked_neighbors_and_remote_qs() {
     assert!(!gp_state().preempt_has_tasks());
     {
         let mut g = gp_state();
-        let cpu = &mut rcu_data_cpus()[1];
+        let cpus = rcu_data_cpus();
+        let cpu = handle(&cpus[1]);
         g.note_gp_changes(cpu);
         g.rcu_qs(cpu);
         g.check_quiescent_state(cpu);

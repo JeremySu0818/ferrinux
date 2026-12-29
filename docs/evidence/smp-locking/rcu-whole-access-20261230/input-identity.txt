@@ -1,0 +1,7 @@
+Base Ferrinux HEAD: 33a1efa1b04b486aeacd1fd8f5c5fecb06d4a124
+Linux pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Temporary worktree: /home/jeremy/.local/share/opencode/worktree/bf10de/rcu-whole-candidate-20261230
+Staged Rust/tools/tests raw-diff SHA-256: 9f08cc6593d446575f22907ac502497d0f889dd9224305c85e57f54ed303ab8c
+Official workspace log: docs/evidence/smp-locking/rcu-whole-access-20261230/workspace-final.log.gz
+Earlier attempts retained: docs/evidence/smp-locking/rcu-whole-access-20261230/workspace.log.gz (quota failure) and workspace-retry.log.gz (earlier successful run)
+The generated, ignored x86 build_info_gen.rs was supplied only to make the payload buildable; it is not staged.

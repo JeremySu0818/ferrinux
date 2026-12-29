@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use rcu::gp::{boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, DEFER_QS_IDLE, DEFER_QS_PENDING};
-use rcu::RcuData;
+use rcu::{RcuDataCell, RcuDataRef};
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // the complete operation.
+    unsafe { rdp.handle() }
+}
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
@@ -12,9 +18,12 @@ fn ap_startup_waits_for_reader_cleanup_and_gp_progress() {
     task::boot_task_pool(1);
     gp_state().reset_scenario();
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
     }
     boot_smp_cpus_if_needed(0b0101);
@@ -25,9 +34,11 @@ fn ap_startup_waits_for_reader_cleanup_and_gp_progress() {
         task.special_set(0x0100);
     }
     {
-        let mut cpus = rcu_data_cpus();
-        cpus[0].defer_qs_pending = DEFER_QS_PENDING;
-        cpus[2].defer_qs_pending = DEFER_QS_PENDING;
+        let cpus = rcu_data_cpus();
+        let mut rdp0 = handle(&cpus[0]);
+        let mut rdp2 = handle(&cpus[2]);
+        rdp0.defer_qs_pending = DEFER_QS_PENDING;
+        rdp2.defer_qs_pending = DEFER_QS_PENDING;
     }
 
     // Keep the boot initializer and reader unlock contending for the same
@@ -77,9 +88,12 @@ fn blocked_reader_cleanup_races_ap_startup() {
     task::boot_task_pool(1);
     gp_state().reset_scenario();
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
     }
     boot_smp_cpus_if_needed(0b0001);

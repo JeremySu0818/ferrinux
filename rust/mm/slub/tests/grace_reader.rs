@@ -74,7 +74,11 @@ fn two_preempted_readers_gate_real_slab_and_xarray_reclamation() {
     assert!(slabmem::is_slab(&model, 801));
     assert_eq!(wait(&mut st, &mut model), Ok(1));
     assert!(!slabmem::is_slab(&model, 801));
-    rcu::gp::gp_state().rcu_core(&mut rcu::gp::rcu_data_this_cpu(), &mut *task::current());
+    {
+        let cpu = rcu::gp::rcu_data_this_cpu();
+        // SAFETY: the per-CPU guard lives for this dispatch only.
+        rcu::gp::gp_state().rcu_core(unsafe { cpu.handle() }, &mut *task::current());
+    }
     {
         let cache = xarray::node_cache();
         assert!(cache.n_alloc > 0);

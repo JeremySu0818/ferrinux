@@ -48,6 +48,8 @@
 #![no_std]
 #![allow(non_snake_case)]
 
+use core::cell::UnsafeCell;
+use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{fence, Ordering};
 
 pub mod gp;
@@ -370,6 +372,133 @@ impl RcuData {
     }
 }
 
+/// Stable storage for one per-CPU [`RcuData`] object.
+///
+/// The C layout of `RcuData` itself is unchanged.  This cell is the Rust
+/// ownership boundary for its intrusive callback links: the embedded
+/// `barrier_head` and the `SegCbList` head/tail slots must not be moved after
+/// initialization.  The cell is deliberately not `Sync`; production banks are
+/// serialized by the slot guard that lends the cell reference.
+///
+/// Safe code cannot mutate the whole object through the cell:
+///
+/// ```compile_fail
+/// let mut cell = rcu::RcuDataCell::zeroed();
+/// cell.barrier_seq_snap = 1;
+/// ```
+#[repr(transparent)]
+pub struct RcuDataCell {
+    value: UnsafeCell<RcuData>,
+}
+
+impl RcuDataCell {
+    /// Construct a zeroed cell at its final storage address.
+    pub const fn zeroed() -> Self {
+        Self {
+            value: UnsafeCell::new(RcuData::zeroed()),
+        }
+    }
+
+    /// Return the raw storage pointer without exposing a mutable reference.
+    pub fn as_ptr(&self) -> *mut RcuData {
+        self.value.get()
+    }
+
+    /// Replace the complete object before any callback links are published.
+    ///
+    /// # Safety
+    /// The caller must have exclusive serialized access and must have abandoned
+    /// every callback, tail slot, and other pointer into this object.  Resetting
+    /// a live list would invalidate its intrusive links.
+    pub unsafe fn reset(&self) {
+        core::ptr::write(self.value.get(), RcuData::zeroed());
+    }
+
+    /// Obtain a copyable handle to this cell's stable storage.
+    ///
+    /// ```
+    /// let cell = rcu::RcuDataCell::zeroed();
+    /// let handle = unsafe { cell.handle() };
+    /// assert_eq!(handle.barrier_seq_snap, 0);
+    /// ```
+    ///
+    /// # Safety
+    /// The cell must remain at a stable address for every handle and callback
+    /// link derived from it.  Access must be serialized by the owning slot or
+    /// by the caller's single-threaded context.  The caller must not hold a
+    /// whole-object `&RcuData` or `&mut RcuData` across any subsequent cell
+    /// access or handle mutation, and must preserve every callback head until
+    /// invocation.
+    pub unsafe fn handle(&self) -> RcuDataRef {
+        RcuDataRef {
+            data: self.value.get(),
+        }
+    }
+}
+
+impl Deref for RcuDataCell {
+    type Target = RcuData;
+
+    fn deref(&self) -> &RcuData {
+        // SAFETY: the cell owns a live `RcuData` for its entire lifetime.  The
+        // shared reference is read-only; mutation requires the unsafe handle
+        // contract above.
+        unsafe { &*self.value.get() }
+    }
+}
+
+/// A copyable handle to stable [`RcuData`] storage.
+///
+/// Handles are obtained through [`RcuDataCell::handle`], whose unsafe contract
+/// covers storage stability and serialization.  Field access intentionally
+/// retains the C mirror's syntax through `Deref`/`DerefMut`; callback pointers
+/// must instead be obtained with [`RcuDataRef::as_ptr`] or
+/// [`RcuDataRef::barrier_head_ptr`], which start at the cell's raw storage
+/// pointer rather than at a temporary whole-object mutable reborrow.
+#[derive(Clone, Copy)]
+pub struct RcuDataRef {
+    data: *mut RcuData,
+}
+
+impl RcuDataRef {
+    /// The stable whole-object storage pointer.
+    pub fn as_ptr(self) -> *mut RcuData {
+        self.data
+    }
+
+    /// The embedded barrier callback head, derived from stable cell storage.
+    pub fn barrier_head_ptr(self) -> *mut RcuHead {
+        // SAFETY: the handle contract guarantees a live, aligned `RcuData`.
+        // `addr_of_mut!` does not create a whole-object reference.
+        unsafe { core::ptr::addr_of_mut!((*self.data).barrier_head) }
+    }
+
+    /// The embedded segmented list, for cross-CPU list surgery.
+    pub(crate) fn cblist_ptr(self) -> *mut SegCbList {
+        // SAFETY: the handle contract guarantees a live, aligned `RcuData`.
+        unsafe { core::ptr::addr_of_mut!((*self.data).cblist) }
+    }
+}
+
+impl Deref for RcuDataRef {
+    type Target = RcuData;
+
+    fn deref(&self) -> &RcuData {
+        // SAFETY: the handle contract guarantees a live `RcuData` and the
+        // caller's serialization rules prohibit conflicting whole-object
+        // references.
+        unsafe { &*self.data }
+    }
+}
+
+impl DerefMut for RcuDataRef {
+    fn deref_mut(&mut self) -> &mut RcuData {
+        // SAFETY: the handle contract requires serialized access and forbids
+        // holding this whole-object borrow across another handle's mutation.
+        unsafe { &mut *self.data }
+    }
+}
+
 /// `call_rcu` (kernel/rcu/tree.c:3299-3302 — `enable_rcu_lazy` ≡
 /// false, the `!CONFIG_RCU_LAZY` `#define` at tree.c:3230) →
 /// `__call_rcu_common(head, func, false)` (tree.c:3150-3204, the
@@ -404,14 +533,16 @@ impl RcuData {
 /// — the rcu_heads are embedded in 8-aligned structs).
 ///
 /// # Safety
-/// `rdp` is this CPU's RcuData (the `this_cpu_ptr(&rcu_data)` seam —
-/// injected; the per-cpu placement lands with the payload consumer);
-/// `head` a valid, exclusively-owned, 8-aligned head whose
+/// `rdp` is a guard-scoped `RcuDataRef` for this CPU's stable `RcuData`
+/// (the `this_cpu_ptr(&rcu_data)` seam — injected; the per-cpu placement lands
+/// with the payload consumer). Its stability and serialization preconditions
+/// are those of `RcuDataCell::handle`; `head` a valid, exclusively-owned,
+/// 8-aligned head whose
 /// lifetime the caller guarantees until invocation. Keep the queue
 /// stationary and satisfy the callback's requirements for this head
 /// through invocation, including if dispatched on another thread.
 pub unsafe fn call_rcu(
-    rdp: &mut RcuData,
+    mut rdp: RcuDataRef,
     head: *mut RcuHead,
     func: Option<unsafe fn(*mut RcuHead)>,
     irqs_disabled: bool,

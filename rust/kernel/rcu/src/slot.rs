@@ -52,6 +52,48 @@ impl<T> Slot<T> {
     pub fn borrow(&'static self) -> Guard<T> {
         self.try_borrow().expect("overlapping kernel state borrow")
     }
+
+    /// Borrow the slot's value through a shared, read-only guard.
+    ///
+    /// This is the access mode for linked per-CPU cells: the guard serializes
+    /// the bank, while each cell's `UnsafeCell` permits the documented raw
+    /// handle operations.  No mutable whole-value reference is created.
+    pub fn try_borrow_shared(&'static self) -> Option<SharedGuard<T>> {
+        self.busy
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .ok()?;
+        // SAFETY: the busy guard excludes every other guard, including a
+        // mutable Guard.  The slot is static and its value remains allocated.
+        Some(SharedGuard {
+            busy: &self.busy,
+            value: unsafe { &*self.value.get() },
+        })
+    }
+
+    pub fn borrow_shared(&'static self) -> SharedGuard<T> {
+        self.try_borrow_shared()
+            .expect("overlapping kernel state borrow")
+    }
+}
+
+/// A read-only guard for linked storage.  It deliberately has no `DerefMut`.
+pub struct SharedGuard<T: 'static> {
+    busy: &'static AtomicBool,
+    value: &'static T,
+}
+
+impl<T> Deref for SharedGuard<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.value
+    }
+}
+
+impl<T> Drop for SharedGuard<T> {
+    fn drop(&mut self) {
+        self.busy.store(false, Ordering::Release);
+    }
 }
 
 /// References obtained via deref cannot outlive this guard.

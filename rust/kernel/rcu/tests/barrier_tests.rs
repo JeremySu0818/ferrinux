@@ -3,7 +3,7 @@
 
 use core::ptr;
 use rcu::gp::Machine;
-use rcu::{call_rcu, rcu_seq_snap, RcuData, RcuHead, DEFAULT_RCU_BLIMIT};
+use rcu::{call_rcu, rcu_seq_snap, RcuDataCell, RcuDataRef, RcuHead, DEFAULT_RCU_BLIMIT};
 use std::cell::RefCell;
 use std::sync::Mutex;
 
@@ -27,8 +27,15 @@ fn head() -> Box<RcuHead> {
     })
 }
 
-fn init_cpus(cpus: &mut [RcuData]) {
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: each fixture keeps its cells at stable addresses and serializes
+    // all handle use for the duration of the test.
+    unsafe { rdp.handle() }
+}
+
+fn init_cpus(cpus: &[RcuDataCell]) {
     for rdp in cpus {
+        let mut rdp = handle(rdp);
         rdp.cblist.init();
         rdp.blimit = DEFAULT_RCU_BLIMIT;
     }
@@ -37,7 +44,7 @@ fn init_cpus(cpus: &mut [RcuData]) {
 /// Invoke the stored callbacks in their linked FIFO order.  Save `next`
 /// before invocation because the barrier callback marks its own head by
 /// setting `next = head`.
-fn invoke_chain(rdp: &mut RcuData) {
+fn invoke_chain(rdp: RcuDataRef) {
     let mut current = rdp.cblist.head();
     while !current.is_null() {
         let next = unsafe { (*current).next };
@@ -54,11 +61,11 @@ fn empty_entrain_marks_snapshot_and_initial_count_completes() {
     let _guard = TEST_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut gp = Machine::new();
     gp.reset_barrier_state();
-    let mut cpus = [RcuData::zeroed(), RcuData::zeroed()];
-    init_cpus(&mut cpus);
+    let cpus = [RcuDataCell::zeroed(), RcuDataCell::zeroed()];
+    init_cpus(&cpus);
 
     // Before an operation starts, the sequence guard rejects entrainment.
-    assert!(!gp.rcu_barrier_entrain(&mut cpus[0]));
+    assert!(!gp.rcu_barrier_entrain(handle(&cpus[0])));
     assert_eq!(cpus[0].barrier_seq_snap, 0);
     assert!(cpus[0].barrier_head.func.is_none());
 
@@ -68,7 +75,7 @@ fn empty_entrain_marks_snapshot_and_initial_count_completes() {
     assert!(!gp.barrier_completion());
     // An empty list does not acquire a callback reference, but the pinned
     // helper still publishes the sequence snapshot and installs the head func.
-    assert!(!gp.rcu_barrier_entrain(&mut cpus[0]));
+    assert!(!gp.rcu_barrier_entrain(handle(&cpus[0])));
     assert_eq!(cpus[0].barrier_seq_snap, 1);
     assert_eq!(cpus[0].cblist.n_cbs(), 0);
     assert_eq!(gp.barrier_cpu_count(), 2);
@@ -77,7 +84,7 @@ fn empty_entrain_marks_snapshot_and_initial_count_completes() {
     gp.rcu_barrier_remove_initial_count();
     assert_eq!(gp.barrier_cpu_count(), 0);
     assert!(gp.barrier_completion());
-    gp.rcu_barrier_end(&mut cpus);
+    unsafe { gp.rcu_barrier_end(&cpus) };
     assert_eq!(gp.state.barrier_sequence, 4);
     assert!(cpus.iter().all(|rdp| rdp.barrier_seq_snap == 4));
 }
@@ -88,30 +95,44 @@ fn callback_fifo_count_completion_and_next_barrier() {
     TRACE.with(|trace| trace.borrow_mut().clear());
     let mut gp = Machine::new();
     gp.reset_barrier_state();
-    let mut cpus = [RcuData::zeroed(), RcuData::zeroed()];
-    init_cpus(&mut cpus);
+    let cpus = [RcuDataCell::zeroed(), RcuDataCell::zeroed()];
+    init_cpus(&cpus);
     let mut first = head();
     let mut second = head();
 
     let snapshot = rcu_seq_snap(gp.state.barrier_sequence);
     let gseq = gp.rcu_barrier_begin(snapshot).unwrap();
     unsafe {
-        call_rcu(&mut cpus[0], &mut *first, Some(cb_a), true, true, &mut gp);
-        call_rcu(&mut cpus[0], &mut *second, Some(cb_b), true, true, &mut gp);
+        call_rcu(
+            handle(&cpus[0]),
+            &mut *first,
+            Some(cb_a),
+            true,
+            true,
+            &mut gp,
+        );
+        call_rcu(
+            handle(&cpus[0]),
+            &mut *second,
+            Some(cb_b),
+            true,
+            true,
+            &mut gp,
+        );
     }
     assert_eq!(cpus[0].cblist.n_cbs(), 2);
-    assert!(gp.rcu_barrier_entrain(&mut cpus[0]));
+    assert!(gp.rcu_barrier_entrain(handle(&cpus[0])));
     assert_eq!(cpus[0].cblist.n_cbs(), 3);
     assert_eq!(cpus[0].barrier_seq_snap, gseq);
     assert_eq!(gp.barrier_cpu_count(), 3);
     // A repeated entrain for the same sequence is suppressed by the snapshot
     // state guard and cannot add a duplicate callback/reference.
-    assert!(!gp.rcu_barrier_entrain(&mut cpus[0]));
+    assert!(!gp.rcu_barrier_entrain(handle(&cpus[0])));
     assert_eq!(cpus[0].cblist.n_cbs(), 3);
     assert_eq!(gp.barrier_cpu_count(), 3);
 
-    let barrier = &raw mut cpus[0].barrier_head;
-    invoke_chain(&mut cpus[0]);
+    let barrier = handle(&cpus[0]).barrier_head_ptr();
+    invoke_chain(handle(&cpus[0]));
     TRACE.with(|trace| assert_eq!(&*trace.borrow(), &[1, 2]));
     assert_eq!(unsafe { (*barrier).next }, barrier);
     assert_eq!(gp.barrier_cpu_count(), 2);
@@ -119,7 +140,7 @@ fn callback_fifo_count_completion_and_next_barrier() {
     gp.rcu_barrier_remove_initial_count();
     assert_eq!(gp.barrier_cpu_count(), 0);
     assert!(gp.barrier_completion());
-    gp.rcu_barrier_end(&mut cpus);
+    unsafe { gp.rcu_barrier_end(&cpus) };
     assert_eq!(gp.state.barrier_sequence, 4);
     assert!(cpus.iter().all(|rdp| rdp.barrier_seq_snap == 4));
 
@@ -130,15 +151,22 @@ fn callback_fifo_count_completion_and_next_barrier() {
     let next_gseq = gp.rcu_barrier_begin(next_snapshot).unwrap();
     assert_eq!(next_gseq, 5);
     unsafe {
-        call_rcu(&mut cpus[1], &mut *third, Some(cb_a), true, true, &mut gp);
+        call_rcu(
+            handle(&cpus[1]),
+            &mut *third,
+            Some(cb_a),
+            true,
+            true,
+            &mut gp,
+        );
     }
-    assert!(gp.rcu_barrier_entrain(&mut cpus[1]));
+    assert!(gp.rcu_barrier_entrain(handle(&cpus[1])));
     assert_eq!(cpus[1].barrier_seq_snap, next_gseq);
     assert_eq!(gp.barrier_cpu_count(), 3);
-    invoke_chain(&mut cpus[1]);
+    invoke_chain(handle(&cpus[1]));
     gp.rcu_barrier_remove_initial_count();
     assert!(gp.barrier_completion());
-    gp.rcu_barrier_end(&mut cpus);
+    unsafe { gp.rcu_barrier_end(&cpus) };
     assert_eq!(gp.state.barrier_sequence, 8);
     assert!(cpus.iter().all(|rdp| rdp.barrier_seq_snap == 8));
 }
@@ -150,7 +178,7 @@ fn early_exit_preserves_barrier_state() {
     gp.reset_barrier_state();
     let snapshot = rcu_seq_snap(gp.state.barrier_sequence);
     assert!(gp.rcu_barrier_begin(snapshot).is_some());
-    gp.rcu_barrier_end(&mut []);
+    unsafe { gp.rcu_barrier_end(&[]) };
     // A caller holding the old snapshot observes that the operation already
     // completed and must not restart the count or completion state.
     assert!(gp.rcu_barrier_begin(snapshot).is_none());

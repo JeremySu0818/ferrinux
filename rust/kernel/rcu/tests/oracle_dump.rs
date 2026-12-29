@@ -109,10 +109,16 @@ impl Pool {
     }
 }
 
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the runner keeps its cells at stable addresses and serializes
+    // all handle use for the duration of a scenario.
+    unsafe { rdp.handle() }
+}
+
 struct Runner {
     /// The four CPUs' rdp (the C's per-cpu array; the enqueue-slice
     /// corpus drives cpu 0's cblist — `lst()`).
-    rdp: [RcuData; NUM_CPUS],
+    rdp: [RcuDataCell; NUM_CPUS],
     /// The context_tracking rcu-watching counters (G-4a; the C
     /// harness's g_ct_watching env array — boot 1 =
     /// watching-kernel, scripted by the D op).
@@ -143,12 +149,7 @@ struct Runner {
 impl Runner {
     fn new(out: &mut String) -> Self {
         Runner {
-            rdp: [
-                RcuData::zeroed(),
-                RcuData::zeroed(),
-                RcuData::zeroed(),
-                RcuData::zeroed(),
-            ],
+            rdp: core::array::from_fn(|_| RcuDataCell::zeroed()),
             ct: [1; NUM_CPUS],
             first_fqs: true,
             gp: Machine::new(),
@@ -180,8 +181,10 @@ impl Runner {
     /// (zero_machines) on every rdp.
     fn reset_legacy(&mut self) {
         self.gp.reset_scenario();
-        for r in self.rdp.iter_mut() {
-            *r = RcuData::zeroed();
+        for r in self.rdp.iter() {
+            // SAFETY: scenario reset abandons every previous callback link.
+            unsafe { r.reset() };
+            let mut r = handle(r);
             r.mynode_is_root = true;
         }
         self.ct = [1; NUM_CPUS];
@@ -197,8 +200,10 @@ impl Runner {
     fn reset_boot(&mut self) {
         self.gp.reset_scenario();
         self.gp.boot_gp(NUM_CPUS);
-        for (c, r) in self.rdp.iter_mut().enumerate() {
-            *r = RcuData::zeroed();
+        for (c, r) in self.rdp.iter().enumerate() {
+            // SAFETY: scenario reset abandons every previous callback link.
+            unsafe { r.reset() };
+            let mut r = handle(r);
             r.mynode_is_root = true;
             r.grpmask = 1u64 << c;
             r.beenonline = true;
@@ -245,7 +250,7 @@ impl Runner {
     }
 
     fn dump_state(&mut self, pool: &Pool, op: &str, ret: i64) {
-        let s = &self.rdp[0].cblist;
+        let s = &handle(&self.rdp[0]).cblist;
         let b = self.bounds(pool, s);
         self.out.push_str(&format!(
             "O {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
@@ -356,11 +361,11 @@ impl Runner {
             // RCU_SOFTIRQ raise bit, the batch limit, the invoked
             // total, the fqs-check backlog.
             self.gp.si_pending as i32,
-            self.rdp[0].blimit,
-            self.rdp[0].n_cbs_invoked,
-            self.rdp[0].qlen_last_fqs_check,
+            handle(&self.rdp[0]).blimit,
+            handle(&self.rdp[0]).n_cbs_invoked,
+            handle(&self.rdp[0]).qlen_last_fqs_check,
             // G-4c: cpu0's stall tick counter (zeroed per note leg).
-            self.rdp[0].ticks_this_gp,
+            handle(&self.rdp[0]).ticks_this_gp,
         ));
     }
 
@@ -370,26 +375,26 @@ impl Runner {
         let prev_note = self.gp.note_calls;
         let mut ret: i64 = -1;
         match op {
-            "W" => self.rdp[0].qlen_last_fqs_check = a,
-            "N" => self.rdp[0].cblist.init(),
+            "W" => handle(&self.rdp[0]).qlen_last_fqs_check = a,
+            "N" => handle(&self.rdp[0]).cblist.init(),
             "X" => {
                 // rcu_segcblist.c:257-263 WARN_ON_ONCE(!empty) +
                 // WARN_ON_ONCE(n_cbs) — evaluated PRE-disable (the
                 // diagnostics fire, the flag clear proceeds).
-                if !self.rdp[0].cblist.is_empty() {
+                if !handle(&self.rdp[0]).cblist.is_empty() {
                     self.fire_site(1);
                 }
-                if self.rdp[0].cblist.n_cbs() != 0 {
+                if handle(&self.rdp[0]).cblist.n_cbs() != 0 {
                     self.fire_site(2);
                 }
-                self.rdp[0].cblist.disable();
+                handle(&self.rdp[0]).cblist.disable();
             }
             "E" | "I" => {
                 let irqs = op == "I";
                 let f = if a & 1 == 1 { CB_B } else { CB_A };
                 unsafe {
                     call_rcu(
-                        &mut self.rdp[0],
+                        handle(&self.rdp[0]),
                         pool.ptr(a as usize),
                         Some(f),
                         irqs,
@@ -401,7 +406,7 @@ impl Runner {
             "U" => {
                 unsafe {
                     call_rcu(
-                        &mut self.rdp[0],
+                        handle(&self.rdp[0]),
                         pool.ptr(a as usize),
                         None,
                         false,
@@ -413,7 +418,7 @@ impl Runner {
                 self.fire_site(0);
             }
             "T" => {
-                ret = unsafe { self.rdp[0].cblist.entrain(pool.ptr(a as usize)) } as i64;
+                ret = unsafe { handle(&self.rdp[0]).cblist.entrain(pool.ptr(a as usize)) } as i64;
             }
             "A" => {
                 self.gp.node.gp_seq = a as u64;
@@ -422,7 +427,7 @@ impl Runner {
                     root_gp_seq: self.gp.node.gp_seq,
                     expedited_sequence: self.gp.state.expedited_sequence,
                 };
-                self.rdp[0].cblist.advance(&poll);
+                handle(&self.rdp[0]).cblist.advance(&poll);
             }
             "C" => {
                 if !toks.is_empty() {
@@ -436,7 +441,7 @@ impl Runner {
                             RCU_GET_STATE_NOT_TRACKED
                         },
                     };
-                    ret = self.rdp[0].cblist.accelerate(&gs) as i64;
+                    ret = handle(&self.rdp[0]).cblist.accelerate(&gs) as i64;
                 } else {
                     // The fqs-loop EXIT gate (the C harness's bare-C
                     // branch, oracle_main.c): the frozen
@@ -448,7 +453,7 @@ impl Runner {
                         && self.gp.node.qsmask == 0
                         && !self.gp.preempt_blocked_readers_cgp()
                     {
-                        self.gp.gp_cleanup(&mut self.rdp[0]);
+                        self.gp.gp_cleanup(handle(&self.rdp[0]));
                         ret = 1;
                     } else {
                         ret = 0;
@@ -460,15 +465,15 @@ impl Runner {
                 t.init();
                 // SAFETY: initialized stationary lists, heads owned by the live pool.
                 unsafe {
-                    t.merge(&mut self.rdp[0].cblist);
+                    t.merge(&mut handle(&self.rdp[0]).cblist);
                 }
                 // SAFETY: initialized stationary lists, heads owned by the live pool.
                 unsafe {
-                    self.rdp[0].cblist.merge(&mut t);
+                    handle(&self.rdp[0]).cblist.merge(&mut t);
                 }
             }
             "G" => {
-                ret = self.gp.gp_init(&mut self.rdp[0]) as i64;
+                ret = self.gp.gp_init(handle(&self.rdp[0])) as i64;
                 if ret != 0 {
                     self.first_fqs = true; /* fqs_loop entry */
                 }
@@ -479,7 +484,8 @@ impl Runner {
                 // canonical copies, so no activation switch (as G/C).
                 assert!(self.gp.gp_in_progress(), "F without a GP");
                 self.gp.state.gp_state = gp::RCU_GP_DOING_FQS;
-                self.gp.gp_fqs(self.first_fqs, &mut self.rdp, &self.ct);
+                // SAFETY: the runner keeps its cells stable and serialized.
+                unsafe { self.gp.gp_fqs(self.first_fqs, &self.rdp, &self.ct) };
                 self.first_fqs = false;
             }
             "S" => {
@@ -498,7 +504,7 @@ impl Runner {
                 // g_task_pool[0]) is inert here — M-B.32's flavor
                 // hook reads only its (zero) nesting.
                 self.gp
-                    .rcu_sched_clock_irq(&mut self.rdp[cpu], user, &mut *task::task_mut(0));
+                    .rcu_sched_clock_irq(handle(&self.rdp[cpu]), user, &mut *task::task_mut(0));
             }
             "D" => {
                 let cpu = a as usize;
@@ -512,7 +518,8 @@ impl Runner {
                 // rdp — the canonical copy (no activation switch,
                 // as G/F/C).
                 self.gp.si_pending = false;
-                self.gp.rcu_core(&mut self.rdp[0], &mut *task::task_mut(0));
+                self.gp
+                    .rcu_core(handle(&self.rdp[0]), &mut *task::task_mut(0));
             }
             "Q" => {
                 let cpu = a as usize;
@@ -520,8 +527,8 @@ impl Runner {
                 // The tick + core quiescence leg (design §4): the
                 // frozen rcu_qs + rcu_check_quiescent_state pair on
                 // the OP'S cpu.
-                self.gp.rcu_qs(&mut self.rdp[cpu]);
-                self.gp.check_quiescent_state(&mut self.rdp[cpu]);
+                self.gp.rcu_qs(handle(&self.rdp[cpu]));
+                self.gp.check_quiescent_state(handle(&self.rdp[cpu]));
             }
             other => panic!("unknown op {other}"),
         }

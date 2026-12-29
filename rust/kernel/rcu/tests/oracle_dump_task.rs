@@ -41,6 +41,24 @@ use rcu::*;
 
 const NUM_CPUS: usize = gp::RCU_MODEL_CPUS; // the C harness geometry
 
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the caller keeps the corresponding cell or bank guard alive for
+    // the complete handle use.
+    unsafe { rdp.handle() }
+}
+
+fn with_this<R>(f: impl FnOnce(RcuDataRef) -> R) -> R {
+    let cpu = gp::rcu_data_this_cpu();
+    // SAFETY: `cpu` holds the shared bank guard for the entire closure.
+    f(handle(cpu.cell()))
+}
+
+fn with_cpu<R>(cpu: usize, f: impl FnOnce(RcuDataRef) -> R) -> R {
+    let cpus = gp::rcu_data_cpus();
+    // SAFETY: `cpus` holds the shared bank guard for the entire closure.
+    f(handle(&cpus[cpu]))
+}
+
 #[allow(clippy::fn_to_numeric_cast_any)]
 fn fnid(f: Option<unsafe fn(*mut RcuHead)>) -> usize {
     f.map(|g| g as usize).unwrap_or(0)
@@ -261,16 +279,21 @@ impl Runner {
         );
         gp::gp_state().reset_scenario();
         gp::gp_state().boot_gp(NUM_CPUS);
-        for (c, r) in gp::rcu_data_cpus().iter_mut().enumerate() {
-            *r = RcuData::zeroed();
-            r.mynode_is_root = true;
-            r.grpmask = 1u64 << c;
-            r.beenonline = true;
-            r.cpu_started = true;
-            r.cpu_no_qs_norm = true;
-            r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
-            r.blimit = DEFAULT_RCU_BLIMIT; /* tree.c:4327 */
-            r.cblist.init();
+        {
+            let cpus = gp::rcu_data_cpus();
+            for (c, r) in cpus.iter().enumerate() {
+                // SAFETY: scenario reset abandons every previous callback link.
+                unsafe { r.reset() };
+                let mut r = handle(r);
+                r.mynode_is_root = true;
+                r.grpmask = 1u64 << c;
+                r.beenonline = true;
+                r.cpu_started = true;
+                r.cpu_no_qs_norm = true;
+                r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
+                r.blimit = DEFAULT_RCU_BLIMIT; /* tree.c:4327 */
+                r.cblist.init();
+            }
         }
         self.ct = [1; NUM_CPUS];
         self.first_fqs = true;
@@ -334,29 +357,30 @@ impl Runner {
                 let cpu = self.check_cpu(c, "c");
                 let save = task::cur_id();
                 task::set_current(id);
-                let rdp = &mut gp::rcu_data_cpus()[cpu];
-                gp::gp_state().note_context_switch(&mut *task::task_mut(id), rdp, bb != 0);
+                with_cpu(cpu, |rdp| {
+                    gp::gp_state().note_context_switch(&mut *task::task_mut(id), rdp, bb != 0)
+                });
                 task::set_current(save);
             }
             // ---- machine verbs (the tests/oracle_dump.rs models
             // over the rcu-crate globals, docs/design/
             // rcu-reader-block.md §2) ----
-            "W" => gp::rcu_data_this_cpu().qlen_last_fqs_check = a,
+            "W" => with_this(|mut rdp| rdp.qlen_last_fqs_check = a),
             "E" => {
                 let f = if a & 1 == 1 { CB_B } else { CB_A };
-                unsafe {
+                with_this(|rdp| unsafe {
                     call_rcu(
-                        &mut gp::rcu_data_this_cpu(),
+                        rdp,
                         pool.ptr(a as usize),
                         Some(f),
                         false,
                         self.ct[0] & gp::CT_RCU_WATCHING != 0,
                         &mut gp::gp_state(),
-                    );
-                }
+                    )
+                });
             }
             "G" => {
-                if gp::gp_state().gp_init(&mut gp::rcu_data_this_cpu()) {
+                if with_this(|rdp| gp::gp_state().gp_init(rdp)) {
                     self.first_fqs = true; /* fqs_loop entry */
                 }
             }
@@ -365,9 +389,10 @@ impl Runner {
                 // The tick + core quiescence leg (design §4): the
                 // frozen rcu_qs + rcu_check_quiescent_state pair on
                 // the OP'S cpu.
-                let mut cpus = gp::rcu_data_cpus();
-                gp::gp_state().rcu_qs(&mut cpus[cpu]);
-                gp::gp_state().check_quiescent_state(&mut cpus[cpu]);
+                with_cpu(cpu, |rdp| {
+                    gp::gp_state().rcu_qs(rdp);
+                    gp::gp_state().check_quiescent_state(rdp);
+                });
             }
             "C" => {
                 // The fqs-loop EXIT gate (the C harness's bare-C
@@ -381,7 +406,7 @@ impl Runner {
                     && !machine.preempt_blocked_readers_cgp();
                 drop(machine);
                 if go {
-                    gp::gp_state().gp_cleanup(&mut gp::rcu_data_this_cpu());
+                    with_this(|rdp| gp::gp_state().gp_cleanup(rdp));
                 }
             }
             "F" => {
@@ -391,7 +416,10 @@ impl Runner {
                 // `boost` seam retired — M-B.32).
                 assert!(gp::gp_state().gp_in_progress(), "F without a GP");
                 gp::gp_state().state.gp_state = gp::RCU_GP_DOING_FQS;
-                gp::gp_state().gp_fqs(self.first_fqs, &mut *gp::rcu_data_cpus(), &self.ct);
+                let cpus = gp::rcu_data_cpus();
+                // SAFETY: the shared bank guard keeps every cell stable and
+                // serialized for this FQS scan.
+                unsafe { gp::gp_state().gp_fqs(self.first_fqs, &*cpus, &self.ct) };
                 self.first_fqs = false;
             }
             "S" => {
@@ -400,8 +428,9 @@ impl Runner {
                 // task participates via the LIVE flavor hook).
                 let cpu = self.check_cpu(a, "S");
                 let user = bb != 0;
-                let mut cpus = gp::rcu_data_cpus();
-                gp::gp_state().rcu_sched_clock_irq(&mut cpus[cpu], user, &mut *task::current());
+                with_cpu(cpu, |rdp| {
+                    gp::gp_state().rcu_sched_clock_irq(rdp, user, &mut *task::current())
+                });
             }
             "R" => {
                 // ONE RCU_SOFTIRQ dispatch + service on cpu 0
@@ -410,7 +439,7 @@ impl Runner {
                 // rdp — the live PREEMPT_COUNT deferred-QS leg over
                 // the current task included (M-B.32).
                 gp::gp_state().si_pending = false;
-                gp::gp_state().rcu_core(&mut gp::rcu_data_this_cpu(), &mut *task::current());
+                with_this(|rdp| gp::gp_state().rcu_core(rdp, &mut *task::current()));
             }
             other => panic!("corpus-task: unknown op {other}"),
         }

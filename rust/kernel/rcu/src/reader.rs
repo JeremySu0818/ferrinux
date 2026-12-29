@@ -128,6 +128,8 @@ pub fn rcu_read_unlock_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize
 /// reaches `this_cpu_ptr(&rcu_data)` in the calling context; the explicit
 /// CPU projection preserves that ownership without a global current CPU.
 fn rcu_read_unlock_special_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize) {
-    let (mut gp, mut cpus) = crate::gp::borrow_read_unlock_state();
-    gp.read_unlock_special(t, &mut cpus[cpu]);
+    let (mut gp, cpus) = crate::gp::borrow_read_unlock_state();
+    // SAFETY: the shared bank guard serializes the cell and keeps it alive for
+    // this operation; the handle is derived from the cell's UnsafeCell.
+    gp.read_unlock_special(t, unsafe { cpus[cpu].handle() });
 }

@@ -2,11 +2,17 @@
 use rcu::gp::{
     boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, RCU_GP_CLEANED, RCU_GP_DOING_FQS, RCU_GP_INIT,
 };
-use rcu::RcuData;
+use rcu::{RcuDataCell, RcuDataRef};
 use std::sync::{mpsc, Arc, Barrier, Mutex};
 use std::time::Duration;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // this initialization.
+    unsafe { rdp.handle() }
+}
 
 #[test]
 fn concurrent_online_initialization_is_serialized() {
@@ -14,9 +20,12 @@ fn concurrent_online_initialization_is_serialized() {
     for _ in 0..8 {
         gp_state().reset_scenario();
         {
-            let mut cpus = rcu_data_cpus();
-            for rdp in cpus.iter_mut() {
-                *rdp = RcuData::zeroed();
+            let cpus = rcu_data_cpus();
+            for rdp in cpus.iter() {
+                // SAFETY: scenario reset abandons every previous callback and reader.
+                unsafe {
+                    rdp.reset();
+                }
             }
         }
         let barrier = Arc::new(Barrier::new(4));
@@ -47,9 +56,12 @@ fn boot_initialization_waits_for_runtime_guards() {
     for hold_gp in [true, false] {
         gp_state().reset_scenario();
         {
-            let mut cpus = rcu_data_cpus();
-            for rdp in cpus.iter_mut() {
-                *rdp = RcuData::zeroed();
+            let cpus = rcu_data_cpus();
+            for rdp in cpus.iter() {
+                // SAFETY: scenario reset abandons every previous callback and reader.
+                unsafe {
+                    rdp.reset();
+                }
             }
         }
         let (held_tx, held_rx) = mpsc::channel();
@@ -91,17 +103,21 @@ fn boot_retry_does_not_recount_expmasked_cpu() {
         gp.state.n_online_cpus = 1;
     }
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
         // The pinned offline transition clears cpu_started and qsmaskinitnext
         // but leaves beenonline set.  The callback list may be disabled until
         // prepare_cpu re-enables it during this starting retry.
-        cpus[1].beenonline = true;
-        cpus[1].cpu_started = false;
-        cpus[1].mynode_is_root = true;
-        cpus[1].grpmask = 1 << 1;
+        let mut rdp = handle(&cpus[1]);
+        rdp.beenonline = true;
+        rdp.cpu_started = false;
+        rdp.mynode_is_root = true;
+        rdp.grpmask = 1 << 1;
     }
 
     boot_smp_cpus_if_needed(1 << 1);
@@ -125,9 +141,12 @@ fn starting_records_online_gp_snapshot_and_retry_preserves_it() {
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     gp_state().reset_scenario();
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
     }
     {

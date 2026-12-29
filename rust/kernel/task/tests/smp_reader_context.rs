@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use rcu::gp::{boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, RCU_GP_FLAG_INIT};
-use rcu::RcuData;
+use rcu::{RcuDataCell, RcuDataRef};
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // the complete operation.
+    unsafe { rdp.handle() }
+}
 
 static GP: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -10,20 +16,23 @@ fn remote_reader_cannot_be_hidden_by_caller_qs_schedule() {
     task::boot_task_pool(1);
     gp_state().reset_scenario();
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
     }
     boot_smp_cpus_if_needed(0b0111);
     {
         let mut gp = gp_state();
-        let mut cpus = rcu_data_cpus();
+        let cpus = rcu_data_cpus();
         gp.node.qsmaskinit = 0b0111;
         gp.state.gp_flags = RCU_GP_FLAG_INIT;
-        assert!(gp.gp_init(&mut cpus[0]));
-        gp.quiesce_cpu(&mut cpus[1]);
-        gp.quiesce_cpu(&mut cpus[1]);
+        assert!(gp.gp_init(handle(&cpus[0])));
+        gp.quiesce_cpu(handle(&cpus[1]));
+        gp.quiesce_cpu(handle(&cpus[1]));
         std::println!(
             "before reader: gp_seq={} node_seq={} qsmask={} gp_tasks={:?}",
             gp.state.gp_seq,
@@ -71,9 +80,12 @@ fn invalid_reader_cpu_is_rejected_before_any_context_switch() {
     task::boot_task_pool(2);
     gp_state().reset_scenario();
     {
-        let mut cpus = rcu_data_cpus();
-        for rdp in cpus.iter_mut() {
-            *rdp = RcuData::zeroed();
+        let cpus = rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe {
+                rdp.reset();
+            }
         }
     }
     boot_smp_cpus_if_needed(0b0011);
