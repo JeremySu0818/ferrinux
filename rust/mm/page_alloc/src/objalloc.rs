@@ -85,8 +85,8 @@
 //! [`BuddyObjModel::get_page_from_freelist`] as the consumer unit.
 
 use crate::alloc::{
-    ALLOC_NOFRAGMENT, AllocContext, FALLBACKS, FallbackResult, GFP_MOVABLE_MASK, GFP_MOVABLE_SHIFT,
-    GFP_ZONEMASK, PAGE_ALLOC_COSTLY_ORDER, RmqueueMode,
+    AllocContext, FallbackResult, RmqueueMode, ALLOC_NOFRAGMENT, FALLBACKS, GFP_MOVABLE_MASK,
+    GFP_MOVABLE_SHIFT, GFP_ZONEMASK, PAGE_ALLOC_COSTLY_ORDER,
 };
 use crate::free::{
     MAX_PAGE_ORDER, MIGRATE_MOVABLE, MIGRATE_PCPTYPES, MIGRATE_RECLAIMABLE, MIGRATE_TYPES,

@@ -38,7 +38,7 @@
 //! - [`migratetype_is_mergeable`] (mmzone.h:175-178) — the buddy-merge
 //!   guard both the object free path and the alloc model call.
 
-use memblock::{RegionList, pfn_down, pfn_up};
+use memblock::{pfn_down, pfn_up, RegionList};
 
 // ---------------------------------------------------------------------------
 // Constants (frozen cites).

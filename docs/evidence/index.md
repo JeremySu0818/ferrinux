@@ -16,6 +16,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [battery-fallback](battery-fallback/README.md)
 - [bdi](bdi/README.md)
 - [bm-check](bm-check/README.md)
+- [boot-conditions-20261230](boot-conditions-20261230/README.md)
 - [buddy-list-preflight-20261230](buddy-list-preflight-20261230/README.md)
 - [cache-shrink](cache-shrink/README.md)
 - [certs-keyring](certs-keyring/README.md)

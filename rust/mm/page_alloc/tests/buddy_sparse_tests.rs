@@ -6,11 +6,10 @@
 //! allocation legs.
 
 use buddy::{
-    MemmapSpan, MemSection, MemSectionUsage, MIGRATE_MOVABLE,
-    MIGRATE_UNMOVABLE, NR_MEM_SECTIONS, NR_SECTION_ROOTS,
-    PFN_SECTION_SHIFT, SECTION_HAS_MEM_MAP, SECTION_IS_EARLY,
-    SECTION_IS_ONLINE, SECTION_MAP_MASK, SECTION_MAP_SIZE,
-    SECTION_MARKED_PRESENT, PAGES_PER_SECTION, SectionTable, SparseError,
+    MemSection, MemSectionUsage, MemmapSpan, SectionTable, SparseError, MIGRATE_MOVABLE,
+    MIGRATE_UNMOVABLE, NR_MEM_SECTIONS, NR_SECTION_ROOTS, PAGES_PER_SECTION, PFN_SECTION_SHIFT,
+    SECTION_HAS_MEM_MAP, SECTION_IS_EARLY, SECTION_IS_ONLINE, SECTION_MAP_MASK, SECTION_MAP_SIZE,
+    SECTION_MARKED_PRESENT,
 };
 use memblock::RegionList;
 
@@ -32,7 +31,10 @@ impl Backing {
         let backing = vec![0u64; need / 8 + (PMD as usize) / 8 + 4096];
         let raw = backing.as_ptr() as u64;
         let base = (raw + PMD - 1) & !(PMD - 1);
-        Backing { base, _keep: backing }
+        Backing {
+            base,
+            _keep: backing,
+        }
     }
 }
 
@@ -47,7 +49,11 @@ struct Bump {
 
 impl Bump {
     fn new(cursor_start: u64) -> Bump {
-        Bump { cursor: cursor_start, fail_at: None, n: 0 }
+        Bump {
+            cursor: cursor_start,
+            fail_at: None,
+            n: 0,
+        }
     }
     fn alloc(&mut self, size: u64, align: u64, _min: u64) -> u64 {
         if self.fail_at == Some(self.n) {
@@ -64,10 +70,7 @@ impl Bump {
 
 /// Run `f` with the bump's alloc callback (the borrow of `bump` is
 /// confined to the call — the test can read `bump.n` after).
-fn with_bump<R>(
-    bump: &mut Bump,
-    f: impl FnOnce(&mut dyn FnMut(u64, u64, u64) -> u64) -> R,
-) -> R {
+fn with_bump<R>(bump: &mut Bump, f: impl FnOnce(&mut dyn FnMut(u64, u64, u64) -> u64) -> R) -> R {
     let mut ac = |s: u64, a: u64, m: u64| bump.alloc(s, a, m);
     f(&mut ac)
 }
@@ -79,9 +82,7 @@ fn with_bump<R>(
 /// buffer whose owner outlives every table in the test body (locals
 /// drop in reverse declaration order).
 fn table(b: &mut Backing, bump: &mut Bump) -> SectionTable<'static> {
-    let roots = unsafe {
-        core::slice::from_raw_parts_mut(b.base as *mut u64, NR_SECTION_ROOTS)
-    };
+    let roots = unsafe { core::slice::from_raw_parts_mut(b.base as *mut u64, NR_SECTION_ROOTS) };
     let memmaps = Box::leak(vec![MemmapSpan::ZERO; 64].into_boxed_slice());
     if bump.cursor == 0 {
         bump.cursor = b.base + (NR_SECTION_ROOTS * 8) as u64;
@@ -127,10 +128,7 @@ fn memory_present_marks_the_flag_fields() {
     let mut t = table(&mut b, &mut bump);
     // One 16 MiB region → ONE section (the section granularity is
     // 128 MiB); nid 3.
-    with_bump(&mut bump, |ac| {
-        t.memory_present(3, 0, 16 << 20 >> 12, ac)
-    })
-    .expect("memory_present");
+    with_bump(&mut bump, |ac| t.memory_present(3, 0, 16 << 20 >> 12, ac)).expect("memory_present");
     // The early encoding: nid 3 (above the flag bits) + IS_ONLINE +
     // MARKED_PRESENT, NO mem_map yet.
     let flags = t.section_flags(0);
@@ -146,8 +144,7 @@ fn memory_present_marks_the_flag_fields() {
     assert_ne!(t.roots[0], 0);
     assert_eq!(bump.n, 1, "one sparse_index_alloc");
     // Idempotence: re-presenting must not reallocate or restamp.
-    with_bump(&mut bump, |ac| t.memory_present(3, 0, 16 << 20 >> 12, ac))
-        .expect("re-present");
+    with_bump(&mut bump, |ac| t.memory_present(3, 0, 16 << 20 >> 12, ac)).expect("re-present");
     assert_eq!(bump.n, 1, "the first-writer guard");
     assert_eq!(t.early_nid(0), 3, "state untouched");
 }
@@ -160,8 +157,7 @@ fn hole_sections_stay_absent() {
     // A q35-m4096-flavored miniature: [0,16M) + [256M,288M) —
     // sections 0 and 2 (section = 128 MiB); section 1 is the hole.
     let m = mem(&[(0, 16 << 20), (256 << 20, 32 << 20)]);
-    with_bump(&mut bump, |ac| t.memblocks_present(&m, ac))
-        .expect("memblocks_present");
+    with_bump(&mut bump, |ac| t.memblocks_present(&m, ac)).expect("memblocks_present");
     assert!(t.section_present(0));
     assert!(!t.section_present(1));
     assert!(t.section_present(2));
@@ -244,8 +240,7 @@ fn scattered_blocks_translate_correctly() {
     let mut b = Backing::new(8);
     let mut bump = Bump::new(0);
     let mut t = table(&mut b, &mut bump);
-    let m =
-        mem(&[(0, 16 << 20), (384 << 20, 16 << 20), (768 << 20, 16 << 20)]);
+    let m = mem(&[(0, 16 << 20), (384 << 20, 16 << 20), (768 << 20, 16 << 20)]);
     with_bump(&mut bump, |ac| t.memblocks_present(&m, ac)).unwrap();
     let mut next_block = 0x2_0000_0000u64;
     let stats = {
@@ -303,11 +298,7 @@ fn section_present_matches_the_region_overlap_witness() {
     for pnum in 0..16u64 {
         for frac in [0u64, 1, 16384, 32767] {
             let pfn = (pnum << PFN_SECTION_SHIFT) + frac;
-            assert_eq!(
-                t.section_present_pfn(pfn),
-                overlap(pfn),
-                "pfn {pfn:#x}"
-            );
+            assert_eq!(t.section_present_pfn(pfn), overlap(pfn), "pfn {pfn:#x}");
         }
     }
 }
@@ -333,7 +324,8 @@ fn usemap_pageblock_fields() {
     let base1 = 1u64 << PFN_SECTION_SHIFT;
     let pat = [0u8, 1, 2, 3, 0, 5];
     for (i, mt) in pat.iter().enumerate() {
-        t.set_pageblock_migratetype(base0 + (i as u64) * 512, *mt).unwrap();
+        t.set_pageblock_migratetype(base0 + (i as u64) * 512, *mt)
+            .unwrap();
     }
     for (i, mt) in pat.iter().enumerate() {
         let pfn = base0 + (i as u64) * 512;
@@ -344,7 +336,8 @@ fn usemap_pageblock_fields() {
     // Section locality: the SAME pageblock index (0) in section 1 is
     // a distinct bit field from section 0's.
     t.set_pageblock_migratetype(base1, MIGRATE_MOVABLE).unwrap();
-    t.set_pageblock_migratetype(base0, MIGRATE_UNMOVABLE).unwrap();
+    t.set_pageblock_migratetype(base0, MIGRATE_UNMOVABLE)
+        .unwrap();
     assert_eq!(t.get_pageblock_migratetype(base0), MIGRATE_UNMOVABLE);
     assert_eq!(t.get_pageblock_migratetype(base1), MIGRATE_MOVABLE);
     // The word-boundary pageblock 15 (bits 60..63 of word 0).
@@ -398,7 +391,11 @@ fn allocation_failures_fail_loud() {
 
     // (a) The sparse_index_alloc leg (fail the FIRST allocation).
     let mut b = Backing::new(1);
-    let mut bump = Bump { cursor: 0, fail_at: Some(0), n: 0 };
+    let mut bump = Bump {
+        cursor: 0,
+        fail_at: Some(0),
+        n: 0,
+    };
     let mut t = table(&mut b, &mut bump);
     assert_eq!(
         with_bump(&mut bump, |ac| t.memblocks_present(&m, ac)),
@@ -407,7 +404,11 @@ fn allocation_failures_fail_loud() {
 
     // (b) The usemap leg: chunk ok, usemap fails (2nd alloc).
     let mut b2 = Backing::new(1);
-    let mut bump2 = Bump { cursor: 0, fail_at: Some(1), n: 0 };
+    let mut bump2 = Bump {
+        cursor: 0,
+        fail_at: Some(1),
+        n: 0,
+    };
     let mut t2 = table(&mut b2, &mut bump2);
     with_bump(&mut bump2, |ac| t2.memblocks_present(&m, ac)).unwrap();
     assert_eq!(
@@ -418,7 +419,11 @@ fn allocation_failures_fail_loud() {
     // (c) The per-section memmap leg (3rd allocation: chunk + usemap
     // ok, first block fails).
     let mut b3 = Backing::new(1);
-    let mut bump3 = Bump { cursor: 0, fail_at: Some(2), n: 0 };
+    let mut bump3 = Bump {
+        cursor: 0,
+        fail_at: Some(2),
+        n: 0,
+    };
     let mut t3 = table(&mut b3, &mut bump3);
     with_bump(&mut bump3, |ac| t3.memblocks_present(&m, ac)).unwrap();
     assert_eq!(
@@ -428,10 +433,12 @@ fn allocation_failures_fail_loud() {
 
     // (d) The span-registry bound (two sections, capacity 1).
     let b4 = Backing::new(1);
-    let mut bump4 = Bump { cursor: 0, fail_at: None, n: 0 };
-    let roots = unsafe {
-        core::slice::from_raw_parts_mut(b4.base as *mut u64, NR_SECTION_ROOTS)
+    let mut bump4 = Bump {
+        cursor: 0,
+        fail_at: None,
+        n: 0,
     };
+    let roots = unsafe { core::slice::from_raw_parts_mut(b4.base as *mut u64, NR_SECTION_ROOTS) };
     bump4.cursor = b4.base + (NR_SECTION_ROOTS * 8) as u64;
     let mut memmaps = vec![MemmapSpan::ZERO; 1];
     let mut t4 = SectionTable::new(roots, memmaps.as_mut_slice());

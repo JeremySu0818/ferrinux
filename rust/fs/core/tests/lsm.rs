@@ -14,9 +14,7 @@ use fs_core::inode::InodeTable;
 use fs_core::lsm::LsmHooks;
 use fs_core::mount::{MountTable, Path};
 use fs_core::open::{do_open, FileTable, OpenOps, O_RDONLY, O_RDWR, O_TRUNC};
-use fs_core::permission::{
-    inode_permission, inode_permission_lsm, may_open_lsm, Cred,
-};
+use fs_core::permission::{inode_permission, inode_permission_lsm, may_open_lsm, Cred};
 use fs_core::superblock::FileSystemRegistry;
 use fs_core::*;
 
@@ -93,9 +91,15 @@ fn lsm_inode_permission_runs_last() {
         inode_permission_lsm(&reg, &owner, &writable, MAY_READ, Some(&mut allow)),
         0
     );
-    assert_eq!(inode_permission_lsm(&reg, &owner, &writable, MAY_READ, None), 0);
+    assert_eq!(
+        inode_permission_lsm(&reg, &owner, &writable, MAY_READ, None),
+        0
+    );
     // The no-LSM wrapper is unchanged.
-    assert_eq!(inode_permission(&reg, &other, &writable, MAY_WRITE), -EACCES);
+    assert_eq!(
+        inode_permission(&reg, &other, &writable, MAY_WRITE),
+        -EACCES
+    );
 }
 
 #[test]
@@ -121,7 +125,14 @@ fn lsm_may_open_dac_before_lsm() {
     // Non-owner: DAC denies before the LSM hook runs.
     assert_eq!(
         may_open_lsm(
-            &reg, &mounts, &dentries, &inodes, &Cred::new(2000, 2000), path, MAY_READ, O_RDONLY,
+            &reg,
+            &mounts,
+            &dentries,
+            &inodes,
+            &Cred::new(2000, 2000),
+            path,
+            MAY_READ,
+            O_RDONLY,
             Some(&mut hooks)
         ),
         -EACCES
@@ -130,7 +141,14 @@ fn lsm_may_open_dac_before_lsm() {
     // Owner: DAC passes, the LSM hook denies.
     assert_eq!(
         may_open_lsm(
-            &reg, &mounts, &dentries, &inodes, &Cred::new(1000, 1000), path, MAY_READ, O_RDONLY,
+            &reg,
+            &mounts,
+            &dentries,
+            &inodes,
+            &Cred::new(1000, 1000),
+            path,
+            MAY_READ,
+            O_RDONLY,
             Some(&mut hooks)
         ),
         -EPERM
@@ -303,7 +321,15 @@ fn handle_truncate_lsm_denial_preserves_size_and_access() {
         file_truncate: Some(&mut |_| -EPERM),
     };
     assert_eq!(
-        handle_truncate(&reg, &cred, &dentries, &mut inodes, &files, h, Some(&mut hooks)),
+        handle_truncate(
+            &reg,
+            &cred,
+            &dentries,
+            &mut inodes,
+            &files,
+            h,
+            Some(&mut hooks)
+        ),
         -EPERM
     );
     let inode = inodes.get(inode_handle).unwrap();
@@ -317,7 +343,15 @@ fn handle_truncate_lsm_denial_preserves_size_and_access() {
         file_truncate: Some(&mut |_| 0),
     };
     assert_eq!(
-        handle_truncate(&reg, &cred, &dentries, &mut inodes, &files, h, Some(&mut allow)),
+        handle_truncate(
+            &reg,
+            &cred,
+            &dentries,
+            &mut inodes,
+            &files,
+            h,
+            Some(&mut allow)
+        ),
         0
     );
     assert_eq!(inodes.get(inode_handle).unwrap().i_size, 0);

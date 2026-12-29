@@ -1696,10 +1696,10 @@ impl<const CAP: usize> BuddyAllocModel<CAP> {
         alloc_flags: u32,
     ) -> Result<Option<u64>, AllocError> {
         let batch = self.nr_pcp_alloc(zone, order as usize); // D19 → 1.
-        // The transient pcp list — sized for the boot pass-through
-        // (batch=1 per D19); a future unit with real per-cpu pagesets
-        // grows it (the order_to_pindex-indexed NR_PCP_LISTS array is
-        // deferred — D19).
+                                                             // The transient pcp list — sized for the boot pass-through
+                                                             // (batch=1 per D19); a future unit with real per-cpu pagesets
+                                                             // grows it (the order_to_pindex-indexed NR_PCP_LISTS array is
+                                                             // deferred — D19).
         let mut buf = [0u64; 1];
         let alloced = self.rmqueue_bulk(zone, order, batch, migratetype, alloc_flags, &mut buf)?;
         if alloced == 0 {
@@ -2326,8 +2326,8 @@ impl<const CAP: usize> BuddyAllocModel<CAP> {
     /// the impossible case).
     fn nr_pcp_high(&mut self, batch: usize, free_high: bool) -> usize {
         let _ = (batch, free_high); // the reachable path reads neither.
-        // :3357-3359 — high = pcp->high = clamp(pcp->high, high_min,
-        // high_max) (the write-back).
+                                    // :3357-3359 — high = pcp->high = clamp(pcp->high, high_min,
+                                    // high_max) (the write-back).
         let high = self.pcp.high.clamp(self.pcp.high_min, self.pcp.high_max);
         self.pcp.high = high;
         // :3361-3362 — the boot pageset's path.

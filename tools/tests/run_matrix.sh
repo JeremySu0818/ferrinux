@@ -87,15 +87,23 @@ boot_model() {
 
 for MEM in 256 512 2048 4096; do
   LOG=$(boot_model "reg$MEM" "$MEM" "console=ttyS0 panic=-1") || BOOT_FAIL=1
-  if [ -n "$LOG" ]; then cp "$LOG" "$OUT/logs/reg-$MEM.log"; fi
-  python3 "$REPO/tools/tests/compare_boot.py" \
+  if [ -z "$LOG" ] || ! cp "$LOG" "$OUT/logs/reg-$MEM.log" ||
+     ! cp "$LOG.meta" "$OUT/logs/reg-$MEM.meta"; then
+    echo "Missing reg boot log or metadata for $MEM MiB" >&2
+    BOOT_FAIL=1
+  fi
+  python3 "$REPO/tools/tests/compare_boot.py" --require-meta \
      --golden "$REPO/tests/golden/reference-${GOLD[$MEM]}-boot.log" \
      --replacement "$OUT/logs/reg-$MEM.log" >"$OUT/cmp-reg-$MEM.txt" 2>&1
   RC=$?
   if [ $RC -eq 0 ]; then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); echo "REG-CMP $MEM rc=$RC"; fi
 
   LOG=$(boot_model "flag$MEM" "$MEM" "console=ttyS0 panic=-1 ferrinux.meminfo") || BOOT_FAIL=1
-  if [ -n "$LOG" ]; then cp "$LOG" "$OUT/logs/flag-$MEM.log"; fi
+  if [ -z "$LOG" ] || ! cp "$LOG" "$OUT/logs/flag-$MEM.log" ||
+     ! cp "$LOG.meta" "$OUT/logs/flag-$MEM.meta"; then
+    echo "Missing flag boot log or metadata for $MEM MiB" >&2
+    BOOT_FAIL=1
+  fi
   for C in check_meminfo check_zonemap check_rcu_window check_cmdline_logbuf; do
     python3 "$REPO/tools/tests/$C.py" \
        --golden "$REPO/tests/golden/reference-${GOLD[$MEM]}-boot.log" \

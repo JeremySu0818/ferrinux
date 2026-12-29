@@ -12,8 +12,9 @@ creation repairs are bounded. The RCU barrier model is serialized. Kernel
 and SLUB callback queues remain separate. Historical jobs are retired.
 Verified 2,141 workspace tests, 874 release tests across six crates, 36 tool
 tests and 20 QEMU comparisons. All eight boots reached the model on attempt
-one. Four metadata checks were skipped. Clippy and changed-file formatting
-pass. The crate-wide formatter still reports ten untouched files.
+one. The four skipped conditions were replayed with original metadata.
+A fresh matrix passes 20/20 with metadata required. All six crates pass
+formatting. See `docs/evidence/boot-conditions-20261230/`.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
 real scheduler/IRQ/migration/hotplug and non-pair readers>. Next: trace

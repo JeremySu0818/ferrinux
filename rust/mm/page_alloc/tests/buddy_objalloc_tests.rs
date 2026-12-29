@@ -14,10 +14,10 @@
 //! deltas, and the pageblock map flips.
 
 use buddy::{
-    ALLOC_NOFRAGMENT, BuddyObjError, BuddyObjModel, MAX_NR_ZONES, MIGRATE_MOVABLE,
-    MIGRATE_RECLAIMABLE, MIGRATE_TYPES, MIGRATE_UNMOVABLE, MemmapSpan, NR_PAGE_ORDERS,
-    NR_SECTION_ROOTS, PAGES_PER_SECTION, PG_LRU, PageArena, SECTION_MAP_SIZE, SectionTable,
-    ZONE_DMA, ZONE_DMA32, mobility_disabled_from_present, zone_spans,
+    mobility_disabled_from_present, zone_spans, BuddyObjError, BuddyObjModel, MemmapSpan,
+    PageArena, SectionTable, ALLOC_NOFRAGMENT, MAX_NR_ZONES, MIGRATE_MOVABLE, MIGRATE_RECLAIMABLE,
+    MIGRATE_TYPES, MIGRATE_UNMOVABLE, NR_PAGE_ORDERS, NR_SECTION_ROOTS, PAGES_PER_SECTION, PG_LRU,
+    SECTION_MAP_SIZE, ZONE_DMA, ZONE_DMA32,
 };
 
 const ZONE_BASE: u64 = 0x3000_0000_0000;

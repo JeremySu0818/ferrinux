@@ -32,7 +32,7 @@ use slub::pool::{BackedObjectPool, PoolParts};
 use slub::slab::SlabError;
 
 use super::mount::Path;
-use super::open::{File, FileStore, fmode_from_acc_mode};
+use super::open::{fmode_from_acc_mode, File, FileStore};
 use super::{ENOMEM, MAX_FILES};
 
 /// The record size in backing bytes (one pool object).

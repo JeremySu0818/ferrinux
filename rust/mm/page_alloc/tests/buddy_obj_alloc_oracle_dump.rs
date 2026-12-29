@@ -48,8 +48,8 @@
 //! object `rmqueue_pcplist`).
 
 use buddy::{
-    BuddyObjModel, MAX_NR_ZONES, MIGRATE_TYPES, MemmapSpan, NR_PAGE_ORDERS, NR_SECTION_ROOTS,
-    PAGES_PER_SECTION, PageArena, SECTION_MAP_SIZE, SectionTable, ZONE_MOVABLE, zone_spans,
+    zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MAX_NR_ZONES, MIGRATE_TYPES,
+    NR_PAGE_ORDERS, NR_SECTION_ROOTS, PAGES_PER_SECTION, SECTION_MAP_SIZE, ZONE_MOVABLE,
 };
 use memblock::RegionList;
 use std::collections::HashMap;

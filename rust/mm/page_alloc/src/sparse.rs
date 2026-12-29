@@ -513,7 +513,11 @@ impl<'a> SectionTable<'a> {
         // SAFETY: as `map_of`; + 8 is the pinned `usage` offset.
         #[allow(unsafe_code)]
         let usage = unsafe { ((a + 8) as *const u64).read() };
-        if usage == 0 { None } else { Some(usage) }
+        if usage == 0 {
+            None
+        } else {
+            Some(usage)
+        }
     }
 
     /// The `pageblock_flags` word holding a pfn's pageblock bits:

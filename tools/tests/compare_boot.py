@@ -836,6 +836,8 @@ def main():
     ap.add_argument("--prefix", default="FERRINUX-MB2",
                     help="legacy raw-mode line prefix (default FERRINUX-MB2;"
                          " irrelevant for protocol-mode captures)")
+    ap.add_argument("--require-meta", action="store_true",
+                    help="fail if either boot lacks condition metadata")
     ap.add_argument("--golden-meta", default=None)
     ap.add_argument("--replacement-meta", default=None)
     ap.add_argument("--report", default=None, help="also write the report to PATH")
@@ -857,6 +859,8 @@ def main():
                   else rpath.with_suffix(".meta"))
     golden_meta = parse_meta(gmeta_path) if gmeta_path.exists() else None
     repl_meta = parse_meta(rmeta_path) if rmeta_path.exists() else None
+    if args.require_meta and (golden_meta is None or repl_meta is None):
+        ap.error(f"required boot metadata missing: check {gmeta_path} and {rmeta_path}")
     if golden_meta is None:
         print(f"warning: golden meta not found ({gmeta_path}); conditions unchecked", file=sys.stderr)
     if repl_meta is None:
