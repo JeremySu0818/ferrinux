@@ -1,0 +1,29 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+marker ['[    0.027837] CPU topo: Allowing 3 present CPUs plus 0 hotplug CPUs', 'HALT-INIT: ready']
+gdb-output 
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835e5f20
+Breakpoint 2 at 0xffffffff835e2570
+Breakpoint 3 at 0xffffffff835e27a0
+usable flags=0x1 hyper=0 online=0
+usable flags=0x1 hyper=0 online=0
+usable flags=0x1 hyper=0 online=0
+usable flags=0 hyper=0 online=0
+usable flags=0x1 hyper=0 online=0
+register apic=0 acpi=0 present=0x1 hyper=0
+usable flags=0x1 hyper=0 online=0
+register apic=0x1 acpi=0x1 present=0x1 hyper=0
+usable flags=0x1 hyper=0 online=0
+register apic=0x2 acpi=0x2 present=0x1 hyper=0
+usable flags=0 hyper=0 online=0
+topology-complete hyper=0 online=0
+[Inferior 1 (process 1) exited normally]
+
+qemu-rc 0
+qemu-stderr 

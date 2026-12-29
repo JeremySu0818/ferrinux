@@ -1,0 +1,23 @@
+{
+  "id": "3daec03158e0",
+  "state": "passed",
+  "started": 1798588517.791989,
+  "head": "48cac91c96778e9108c5232da81072f9cbcd6eda",
+  "snapshot": "live",
+  "why": "Run the required QEMU matrix for the disabled-LAPIC topology candidate",
+  "work": "Preserve the immutable payload hash and review the staged topology evidence while the matrix runs",
+  "resume": "Inspect all 20 matrix results and raw logs, then finalize the local commit",
+  "command": "bash tools/tests/run_matrix.sh topology-disabled-lapic-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/topology-matrix-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2523379,
+  "exit": 0,
+  "ended": 1798588533.0674076,
+  "delivered_at": 1798588533.264722
+}

@@ -1391,6 +1391,25 @@ fn f15b_hex_digits(v: u64) -> usize {
     nd
 }
 
+/// `acpi_support_online_capable` (arch/x86/kernel/acpi/boot.c:152-156).
+fn acpi_online_capable(revision: u8, minor_revision: u8) -> bool {
+    revision > 6 || (revision == 6 && minor_revision >= 3)
+}
+
+/// `acpi_is_processor_usable` (arch/x86/kernel/acpi/boot.c:164-177).
+/// Disabled entries are skipped on the native/non-online-capable path,
+/// while a hypervisor or online-capable entry can remain possible but not
+/// present.
+fn acpi_processor_usable(flags: u32, online_capable: bool, native: bool) -> bool {
+    if flags & 1 != 0 {
+        return true;
+    }
+    if online_capable {
+        return flags & 2 != 0;
+    }
+    !native
+}
+
 /// The polarity/trigger decode tables
 /// (drivers/acpi/tables.c:33-34 `mps_inti_flags_{polarity,trigger}`).
 const F15B_POL_STR: [&[u8]; 4] = [b"dfl", b"high", b"res", b"low"];
@@ -1651,7 +1670,10 @@ fn f15b_acpi_boot_init(zp: usize) {
     // reroute the whole APIC model (the mb33 acpi_topology era
     // refuses types 9/10 equally — refusal MOVED HERE as the first
     // consumer point).
+    let online_capable = acpi_online_capable(fadt.revision, unsafe { rd8(facp + 36) });
+    let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
     let mut lapic_count = 0usize;
+    let mut usable_count = 0usize;
     let mut lapic_seen = 0u64;
     {
         let mut check = |e: usize| {
@@ -1660,17 +1682,18 @@ fn f15b_acpi_boot_init(zp: usize) {
             if id == 0xff {
                 return; // acpi_check_lapic "Ignore invalid ID"
             }
-            // `acpi_is_processor_usable` (boot.c:166): the online-
-            // capable family is unmodelled — the fixture LAPICs are
-            // all ENABLED.
-            if flags & 0x1 == 0 {
-                panic_model_f15b(b"lapic-disabled", u64::from(id));
+            lapic_count += 1;
+            // acpi_check_lapic/acpi_parse_lapic skip entries which cannot
+            // be onlined.  In particular, a native Enabled=0 entry is not
+            // a possible CPU; it must not trigger the old fixture panic.
+            if !acpi_processor_usable(flags, online_capable, native) {
+                return;
             }
+            usable_count += 1;
             if id >= 64 || lapic_seen & (1u64 << id) != 0 {
                 panic_model_f15b(b"lapic-dup", u64::from(id));
             }
             lapic_seen |= 1u64 << id;
-            lapic_count += 1;
         };
         f15b_madt_pass(madt, mlen, 0, 8, &mut check);
     }
@@ -1679,14 +1702,13 @@ fn f15b_acpi_boot_init(zp: usize) {
     if x2apic != 0 {
         panic_model_f15b(b"x2apic", 0);
     }
-    // `acpi_parse_madt_lapic_entries` :1088: no LAPICs at all ⇒
-    // pr_err "No LAPIC entries present" + -ENODEV (an ACPI-less-SMP
-    // lineage — out of model); the fixture census is exactly the
-    // four enabled boot CPUs (ids 0-3, the mb33 topology pins).
-    if lapic_count == 0 {
+    // `acpi_parse_madt_lapic_entries` :1088: no usable LAPICs ⇒
+    // pr_err "No LAPIC entries present" + -ENODEV.  The census is derived
+    // from the table, not pinned to the four-CPU golden shape.
+    if lapic_count == 0 || usable_count == 0 {
         panic_model_f15b(b"no-lapic", 0);
     }
-    if lapic_count != 4 || lapic_seen != 0b1111 {
+    if lapic_seen.count_ones() as usize != usable_count {
         panic_model_f15b(b"lapic-census", lapic_seen);
     }
     st.acpi_lapic = true; // :1374 `acpi_lapic = 1`
@@ -11960,11 +11982,16 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     }
     let frev = unsafe { rd8(fadt + 8) };
     let fminor = unsafe { rd8(fadt + 36) };
-    let online_capable = frev > 6 || (frev == 6 && fminor >= 3);
+    let online_capable = acpi_online_capable(frev, fminor);
     // boot.c:177 `!hypervisor_is_type(X86_HYPER_NATIVE)` leg: the
     // F.16d-2 hyper state (NATIVE on the fixture — guest sigs panic
     // in that era, so this is honestly NATIVE).
     let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
+    // The boot APIC was registered before this walk.  Count the other
+    // usable entries independently so the final mask/count gate can
+    // distinguish present CPUs from possible-but-disabled CPUs.
+    let mut expected_assigned = 1usize;
+    let mut expected_disabled = 0usize;
     f15b_madt_pass(madt, mlen, 0, 8, &mut |e| {
         let id = unsafe { rd8(e + 3) } as u32;
         let acpi_id = unsafe { rd8(e + 2) } as u32;
@@ -11973,9 +12000,15 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
             return; // acpi_parse_lapic "Ignore invalid ID"
         }
         let enabled = flags & 1 != 0;
-        let usable = enabled || (online_capable && flags & 2 != 0) || (!online_capable && !native); // the QEMU Enabled=0 leg
-        if !usable {
+        if !acpi_processor_usable(flags, online_capable, native) {
             return;
+        }
+        if enabled {
+            if id != st.boot_cpu_apic_id {
+                expected_assigned += 1;
+            }
+        } else {
+            expected_disabled += 1;
         }
         f16d3_topology_register_apic(st, id, acpi_id, enabled, is_bsp, has_apic_base);
     });
@@ -12118,17 +12151,23 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
         }
     }
 
-    // Fixture-shape end-state gate (all four matrix geometries are
-    // -smp 4): the golden window itself is byte-compared downstream;
-    // this pin localizes any platform drift to this unit.
-    if assigned != 4
-        || disabled != 0
+    // Validate the live enumeration rather than pinning the golden's
+    // four-CPU shape.  Possible CPUs include registered disabled entries;
+    // present CPUs are exactly the enabled registrations.  The identity
+    // BSP and single-thread/single-package fixture restrictions remain
+    // explicit, while the counts and masks must agree with the MADT walk.
+    let expected_total = expected_assigned + expected_disabled;
+    if assigned != expected_assigned
+        || disabled != expected_disabled
+        || allowed != expected_total
+        || st.cpu_possible.count_ones() as usize != allowed
+        || st.cpu_present.count_ones() as usize != assigned
         || st.boot_cpu_apic_id != 0
         || st.real_bsp_apic_id != 0
         || st.dom_shifts[F16D3_CORE] != 2
         || st.max_threads_per_core != 1
-        || st.num_cores_per_package != 4
-        || st.num_threads_per_package != 4
+        || st.num_cores_per_package as usize != allowed
+        || st.num_threads_per_package as usize != allowed
         || st.max_logical_packages != 1
     {
         panic_model_f16(b"f16d3-endstate", assigned as u64);
@@ -14793,9 +14832,9 @@ fn pad(co: &mut ConsoleOut, n: usize) {
 /// M-B.33/M-B.34 shared: the RUNTIME ACPI topology walk — legacy
 /// RSDP scan (acpi_find_root_pointer mirror) → RSDT/XSDT → MADT LAPIC
 /// enumeration → optional SRAT single-domain pin. Returns
-/// (num_possible_cpus == enabled == present == online at this pin,
-/// num_possible_nodes). All walk failures and the B-33-1 drift
-/// states are fail-loud (panic_model_smpbringup).
+/// (num_possible_cpus, num_possible_nodes); present and online masks are
+/// read from their live owners by consumers. All walk failures and the
+/// B-33-1 drift states are fail-loud (panic_model_smpbringup).
 /// The legacy RSDP (acpi_find_root_pointer mirror, tbxfroot.c; legacy
 /// BIOS boot: no acpi_rsdp= (KEXEC-gated anyway), no EFI system
 /// table). Returns the physical address; fail loud when absent.
@@ -14918,7 +14957,13 @@ fn acpi_topology() -> (usize, usize) {
     if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
         panic_model_smpbringup();
     }
-    let mut ncpus = 0usize;
+    let fadt = acpi_find_table(&root, b"FACP");
+    if fadt == 0 {
+        panic_model_smpbringup();
+    }
+    let online_capable = acpi_online_capable(unsafe { rd8(fadt + 8) }, unsafe { rd8(fadt + 36) });
+    let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
+    let mut usable_count = 0usize;
     let mut e = madt + 44;
     while e + 2 <= madt + mlen {
         let t = unsafe { rd8(e) };
@@ -14927,22 +14972,12 @@ fn acpi_topology() -> (usize, usize) {
             panic_model_smpbringup(); // BAD_MADT_ENTRY
         }
         if t == 0 && l >= 8 {
-            // ACPI_MADT_TYPE_LOCAL_APIC
+            // ACPI_MADT_TYPE_LOCAL_APIC.  Usability, not the Enabled bit
+            // alone, decides whether the entry participates in topology.
             let apic = unsafe { rd8(e + 3) };
             let flags = unsafe { rd32(e + 4) };
-            if apic != 0xff {
-                // BAD_APICID skip (boot.c:269-271).
-                if flags & 1 == 0 {
-                    // Disabled/hot-pluggable LAPIC entry: shifts
-                    // possible vs online (acpi_is_processor_usable's
-                    // guest leg) — OUT OF MODEL at this pin.
-                    panic_model_smpbringup();
-                }
-                if ncpus >= 64 || apic as usize != ncpus {
-                    // NR_CPUS pin + the identity-enumeration pin.
-                    panic_model_smpbringup();
-                }
-                ncpus += 1;
+            if apic != 0xff && acpi_processor_usable(flags, online_capable, native) {
+                usable_count += 1;
             }
         } else if t == 9 || t == 10 {
             // ACPI_MADT_TYPE_LOCAL_X2APIC(_NMI): the x2apic parse leg
@@ -14951,8 +14986,15 @@ fn acpi_topology() -> (usize, usize) {
         }
         e += l;
     }
-    if ncpus == 0 {
+    if usable_count == 0 {
         panic_model_smpbringup(); // has_lapic_cpus = false → !ACPI path
+    }
+    // F16D3 owns logical CPU-number assignment, including the disabled
+    // entries which are possible but not present.  Use its possible count
+    // here and require this independent MADT census to agree with it.
+    let possible = unsafe { (*core::ptr::addr_of!(F16D3_STATE)).nr_cpu_ids };
+    if possible == 0 || possible != usable_count {
+        panic_model_smpbringup(); // topology registration drift
     }
 
     // --- The SRAT single-domain pin (drivers/acpi/numa/srat.c: the
@@ -14992,13 +15034,13 @@ fn acpi_topology() -> (usize, usize) {
         // exactly one proximity domain (domain 0), one cpu affinity per
         // enumerated LAPIC — else the multi-node derivation is out of
         // model (B-33-1).
-        if domains != 1 || cpu_aff != ncpus {
+        if domains != 1 || cpu_aff != usable_count {
             panic_model_smpbringup();
         }
     }
     let nnodes = 1usize; // the pinned single-node VM (SRAT: gated above)
 
-    (ncpus, nnodes)
+    (possible, nnodes)
 }
 
 // ===========================================================================
@@ -16005,10 +16047,10 @@ fn f22_cache_aps_init(st: &F16bState) {
             .wrapping_mul(1000)
             .wrapping_mul(F21_WAIT_TIMEOUT_S),
     );
+    let online = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
     for cpu in 1..F16D3_NR_CPUS {
-        // SAFETY: read-only topology state (set in the F16D3 era).
-        let present = unsafe { (*core::ptr::addr_of!(F16D3_STATE)).cpu_present };
-        if (present >> cpu) & 1 == 0 {
+        // cache_aps_init walks online CPUs, not merely present CPUs.
+        if (online >> cpu) & 1 == 0 {
             continue;
         }
         F22_CACHE_ACK[cpu].store(0, core::sync::atomic::Ordering::SeqCst);
@@ -16160,9 +16202,10 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
     F21_LPJ[0].store(bsp_lpj, core::sync::atomic::Ordering::SeqCst);
     F21_LPJ_GLOBAL.store(bsp_lpj, core::sync::atomic::Ordering::SeqCst);
     let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
+    let present_cpus = st.cpu_present.count_ones() as usize;
     // The bookkeeping arrays are the pinned-VM size (the mb33
-    // topology gate checks ncpus == 4 AFTER this era; a wider present
-    // set is the explicit out-of-model arm here, never an
+    // topology gate checks the possible count AFTER this era; a wider
+    // present set is the explicit out-of-model arm here, never an
     // out-of-bounds index).
     if st.cpu_present >> 4 != 0 {
         panic_model_f21(b"cpu-count-overflow", st.cpu_present);
@@ -16226,7 +16269,7 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
             );
         }
     }
-    if kicked + 1 != ncpus {
+    if kicked + 1 != present_cpus {
         panic_model_f21(b"kick-count-drift", kicked as u64);
     }
 
@@ -16243,7 +16286,9 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
     record(|co| {
         co.bytes(b"smpboot: x86: Booting SMP configuration:");
     });
-    if ncpus > 1 {
+    if present_cpus > 1 {
+        // announce_cpu sizes its padding from possible CPUs, while the
+        // tokens themselves come from the present CPUs actually kicked.
         let width = num_digits(ncpus as u64) + 1;
         let node_width = num_digits(nnodes as u64) + 1;
         record(|co| {
@@ -16332,7 +16377,7 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
     // callin ran, the warm-reset BDA cells read restored, and the
     // vector page reservation is still live.
     let online = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
-    if online.count_ones() as usize != ncpus {
+    if online.count_ones() as usize != present_cpus {
         panic_model_f21(b"online-drift", online);
     }
     for (cpu, callin) in F21_CALLIN.iter().enumerate() {
@@ -16543,12 +16588,12 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     }
 
     // Boot verification pass (silent on success): the composed state
-    // vs the pinned-VM golden (§14 — 4 identity-enumerated CPUs, 1
-    // node; drift = the walk or the VM moved: fail loud). The
-    // calibration family is verified separately: the impress loop
-    // above PANICS on any online-cpu lpj slot that never calibrated
-    // (functional, not value — the values are measurement-derived).
-    if ncpus != 4 || nnodes != 1 {
+    // must agree with the live possible-CPU task pool and single-node
+    // topology.  The calibration family is verified separately: the
+    // impress loop above PANICS on any online-cpu lpj slot that never
+    // calibrated (functional, not value — the values are measurement-
+    // derived).
+    if ncpus != task::nr_tasks() || nnodes != 1 {
         panic_model_smpbringup();
     }
 }
@@ -16777,9 +16822,12 @@ fn mb34_post_memory_window(zp: usize) {
     });
 
     // Boot verification pass (silent on success): the composed state
-    // vs the pinned VM golden (§15 — 4 cpus, 1 node, the 2048/1024
-    // sizing results; drift = fail loud).
-    if ncpus != 4 || nnodes != 1 || psize != 2048 || fhash != 1024 {
+    // must agree with the live possible-CPU count and single node.  The
+    // 2048/1024 sizing pins remain explicit for the supported hash
+    // geometries; other sizes stay out of model rather than being
+    // silently accepted.
+    let possible = unsafe { (*core::ptr::addr_of!(F16D3_STATE)).nr_cpu_ids };
+    if ncpus == 0 || possible != ncpus || nnodes != 1 || psize != 2048 || fhash != 1024 {
         panic_model_postmemory_window();
     }
 }
@@ -21590,15 +21638,28 @@ fn f8b_driver_init() {
     {
         panic_f8b_gate(b"node_dev_init leg");
     }
-    // cpu_dev_init (cpu.c:689-697): possible == present == online ==
-    // ncpus (the smpbringup pin); cpu_to_node 0 (single domain).
+    // cpu_dev_init (cpu.c:689-697) iterates the possible range but
+    // registers only present CPUs; the device offline state comes from
+    // the live online mask.  cpu_to_node 0 is the single-domain pin.
+    let (possible, present, online, apic_ids) = unsafe {
+        let st = &*core::ptr::addr_of!(F16D3_STATE);
+        (
+            st.cpu_possible,
+            st.cpu_present,
+            F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst),
+            st.cpu_to_apicid,
+        )
+    };
+    if ncpus != possible.count_ones() as usize {
+        panic_f8b_gate(b"possible-topology-drift");
+    }
     if base::cpudev::cpu_dev_init(
         model,
         tab,
         system_kobj,
         ncpus as u32,
-        |i| (i as usize) < ncpus,
-        |i| (i as usize) < ncpus,
+        |i| (present >> i) & 1 != 0,
+        |i| (online >> i) & 1 != 0,
         |_i| 0,
     ) != 0
     {
@@ -21608,9 +21669,6 @@ fn f8b_driver_init() {
     // register the CPU devices. The AP online mask is already published at
     // this driver-init point, so no GPE caller can observe partial state.
     unsafe {
-        let present = (*core::ptr::addr_of!(F16D3_STATE)).cpu_present;
-        let online = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
-        let apic_ids = (*core::ptr::addr_of!(F16D3_STATE)).cpu_to_apicid;
         (*core::ptr::addr_of_mut!(F13_HOTPLUG)).init(
             ncpus,
             |cpu| (present >> cpu) & 1 != 0,

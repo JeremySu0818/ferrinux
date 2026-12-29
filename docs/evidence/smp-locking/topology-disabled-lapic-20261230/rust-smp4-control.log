@@ -1,0 +1,124 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+cpus-before {'return': [{'thread-id': 2511620, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 2511621, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 2511622, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}, {'thread-id': 2511623, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[4]', 'cpu-index': 3, 'target': 'x86_64'}]}
+hotpluggable-before {'return': [{'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[4]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[3]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[2]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[0]', 'type': 'qemu64-x86_64-cpu'}]}
+rcu-before-head-0 {'return': '01400948: 0x0000000000000000 0x0000000001400948\r\n'}
+rcu-before-len-0 {'return': '014009b0: 0x00000000 0x00000000\r\n'}
+rcu-before-list-0 {'return': '01400948: 0x0000000000000000 0x0000000001400948\r\n01400958: 0x0000000001400948 0x0000000001400948\r\n01400968: 0x0000000001400948 0x0000000000000000\r\n01400978: 0x0000000000000000 0x0000000000000000\r\n01400988: 0x0000000000000000 0x0000000000000000\r\n01400998: 0x0000000000000000 0x0000000000000000\r\n014009a8: 0x0000000000000000 0x0000000000000000\r\n014009b8: 0x0000000000000000 0x0000000000000000\r\n014009c8: 0x0000000000000000 0x0000000000000000\r\n014009d8: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-before-head-1 {'return': '01400a80: 0x0000000000000000 0x0000000001400a80\r\n'}
+rcu-before-len-1 {'return': '01400ae8: 0x00000000 0x00000000\r\n'}
+rcu-before-list-1 {'return': '01400a80: 0x0000000000000000 0x0000000001400a80\r\n01400a90: 0x0000000001400a80 0x0000000001400a80\r\n01400aa0: 0x0000000001400a80 0x0000000000000000\r\n01400ab0: 0x0000000000000000 0x0000000000000000\r\n01400ac0: 0x0000000000000000 0x0000000000000000\r\n01400ad0: 0x0000000000000000 0x0000000000000000\r\n01400ae0: 0x0000000000000000 0x0000000000000000\r\n01400af0: 0x0000000000000000 0x0000000000000000\r\n01400b00: 0x0000000000000000 0x0000000000000000\r\n01400b10: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-before-head-2 {'return': '01400bb8: 0x0000000000000000 0x0000000001400bb8\r\n'}
+rcu-before-len-2 {'return': '01400c20: 0x00000000 0x00000000\r\n'}
+rcu-before-list-2 {'return': '01400bb8: 0x0000000000000000 0x0000000001400bb8\r\n01400bc8: 0x0000000001400bb8 0x0000000001400bb8\r\n01400bd8: 0x0000000001400bb8 0x0000000000000000\r\n01400be8: 0x0000000000000000 0x0000000000000000\r\n01400bf8: 0x0000000000000000 0x0000000000000000\r\n01400c08: 0x0000000000000000 0x0000000000000000\r\n01400c18: 0x0000000000000000 0x0000000000000000\r\n01400c28: 0x0000000000000000 0x0000000000000000\r\n01400c38: 0x0000000000000000 0x0000000000000000\r\n01400c48: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-before-head-3 {'return': '01400cf0: 0x0000000000000000 0x0000000001400cf0\r\n'}
+rcu-before-len-3 {'return': '01400d58: 0x00000000 0x00000000\r\n'}
+rcu-before-list-3 {'return': '01400cf0: 0x0000000000000000 0x0000000001400cf0\r\n01400d00: 0x0000000001400cf0 0x0000000001400cf0\r\n01400d10: 0x0000000001400cf0 0x0000000000000000\r\n01400d20: 0x0000000000000000 0x0000000000000000\r\n01400d30: 0x0000000000000000 0x0000000000000000\r\n01400d40: 0x0000000000000000 0x0000000000000000\r\n01400d50: 0x0000000000000000 0x0000000000000000\r\n01400d60: 0x0000000000000000 0x0000000000000000\r\n01400d70: 0x0000000000000000 0x0000000000000000\r\n01400d80: 0x0000000000000001 0x0000000000000000\r\n'}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798587870, 'microseconds': 462552}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798587870, 'microseconds': 463595}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event {'timestamp': {'seconds': 1798587870, 'microseconds': 465052}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+cpus-after {'return': [{'thread-id': 2511620, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 2511622, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}, {'thread-id': 2511623, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[4]', 'cpu-index': 3, 'target': 'x86_64'}]}
+hotpluggable-after {'return': [{'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[4]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[3]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[0]', 'type': 'qemu64-x86_64-cpu'}]}
+rcu-after-head-0 {'return': '01400948: 0x0000000000000000 0x0000000001400948\r\n'}
+rcu-after-len-0 {'return': '014009b0: 0x00000000 0x00000000\r\n'}
+rcu-after-list-0 {'return': '01400948: 0x0000000000000000 0x0000000001400948\r\n01400958: 0x0000000001400948 0x0000000001400948\r\n01400968: 0x0000000001400948 0x0000000000000000\r\n01400978: 0x0000000000000000 0x0000000000000000\r\n01400988: 0x0000000000000000 0x0000000000000000\r\n01400998: 0x0000000000000000 0x0000000000000000\r\n014009a8: 0x0000000000000000 0x0000000000000000\r\n014009b8: 0x0000000000000000 0x0000000000000000\r\n014009c8: 0x0000000000000000 0x0000000000000000\r\n014009d8: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-after-head-1 {'return': '01400a80: 0x0000000000000000 0x0000000001400a80\r\n'}
+rcu-after-len-1 {'return': '01400ae8: 0x00000000 0x00000000\r\n'}
+rcu-after-list-1 {'return': '01400a80: 0x0000000000000000 0x0000000001400a80\r\n01400a90: 0x0000000001400a80 0x0000000001400a80\r\n01400aa0: 0x0000000001400a80 0x0000000000000000\r\n01400ab0: 0x0000000000000000 0x0000000000000000\r\n01400ac0: 0x0000000000000000 0x0000000000000000\r\n01400ad0: 0x0000000000000000 0x0000000000000000\r\n01400ae0: 0x0000000000000000 0x0000000000000000\r\n01400af0: 0x0000000000000000 0x0000000000000000\r\n01400b00: 0x0000000000000000 0x0000000000000000\r\n01400b10: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-after-head-2 {'return': '01400bb8: 0x0000000000000000 0x0000000001400bb8\r\n'}
+rcu-after-len-2 {'return': '01400c20: 0x00000000 0x00000000\r\n'}
+rcu-after-list-2 {'return': '01400bb8: 0x0000000000000000 0x0000000001400bb8\r\n01400bc8: 0x0000000001400bb8 0x0000000001400bb8\r\n01400bd8: 0x0000000001400bb8 0x0000000000000000\r\n01400be8: 0x0000000000000000 0x0000000000000000\r\n01400bf8: 0x0000000000000000 0x0000000000000000\r\n01400c08: 0x0000000000000000 0x0000000000000000\r\n01400c18: 0x0000000000000000 0x0000000000000000\r\n01400c28: 0x0000000000000000 0x0000000000000000\r\n01400c38: 0x0000000000000000 0x0000000000000000\r\n01400c48: 0x0000000000000001 0x0000000000000000\r\n'}
+rcu-after-head-3 {'return': '01400cf0: 0x0000000000000000 0x0000000001400cf0\r\n'}
+rcu-after-len-3 {'return': '01400d58: 0x00000000 0x00000000\r\n'}
+rcu-after-list-3 {'return': '01400cf0: 0x0000000000000000 0x0000000001400cf0\r\n01400d00: 0x0000000001400cf0 0x0000000001400cf0\r\n01400d10: 0x0000000001400cf0 0x0000000000000000\r\n01400d20: 0x0000000000000000 0x0000000000000000\r\n01400d30: 0x0000000000000000 0x0000000000000000\r\n01400d40: 0x0000000000000000 0x0000000000000000\r\n01400d50: 0x0000000000000000 0x0000000000000000\r\n01400d60: 0x0000000000000000 0x0000000000000000\r\n01400d70: 0x0000000000000000 0x0000000000000000\r\n01400d80: 0x0000000000000001 0x0000000000000000\r\n'}
+online-mask {'return': '01134110: 0x0000000d 0x00000000\r\n'}
+cpu0-record {'return': '0113c598: 0x00000000 0x00000000 0x00000000 0x00000000\r\n0113c5a8: 0x00000101 0x00000001\r\n'}
+cpu1-record {'return': '0113c5b0: 0x00000001 0x00000000 0x00000003 0x00000000\r\n0113c5c0: 0x00010000 0x00000000\r\n'}
+hotplug-count-selector {'return': '0113cbb8: 0x00000004 0x00000000 0x00000001 0x00000000\r\n'}
+sci-core {'return': '0127ca08: 0x00000001 0x00000000 0x00000001 0x00000000\r\n'}
+notify-len {'return': '012836b0: 0x00000000 0x00000000\r\n'}
+pres-lock {'return': '01282d60: 0x00\r\n'}
+gp-counts {'return': '01200db8: 0x00000004 0x00000003\r\n'}
+rcu-started-0 {'return': '01400a67: 0x01\r\n'}
+rcu-started-1 {'return': '01400b9f: 0x00\r\n'}
+rcu-started-2 {'return': '01400cd7: 0x01\r\n'}
+rcu-started-3 {'return': '01400e0f: 0x01\r\n'}
+slub-online {'return': '0118b3c0: 0x01 0x00 0x01 0x01\r\n'}
+cpuhp-state {'return': '01155108: 0x000000eb 0x00000000 0x000000eb 0x000000eb\r\n'}
+cpuhp-target {'return': '01155118: 0x000000eb 0x00000000 0x000000eb 0x000000eb\r\n'}
+task1-pid {'return': '01401990: 0x00000001\r\n'}
+task-cpu-map {'return': '01401910: 0x00000000 0x00000000 0x00000001 0x00000000\r\n01401920: 0x00000002 0x00000000 0x00000003 0x00000000\r\n'}
+nr-tasks {'return': '01401908: 0x00000004 0x00000000\r\n'}
+rcu-cblist-len-0 {'return': '014009b0: 0x00000000 0x00000000\r\n'}
+rcu-cblist-len-1 {'return': '01400ae8: 0x00000000 0x00000000\r\n'}
+rcu-cblist-len-2 {'return': '01400c20: 0x00000000 0x00000000\r\n'}
+rcu-cblist-len-3 {'return': '01400d58: 0x00000000 0x00000000\r\n'}
+event {'timestamp': {'seconds': 1798587875, 'microseconds': 462657}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial-tail abar m4096@0xfebd5000 port 0xfebd5280 irq 24 lpm-pol 1
+[    0.563996] ata5: SATA max UDMA/133 abar m4096@0xfebd5000 port 0xfebd5300 irq 24 lpm-pol 1
+[    0.564166] ata6: SATA max UDMA/133 abar m4096@0xfebd5000 port 0xfebd5380 irq 24 lpm-pol 1
+[    0.564449] Intel(R) PRO/100 Network Driver
+[    0.564601] Copyright(c) 1999-2006 Intel Corporation
+[    0.564803] Intel(R) PRO/1000 Network Driver
+[    0.564902] Copyright (c) 1999-2006 Intel Corporation.
+[    0.565043] Intel(R) PRO/1000 Network Driver
+[    0.565102] Copyright(c) 1999 - 2015 Intel Corporation.
+[    0.565379] ACPI: \_SB_.GSIG: Enabled at IRQ 22
+[    0.565869] e1000e 0000:00:02.0: Interrupt Throttling Rate (ints/sec) set to dynamic conservative mode
+[    0.566119] e1000e 0000:00:02.0 0000:00:02.0 (uninitialized): registered PHC clock
+[    0.566240] e1000e 0000:00:02.0 eth0: (PCI Express:2.5GT/s:Width x1) 52:54:00:12:34:56
+[    0.566416] e1000e 0000:00:02.0 eth0: Intel(R) PRO/1000 Network Connection
+[    0.566529] e1000e 0000:00:02.0 eth0: MAC: 3, PHY: 8, PBA No: 000000-000
+[    0.566641] sky2: driver version 1.30
+[    0.566862] usbcore: registered new interface driver usblp
+[    0.567090] usbcore: registered new interface driver usb-storage
+[    0.567215] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[    0.567554] hid: raw HID events driver (C) Jiri Kosina
+[    0.567886] i801_smbus 0000:00:1f.3: SMBus using PCI interrupt
+[    0.568156] usbcore: registered new interface driver usbhid
+[    0.568362] usbhid: USB HID core driver
+[    0.568534] i2c i2c-0: Memory type 0x07 not supported yet, not instantiating SPD
+[    0.568793] nf_conntrack_irc: The irc conntrack helper is scheduled for removal.
+[    0.569199] Please contact the netfilter-devel mailing list if you still need this.
+[    0.569448] Initializing XFRM netlink socket
+[    0.569609] NET: Registered PF_INET6 protocol family
+[    0.569828] Segment Routing with IPv6
+[    0.570007] In-situ OAM (IOAM) with IPv6
+[    0.570125] NET: Registered PF_PACKET protocol family
+[    0.570198] 9pnet: Installing 9P2000 support
+[    0.570381] Key type dns_resolver registered
+[    0.570660] IPI shorthand broadcast: enabled
+[    0.571132] sched_clock: Marking stable (560269804, 0)->(570944534, -10674730)
+[    0.571464] registered taskstats version 1
+[    0.571600] Loading compiled-in X.509 certificates
+[    0.571864] Demotion targets for Node 0: null
+[    0.572291] PM:  Magic number: 6:344:758
+[    0.572533] netconsole: network logging started
+[    0.572684] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    0.573936] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    0.574129] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    0.574413] ALSA device list:
+[    0.574556]   No soundcards found.
+[    0.574843] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[    0.575022] cfg80211: failed to load regulatory.db
+[    0.655105] ata1: SATA link down (SStatus 0 SControl 300)
+[    0.727272] ata2: SATA link down (SStatus 0 SControl 300)
+[    0.727367] ata3: SATA link up 1.5 Gbps (SStatus 113 SControl 300)
+[    0.727933] ata3.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+[    0.728077] ata3.00: applying bridge limits
+[    0.728159] ata3.00: configured for UDMA/100
+[    0.805156] ata4: SATA link down (SStatus 0 SControl 300)
+[    0.882517] ata5: SATA link down (SStatus 0 SControl 300)
+[    0.959965] ata6: SATA link down (SStatus 0 SControl 300)
+[    0.960446] scsi 2:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 0 CCS
+[    0.960764] sr 2:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+[    0.960983] cdrom: Uniform CD-ROM driver Revision: 3.20
+[    0.961209] sr 2:0:0:0: Attached scsi generic sg0 type 5
+[    0.961589] Write protecting the kernel read-only data: 1216k
+[    0.962022] x86/mm: Checked W+X mappings: FAILED, 1295 W+X pages found.
+[    0.962829] Run /init as init process
+HALT-INIT: ready
+
