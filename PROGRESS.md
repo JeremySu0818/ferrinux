@@ -20,8 +20,8 @@ Next: full Miri when memory permits. AP SLUB handoff and online GP snapshots
 are implemented; offline RCU still needs dead capture/callback/barrier state (see
 `docs/design/cpuhp-boot-state.md`).
 
-Independent epoll rollback passes 191 tests/profile and workspace 2,065;
-`files` stays recheck (`docs/design/epoll-creation-rollback.md`).
+Independent epoll/RCU snapshot units pass host, workspace, payload, and QEMU
+gates; `files` stays recheck (details in `docs/design/`).
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,

@@ -49,6 +49,8 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   to remain unchanged during starting; see
   `docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`. Dead
   snapshot capture, callback migration, and barrier/entrain remain open.
+  Payload build/verify and the pinned QEMU matrix pass 20/20 (four metadata
+  conditions skipped); see `docs/evidence/smp-locking/qemu-rcu-boot-snapshots-20261229/`.
 - The bounded epoll creation rollback in `docs/design/epoll-creation-rollback.md`
   verifies fd/inode/dentry/file exhaustion and retry through `do_epoll_create`.
   It does not close `files`: singleton anonymous-inode/private-data representation,

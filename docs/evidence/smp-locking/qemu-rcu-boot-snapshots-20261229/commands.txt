@@ -1,0 +1,3 @@
+cargo run --locked -p xtask -- build --milestone rcu-boot-snapshots-20261229 --record build-record-rcu-boot-snapshots-20261229.json
+cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+FERRINUX_QEMU="$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64" bash tools/tests/run_matrix.sh rcu-boot-snapshots-20261229

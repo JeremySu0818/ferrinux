@@ -1,0 +1,7 @@
+Base HEAD: 1e8648d6f1cc73b64214a6d9f271c3ed6ff4fe39
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: f54a8d636351916004052772bf36006d572ae521e29c72b6491da7bb557db054
+Build record SHA-256: 16f26b4db63971ba2df9632044e4d7ca4738d7bf70b7e84f882c10eabd8ca3b7
+Matrix: /tmp/matrix-rcu-boot-snapshots-20261229 (preserved in matrix-raw.tar.gz)
+Attempts: eight boots, one attempt each; four metadata conditions skipped.

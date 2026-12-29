@@ -138,7 +138,11 @@ snapshots remain at their boot values throughout starting. The pre-fix runs
 fail with `0` instead of `12`; fixed focused tests pass 4/4 and complete RCU
 suites pass 47/47 in debug and release. Evidence:
 `docs/evidence/smp-locking/rcu-online-snapshots-20261229/` and
-`docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`.
+`docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`. The payload
+build and `xtask verify` pass, and the pinned QEMU matrix passes 20/20 with
+four regular-boot metadata conditions skipped; image SHA-256 is
+`f54a8d636351916004052772bf36006d572ae521e29c72b6491da7bb557db054`.
+Evidence: `docs/evidence/smp-locking/qemu-rcu-boot-snapshots-20261229/`.
 
 ## RCU retry counterexample (corrected model verified)
 
