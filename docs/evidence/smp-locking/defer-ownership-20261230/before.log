@@ -1,0 +1,30 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/smp_defer_ownership.rs (target/debug/deps/smp_defer_ownership-1e8bc2a5529eab77)
+
+running 2 tests
+test sheaf_finish_requires_a_claimed_entry ... FAILED
+test object_finish_requires_a_claimed_entry ... FAILED
+
+failures:
+
+---- sheaf_finish_requires_a_claimed_entry stdout ----
+
+thread 'sheaf_finish_requires_a_claimed_entry' (2083491) panicked at mm/slub/tests/smp_defer_ownership.rs:36:5:
+an unclaimed sheaf was retired
+
+---- object_finish_requires_a_claimed_entry stdout ----
+
+thread 'object_finish_requires_a_claimed_entry' (2083490) panicked at mm/slub/tests/smp_defer_ownership.rs:16:5:
+an unclaimed object was retired
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    object_finish_requires_a_claimed_entry
+    sheaf_finish_requires_a_claimed_entry
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_defer_ownership`
+
+Exit 101

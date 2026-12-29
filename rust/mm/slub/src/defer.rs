@@ -78,6 +78,10 @@ struct DeferredQueueState {
     objects_processing: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     objects_processing_len: usize,
     objects_processing_index: usize,
+    /// Whether the current object entry has been claimed for completion.
+    object_delivery_pending: bool,
+    /// Whether the current sheaf entry has been claimed for completion.
+    sheaf_delivery_pending: bool,
     /// Whether this per-CPU work item has an active delivery owner.
     delivery_active: bool,
 }
@@ -127,6 +131,8 @@ impl DeferredWork {
                 objects_processing: [None; DEFER_QUEUE_CAP],
                 objects_processing_len: 0,
                 objects_processing_index: 0,
+                object_delivery_pending: false,
+                sheaf_delivery_pending: false,
                 delivery_active: false,
             }),
             lock: AtomicBool::new(false),
@@ -282,28 +288,45 @@ impl DeferredWork {
         state.len = 0;
         state.objects_processing_len = n;
         state.objects_processing_index = 0;
+        state.object_delivery_pending = false;
     }
 
-    /// Peek the current object in the owned delivery batch.  The index
-    /// advances only after a successful free.
+    /// Claim the current object in the owned delivery batch.  The index
+    /// advances only after a successful free; repeated peeks retain the same
+    /// ownership until that completion.
     pub fn take_object_for_delivery(&self) -> Option<(u32, u64)> {
         let _guard = self.guard();
         // SAFETY: `_guard` holds the queue lock for this access.
-        let state = unsafe { &*self.state.get() };
+        let state = unsafe { &mut *self.state.get() };
         if state.objects_processing_index >= state.objects_processing_len {
             return None;
         }
-        state.objects_processing[state.objects_processing_index]
+        let entry = state.objects_processing[state.objects_processing_index];
+        if entry.is_some() {
+            state.object_delivery_pending = true;
+        }
+        entry
     }
 
     /// Record a successful object free and advance the batch cursor.
+    ///
+    /// # Panics
+    /// Panics if the caller has not claimed the current entry.  Retiring an
+    /// unclaimed entry would silently lose deferred work.
     pub fn finish_object_delivery(&self) {
         let _guard = self.guard();
         // SAFETY: `_guard` holds the queue lock for this access.
         let state = unsafe { &mut *self.state.get() };
-        if state.objects_processing_index < state.objects_processing_len {
-            state.objects_processing_index += 1;
-        }
+        assert!(
+            state.object_delivery_pending,
+            "object delivery finish without a claimed entry"
+        );
+        assert!(
+            state.objects_processing_index < state.objects_processing_len,
+            "object delivery cursor out of range"
+        );
+        state.object_delivery_pending = false;
+        state.objects_processing_index += 1;
         if state.objects_processing_index == state.objects_processing_len {
             state.objects_processing = [None; DEFER_QUEUE_CAP];
             state.objects_processing_len = 0;
@@ -313,6 +336,7 @@ impl DeferredWork {
 
     /// The elected consumer detaches the entire list on its first peek
     /// (slub.c:6552). Later arrivals stay on the active list for a new IRQ.
+    /// A returned entry remains claimed until its successful hand-off.
     pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u32)> {
         let _guard = self.guard();
         // SAFETY: the queue lock protects both stacks and the batch boundary.
@@ -328,19 +352,30 @@ impl DeferredWork {
             }
         }
         let top = state.batch_len.checked_sub(1)?;
-        state.sheaf_batch[top]
+        let entry = state.sheaf_batch[top];
+        if entry.is_some() {
+            state.sheaf_delivery_pending = true;
+        }
+        entry
     }
 
     /// Retire only the successful RCU hand-off. An error retains the
     /// current sheaf and every older entry in the detached list.
+    ///
+    /// # Panics
+    /// Panics if no entry is currently claimed, including a duplicate finish.
     pub fn finish_sheaf_delivery(&self) {
         let _guard = self.guard();
         // SAFETY: the queue lock protects the detached stack.
         let state = unsafe { &mut *self.state.get() };
-        if state.batch_len != 0 {
-            state.batch_len -= 1;
-            state.sheaf_batch[state.batch_len] = None;
-        }
+        assert!(
+            state.sheaf_delivery_pending,
+            "sheaf delivery finish without a claimed entry"
+        );
+        assert!(state.batch_len != 0, "sheaf delivery batch is empty");
+        state.sheaf_delivery_pending = false;
+        state.batch_len -= 1;
+        state.sheaf_batch[state.batch_len] = None;
     }
 }
 

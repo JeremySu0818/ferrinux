@@ -39,6 +39,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- Deferred queue completion now requires a claimed object or sheaf entry;
+  premature completion is fail-loud and failed handoffs retain retry ownership.
+  The pre-fix regressions fail 0/2; the repaired staged workspace passes 2,145
+  tests and SLUB debug/release pass 383 each. Payload build/verify and QEMU
+  pass 20/20 with first-attempt boots. Evidence:
+  `docs/evidence/smp-locking/defer-ownership-20261230/`. The `irq`, `flush`,
+  and live SMP gates remain open.
 - The 2026-12-30 scoped CPU restoration repair adds an RAII guard for
   `SlubState::with_cpu` callback unwinding. The isolated pre-fix probe observes
   `current_cpu=1` and exits 101; the repaired probe observes `current_cpu=0`

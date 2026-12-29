@@ -16,12 +16,11 @@ model on attempt one. The four skipped conditions were replayed with original
 metadata. A fresh matrix passes 20/20 with metadata required. All six crates
 pass formatting. See `docs/evidence/boot-conditions-20261230/`.
 
-The scoped CPU-unwind guard restores unlocked callbacks and records blocked
-restores. Pre/post probes: 101/`current_cpu=1` -> 0/`current_cpu=0`.
-Workspace 2,143 and SLUB 381 debug/release pass; payload build/verify and QEMU
-20/20 pass (reg256 retry was the documented PIT flake). The blocked recovery
-regression also passes; production payload is unchanged from `ffdbf4d0`. See
-`docs/evidence/smp-locking/cpu-migration-unwind-20261230/`.
+The scoped CPU-unwind guard and deferred-queue claim checks preserve ownership
+on unwind and reject unclaimed completion. Workspace 2,145 and SLUB 383
+debug/release pass; payload build/verify and QEMU 20/20 pass with all
+first-attempt boots. See `docs/evidence/smp-locking/defer-ownership-20261230/`
+and `docs/evidence/smp-locking/cpu-migration-unwind-20261230/`.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
 real scheduler/IRQ/migration/hotplug and non-pair readers>. Next: continue smp
