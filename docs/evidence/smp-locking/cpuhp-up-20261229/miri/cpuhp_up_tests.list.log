@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/cpuhp_up_tests.rs (target/debug/deps/cpuhp_up_tests-6f06f5f645571c1e)
+failed_startup_rolls_back_and_can_retry: test
+rollback_failure_preserves_partial_state_and_both_errors: test
+up_rejects_ap_target_and_preserves_later_state: test
+up_rejects_bad_cpu_and_nested_transition_atomically: test
+up_walk_preserves_online_publication_boundary: test
+
+5 tests, 0 benchmarks

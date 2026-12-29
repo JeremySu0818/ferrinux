@@ -1,0 +1,30 @@
+{
+  "package": "slub",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "cpuhp_up_tests",
+      "returncode": 0,
+      "seconds": 3.9508915809999507,
+      "expected_tests": [
+        "failed_startup_rolls_back_and_can_retry",
+        "rollback_failure_preserves_partial_state_and_both_errors",
+        "up_rejects_ap_target_and_preserves_later_state",
+        "up_rejects_bad_cpu_and_nested_transition_atomically",
+        "up_walk_preserves_online_publication_boundary"
+      ],
+      "observed_tests": [
+        "failed_startup_rolls_back_and_can_retry",
+        "rollback_failure_preserves_partial_state_and_both_errors",
+        "up_rejects_ap_target_and_preserves_later_state",
+        "up_rejects_bad_cpu_and_nested_transition_atomically",
+        "up_walk_preserves_online_publication_boundary"
+      ],
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/ferrinux-cpuhp-up-miri/miri/cpuhp_up_tests.log",
+      "error": ""
+    }
+  ]
+}

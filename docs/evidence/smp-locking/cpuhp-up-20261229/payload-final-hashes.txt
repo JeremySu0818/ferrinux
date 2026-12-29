@@ -1,0 +1,9 @@
+Previous BP-only image (preserved at /tmp/opencode/ferrinux-pre-cpuhp-final.bin):
+e21f932b397a83a9a7291c09eb50729cb383594081194fdbdc33201c6a6c27eb
+
+Final corrected image (dist/ferrinux-mb1-x86_64.bin):
+6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74
+
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+Version: 11.1.4
+Final matrix job: 7f0dc9594984 (pending at this writing)

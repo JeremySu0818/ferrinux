@@ -1,0 +1,7 @@
+Compiled from the unmodified enum body in
+../ferrinux-ref/linux/include/linux/cpuhotplug.h with:
+  gcc -std=c11 -Wall -Werror /tmp/opencode/cpuhp-enum-probe.c \
+    -o /tmp/opencode/cpuhp-enum-probe
+  /tmp/opencode/cpuhp-enum-probe
+
+BRINGUP_CPU=83 AP_IDLE_DEAD=84 AP_ONLINE=141 TEARDOWN_CPU=142 AP_ONLINE_IDLE=143 AP_ONLINE_DYN=191 AP_ONLINE_DYN_END=231 AP_ACTIVE=234 ONLINE=235

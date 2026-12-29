@@ -29,6 +29,9 @@ use crate::slab::SlabError;
 pub const CPUHP_OFFLINE: i32 = 0;
 /// `CPUHP_SLUB_DEAD` (include/linux/cpuhotplug.h:71).
 pub const CPUHP_SLUB_DEAD: i32 = 10;
+/// `CPUHP_BRINGUP_CPU` (include/linux/cpuhotplug.h:125), the last
+/// control-CPU/BP state before the AP STARTING section.
+pub const CPUHP_BRINGUP_CPU: i32 = 83;
 /// `CPUHP_ONLINE` (include/linux/cpuhotplug.h:246).  The values were
 /// checked by compiling the unmodified enum at this pin.
 pub const CPUHP_ONLINE: i32 = 235;
@@ -190,9 +193,9 @@ impl Default for CpuhpRegistry {
 /// `cpuhp_next_state` decrements `st->state` before invoking the callback.
 /// `cpuhp_reset_state` then increments it back to the failed state and the
 /// startup range starts at the following state.  Thus the failed state's
-/// own startup callback is not rerun.  Rollback callback errors are warned
-/// about and do not stop the remaining rollback in the pin; this model keeps
-/// the first error in `rollback_error` and reports it to the caller.
+/// own startup callback is not rerun. Rollback stops at the first startup
+/// error, preserving that partial state; this model keeps the error in
+/// `rollback_error` and reports it to the caller.
 fn rollback_after_failure(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -206,22 +209,24 @@ fn rollback_after_failure(
     state.cpuhp.bringup[cpu] = true;
     state.cpuhp.rollback[cpu] = true;
 
-    let mut result = Ok(());
-    let mut next = failed;
-    while next < previous {
-        next += 1;
-        state.cpuhp.cpu_state[cpu] = next;
-        if let Some(callback) = state.cpuhp.callback(next, true) {
-            if let Err(error) = callback(state, model, zonelist, cpu) {
-                if result.is_ok() {
-                    state.cpuhp.rollback_error[cpu] = Some(error);
-                    result = Err(error);
-                }
-            }
-        }
+    // Reuse the pinned increasing-state startup walk used by
+    // `cpuhp_up_callbacks`; stop at the first error and preserve the partial
+    // state instead of continuing to the original state.
+    let result = invoke_up_range(
+        state,
+        model,
+        zonelist,
+        cpu,
+        failed,
+        previous,
+        UpRangeMode::Stop,
+    );
+    if let Err(error) = result {
+        state.cpuhp.rollback_error[cpu] = Some(error);
+        return Err(error);
     }
     state.cpuhp.cpu_state[cpu] = previous;
-    result
+    Ok(())
 }
 
 /// Serialize the x86 online-to-offline transition through registered
@@ -304,5 +309,170 @@ fn cpuhp_offline_inner(
         // recorded boundary, while control flow stays identical.
     }
     state.cpuhp.cpu_state[cpu] = CPUHP_OFFLINE;
+    Ok(())
+}
+
+/// Serialize the control-CPU/BP portion of an up transition through
+/// registered single-instance startup callbacks.
+///
+/// `target` is bounded by `CPUHP_BRINGUP_CPU`, the last state before the AP
+/// STARTING section. This is the pinned `cpuhp_up_callbacks` operation, not a
+/// complete x86 online transition: `notify_cpu_starting`, the later AP online
+/// states, RCU publication, and the architecture's online-mask update remain
+/// separate integration steps. In particular, this function never sets
+/// `cpu_online` itself.
+///
+/// A startup failure first undoes the state increment, then runs teardown
+/// callbacks back to the previous state. The failed state's own startup is
+/// not rerun. Rollback stops at its first failing teardown, preserving the
+/// partial state and both errors. `CpuhpRollbackFailed` is the model's
+/// observable wrapper for that case; the original error remains in
+/// `last_error` and the rollback error in `rollback_error`.
+pub fn cpuhp_up_callbacks(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if state.cpuhp.transition_active {
+        return Err(SlabError::CpuhpTransitionActive);
+    }
+    state.cpuhp.transition_active = true;
+    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, target);
+    state.cpuhp.transition_active = false;
+    result
+}
+
+fn cpuhp_up_callbacks_inner(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if !(CPUHP_OFFLINE..=CPUHP_BRINGUP_CPU).contains(&target) {
+        return Err(SlabError::CpuhpInvalidState(target));
+    }
+    let previous = state.cpuhp.cpu_state[cpu];
+    // _cpu_up returns without changing state when the requested target has
+    // already been reached, including a later AP state.
+    if previous >= target {
+        return Ok(());
+    }
+    if !(CPUHP_OFFLINE..=CPUHP_BRINGUP_CPU).contains(&previous) {
+        return Err(SlabError::CpuhpInvalidState(previous));
+    }
+
+    state.cpuhp.target[cpu] = target;
+    state.cpuhp.bringup[cpu] = true;
+    state.cpuhp.rollback[cpu] = false;
+    state.cpuhp.last_error[cpu] = None;
+    state.cpuhp.rollback_error[cpu] = None;
+
+    invoke_up_range(
+        state,
+        model,
+        zonelist,
+        cpu,
+        previous,
+        target,
+        UpRangeMode::Rollback,
+    )?;
+
+    state.cpuhp.cpu_state[cpu] = target;
+    state.cpuhp.target[cpu] = target;
+    state.cpuhp.bringup[cpu] = true;
+    state.cpuhp.rollback[cpu] = false;
+    // The architecture owns cpu_online and the later AP/RCU publication.
+    Ok(())
+}
+
+/// Undo a failed control-CPU up walk. The failed startup has already run; start one
+/// state below it and invoke teardown callbacks in decreasing state order.
+/// A rollback error stops the walk at the state decremented before that
+/// callback, just like cpuhp_invoke_callback_range's early return.
+fn rollback_after_up_failure(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    previous: i32,
+    failed: i32,
+    original: SlabError,
+) -> Result<(), SlabError> {
+    state.cpuhp.target[cpu] = previous;
+    state.cpuhp.bringup[cpu] = false;
+    state.cpuhp.rollback[cpu] = true;
+
+    let mut current = failed - 1;
+    state.cpuhp.cpu_state[cpu] = current;
+    let mut rollback_failed = false;
+    while current > previous {
+        let step = current;
+        current -= 1;
+        state.cpuhp.cpu_state[cpu] = current;
+        if let Some(callback) = state.cpuhp.callback(step, false) {
+            if let Err(error) = callback(state, model, zonelist, cpu) {
+                state.cpuhp.rollback_error[cpu] = Some(error);
+                rollback_failed = true;
+                break;
+            }
+        }
+    }
+
+    if rollback_failed {
+        Err(SlabError::CpuhpRollbackFailed)
+    } else {
+        state.cpuhp.cpu_state[cpu] = previous;
+        Err(original)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum UpRangeMode {
+    /// Stop at the first error and undo the up transition.
+    Rollback,
+    /// Stop at the first error without starting another rollback.
+    Stop,
+}
+
+/// Invoke startup callbacks in increasing state order. The state is advanced
+/// before each callback, matching `cpuhp_next_state`. Normal up transitions
+/// stop and roll back on the first error; offline rollback stops at the first
+/// error without starting another rollback.
+fn invoke_up_range(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    start: i32,
+    target: i32,
+    mode: UpRangeMode,
+) -> Result<(), SlabError> {
+    let mut current = start;
+    while current < target {
+        current += 1;
+        state.cpuhp.cpu_state[cpu] = current;
+        if let Some(callback) = state.cpuhp.callback(current, true) {
+            if let Err(error) = callback(state, model, zonelist, cpu) {
+                match mode {
+                    UpRangeMode::Rollback => {
+                        state.cpuhp.last_error[cpu] = Some(error);
+                        return rollback_after_up_failure(
+                            state, model, zonelist, cpu, start, current, error,
+                        );
+                    }
+                    UpRangeMode::Stop => return Err(error),
+                }
+            }
+        }
+    }
     Ok(())
 }

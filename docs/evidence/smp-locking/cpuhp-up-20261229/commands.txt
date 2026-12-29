@@ -1,0 +1,113 @@
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Base Ferrinux HEAD: 38465afad6374797c6212311fd8ce8466f042ab3
+
+Missing-producer reproduction:
+  (cd rust && cargo test --locked -p slub --test cpuhp_online_tests --no-run)
+Result: exit 101; unresolved import `slub::cpuhp::cpuhp_online`.
+Raw log: before-missing-api.log.gz. The test was subsequently renamed to
+`cpuhp_up_tests` and the API was scoped to `cpuhp_up_callbacks` after the
+split-startup review.
+
+Focused native target:
+  (cd rust && cargo test --locked -p slub --test cpuhp_up_tests -- --nocapture)
+Result: 5 passed, 0 failed, 0 ignored. Raw log: after.log.gz.
+
+Complete SLUB profiles:
+  (cd rust && cargo test --locked -p slub)
+  (cd rust && cargo test --release --locked -p slub)
+Result: each profile passed 340 tests in 31 result blocks, with zero failed and
+zero ignored. Raw logs: slub-debug-final.log.gz and slub-release-final.log.gz.
+
+Staged workspace gate:
+  python3 tools/tests/context.py --exercise \
+    docs/evidence/smp-locking/cpuhp-up-20261229/workspace-final.log.gz
+Result: exit 0; 2,058 passed in 359 result blocks; zero failed and zero ignored.
+
+Formatting and lint:
+  (cd rust && cargo fmt --check -p slub)
+  (cd rust && cargo clippy --locked -p slub --all-targets)
+Result: both exited 0. Raw logs: fmt-final.log and clippy-final.log.
+
+Pinned enum probe:
+  gcc -std=c11 -Wall -Werror /tmp/opencode/cpuhp-enum-probe.c \
+    -o /tmp/opencode/cpuhp-enum-probe
+  /tmp/opencode/cpuhp-enum-probe
+Result: BRINGUP_CPU=83 AP_IDLE_DEAD=84 AP_ONLINE=141 TEARDOWN_CPU=142
+AP_ONLINE_IDLE=143 AP_ONLINE_DYN=191 AP_ONLINE_DYN_END=231 AP_ACTIVE=234
+ONLINE=235. Source and output: enum-probe.c and enum-probe.txt.
+
+Focused Miri (job 06c5bb798848, ACKed after review):
+  env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=4096 \
+    python3 tools/tests/run_miri.py -p slub -t cpuhp_up_tests --jobs 1 \
+    --log-dir /tmp/opencode/ferrinux-cpuhp-up-miri/miri
+Result: job exit 0; cpuhp_up_tests rc=0; 5 passed, 0 failed, 0 ignored;
+expected and observed test names are identical. Raw artifacts: miri/ and
+miri-runner.log; job record: miri-job.json. Live `git hash-object` values for
+`rust/mm/slub/src/cpuhp.rs` and `rust/mm/slub/tests/cpuhp_up_tests.rs` were
+38dab3250f7141c85b13b32039cc1b2452983fb7 and
+1f37e99909b0a96874f2f0ac2ffc709050ff452e, identical to `git rev-parse :<path>`;
+`git diff -- <paths>` was empty.
+
+Offline rollback correction:
+  (cd rust && cargo test --locked -p slub --test flush_tests \
+    cpuhp_rollback_failure_keeps_both_errors_observable -- --exact)
+Result before the fix: exit 101, left 235 instead of the pinned partial state
+11. Result after the fix: 1 passed. Raw logs:
+`offline-rollback-before.log.gz` and `offline-rollback-after.log.gz`.
+
+Final two-target Miri (job 85d1d04e30cf, ACKed after review):
+  env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=4096 \
+    python3 tools/tests/run_miri.py -p slub -t cpuhp_up_tests -t flush_tests \
+    --jobs 1 --log-dir /tmp/opencode/ferrinux-cpuhp-final-miri/miri
+Result: job exit 0; cpuhp_up_tests 5/5 and flush_tests 26/26, 31 total with
+zero failed and zero ignored. Expected and observed test names match. Raw
+artifacts: miri-final/, miri-final-runner.log, and miri-final-job.json. Live
+`git hash-object` values for `rust/mm/slub/src/cpuhp.rs`,
+`rust/mm/slub/tests/cpuhp_up_tests.rs`, and `rust/mm/slub/tests/flush_tests.rs`
+were 18e116698a7a9b9e3a4111be7db34b4b279055b4,
+1f37e99909b0a96874f2f0ac2ffc709050ff452e, and
+43ffac1379331a48dac1db5ed5b4b2c28fc7a4c6, identical to `git rev-parse :<path>`;
+`git diff -- <paths>` was empty.
+
+Final corrected payload build and verification:
+  cargo run --locked -p xtask -- build --milestone cpuhp-up-final-20261229 \
+    --record build-record-cpuhp-up-final-20261229.json
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+Result: both exited 0. Final image SHA-256:
+6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74.
+Raw logs and record: payload-final-build.log, payload-final-verify.log.gz,
+payload-final-build-record.json, and payload-final-hashes.txt.
+
+Final QEMU matrix (job 7f0dc9594984, ACKed after review):
+  env TMPDIR=/tmp/opencode \
+    FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    bash tools/tests/run_matrix.sh cpuhp-up-final-20261229
+Result: exit 0; MATRIX pass=20 fail=0 (of 20), all comparisons DIFF-PASS,
+eight first-attempt model completions, and no retries. The image hash remained
+6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74.
+Raw artifacts: matrix-final/, matrix-final-runner.log, and
+matrix-final-job.json. The four regular-boot metadata checks are SKIPPED because
+replacement .meta files were not supplied; no live SMP/IRQ claim is made.
+
+Earlier BP-only payload build and verification:
+  cargo run --locked -p xtask -- build --milestone cpuhp-up-20261229 \
+    --record build-record-cpuhp-up-20261229.json
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+Result: both exited 0 before the offline correction. Candidate image SHA-256:
+e21f932b397a83a9a7291c09eb50729cb383594081194fdbdc33201c6a6c27eb.
+Raw logs and record: payload-build.log, payload-verify.log.gz,
+payload-build-record.json, and payload-hashes.txt.
+
+Earlier BP-only QEMU matrix (job e9f8c1ae71dc, ACKed):
+  env TMPDIR=/tmp/opencode \
+    FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    bash tools/tests/run_matrix.sh cpuhp-up-20261229
+Result: exit 0; MATRIX pass=20 fail=0 (of 20), all comparisons DIFF-PASS,
+eight first-attempt model completions, and no retries. The image hash remained
+e21f932b397a83a9a7291c09eb50729cb383594081194fdbdc33201c6a6c27eb.
+Raw artifacts: matrix/, matrix-runner.log, and matrix-job.json. The four
+regular-boot metadata checks are SKIPPED because replacement .meta files were
+not supplied.
+
+Earlier BP-only artifacts are retained separately and are not final-input
+evidence.

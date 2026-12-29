@@ -1103,7 +1103,7 @@ fn cpuhp_rollback_failure_keeps_both_errors_observable() {
         state.cpuhp.rollback_error[1],
         Some(SlabError::SheafDeferQueueOverflow)
     );
-    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_ONLINE);
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_SLUB_DEAD + 1);
     assert!(!state.cpu_online[1]);
 }
 

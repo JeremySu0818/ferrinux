@@ -1,0 +1,9 @@
+Previous image (preserved at /tmp/opencode/ferrinux-pre-cpuhp-up.bin):
+2f424ffcaeb915a080d7a090ad08e8e0bfc17cce2a7c99d3b12cac5e69d8c3e9
+
+Candidate image (dist/ferrinux-mb1-x86_64.bin):
+e21f932b397a83a9a7291c09eb50729cb383594081194fdbdc33201c6a6c27eb
+
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+Version: 11.1.4
+Matrix job: e9f8c1ae71dc (pending at this writing)

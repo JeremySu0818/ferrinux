@@ -1,0 +1,7 @@
+Waiting for repository Miri slot
+Building 1 Miri test artifacts with cargo +nightly
+Running 1 targets with 1 worker(s); logs: /tmp/opencode/ferrinux-cpuhp-up-miri/miri
+MIRI PARALLEL package=slub jobs=1
+cpuhp_up_tests: rc=0 seconds=3.951 passed=5 failed=0 ignored=0 log=/tmp/opencode/ferrinux-cpuhp-up-miri/miri/cpuhp_up_tests.log
+TOTAL passed=5 failed=0 ignored=0 expected=5
+RESULT PASS
