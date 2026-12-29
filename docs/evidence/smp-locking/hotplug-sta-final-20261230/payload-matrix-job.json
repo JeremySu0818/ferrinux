@@ -1,0 +1,23 @@
+{
+  "id": "61c4b331f3aa",
+  "state": "passed",
+  "started": 1798584238.6492217,
+  "head": "d73a9fcacd1b98ecb633870bd1dfe7822ed7bbb1",
+  "snapshot": "live",
+  "why": "Run the STA-candidate QEMU matrix",
+  "work": "Audit matrix outputs and prepare the separate commit while the boots run",
+  "resume": "Inspect all comparisons and attempts, then finish profile/tooling gates and the local commit if clean",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh payload-hotplug-sta2-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/matrix-sta2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2405994,
+  "exit": 0,
+  "ended": 1798584434.8052843,
+  "delivered_at": 1798584434.9152367
+}

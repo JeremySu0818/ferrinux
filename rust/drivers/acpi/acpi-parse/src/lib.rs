@@ -131,6 +131,50 @@ pub enum AcpiErr {
 
 pub type AcpiResult<T> = core::result::Result<T, AcpiErr>;
 
+/// The `_STA` evaluation result at the post-eject hotplug boundary.  A
+/// missing method is distinct from an error raised while executing it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HotplugStaError {
+    NotFound,
+    Aml(AcpiErr),
+}
+
+/// The pinned `acpi_scan_hot_remove` post-eject decision.  Warning outcomes
+/// suppress post-eject cleanup but still complete the hotplug operation;
+/// failure outcomes remain visible to the notification owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HotplugStaOutcome {
+    Status(u64),
+    Warning(u32),
+    Failure(AcpiErr),
+}
+
+/// Evaluate the post-eject `_STA` result without losing the distinction
+/// between a missing method and an ambiguous interpreter error.
+pub fn hotplug_sta_outcome(result: Result<u64, HotplugStaError>) -> HotplugStaOutcome {
+    match result {
+        Ok(status) => HotplugStaOutcome::Status(status),
+        Err(HotplugStaError::NotFound) => HotplugStaOutcome::Warning(0x0005),
+        Err(HotplugStaError::Aml(error)) => match hotplug_sta_warning_code(error) {
+            Some(code) => HotplugStaOutcome::Warning(code),
+            None => HotplugStaOutcome::Failure(error),
+        },
+    }
+}
+
+/// Return the ACPICA status used by the post-eject `_STA` warning for an
+/// unambiguous evaluation error.  `None` means the error must remain a hotplug
+/// operation failure: `AmlNotInit` and region/model errors do not identify a
+/// unique ACPICA status in this interpreter.
+pub const fn hotplug_sta_warning_code(error: AcpiErr) -> Option<u32> {
+    match error {
+        AcpiErr::AmlOperandType | AcpiErr::AmlBadBufferSize => Some(0x3003),
+        AcpiErr::AmlBadName => Some(0x300d),
+        AcpiErr::AmlPackageLimit => Some(0x300b),
+        _ => None,
+    }
+}
+
 /// The 8-bit ACPI table checksum convention: sum of all bytes over the
 /// table equals 0 (acpi_tb_verify_checksum: `ACPI_SUM8(table_length)`).
 pub fn checksum_ok(table: &[u8]) -> bool {

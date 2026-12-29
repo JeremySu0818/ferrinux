@@ -1,0 +1,23 @@
+{
+  "id": "e38fa238c084",
+  "state": "passed",
+  "started": 1798584241.2826672,
+  "head": "d73a9fcacd1b98ecb633870bd1dfe7822ed7bbb1",
+  "snapshot": "live",
+  "why": "Run STA-candidate SLUB profiles",
+  "work": "Review the outcome diff and matrix evidence while both SLUB profiles run",
+  "resume": "Inspect debug/release logs and counts, then finish the separate local commit if clean",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --offline -p slub && CARGO_BUILD_JOBS=24 cargo test --offline --release -p slub'",
+  "log": "/tmp/opencode/ferrinux-smp-repro/slub-sta2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2406132,
+  "exit": 0,
+  "ended": 1798584242.279286,
+  "delivered_at": 1798584242.513886
+}

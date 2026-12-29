@@ -263,6 +263,44 @@ fn ost_writes_event_and_status_with_empty_buffer() {
 }
 
 #[test]
+fn hotplug_sta_outcomes_are_not_guessed() {
+    use acpi_parse::{HotplugStaError, HotplugStaOutcome};
+
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::NotFound)),
+        HotplugStaOutcome::Warning(0x0005)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlOperandType,))),
+        HotplugStaOutcome::Warning(0x3003)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlBadBufferSize,))),
+        HotplugStaOutcome::Warning(0x3003)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlBadName))),
+        HotplugStaOutcome::Warning(0x300d)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlPackageLimit,))),
+        HotplugStaOutcome::Warning(0x300b)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlNotInit))),
+        HotplugStaOutcome::Failure(AcpiErr::AmlNotInit)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlUnsupportedRegion,))),
+        HotplugStaOutcome::Failure(AcpiErr::AmlUnsupportedRegion)
+    );
+    assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Ok(1)),
+        HotplugStaOutcome::Status(1)
+    );
+}
+
+#[test]
 fn call_rejects_arguments_beyond_declared_count() {
     // INNR returns Arg7 despite declaring zero arguments. OUTR returns
     // INNR, forcing the invalid read through the nested call frame.

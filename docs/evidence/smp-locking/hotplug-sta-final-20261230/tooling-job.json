@@ -1,0 +1,23 @@
+{
+  "id": "6685a4eacad2",
+  "state": "passed",
+  "started": 1798584242.6117456,
+  "head": "d73a9fcacd1b98ecb633870bd1dfe7822ed7bbb1",
+  "snapshot": "live",
+  "why": "Run STA-candidate tooling tests",
+  "work": "Review the outcome evidence and commit message while tooling tests run",
+  "resume": "Inspect the tooling result, then create the separate local Conventional Commit if all gates pass",
+  "command": "python3 -B -m unittest discover -s tools/tests -p 'test_*.py'",
+  "log": "/tmp/opencode/ferrinux-smp-repro/tooling-sta2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2407315,
+  "exit": 0,
+  "ended": 1798584264.604651,
+  "delivered_at": 1798584264.8028839
+}

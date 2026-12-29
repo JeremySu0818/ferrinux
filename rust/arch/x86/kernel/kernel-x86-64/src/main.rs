@@ -26945,17 +26945,24 @@ fn f13_invoke_ost(cpu: usize, event: u32, status: u32) -> AcpiResult<()> {
     f13_cpu_invoke(cpu, b"_OST", &mut args)
 }
 
-fn f13_cpu_status(cpu: usize, args: &mut [exec::ArgVal<'_>]) -> AcpiResult<u64> {
-    let entry = f13_cpu_entry(cpu, b"_STA")?;
+fn f13_cpu_status(
+    cpu: usize,
+    args: &mut [exec::ArgVal<'_>],
+) -> Result<u64, acpi_parse::HotplugStaError> {
+    let entry = f13_cpu_entry(cpu, b"_STA").map_err(|_| acpi_parse::HotplugStaError::NotFound)?;
     let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
     let mut regs = F13GpeRegions;
     let mut out = [0u8; 8];
-    let result = (|| match exec::eval_method_with(entry, args, ns, &mut regs, &mut out)? {
-        exec::OutVal::Int(value) => Ok(value),
-        exec::OutVal::Buf(_) => Err(AcpiErr::AmlOperandType),
+    let result = (|| -> AcpiResult<u64> {
+        match exec::eval_method_with(entry, args, ns, &mut regs, &mut out)? {
+            exec::OutVal::Int(value) => Ok(value),
+            exec::OutVal::Buf(_) => Err(AcpiErr::AmlOperandType),
+        }
     })();
     let cleanup = regs.release_all();
-    result.and_then(|value| cleanup.map(|_| value))
+    result
+        .and_then(|value| cleanup.map(|_| value))
+        .map_err(acpi_parse::HotplugStaError::Aml)
 }
 
 fn f13_cpu_warn_eject_incomplete(cpu: usize, status: u64) {
@@ -26967,6 +26974,19 @@ fn f13_cpu_warn_eject_incomplete(cpu: usize, status: u64) {
         co.bytes(path.as_bytes());
         co.bytes(b": Eject incomplete - status 0x");
         co.hexmin(status);
+    });
+}
+
+fn f13_cpu_warn_status_check_failed(cpu: usize, code: u32) {
+    let path = f13_cpu_entry(cpu, b"")
+        .map(|entry| entry.path_str())
+        .unwrap_or("<n/a>");
+    record_warn(|co| {
+        co.bytes(b"ACPI: \\");
+        co.bytes(path.as_bytes());
+        co.bytes(b": Status check after eject failed (0x");
+        co.hexmin(u64::from(code));
+        co.byte(b')');
     });
 }
 
@@ -27066,7 +27086,17 @@ fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13Notifica
             note.phase = 3;
         }
         3 => {
-            let status = f13_cpu_status(note.cpu, &mut [])?;
+            let status = match acpi_parse::hotplug_sta_outcome(f13_cpu_status(note.cpu, &mut [])) {
+                acpi_parse::HotplugStaOutcome::Status(status) => status,
+                acpi_parse::HotplugStaOutcome::Warning(code) => {
+                    f13_cpu_warn_status_check_failed(note.cpu, code);
+                    note.phase = 4;
+                    return Ok(());
+                }
+                acpi_parse::HotplugStaOutcome::Failure(error) => {
+                    return Err(error.into());
+                }
+            };
             if status & 1 != 0 {
                 // acpi_scan_hot_remove warns but returns success without
                 // post-eject when the device is still enabled.
