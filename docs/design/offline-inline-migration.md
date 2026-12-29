@@ -49,7 +49,13 @@ failure behavior.
 - Staged workspace gate: 2,070 passed (`workspace-debug-final3.log.gz`).
   An earlier attempt failed in the unrelated kobject parallel test
   (`workspace-debug-final2.log.gz`); that target passed alone and the rerun
-  passed. Clippy and formatting checks pass.
+  passed.
+- Payload build/`xtask verify` and QEMU pass 20/20; `flag2048` used the bounded
+  PIT retry on attempt 2, and four regular-boot metadata conditions remain
+  skipped. Image SHA-256:
+  `ec79407dd5a820412c1074dc0bfb7eddaac3cc6aeffc765b9fd7f672125f1ddf`.
+  Evidence: `docs/evidence/smp-locking/qemu-offline-inline-migration-20261229/`.
+- Clippy and formatting checks pass.
 
 No focused or full SLUB SMP Miri result is claimed for this snapshot. Linked
 continuation migration and kernel barrier sequence/head/snapshot/count/

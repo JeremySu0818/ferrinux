@@ -44,8 +44,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   see `docs/design/offline-inline-migration.md` and
   `docs/evidence/smp-locking/offline-inline-migration-20261229/`. Linked
   continuation migration and kernel `rcu_barrier_entrain` remain open. Payload
-  build/verify and QEMU pass 20/20 (four metadata conditions skipped); see
-  `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/`.
+  build/verify and QEMU pass 20/20 for both queue units (four metadata conditions
+  skipped; inline migration used one bounded `flag2048` PIT retry); see
+  `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/` and
+  `docs/evidence/smp-locking/qemu-offline-inline-migration-20261229/`.
 - Online RCU GP snapshots are implemented in `rust/kernel/rcu/src/gp.rs` and
   regressed in `rust/kernel/rcu/tests/boot_concurrency.rs`; see
   `docs/design/cpuhp-boot-state.md` and

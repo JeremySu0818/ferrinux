@@ -1,0 +1,2 @@
+ec79407dd5a820412c1074dc0bfb7eddaac3cc6aeffc765b9fd7f672125f1ddf  dist/ferrinux-mb1-x86_64.bin
+53715a12bd9515a1af13d67cab969618be496ff77cd6402b404669d63eaa4f9a  dist/build-record-offline-inline-migration-20261229.json

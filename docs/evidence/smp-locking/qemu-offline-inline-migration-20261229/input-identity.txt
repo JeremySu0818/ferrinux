@@ -1,0 +1,8 @@
+Base HEAD: a8e9d0df1b53bc8137e444ddd082b618178b6176
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: ec79407dd5a820412c1074dc0bfb7eddaac3cc6aeffc765b9fd7f672125f1ddf
+Build record SHA-256: 53715a12bd9515a1af13d67cab969618be496ff77cd6402b404669d63eaa4f9a
+Matrix: /tmp/matrix-offline-inline-migration-20261229 (preserved in matrix-raw.tar.gz)
+Attempts: seven first-attempt boots; flag2048 passed on attempt 2 with the bounded PIT retry.
+Four regular-boot metadata conditions skipped.
