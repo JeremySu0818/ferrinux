@@ -290,7 +290,13 @@ pub fn rcu_read_lock() {
 }
 
 pub fn rcu_read_unlock() {
-    reader::rcu_read_unlock(&mut *current());
+    rcu_read_unlock_on_cpu(0)
+}
+
+/// Unlock the current task's outermost RCU read-side critical section in
+/// an explicit caller CPU context.
+pub fn rcu_read_unlock_on_cpu(cpu: usize) {
+    reader::rcu_read_unlock_on_cpu(&mut *current(), cpu)
 }
 
 /// A normal GP wait in the serialized BSP execution model. Preemption

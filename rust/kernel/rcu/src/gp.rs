@@ -2650,20 +2650,27 @@ static G_RCU_DATA: Slot<[RcuData; RCU_MODEL_CPUS]> =
     unsafe { Slot::linked([const { RcuData::zeroed() }; RCU_MODEL_CPUS]) };
 static G_GP_STATE: Slot<Machine> = Slot::new(Machine::new());
 
-pub struct ThisCpu(Guard<[RcuData; RCU_MODEL_CPUS]>);
+pub struct ThisCpu(Guard<[RcuData; RCU_MODEL_CPUS]>, usize);
 impl Deref for ThisCpu {
     type Target = RcuData;
     fn deref(&self) -> &RcuData {
-        &self.0[0]
+        &self.0[self.1]
     }
 }
 impl DerefMut for ThisCpu {
     fn deref_mut(&mut self) -> &mut RcuData {
-        &mut self.0[0]
+        &mut self.0[self.1]
     }
 }
 pub fn rcu_data_this_cpu() -> ThisCpu {
-    ThisCpu(rcu_data_cpus())
+    rcu_data_on_cpu(0)
+}
+/// Project the per-CPU bank to an explicit caller CPU without installing a
+/// process-global current-CPU value.  The guard keeps the bank borrowed for
+/// the lifetime of the projection.
+pub fn rcu_data_on_cpu(cpu: usize) -> ThisCpu {
+    assert!(cpu < RCU_MODEL_CPUS, "RCU CPU out of range");
+    ThisCpu(rcu_data_cpus(), cpu)
 }
 pub fn rcu_data_cpus() -> Guard<[RcuData; RCU_MODEL_CPUS]> {
     G_RCU_DATA.borrow()
@@ -2672,7 +2679,119 @@ pub fn gp_state() -> Guard<Machine> {
     G_GP_STATE.borrow()
 }
 
+/// Initialize selected possible CPUs for an already-SMP caller on the
+/// address-stable static bank.  `rcu_init_one` wires every possible CPU's
+/// node and group mask; only bits in `online` receive the prepare and
+/// report-starting online effects.  Existing online CPUs are preserved and
+/// no offline transition is invented.  The machine methods are private so
+/// safe external callers cannot initialize self-referential callback lists
+/// in movable storage.
+pub fn boot_smp_cpus_if_needed(online: u64) {
+    let possible = (1u64 << RCU_MODEL_CPUS) - 1;
+    assert!(online & !possible == 0, "RCU CPU mask out of range");
+    if online == 0 {
+        return;
+    }
+    let mut gp = gp_state();
+    let mut cpus = rcu_data_cpus();
+    let fresh = gp.state.ncpus == 0;
+    if fresh {
+        assert!(
+            cpus.iter().all(|rdp| !rdp.beenonline),
+            "inconsistent uninitialized RCU CPU state"
+        );
+    }
+    // Validate every selected existing online slot before any mutation.  A
+    // panic must not leave a partially initialized bank.
+    for cpu in 0..cpus.len() {
+        if online & (1u64 << cpu) != 0 && cpus[cpu].beenonline {
+            let mask = 1u64 << cpu;
+            assert!(
+                cpus[cpu].grpmask == mask
+                    && cpus[cpu].mynode_is_root
+                    && cpus[cpu].cblist.is_enabled(),
+                "inconsistent initialized RCU CPU state"
+            );
+        }
+    }
+    if fresh {
+        gp.init_node(cpus.len());
+    }
+    // rcu_init_one performs this possible-CPU wiring before any online
+    // events.  Leave existing online slots for boot_cpu's consistency check.
+    for (cpu, rdp) in cpus.iter_mut().enumerate() {
+        if !rdp.beenonline {
+            rdp.mynode_is_root = true;
+            rdp.grpmask = 1u64 << cpu;
+        }
+    }
+    for cpu in 0..cpus.len() {
+        if online & (1u64 << cpu) != 0 {
+            gp.boot_cpu(&mut *cpus, cpu);
+        }
+    }
+}
+
 impl Machine {
+    /// Initialize the single-node state without marking any CPU online.
+    fn init_node(&mut self, cpus_possible: usize) {
+        assert!(
+            cpus_possible != 0 && cpus_possible <= RCU_MODEL_CPUS,
+            "RCU CPU bank out of range"
+        );
+        self.node.blkd_tasks.init();
+        self.node.gp_seq = self.state.gp_seq;
+        self.node.gp_seq_needed = self.state.gp_seq;
+        self.node.completedqs = self.state.gp_seq;
+        self.node.qsmask = 0;
+        self.node.qsmaskinit = 0;
+        self.node.qsmaskinitnext = 0;
+        self.state.ncpus = 0;
+        self.state.n_online_cpus = 0;
+    }
+
+    /// The `rcutree_prepare_cpu` fields represented by this model.
+    fn prepare_cpu(&self, rdp: &mut RcuData) {
+        rdp.qlen_last_fqs_check = 0;
+        rdp.n_force_qs_snap = self.state.n_force_qs;
+        rdp.blimit = crate::DEFAULT_RCU_BLIMIT;
+        if !rdp.cblist.is_enabled() {
+            rdp.cblist.init();
+        }
+        rdp.gp_seq = self.node.gp_seq;
+        rdp.gp_seq_needed = rdp.gp_seq;
+        rdp.cpu_no_qs_norm = true;
+        rdp.core_needs_qs = false;
+        rdp.iw_pending = false;
+        rdp.iw_gp_seq = rdp.gp_seq.wrapping_sub(1);
+        rdp.defer_qs_pending = DEFER_QS_IDLE;
+    }
+
+    /// Initialize one possible CPU, including the online effects of
+    /// `rcutree_report_cpu_starting` for fields present in this model.
+    fn boot_cpu(&mut self, cpus: &mut [RcuData], cpu: usize) {
+        assert!(cpu < cpus.len(), "RCU CPU out of range");
+        let mask = 1u64 << cpu;
+        let rdp = &mut cpus[cpu];
+        if rdp.beenonline {
+            assert!(
+                rdp.grpmask == mask && rdp.mynode_is_root && rdp.cblist.is_enabled(),
+                "inconsistent initialized RCU CPU state"
+            );
+            return;
+        }
+        self.prepare_cpu(rdp);
+        let newcpu = self.node.qsmaskinitnext & mask == 0;
+        self.node.qsmaskinitnext |= mask;
+        if newcpu {
+            self.state.ncpus += 1;
+        }
+        self.state.n_online_cpus += 1;
+        rdp.mynode_is_root = true;
+        rdp.grpmask = mask;
+        rdp.beenonline = true;
+    }
+
     /// Initialize the BSP before reaching the first GP kthread step.
     /// Keep callbacks already enqueued by a cache's early initialization.
     pub fn boot_bsp(&mut self, rdp: &mut RcuData) {

@@ -1,0 +1,27 @@
+{
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "delivered_at": 1798505068.2531233,
+  "disposition": "final release passed; 2039 tests, zero failures/ignored/filtered/mismatches; proper RCU oracle differential also passed",
+  "ended": 1798505068.1116827,
+  "exit": 0,
+  "head": "bffcdc34c503f4cad9c72d200f88b3c70d2214c3",
+  "id": "6dd5a2a8ef0c",
+  "log": "/tmp/opencode/smp-reader-workspace-release-final.log",
+  "miriflags": null,
+  "notice": "delivered",
+  "origin": "/home/jeremy/ferrinux",
+  "pid": 1035662,
+  "raw_log_bytes": 158361,
+  "raw_log_sha256": "fc7fc055da3a98da365bec6e240de4a659c62ada6a71bc0da04a74e065aac637",
+  "resume": "Inspect exit status, all result counts, skipped cases, and live source identity; preserve evidence before ACK",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "snapshot": "live",
+  "started": 1798504691.454686,
+  "state": "passed",
+  "wake_if_idle": false,
+  "why": "Verify final reader-entry and preflight-atomic initialization recovery in a fresh live release workspace",
+  "work": "Finalize final evidence, preserve all superseded candidate logs, and review remaining SMP scheduling and hotplug obligations"
+}

@@ -1,0 +1,28 @@
+{
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "delivered_at": 1798502763.617346,
+  "disposition": "pre-mask candidate evidence; not final mask-aware validation",
+  "ended": 1798502763.4373908,
+  "exit": 0,
+  "head": "bffcdc34c503f4cad9c72d200f88b3c70d2214c3",
+  "id": "dd6e09cb8b66",
+  "log": "/tmp/opencode/smp-reader-workspace-release.log",
+  "miriflags": null,
+  "notice": "delivered",
+  "origin": "/home/jeremy/ferrinux",
+  "pid": 907405,
+  "raw_log_bytes": 158361,
+  "raw_log_sha256": "a647966d63da37a3ecb048744d0e096dd092681b41d947f1c0799aeb3cce0fc5",
+  "resume": "Inspect exit status, all result counts, skipped cases, and live source identity; preserve evidence before ACK",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "snapshot": "live",
+  "started": 1798502376.5182478,
+  "state": "passed",
+  "tested_patch_sha256": "7ef96d5dfa34f658b3cf1b66de56e34e0fd4e10afe14304ba88323f605172c15",
+  "wake_if_idle": false,
+  "why": "Verify explicit per-CPU initialization and reader-context recovery in a fresh live release workspace",
+  "work": "Write the scoped reader recovery evidence and review remaining SMP scheduling and hotplug obligations"
+}

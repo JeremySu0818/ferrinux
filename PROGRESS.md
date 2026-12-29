@@ -28,9 +28,9 @@ Combined debug and 24-job release workspaces passed 2,028 tests (`2d185d3e5c25`,
 
 The earlier `0be734f1ad96` Miri failure and CAS rwlock repair are recorded under
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/`.
-Refcount pass 2,036; DONTUNMAP tests staged; payload, QEMU, public-bulk,
-prefill/Maple Tree, and real SMP/IRQ/hotplug remain open; `smp` recheck
-(initialization blocker) and QEMU is 11.1.4.
+Refcount/DONTUNMAP 2,038; reader final 2,039+oracle-pass; payload, QEMU,
+public-bulk, prefill/Maple Tree, and real SMP/IRQ/hotplug remain open; `smp`
+recheck (initialization blocker), QEMU 11.1.4.
 
 Blocked workers on smp <real SMP scheduling, IRQ interleaving, non-pair record
 readers, live sheaf scheduler callers, and CPU-hotplug execution>

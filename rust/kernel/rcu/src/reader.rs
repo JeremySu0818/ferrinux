@@ -101,13 +101,22 @@ pub fn rcu_read_lock(t: &mut impl RcuTaskState) {
 /// [`RcuTaskState`] to [`crate::gp::RcuBlockedTask`] (the special
 /// word's bit views it reads and clears).
 pub fn rcu_read_unlock(t: &mut impl crate::gp::RcuBlockedTask) {
+    rcu_read_unlock_on_cpu(t, 0)
+}
+
+/// `__rcu_read_unlock` with an explicit caller CPU.  The default entry
+/// above retains the serialized BSP projection; SMP callers select their
+/// own `this_cpu_ptr(&rcu_data)` instead of a process-global CPU value.
+pub fn rcu_read_unlock_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize) {
+    // Validate the explicit context before changing reader nesting.
+    assert!(cpu < crate::gp::RCU_MODEL_CPUS, "RCU CPU out of range");
     fence(Ordering::SeqCst); // barrier(): critical section before exit code
     if rcu_preempt_read_exit(t) == 0 {
         fence(Ordering::SeqCst); // critical-section exit before .s check
         if t.special_s() != 0 {
             // unlikely() in the pin: a diagnostic branch shape, no
             // codegen effect mirrored.
-            rcu_read_unlock_special(t);
+            rcu_read_unlock_special_on_cpu(t, cpu);
         }
     }
     // if (IS_ENABLED(CONFIG_PROVE_LOCKING)) — compile-time OUT: the
@@ -115,15 +124,9 @@ pub fn rcu_read_unlock(t: &mut impl crate::gp::RcuBlockedTask) {
 }
 
 /// `rcu_read_unlock_special` (tree_plugin.h:751) — the
-/// rnp->blkd_tasks / deferred-QS half: LIVE since M-B.32
-/// (docs/design/rcu-reader-block.md) — the M-B.31 fail-loud seam
-/// (the C harness's `g_special_calls`/exit-3 mirror) retired with
-/// the frozen block machinery's arrival. The pinned body reaches
-/// `this_cpu_ptr(&rcu_data)` and the root rnp as SINGLETONS,
-/// parameter-free — mirrored at the composition (the crate
-/// globals, gp.rs) exactly like the C's implicit reach; gp.rs
-/// carries the frozen legs (the env-inert if-branch documented
-/// there).
-fn rcu_read_unlock_special(t: &mut impl crate::gp::RcuBlockedTask) {
-    crate::gp::gp_state().read_unlock_special(t, &mut crate::gp::rcu_data_this_cpu())
+/// rnp->blkd_tasks / deferred-QS half: LIVE since M-B.32.  The pinned body
+/// reaches `this_cpu_ptr(&rcu_data)` in the calling context; the explicit
+/// CPU projection preserves that ownership without a global current CPU.
+fn rcu_read_unlock_special_on_cpu(t: &mut impl crate::gp::RcuBlockedTask, cpu: usize) {
+    crate::gp::gp_state().read_unlock_special(t, &mut crate::gp::rcu_data_on_cpu(cpu))
 }

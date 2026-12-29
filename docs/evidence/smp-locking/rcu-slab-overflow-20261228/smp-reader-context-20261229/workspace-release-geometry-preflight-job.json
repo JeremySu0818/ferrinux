@@ -1,0 +1,27 @@
+{
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "delivered_at": 1798503957.7997968,
+  "disposition": "passed pre-preflight geometry candidate; superseded by preflight atomicity fix and not final validation",
+  "ended": 1798503957.6933227,
+  "exit": 0,
+  "head": "bffcdc34c503f4cad9c72d200f88b3c70d2214c3",
+  "id": "721152cad81e",
+  "log": "/tmp/opencode/smp-reader-workspace-release-geometry.log",
+  "miriflags": null,
+  "notice": "delivered",
+  "origin": "/home/jeremy/ferrinux",
+  "pid": 979970,
+  "raw_log_bytes": 158361,
+  "raw_log_sha256": "672412d7eed77594204d5773db27556806665a0ad3e07f60f11db228d9075673",
+  "resume": "Inspect exit status, all result counts, skipped cases, and live source identity; preserve evidence before ACK",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "snapshot": "live",
+  "started": 1798503546.2018642,
+  "state": "passed",
+  "wake_if_idle": false,
+  "why": "Verify geometry-separated per-CPU initialization and reader recovery in a fresh live release workspace",
+  "work": "Finalize reader evidence with geometry, negative-control, and failed-job records and review remaining SMP scheduling and hotplug obligations"
+}

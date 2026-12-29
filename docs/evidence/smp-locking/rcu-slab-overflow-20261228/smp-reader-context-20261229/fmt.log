@@ -1,0 +1,2 @@
+cargo fmt --check -p rcu -p task -p slub
+exit 0
