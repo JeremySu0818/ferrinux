@@ -39,6 +39,17 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- Partial idle-dead entry validation now rejects an inconsistent state before
+  any mask or callback mutation when the owner has not recorded the required
+  report, migration, or count update. The focused target passes eight tests,
+  the fresh workspace exercise passes 2,155 tests, and SLUB debug/release pass
+  393 each. Payload build/verify passed. Matrix job `d3e235c96beb` passed 20/20
+  but is stale after a comment-only Rust correction. The corrected workspace
+  exercise passes 2,155 tests and final payload build/verify passed. Final QEMU
+  matrix job `a7d1d4f73907` passed 20/20 after a full-log audit. Evidence:
+  `docs/evidence/smp-locking/rcu-offline-partial-state-20261230/`. Valid
+  interrupted-transition recovery and the live payload hotplug caller remain
+  open.
 - The production RCU offline owner now connects the real GP/per-CPU guards and
   outgoing task to `rcutree_report_cpu_dead`, the `CPUHP_RCUTREE_PREP` count
   update, and callback migration through the real `slub_cpu_dead` callback.

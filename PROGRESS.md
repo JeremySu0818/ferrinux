@@ -18,13 +18,15 @@ pass formatting. See `docs/evidence/boot-conditions-20261230/`.
 
 The scoped CPU-unwind guard, deferred-queue claims, CPUHP transition guards,
 and production RCU offline owner preserve reader and callback ownership. The
-ordering/retry repair also passes its focused seven tests. The fresh workspace
-exercise passes 2,154 tests, SLUB debug/release pass 392 each, and 40 tooling
-tests pass; payload build/verify passed. Matrix job `36f951af263e` was rejected
-for a truncated `reg-4096` capture; fresh matrix job `39ef61810f54` passed 20/20
-after an independent full-log audit. See
-`docs/evidence/smp-locking/rcu-offline-ordering-20261230/`,
-`docs/evidence/smp-locking/rcu-offline-owner-20261230/`, and
+ordering/retry repair and partial idle-dead validation pass eight focused
+owner tests; the fresh workspace exercise passes 2,155 tests, SLUB debug/release
+pass 393 each, and 40 tooling tests pass. Payload build/verify passed. Matrix
+job `d3e235c96beb` passed 20/20 but is stale after a comment-only Rust
+correction; final workspace refresh passed 2,155 tests and final payload
+build/verify passed. Final QEMU matrix job `a7d1d4f73907` passed 20/20 after
+an independent full-log audit. See
+`docs/evidence/smp-locking/rcu-offline-partial-state-20261230/`,
+`docs/evidence/smp-locking/rcu-offline-ordering-20261230/`, and
 `docs/evidence/smp-locking/cpuhp-unwind-20261230/`.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,

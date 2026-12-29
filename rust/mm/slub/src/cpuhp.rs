@@ -224,11 +224,25 @@ impl Drop for CpuhpTransitionGuard<'_> {
 /// RCU operations owned by one serialized offline transition.
 ///
 /// The owner is called at the pinned points: the outgoing CPU's QS report,
-/// the `CPUHP_RCUTREE_PREP` count update, and callback migration after the
-/// control-CPU down walk. Validation happens before any state mutation.
+/// the `CPUHP_RCUTREE_PREP` count update, and callback migration on the
+/// control CPU before the lower control-CPU down walk. Validation happens
+/// before any state mutation.
 pub trait CpuhpRcuOwner {
     fn validate(&self, _outgoing: usize, _destination: usize) -> Result<(), SlabError> {
         Ok(())
+    }
+
+    /// Validate with the CPUHP state at entry. Owners with completed
+    /// transition steps can reject an inconsistent partial state before the
+    /// walk skips one of those steps. The default preserves the basic check
+    /// for owners that do not track transition phase.
+    fn validate_at(
+        &self,
+        outgoing: usize,
+        destination: usize,
+        _previous: i32,
+    ) -> Result<(), SlabError> {
+        self.validate(outgoing, destination)
     }
 
     fn report_dead(&mut self, cpu: usize);
@@ -319,6 +333,30 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
         }
         if !self.cpus[destination].cpu_started {
             return Err(SlabError::RcuCpuUnavailable(destination));
+        }
+        Ok(())
+    }
+
+    fn validate_at(
+        &self,
+        outgoing: usize,
+        destination: usize,
+        previous: i32,
+    ) -> Result<(), SlabError> {
+        self.validate(outgoing, destination)?;
+        // The idle report and callback migration precede every control-CPU
+        // state below CPUHP_AP_OFFLINE. The online-count update precedes
+        // every state below CPUHP_RCUTREE_PREP. If the owner has not recorded
+        // those committed steps, entering below the corresponding boundary
+        // is inconsistent and must not silently skip them.
+        if previous <= CPUHP_AP_IDLE_DEAD && !self.reported_dead {
+            return Err(SlabError::CpuhpInvalidState(previous));
+        }
+        if previous < CPUHP_AP_OFFLINE && self.reported_dead && !self.callbacks_migrated {
+            return Err(SlabError::CpuhpInvalidState(previous));
+        }
+        if previous < CPUHP_RCUTREE_PREP && !self.dead_count_updated {
+            return Err(SlabError::CpuhpInvalidState(previous));
         }
         Ok(())
     }
@@ -482,7 +520,7 @@ pub fn cpuhp_offline_with_owner(
     if destination == cpu || !state.cpu_online[destination] {
         return Err(SlabError::RcuBarrierStall);
     }
-    owner.validate(cpu, destination)?;
+    owner.validate_at(cpu, destination, state.cpuhp.cpu_state[cpu])?;
     let guard = CpuhpTransitionGuard::new(state);
     let mut context = OfflineRcuContext { owner, destination };
     cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, Some(&mut context))

@@ -7,7 +7,8 @@ use buddy::{MIGRATE_UNMOVABLE, ZONE_DMA};
 use rcu::{RcuDataRef, RcuHead};
 use rcu_fixture::{test_cache, Storage};
 use slub::cpuhp::{
-    cpuhp_offline_with_owner, CpuhpRcuOwner, RcuOfflineOwner, CPUHP_OFFLINE, CPUHP_RCUTREE_PREP,
+    cpuhp_offline_with_owner, CpuhpRcuOwner, RcuOfflineOwner, CPUHP_AP_IDLE_DEAD, CPUHP_OFFLINE,
+    CPUHP_RCUTREE_PREP,
 };
 use slub::flush::register_slub_cpuhp;
 use slub::sheaf::{new_slab, SlubState};
@@ -306,6 +307,42 @@ fn offline_owner_preserves_reader_and_migrates_callback() {
     task::set_current_on_cpu(1, 1);
     task::rcu_read_unlock();
     assert_eq!(task::task_mut(1).rcu_read_lock_nesting, 0);
+}
+
+#[test]
+fn owner_rejects_idle_dead_state_without_report() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state.cpuhp.cpu_state[1] = CPUHP_AP_IDLE_DEAD;
+    state.cpu_online[1] = false;
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner),
+        Err(SlabError::CpuhpInvalidState(CPUHP_AP_IDLE_DEAD))
+    );
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_IDLE_DEAD);
+    drop(owner);
+    assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 2);
+    assert!(rcu::gp::rcu_data_cpus()[1].cpu_started);
 }
 
 #[test]

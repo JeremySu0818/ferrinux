@@ -1,0 +1,23 @@
+{
+  "id": "e12b80b7f974",
+  "state": "passed",
+  "started": 1798579358.0633955,
+  "head": "e2ee2241926e9ea66192b732c6850a3b988f4aaa",
+  "snapshot": "live",
+  "why": "Build the partial idle-dead validation payload",
+  "work": "Finalize the partial-state evidence and current state while the payload builds",
+  "resume": "Inspect the build record and raw log, verify the image, then run and independently audit the QEMU matrix; keep live hotplug gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone rcu-offline-partial-state-20261230 --record build-record-rcu-offline-partial-state-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/partial-state-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2243403,
+  "exit": 0,
+  "ended": 1798579370.9696503,
+  "delivered_at": 1798579371.0718226
+}
