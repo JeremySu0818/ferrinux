@@ -326,6 +326,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [qemu-atapi-identify-drift](qemu-atapi-identify-drift/README.md)
 - [reclaim](reclaim/README.md)
 - [reeval-tstate](reeval-tstate/README.md)
+- [registry-dynamic-storage](registry-dynamic-storage/README.md)
 - [repair](repair/README.md)
 - [replace-all-20261228](replace-all-20261228/README.md)
 - [replace-all-caller-20261228](replace-all-caller-20261228/README.md)

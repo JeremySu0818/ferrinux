@@ -17,8 +17,10 @@ hotplug, and Miri remain open.
 
 `ctor` is closed by the formal differential at revision
 `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a`
-(`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`). Allocator/VMA
-recovery, registry dynamic storage, public-bulk, and Maple Tree remain open.
+(`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`). Registry remains
+recheck: the 80-cache production probe hits the 64-entry cap; see
+`docs/design/registry-dynamic-storage.md`. Allocator/VMA recovery, public-bulk,
+and Maple Tree remain open.
 Earlier allocator/VMA evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/order-preflight-20261228/`
 and `docs/evidence/directional-munmap-20261228/`. Regular payload/QEMU meta
 conditions remain skipped. Miri is admission-blocked (7,985 MiB available vs
