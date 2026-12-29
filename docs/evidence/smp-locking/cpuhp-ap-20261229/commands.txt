@@ -1,0 +1,29 @@
+Base Ferrinux HEAD: a88f01fa08b5b985d4f86b49881303220490d6e8
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Focused and crate checks (from rust/):
+  cargo test --locked -p slub --test cpuhp_up_tests
+  cargo test --locked -p slub
+  cargo test --release --locked -p slub
+  cargo fmt --check --manifest-path arch/x86/kernel/kernel-x86-64/Cargo.toml
+  cargo fmt --check -p slub
+  cargo clippy --locked -p slub --all-targets
+
+Combined workspace gate (from repository root):
+  python3 tools/tests/context.py --exercise docs/evidence/smp-locking/cpuhp-ap-20261229/workspace-debug-final.log.gz
+
+Combined release workspace (from rust/):
+  cargo test --workspace --release --locked
+
+Payload build and verification (from repository root):
+  cargo run --locked -p xtask -- build --milestone ap-handoff-20261229 --record build-record-ap-handoff-20261229.json
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Passed QEMU job 0ffb6e04dafa (see ../qemu-ap-handoff-20261229/):
+  env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh \
+    ap-handoff-20261229 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+
+The full SLUB SMP Miri group remains unverified. The earlier three-file RCU
+starting/retry candidate and its stopped Miri run are retained separately as
+history; no full AP/RCU offline or live hotplug claim is made.

@@ -1,0 +1,31 @@
+QEMU job 0ffb6e04dafa input identity at review
+
+Base HEAD: a88f01fa08b5b985d4f86b49881303220490d6e8
+Reference HEAD: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot: live; miriflags: null
+
+The tested live Rust content is the serialized AP handoff in exactly three
+staged files. No unstaged or untracked files exist under rust, tools, or tests.
+
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  index blob: 9cc2750838abb2301b8e897d7a0244c69ac88518
+  worktree SHA-256: bbdf4234baebbd6b2a2209c041f690e2672db56f888f03c2ec152ed25c615a53
+  mtime ns: 1798549019327920308
+
+rust/mm/slub/src/cpuhp.rs
+  index blob: a11c0bbab508728f9e8bdaa22a363664b194d673
+  worktree SHA-256: 5b7f4700b92f4cedf8d2f0324d851de67478dac3d00c320cc5a63d1c4882e810
+  mtime ns: 1798548878295906805
+
+rust/mm/slub/tests/cpuhp_up_tests.rs
+  index blob: 434e743a747902977c745c0264065f2974b6e1ff
+  worktree SHA-256: 5d955f547fa4d1f65070342e1b5c30195a5cd8a257ccbed0073215e3db85a732
+  mtime ns: 1798548858997035195
+
+Image SHA-256: 1f958d2becc99fdaa390bb61dcb7fdc3940a08625b7506e4c7c4624b92d85f9b
+Image matches payload-build-record.json and every runner kernel path.
+QEMU version: 11.1.4
+
+Raw review: 20 comparisons, 20 DIFF-PASS, 8 first-attempt boots, 0 retries,
+4 regular-boot metadata condition checks SKIPPED (replacement .meta absent).
+Each boot log has one init completion sentinel and no panic/pit-fail marker.

@@ -12,11 +12,12 @@ Miri `6eec72a6b67e`, `635d62f1f0a8`, and stopped `5d70c8320fbd` remain
 failed/unverified; the full 149-test gate is open. The corrected
 `cpu_started`/`beenonline` model passes host RCU 46/46 and workspace
 2,059/2,059 in both profiles; focused Miri `aef31a7429c2` passed 7/7. Payload
-verify and QEMU `49191c863a46` passed 20/20 (four metadata checks skipped).
-Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/` and
-`docs/evidence/smp-locking/qemu-rcu-starting-model-20261229/`.
-Next: full Miri when memory permits. AP handoff needs serialized callback and
-zonelist ownership; offline RCU needs per-CPU callback ownership.
+verify and QEMU `0ffb6e04dafa` passed 20/20 (four metadata checks skipped).
+Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
+`docs/evidence/smp-locking/cpuhp-ap-20261229/`, and
+`docs/evidence/smp-locking/qemu-ap-handoff-20261229/`.
+Next: full Miri when memory permits. The bounded AP SLUB handoff is implemented;
+offline RCU still needs per-CPU callback ownership and barrier state.
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,

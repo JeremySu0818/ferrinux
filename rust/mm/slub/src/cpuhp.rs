@@ -32,6 +32,12 @@ pub const CPUHP_SLUB_DEAD: i32 = 10;
 /// `CPUHP_BRINGUP_CPU` (include/linux/cpuhotplug.h:125), the last
 /// control-CPU/BP state before the AP STARTING section.
 pub const CPUHP_BRINGUP_CPU: i32 = 83;
+/// `CPUHP_AP_ONLINE` (include/linux/cpuhotplug.h:189).
+pub const CPUHP_AP_ONLINE: i32 = 141;
+/// `CPUHP_TEARDOWN_CPU` (include/linux/cpuhotplug.h:190).
+pub const CPUHP_TEARDOWN_CPU: i32 = 142;
+/// `CPUHP_AP_ONLINE_IDLE` (include/linux/cpuhotplug.h:193).
+pub const CPUHP_AP_ONLINE_IDLE: i32 = 143;
 /// `CPUHP_ONLINE` (include/linux/cpuhotplug.h:246).  The values were
 /// checked by compiling the unmodified enum at this pin.
 pub const CPUHP_ONLINE: i32 = 235;
@@ -342,12 +348,15 @@ pub fn cpuhp_up_callbacks(
         return Err(SlabError::CpuhpTransitionActive);
     }
     state.cpuhp.transition_active = true;
-    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, target);
+    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, target, target);
     state.cpuhp.transition_active = false;
     result
 }
 
-fn cpuhp_up_callbacks_inner(
+/// Run the control-CPU/BP walk while preserving the final AP/online target.
+/// This is the `_cpu_up` split: the BP range ends at `CPUHP_BRINGUP_CPU`, but
+/// `st->target` continues to name the final requested state.
+pub fn cpuhp_up_callbacks_with_target(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
@@ -357,20 +366,54 @@ fn cpuhp_up_callbacks_inner(
     if cpu >= NR_POSSIBLE_CPUS {
         return Err(SlabError::CpuOutOfRange(cpu));
     }
-    if !(CPUHP_OFFLINE..=CPUHP_BRINGUP_CPU).contains(&target) {
+    if !(CPUHP_BRINGUP_CPU..=CPUHP_ONLINE).contains(&target) {
         return Err(SlabError::CpuhpInvalidState(target));
+    }
+    if state.cpuhp.transition_active {
+        return Err(SlabError::CpuhpTransitionActive);
+    }
+    state.cpuhp.transition_active = true;
+    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, CPUHP_BRINGUP_CPU, target);
+    state.cpuhp.transition_active = false;
+    result
+}
+
+fn cpuhp_up_callbacks_inner(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    bp_target: i32,
+    final_target: i32,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if !(CPUHP_OFFLINE..=CPUHP_BRINGUP_CPU).contains(&bp_target) {
+        return Err(SlabError::CpuhpInvalidState(bp_target));
+    }
+    if final_target < bp_target || final_target > CPUHP_ONLINE {
+        return Err(SlabError::CpuhpInvalidState(final_target));
     }
     let previous = state.cpuhp.cpu_state[cpu];
     // _cpu_up returns without changing state when the requested target has
     // already been reached, including a later AP state.
-    if previous >= target {
+    if previous >= final_target {
         return Ok(());
     }
-    if !(CPUHP_OFFLINE..=CPUHP_BRINGUP_CPU).contains(&previous) {
+    if previous > bp_target {
+        // The AP hotplug thread owns the later states.  Preserve the final
+        // target without rerunning the BP range.
+        state.cpuhp.target[cpu] = final_target;
+        state.cpuhp.bringup[cpu] = true;
+        state.cpuhp.rollback[cpu] = false;
+        return Ok(());
+    }
+    if !(CPUHP_OFFLINE..=bp_target).contains(&previous) {
         return Err(SlabError::CpuhpInvalidState(previous));
     }
 
-    state.cpuhp.target[cpu] = target;
+    state.cpuhp.target[cpu] = final_target;
     state.cpuhp.bringup[cpu] = true;
     state.cpuhp.rollback[cpu] = false;
     state.cpuhp.last_error[cpu] = None;
@@ -382,15 +425,129 @@ fn cpuhp_up_callbacks_inner(
         zonelist,
         cpu,
         previous,
-        target,
+        bp_target,
         UpRangeMode::Rollback,
     )?;
 
+    state.cpuhp.cpu_state[cpu] = bp_target;
+    state.cpuhp.target[cpu] = final_target;
+    state.cpuhp.bringup[cpu] = true;
+    state.cpuhp.rollback[cpu] = false;
+    // The architecture owns cpu_online and the later AP/RCU publication.
+    Ok(())
+}
+
+/// `notify_cpu_starting`: advance the AP STARTING range without failing the
+/// transition.  The final online target is retained, but the online mask is
+/// deliberately not published here.
+pub fn notify_cpu_starting(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if !(CPUHP_OFFLINE..=CPUHP_ONLINE).contains(&target) {
+        return Err(SlabError::CpuhpInvalidState(target));
+    }
+    if state.cpuhp.transition_active {
+        return Err(SlabError::CpuhpTransitionActive);
+    }
+    state.cpuhp.transition_active = true;
+    let result = notify_cpu_starting_inner(state, model, zonelist, cpu, target);
+    state.cpuhp.transition_active = false;
+    result
+}
+
+fn notify_cpu_starting_inner(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    let previous = state.cpuhp.cpu_state[cpu];
+    let ap_target = target.min(CPUHP_AP_ONLINE);
+    if previous >= ap_target {
+        return Ok(());
+    }
+    if !(CPUHP_OFFLINE..=CPUHP_ONLINE).contains(&previous) {
+        return Err(SlabError::CpuhpInvalidState(previous));
+    }
+    state.cpuhp.bringup[cpu] = true;
+    state.cpuhp.rollback[cpu] = false;
+    invoke_up_range_nofail(state, model, zonelist, cpu, previous, ap_target);
+    state.cpuhp.cpu_state[cpu] = ap_target;
+    Ok(())
+}
+
+/// Publish the architecture online bit after AP STARTING.  This is separate
+/// from the callback walk and is idempotent, like `set_cpu_online`.
+pub fn set_cpu_online(state: &mut SlubState, cpu: usize, online: bool) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    state.cpu_online[cpu] = online;
+    Ok(())
+}
+
+/// Advance the AP hotplug-thread online range after mask publication.  Callback
+/// failures use the existing rollback path and retain the original error.
+pub fn cpuhp_ap_online(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if !(CPUHP_AP_ONLINE..=CPUHP_ONLINE).contains(&target) {
+        return Err(SlabError::CpuhpInvalidState(target));
+    }
+    if state.cpuhp.transition_active {
+        return Err(SlabError::CpuhpTransitionActive);
+    }
+    state.cpuhp.transition_active = true;
+    let result = cpuhp_ap_online_inner(state, model, zonelist, cpu, target);
+    state.cpuhp.transition_active = false;
+    result
+}
+
+fn cpuhp_ap_online_inner(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    target: i32,
+) -> Result<(), SlabError> {
+    let previous = state.cpuhp.cpu_state[cpu];
+    if previous >= target {
+        return Ok(());
+    }
+    if !(CPUHP_AP_ONLINE..=CPUHP_ONLINE).contains(&previous) {
+        return Err(SlabError::CpuhpInvalidState(previous));
+    }
+    state.cpuhp.target[cpu] = target;
+    state.cpuhp.bringup[cpu] = true;
+    state.cpuhp.rollback[cpu] = false;
+    invoke_up_range(
+        state,
+        model,
+        zonelist,
+        cpu,
+        previous,
+        target,
+        UpRangeMode::Rollback,
+    )?;
     state.cpuhp.cpu_state[cpu] = target;
     state.cpuhp.target[cpu] = target;
     state.cpuhp.bringup[cpu] = true;
     state.cpuhp.rollback[cpu] = false;
-    // The architecture owns cpu_online and the later AP/RCU publication.
     Ok(())
 }
 
@@ -473,4 +630,29 @@ fn invoke_up_range(
         }
     }
     Ok(())
+}
+
+/// Invoke startup callbacks through `target` without aborting on callback
+/// errors.  The first error remains observable in `last_error`, while later
+/// states still run, matching `cpuhp_invoke_callback_range_nofail`.
+fn invoke_up_range_nofail(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    start: i32,
+    target: i32,
+) {
+    let mut current = start;
+    while current < target {
+        current += 1;
+        state.cpuhp.cpu_state[cpu] = current;
+        if let Some(callback) = state.cpuhp.callback(current, true) {
+            if let Err(error) = callback(state, model, zonelist, cpu) {
+                if state.cpuhp.last_error[cpu].is_none() {
+                    state.cpuhp.last_error[cpu] = Some(error);
+                }
+            }
+        }
+    }
 }

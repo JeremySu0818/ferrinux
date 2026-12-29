@@ -1,0 +1,18 @@
+Base Ferrinux HEAD: a88f01fa08b5b985d4f86b49881303220490d6e8
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Passed QEMU job 0ffb6e04dafa:
+  env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh \
+    ap-handoff-20261229 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+
+QEMU version: 11.1.4.
+Result: exit 0; 20/20 DIFF-PASS; eight first-attempt model completions; no
+retries. Four regular-boot metadata condition checks were SKIPPED because
+replacement .meta files were not supplied.
+
+Image SHA-256:
+  1f958d2becc99fdaa390bb61dcb7fdc3940a08625b7506e4c7c4624b92d85f9b
+
+The full SLUB SMP Miri gate remains open; this matrix is not a substitute for
+it or for live SMP/IRQ/hotplug verification.

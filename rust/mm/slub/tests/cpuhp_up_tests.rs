@@ -4,7 +4,10 @@ mod rcu_fixture;
 
 use buddy::ZONE_DMA;
 use rcu_fixture::Storage;
-use slub::cpuhp::{cpuhp_up_callbacks, CPUHP_BRINGUP_CPU, CPUHP_OFFLINE};
+use slub::cpuhp::{
+    cpuhp_ap_online, cpuhp_up_callbacks, cpuhp_up_callbacks_with_target, notify_cpu_starting,
+    set_cpu_online, CPUHP_AP_ONLINE, CPUHP_BRINGUP_CPU, CPUHP_OFFLINE, CPUHP_ONLINE,
+};
 use slub::sheaf::{SlubState, NR_POSSIBLE_CPUS};
 use slub::slab::SlabError;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,6 +50,36 @@ fn startup_10(
     } else {
         Ok(())
     }
+}
+
+fn startup_84(
+    state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    record('S', 84, state, cpu);
+    Err(SlabError::RcuQueueOverflow)
+}
+
+fn startup_85(
+    state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    record('S', 85, state, cpu);
+    Ok(())
+}
+
+fn startup_143(
+    state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    cpu: usize,
+) -> Result<(), SlabError> {
+    record('S', 143, state, cpu);
+    Err(SlabError::RcuQueueOverflow)
 }
 
 fn teardown_8(
@@ -276,4 +309,68 @@ fn up_rejects_ap_target_and_preserves_later_state() {
     assert!(events().is_empty());
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_BRINGUP_CPU + 1);
     assert!(!state.cpu_online[1]);
+}
+
+#[test]
+fn ap_target_preserves_final_target_and_publication_boundary() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset();
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state.cpuhp.cpu_state[1] = CPUHP_OFFLINE;
+    state.cpuhp.target[1] = CPUHP_OFFLINE;
+    state.cpu_online[1] = false;
+    register(&mut state, 6, Some(startup_6), Some(teardown_6));
+    register(&mut state, 10, Some(startup_10), Some(teardown_8));
+    register(&mut state, 84, Some(startup_84), None);
+    register(&mut state, 85, Some(startup_85), None);
+
+    cpuhp_up_callbacks_with_target(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE).unwrap();
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_BRINGUP_CPU);
+    assert_eq!(state.cpuhp.target[1], CPUHP_ONLINE);
+    assert!(!state.cpu_online[1]);
+    assert_eq!(events(), vec![('S', 6, 6, false), ('S', 10, 10, false)]);
+
+    notify_cpu_starting(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE).unwrap();
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_ONLINE);
+    assert_eq!(state.cpuhp.target[1], CPUHP_ONLINE);
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
+    assert!(events().contains(&('S', 85, 85, false)));
+
+    set_cpu_online(&mut state, 1, true).unwrap();
+    assert!(state.cpu_online[1]);
+    cpuhp_ap_online(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE).unwrap();
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_ONLINE);
+    assert_eq!(state.cpuhp.target[1], CPUHP_ONLINE);
+    assert!(state.cpu_online[1]);
+
+    let event_count = events().len();
+    notify_cpu_starting(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE).unwrap();
+    cpuhp_ap_online(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE).unwrap();
+    assert_eq!(events().len(), event_count);
+}
+
+#[test]
+fn ap_online_failure_preserves_mask_and_original_error() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset();
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state.cpuhp.cpu_state[1] = CPUHP_AP_ONLINE;
+    state.cpuhp.target[1] = CPUHP_ONLINE;
+    state.cpu_online[1] = true;
+    register(&mut state, 143, Some(startup_143), None);
+
+    assert_eq!(
+        cpuhp_ap_online(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_ONLINE),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_ONLINE);
+    assert_eq!(state.cpuhp.target[1], CPUHP_AP_ONLINE);
+    assert!(state.cpuhp.rollback[1]);
+    assert!(state.cpu_online[1]);
+    assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
 }

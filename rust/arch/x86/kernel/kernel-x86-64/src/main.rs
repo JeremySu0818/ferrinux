@@ -3497,7 +3497,27 @@ static mut F3C_MEMMAP_BOOT_PAGES: u64 = 0;
 // M-B.13e: the SlubState .bss static (~470 KB — the const-fn init →
 // .bss NOLOAD; the single-shot boot; design §3.15 (ii)). The slab side
 // table + the sheaf pool + the node lists/barns/cache_sheaves.
-static mut MB13E_SLUB_STATE: slub::sheaf::SlubState = slub::sheaf::SlubState::new();
+/// Build the payload's boot-time SLUB/CPUHP state without changing the
+/// all-online differential fixture in `SlubState::new()`.  The BSP is online;
+/// secondary possible CPUs remain offline until the serialized AP handoff.
+const fn slub_boot_state() -> slub::sheaf::SlubState {
+    let mut state = slub::sheaf::SlubState::new();
+    state.cpu_online = [true, false, false, false];
+    state.cpuhp.cpu_state = [
+        slub::cpuhp::CPUHP_ONLINE,
+        slub::cpuhp::CPUHP_OFFLINE,
+        slub::cpuhp::CPUHP_OFFLINE,
+        slub::cpuhp::CPUHP_OFFLINE,
+    ];
+    state.cpuhp.target = state.cpuhp.cpu_state;
+    state.cpuhp.bringup = [true, false, false, false];
+    state.cpuhp.rollback = [false; 4];
+    state.cpuhp.last_error = [None; 4];
+    state.cpuhp.rollback_error = [None; 4];
+    state
+}
+
+static mut MB13E_SLUB_STATE: slub::sheaf::SlubState = slub_boot_state();
 
 // M-B.19b.3: the VmapState .bss static (~532 KB — new_zero() all-zero
 // const init → .bss NOLOAD; the :983-984 defaults (nr=1/zone=1) are
@@ -5335,6 +5355,33 @@ struct Mb9ZoneModel {
     zone_populated: [bool; MB9_MAX_NR_ZONES],
 }
 
+/// The populated-zone list shared by SLUB initialization and the AP
+/// bring-up callbacks.  It owns its storage so the callback borrows cannot
+/// outlive the boot frame.
+#[derive(Clone, Copy)]
+struct Mb9Zonelist {
+    entries: [usize; MB9_MAX_NR_ZONES],
+    len: usize,
+}
+
+impl Mb9Zonelist {
+    fn new(model: &Mb9ZoneModel) -> Self {
+        let mut entries = [0; MB9_MAX_NR_ZONES];
+        let mut len = 0;
+        for i in (0..MB9_MAX_NR_ZONES).rev() {
+            if model.zone_present[i] > 0 {
+                entries[len] = i;
+                len += 1;
+            }
+        }
+        Self { entries, len }
+    }
+
+    fn as_slice(&self) -> &[usize] {
+        &self.entries[..self.len]
+    }
+}
+
 /// Span loop (mm_init.c:1768-1787) + get_pfn_range_for_nid (:1638-1654) +
 /// calculate_node_totalpages (:1277-1318).
 fn mb9_zone_model(memory: &memblock::RegionList, max_low_pfn: u64) -> Mb9ZoneModel {
@@ -6572,20 +6619,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
 /// captures into the stack buffer + emits via record() (the ts=0 slice
 /// invariant). Position: after the buddy seeding + before
 /// mb12/Memory: (the golden SLUB 0.079371 < Memory: 0.626127).
-fn mb13e_slub_init(zone_model: &Mb9ZoneModel) {
-    // The zonelist (the zones with memory, descending index — the
-    // baseline fallback order; the zonelist filter admits zone <=
-    // highest_zoneidx = gfp_zone(GFP_KERNEL) = ZONE_NORMAL).
-    let mut zl = [0usize; MB9_MAX_NR_ZONES];
-    let mut nzl = 0;
-    for i in (0..MB9_MAX_NR_ZONES).rev() {
-        if zone_model.zone_present[i] > 0 {
-            zl[nzl] = i;
-            nzl += 1;
-        }
-    }
-    let zonelist = &zl[..nzl];
-
+fn mb13e_slub_init(zonelist: &Mb9Zonelist) {
     // SAFETY: single-threaded early boot, interrupts disabled, sole
     // accessor (the MB11/MB5C static invariants).
     unsafe {
@@ -6607,9 +6641,13 @@ fn mb13e_slub_init(zone_model: &Mb9ZoneModel) {
         // (kernel/rcu/tree.c:4953-4977). Keep the later announcement
         // window separate from this state producer.
         rcu::gp::boot_smp_cpus_if_needed(0b0001);
-        if let Err(err) =
-            slub::init_chain::kmem_cache_init(state, model, zonelist, &order_cfg, &mut banner)
-        {
+        if let Err(err) = slub::init_chain::kmem_cache_init(
+            state,
+            model,
+            zonelist.as_slice(),
+            &order_cfg,
+            &mut banner,
+        ) {
             panic_model_slub_init_fail(err);
         }
         // The banner emission (the ts=0 slice invariant — record();
@@ -14969,6 +15007,10 @@ static F21_SYNC_REQ: [core::sync::atomic::AtomicU32; 4] = [
     core::sync::atomic::AtomicU32::new(0),
 ];
 
+/// Offset distinguishing the SLUB AP-STARTING request from the ordinary TSC
+/// request (`cpu + 1`) in `F21_SYNC_REQ`.
+const F21_SLUB_NOTIFY_REQ_BIAS: u32 = 4;
+
 // F.21b: the delay-calibration state. `F21_LPJ[cpu]` is the
 // `cpu_data(cpu).loops_per_jiffy` slot that `ap_calibrate_delay`
 // stores (smpboot.c:224) — with the no-hotplug payload each cpu
@@ -15267,6 +15309,16 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
     // The boot driver serializes concurrent AP initializers; online
     // publication remains after TSC synchronization and calibration.
     rcu::gp::boot_smp_cpus_if_needed(1u64 << c);
+    // Ask the control CPU to complete the SLUB AP-STARTING walk before TSC
+    // synchronization.  A distinct request value reuses the existing slot;
+    // the AP waits for the control CPU to acknowledge it.
+    F21_SYNC_REQ[c].store(
+        c as u32 + 1 + F21_SLUB_NOTIFY_REQ_BIAS,
+        core::sync::atomic::Ordering::SeqCst,
+    );
+    while F21_SYNC_REQ[c].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+        f21_pause();
+    }
     // Check TSC synchronization with the control CPU
     // (start_secondary, smpboot.c:283).
     f21_check_tsc_sync_target(c);
@@ -15923,6 +15975,69 @@ fn f22_mtrr_init_finalize() {
     }
 }
 
+/// Run the control-CPU/BP portion of a secondary CPU's SLUB transition.
+fn f21_slub_bp_up(cpu: usize, zonelist: &Mb9Zonelist) {
+    // SAFETY: the control CPU is the sole SLUB/model writer during the
+    // serialized handoff.  The AP only accesses atomic request slots.
+    let state = unsafe { &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE) };
+    let model = unsafe {
+        &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>()
+    };
+    if let Err(err) = slub::cpuhp::cpuhp_up_callbacks_with_target(
+        state,
+        model,
+        zonelist.as_slice(),
+        cpu,
+        slub::cpuhp::CPUHP_ONLINE,
+    ) {
+        panic_model_slub_cpuhp_fail(err, cpu);
+    }
+}
+
+/// Complete AP STARTING on the control CPU while the AP waits for the request
+/// to be acknowledged.  The online mask remains unpublished at this point.
+fn f21_slub_notify_starting(cpu: usize, zonelist: &Mb9Zonelist) {
+    // SAFETY: see `f21_slub_bp_up`; the AP is blocked on the atomic request.
+    let state = unsafe { &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE) };
+    let model = unsafe {
+        &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>()
+    };
+    if let Err(err) = slub::cpuhp::notify_cpu_starting(
+        state,
+        model,
+        zonelist.as_slice(),
+        cpu,
+        slub::cpuhp::CPUHP_ONLINE,
+    ) {
+        panic_model_slub_cpuhp_fail(err, cpu);
+    }
+}
+
+/// Publish the SLUB online bit before advancing the later AP online range.
+fn f21_slub_publish_online(cpu: usize, zonelist: &Mb9Zonelist) {
+    // SAFETY: the control CPU retains ownership through both operations.
+    let state = unsafe { &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE) };
+    let model = unsafe {
+        &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>()
+    };
+    if let Err(err) = slub::cpuhp::set_cpu_online(state, cpu, true) {
+        panic_model_slub_cpuhp_fail(err, cpu);
+    }
+    if let Err(err) = slub::cpuhp::cpuhp_ap_online(
+        state,
+        model,
+        zonelist.as_slice(),
+        cpu,
+        slub::cpuhp::CPUHP_ONLINE,
+    ) {
+        panic_model_slub_cpuhp_fail(err, cpu);
+    }
+}
+
+fn panic_model_slub_cpuhp_fail(_err: slub::slab::SlabError, cpu: usize) -> ! {
+    panic_model_f21(b"slub-cpuhp", cpu as u64)
+}
+
 /// The F.21a bring-up (bringup_nonboot_cpus → the HOTPLUG_PARALLEL
 /// path: `cpuhp_bringup_mask(CPUHP_BP_KICK_AP)` then `... CPUHP_ONLINE`
 /// over the PRESENT mask minus the boot CPU; kernel/cpu.c:1830-1882).
@@ -15930,7 +16045,7 @@ fn f22_mtrr_init_finalize() {
 /// mtrr_save_state leg of native_kick_ap (mtrr.c:601-610) is
 /// implemented as `f22_mtrr_save_state` (F.22, in the kick loop
 /// above).
-fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
+fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelist) -> u64 {
     let tramp = f21_install_trampoline();
     // F.21b: seed the calibration state BEFORE any AP overwrites the
     // global — cpu_data(0).loops_per_jiffy is the start_kernel-era
@@ -16079,6 +16194,9 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
             }
             f21_pause();
         }
+        // The control-CPU/BP SLUB walk precedes the AP release and its
+        // AP-STARTING request.  It preserves the final online target.
+        f21_slub_bp_up(cpu, zonelist);
         // SYNC_STATE_SHOULD_ONLINE release.
         F21_CALLIN[cpu].store(2, core::sync::atomic::Ordering::SeqCst);
         loop {
@@ -16088,11 +16206,16 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
             // Serve the AP's queued check_tsc_sync_source (it blocks
             // in its target rendezvous meanwhile — same as C's
             // callfunc on cpu0).
-            if F21_SYNC_REQ[cpu].load(core::sync::atomic::Ordering::SeqCst) == cpu as u32 + 1 {
+            let request = F21_SYNC_REQ[cpu].load(core::sync::atomic::Ordering::SeqCst);
+            if request == cpu as u32 + 1 + F21_SLUB_NOTIFY_REQ_BIAS {
+                f21_slub_notify_starting(cpu, zonelist);
+                F21_SYNC_REQ[cpu].store(0, core::sync::atomic::Ordering::SeqCst);
+            } else if request == cpu as u32 + 1 {
                 F21_SYNC_REQ[cpu].store(0, core::sync::atomic::Ordering::SeqCst);
                 f21_check_tsc_sync_source(cpu);
             }
             if (F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst) >> cpu) & 1 != 0 {
+                f21_slub_publish_online(cpu, zonelist);
                 break;
             }
             if unsafe { rdtsc() } > deadline {
@@ -16166,7 +16289,7 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
 /// Position: after the mb25 SRCU pair, before "Memory:" (golden +
 /// real order: tmigr_init is an early_initcall before smp_init; the
 /// announce lines ride the bringup inside smp_init).
-fn mb33_smpbringup_window(zp: usize) {
+fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     // B-33-1a: the topology state-machine boot gates (the mb27/mb29/
     // mb32 token-scan pattern; nr_cpus=/maxcpus= rewrite setup_max_
     // cpus, possible_cpus= the possible map, nosmp forces UP).
@@ -16232,7 +16355,7 @@ fn mb33_smpbringup_window(zp: usize) {
     // set, and the LAPIC INIT/SIPI kicks + the online waits between
     // (f21_bringup_secondary_cpus). The mb33-era announcement
     // composition is deleted; this window is re-earned byte-exact.
-    let online = f21_bringup_secondary_cpus(ncpus, nnodes);
+    let online = f21_bringup_secondary_cpus(ncpus, nnodes, zonelist);
 
     // --- L150: smp_init's completion (kernel/smp.c:1129-1131,
     // num_online_nodes()/num_online_cpus() — num_online_cpus() is now
@@ -30406,6 +30529,7 @@ fn mb5c_memory_accounting(zp: usize) {
         f16d2_oem_banner();
 
         let zone_model = mb9_zone_model(memory, max_low_pfn);
+        let zonelist = Mb9Zonelist::new(&zone_model);
         mb9_zone_cluster(memory, &zone_model);
 
         // --- F.3b (calc_nr_kernel_pages RE-TIME, mm_init.c:1856): the
@@ -30623,7 +30747,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // banner emits via record() (the ts=0 slice invariant). Position:
         // after the buddy seeding + before mb12/Memory: (the golden SLUB
         // 0.079371 < Memory: 0.626127).
-        mb13e_slub_init(&zone_model);
+        mb13e_slub_init(&zonelist);
 
         // (F.7b's IOAPIC probe + F.15b's acpi_boot_init era MOVED
         // upstream-correct to the NUMA/zone bracket above; the
@@ -30717,7 +30841,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // boot-mid-window-slice.md §14). Golden order: after the SRCU
         // pair, before "Memory:" (the L147-149 calibrate drops + L151
         // BogoMIPS legs are the B-33-2 deferred calibration domain).
-        mb33_smpbringup_window(zp);
+        mb33_smpbringup_window(zp, &zonelist);
 
         // --- M-B.12d: the flag-boot runtime-free-path exercise
         // (design §3.11.2 d-d): the Q/W sequence over the seeded
