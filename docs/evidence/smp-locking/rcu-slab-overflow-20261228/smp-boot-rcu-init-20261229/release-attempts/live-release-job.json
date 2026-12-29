@@ -1,0 +1,24 @@
+{
+  "id": "3d1f41834c8c",
+  "state": "passed",
+  "started": 1798509472.7390974,
+  "head": "4cbd5f868aa8d02eb43bbdd132c207e3661eb557",
+  "snapshot": "live",
+  "why": "Retry full release workspace with required evidence inputs",
+  "work": "Review the boot guard fix and preserve the snapshot-input failure",
+  "resume": "Inspect live source identity, raw logs, and all test counts before ACK; do not treat the snapshot failure as a code regression",
+  "command": "bash -c 'cd rust && cargo test --workspace --locked --release'",
+  "log": "/tmp/opencode/workspace-boot-guard-release-live-job.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1260590,
+  "exit": 0,
+  "ended": 1798509534.361422,
+  "delivered_at": 1798509534.639163
+}

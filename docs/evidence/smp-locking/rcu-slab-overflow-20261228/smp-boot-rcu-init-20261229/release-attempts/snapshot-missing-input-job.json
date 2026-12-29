@@ -1,0 +1,25 @@
+{
+  "id": "a3dc937a3029",
+  "state": "failed",
+  "started": 1798509430.6439528,
+  "head": "4cbd5f868aa8d02eb43bbdd132c207e3661eb557",
+  "snapshot": "92cd2fa39f1c065286a71a01a09c8d793df7fc527de3ed4ca1f3737084f43ae2",
+  "why": "Run full release workspace for boot guard fix",
+  "work": "Prepare focused Miri evidence and review remaining registry and SMP boundaries",
+  "resume": "Inspect workspace counts, exit status, and staged snapshot identity before ACK; do not claim general SMP closure",
+  "command": "bash -c 'cd rust && cargo test --workspace --locked --release'",
+  "log": "/tmp/opencode/workspace-boot-guard-release-job.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1257642,
+  "exit": 101,
+  "ended": 1798509458.3031535,
+  "delivered_at": 1798509458.5269406,
+  "matches_index": true
+}

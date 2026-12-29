@@ -1,0 +1,24 @@
+{
+  "package": "rcu",
+  "jobs": 1,
+  "targets": [
+    {
+      "target": "boot_concurrency",
+      "returncode": 0,
+      "seconds": 1.1491035209910478,
+      "expected_tests": [
+        "boot_initialization_waits_for_runtime_guards",
+        "concurrent_online_initialization_is_serialized"
+      ],
+      "observed_tests": [
+        "boot_initialization_waits_for_runtime_guards",
+        "concurrent_online_initialization_is_serialized"
+      ],
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/opencode/miri-boot-guard-20261229-4cbd5f86/boot_concurrency.log",
+      "error": ""
+    }
+  ]
+}

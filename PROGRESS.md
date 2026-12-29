@@ -6,10 +6,10 @@
 fallback and stale-pair regression are landed.
 
 SMP adds caller/GP split, per-task CPU projection, preflight/migration guard,
-and serialized direct-AP RCU initialization before TSC/online publication.
-Affected suites pass 387/profile; debug/release workspaces pass 2,044 tests in
-356 clean blocks; xtask and the 20/20 QEMU matrix pass (regular meta skipped).
-The four-corpus oracle passes x8. Evidence:
+serialized direct-AP RCU initialization, and boot-time waiting for runtime
+GP/per-CPU guards. Affected suites pass 388/profile; debug/release workspaces
+pass 2,045 tests in 356 clean blocks each. Prior xtask, 20/20 QEMU, and
+four-corpus oracle evidence remains. Evidence:
 `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-caller-gp-20261229/`
 and `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-boot-rcu-init-20261229/`.
 General RCU concurrency, full initialization, real scheduler/IRQ/migration/

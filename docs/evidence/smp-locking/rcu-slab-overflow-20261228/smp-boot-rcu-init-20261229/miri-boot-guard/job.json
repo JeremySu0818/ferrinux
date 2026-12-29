@@ -1,0 +1,26 @@
+{
+  "id": "2f29ebaffc61",
+  "state": "passed",
+  "started": 1798509398.6578207,
+  "head": "4cbd5f868aa8d02eb43bbdd132c207e3661eb557",
+  "snapshot": "92cd2fa39f1c065286a71a01a09c8d793df7fc527de3ed4ca1f3737084f43ae2",
+  "why": "Verify boot-time RCU guard waiting under Miri",
+  "work": "Review the boot acquisition diff and remaining registry design while the focused target runs",
+  "resume": "Inspect both test logs, expected counts, and staged snapshot identity before ACK; general SMP closure remains open",
+  "command": "env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=4096 python3 tools/tests/run_miri.py -p rcu -t boot_concurrency --jobs 1 --log-dir /tmp/opencode/miri-boot-guard-20261229-4cbd5f86",
+  "log": "/tmp/opencode/miri-boot-guard-job.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "request": "6ad59264c3bb9c71234a1ac7851c826ace7c7b0768894514a574a8e00f8aa84e",
+  "pid": 1256675,
+  "exit": 0,
+  "ended": 1798509401.015949,
+  "delivered_at": 1798509401.2011106,
+  "matches_index": true
+}

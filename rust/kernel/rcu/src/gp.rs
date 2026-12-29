@@ -2717,6 +2717,19 @@ pub fn gp_state() -> Guard<Machine> {
     G_GP_STATE.borrow()
 }
 
+/// Acquire a boot-time slot, waiting for a guard held by another execution
+/// context. The pinned RCU-node lock is likewise non-reentrant: a caller must
+/// not recursively hold the same slot. The boot driver serializes other boot
+/// initializers while runtime GP/per-CPU holders are allowed to finish.
+fn borrow_boot<T>(slot: &'static Slot<T>) -> Guard<T> {
+    loop {
+        if let Some(guard) = slot.try_borrow() {
+            break guard;
+        }
+        core::hint::spin_loop();
+    }
+}
+
 /// Initialize selected possible CPUs for an already-SMP caller on the
 /// address-stable static bank.  `rcu_init_one` wires every possible CPU's
 /// node and group mask; only bits in `online` receive the prepare and
@@ -2730,14 +2743,9 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     if online == 0 {
         return;
     }
-    let _driver = loop {
-        if let Some(guard) = G_BOOT_DRIVER.try_borrow() {
-            break guard;
-        }
-        core::hint::spin_loop();
-    };
-    let mut gp = gp_state();
-    let mut cpus = rcu_data_cpus();
+    let _driver = borrow_boot(&G_BOOT_DRIVER);
+    let mut gp = borrow_boot(&G_GP_STATE);
+    let mut cpus = borrow_boot(&G_RCU_DATA);
     let fresh = gp.state.ncpus == 0;
     if fresh {
         assert!(
