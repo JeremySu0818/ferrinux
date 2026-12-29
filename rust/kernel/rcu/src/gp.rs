@@ -2684,6 +2684,9 @@ use core::ops::{Deref, DerefMut};
 static G_RCU_DATA: Slot<[RcuData; RCU_MODEL_CPUS]> =
     unsafe { Slot::linked([const { RcuData::zeroed() }; RCU_MODEL_CPUS]) };
 static G_GP_STATE: Slot<Machine> = Slot::new(Machine::new());
+/// Serializes boot-time per-CPU initialization without holding a GP or
+/// per-CPU slot while waiting for another initializer.
+static G_BOOT_DRIVER: Slot<()> = Slot::new(());
 
 pub struct ThisCpu(Guard<[RcuData; RCU_MODEL_CPUS]>, usize);
 impl Deref for ThisCpu {
@@ -2727,6 +2730,12 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     if online == 0 {
         return;
     }
+    let _driver = loop {
+        if let Some(guard) = G_BOOT_DRIVER.try_borrow() {
+            break guard;
+        }
+        core::hint::spin_loop();
+    };
     let mut gp = gp_state();
     let mut cpus = rcu_data_cpus();
     let fresh = gp.state.ncpus == 0;

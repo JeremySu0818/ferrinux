@@ -1,0 +1,24 @@
+{
+  "id": "55e174949035",
+  "state": "passed",
+  "started": 1798508030.6924937,
+  "head": "db2bcc54352fccb16f56986a9fb2af392ac26a14",
+  "snapshot": "live",
+  "why": "Verify the direct-AP snapshot in a fresh live release workspace",
+  "work": "Complete final staged review and evidence while both jobs run",
+  "resume": "Inspect exit status, all result counts, skipped cases, raw logs, and staged/live source identity; preserve evidence before ACK",
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "log": "/tmp/opencode/smp-direct-ap-live-workspace-release.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1205624,
+  "exit": 0,
+  "ended": 1798508072.468516,
+  "delivered_at": 1798508072.6286418
+}

@@ -26,36 +26,38 @@ that sequence and the offline geometry of the remaining slots.
 - Immediately before `kmem_cache_init`, the BSP calls
   `boot_smp_cpus_if_needed(0b0001)`, modeling the per-CPU portion of early
   `rcu_init` without changing the later announcement window.
-- The AP requests RCU initialization immediately after the alive release,
-  before TSC synchronization, and waits for the control CPU before setting
-  `F21_ONLINE`. The BSP wait loop performs the selected initializer and marks
-  the handshake complete. This preserves initialization-before-publication
-  ordering without giving the AP concurrent access to the global RCU bank.
-  The earlier post-online BSP projection was ordering-wrong and is
-  superseded; direct AP-side RCU execution remains absent. No online mask is
-  inferred from `SlubState::cpu_online` or initialized implicitly during
-  grace-period polling.
+- The AP calls `boot_smp_cpus_if_needed(1u64 << cpu)` immediately after the
+  alive release and before TSC synchronization. `G_BOOT_DRIVER` serializes
+  concurrent initializers; the BSP wait loop only observes `F21_ONLINE` after
+  TSC synchronization and calibration. This matches direct AP initialization
+  ordering without unserialized global access. Earlier BSP-mediated and
+  post-online candidates are superseded. General RCU concurrency beyond boot
+  initialization remains open. No online mask is inferred from
+  `SlubState::cpu_online` or initialized implicitly during grace-period polling.
 
 ## Verification
 
 - `focused.log`: the reader/CPU-context regression passes, including the
-  incremental BSP/AP sequence. `affected-debug.log` and
-  `affected-release.log` each pass 386 tests in 41 clean result blocks.
-  Formatting and task Clippy pass (`fmt.log`, `task-clippy.log`).
-- `workspace-debug-early.log.gz` and `workspace-release-early.log` each pass
-  2,043 tests in 355 result blocks with zero failures, ignored tests, filtered
+  incremental BSP/AP sequence. `focused-direct.log`: four concurrent online
+  initializers complete without overlapping slot borrows. `affected-direct-debug.log`
+  and `affected-direct-release.log` each pass 387 tests in 42 clean result
+  blocks. Formatting and RCU/task Clippy pass (`fmt-direct.log`,
+  `clippy-direct.log`).
+- `workspace-debug-direct.log.gz` and `workspace-release-direct.log` each pass
+  2,044 tests in 356 result blocks with zero failures, ignored tests, filtered
   tests, or count mismatches. The release raw log SHA-256 is
-  `ead6c9a7dfa20c0b964e9217857b41320e2e4a7c95b34d13ec5a450803fd9ece`;
-  its job receipt is `workspace-release-early-job.json` (`2ec2e5d3a5c3`).
-- The real xtask build and `xtask verify` pass (`payload-verify-early.log` and
-  `build-record-early.json`). The live image SHA-256 is
-  `d4a92eb7e6a762aec14a1f13e510c5fa56534965a368a680444abbce91e25b1c`;
+  `ba7b8da17662285adc718b18ebd87d9e612b0963855a4c1544ce7452906bd6a6`;
+  its job receipt is `workspace-release-direct-job.json` (`55e174949035`).
+- The real xtask build and `xtask verify` pass (`payload-verify-direct.log` and
+  `build-record-direct.json`). The live image SHA-256 is
+  `a177dbfe852d74f7521cbe00acc5f243f58611fbbf2c19abd2fda3de0e0323dc`;
   the payload SHA-256 is
-  `138b5e21518632dd8de3f420068bce0dc0629c1ae2233e7f7f72db73ac6cbecb`.
-- The disposable QEMU matrix passes 20/20 checks, with one attempt per boot
-  and the completion sentinel present in every log (`matrix-early-summary.log`,
-  `matrix-early-job.json` (`89ec0e5b6c33`), and `matrix-early/`). All four flag boot
-  comparison families report `DIFF-PASS`. The four regular-boot comparison
+  `4c03ea35697769e67cb39cb4c8950f027bb104e09f101ac1cb9c451161b23e2d`.
+- The disposable QEMU matrix passes 20/20 checks with the completion sentinel
+  present in every log (`matrix-direct-summary.log`, `matrix-direct-job.json`
+  (`ec07d69adba1`), and `matrix-direct/`). `flag256` required the bounded
+  second attempt after a PIT platform flake; every other boot passed on attempt
+  1. All four flag boot comparison families report `DIFF-PASS`. The four regular-boot comparison
   files also report `DIFF-PASS`, but each explicitly records
   `conditions equivalence: SKIPPED (meta not supplied)`; those conditions
   are not claimed as verified.

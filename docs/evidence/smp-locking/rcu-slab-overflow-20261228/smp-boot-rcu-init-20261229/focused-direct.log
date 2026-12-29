@@ -1,0 +1,13 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling rcu v0.0.0 (/home/jeremy/ferrinux/rust/kernel/rcu)
+   Compiling task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+   Compiling xarray v0.0.0 (/home/jeremy/ferrinux/rust/lib/xarray)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/boot_concurrency.rs (target/debug/deps/boot_concurrency-04cf228593c98714)
+
+running 1 test
+test concurrent_online_initialization_is_serialized ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

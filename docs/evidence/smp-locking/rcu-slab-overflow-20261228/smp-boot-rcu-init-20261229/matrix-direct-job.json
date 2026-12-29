@@ -1,0 +1,24 @@
+{
+  "id": "ec07d69adba1",
+  "state": "passed",
+  "started": 1798508030.6133666,
+  "head": "db2bcc54352fccb16f56986a9fb2af392ac26a14",
+  "snapshot": "live",
+  "why": "Validate direct serialized AP RCU initialization in the live QEMU matrix",
+  "work": "Prepare final direct-AP evidence while the matrix and release workspace run",
+  "resume": "Inspect every matrix result, raw log, image identity, and staged source identity; preserve evidence before ACK",
+  "command": "bash -c 'FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh smp-rcu-init-direct-live'",
+  "log": "/tmp/opencode/smp-direct-ap-live-matrix.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1205577,
+  "exit": 0,
+  "ended": 1798508230.823095,
+  "delivered_at": 1798508231.0189223
+}

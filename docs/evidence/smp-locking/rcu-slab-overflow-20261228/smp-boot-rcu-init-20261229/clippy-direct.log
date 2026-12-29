@@ -1,0 +1,5 @@
+    Blocking waiting for file lock on build directory
+    Checking rcu v0.0.0 (/home/jeremy/ferrinux/rust/kernel/rcu)
+    Checking task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+    Checking xarray v0.0.0 (/home/jeremy/ferrinux/rust/lib/xarray)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.77s

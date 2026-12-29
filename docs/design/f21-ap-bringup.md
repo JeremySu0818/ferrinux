@@ -194,10 +194,10 @@ implements.
   `early_percpu_clock_init`, `ap_starting` (cpuhp AP states),
   `speculative_store_bypass_ht_init`, and `cpu_init` CR4.MCE/OSXSAVE
   programs: absent — the AP rendezvous model runs with interrupts
-  disabled and halts after online. The control CPU performs the RCU
-  initialization handshake immediately after the AP alive release and before
-  TSC synchronization; the AP publishes online only after that initialization.
-  Direct AP-side RCU execution remains absent.
+  disabled and halts after online. The AP performs RCU initialization directly
+  after the alive release and before TSC synchronization through the serialized
+  boot driver; it publishes online only after that initialization and later
+  calibration. The BSP wait loop only observes the live online bit.
   `check_tsc_sync_target` + (F.21b) `ap_calibrate_delay` are the functional
   legs this unit implements. Fail-loud sentinels guard every leg that DOES run.
 - tsc_sync failure arms (`Measured %Ld cycles TSC warp`,

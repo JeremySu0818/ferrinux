@@ -1,0 +1,647 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+   Compiling rcu v0.0.0 (/home/jeremy/ferrinux/rust/kernel/rcu)
+   Compiling task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.41s
+     Running tests/boot_concurrency.rs (target/debug/deps/boot_concurrency-04cf228593c98714)
+
+running 1 test
+test concurrent_online_initialization_is_serialized ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/call_rcu_tests.rs (target/debug/deps/call_rcu_tests-11de5e3bebbbc112)
+
+running 7 tests
+test disabled_nonempty_cblist_drops_through_without_reinit ... ok
+test enqueues_are_fifo_with_func_stored ... ok
+test kick_guard_is_strict_greater_than ... ok
+test irqs_disabled_gates_the_kick_guard ... ok
+test null_func_returns_without_enqueuing ... ok
+test reference_qhimark_is_unreachable_for_a_boot_corpus ... ok
+test first_call_inits_the_disabled_cblist_and_enqueues ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gp_tests.rs (target/debug/deps/gp_tests-d26278869a82cf48)
+
+running 20 tests
+test boot_geometry_is_single_node_all_online ... ok
+test do_batch_kick_raises_blimit_and_recovers ... ok
+test fqs_kick_sets_the_flag_and_gp_fqs_clears_it ... ok
+test do_batch_quantum_splits_invokes_and_re_raises ... ok
+test eqs_enqueue_raises_the_softirq_bit ... ok
+test fqs_save_credits_eqs_cpus_without_noting_rdrs ... ok
+test first_q_never_reports_second_does ... ok
+test fqs_watchers_never_credited_gate_stays_closed ... ok
+test full_gp_sequence_and_seq_progression ... ok
+test gate_closed_until_quiescence_and_after_completion ... ok
+test gp_init_arms_qsmask_minus_the_kthread_cpu ... ok
+test invoke_rcu_core_sets_the_raise_bit ... ok
+test kick_guard_is_strict_and_requests_the_next_gp ... ok
+test pending_leg_d_watches_callbacks_beyond_next_ready ... ok
+test seq_cmp_wraps_like_the_c_macros ... ok
+test tick_after_gp_raises_on_callbacks_alone ... ok
+test tick_idle_boot_reports_qs_without_raise ... ok
+test tick_raise_legs_a_and_e_per_cpu_with_consumes ... ok
+test tick_raise_legs_across_a_whole_gp ... ok
+test fqs_recheck_credits_a_progressed_odd_watcher ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/oracle_dump.rs (target/debug/deps/oracle_dump-146f31f92bc6f692)
+
+running 1 test
+test scenario_corpus_differential_dump ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/oracle_dump_task.rs (target/debug/deps/oracle_dump_task-5e66119cef459fd9)
+
+running 1 test
+test scenario_corpus_task_differential_dump ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/oracle_dump_xa.rs (target/debug/deps/oracle_dump_xa-7cfa838e82a6b0c3)
+
+running 1 test
+test scenario_corpus_xa_differential_dump ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/segcblist_tests.rs (target/debug/deps/segcblist_tests-edc28384eb543424)
+
+running 12 tests
+test accelerate_labels_and_merges ... ok
+test advance_moves_done_and_compacts ... ok
+test enqueue_is_fifo_in_next ... ok
+test extract_insert_done_roundtrip ... ok
+test extract_insert_pend_roundtrip ... ok
+test entrain_lands_in_the_oldest_open_segment ... ok
+test init_enables_and_aliases ... ok
+test layout_pins ... ok
+test merge_moves_everything_and_reinits_src ... ok
+test poll_full_semantics ... ok
+test rcu_seq_arithmetic ... ok
+test scripted_fuzz_invariants ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/backing_tests.rs (target/debug/deps/backing_tests-65f711c9f9de8ab1)
+
+running 4 tests
+test backing_release_is_byte_silent ... ok
+test backing_freepointer_and_address_paths_share_storage ... ok
+test backing_buddy_exhaustion_is_the_only_slab_failure ... ok
+test backing_no_slab_count_bound ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/boot_tests.rs (target/debug/deps/boot_tests-938fe83d9b3aa754)
+
+running 8 tests
+test a2_alignment_no_hwcache ... ok
+test b1_boot_cache_kmem_cache_node ... ok
+test a3_alignment_hwcache_ralign_loop ... ok
+test a1_arch_align_constants ... ok
+test b2_boot_cache_kmem_cache ... ok
+test a4_alignment_hwcache_cannot_override ... ok
+test b3_boot_cache_order_failure_panics ... ok
+test a5_boot_cache_kmalloc_align_floor ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cache_tests.rs (target/debug/deps/cache_tests-865ca9850f904da5)
+
+running 4 tests
+test c2_debug_flags_mask ... ok
+test c3_align_helpers ... ok
+test c4_cache_args_default ... ok
+test c1_slab_flags_reference_config ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/create_tests.rs (target/debug/deps/create_tests-5cfe14abfee14991)
+
+running 9 tests
+test find_mergeable_decisions ... ok
+test find_mergeable_dma_same ... ok
+test kmem_cache_alias_refcount ... ok
+test masks_reference_config ... ok
+test slab_args_unmergeable_gates ... ok
+test slab_unmergeable_gates ... ok
+test existing_ctor_cache_is_not_merge_target ... ok
+test find_mergeable_reverse_walk_order ... ok
+test kmem_cache_alias_object_size_grows ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/defer_tests.rs (target/debug/deps/defer_tests-f1f56f216191cf5a)
+
+running 43 tests
+test delivery_owner_survives_irq_finish_until_release ... ok
+test defer_free_queues_irq_work_only_on_first_add ... ok
+test defer_free_overflow_fails_loud ... ok
+test delivery_election_excludes_a_reclaim_until_finish ... ok
+test kfree_rcu_sheaf_detach_direct_callrcu_arm ... ok
+test kfree_rcu_sheaf_declines_without_sheaves ... ok
+test kfree_nolock_fast_path_pushes_to_main ... ok
+test explicit_cpu_defer_preserves_context_and_overflow_cleanup ... ok
+test kfree_nolock_cache_mismatch_fails_loud ... ok
+test explicit_cpu_delivery_restores_context_and_retains_failure ... ok
+test deferred_free_restores_node_list_lock_and_irq ... ok
+test kfree_nolock_defers_under_lock_contention ... ok
+test kfree_rcu_sheaf_bootstrap_barn_get ... ok
+test deferred_work_is_per_cpu ... ok
+test kfree_rcu_sheaf_detach_irqs_defer_arm ... ok
+test kfree_rcu_sheaf_bootstrap_empty_spare_takeover ... ok
+test kfree_nolock_null_and_unknown_are_noops ... ok
+test kfree_rcu_sheaf_trylock_decline_fails ... ok
+test rcu_sheaves_and_objects_share_the_irq_work ... ok
+test partial_take_trylock_decline_preserves_state ... ok
+test rcu_sheaves_drain_order_is_llist_newest_first ... ok
+test record_cmpxchg_conflict_returns_current_pair ... ok
+test rejected_object_retains_remaining_work_on_target_cpu ... ok
+test objects_drain_order_is_llist_newest_first ... ok
+test object_retry_preserves_wakeup_for_new_batch ... ok
+test sheaf_detach_excludes_arrivals_until_next_delivery ... ok
+test sheaf_queue_overflow_fails_loud ... ok
+test shared_sheaf_processing_retains_owner_across_new_arrivals ... ok
+test requeue_after_delivery ... ok
+test shared_free_fast_path_pushes_to_main ... ok
+test shared_allocation_validates_inputs_before_mutation ... ok
+test shared_fast_allocation_uses_independent_cpu_sheaves ... ok
+test shared_slow_free_and_fast_allocation_preserve_ownership ... ok
+test shared_object_queue_hands_off_every_entry ... ok
+test shared_producers_and_delivery_preserve_ownership ... ok
+test shared_explicit_cpu_queues_are_isolated ... ok
+test shared_explicit_cpu_delivery_restores_context ... ok
+test sheaves_leg_retention_on_rcu_overflow ... ok
+test shared_empty_main_uses_existing_replacement ... ok
+test shared_explicit_rcu_producers_are_atomic ... ok
+test shared_explicit_object_producers_are_atomic ... ok
+test rejected_full_sheaf_keeps_prior_entries_and_unlocks ... ok
+test shared_fast_allocation_decline_preserves_owner_and_size ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/flush_tests.rs (target/debug/deps/flush_tests-51b6565fb71e5985)
+
+running 26 tests
+test cpu_migration_dual_failure_retains_callback_error ... ok
+test cpuhp_registration_errors_are_atomic ... ok
+test cpu_migration_rejects_locked_cpu_and_scoped_switch_restores ... ok
+test cpuhp_reentry_is_rejected_without_corrupting_transition ... ok
+test cpuhp_failure_restores_state_and_retries_without_rerunning_failed_startup ... ok
+test cpuhp_rollback_failure_keeps_both_errors_observable ... ok
+test deferred_work_barrier_runs_possible_cpus ... ok
+test flush_batch_pauses_workers_and_dead_cpu_drains_separately ... ok
+test cpuhp_tears_down_starting_state ... ok
+test cpuhp_offline_before_registration_skips_empty_step ... ok
+test flush_batch_error_cancels_later_workers_and_retries ... ok
+test flush_rcu_sheaves_on_cache_is_unconditional_and_keeps_skip ... ok
+test pcs_flush_all_detaches_and_flushes ... ok
+test pcs_flush_all_capacity_zero_is_noop ... ok
+test flush_all_rcu_sheaves_barriers_first_and_dispatches_all ... ok
+test flush_respects_shared_owner_and_retries ... ok
+test slub_cpu_setup_noop_single_node ... ok
+test pcs_flush_all_cpu_dead_flush ... ok
+test has_pcs_used_reads_every_slot ... ok
+test slub_cpu_dead_leaves_online_transition_to_core ... ok
+test shrink_flush_overflow_retains_and_retries ... ok
+test flush_all_cpus_locked_drains_online_skips_unused_and_dead ... ok
+test slub_cpu_dead_drains_every_cache_newest_first ... ok
+test slab_mem_going_offline_sweeps_every_cache_and_returns_zero ... ok
+test slub_cpu_dead_out_of_range_cpu_flushes_nothing ... ok
+test pcs_flush_all_failed_spare_flush_restores_slots ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/free_tests.rs (target/debug/deps/free_tests-30cc4c915e7d90cf)
+
+running 33 tests
+test full_main_restart_uses_current_cpu ... ok
+test install_empty_after_relock_uses_current_cpu ... ok
+test bulk_alloc_partial_failure_frees_fast_path_object ... ok
+test bulk_alloc_slow_error_still_frees_fast_path_object ... ok
+test deferred_order_enqueue_preserves_last_free ... ok
+test discard_typesafe_defer_error_preserves_uncommitted_last_free ... ok
+test discard_plain_last_free_ignores_full_queue ... ok
+test immediate_free_order_failure_preserves_last_free ... ok
+test bulk_refill_rejects_bad_freelist_before_detach ... ok
+test discard_typesafe_last_free_queue_full_defers_once ... ok
+test pcs_fallback_underflow_preserves_earlier_batch ... ok
+test deferred_pcp_enqueue_preserves_last_free ... ok
+test sf12_bulk_alloc_and_try_flush_contention ... ok
+test sf10_backing_through_sheaf_free ... ok
+test sf6_replace_full_try_flush ... ok
+test immediate_free_zone_failure_preserves_last_free ... ok
+test public_bulk_invalid_continuation_preserves_all_ownership ... ok
+test sf7_barn_replace_full ... ok
+test non_sheaf_bulk_underflow_preserves_earlier_group ... ok
+test sf5_flush_family ... ok
+test sf1_free_to_pcs_push ... ok
+test sf11_sheaf_lock_contention_declines_fast_path ... ok
+test smp_barn_ops_lock_discipline ... ok
+test sf2_install_empty_sheaf ... ok
+test sf8_bulk_alloc_family ... ok
+test sf4_slab_free_and_entry ... ok
+test sf9_ksize_surface ... ok
+test sf3_replace_full_main ... ok
+test smp_barn_lock_balances_through_barn_shrink ... ok
+test sf7_bulk_free_family ... ok
+test smp_barn_trylock_decline_via_pcs_replace_full_main ... ok
+test smp_slab_free_add_partial_balances_list_lock_and_irq ... ok
+test smp_slab_free_partial_add_beyond_old_cap_keeps_locks_balanced ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/freelist_atomic_tests.rs (target/debug/deps/freelist_atomic_tests-258aec7e7ed8342b)
+
+running 8 tests
+test concurrent_snapshots_never_mix_generations ... ok
+test conflict_returns_the_observed_pair ... ok
+test update_pair_retries_with_fresh_snapshots ... ok
+test contended_pair_has_exactly_one_winner ... ok
+test detach_caller_never_exposes_torn_pair ... ok
+test record_conflict_returns_and_preserves_the_live_pair ... ok
+test record_readers_never_mix_generations ... ok
+test slab_membership_read_is_atomic_with_buddy_reset ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/geometry_tests.rs (target/debug/deps/geometry_tests-c83a2669a1fe0389)
+
+running 10 tests
+test g10_enosys_path ... ok
+test g1_fls ... ok
+test g3_get_order ... ok
+test g4_order_objects ... ok
+test g5_oo_pack ... ok
+test g6_calc_slab_order ... ok
+test g7_calculate_order_boot_config ... ok
+test g2_fls64 ... ok
+test g9_explicit_min_objects ... ok
+test g8_nr_cpus_fallback ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gfp_tests.rs (target/debug/deps/gfp_tests-b26fdb9cba4e99de)
+
+running 2 tests
+test g1_gfp_bit_positions ... ok
+test g2_gfp_composites ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/grace_reader.rs (target/debug/deps/grace_reader-64b686a29e839c5c)
+
+running 1 test
+test two_preempted_readers_gate_real_slab_and_xarray_reclamation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/init_chain_tests.rs (target/debug/deps/init_chain_tests-615045ea18770730)
+
+running 15 tests
+test ic2_init_kmem_cache_nodes ... ok
+test ic3_bootstrap_case2 ... ok
+test ic8_zalloc_oom_panic - should panic ... ok
+test ic1_early_node_alloc ... ok
+test ic4b_desc_zalloc_cache_none_guard ... ok
+test ic4_desc_zalloc_and_tail ... ok
+test ic9_sub_units ... ok
+test ic8_node_init_einval_panic - should panic ... ok
+test ic3_bootstrap_case1 ... ok
+test ic7_full_chain_sheaves ... ok
+test ic8_sheaf_enomem_surface ... ok
+test ic6_full_chain_slabs ... ok
+test ic8_banner ... ok
+test ic5_full_chain_registry ... ok
+test ic5_duplicate_registration_is_recorded_without_failing_chain ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/init_tests.rs (target/debug/deps/init_tests-6bd175129a8b369e)
+
+running 3 tests
+test i1_cache_line_and_tunables ... ok
+test i2_banner_reference ... ok
+test i3_banner_general ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/kmalloc_api_tests.rs (target/debug/deps/kmalloc_api_tests-766ee694383b7579)
+
+running 10 tests
+test kmalloc_and_kzalloc_zeroing ... ok
+test krealloc_large_grow_fails_loud_and_preserves ... ok
+test krealloc_null_and_unknown ... ok
+test kmalloc_array_overflow_is_null ... ok
+test krealloc_large_copy_failure_frees_replacement_and_preserves_old ... ok
+test krealloc_copy_failure_frees_replacement_and_preserves_old ... ok
+test krealloc_old_free_underflow_preserves_state ... ok
+test krealloc_preserve_grow_and_zero_size ... ok
+test krealloc_replacement_allocation_failure_preserves_old ... ok
+test kmalloc_zero_returns_sentinel ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/kmalloc_tests.rs (target/debug/deps/kmalloc_tests-77f14f0d5d22afd6)
+
+running 12 tests
+test k4_kmalloc_cache_types ... ok
+test k2_roundup_large_buckets ... ok
+test k1_bucket_tables ... ok
+test k2_roundup_page_order_and_edges ... ok
+test k9_setup_kmalloc_cache_index_table_noop ... ok
+test k3_sheaf_bucket_adjustment_roundups ... ok
+test k1_kmalloc_constants ... ok
+test k5_kmalloc_cache_names ... ok
+test k8_kmalloc_cache_geometry ... ok
+test k6_kmalloc_cache_type_flags_and_minalign ... ok
+test k7_kmalloc_create_index_sequence ... ok
+test k2_roundup_small_buckets ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/large_tests.rs (target/debug/deps/large_tests-33a8f74440c239fb)
+
+running 5 tests
+test kfree_interior_address_frees_whole_range ... ok
+test double_kfree_large_is_noop ... ok
+test kfree_null_and_unknown_are_noops ... ok
+test kfree_large_returns_page_and_accounting ... ok
+test kfree_slab_object_uses_slab_path ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lock_tests.rs (target/debug/deps/lock_tests-0db6b911705554c8)
+
+running 6 tests
+test default_cpu_state_preserves_disabled_interrupts ... ok
+test irqsave_restore_when_interrupts_were_off ... ok
+test lock_and_unlock_discipline ... ok
+test nested_preempt_depth ... ok
+test irqsave_save_and_restore ... ok
+test trylock_acquire_contend_release ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pool_tests.rs (target/debug/deps/pool_tests-3788942b92b6863b)
+
+running 4 tests
+test alloc_write_failure_restores_freelist ... ok
+test pool_alloc_write_read_recycle ... ok
+test pool_release_failure_preserves_parts_for_retry ... ok
+test pool_exhaustion_and_failed_new ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/rcu_tests.rs (target/debug/deps/rcu_tests-afa0eea688fc7744)
+
+running 17 tests
+test current_cpu_flush_locks_and_restores_its_own_slot ... ok
+test rcu_queue_overflow_fails_loud ... ok
+test barrier_leaves_nested_slab_for_next_gp ... ok
+test deferred_slab_pcp_failure_preserves_ownership ... ok
+test flush_rcu_free_overflow_retry_defers_and_frees_once ... ok
+test rcu_pop_failure_preserves_queue ... ok
+test flush_rcu_free_overflow_retains_slot ... ok
+test deferred_continuation_error_preserves_new_slab_links ... ok
+test rcu_defer_stamps_the_awaited_grace_period ... ok
+test rcu_burst_dispatches_blimit_quanta ... ok
+test deferred_order_failure_preserves_slab_and_retry ... ok
+test rcu_slab_deferred_until_grace_period ... ok
+test rcu_slab_non_typesafe_frees_immediately ... ok
+test sync_rcu_nested_slab_free_waits_next_gp ... ok
+test rcu_sheaf_flush_rcu_free_deferred ... ok
+test sync_rcu_callback_failure_preserves_pending_fifo ... ok
+test nested_slab_callbacks_progress_at_capacity ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/sheaf_tests.rs (target/debug/deps/sheaf_tests-8ae26f61af51675f)
+
+running 51 tests
+test km1_size_mul_saturation ... ok
+test oversize_size_overflow_fails_before_charge ... ok
+test main_flush_rejects_invalid_object_before_commit ... ok
+test main_flush_unlock_failure_preserves_batch_and_retry ... ok
+test kmem_cache_free_bulk_rejects_invalid_object_before_commit ... ok
+test detached_freelist_rejects_short_output ... ok
+test oversize_charged_storage_release_ownership ... ok
+test detached_freelist_rejects_zero_size ... ok
+test main_flush_error_preserves_original_order ... ok
+test lp4_guards_bugmask_node_table ... ok
+test replace_empty_relock_rereads_current_main ... ok
+test oversize_pool_overflow_releases_charge ... ok
+test free_refill_remainder_restores_detached_chain ... ok
+test main_flush_post_cas_list_error_preserves_commit ... ok
+test km2_kmalloc_objs_product_decode ... ok
+test main_flush_error_preserves_prefix_and_remainder ... ok
+test partial_bulk_empty_preserves_caller_context ... ok
+test lp1_large_path_success_order2 ... ok
+test lp2_order_boundary_max_allowed_overflow_none ... ok
+test lp3_consumer_product_vmap_init_nodes ... ok
+test main_flush_post_commit_error_preserves_remainder ... ok
+test partial_bulk_contention_preserves_partial_state ... ok
+test sh1_sheaf_pool_and_barn ... ok
+test sh9_min_partial ... ok
+test refill_rejects_size_above_capacity ... ok
+test partial_bulk_trylock_decline_preserves_state_through_refill ... ok
+test sh10_new_slab_mask ... ok
+test sh12_replace_unit_flows ... ok
+test refill_rejects_excess_fill_capacity ... ok
+test refill_rejects_short_output_buffer ... ok
+test sh3_charging_recursion ... ok
+test sheaf_flush_rejects_excess_buffer ... ok
+test sh11_sheaf_flush ... ok
+test sh13_alloc_from_pcs_lock_contention ... ok
+test sh2_kmalloc_charging_decode ... ok
+test sh6_refill_collection ... ok
+test sh4_init_percpu_sheaves ... ok
+test sheaf_flush_main_rejects_excess_buffer ... ok
+test shared_try_return_adds_partial_tail ... ok
+test sheaf_flush_unused_error_preserves_remainder ... ok
+test sh5_alloc_entry_lifo ... ok
+test sheaf_flush_unused_rejects_invalid_object_before_commit ... ok
+test sh7_get_from_partial_node ... ok
+test sh8_free_core ... ok
+test shared_try_return_conflict_preserves_pair_and_restores_lock ... ok
+test try_return_conflict_preserves_pair_and_restores_lock ... ok
+test slab_free_rejects_oversized_detached_chain ... ok
+test sheaf_try_flush_contended_declines_before_validation ... ok
+test sheaf_flush_unused_post_cas_error_preserves_commit ... ok
+test slab_free_rejects_zero_detached_chain ... ok
+test sheaf_try_flush_error_releases_lock ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/shrink_tests.rs (target/debug/deps/shrink_tests-f4c632e487a4916d)
+
+running 17 tests
+test do_shrink_discards_empty_and_promotes ... ok
+test barn_shrink_invalid_full_sheaf_preserves_lists ... ok
+test do_shrink_full_slab_on_partial_fails_loud ... ok
+test barn_shrink_charged_object_failures_preserve_lists ... ok
+test kmem_cache_zalloc_zeroes_and_alloc_node ... ok
+test offline_promotes_sheafless_partials ... ok
+test kmem_cache_shrink_flushes_then_shrinks ... ok
+test do_shrink_all_empty_returns_zero ... ok
+test shrink_full_queue_preserves_all_discard_continuations ... ok
+test shrink_bad_range_preserves_partial_surgery ... ok
+test shrink_deferred_order_failure_preserves_partial_surgery ... ok
+test shrink_discard_reverses_the_partial_walk ... ok
+test shrink_defer_error_preserves_partial_surgery ... ok
+test shrink_defers_typesafe_pages_at_queue_capacity ... ok
+test shrink_misaligned_order_preserves_partial_surgery ... ok
+test shrink_immediate_zone_failure_preserves_partial_surgery ... ok
+test shrink_barn_flush_uses_the_same_typesafe_discard_gate ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/sizes_tests.rs (target/debug/deps/sizes_tests-f8b68fc0ea81ff1b)
+
+running 12 tests
+test s1_sheaf_capacity_gates ... ok
+test z1_calculate_sizes_small_object ... ok
+test s3_sheaf_capacity_explicit_floor ... ok
+test z2_calculate_sizes_no_sheaves ... ok
+test z3_calculate_sizes_kmalloc_skips_sheaf ... ok
+test z4_calculate_sizes_hwcache_align ... ok
+test z5_calculate_sizes_large_object_order3 ... ok
+test z6_calculate_sizes_rcu_freeptr ... ok
+test z7_calculate_sizes_ctor_freeptr ... ok
+test z8_calculate_sizes_allocflags ... ok
+test z9_calculate_sizes_order_failure ... ok
+test s2_sheaf_capacity_base_formula ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/slab_tests.rs (target/debug/deps/slab_tests-396d77dae902747e)
+
+running 22 tests
+test a1_object_addressing ... ok
+test r1_cache_registry ... ok
+test v1_slab_vmstat ... ok
+test bk3_alloc_from_new_slab_preflights ... ok
+test al1_allocate_slab_exact_order ... ok
+test al2_allocate_slab_order_fallback ... ok
+test ctor_runs_over_fresh_slab_objects ... ok
+test al3_allocate_slab_exhausted ... ok
+test bk1_write_read_and_recycle_backing ... ok
+test f1_iter_and_freelist_build ... ok
+test f2_alloc_from_new_slab ... ok
+test s3_find_by_addr ... ok
+test s1_slab_record ... ok
+test ctor_cannot_clobber_a_later_written_freepointer ... ok
+test ctor_above_4k_scratch_runs_in_place ... ok
+test bk2_allocate_failure_unwinds ... ok
+test n1_node_lists ... ok
+test fr1_free_slab ... ok
+test nl1_node_list_lock_irqsave ... ok
+test x1_alloc_flags_and_page_branch ... ok
+test bk4_window_coverage ... ok
+test s2_freelist_ops ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/slub_init_oracle_dump.rs (target/debug/deps/slub_init_oracle_dump-a3d45ee104375585)
+
+running 1 test
+test scenario_corpus_differential_dump ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/smp_context_tests.rs (target/debug/deps/smp_context_tests-6301017b23ae8ef1)
+
+running 1 test
+test caller_start_updates_the_caller_slot_not_the_gp_slot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_ownership_tests.rs (target/debug/deps/smp_ownership_tests-216644e463f54711)
+
+running 4 tests
+test migration_checks_the_current_owners_lock ... ok
+test node_and_barn_shared_owner_words_are_independent ... ok
+test shared_and_serialized_entries_exclude_each_other ... ok
+test shared_owner_acquire_has_one_winner ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_partial_collection.rs (target/debug/deps/smp_partial_collection-fd5365719da6133a)
+
+running 3 tests
+test shared_node_refill_returns_leftover_to_partial_tail ... ok
+test shared_partial_prefix_and_slow_free_preserve_ownership ... ok
+test shared_refill_conflict_uses_remainder_fallback ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_sheaf_retry.rs (target/debug/deps/smp_sheaf_retry-d5e4e5cb8ab4a82b)
+
+running 1 test
+test retry_keeps_detached_tail_and_a_full_new_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/blocked.rs (target/debug/deps/blocked-234c360bb0043a47)
+
+running 1 test
+test linked_neighbors_and_remote_qs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reader_cpu_context.rs (target/debug/deps/reader_cpu_context-04dce9b1da1fe743)
+
+running 1 test
+test reader_uses_the_callers_cpu_slot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reader_state.rs (target/debug/deps/reader_state-61a3c233c3670766)
+
+running 6 tests
+test blocked_bit_without_blocked_node_fails_loud - should panic ... ok
+test global_pool_boot_and_current_reader ... ok
+test outermost_unlock_runs_the_live_irqrestore_legs ... ok
+test union_views_are_little_endian_bytes ... ok
+test outermost_unlock_with_clean_word_is_silent ... ok
+test nesting_transitions_are_per_task_and_unclamped ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_reader_context.rs (target/debug/deps/smp_reader_context-432aacd7cbaf49b2)
+
+running 3 tests
+test active_task_cpu_change_requires_a_context_switch ... ok
+test invalid_reader_cpu_is_rejected_before_any_context_switch ... ok
+test remote_reader_cannot_be_hidden_by_caller_qs_schedule ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rcu
+
+running 1 test
+test kernel/rcu/src/slot.rs - slot::Guard (line 59) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests slub
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests task
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
