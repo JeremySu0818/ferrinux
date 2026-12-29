@@ -1,0 +1,4 @@
+MIRI PARALLEL package=rcu jobs=1
+boot_concurrency: rc=0 seconds=1.562 passed=1 failed=0 ignored=0 log=/tmp/opencode/miri-boot-concurrency-20261229-cba2d3d3/boot_concurrency.log
+TOTAL passed=1 failed=0 ignored=0 expected=1
+RESULT PASS
