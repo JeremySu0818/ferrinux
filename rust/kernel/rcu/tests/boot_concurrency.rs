@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-use rcu::gp::{boot_smp_cpus_if_needed, gp_state, rcu_data_cpus};
+use rcu::gp::{
+    boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, RCU_GP_CLEANED, RCU_GP_DOING_FQS, RCU_GP_INIT,
+};
 use rcu::RcuData;
 use std::sync::{mpsc, Arc, Barrier, Mutex};
 use std::time::Duration;
@@ -116,4 +118,49 @@ fn boot_retry_does_not_recount_expmasked_cpu() {
     assert!(cpus[1].cpu_started);
     assert!(cpus[1].beenonline);
     assert!(cpus[1].cblist.is_enabled());
+}
+
+#[test]
+fn starting_records_online_gp_snapshot_and_retry_preserves_it() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    gp_state().reset_scenario();
+    {
+        let mut cpus = rcu_data_cpus();
+        for rdp in cpus.iter_mut() {
+            *rdp = RcuData::zeroed();
+        }
+    }
+    {
+        let mut gp = gp_state();
+        gp.state.gp_seq = 12;
+        gp.state.gp_state = RCU_GP_DOING_FQS;
+    }
+
+    boot_smp_cpus_if_needed(0b0001);
+    {
+        let cpus = rcu_data_cpus();
+        assert_eq!(cpus[0].rcu_onl_gp_seq, 12);
+        assert_eq!(cpus[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
+        // CPU 1 is possible but not started: it retains the boot snapshot.
+        assert_eq!(cpus[1].rcu_onl_gp_seq, 12);
+        assert_eq!(cpus[1].rcu_onl_gp_state, RCU_GP_CLEANED);
+    }
+
+    {
+        let mut gp = gp_state();
+        gp.state.gp_seq = 20;
+        gp.state.gp_state = RCU_GP_INIT;
+    }
+    // An already-started CPU takes the early-out and keeps its old snapshot.
+    boot_smp_cpus_if_needed(0b0001);
+    assert_eq!(rcu_data_cpus()[0].rcu_onl_gp_seq, 12);
+    assert_eq!(rcu_data_cpus()[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
+
+    // A later starting transition captures the new global sequence and state.
+    boot_smp_cpus_if_needed(0b0010);
+    let cpus = rcu_data_cpus();
+    assert_eq!(cpus[1].rcu_onl_gp_seq, 20);
+    assert_eq!(cpus[1].rcu_onl_gp_state, RCU_GP_INIT);
+    assert_eq!(cpus[0].rcu_onl_gp_seq, 12);
+    assert_eq!(cpus[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
 }

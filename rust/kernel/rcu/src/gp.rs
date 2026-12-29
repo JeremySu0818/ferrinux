@@ -95,6 +95,9 @@ pub const RCU_GP_INIT: i32 = 4;
 pub const RCU_GP_WAIT_FQS: i32 = 5;
 /// `RCU_GP_DOING_FQS` (:456) — the FQS wait completed.
 pub const RCU_GP_DOING_FQS: i32 = 6;
+/// `RCU_GP_CLEANED` (tree.h:458) — grace-period cleanup complete; the boot
+/// snapshot state for possible CPUs before their first starting transition.
+pub const RCU_GP_CLEANED: i32 = 8;
 
 /// The context_tracking rcu-watching bit
 /// (include/linux/context_tracking_state.h:66 `CT_RCU_WATCHING`
@@ -2810,6 +2813,12 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     // rcu_init_one performs this possible-CPU wiring before any online
     // events.  Leave existing online slots for boot_cpu's consistency check.
     for (cpu, rdp) in cpus.iter_mut().enumerate() {
+        if fresh {
+            // rcu_boot_init_percpu_data initializes every possible CPU's
+            // online snapshot before any selected CPU starts.
+            rdp.rcu_onl_gp_seq = gp.state.gp_seq;
+            rdp.rcu_onl_gp_state = RCU_GP_CLEANED;
+        }
         if !rdp.beenonline {
             rdp.mynode_is_root = true;
             rdp.grpmask = 1u64 << cpu;
@@ -2876,6 +2885,10 @@ impl Machine {
             self.state.ncpus += 1;
         }
         self.state.n_online_cpus += 1;
+        // rcutree_report_cpu_starting captures the global GP sequence and
+        // state before publishing beenonline.
+        rdp.rcu_onl_gp_seq = self.state.gp_seq;
+        rdp.rcu_onl_gp_state = self.state.gp_state;
         rdp.mynode_is_root = true;
         rdp.grpmask = mask;
         rdp.beenonline = true;
@@ -2890,6 +2903,8 @@ impl Machine {
             rdp.mynode_is_root = true;
             rdp.beenonline = true;
             rdp.cpu_started = true;
+            rdp.rcu_onl_gp_seq = self.state.gp_seq;
+            rdp.rcu_onl_gp_state = self.state.gp_state;
             rdp.grpmask = 1;
             rdp.cpu_no_qs_norm = true;
             rdp.iw_gp_seq = rdp.gp_seq.wrapping_sub(1);

@@ -1,0 +1,15 @@
+# Pre-fix disposable archive (from /home/jeremy/ferrinux)
+git archive HEAD rust | tar -x -C /tmp/opencode/rcu-online-before
+# Copy the candidate lib.rs, gp.rs, and boot_concurrency.rs into that export,
+# then remove only the rcu_onl_gp_* assignments from gp.rs.
+cd /tmp/opencode/rcu-online-before/rust
+CARGO_TARGET_DIR=/tmp/opencode/rcu-online-before-target cargo test --locked -p rcu --test boot_concurrency starting_records_online_gp_snapshot_and_retry_preserves_it
+
+# Fixed tree (from /home/jeremy/ferrinux/rust)
+cargo test --locked -p rcu --test boot_concurrency
+cargo test --locked -p rcu
+cargo test --release --locked -p rcu
+cargo clippy --locked -p rcu --all-targets
+
+# Staged workspace gate (from /home/jeremy/ferrinux)
+python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-online-snapshots-20261229/workspace-debug.log.gz

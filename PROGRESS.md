@@ -16,8 +16,9 @@ verify and QEMU `0ffb6e04dafa` passed 20/20 (four metadata checks skipped).
 Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
 `docs/evidence/smp-locking/cpuhp-ap-20261229/`, and
 `docs/evidence/smp-locking/qemu-ap-handoff-20261229/`.
-Next: full Miri when memory permits. The bounded AP SLUB handoff is implemented;
-offline RCU still needs per-CPU callback ownership and barrier/entrain state.
+Next: full Miri when memory permits. AP SLUB handoff and online GP snapshots
+are implemented; offline RCU still needs callback/barrier state (see
+`docs/design/cpuhp-boot-state.md`).
 
 Independent epoll rollback passes 191 tests/profile and workspace 2,065;
 `files` stays recheck (`docs/design/epoll-creation-rollback.md`).
