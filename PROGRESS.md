@@ -15,7 +15,8 @@ failed/unverified; the full 149-test gate is open. The corrected
 verify and QEMU `49191c863a46` passed 20/20 (four metadata checks skipped).
 Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/` and
 `docs/evidence/smp-locking/qemu-rcu-starting-model-20261229/`.
-Next: full Miri when memory permits; AP/RCU/live SMP remains open.
+Next: full Miri when memory permits. AP handoff needs serialized callback and
+zonelist ownership; offline RCU needs per-CPU callback ownership.
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,

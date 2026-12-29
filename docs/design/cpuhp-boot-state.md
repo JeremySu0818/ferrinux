@@ -92,7 +92,11 @@ is retained or migrated exactly once, the online count decreases once, and a
 subsequent online/retry restores a consistent state. A neighboring control
 with no reader and no callback must show the same mask/count transition without
 inventing work. This remains a design requirement, not an implemented or
-verified offline path.
+verified offline path. The SLUB `RcuQueue` is currently one queue inside
+`SlubState`, not per-CPU callback ownership; a real migration must define that
+owner before changing callback state. The AP handoff likewise needs a serialized
+control-CPU protocol and a retained zonelist; an AP must not concurrently mutate
+`MB13E_SLUB_STATE`.
 
 ## RCU model prerequisites
 
