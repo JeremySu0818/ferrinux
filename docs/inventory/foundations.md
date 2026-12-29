@@ -25,8 +25,8 @@ frees and recycles through `allocate_slab`/`alloc_from_new_slab`/
 `free_slab` with buddy/vmstat accounting and failure cases
 (`bk1`–`bk4`, evidence `docs/evidence/slub-backing/README.md`).
 sheaf.rs still uses fixed pools. Backing is zero-initialised on claim.
-Constructor execution uses bounded temporary storage. See the
-[source audit](../engineering/dependency-audit.md) and follow the
+Constructor execution uses the owned slab backing directly; the formal ctor
+acceptance is recorded in `../evidence/ctor-scratch/README.md`. Follow the
 [dependency register](dependency-tracking.md) for current work.
 Preserve the slub-init and buddy-alloc oracles. Never grow caps to claim parity.
 

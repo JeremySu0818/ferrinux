@@ -1,0 +1,733 @@
+== ctor acceptance harness ==
+id:       ctor
+revision: c5025faa839e72406e289f3deb56e4655898c043
+reference: /home/jeremy/ferrinux-ref/linux (d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5)
+corpus:   /home/jeremy/ferrinux/tools/oracle/ctor/scenarios.txt (3 scenarios)
+gcc (GCC) 16.2.1 20260810
+cargo 1.99.1 (5f94df478 2026-08-27)
+== 1/4 frozen fragments ==
+== 2/4 oracle compile ==
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1412,
+                 from /home/jeremy/ferrinux/tools/oracle/rcu/slub.c:4:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_preempt_check_blocked.h: In function ‘rcu_preempt_check_blocked_tasks’:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_preempt_check_blocked.h:4:29: warning: variable ‘t’ set but not used [-Wunused-but-set-variable=]
+    4 |         struct task_struct *t;
+      |                             ^
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1432:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_poll_seq_start.h: In function ‘rcu_poll_gp_seq_start’:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_poll_seq_start.h:4:26: warning: unused variable ‘rnp’ [-Wunused-variable]
+    4 |         struct rcu_node *rnp = rcu_get_root();
+      |                          ^~~
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1433:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_poll_seq_end.h: In function ‘rcu_poll_gp_seq_end’:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_poll_seq_end.h:4:26: warning: unused variable ‘rnp’ [-Wunused-variable]
+    4 |         struct rcu_node *rnp = rcu_get_root();
+      |                          ^~~
+In file included from /home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:1576:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_xa_core.h: At top level:
+/tmp/opencode/ferrinux-ctor.Wt2nQAlS/rcu/frag_xa_core.h:132:13: warning: ‘xas_next_offset’ defined but not used [-Wunused-function]
+  132 | static void xas_next_offset(struct xa_state *xas)
+      |             ^~~~~~~~~~~~~~~
+/home/jeremy/ferrinux/tools/oracle/rcu/oracle_main.c:479:14: warning: ‘rcu_stall_count’ defined but not used [-Wunused-variable]
+  479 | static ulong rcu_stall_count;           /* CONFIG_SYSFS counter */
+      |              ^~~~~~~~~~~~~~~
+== 3/4 run both sides ==
+[ctor-stamp] locks: acquires=519 declines=0 irq_windows=228 acq:sheaf=289 acq:list=226 acq:?=4
+[ctor-control] locks: acquires=519 declines=0 irq_windows=228 acq:sheaf=289 acq:list=226 acq:?=4
+[ctor-large] locks: acquires=543 declines=0 irq_windows=237 acq:sheaf=304 acq:list=235 acq:?=4
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+-- C dump (336 lines) --
+O A ctor-stamp 12304064
+O A ctor-stamp 12304000
+b ctor-stamp 3003 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+b ctor-stamp 3003 60 0 16 40bfbb0000000000a5a5a5a5a5a5a5a5
+b ctor-stamp 3003 61 0 16 80bfbb0000000000a5a5a5a5a5a5a5a5
+Q 19 7 0
+V 102400 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 2 1 kmalloc-64 2
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 9 1 kmalloc-256 9
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 16 0 kmalloc-512 -1
+L 3000 0 8 8 0 kmalloc-512 -1
+L 3001 0 8 8 0 kmalloc-512 -1
+L 3002 0 8 1 1 kmalloc-512 1
+L 3003 0 64 60 1 ctor-stamp 60
+N ctor-stamp 1 1 64 3003
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 9 120 3002
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-stamp 58 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 23 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 2 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+O A ctor-control 12304064
+O A ctor-control 12304000
+b ctor-control 3003 0 0 16 00000000000000000000000000000000
+b ctor-control 3003 60 0 16 40bfbb00000000000000000000000000
+b ctor-control 3003 61 0 16 80bfbb00000000000000000000000000
+Q 19 7 0
+V 102400 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 2 1 kmalloc-64 2
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 9 1 kmalloc-256 9
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 16 0 kmalloc-512 -1
+L 3000 0 8 8 0 kmalloc-512 -1
+L 3001 0 8 8 0 kmalloc-512 -1
+L 3002 0 8 1 1 kmalloc-512 1
+L 3003 0 64 60 1 ctor-control 60
+N ctor-control 1 1 64 3003
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 9 120 3002
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-control 58 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 23 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 2 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+O A ctor-large 16397440
+b ctor-large 4000 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+b ctor-large 4000 4 0 16 8057fa0000000000a5a5a5a5a5a5a5a5
+b ctor-large 4000 5 0 16 0069fa0000000000a5a5a5a5a5a5a5a5
+O A ctor-large 16392960
+O A ctor-large 16388480
+O A ctor-large 16384000
+O A ctor-large 16401920
+O A ctor-large 16406400
+O A ctor-large 16410880
+O E ctor-large -1
+O A ctor-large 16430208
+b ctor-large 4008 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+Q 17 11 0
+V 151552 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 62 1 kmalloc-64 62
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 8 1 kmalloc-256 8
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 5 1 kmalloc-512 5
+L 4000 3 7 7 0 ctor-large -1
+L 4008 3 7 4 1 ctor-large 4
+N ctor-large 1 2 14 4008
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 6 96 2010
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-large 3 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 57 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+-- Rust dump (336 lines) --
+O A ctor-stamp 12304064
+O A ctor-stamp 12304000
+b ctor-stamp 3003 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+b ctor-stamp 3003 60 0 16 40bfbb0000000000a5a5a5a5a5a5a5a5
+b ctor-stamp 3003 61 0 16 80bfbb0000000000a5a5a5a5a5a5a5a5
+Q 19 7 0
+V 102400 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 2 1 kmalloc-64 2
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 9 1 kmalloc-256 9
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 16 0 kmalloc-512 -1
+L 3000 0 8 8 0 kmalloc-512 -1
+L 3001 0 8 8 0 kmalloc-512 -1
+L 3002 0 8 1 1 kmalloc-512 1
+L 3003 0 64 60 1 ctor-stamp 60
+N ctor-stamp 1 1 64 3003
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 9 120 3002
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-stamp 58 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 23 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 2 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+O A ctor-control 12304064
+O A ctor-control 12304000
+b ctor-control 3003 0 0 16 00000000000000000000000000000000
+b ctor-control 3003 60 0 16 40bfbb00000000000000000000000000
+b ctor-control 3003 61 0 16 80bfbb00000000000000000000000000
+Q 19 7 0
+V 102400 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 2 1 kmalloc-64 2
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 9 1 kmalloc-256 9
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 16 0 kmalloc-512 -1
+L 3000 0 8 8 0 kmalloc-512 -1
+L 3001 0 8 8 0 kmalloc-512 -1
+L 3002 0 8 1 1 kmalloc-512 1
+L 3003 0 64 60 1 ctor-control 60
+N ctor-control 1 1 64 3003
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 9 120 3002
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-control 58 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 23 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 2 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+O A ctor-large 16397440
+b ctor-large 4000 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+b ctor-large 4000 4 0 16 8057fa0000000000a5a5a5a5a5a5a5a5
+b ctor-large 4000 5 0 16 0069fa0000000000a5a5a5a5a5a5a5a5
+O A ctor-large 16392960
+O A ctor-large 16388480
+O A ctor-large 16384000
+O A ctor-large 16401920
+O A ctor-large 16406400
+O A ctor-large 16410880
+O E ctor-large -1
+O A ctor-large 16430208
+b ctor-large 4008 0 0 16 a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+Q 17 11 0
+V 151552 0
+L 1000 0 64 42 1 kmem_cache_node 42
+L 1001 0 16 16 0 kmem_cache -1
+L 1002 0 16 16 0 kmem_cache -1
+L 1003 0 16 10 1 kmem_cache 10
+L 1004 0 64 64 0 kmalloc-64 -1
+L 1005 0 64 62 1 kmalloc-64 62
+L 1006 0 16 16 0 kmalloc-256 -1
+L 1007 0 32 24 1 kmalloc-128 24
+L 1008 0 16 8 1 kmalloc-256 8
+L 2000 1 16 16 0 kmalloc-512 -1
+L 2002 1 16 16 0 kmalloc-512 -1
+L 2004 1 16 16 0 kmalloc-512 -1
+L 2006 1 16 16 0 kmalloc-512 -1
+L 2008 1 16 16 0 kmalloc-512 -1
+L 2010 1 16 5 1 kmalloc-512 5
+L 4000 3 7 7 0 ctor-large -1
+L 4008 3 7 4 1 ctor-large 4
+N ctor-large 1 2 14 4008
+N dma-kmalloc-128 0 0 0
+N dma-kmalloc-16 0 0 0
+N dma-kmalloc-192 0 0 0
+N dma-kmalloc-1k 0 0 0
+N dma-kmalloc-256 0 0 0
+N dma-kmalloc-2k 0 0 0
+N dma-kmalloc-32 0 0 0
+N dma-kmalloc-4k 0 0 0
+N dma-kmalloc-512 0 0 0
+N dma-kmalloc-64 0 0 0
+N dma-kmalloc-8 0 0 0
+N dma-kmalloc-8k 0 0 0
+N dma-kmalloc-96 0 0 0
+N kmalloc-128 1 1 32 1007
+N kmalloc-16 0 0 0
+N kmalloc-192 0 0 0
+N kmalloc-1k 0 0 0
+N kmalloc-256 1 2 32 1008
+N kmalloc-2k 0 0 0
+N kmalloc-32 0 0 0
+N kmalloc-4k 0 0 0
+N kmalloc-512 1 6 96 2010
+N kmalloc-64 1 2 128 1005
+N kmalloc-8 0 0 0
+N kmalloc-8k 0 0 0
+N kmalloc-96 0 0 0
+N kmalloc-rcl-128 0 0 0
+N kmalloc-rcl-16 0 0 0
+N kmalloc-rcl-192 0 0 0
+N kmalloc-rcl-1k 0 0 0
+N kmalloc-rcl-256 0 0 0
+N kmalloc-rcl-2k 0 0 0
+N kmalloc-rcl-32 0 0 0
+N kmalloc-rcl-4k 0 0 0
+N kmalloc-rcl-512 0 0 0
+N kmalloc-rcl-64 0 0 0
+N kmalloc-rcl-8 0 0 0
+N kmalloc-rcl-8k 0 0 0
+N kmalloc-rcl-96 0 0 0
+N kmem_cache 1 3 48 1003
+N kmem_cache_node 1 1 64 1000
+S ctor-large 3 0 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S dma-kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-64 57 0 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-128 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-16 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-192 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-1k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-256 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-2k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-32 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-4k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-512 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-64 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-8k 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmalloc-rcl-96 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache 0 -1 0 -1 0 -1 0 -1 0 0 0
+S kmem_cache_node 0 -1 0 -1 0 -1 0 -1 0 0 0
+BYTE-IDENTICAL: the pin and the mirror agree on every record
+== 4/4 observations ==
+observations: 3 scenarios -> /tmp/tmp01d2u53q/linux
+observations: 3 scenarios -> /tmp/tmp01d2u53q/rust
+== PASS ==
+
+Exit 0
+
+Observations linux
+{"input": {"scenario": "ctor-stamp", "family": "small-order"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-stamp", "obj": 12304064}, {"rec": "op-A", "cache": "ctor-stamp", "obj": 12304000}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb0000000000a5a5a5a5a5a5a5a5"}, {"rec": "Q", "slabs": 19, "o0_left": 7, "o1_left": 0}, {"rec": "V", "unreclaimable": 102400, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 2, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 2}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 9, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 9}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3000, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3001, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3002, "order": 0, "objects": 8, "inuse": 1, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 1}, {"rec": "L", "pfn": 3003, "order": 0, "objects": 64, "inuse": 60, "on_partial": 1, "cache": "ctor-stamp", "freelist_head": 60}, {"rec": "N", "cache": "ctor-stamp", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [3003]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 9, "total_objects": 120, "partial_pfns": [3002]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-stamp", "sheaf_sizes": [58, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [23, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [2, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-stamp", "obj": 12304064}, {"op": "A", "cache": "ctor-stamp", "obj": 12304000}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb0000000000a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb0000000000a5a5a5a5a5a5a5a5"}]}}
+{"input": {"scenario": "ctor-control", "family": "small-control"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-control", "obj": 12304064}, {"rec": "op-A", "cache": "ctor-control", "obj": 12304000}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "00000000000000000000000000000000"}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb00000000000000000000000000"}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb00000000000000000000000000"}, {"rec": "Q", "slabs": 19, "o0_left": 7, "o1_left": 0}, {"rec": "V", "unreclaimable": 102400, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 2, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 2}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 9, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 9}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3000, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3001, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3002, "order": 0, "objects": 8, "inuse": 1, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 1}, {"rec": "L", "pfn": 3003, "order": 0, "objects": 64, "inuse": 60, "on_partial": 1, "cache": "ctor-control", "freelist_head": 60}, {"rec": "N", "cache": "ctor-control", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [3003]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 9, "total_objects": 120, "partial_pfns": [3002]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-control", "sheaf_sizes": [58, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [23, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [2, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-control", "obj": 12304064}, {"op": "A", "cache": "ctor-control", "obj": 12304000}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "00000000000000000000000000000000"}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb00000000000000000000000000"}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb00000000000000000000000000"}]}}
+{"input": {"scenario": "ctor-large", "family": "large-retry"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-large", "obj": 16397440}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 4, "offset": 0, "length": 16, "bytes": "8057fa0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 5, "offset": 0, "length": 16, "bytes": "0069fa0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-A", "cache": "ctor-large", "obj": 16392960}, {"rec": "op-A", "cache": "ctor-large", "obj": 16388480}, {"rec": "op-A", "cache": "ctor-large", "obj": 16384000}, {"rec": "op-A", "cache": "ctor-large", "obj": 16401920}, {"rec": "op-A", "cache": "ctor-large", "obj": 16406400}, {"rec": "op-A", "cache": "ctor-large", "obj": 16410880}, {"rec": "alloc-fail", "cache": "ctor-large"}, {"rec": "op-A", "cache": "ctor-large", "obj": 16430208}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4008, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "Q", "slabs": 17, "o0_left": 11, "o1_left": 0}, {"rec": "V", "unreclaimable": 151552, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 62, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 62}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 8, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 8}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 5, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 5}, {"rec": "L", "pfn": 4000, "order": 3, "objects": 7, "inuse": 7, "on_partial": 0, "cache": "ctor-large", "freelist_head": -1}, {"rec": "L", "pfn": 4008, "order": 3, "objects": 7, "inuse": 4, "on_partial": 1, "cache": "ctor-large", "freelist_head": 4}, {"rec": "N", "cache": "ctor-large", "nr_partial": 1, "nr_slabs": 2, "total_objects": 14, "partial_pfns": [4008]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 6, "total_objects": 96, "partial_pfns": [2010]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-large", "sheaf_sizes": [3, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [57, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-large", "obj": 16397440}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 4, "offset": 0, "length": 16, "bytes": "8057fa0000000000a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 5, "offset": 0, "length": 16, "bytes": "0069fa0000000000a5a5a5a5a5a5a5a5"}, {"op": "A", "cache": "ctor-large", "obj": 16392960}, {"op": "A", "cache": "ctor-large", "obj": 16388480}, {"op": "A", "cache": "ctor-large", "obj": 16384000}, {"op": "A", "cache": "ctor-large", "obj": 16401920}, {"op": "A", "cache": "ctor-large", "obj": 16406400}, {"op": "A", "cache": "ctor-large", "obj": 16410880}, {"op": "E", "cache": "ctor-large", "obj": -1}, {"op": "A", "cache": "ctor-large", "obj": 16430208}, {"op": "b", "cache": "ctor-large", "pfn": 4008, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}]}}
+
+Observations rust
+{"input": {"scenario": "ctor-stamp", "family": "small-order"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-stamp", "obj": 12304064}, {"rec": "op-A", "cache": "ctor-stamp", "obj": 12304000}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-stamp", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb0000000000a5a5a5a5a5a5a5a5"}, {"rec": "Q", "slabs": 19, "o0_left": 7, "o1_left": 0}, {"rec": "V", "unreclaimable": 102400, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 2, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 2}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 9, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 9}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3000, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3001, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3002, "order": 0, "objects": 8, "inuse": 1, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 1}, {"rec": "L", "pfn": 3003, "order": 0, "objects": 64, "inuse": 60, "on_partial": 1, "cache": "ctor-stamp", "freelist_head": 60}, {"rec": "N", "cache": "ctor-stamp", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [3003]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 9, "total_objects": 120, "partial_pfns": [3002]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-stamp", "sheaf_sizes": [58, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [23, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [2, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-stamp", "obj": 12304064}, {"op": "A", "cache": "ctor-stamp", "obj": 12304000}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb0000000000a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-stamp", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb0000000000a5a5a5a5a5a5a5a5"}]}}
+{"input": {"scenario": "ctor-control", "family": "small-control"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-control", "obj": 12304064}, {"rec": "op-A", "cache": "ctor-control", "obj": 12304000}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "00000000000000000000000000000000"}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb00000000000000000000000000"}, {"rec": "op-b", "cache": "ctor-control", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb00000000000000000000000000"}, {"rec": "Q", "slabs": 19, "o0_left": 7, "o1_left": 0}, {"rec": "V", "unreclaimable": 102400, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 2, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 2}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 9, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 9}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3000, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3001, "order": 0, "objects": 8, "inuse": 8, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 3002, "order": 0, "objects": 8, "inuse": 1, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 1}, {"rec": "L", "pfn": 3003, "order": 0, "objects": 64, "inuse": 60, "on_partial": 1, "cache": "ctor-control", "freelist_head": 60}, {"rec": "N", "cache": "ctor-control", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [3003]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 9, "total_objects": 120, "partial_pfns": [3002]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-control", "sheaf_sizes": [58, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [23, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [2, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-control", "obj": 12304064}, {"op": "A", "cache": "ctor-control", "obj": 12304000}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 0, "offset": 0, "length": 16, "bytes": "00000000000000000000000000000000"}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 60, "offset": 0, "length": 16, "bytes": "40bfbb00000000000000000000000000"}, {"op": "b", "cache": "ctor-control", "pfn": 3003, "index": 61, "offset": 0, "length": 16, "bytes": "80bfbb00000000000000000000000000"}]}}
+{"input": {"scenario": "ctor-large", "family": "large-retry"}, "internal": {"path": [{"rec": "op-A", "cache": "ctor-large", "obj": 16397440}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 4, "offset": 0, "length": 16, "bytes": "8057fa0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4000, "index": 5, "offset": 0, "length": 16, "bytes": "0069fa0000000000a5a5a5a5a5a5a5a5"}, {"rec": "op-A", "cache": "ctor-large", "obj": 16392960}, {"rec": "op-A", "cache": "ctor-large", "obj": 16388480}, {"rec": "op-A", "cache": "ctor-large", "obj": 16384000}, {"rec": "op-A", "cache": "ctor-large", "obj": 16401920}, {"rec": "op-A", "cache": "ctor-large", "obj": 16406400}, {"rec": "op-A", "cache": "ctor-large", "obj": 16410880}, {"rec": "alloc-fail", "cache": "ctor-large"}, {"rec": "op-A", "cache": "ctor-large", "obj": 16430208}, {"rec": "op-b", "cache": "ctor-large", "pfn": 4008, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"rec": "Q", "slabs": 17, "o0_left": 11, "o1_left": 0}, {"rec": "V", "unreclaimable": 151552, "reclaimable": 0}, {"rec": "L", "pfn": 1000, "order": 0, "objects": 64, "inuse": 42, "on_partial": 1, "cache": "kmem_cache_node", "freelist_head": 42}, {"rec": "L", "pfn": 1001, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1002, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmem_cache", "freelist_head": -1}, {"rec": "L", "pfn": 1003, "order": 0, "objects": 16, "inuse": 10, "on_partial": 1, "cache": "kmem_cache", "freelist_head": 10}, {"rec": "L", "pfn": 1004, "order": 0, "objects": 64, "inuse": 64, "on_partial": 0, "cache": "kmalloc-64", "freelist_head": -1}, {"rec": "L", "pfn": 1005, "order": 0, "objects": 64, "inuse": 62, "on_partial": 1, "cache": "kmalloc-64", "freelist_head": 62}, {"rec": "L", "pfn": 1006, "order": 0, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-256", "freelist_head": -1}, {"rec": "L", "pfn": 1007, "order": 0, "objects": 32, "inuse": 24, "on_partial": 1, "cache": "kmalloc-128", "freelist_head": 24}, {"rec": "L", "pfn": 1008, "order": 0, "objects": 16, "inuse": 8, "on_partial": 1, "cache": "kmalloc-256", "freelist_head": 8}, {"rec": "L", "pfn": 2000, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2002, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2004, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2006, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2008, "order": 1, "objects": 16, "inuse": 16, "on_partial": 0, "cache": "kmalloc-512", "freelist_head": -1}, {"rec": "L", "pfn": 2010, "order": 1, "objects": 16, "inuse": 5, "on_partial": 1, "cache": "kmalloc-512", "freelist_head": 5}, {"rec": "L", "pfn": 4000, "order": 3, "objects": 7, "inuse": 7, "on_partial": 0, "cache": "ctor-large", "freelist_head": -1}, {"rec": "L", "pfn": 4008, "order": 3, "objects": 7, "inuse": 4, "on_partial": 1, "cache": "ctor-large", "freelist_head": 4}, {"rec": "N", "cache": "ctor-large", "nr_partial": 1, "nr_slabs": 2, "total_objects": 14, "partial_pfns": [4008]}, {"rec": "N", "cache": "dma-kmalloc-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "dma-kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-128", "nr_partial": 1, "nr_slabs": 1, "total_objects": 32, "partial_pfns": [1007]}, {"rec": "N", "cache": "kmalloc-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-256", "nr_partial": 1, "nr_slabs": 2, "total_objects": 32, "partial_pfns": [1008]}, {"rec": "N", "cache": "kmalloc-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-512", "nr_partial": 1, "nr_slabs": 6, "total_objects": 96, "partial_pfns": [2010]}, {"rec": "N", "cache": "kmalloc-64", "nr_partial": 1, "nr_slabs": 2, "total_objects": 128, "partial_pfns": [1005]}, {"rec": "N", "cache": "kmalloc-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-128", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-16", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-192", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-1k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-256", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-2k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-32", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-4k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-512", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-64", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-8k", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmalloc-rcl-96", "nr_partial": 0, "nr_slabs": 0, "total_objects": 0, "partial_pfns": []}, {"rec": "N", "cache": "kmem_cache", "nr_partial": 1, "nr_slabs": 3, "total_objects": 48, "partial_pfns": [1003]}, {"rec": "N", "cache": "kmem_cache_node", "nr_partial": 1, "nr_slabs": 1, "total_objects": 64, "partial_pfns": [1000]}, {"rec": "S", "cache": "ctor-large", "sheaf_sizes": [3, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "dma-kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-64", "sheaf_sizes": [57, 0, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-128", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-16", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-192", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-1k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-256", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-2k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-32", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-4k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-512", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-64", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-8k", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmalloc-rcl-96", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}, {"rec": "S", "cache": "kmem_cache_node", "sheaf_sizes": [0, -1, 0, -1, 0, -1, 0, -1], "nr_full": 0, "nr_empty": 0, "sheaf_partial": 0}]}, "external": {"ops": [{"op": "A", "cache": "ctor-large", "obj": 16397440}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 4, "offset": 0, "length": 16, "bytes": "8057fa0000000000a5a5a5a5a5a5a5a5"}, {"op": "b", "cache": "ctor-large", "pfn": 4000, "index": 5, "offset": 0, "length": 16, "bytes": "0069fa0000000000a5a5a5a5a5a5a5a5"}, {"op": "A", "cache": "ctor-large", "obj": 16392960}, {"op": "A", "cache": "ctor-large", "obj": 16388480}, {"op": "A", "cache": "ctor-large", "obj": 16384000}, {"op": "A", "cache": "ctor-large", "obj": 16401920}, {"op": "A", "cache": "ctor-large", "obj": 16406400}, {"op": "A", "cache": "ctor-large", "obj": 16410880}, {"op": "E", "cache": "ctor-large", "obj": -1}, {"op": "A", "cache": "ctor-large", "obj": 16430208}, {"op": "b", "cache": "ctor-large", "pfn": 4008, "index": 0, "offset": 0, "length": 16, "bytes": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"}]}}

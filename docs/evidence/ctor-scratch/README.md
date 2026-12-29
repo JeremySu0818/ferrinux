@@ -2,9 +2,11 @@
 
 Part of the `ctor` obligation (dependency register). The row's
 work item — remove the 4096-byte scratch limit and match the
-constructor ordering against the freelist commit — is
-implemented; closure still waits on [`backing`](../../inventory/dependency-tracking.md)
-(the bounded chunk pool itself).
+constructor ordering against the freelist commit — is implemented.
+The formal acceptance proof is recorded in [Acceptance ctor](#acceptance-ctor).
+Sections before that acceptance are historical implementation and recheck
+notes; the current backing-owned page path and final consumer evidence are
+described there. Registry and the other open obligations are separate.
 
 ## Upstream branch (pin v7.3.9)
 
@@ -70,10 +72,11 @@ Gates: `after-ctor-interleave-slub.log` (176) and
 slub payload matrix is separately pending (host-load portprobe
 drift, see [reclaim](../reclaim/README.md)).
 
-## Open
+## Remaining boundaries
 
-`backing` (owned page storage replacing the bounded pool) gates
-closure; pool/large rechecks consume this fix.
+The `ctor` row is closed by the acceptance below. Registry dynamic cache
+storage and pool/discard rechecks remain separate obligations; this document
+does not close them or the SMP/IRQ/hotplug and Miri gates.
 
 ## Merge-gate finding and scratch repair
 
@@ -148,7 +151,26 @@ At Ferrinux HEAD `6fce3ac543556b1ed682f20349326f6ec49ddad6`, with pinned Linux
   tests, or count mismatches (`post-backing-slub-debug.log.gz`,
   `post-backing-slub-release.log.gz`).
 
-These results revalidate the existing constructor implementation after the
-`backing` row closed. They are recheck evidence only: they do not constitute
-the `context.py --verify` closure proof or close `ctor`. The registered
-acceptance proof and consumer review remain open.
+These results revalidated the existing constructor implementation after the
+`backing` row closed. They are historical recheck evidence, not the closure
+proof. The registered acceptance proof and consumer review are recorded in
+[Acceptance ctor](#acceptance-ctor) below; the earlier open-status statement
+is superseded by that fresh proof.
+
+## Acceptance ctor
+
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Revision b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a
+Configuration x86-64 pinned defconfig; `tools/oracle/ctor/scenarios.txt` (three scenarios), frozen SLUB fragments and the Rust production mirror; 64-byte and 4480-byte ctor caches with explicit `freeptr_offset=0`.
+Upstream mm/slub.c:3674-3722 next_slab_obj setup_object runs `s->ctor(object)` on every visited object; `build_slab_freelist` at 3711-3720 visits each free object before writing the previously visited object's link.
+Implementation rust/mm/slub/src/slab.rs:1388-1458 alloc_from_new_slab constructs taken objects in the owned `BuddyObjModel.page_data` backing, sets `inuse`, and builds the freelist with the same visit/link order and owner.
+Consumer rust/mm/slub/src/sheaf.rs:3479-3492 kmem_cache_alloc drives `slab_alloc_node` through `___slab_alloc`/`refill_objects` to `alloc_from_new_slab`; allocated identities and object bytes are observed through that production caller.
+Counterexample `ctor-stamp` versus `ctor-control`: skipping the ctor or running it after the link was predicted to change taken-object bytes and/or clobber free-object links. The stamp run records `a5…` taken bytes and preserved links at log lines 46-48, while the no-op control has zero non-link bytes at lines 156-158; the Rust streams repeat them at lines 383-385 and 493-495.
+Failure `ctor-large` exhausts the seven-object order-3 slab: `E` returns the NULL sentinel at log line 274, then the newly seeded PFN 4008 retry succeeds at lines 275-276. Final records at lines 294-295 show PFN 4000 full and PFN 4008 valid, with conservation checks passing and no partial failed-slab freelist committed.
+Command tools/oracle/ctor/run.sh
+Internal both sides read the same owned slab bytes through the allocated object's slab identity. Taken object zero is stamped; free object 60 links to 61 and 61 to 62 (`0xbbbf40`, `0xbbbf80`), and large free objects 4→5→6 (`0xfa5780`, `0xfa6900`), while bytes 8-15 retain the ctor stamp. Traces: log lines 46-48, 157-158, 265-267.
+External the three scenarios produce matching allocation identities, the explicit `O E ctor-large -1` failure and successful retry, plus identical normalized byte observations. The 336-record C/Rust dumps are byte-identical and the separate Linux/Rust JSONL streams are equal; see log lines 717-733.
+Constants No new production behavioral constants. The `0xA5` stamp, 16-byte observation, 64/4480-byte fixture sizes and seed PFNs are test-only inputs in `tools/oracle/ctor/scenarios.txt` and the oracle harness.
+Result the pinned and Rust paths agree on ctor execution for taken and freelist objects, visit/link ordering, objects above 4096 bytes, allocation failure and retry through `kmem_cache_alloc` and sheaf refill. The `ctor` row is closed; registry dynamic storage, pool/discard, SMP/IRQ/hotplug and Miri remain separate open obligations.
+Log docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log
+Gaps none
