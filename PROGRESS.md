@@ -17,7 +17,7 @@ Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
 `docs/evidence/smp-locking/cpuhp-ap-20261229/`, and
 `docs/evidence/smp-locking/qemu-ap-handoff-20261229/`.
 Next: full Miri when memory permits. AP SLUB handoff and online GP snapshots
-are implemented; offline RCU still needs callback/barrier state (see
+are implemented; offline RCU still needs dead capture/callback/barrier state (see
 `docs/design/cpuhp-boot-state.md`).
 
 Independent epoll rollback passes 191 tests/profile and workspace 2,065;
@@ -44,7 +44,7 @@ fallback, non-pair reads, live scheduler/IRQ, workqueue/vmalloc/CPU-hotplug
 producers, and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15284-15337 rust/kernel/rcu/tests/boot_concurrency.rs:82-166
+python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15284-15337 rust/kernel/rcu/tests/boot_concurrency.rs:82-176
 ```
 
 Jobs: docs/engineering/job-delivery.md.

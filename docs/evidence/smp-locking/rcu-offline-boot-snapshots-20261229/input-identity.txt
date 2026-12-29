@@ -1,0 +1,10 @@
+Base HEAD: a4b2d867eb5fe9f62b82734f62da64a74c377e33
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Staged Rust blobs:
+76202a8f3460e56feef7cd7ce7b4f747ba980e72  rust/kernel/rcu/src/gp.rs
+1d29e8015c87934826d87910dceac5f8c443775d  rust/kernel/rcu/src/lib.rs
+c5921bc653a3090754efeb9e290caee9fd348b84  rust/kernel/rcu/tests/boot_concurrency.rs
+
+The workspace gate record binds the same staged Rust snapshot and HEAD.
+No Miri job was launched for this snapshot.

@@ -245,6 +245,12 @@ pub struct RcuData {
     /// `rcu_onl_gp_state` (tree.h:289): the global GP state captured at the
     /// same starting transition (tree.c:4439).
     pub rcu_onl_gp_state: i32,
+    /// `rcu_ofl_gp_seq` (tree.h:286): the global GP sequence captured by the
+    /// offline transition (tree.c:4502).
+    pub rcu_ofl_gp_seq: u64,
+    /// `rcu_ofl_gp_state` (tree.h:287): the global GP state captured by the
+    /// offline transition (tree.c:4503).
+    pub rcu_ofl_gp_state: i32,
     /// `cpu_no_qs.b.norm` (tree.h:189 + union rcu_noqs tree.h:150-155,
     /// the `norm` byte). `exp` (the `exp` byte) is pinned 0 (no
     /// expedited GP); the P record's `cpu_no_qs.s` = norm|exp<<8
@@ -324,6 +330,8 @@ impl RcuData {
             gp_seq_needed: 0,
             rcu_onl_gp_seq: 0,
             rcu_onl_gp_state: 0,
+            rcu_ofl_gp_seq: 0,
+            rcu_ofl_gp_state: 0,
             cpu_no_qs_norm: false,
             core_needs_qs: false,
             beenonline: false,

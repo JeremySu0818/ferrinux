@@ -45,6 +45,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/rcu-online-snapshots-20261229/`. This verifies the
   starting/retry snapshot transition only. Offline callback ownership,
   barrier/entrain state, and the full SLUB SMP Miri gate remain open.
+- Offline GP boot snapshots are initialized in the same RCU path and checked
+  to remain unchanged during starting; see
+  `docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`. Dead
+  snapshot capture, callback migration, and barrier/entrain remain open.
 - The bounded epoll creation rollback in `docs/design/epoll-creation-rollback.md`
   verifies fd/inode/dentry/file exhaustion and retry through `do_epoll_create`.
   It does not close `files`: singleton anonymous-inode/private-data representation,

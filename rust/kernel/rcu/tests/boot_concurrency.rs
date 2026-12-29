@@ -141,9 +141,13 @@ fn starting_records_online_gp_snapshot_and_retry_preserves_it() {
         let cpus = rcu_data_cpus();
         assert_eq!(cpus[0].rcu_onl_gp_seq, 12);
         assert_eq!(cpus[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
+        assert_eq!(cpus[0].rcu_ofl_gp_seq, 12);
+        assert_eq!(cpus[0].rcu_ofl_gp_state, RCU_GP_CLEANED);
         // CPU 1 is possible but not started: it retains the boot snapshot.
         assert_eq!(cpus[1].rcu_onl_gp_seq, 12);
         assert_eq!(cpus[1].rcu_onl_gp_state, RCU_GP_CLEANED);
+        assert_eq!(cpus[1].rcu_ofl_gp_seq, 12);
+        assert_eq!(cpus[1].rcu_ofl_gp_state, RCU_GP_CLEANED);
     }
 
     {
@@ -155,12 +159,18 @@ fn starting_records_online_gp_snapshot_and_retry_preserves_it() {
     boot_smp_cpus_if_needed(0b0001);
     assert_eq!(rcu_data_cpus()[0].rcu_onl_gp_seq, 12);
     assert_eq!(rcu_data_cpus()[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
+    assert_eq!(rcu_data_cpus()[0].rcu_ofl_gp_seq, 12);
+    assert_eq!(rcu_data_cpus()[0].rcu_ofl_gp_state, RCU_GP_CLEANED);
 
     // A later starting transition captures the new global sequence and state.
     boot_smp_cpus_if_needed(0b0010);
     let cpus = rcu_data_cpus();
     assert_eq!(cpus[1].rcu_onl_gp_seq, 20);
     assert_eq!(cpus[1].rcu_onl_gp_state, RCU_GP_INIT);
+    assert_eq!(cpus[1].rcu_ofl_gp_seq, 12);
+    assert_eq!(cpus[1].rcu_ofl_gp_state, RCU_GP_CLEANED);
     assert_eq!(cpus[0].rcu_onl_gp_seq, 12);
     assert_eq!(cpus[0].rcu_onl_gp_state, RCU_GP_DOING_FQS);
+    assert_eq!(cpus[0].rcu_ofl_gp_seq, 12);
+    assert_eq!(cpus[0].rcu_ofl_gp_state, RCU_GP_CLEANED);
 }

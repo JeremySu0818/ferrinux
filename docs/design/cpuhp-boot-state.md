@@ -114,27 +114,31 @@ account for them before migration; skipping entrain would change barrier orderin
 The pinned structures also contain `cpu_started`, `rcu_ofl_gp_seq`,
 `rcu_ofl_gp_state`, `rcu_onl_gp_seq`, and `rcu_onl_gp_state`
 (`kernel/rcu/tree.h:198`, `:286-289`). `cpu_started`, `expmaskinitnext`
-(`:67`), and `rcu_onl_gp_seq`/`rcu_onl_gp_state` are now represented in the
-Rust model and used for starting/retry history. The offline GP snapshot fields
-remain absent. A complete offline implementation must add or explicitly account
-for them before changing masks or counts; otherwise it cannot represent the
-pinned dead transition or its retry history. This is a model prerequisite, not
-a license to invent placeholder state.
+(`:67`), and the online/offline GP snapshot fields are represented. Online
+fields are used for starting/retry history; offline fields have boot-time
+representation but no offline transition consumes them. A complete offline
+implementation must capture the dead sequence/state and add
+callback ownership and barrier/entrain state before changing masks or counts;
+otherwise it cannot represent the pinned dead transition or its retry history.
+This is a model prerequisite, not a license to invent placeholder state.
 
 ## Online snapshot transition (verified)
 
-Pinned `rcu_boot_init_percpu_data` initializes every possible CPU's
-`rcu_onl_gp_seq` to `rcu_state.gp_seq` and `rcu_onl_gp_state` to
+Pinned `rcu_boot_init_percpu_data` initializes every possible CPU's online and
+offline sequence snapshots to `rcu_state.gp_seq` and both states to
 `RCU_GP_CLEANED` (`kernel/rcu/tree.c:4217-4231`). The later
 `rcutree_report_cpu_starting` captures the current global sequence and state
-before publishing `beenonline` (`:4438-4454`). The Rust boot path now performs
-both transitions. The regression uses global sequence/state `12`/`RCU_GP_DOING_FQS`
-for CPU 0, retains `12`/`RCU_GP_CLEANED` for unstarted possible CPU 1, changes
-the global values to `20`/`RCU_GP_INIT`, verifies that CPU 0's already-started
-retry preserves its old snapshot, and verifies CPU 1 captures the new values.
-The pre-fix run fails with `0` instead of `12`; the fixed focused tests pass
-4/4 and the complete RCU suites pass 47/47 in debug and release. Evidence:
-`docs/evidence/smp-locking/rcu-online-snapshots-20261229/`.
+in the online fields before publishing `beenonline` (`:4438-4454`). The Rust
+boot path now performs both transitions. The regression uses global
+sequence/state `12`/`RCU_GP_DOING_FQS` for CPU 0, retains `12`/`RCU_GP_CLEANED`
+for unstarted possible CPU 1, changes the global values to `20`/`RCU_GP_INIT`,
+verifies that CPU 0's already-started retry preserves its old online snapshot,
+and verifies CPU 1 captures the new values. It also verifies that both offline
+snapshots remain at their boot values throughout starting. The pre-fix runs
+fail with `0` instead of `12`; fixed focused tests pass 4/4 and complete RCU
+suites pass 47/47 in debug and release. Evidence:
+`docs/evidence/smp-locking/rcu-online-snapshots-20261229/` and
+`docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`.
 
 ## RCU retry counterexample (corrected model verified)
 

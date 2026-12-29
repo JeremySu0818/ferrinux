@@ -2814,8 +2814,10 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     // events.  Leave existing online slots for boot_cpu's consistency check.
     for (cpu, rdp) in cpus.iter_mut().enumerate() {
         if fresh {
-            // rcu_boot_init_percpu_data initializes every possible CPU's
-            // online snapshot before any selected CPU starts.
+            // rcu_boot_init_percpu_data initializes both snapshots for every
+            // possible CPU before any selected CPU starts.
+            rdp.rcu_ofl_gp_seq = gp.state.gp_seq;
+            rdp.rcu_ofl_gp_state = RCU_GP_CLEANED;
             rdp.rcu_onl_gp_seq = gp.state.gp_seq;
             rdp.rcu_onl_gp_state = RCU_GP_CLEANED;
         }
@@ -2903,6 +2905,8 @@ impl Machine {
             rdp.mynode_is_root = true;
             rdp.beenonline = true;
             rdp.cpu_started = true;
+            rdp.rcu_ofl_gp_seq = self.state.gp_seq;
+            rdp.rcu_ofl_gp_state = RCU_GP_CLEANED;
             rdp.rcu_onl_gp_seq = self.state.gp_seq;
             rdp.rcu_onl_gp_state = self.state.gp_state;
             rdp.grpmask = 1;
