@@ -1,0 +1,32 @@
+Dual-error payload matrix review — 2026-12-29
+
+Job `1f3cc254adcb` exited 0 after 19 seconds. The runner reports
+`MATRIX dual-error-20261229 pass=20 fail=0 (of 20)`. Raw runner output is
+`dual-error-matrix-runner.log`; the job record is `dual-error-matrix-job.json`.
+The complete matrix directory, including attempts, boot logs, and all 20
+comparison files, is preserved in `dual-error-matrix-raw.tar.gz`.
+
+Results
+  - All 20 comparison files contain `DIFF-PASS`; none lacks that verdict.
+  - All eight boot attempts (`reg256`, `flag256`, `reg512`, `flag512`,
+    `reg2048`, `flag2048`, `reg4096`, `flag4096`) reached the model on attempt
+    1. There were no retries or pit-flake retries.
+  - Four regular-boot metadata conditions are explicitly `SKIPPED` because
+    replacement `.meta` files were not supplied: `cmp-reg-256.txt`,
+    `cmp-reg-512.txt`, `cmp-reg-2048.txt`, and `cmp-reg-4096.txt`.
+  - The other comparisons cover meminfo, zonemap, RCU window, and command-line
+    log-buffer behavior. Their raw verdicts are in the archive.
+
+Image and input identity
+  Job HEAD is `48a1f6a0753bd8998eae8fdbcc6a59d5996bae0e` with a live snapshot.
+  The current main index intentionally contains the three dual-error Rust
+  changes; they are not silently treated as the old HEAD. The payload build
+  record `dist/build-record-dual-error-20261229.json` and the current image both
+  have SHA-256 `6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74`.
+  A matrix attempt receipt names `/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin`
+  as the kernel and records `RAN-TO-END`.
+
+Disposition
+  The raw results and tested image identity were inspected before ACK. ACK
+  acknowledges this matrix pass only. Fresh SLUB SMP Miri remains unverified;
+  full AP/RCU and live SMP/IRQ/hotplug closure remain open.

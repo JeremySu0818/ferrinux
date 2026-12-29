@@ -1092,7 +1092,7 @@ fn cpuhp_rollback_failure_keeps_both_errors_observable() {
 
     assert_eq!(
         cpuhp_offline(&mut state, &mut model, &zonelist, 1),
-        Err(SlabError::CpuhpRollbackFailed)
+        Err(SlabError::DeferredQueueOverflow)
     );
     assert_eq!(ALWAYS_ROLLBACK_CALLS.load(Ordering::SeqCst), 1);
     assert_eq!(

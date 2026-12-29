@@ -88,8 +88,9 @@ pub struct CpuhpRegistry {
     pub rollback: [bool; NR_POSSIBLE_CPUS],
     /// The original teardown error, retained even if rollback also fails.
     pub last_error: [Option<SlabError>; NR_POSSIBLE_CPUS],
-    /// The first startup/rollback error, if any (kernel/cpu.c warns and
-    /// continues rollback; this model keeps that error observable).
+    /// The first startup/rollback error, if any. The pin warns and stops
+    /// rollback; this model retains the error here. Console warning emission
+    /// remains a separate layer and is not claimed by this return-value fix.
     pub rollback_error: [Option<SlabError>; NR_POSSIBLE_CPUS],
 }
 
@@ -194,8 +195,9 @@ impl Default for CpuhpRegistry {
 /// `cpuhp_reset_state` then increments it back to the failed state and the
 /// startup range starts at the following state.  Thus the failed state's
 /// own startup callback is not rerun. Rollback stops at the first startup
-/// error, preserving that partial state; this model keeps the error in
-/// `rollback_error` and reports it to the caller.
+/// error, preserving that partial state. The rollback error remains in
+/// `rollback_error`; the original down error remains the returned error, as
+/// with the pin's `WARN_ON` rollback invocation.
 fn rollback_after_failure(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -203,7 +205,7 @@ fn rollback_after_failure(
     cpu: usize,
     previous: i32,
     failed: i32,
-) -> Result<(), SlabError> {
+) {
     state.cpuhp.cpu_state[cpu] = failed;
     state.cpuhp.target[cpu] = previous;
     state.cpuhp.bringup[cpu] = true;
@@ -223,10 +225,9 @@ fn rollback_after_failure(
     );
     if let Err(error) = result {
         state.cpuhp.rollback_error[cpu] = Some(error);
-        return Err(error);
+        return;
     }
     state.cpuhp.cpu_state[cpu] = previous;
-    Ok(())
 }
 
 /// Serialize the x86 online-to-offline transition through registered
@@ -238,10 +239,11 @@ fn rollback_after_failure(
 /// `stop_machine`, AP idle death, or the architecture's rollback caller.
 ///
 /// On a teardown error the original error is returned after state rollback,
-/// with `last_error` retaining it.  If rollback itself fails,
-/// `CpuhpRollbackFailed` is returned and both errors remain inspectable.
-/// The online bit stays cleared in either case; restoring it is a separate
-/// architecture operation and is intentionally not fabricated here.
+/// with `last_error` retaining it. If rollback itself fails, the original
+/// error is still returned and the rollback error remains in `rollback_error`,
+/// matching the pin's `WARN_ON` rollback invocation. The online bit stays
+/// cleared in either case; restoring it is a separate architecture operation
+/// and is intentionally not fabricated here.
 pub fn cpuhp_offline(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -297,10 +299,8 @@ fn cpuhp_offline_inner(
         if let Some(callback) = state.cpuhp.callback(step, false) {
             if let Err(error) = callback(state, model, zonelist, cpu) {
                 state.cpuhp.last_error[cpu] = Some(error);
-                return match rollback_after_failure(state, model, zonelist, cpu, previous, step) {
-                    Ok(()) => Err(error),
-                    Err(_) => Err(SlabError::CpuhpRollbackFailed),
-                };
+                rollback_after_failure(state, model, zonelist, cpu, previous, step);
+                return Err(error);
             }
         }
         // Unregistered/empty steps are skipped by cpuhp_next_state.  A
@@ -325,9 +325,9 @@ fn cpuhp_offline_inner(
 /// A startup failure first undoes the state increment, then runs teardown
 /// callbacks back to the previous state. The failed state's own startup is
 /// not rerun. Rollback stops at its first failing teardown, preserving the
-/// partial state and both errors. `CpuhpRollbackFailed` is the model's
-/// observable wrapper for that case; the original error remains in
-/// `last_error` and the rollback error in `rollback_error`.
+/// partial state and both errors. The original startup error is returned;
+/// it remains in `last_error`, and a rollback error remains in
+/// `rollback_error`, matching the pin's `WARN_ON` rollback invocation.
 pub fn cpuhp_up_callbacks(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -427,12 +427,10 @@ fn rollback_after_up_failure(
         }
     }
 
-    if rollback_failed {
-        Err(SlabError::CpuhpRollbackFailed)
-    } else {
+    if !rollback_failed {
         state.cpuhp.cpu_state[cpu] = previous;
-        Err(original)
     }
+    Err(original)
 }
 
 #[derive(Clone, Copy)]

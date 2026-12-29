@@ -97,3 +97,30 @@ open. Keep `smp`, `offline`, and `flush` in recheck. Stage this evidence and
 `PROGRESS.md`, repeat staged review and `--check`, then commit the bounded unit.
 A complete online implementation must preserve the split-phase ordering rather
 than extending this BP walk indiscriminately.
+
+Follow-up review: an out-of-enum prior state above `CPUHP_ONLINE` currently
+takes the already-reached no-op branch. The pin's `_cpu_up` and
+`cpuhp_next_state` also return without callback dispatch when
+`st->state >= target`, so adding a guard would change that observable behavior.
+The invalid-input policy remains open; do not change the regression without a
+reference-reachable differential case.
+
+## Dual-error correction required
+
+A scratch C-oracle probe (`dual-error-probe.txt`) shows that when both the
+original callback and its rollback fail, the pin returns the original error;
+`WARN_ON` observes the rollback error but does not replace the return value.
+The current Rust tests instead expect `CpuhpRollbackFailed`. The next unit must
+return the original up/down error, retain `rollback_error` and partial state,
+and update both dual-error regressions. The earlier passing tests do not prove
+pin parity for this case.
+
+## Live implementation status
+
+The dual-error patch is staged in `main`. Live focused host tests pass 31/31,
+and the staged workspace debug and release gates each pass 2,058/2,058 with
+zero failed or ignored tests. Formatting and Clippy pass. Payload build and
+`xtask verify` pass; QEMU matrix job `1f3cc254adcb` passes 20/20 (four regular
+metadata checks skipped). The earlier full SLUB SMP Miri job failed with
+SIGTERM and was ACKed as unverified after preserving its raw logs; fresh Miri
+remains unverified.

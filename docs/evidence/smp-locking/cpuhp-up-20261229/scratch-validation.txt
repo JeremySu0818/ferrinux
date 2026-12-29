@@ -1,0 +1,50 @@
+Scratch validation for the CPUHP dual-error candidate — 2026-12-29
+
+Candidate
+  /tmp/opencode/ferrinux-cpuhp-dual-fix/dual-error.patch
+  The disposable export contains HEAD rust/tools/tests/docs plus that patch.
+  Live Rust was unchanged during the scratch run; the candidate has since been
+  staged in main.
+
+Completed commands and raw logs
+  Focused host tests (CARGO_BUILD_JOBS=1, separate target directory):
+    host-tests.log: cpuhp_up_tests 5/5 and flush_tests 26/26; zero failed/ignored.
+  Complete SLUB debug (after exporting tools/oracle):
+    slub-debug-rerun.log: 31 result blocks, 340 passed, 0 failed, 0 ignored.
+  Complete SLUB release:
+    slub-release.log: 31 result blocks, 340 passed, 0 failed, 0 ignored.
+  Complete workspace debug (after exporting tests and docs):
+    workspace-debug-rerun2.log: 359 result blocks, 2,058 passed, 0 failed,
+    0 ignored. Two diagnostics are in unchanged i2c_i801 and
+    zone_memmap_oracle_dump files; no touched SLUB file emitted a warning.
+  Formatting and lint:
+    `cargo fmt --check -p slub`: pass.
+    clippy.log: `cargo clippy --locked -p slub --all-targets`: pass.
+
+Preserved setup failures (not candidate failures)
+  slub-debug.log: missing tools/oracle/slub-init/scenarios.txt.
+  workspace-debug.log: missing tests/fixtures/acpi/fadt-2048.bin.
+  workspace-debug-rerun.log: missing docs/evidence/vfs-range/reference.txt.
+  Each complete suite was rerun after supplying the missing tracked input;
+  no oracle or workspace target was skipped.
+
+Completed workspace release
+  workspace-release.log: 359 result blocks, 2,058 passed, 0 failed, 0 ignored;
+  no error or FAILED markers. The same two diagnostics occur in unchanged
+  i2c_i801 and zone_memmap_oracle_dump files.
+
+Live status
+  The same patch is staged in main. Live focused tests pass 5/5 and 26/26;
+  staged workspace debug and release each pass 2,058/2,058. Formatting and
+  Clippy pass. The earlier full-group Miri job failed (-15) and was ACKed as
+  unverified after raw-log review. Payload build and `xtask verify` pass with
+  image `6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74`;
+  QEMU matrix job `1f3cc254adcb` passes 20/20; four regular metadata checks
+  are skipped. Fresh Miri remains unverified.
+
+Adversarial review boundary
+  The callback order, partial-state, retry, and original-return regressions
+  distinguish the candidate from an implementation that merely drops rollback.
+  The strongest remaining gap is warning observability: a caller that ignores
+  rollback_error cannot observe a dual failure until the separate console
+  WARN_ON layer exists. That integration remains open; no full parity claim.

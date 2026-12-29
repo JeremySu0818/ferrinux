@@ -15,6 +15,10 @@ payload build and `xtask verify` pass; final matrix job `7f0dc9594984` passed
 20/20 and was ACKed. Regular-boot metadata conditions remain skipped. Evidence:
 `docs/evidence/smp-locking/cpuhp-up-20261229/README.md`.
 
+Miri job `6eec72a6b67e` failed (-15); no full-group result is claimed.
+Live candidate is staged; workspace debug/release pass 2,058.
+Next: final staged review and local commit; fresh Miri remains unverified.
+
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,
 worker prerequisites, and full split-phase AP/RCU online integration. Keep

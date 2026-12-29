@@ -1,0 +1,64 @@
+Dual rollback-error differential probe — 2026-12-29
+
+Source and setup
+  The offline probe uses tools/oracle/offline/cpuhp_core_oracle.c, whose
+  fragments are extracted from pinned kernel/cpu.c. The up probe adds the
+  pinned cpuhp_up_callbacks fragment (kernel/cpu.c:1021-1038) to that oracle.
+  The up caller sets state=CPUHP_OFFLINE, target=CPUHP_SLUB_DEAD+1, and
+  bringup=true before invocation, matching _cpu_up's cpuhp_set_state setup.
+  Scratch files and binaries are under /tmp/opencode/ferrinux-cpuhp-dual-error.
+
+Predictions and observed C results
+  Up control (startup 10 and 11 succeed): return 0, state 11, target 11,
+  bringup=1, rollback=0.
+  Up dual failure (startup 11 and rollback teardown 10 return -EAGAIN):
+  the pin returns the original -EAGAIN (-11), stops at state 9, and retains
+  target=0, bringup=0, rollback=1.
+  Offline dual failure (teardown 10 and rollback startup 11 return -EAGAIN):
+  the pin returns the original -EAGAIN (-11), stops at state 11, and retains
+  target=235, bringup=1, rollback=1.
+
+Raw output
+  up-control.out:
+    startup10 cpu=0 state=10
+    up cpu=0 state=11
+    up ret=0 state=11 target=11 bringup=1 rollback=0
+  up-dual-error.out:
+    startup10 cpu=0 state=10
+    up cpu=0 state=11
+    down cpu=0 state=9
+    up ret=-11 state=9 target=0 bringup=0 rollback=1
+  offline-dual-error.out:
+    register=0 duplicate=-16 invalid=-22 next=0
+    down cpu=0 state=9
+    up cpu=0 state=11
+    ret=-11 state=11 target=235 bringup=1 rollback=1
+    down cpu=0 state=9
+    start=10 ret=-11 state=10 target=10
+
+Rust mismatch and required regression
+  cpuhp_up_tests::rollback_failure_preserves_partial_state_and_both_errors
+  currently expects CpuhpRollbackFailed; the pin returns the original
+  RcuQueueOverflow while rollback_error retains SheafDeferQueueOverflow.
+  flush_tests::cpuhp_rollback_failure_keeps_both_errors_observable currently
+  expects CpuhpRollbackFailed; the pin returns the original
+  DeferredQueueOverflow while rollback_error retains SheafDeferQueueOverflow.
+  The next Rust unit must return the original error in both directions,
+  preserve the partial state and both error fields, and update these
+  regressions without changing callback ordering or state advancement.
+
+Scratch candidate status
+  /tmp/opencode/ferrinux-cpuhp-dual-fix/dual-error.patch contains the minimal
+  candidate and its two regression updates. `cargo fmt --check -p slub` passes
+  in that scratch export. Focused host tests pass 5/5 and 26/26; SLUB debug and
+  release each pass 340/340; workspace debug and release each pass 2,058/2,058
+  across 359 blocks with zero failed or ignored tests. See scratch-validation.txt.
+  Live verification: focused host tests pass 5/5 and 26/26; staged workspace
+  debug and release each pass 2,058/2,058 across 359 blocks. Formatting and
+  Clippy pass. The earlier full-group Miri job failed (-15) and was ACKed as
+  unverified after raw-log review. Payload build and `xtask verify` pass with
+  image `6f8cd127db935301de4f82c6682f989f390eb05d7299d4f1961da3f4c7622d74`;
+  QEMU matrix job `1f3cc254adcb` passes 20/20; four regular metadata checks
+  are skipped. Fresh Miri remains unverified.
+  The pin's console WARN_ON emission remains a separate open layer; retaining
+  rollback_error does not claim warning-text parity.

@@ -1,0 +1,44 @@
+Failed full SLUB SMP Miri group review — 2026-12-29
+
+Job and termination
+  Job `6eec72a6b67e` failed with exit -15 (SIGTERM), ended at
+  1798517176.6207144, and its completion notice was delivered. The runner and
+  current Miri child were stopped to protect the active Basalt inference engine,
+  which was using about 36 GiB RSS. This is not a passing or complete group.
+  Raw job record: `failed-job.json`. Raw target/build/list logs are preserved in
+  `failed-miri-raw.tar.gz`; the original runner log is
+  `/tmp/opencode/ferrinux-slub-smp-full-20261229/runner.log`.
+
+Tested input identity
+  Job HEAD: `48a1f6a0753bd8998eae8fdbcc6a59d5996bae0e` (live snapshot).
+  Current main HEAD is identical. `git diff --name-only 48a1f6a0... -- rust
+  tools/tests/run_miri.py` is empty; main `git status --short -- rust
+  tools/tests/run_miri.py` and the untracked Rust check are empty. The separate
+  temporary worktree contains the candidate's three staged Rust files; those are
+  not part of the tested snapshot. The job used the default Miri flags (the
+  record has `miriflags: null`).
+
+Raw target review
+  - `defer_tests`: 43/43 passed, 0 failed, 0 ignored; 6 provenance warnings.
+  - `freelist_atomic_tests`: 8/8 passed, 0 failed, 0 ignored; 4 provenance
+    warnings.
+  - `smp_ownership_tests`: 4/4 passed, 0 failed, 0 ignored; no warnings.
+  - `sheaf_tests`: 21 tests completed with `ok` out of 51; 22 started, with
+    `partial_bulk_trylock_decline_preserves_state_through_refill` in progress.
+    29 tests were not started and there is no final result line.
+  - `flush_tests`: 17 tests completed with `ok` out of 26; 18 started, with
+    `pcs_flush_all_cpu_dead_flush` in progress. 8 tests were not started and
+    there is no final result line.
+  - `lock_tests`, `smp_context_tests`, `smp_partial_collection`,
+    `smp_rcu_startup`, and `smp_sheaf_retry` have list logs but no target log;
+    they did not run before termination.
+
+  No `summary.txt` or `results.json` exists. No `FAILED`, panic, or error markers
+  were found in the available target logs. The warnings are the existing
+  integer-to-pointer provenance warnings; they are not test failures.
+
+Disposition
+  The failed job was inspected and its records preserved before ACK. ACK only
+  clears the finished job record; it does not establish a pass. The complete
+  SLUB SMP Miri gate remains open and unverified, and a fresh run is required
+  when memory permits.

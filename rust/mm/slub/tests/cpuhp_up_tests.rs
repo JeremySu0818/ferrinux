@@ -193,7 +193,7 @@ fn rollback_failure_preserves_partial_state_and_both_errors() {
 
     assert_eq!(
         cpuhp_up_callbacks(&mut state, &mut model, &[ZONE_DMA], 1, CPUHP_BRINGUP_CPU),
-        Err(SlabError::CpuhpRollbackFailed)
+        Err(SlabError::RcuQueueOverflow)
     );
     assert_eq!(
         events(),
