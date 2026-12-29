@@ -223,6 +223,7 @@
         "dist/build-record-smp-relock-final-20261228.json",
         "dist/build-record-smp-cpu-unwind-20261230.json",
         "dist/build-record-defer-ownership-20261230.json",
+        "dist/build-record-cpuhp-unwind-20261230.json",
         "docs/evidence/smp-locking/review-a817e93.tar.gz",
         "docs/evidence/smp-locking/queue-a60767b.tar.gz",
         "docs/evidence/smp-locking/live-record-miri-summary.txt",

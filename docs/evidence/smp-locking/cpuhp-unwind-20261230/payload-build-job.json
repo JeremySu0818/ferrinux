@@ -1,0 +1,23 @@
+{
+  "id": "e3bd4a28742d",
+  "state": "passed",
+  "started": 1798577736.9700963,
+  "head": "2da2add23cea954103111930605300a94f0743b0",
+  "snapshot": "live",
+  "why": "Build the CPUHP unwind transition repair",
+  "work": "Finalize the hotplug evidence while the production payload builds",
+  "resume": "Inspect the build record and image verification, then run the QEMU matrix; keep smp, offline, flush, and irq gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone cpuhp-unwind-20261230 --record build-record-cpuhp-unwind-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/cpuhp-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2126334,
+  "exit": 0,
+  "ended": 1798577752.4957347,
+  "delivered_at": 1798577752.7012148
+}

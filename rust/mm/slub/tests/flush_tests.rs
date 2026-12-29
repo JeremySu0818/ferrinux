@@ -5,6 +5,7 @@
 //! the dead-CPU flush without a lock.
 
 use core::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use buddy::{
     zone_spans, BuddyObjModel, MemmapSpan, PageArena, SectionTable, MIGRATE_UNMOVABLE,
@@ -963,6 +964,105 @@ static OBSERVED_HOTPLUG_STATE: AtomicUsize = AtomicUsize::new(usize::MAX);
 static TEARDOWN_CALLS: AtomicUsize = AtomicUsize::new(0);
 static ROLLBACK_CALLS: AtomicUsize = AtomicUsize::new(0);
 static FAILED_STARTUP_CALLS: AtomicUsize = AtomicUsize::new(0);
+static PANIC_ONCE_TEARDOWN: AtomicUsize = AtomicUsize::new(0);
+static CPUHP_UNWIND_LOCK: Mutex<()> = Mutex::new(());
+
+fn panic_once_teardown(
+    _state: &mut SlubState,
+    _model: &mut BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    if PANIC_ONCE_TEARDOWN.swap(0, Ordering::SeqCst) != 0 {
+        panic!("cpuhp offline unwind");
+    }
+    Ok(())
+}
+
+#[test]
+fn cpuhp_offline_unwind_releases_transition_and_allows_retry() {
+    let _guard = CPUHP_UNWIND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    PANIC_ONCE_TEARDOWN.store(1, Ordering::SeqCst);
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            slub::cpuhp::CPUHP_SLUB_DEAD,
+            Some("panic-once"),
+            None,
+            Some(panic_once_teardown),
+        )
+        .unwrap();
+
+    let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cpuhp_offline(&mut state, &mut model, &zonelist, 1)
+    }));
+    assert!(first.is_err(), "the teardown must unwind");
+
+    // Repair the interrupted fixture before retrying, as a caller would after
+    // diagnosing the panic.  The transition guard itself must not stay set.
+    state.cpuhp.cpu_state[1] = slub::cpuhp::CPUHP_ONLINE;
+    state.cpuhp.target[1] = slub::cpuhp::CPUHP_ONLINE;
+    state.cpuhp.bringup[1] = true;
+    state.cpuhp.rollback[1] = false;
+    state.cpuhp.last_error[1] = None;
+    state.cpuhp.rollback_error[1] = None;
+    state.cpu_online[1] = true;
+
+    let retry = cpuhp_offline(&mut state, &mut model, &zonelist, 1);
+    assert!(retry.is_ok(), "transition retry failed: {retry:?}");
+    assert!(!state.cpuhp.transition_active());
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_OFFLINE);
+    assert!(!state.cpu_online[1]);
+}
+
+#[test]
+fn cpuhp_up_unwind_releases_transition_and_allows_retry() {
+    let _guard = CPUHP_UNWIND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    PANIC_ONCE_TEARDOWN.store(1, Ordering::SeqCst);
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    state.cpuhp.cpu_state[1] = slub::cpuhp::CPUHP_OFFLINE;
+    state.cpuhp.target[1] = slub::cpuhp::CPUHP_OFFLINE;
+    state.cpu_online[1] = false;
+    state
+        .cpuhp
+        .setup_state_nocalls(6, Some("panic-once-up"), Some(panic_once_teardown), None)
+        .unwrap();
+
+    let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        slub::cpuhp::cpuhp_up_callbacks(
+            &mut state,
+            &mut model,
+            &zonelist,
+            1,
+            slub::cpuhp::CPUHP_BRINGUP_CPU,
+        )
+    }));
+    assert!(first.is_err(), "the startup callback must unwind");
+
+    state.cpuhp.cpu_state[1] = slub::cpuhp::CPUHP_OFFLINE;
+    state.cpuhp.target[1] = slub::cpuhp::CPUHP_OFFLINE;
+    state.cpuhp.bringup[1] = true;
+    state.cpuhp.rollback[1] = false;
+    state.cpuhp.last_error[1] = None;
+    state.cpuhp.rollback_error[1] = None;
+    state.cpu_online[1] = false;
+
+    let retry = slub::cpuhp::cpuhp_up_callbacks(
+        &mut state,
+        &mut model,
+        &zonelist,
+        1,
+        slub::cpuhp::CPUHP_BRINGUP_CPU,
+    );
+    assert!(retry.is_ok(), "startup retry failed: {retry:?}");
+    assert!(!state.cpuhp.transition_active());
+    assert_eq!(state.cpuhp.cpu_state[1], slub::cpuhp::CPUHP_BRINGUP_CPU);
+}
 
 fn fail_once_teardown(
     state: &mut SlubState,

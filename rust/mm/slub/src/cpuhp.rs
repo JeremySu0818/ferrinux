@@ -195,6 +195,26 @@ impl Default for CpuhpRegistry {
     }
 }
 
+/// Hold the serialized CPUHP transition for the duration of a callback walk.
+/// The guard is released on ordinary errors and during unwinding alike; the
+/// partial callback state is deliberately left for the caller to recover.
+struct CpuhpTransitionGuard<'a> {
+    state: &'a mut SlubState,
+}
+
+impl<'a> CpuhpTransitionGuard<'a> {
+    fn new(state: &'a mut SlubState) -> Self {
+        state.cpuhp.transition_active = true;
+        Self { state }
+    }
+}
+
+impl Drop for CpuhpTransitionGuard<'_> {
+    fn drop(&mut self) {
+        self.state.cpuhp.transition_active = false;
+    }
+}
+
 /// Roll back the state after a failed down callback.
 ///
 /// `cpuhp_next_state` decrements `st->state` before invoking the callback.
@@ -262,10 +282,8 @@ pub fn cpuhp_offline(
     if state.cpuhp.transition_active {
         return Err(SlabError::CpuhpTransitionActive);
     }
-    state.cpuhp.transition_active = true;
-    let result = cpuhp_offline_inner(state, model, zonelist, cpu);
-    state.cpuhp.transition_active = false;
-    result
+    let guard = CpuhpTransitionGuard::new(state);
+    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu)
 }
 
 fn cpuhp_offline_inner(
@@ -347,10 +365,8 @@ pub fn cpuhp_up_callbacks(
     if state.cpuhp.transition_active {
         return Err(SlabError::CpuhpTransitionActive);
     }
-    state.cpuhp.transition_active = true;
-    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, target, target);
-    state.cpuhp.transition_active = false;
-    result
+    let guard = CpuhpTransitionGuard::new(state);
+    cpuhp_up_callbacks_inner(&mut *guard.state, model, zonelist, cpu, target, target)
 }
 
 /// Run the control-CPU/BP walk while preserving the final AP/online target.
@@ -372,10 +388,15 @@ pub fn cpuhp_up_callbacks_with_target(
     if state.cpuhp.transition_active {
         return Err(SlabError::CpuhpTransitionActive);
     }
-    state.cpuhp.transition_active = true;
-    let result = cpuhp_up_callbacks_inner(state, model, zonelist, cpu, CPUHP_BRINGUP_CPU, target);
-    state.cpuhp.transition_active = false;
-    result
+    let guard = CpuhpTransitionGuard::new(state);
+    cpuhp_up_callbacks_inner(
+        &mut *guard.state,
+        model,
+        zonelist,
+        cpu,
+        CPUHP_BRINGUP_CPU,
+        target,
+    )
 }
 
 fn cpuhp_up_callbacks_inner(
@@ -456,10 +477,8 @@ pub fn notify_cpu_starting(
     if state.cpuhp.transition_active {
         return Err(SlabError::CpuhpTransitionActive);
     }
-    state.cpuhp.transition_active = true;
-    let result = notify_cpu_starting_inner(state, model, zonelist, cpu, target);
-    state.cpuhp.transition_active = false;
-    result
+    let guard = CpuhpTransitionGuard::new(state);
+    notify_cpu_starting_inner(&mut *guard.state, model, zonelist, cpu, target)
 }
 
 fn notify_cpu_starting_inner(
@@ -512,10 +531,8 @@ pub fn cpuhp_ap_online(
     if state.cpuhp.transition_active {
         return Err(SlabError::CpuhpTransitionActive);
     }
-    state.cpuhp.transition_active = true;
-    let result = cpuhp_ap_online_inner(state, model, zonelist, cpu, target);
-    state.cpuhp.transition_active = false;
-    result
+    let guard = CpuhpTransitionGuard::new(state);
+    cpuhp_ap_online_inner(&mut *guard.state, model, zonelist, cpu, target)
 }
 
 fn cpuhp_ap_online_inner(

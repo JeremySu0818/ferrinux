@@ -1,0 +1,34 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/flush_tests.rs (target/debug/deps/flush_tests-e3237c146f24a18c)
+
+running 8 tests
+test cpuhp_registration_errors_are_atomic ... ok
+
+thread 'cpuhp_offline_unwind_releases_transition_and_allows_retry' (2110553) panicked at mm/slub/tests/flush_tests.rs:975:9:
+cpuhp offline unwind
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'cpuhp_offline_unwind_releases_transition_and_allows_retry' (2110553) panicked at mm/slub/tests/flush_tests.rs:1012:5:
+transition retry failed: Err(CpuhpTransitionActive)
+test cpuhp_offline_unwind_releases_transition_and_allows_retry ... FAILED
+test cpuhp_failure_restores_state_and_retries_without_rerunning_failed_startup ... ok
+test cpuhp_reentry_is_rejected_without_corrupting_transition ... ok
+test cpuhp_rollback_failure_keeps_both_errors_observable ... ok
+test cpuhp_tears_down_starting_state ... ok
+
+thread 'cpuhp_up_unwind_releases_transition_and_allows_retry' (2110558) panicked at mm/slub/tests/flush_tests.rs:1046:5:
+the startup callback must unwind
+test cpuhp_offline_before_registration_skips_empty_step ... ok
+test cpuhp_up_unwind_releases_transition_and_allows_retry ... FAILED
+
+failures:
+
+failures:
+    cpuhp_offline_unwind_releases_transition_and_allows_retry
+    cpuhp_up_unwind_releases_transition_and_allows_retry
+
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test flush_tests`
+
+Exit 101

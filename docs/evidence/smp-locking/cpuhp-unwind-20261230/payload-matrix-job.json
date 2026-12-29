@@ -1,0 +1,23 @@
+{
+  "id": "034f52487c2a",
+  "state": "passed",
+  "started": 1798577779.9284365,
+  "head": "2da2add23cea954103111930605300a94f0743b0",
+  "snapshot": "live",
+  "why": "Boot the CPUHP unwind transition payload",
+  "work": "Finalize the hotplug evidence while the immutable image runs the 20-check matrix",
+  "resume": "Inspect all matrix checks, retries, image hashes and raw logs before ACK; smp, offline, flush, and irq remain open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh cpuhp-unwind-20261230 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/ferrinux-smp-repro/cpuhp-payload-matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2132172,
+  "exit": 0,
+  "ended": 1798577799.72244,
+  "delivered_at": 1798577799.883167
+}

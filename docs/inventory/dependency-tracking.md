@@ -39,6 +39,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- CPUHP transition entry points now release `transition_active` through an
+  RAII guard on callback unwinding. The pre-fix offline/up retries fail with
+  `CpuhpTransitionActive`; the repaired staged workspace passes 2,147 tests
+  and SLUB debug/release pass 385 each. Payload build/verify and QEMU pass
+  20/20 with first-attempt boots. Evidence:
+  `docs/evidence/smp-locking/cpuhp-unwind-20261230/`. Live RCU offline owner,
+  reader lifetime, scheduler/IRQ interleaving, and hotplug gates remain open.
 - Deferred queue completion now requires a claimed object or sheaf entry;
   premature completion is fail-loud and failed handoffs retain retry ownership.
   The pre-fix regressions fail 0/2; the repaired staged workspace passes 2,145
