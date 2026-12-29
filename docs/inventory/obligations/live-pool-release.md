@@ -85,14 +85,16 @@ Still open:
   clearing is not yet proven. The parts hold the model borrow, so the
   integration fixture cannot mutate that model without an unsafe alias or a
   new production test hook; no such hook was added.
-- Buddy failures after the preflight record/accounting commit remain open, as
-  does divergence between local pool state and the authoritative slab record.
+- Buddy failures after the preflight record/accounting commit remain open.
+  Local/record divergence is now covered by the pool regression and mismatch
+  evidence in `../../evidence/pool-inuse-20261229/`; other release failures
+  remain subject to review.
 - The whole-slab policy still needs a real production teardown caller and a
   pinned differential or an explicitly approved model contract. Multi-slab
   growth, cache flags, and all stale-handle consumers remain subject to the
   original `pool`/`files` gates.
-- `SlabMmStruct::new` and `SlabFileTable::new` still trust a 64-byte record
-  fitting the caller's cache geometry. A cache with `size < 64` and an otherwise
-  valid freepointer can pass construction and then write across object bounds.
-  Add constructor-time record/stride validation and a cross-object-write
-  regression before closing the backed-store geometry gate.
+- Constructor-time record/stride validation is present in `SlabMmStruct::new`
+  and `SlabFileTable::new`, with undersized-record regressions in
+  `rust/mm/mmap/tests/slab_mm_tests.rs` and
+  `rust/fs/core/tests/slab_file_table_tests.rs`. Other geometry variants and
+  the backed-store geometry gate remain subject to review.

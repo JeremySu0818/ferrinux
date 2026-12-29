@@ -16,4 +16,6 @@ workspace log is under
 This does not close the pool row: whole-slab release policy, consumer-side
 failure injection, multi-slab growth, cache flags, and stale-handle consumers
 remain subject to the original pool/files gates. General SMP and registry
-closures are separate and remain open.
+closures are separate and remain open. After the focused Miri run, extend the
+existing short-backing-window failure test to assert the authoritative record
+counter as well as the local freelist state.

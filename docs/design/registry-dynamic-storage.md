@@ -79,6 +79,30 @@ A correct replacement must preserve all of the following together:
 - **Typed references into page bytes:** rejected without a lifetime and
   provenance redesign. Returning `&KmemCache` or `&mut NodeLists` into storage
   that can be reallocated, freed, or moved would be unsound.
+- **A global allocator backed by the same buddy model:** rejected for the
+  current call graph. Registry growth can occur inside `desc_zalloc` while it
+  holds `&mut BuddyObjModel`; allocating through that same model would reenter
+  the mutable borrow. An independent reserved arena would be a new bounded
+  allocator requiring separate pin, ABI, and failure-mode review, not a
+  drop-in repair.
+
+## Destruction observations
+
+Pinned `kmem_cache_destroy` first waits for cache-specific RCU and deferred
+work, then decrements the descriptor refcount under the slab locks. A nonzero
+refcount returns without unlinking. At zero it shuts down the cache, warns if
+objects remain, removes the descriptor from `slab_caches`, and releases the
+name and descriptor after any required RCU barrier. The replacement must
+observe and test: refcount 2→1 preservation, 1→0 removal, deferred-work
+barrier order, shutdown failure ownership, list order after removal, and
+exact name/descriptor release. An ID must not be reused before that release;
+recreation after a failed shutdown must retain the old descriptor and its
+per-cache state for retry.
+
+The backed-pool `inuse` repair in `docs/evidence/pool-inuse-20261229/` keeps
+local and authoritative counters synchronized for existing pool consumers. It
+does not provide dynamic cache storage, a cache destructor, or an allocator for
+registry growth; those remain separate work.
 
 ## Next acceptable increment
 
@@ -87,4 +111,4 @@ Choose one representation and implement it through `desc_zalloc` and
 prove the 80-cache case with more than 64 simultaneously live caches, then
 iterate in both orders, destroy and recreate entries, inject growth and
 descriptor-allocation failure, and retry. Only after those transitions and the
-shared-reader review pass should `registry` leave `work`.
+shared-reader review pass should `registry` leave `recheck`.
