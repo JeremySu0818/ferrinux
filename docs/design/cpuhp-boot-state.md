@@ -66,3 +66,63 @@ offline before AP publication and online afterward. A constructor-only patch
 fails the second half of that observation. Until the handoff and retained
 zonelist have a live caller and regression, the initializer change remains
 blocked rather than being presented as AP online closure.
+
+## Offline teardown boundary
+
+The pinned `rcutree_report_cpu_dead` (`kernel/rcu/tree.c:4468-4515`) reports a
+required quiescent state before clearing `qsmaskinitnext`, and
+`rcutree_dead_cpu` (`:4580-4583`) decrements `n_online_cpus`. The current Rust
+RCU model has no corresponding production offline operation; `cpuhp_offline`
+covers only the SLUB callback registry. Do not claim RCU offline closure. The
+next unit must define the owner and locking for a reader spanning offline,
+callback migration, and retry, and test those transitions through real callers.
+
+## Offline counterexample and regression plan
+
+Use CPU 1 with an RCU reader held across a grace-period enqueue and a deferred
+callback queued for migration. A wrong implementation that only clears the
+SLUB online bit leaves the RCU `qsmaskinitnext` bit and online count stale: the
+grace period can wait for an offline CPU, and the count can be wrong after
+retry. The pinned transition instead reports the required QS before clearing
+the mask, migrates callbacks, and decrements the count once.
+
+The regression must observe all of these independently: the reader remains
+blocked before the offline QS, the mask is cleared after that QS, the callback
+is retained or migrated exactly once, the online count decreases once, and a
+subsequent online/retry restores a consistent state. A neighboring control
+with no reader and no callback must show the same mask/count transition without
+inventing work. This remains a design requirement, not an implemented or
+verified offline path.
+
+## RCU model prerequisites
+
+The pinned structures also contain `cpu_started`, `rcu_ofl_gp_seq`,
+`rcu_ofl_gp_state`, `rcu_onl_gp_seq`, and `rcu_onl_gp_state`
+(`kernel/rcu/tree.h:198`, `:286-289`). `cpu_started` and `expmaskinitnext`
+(`:67`) are now represented in the Rust model and used for starting/retry
+history. The offline/online GP snapshot fields remain absent. A complete
+offline implementation must add or explicitly account for them before changing
+masks or counts; otherwise it cannot represent the pinned starting/dead
+transitions or their retry history. This is a model prerequisite, not a license
+to invent placeholder state.
+
+## RCU retry counterexample (corrected model verified)
+
+Pinned `rcutree_report_cpu_starting` computes `newcpu` from `expmaskinitnext`,
+not `qsmaskinitnext`. CPU death clears `qsmaskinitnext` and `cpu_started` but
+leaves `expmaskinitnext` and `beenonline` set. The corrected regression therefore
+sets `beenonline = true`, `cpu_started = false`, `qsmaskinitnext = 0`,
+`expmaskinitnext = 1 << 1`, `ncpus = 2`, and `n_online_cpus = 1`, then calls
+`boot_smp_cpus_if_needed(1 << 1)` twice. The pin requires `ncpus = 2`, an online
+count of 2, consistent masks, and no change on the second call.
+
+The old-`qsmaskinitnext` control fails with `left: 3, right: 2`
+(`docs/evidence/smp-locking/rcu-starting-model-20261229/control-before.log`);
+the corrected control passes. Live focused RCU tests pass 23/23 in both
+profiles, complete RCU debug and release suites pass 46/46 each, and workspace
+debug and release each pass 2,059/2,059. Focused Miri job `aef31a7429c2` passed
+7/7 and was ACKed after raw review. Evidence:
+`docs/evidence/smp-locking/rcu-starting-model-20261229/README.md` and
+`docs/evidence/smp-locking/slub-smp-focused-starting-model-20261229/README.md`.
+Fresh full SLUB SMP Miri remains unverified; this focused fix does not implement
+offline teardown, callback migration, or complete AP online integration.

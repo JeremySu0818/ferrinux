@@ -197,6 +197,9 @@ pub struct RcuNode {
     /// `expmask` (tree.h:60): the expedited QS mask — env 0 (same
     /// reason); named by `rcu_preempt_ctxt_queue`'s blkd_state.
     pub expmask: u64,
+    /// `expmaskinitnext` (tree.h:67): the expedited online-history mask.
+    /// Unlike `qsmaskinitnext`, it is not cleared by CPU death.
+    pub expmaskinitnext: u64,
 }
 
 impl RcuNode {
@@ -218,6 +221,7 @@ impl RcuNode {
             gp_tasks: None,
             exp_tasks: None,
             expmask: 0,
+            expmaskinitnext: 0,
         }
     }
 }
@@ -780,6 +784,7 @@ impl Machine {
     pub fn boot_gp(&mut self, cpus_possible: usize) {
         for c in 0..cpus_possible {
             self.node.qsmaskinitnext |= 1u64 << c;
+            self.node.expmaskinitnext |= 1u64 << c;
             self.state.ncpus += 1;
             self.state.n_online_cpus += 1;
         }
@@ -2781,16 +2786,22 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
         );
     }
     // Validate every selected existing online slot before any mutation.  A
-    // panic must not leave a partially initialized bank.
+    // panic must not leave a partially initialized bank.  An offline CPU
+    // retains beenonline but has cpu_started false and may have a disabled
+    // callback list; prepare_cpu re-enables it during the starting operation.
     for cpu in 0..cpus.len() {
         if online & (1u64 << cpu) != 0 && cpus[cpu].beenonline {
             let mask = 1u64 << cpu;
             assert!(
-                cpus[cpu].grpmask == mask
-                    && cpus[cpu].mynode_is_root
-                    && cpus[cpu].cblist.is_enabled(),
+                cpus[cpu].grpmask == mask && cpus[cpu].mynode_is_root,
                 "inconsistent initialized RCU CPU state"
             );
+            if cpus[cpu].cpu_started {
+                assert!(
+                    cpus[cpu].cblist.is_enabled(),
+                    "inconsistent initialized RCU CPU state"
+                );
+            }
         }
     }
     if fresh {
@@ -2825,6 +2836,7 @@ impl Machine {
         self.node.qsmask = 0;
         self.node.qsmaskinit = 0;
         self.node.qsmaskinitnext = 0;
+        self.node.expmaskinitnext = 0;
         self.state.ncpus = 0;
         self.state.n_online_cpus = 0;
     }
@@ -2852,16 +2864,14 @@ impl Machine {
         assert!(cpu < cpus.len(), "RCU CPU out of range");
         let mask = 1u64 << cpu;
         let rdp = &mut cpus[cpu];
-        if rdp.beenonline {
-            assert!(
-                rdp.grpmask == mask && rdp.mynode_is_root && rdp.cblist.is_enabled(),
-                "inconsistent initialized RCU CPU state"
-            );
+        if rdp.cpu_started {
             return;
         }
         self.prepare_cpu(rdp);
-        let newcpu = self.node.qsmaskinitnext & mask == 0;
+        rdp.cpu_started = true;
         self.node.qsmaskinitnext |= mask;
+        let newcpu = self.node.expmaskinitnext & mask == 0;
+        self.node.expmaskinitnext |= mask;
         if newcpu {
             self.state.ncpus += 1;
         }
@@ -2879,6 +2889,7 @@ impl Machine {
             self.node.blkd_tasks.init();
             rdp.mynode_is_root = true;
             rdp.beenonline = true;
+            rdp.cpu_started = true;
             rdp.grpmask = 1;
             rdp.cpu_no_qs_norm = true;
             rdp.iw_gp_seq = rdp.gp_seq.wrapping_sub(1);

@@ -42,6 +42,7 @@ fn boot() -> Boot {
         r.mynode_is_root = true;
         r.grpmask = 1u64 << c;
         r.beenonline = true;
+        r.cpu_started = true;
         r.cpu_no_qs_norm = true;
         r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
         r.blimit = DEFAULT_RCU_BLIMIT; // tree.c:4327 (rcu_cpu_blimit
@@ -118,6 +119,7 @@ fn bare_c(gp: &mut Machine, rdp: &mut RcuData) -> bool {
 fn boot_geometry_is_single_node_all_online() {
     let b = boot();
     assert_eq!(b.gp.node.qsmaskinitnext, 0xf);
+    assert_eq!(b.gp.node.expmaskinitnext, 0xf);
     assert_eq!(b.gp.node.qsmask, 0); // no GP in progress
     assert_eq!(b.gp.state.gp_seq, 0);
     assert_eq!(b.gp.state.gp_flags, 0);

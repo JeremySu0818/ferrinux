@@ -18,6 +18,7 @@ fn run(caller: usize) -> (u64, u64) {
         let mut cpus = rcu::gp::rcu_data_cpus();
         for (cpu, rdp) in cpus.iter_mut().take(2).enumerate() {
             rdp.beenonline = true;
+            rdp.cpu_started = true;
             rdp.grpmask = 1u64 << cpu;
             rdp.mynode_is_root = true;
             rdp.blimit = rcu::DEFAULT_RCU_BLIMIT;

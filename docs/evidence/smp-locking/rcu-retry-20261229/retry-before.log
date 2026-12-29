@@ -1,0 +1,28 @@
+   Compiling list v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/lib/list)
+   Compiling rcu v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/kernel/rcu)
+   Compiling task v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/kernel/task)
+   Compiling spinlock v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/kernel/locking/spinlock)
+   Compiling xarray v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/lib/xarray)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests/boot_concurrency.rs (/tmp/opencode/ferrinux-rcu-retry-target/debug/deps/boot_concurrency-04cf228593c98714)
+
+running 1 test
+test boot_retry_does_not_recount_expmasked_cpu ... FAILED
+
+failures:
+
+---- boot_retry_does_not_recount_expmasked_cpu stdout ----
+
+thread 'boot_retry_does_not_recount_expmasked_cpu' (183310) panicked at kernel/rcu/tests/boot_concurrency.rs:100:5:
+assertion `left == right` failed
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    boot_retry_does_not_recount_expmasked_cpu
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p rcu --test boot_concurrency`

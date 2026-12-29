@@ -1,0 +1,32 @@
+Job 5d70c8320fbd input identity at review
+
+Base HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Reference HEAD: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot: live; miriflags: null
+
+The live Rust diff relative to base HEAD is exactly the old candidate in these
+three files. No unstaged or untracked files exist under rust, tools, or tests.
+
+rust/kernel/rcu/src/gp.rs
+  index blob: b82c9882c911fa861234bed7488e8403e163a028
+  worktree SHA-256: 3479673e16aeac2b6bdda62d94d898b94a277024b50ad01a70f39ffbaec540e4
+  mtime ns: 1798547364602392116
+  build.log dirty timestamp: 1798547364.602392116 (exact match)
+
+rust/kernel/rcu/tests/boot_concurrency.rs
+  index blob: 58392e68f0f842c706111a9d2565c5f39efc1b68
+  worktree SHA-256: ff492596f77b528e940f18364d8e34dee4c2b648f7f58640d73cfa8e5a1a73e6
+  mtime ns: 1798547519001794019 (before job launch)
+
+rust/kernel/rcu/tests/gp_tests.rs
+  index blob: 038e76ea2b643acffbf30615e98646c15d8dfd00
+  worktree SHA-256: 927d083ed920f31b96f73c8df8259f65c5a36b36fc999bd34131be8802c9b87b
+  mtime ns: 1798547525683074969 (before job launch)
+
+The saved old-candidate patch is `old-candidate.patch` in this evidence directory
+(originally /tmp/opencode/ferrinux-rcu-live-old-candidate.patch)
+SHA-256: d9c1e4aef8aa6d19532dde2792efa4d42842b3dfa10e22a312495ec831fdae02
+
+The build log rebuilt rcu after the gp.rs change and wrote run-info for all 11
+targets. Only the sheaf_tests target produced a partial target log; no final
+summary or results file exists.

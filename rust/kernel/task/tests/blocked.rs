@@ -19,6 +19,7 @@ fn linked_neighbors_and_remote_qs() {
         for (cpu, rdp) in cpus[..2].iter_mut().enumerate() {
             rdp.grpmask = 1 << cpu;
             rdp.beenonline = true;
+            rdp.cpu_started = true;
             rdp.mynode_is_root = true;
             rdp.cblist.init();
         }

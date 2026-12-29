@@ -1,0 +1,9 @@
+Waiting for repository Miri slot
+Building 3 Miri test artifacts with cargo +nightly
+Running 3 targets with 1 worker(s); logs: /tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri
+MIRI PARALLEL package=slub jobs=1
+smp_rcu_startup: rc=0 seconds=1.002 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri/smp_rcu_startup.log
+smp_context_tests: rc=0 seconds=1.364 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri/smp_context_tests.log
+cpuhp_up_tests: rc=0 seconds=3.890 passed=5 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri/cpuhp_up_tests.log
+TOTAL passed=7 failed=0 ignored=0 expected=7
+RESULT PASS

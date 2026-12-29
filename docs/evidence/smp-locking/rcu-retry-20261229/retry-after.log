@@ -1,0 +1,13 @@
+   Compiling rcu v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/kernel/rcu)
+   Compiling task v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/kernel/task)
+   Compiling xarray v0.0.0 (/tmp/opencode/ferrinux-rcu-retry/rust/lib/xarray)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.52s
+     Running tests/boot_concurrency.rs (/tmp/opencode/ferrinux-rcu-retry-target/debug/deps/boot_concurrency-04cf228593c98714)
+
+running 3 tests
+test boot_initialization_waits_for_runtime_guards ... ok
+test boot_retry_does_not_recount_expmasked_cpu ... ok
+test concurrent_online_initialization_is_serialized ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+

@@ -1,0 +1,241 @@
+--- a/rust/kernel/rcu/src/gp.rs
++++ b/rust/kernel/rcu/src/gp.rs
+@@ -197,6 +197,9 @@
+     /// `expmask` (tree.h:60): the expedited QS mask — env 0 (same
+     /// reason); named by `rcu_preempt_ctxt_queue`'s blkd_state.
+     pub expmask: u64,
++    /// `expmaskinitnext` (tree.h:67): the expedited online-history mask.
++    /// Unlike `qsmaskinitnext`, it is not cleared by CPU death.
++    pub expmaskinitnext: u64,
+ }
+ 
+ impl RcuNode {
+@@ -218,6 +221,7 @@
+             gp_tasks: None,
+             exp_tasks: None,
+             expmask: 0,
++            expmaskinitnext: 0,
+         }
+     }
+ }
+@@ -780,6 +784,7 @@
+     pub fn boot_gp(&mut self, cpus_possible: usize) {
+         for c in 0..cpus_possible {
+             self.node.qsmaskinitnext |= 1u64 << c;
++            self.node.expmaskinitnext |= 1u64 << c;
+             self.state.ncpus += 1;
+             self.state.n_online_cpus += 1;
+         }
+@@ -2781,16 +2786,22 @@
+         );
+     }
+     // Validate every selected existing online slot before any mutation.  A
+-    // panic must not leave a partially initialized bank.
++    // panic must not leave a partially initialized bank.  An offline CPU
++    // retains beenonline but has cpu_started false and may have a disabled
++    // callback list; prepare_cpu re-enables it during the starting operation.
+     for cpu in 0..cpus.len() {
+         if online & (1u64 << cpu) != 0 && cpus[cpu].beenonline {
+             let mask = 1u64 << cpu;
+             assert!(
+-                cpus[cpu].grpmask == mask
+-                    && cpus[cpu].mynode_is_root
+-                    && cpus[cpu].cblist.is_enabled(),
++                cpus[cpu].grpmask == mask && cpus[cpu].mynode_is_root,
+                 "inconsistent initialized RCU CPU state"
+             );
++            if cpus[cpu].cpu_started {
++                assert!(
++                    cpus[cpu].cblist.is_enabled(),
++                    "inconsistent initialized RCU CPU state"
++                );
++            }
+         }
+     }
+     if fresh {
+@@ -2825,6 +2836,7 @@
+         self.node.qsmask = 0;
+         self.node.qsmaskinit = 0;
+         self.node.qsmaskinitnext = 0;
++        self.node.expmaskinitnext = 0;
+         self.state.ncpus = 0;
+         self.state.n_online_cpus = 0;
+     }
+@@ -2852,16 +2864,14 @@
+         assert!(cpu < cpus.len(), "RCU CPU out of range");
+         let mask = 1u64 << cpu;
+         let rdp = &mut cpus[cpu];
+-        if rdp.beenonline {
+-            assert!(
+-                rdp.grpmask == mask && rdp.mynode_is_root && rdp.cblist.is_enabled(),
+-                "inconsistent initialized RCU CPU state"
+-            );
++        if rdp.cpu_started {
+             return;
+         }
+         self.prepare_cpu(rdp);
+-        let newcpu = self.node.qsmaskinitnext & mask == 0;
++        rdp.cpu_started = true;
+         self.node.qsmaskinitnext |= mask;
++        let newcpu = self.node.expmaskinitnext & mask == 0;
++        self.node.expmaskinitnext |= mask;
+         if newcpu {
+             self.state.ncpus += 1;
+         }
+@@ -2879,6 +2889,7 @@
+             self.node.blkd_tasks.init();
+             rdp.mynode_is_root = true;
+             rdp.beenonline = true;
++            rdp.cpu_started = true;
+             rdp.grpmask = 1;
+             rdp.cpu_no_qs_norm = true;
+             rdp.iw_gp_seq = rdp.gp_seq.wrapping_sub(1);
+--- a/rust/kernel/rcu/src/lib.rs
++++ b/rust/kernel/rcu/src/lib.rs
+@@ -246,8 +246,11 @@
+     pub cpu_no_qs_norm: bool,
+     /// `core_needs_qs` (tree.h:190).
+     pub core_needs_qs: bool,
+-    /// `beenonline` (tree.h:191).
++    /// `beenonline` (tree.h:191): whether this CPU was ever fully online.
+     pub beenonline: bool,
++    /// `cpu_started` (tree.h:198): whether RCU is watching this onlining CPU.
++    /// This is cleared by the offline transition, unlike `beenonline`.
++    pub cpu_started: bool,
+     /// `gpwrap` (tree.h:192).
+     pub gpwrap: bool,
+     /// `gpwrap_count` (tree.h, the PROVE_RCU-adjacent counter the
+@@ -316,6 +319,7 @@
+             cpu_no_qs_norm: false,
+             core_needs_qs: false,
+             beenonline: false,
++            cpu_started: false,
+             gpwrap: false,
+             gpwrap_count: 0,
+             mynode_is_root: false,
+--- a/rust/kernel/rcu/tests/boot_concurrency.rs
++++ b/rust/kernel/rcu/tests/boot_concurrency.rs
+@@ -33,6 +33,7 @@
+         assert_eq!(gp.state.ncpus, 4);
+         assert_eq!(gp.state.n_online_cpus, 4);
+         assert_eq!(gp.node.qsmaskinitnext, 0b1111);
++        assert_eq!(gp.node.expmaskinitnext, 0b1111);
+         let cpus = rcu_data_cpus();
+         assert!(cpus.iter().all(|rdp| rdp.beenonline));
+     }
+@@ -72,5 +73,47 @@
+         assert_eq!(gp.state.ncpus, 1);
+         assert_eq!(gp.state.n_online_cpus, 1);
+         assert_eq!(gp.node.qsmaskinitnext, 0b0001);
++        assert_eq!(gp.node.expmaskinitnext, 0b0001);
+     }
+ }
++
++#[test]
++fn boot_retry_does_not_recount_expmasked_cpu() {
++    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++    gp_state().reset_scenario();
++    {
++        let mut gp = gp_state();
++        gp.node.qsmaskinitnext = 0;
++        gp.node.expmaskinitnext = 1 << 1;
++        gp.state.ncpus = 2;
++        gp.state.n_online_cpus = 1;
++    }
++    {
++        let mut cpus = rcu_data_cpus();
++        for rdp in cpus.iter_mut() {
++            *rdp = RcuData::zeroed();
++        }
++        // The pinned offline transition clears cpu_started and qsmaskinitnext
++        // but leaves beenonline set.  The callback list may be disabled until
++        // prepare_cpu re-enables it during this starting retry.
++        cpus[1].beenonline = true;
++        cpus[1].cpu_started = false;
++        cpus[1].mynode_is_root = true;
++        cpus[1].grpmask = 1 << 1;
++    }
++
++    boot_smp_cpus_if_needed(1 << 1);
++    // A second starting call must take the cpu_started early-out without
++    // changing either count or either history mask.
++    boot_smp_cpus_if_needed(1 << 1);
++
++    let gp = gp_state();
++    assert_eq!(gp.state.ncpus, 2);
++    assert_eq!(gp.state.n_online_cpus, 2);
++    assert_eq!(gp.node.qsmaskinitnext, 1 << 1);
++    assert_eq!(gp.node.expmaskinitnext, 1 << 1);
++    let cpus = rcu_data_cpus();
++    assert!(cpus[1].cpu_started);
++    assert!(cpus[1].beenonline);
++    assert!(cpus[1].cblist.is_enabled());
++}
+--- a/rust/kernel/rcu/tests/gp_tests.rs
++++ b/rust/kernel/rcu/tests/gp_tests.rs
+@@ -42,6 +42,7 @@
+         r.mynode_is_root = true;
+         r.grpmask = 1u64 << c;
+         r.beenonline = true;
++        r.cpu_started = true;
+         r.cpu_no_qs_norm = true;
+         r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
+         r.blimit = DEFAULT_RCU_BLIMIT; // tree.c:4327 (rcu_cpu_blimit
+@@ -118,6 +119,7 @@
+ fn boot_geometry_is_single_node_all_online() {
+     let b = boot();
+     assert_eq!(b.gp.node.qsmaskinitnext, 0xf);
++    assert_eq!(b.gp.node.expmaskinitnext, 0xf);
+     assert_eq!(b.gp.node.qsmask, 0); // no GP in progress
+     assert_eq!(b.gp.state.gp_seq, 0);
+     assert_eq!(b.gp.state.gp_flags, 0);
+--- a/rust/kernel/rcu/tests/oracle_dump.rs
++++ b/rust/kernel/rcu/tests/oracle_dump.rs
+@@ -202,6 +202,7 @@
+             r.mynode_is_root = true;
+             r.grpmask = 1u64 << c;
+             r.beenonline = true;
++            r.cpu_started = true;
+             r.cpu_no_qs_norm = true;
+             r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
+             r.blimit = DEFAULT_RCU_BLIMIT; /* tree.c:4327 (rcu_cpu_
+--- a/rust/kernel/rcu/tests/oracle_dump_task.rs
++++ b/rust/kernel/rcu/tests/oracle_dump_task.rs
+@@ -266,6 +266,7 @@
+             r.mynode_is_root = true;
+             r.grpmask = 1u64 << c;
+             r.beenonline = true;
++            r.cpu_started = true;
+             r.cpu_no_qs_norm = true;
+             r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
+             r.blimit = DEFAULT_RCU_BLIMIT; /* tree.c:4327 */
+--- a/rust/kernel/rcu/tests/oracle_dump_xa.rs
++++ b/rust/kernel/rcu/tests/oracle_dump_xa.rs
+@@ -100,6 +100,7 @@
+                 r.mynode_is_root = true;
+                 r.grpmask = 1u64 << c;
+                 r.beenonline = true;
++                r.cpu_started = true;
+                 r.cpu_no_qs_norm = true;
+                 r.core_needs_qs = false;
+                 r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
+--- a/rust/kernel/task/tests/blocked.rs
++++ b/rust/kernel/task/tests/blocked.rs
+@@ -19,6 +19,7 @@
+         for (cpu, rdp) in cpus[..2].iter_mut().enumerate() {
+             rdp.grpmask = 1 << cpu;
+             rdp.beenonline = true;
++            rdp.cpu_started = true;
+             rdp.mynode_is_root = true;
+             rdp.cblist.init();
+         }
+--- a/rust/mm/slub/tests/smp_context_tests.rs
++++ b/rust/mm/slub/tests/smp_context_tests.rs
+@@ -18,6 +18,7 @@
+         let mut cpus = rcu::gp::rcu_data_cpus();
+         for (cpu, rdp) in cpus.iter_mut().take(2).enumerate() {
+             rdp.beenonline = true;
++            rdp.cpu_started = true;
+             rdp.grpmask = 1u64 << cpu;
+             rdp.mynode_is_root = true;
+             rdp.blimit = rcu::DEFAULT_RCU_BLIMIT;

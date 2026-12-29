@@ -1,0 +1,24 @@
+{
+  "id": "49191c863a46",
+  "state": "passed",
+  "started": 1798548278.5148785,
+  "head": "6e0c5791b32a6427fc58ed600a0bcc16addddbfb",
+  "snapshot": "live",
+  "why": "Run QEMU boot matrix for the corrected RCU starting model",
+  "work": "Stage payload evidence and review the corrected staged diff while the matrix runs",
+  "resume": "Inspect all 20 checks, retries, raw logs, image hash, and tested input identity before ACK; full SLUB SMP Miri remains open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh rcu-starting-model-20261229 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/ferrinux-qemu-rcu-starting-model-20261229-runner.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d404ac380ffeFAh0fF2kZAKEBK"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 364006,
+  "exit": 0,
+  "ended": 1798548297.9519613,
+  "delivered_at": 1798548298.1606975
+}

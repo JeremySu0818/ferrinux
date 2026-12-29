@@ -1,0 +1,38 @@
+Failed obsolete RCU-candidate SLUB SMP Miri review — 2026-12-29
+
+Job and termination
+  Job `5d70c8320fbd` failed with exit -15 (SIGTERM), ended at
+  1798547986.918315, and its completion notice was delivered. The runner and
+  Miri child were intentionally stopped after review found that the candidate's
+  retry fixture was not representative of the pinned offline state. This is not
+  a test assertion, OOM diagnosis, pass, or complete group.
+
+Raw files
+  Original runner log: `/tmp/opencode/ferrinux-slub-smp-rcu-retry-20261229-runner.log`.
+  `failed-miri-raw.tar.gz` contains all 13 files under
+  `/tmp/opencode/ferrinux-slub-smp-rcu-retry-20261229/miri/`: build.log, 11 list
+  logs, and the partial sheaf_tests.log. There is no summary.txt or results.json.
+
+Target review
+  The 11 list logs expect 149 tests total. Only sheaf_tests started: six tests
+  started, five completed with `ok`, and kmem_cache_free_bulk_rejects_invalid_object_before_commit
+  was in progress at termination. Forty-five tests were not started. The other
+  ten targets have no target logs and did not run. There is no final result
+  line and no group pass count. The partial log contains only existing
+  integer-to-pointer provenance warnings and no FAILED/panic/error marker.
+
+Tested input identity
+  Job HEAD: `6e0c5791b32a6427fc58ed600a0bcc16addddbfb` (live snapshot).
+  Current main HEAD is identical; reference HEAD is
+  `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`. The live Rust diff is exactly
+  the old candidate in gp.rs, boot_concurrency.rs, and gp_tests.rs; no Rust,
+  tools, or tests input is unstaged or untracked. The build log's dirty gp.rs
+  timestamp `1798547364.602392116` equals the current file mtime. See
+  `input-identity.txt` for blob IDs and SHA-256 values. The job used default
+  Miri flags (`miriflags: null`).
+
+Disposition
+  Evidence was preserved before ACK. ACK only clears the finished job record.
+  The full SLUB SMP Miri gate remains open and unverified. A corrected model
+  must receive fresh verification; no full AP/RCU or live SMP/IRQ/hotplug claim
+  is made.

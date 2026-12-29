@@ -1,0 +1,14 @@
+Base Ferrinux HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Passed job aef31a7429c2:
+  env FERRINUX_MIRI_RESERVE_MIB=4096 FERRINUX_MIRI_WORKER_MIB=4096 \
+    python3 tools/tests/run_miri.py -p slub -t smp_rcu_startup \
+    -t smp_context_tests -t cpuhp_up_tests --jobs 1 \
+    --log-dir /tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri
+
+Result: exit 0; smp_rcu_startup 1/1, smp_context_tests 1/1,
+cpuhp_up_tests 5/5; total 7/7 passed, 0 failed, 0 ignored.
+The larger reserve and worker budget were chosen because only 13,354 MiB was
+available for the full-group admission budget; this focused run is not a
+substitute for the full SLUB SMP Miri gate.

@@ -1,0 +1,109 @@
+diff --git a/rust/kernel/rcu/src/gp.rs b/rust/kernel/rcu/src/gp.rs
+index 0e0c074d..b82c9882 100644
+--- a/rust/kernel/rcu/src/gp.rs
++++ b/rust/kernel/rcu/src/gp.rs
+@@ -197,6 +197,9 @@ pub struct RcuNode {
+     /// `expmask` (tree.h:60): the expedited QS mask — env 0 (same
+     /// reason); named by `rcu_preempt_ctxt_queue`'s blkd_state.
+     pub expmask: u64,
++    /// `expmaskinitnext` (tree.h:67): the expedited online-history mask.
++    /// Unlike `qsmaskinitnext`, it is not cleared by CPU death.
++    pub expmaskinitnext: u64,
+ }
+ 
+ impl RcuNode {
+@@ -218,6 +221,7 @@ impl RcuNode {
+             gp_tasks: None,
+             exp_tasks: None,
+             expmask: 0,
++            expmaskinitnext: 0,
+         }
+     }
+ }
+@@ -780,6 +784,7 @@ impl Machine {
+     pub fn boot_gp(&mut self, cpus_possible: usize) {
+         for c in 0..cpus_possible {
+             self.node.qsmaskinitnext |= 1u64 << c;
++            self.node.expmaskinitnext |= 1u64 << c;
+             self.state.ncpus += 1;
+             self.state.n_online_cpus += 1;
+         }
+@@ -2825,6 +2830,7 @@ impl Machine {
+         self.node.qsmask = 0;
+         self.node.qsmaskinit = 0;
+         self.node.qsmaskinitnext = 0;
++        self.node.expmaskinitnext = 0;
+         self.state.ncpus = 0;
+         self.state.n_online_cpus = 0;
+     }
+@@ -2860,8 +2866,9 @@ impl Machine {
+             return;
+         }
+         self.prepare_cpu(rdp);
+-        let newcpu = self.node.qsmaskinitnext & mask == 0;
++        let newcpu = self.node.expmaskinitnext & mask == 0;
+         self.node.qsmaskinitnext |= mask;
++        self.node.expmaskinitnext |= mask;
+         if newcpu {
+             self.state.ncpus += 1;
+         }
+diff --git a/rust/kernel/rcu/tests/boot_concurrency.rs b/rust/kernel/rcu/tests/boot_concurrency.rs
+index 59c96323..58392e68 100644
+--- a/rust/kernel/rcu/tests/boot_concurrency.rs
++++ b/rust/kernel/rcu/tests/boot_concurrency.rs
+@@ -33,6 +33,7 @@ fn concurrent_online_initialization_is_serialized() {
+         assert_eq!(gp.state.ncpus, 4);
+         assert_eq!(gp.state.n_online_cpus, 4);
+         assert_eq!(gp.node.qsmaskinitnext, 0b1111);
++        assert_eq!(gp.node.expmaskinitnext, 0b1111);
+         let cpus = rcu_data_cpus();
+         assert!(cpus.iter().all(|rdp| rdp.beenonline));
+     }
+@@ -72,5 +73,35 @@ fn boot_initialization_waits_for_runtime_guards() {
+         assert_eq!(gp.state.ncpus, 1);
+         assert_eq!(gp.state.n_online_cpus, 1);
+         assert_eq!(gp.node.qsmaskinitnext, 0b0001);
++        assert_eq!(gp.node.expmaskinitnext, 0b0001);
+     }
+ }
++
++#[test]
++fn boot_retry_does_not_recount_expmasked_cpu() {
++    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++    gp_state().reset_scenario();
++    {
++        let mut gp = gp_state();
++        gp.node.qsmaskinitnext = 0;
++        gp.node.expmaskinitnext = 1 << 1;
++        gp.state.ncpus = 2;
++        gp.state.n_online_cpus = 1;
++    }
++    {
++        let mut cpus = rcu_data_cpus();
++        for rdp in cpus.iter_mut() {
++            *rdp = RcuData::zeroed();
++        }
++        cpus[1].beenonline = false;
++    }
++
++    boot_smp_cpus_if_needed(1 << 1);
++
++    let gp = gp_state();
++    assert_eq!(gp.state.ncpus, 2);
++    assert_eq!(gp.state.n_online_cpus, 2);
++    assert_eq!(gp.node.qsmaskinitnext, 1 << 1);
++    assert_eq!(gp.node.expmaskinitnext, 1 << 1);
++    assert!(rcu_data_cpus()[1].beenonline);
++}
+diff --git a/rust/kernel/rcu/tests/gp_tests.rs b/rust/kernel/rcu/tests/gp_tests.rs
+index 4ebae447..038e76ea 100644
+--- a/rust/kernel/rcu/tests/gp_tests.rs
++++ b/rust/kernel/rcu/tests/gp_tests.rs
+@@ -118,6 +118,7 @@ fn bare_c(gp: &mut Machine, rdp: &mut RcuData) -> bool {
+ fn boot_geometry_is_single_node_all_online() {
+     let b = boot();
+     assert_eq!(b.gp.node.qsmaskinitnext, 0xf);
++    assert_eq!(b.gp.node.expmaskinitnext, 0xf);
+     assert_eq!(b.gp.node.qsmask, 0); // no GP in progress
+     assert_eq!(b.gp.state.gp_seq, 0);
+     assert_eq!(b.gp.state.gp_flags, 0);

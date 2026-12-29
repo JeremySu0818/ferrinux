@@ -1,0 +1,39 @@
+Base Ferrinux HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Focused live checks (from rust/):
+  cargo test --locked -p rcu --test boot_concurrency --test gp_tests
+  cargo test --release --locked -p rcu --test boot_concurrency --test gp_tests
+  cargo test --locked -p task
+  cargo test --locked -p slub --test smp_context_tests
+  cargo test --locked -p rcu
+  cargo test --release --locked -p rcu
+  cargo fmt --check -p rcu -p task -p slub
+  cargo clippy --locked -p rcu -p task -p slub --all-targets
+
+Workspace gate (from repository root):
+  python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-starting-model-20261229/workspace-debug.log.gz
+
+Release workspace (from rust/):
+  cargo test --workspace --release --locked
+
+Payload build and verification (from repository root):
+  cargo run --locked -p xtask -- build --milestone rcu-starting-model-20261229 --record build-record-rcu-starting-model-20261229.json
+  cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Focused Miri job aef31a7429c2 (passed and ACKed; see
+../slub-smp-focused-starting-model-20261229/):
+  env FERRINUX_MIRI_RESERVE_MIB=4096 FERRINUX_MIRI_WORKER_MIB=4096 \
+    python3 tools/tests/run_miri.py -p slub -t smp_rcu_startup \
+    -t smp_context_tests -t cpuhp_up_tests --jobs 1 \
+    --log-dir /tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri
+
+QEMU matrix job 49191c863a46 (passed and ACKed; see
+../qemu-rcu-starting-model-20261229/):
+  env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+    TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh \
+    rcu-starting-model-20261229 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+
+Full SLUB SMP Miri remains unverified. The earlier three-file candidate and its
+stopped Miri run are retained under rcu-retry-20261229 and
+slub-smp-rcu-retry-20261229 as history.

@@ -1,0 +1,24 @@
+{
+  "id": "aef31a7429c2",
+  "state": "passed",
+  "started": 1798548144.7445052,
+  "head": "6e0c5791b32a6427fc58ed600a0bcc16addddbfb",
+  "snapshot": "live",
+  "why": "Run focused Miri checks for the corrected RCU starting model",
+  "work": "Stage and review the corrected workspace evidence while focused Miri runs",
+  "resume": "Inspect all three target logs, counts, skips, warnings, and live input identity before ACK; full SLUB SMP Miri remains open",
+  "command": "env FERRINUX_MIRI_RESERVE_MIB=4096 FERRINUX_MIRI_WORKER_MIB=4096 python3 tools/tests/run_miri.py -p slub -t smp_rcu_startup -t smp_context_tests -t cpuhp_up_tests --jobs 1 --log-dir /tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229/miri",
+  "log": "/tmp/opencode/ferrinux-slub-smp-focused-starting-model-20261229-runner.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d404ac380ffeFAh0fF2kZAKEBK"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 361575,
+  "exit": 0,
+  "ended": 1798548151.8662658,
+  "delivered_at": 1798548152.125443
+}

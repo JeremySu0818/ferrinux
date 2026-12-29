@@ -1,0 +1,18 @@
+Waiting for repository Miri slot
+Building 11 Miri test artifacts with cargo +nightly
+Running 11 targets with 1 worker(s); logs: /tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri
+MIRI PARALLEL package=slub jobs=1
+sheaf_tests: rc=-9 seconds=22564.366 passed=0 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/sheaf_tests.log
+  test-set mismatch; missing=['shared_try_return_conflict_preserves_pair_and_restores_lock', 'sheaf_flush_main_rejects_excess_buffer', 'sheaf_flush_rejects_excess_buffer', 'sheaf_flush_unused_error_preserves_remainder', 'sheaf_flush_unused_post_cas_error_preserves_commit', 'sheaf_flush_unused_rejects_invalid_object_before_commit', 'sheaf_try_flush_contended_declines_before_validation', 'sheaf_try_flush_error_releases_lock', 'slab_free_rejects_oversized_detached_chain', 'slab_free_rejects_zero_detached_chain', 'try_return_conflict_preserves_pair_and_restores_lock'], unexpected=[]
+defer_tests: rc=0 seconds=92.677 passed=43 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/defer_tests.log
+freelist_atomic_tests: rc=0 seconds=3.153 passed=8 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/freelist_atomic_tests.log
+smp_ownership_tests: rc=0 seconds=0.643 passed=4 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/smp_ownership_tests.log
+flush_tests: rc=0 seconds=56.374 passed=26 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/flush_tests.log
+lock_tests: rc=0 seconds=0.564 passed=6 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/lock_tests.log
+smp_context_tests: rc=0 seconds=1.169 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/smp_context_tests.log
+smp_partial_collection: rc=0 seconds=9.112 passed=3 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/smp_partial_collection.log
+smp_rcu_startup: rc=0 seconds=0.927 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/smp_rcu_startup.log
+smp_sheaf_retry: rc=0 seconds=0.428 passed=1 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/smp_sheaf_retry.log
+cpuhp_up_tests: rc=0 seconds=2.342 passed=5 failed=0 ignored=0 log=/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/cpuhp_up_tests.log
+TOTAL passed=98 failed=0 ignored=0 expected=149
+RESULT FAIL

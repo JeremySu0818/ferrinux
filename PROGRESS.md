@@ -4,20 +4,18 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Reader unlock/AP startup landed in `38465afa`: both workspace profiles pass
-2,053, focused Miri passes 2/2, the four pinned RCU corpora match, and QEMU
-passes 20/20. Evidence: `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-reader-unlock-20261229/README.md`; earlier MM audit: `docs/evidence/mm-audit-20261229/README.md`.
-The BP up-callback/offline-rollback unit adds shared increasing-state walking:
-SLUB passes 340 per
-profile and the workspace passes 2,058. Offline rollback now stops at partial
-state 11 (the pre-fix result was 235). Final two-target Miri job `85d1d04e30cf` passed 31/31 and was ACKed. The final
-payload build and `xtask verify` pass; final matrix job `7f0dc9594984` passed
-20/20 and was ACKed. Regular-boot metadata conditions remain skipped. Evidence:
-`docs/evidence/smp-locking/cpuhp-up-20261229/README.md`.
+Reader unlock/AP startup (`38465afa`) and CPUHP BP/rollback (`580c8073`) are
+committed with focused/workspace Miri, payload and QEMU evidence under
+`docs/evidence/smp-locking/`; regular-boot metadata conditions remain skipped.
 
-Miri job `6eec72a6b67e` failed (-15); no full-group result is claimed.
-Commits `580c8073` and `24596060` preserve the fix and evidence.
-Next: fresh Miri and full AP/RCU/live SMP/IRQ/hotplug remain open.
+Miri `6eec72a6b67e`, `635d62f1f0a8`, and stopped `5d70c8320fbd` remain
+failed/unverified; the full 149-test gate is open. The corrected
+`cpu_started`/`beenonline` model passes host RCU 46/46 and workspace
+2,059/2,059 in both profiles; focused Miri `aef31a7429c2` passed 7/7. Payload
+verify and QEMU `49191c863a46` passed 20/20 (four metadata checks skipped).
+Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/` and
+`docs/evidence/smp-locking/qemu-rcu-starting-model-20261229/`.
+Next: full Miri when memory permits; AP/RCU/live SMP remains open.
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,
@@ -41,7 +39,7 @@ fallback, non-pair reads, live scheduler/IRQ, workqueue/vmalloc/CPU-hotplug
 producers, and full rollback remain open.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15238-15295 rust/kernel/rcu/tests/boot_concurrency.rs:6-76
+python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:268-303 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:15238-15295 rust/kernel/rcu/tests/boot_concurrency.rs:6-107
 ```
 
 Jobs: docs/engineering/job-delivery.md.

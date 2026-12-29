@@ -266,6 +266,7 @@ impl Runner {
             r.mynode_is_root = true;
             r.grpmask = 1u64 << c;
             r.beenonline = true;
+            r.cpu_started = true;
             r.cpu_no_qs_norm = true;
             r.iw_gp_seq = r.gp_seq.wrapping_sub(1);
             r.blimit = DEFAULT_RCU_BLIMIT; /* tree.c:4327 */

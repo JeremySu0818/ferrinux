@@ -1,0 +1,15 @@
+Base Ferrinux HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Job 5d70c8320fbd (failed with SIGTERM; see failure-review.txt):
+  env FERRINUX_MIRI_RESERVE_MIB=2048 FERRINUX_MIRI_WORKER_MIB=11264 \
+    python3 tools/tests/run_miri.py -p slub --slub-smp -t cpuhp_up_tests --jobs 1 \
+    --log-dir /tmp/opencode/ferrinux-slub-smp-rcu-retry-20261229/miri
+
+Targets: sheaf_tests, defer_tests, freelist_atomic_tests, smp_ownership_tests,
+flush_tests, lock_tests, smp_context_tests, smp_partial_collection,
+smp_rcu_startup, smp_sheaf_retry, and cpuhp_up_tests.
+
+The run was intentionally stopped after the old retry fixture was found not to
+represent pinned offline state. It is failed and unverified; no full-group result
+is claimed. A fresh run is required after integrating the corrected model.

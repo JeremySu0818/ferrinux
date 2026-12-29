@@ -246,8 +246,11 @@ pub struct RcuData {
     pub cpu_no_qs_norm: bool,
     /// `core_needs_qs` (tree.h:190).
     pub core_needs_qs: bool,
-    /// `beenonline` (tree.h:191).
+    /// `beenonline` (tree.h:191): whether this CPU was ever fully online.
     pub beenonline: bool,
+    /// `cpu_started` (tree.h:198): whether RCU is watching this onlining CPU.
+    /// This is cleared by the offline transition, unlike `beenonline`.
+    pub cpu_started: bool,
     /// `gpwrap` (tree.h:192).
     pub gpwrap: bool,
     /// `gpwrap_count` (tree.h, the PROVE_RCU-adjacent counter the
@@ -316,6 +319,7 @@ impl RcuData {
             cpu_no_qs_norm: false,
             core_needs_qs: false,
             beenonline: false,
+            cpu_started: false,
             gpwrap: false,
             gpwrap_count: 0,
             mynode_is_root: false,

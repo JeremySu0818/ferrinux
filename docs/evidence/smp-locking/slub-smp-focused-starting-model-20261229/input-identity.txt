@@ -1,0 +1,59 @@
+Job aef31a7429c2 input identity at review
+
+Base HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Reference HEAD: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot: live; miriflags: null
+
+The tested live Rust content is the corrected nine-file model. No unstaged
+or untracked files exist under rust, tools, or tests.
+
+rust/kernel/rcu/src/gp.rs
+  index blob: 2629ef2f7b3337886673ca0cc9bd180b9fe1a0ef
+  worktree SHA-256: 7f1d4d375a01f96e1ea7e5c2d1963ed84395fcab14bc9c2746fba7b9b82dd8fa
+  mtime ns: 1798548056288066496
+
+rust/kernel/rcu/src/lib.rs
+  index blob: 99fd712275a1a0400b578bed71145db5bc09c5bd
+  worktree SHA-256: 4da55f822ae13a7d0a7cbb73d42bf650001c4a6a0b63c425f54d3e53b3da6cb5
+  mtime ns: 1798548056288636258
+
+rust/kernel/rcu/tests/boot_concurrency.rs
+  index blob: 3b1cb0cdaa785cde24b75279cdd779a746fdb270
+  worktree SHA-256: 8b87a97eb664c0aba2676c19f8c70005b436a12460e5b4444d5e4a08d607ce17
+  mtime ns: 1798548056288636258
+
+rust/kernel/rcu/tests/gp_tests.rs
+  index blob: 920d1463d7ef2d0f219d48fd2f00ed1935ae6379
+  worktree SHA-256: 2532f3e6e735a7e81e328c0c8ae41ac2830e8e9164e089dea92d63e6f3f25d03
+  mtime ns: 1798548056288659305
+
+rust/kernel/rcu/tests/oracle_dump.rs
+  index blob: 54e4396306ffb7a5566e4751368b67d8375fcc4e
+  worktree SHA-256: 0a1fe384c5dcd563e40ecddaa7b47449f72d3600fbe8b3294dcb83f3aa8da72c
+  mtime ns: 1798548056288671900
+
+rust/kernel/rcu/tests/oracle_dump_task.rs
+  index blob: cc6b17a60ad76b043903f85371e3f38a58fa2750
+  worktree SHA-256: 25652fd2aab740ea064f432dec48c8546069df97b602495c906482e20438e4c2
+  mtime ns: 1798548056288680457
+
+rust/kernel/rcu/tests/oracle_dump_xa.rs
+  index blob: 77f6c826529420541941884ffe25aa055fd9d314
+  worktree SHA-256: eb2f61800bf0a89191b15bca75588d837cacf0beb1da8163d9ce47f9f54c0b7d
+  mtime ns: 1798548056288696858
+
+rust/kernel/task/tests/blocked.rs
+  index blob: e65794442118eb55939d166e400a29fdd28f4ceb
+  worktree SHA-256: ff174318dbc8f1159e1639249831d164e51686d1bb0602aead13f96701b8de07
+  mtime ns: 1798548056288696858
+
+rust/mm/slub/tests/smp_context_tests.rs
+  index blob: 0a96e024220c9b7ad7736da8a8aba4871897067f
+  worktree SHA-256: 536dcb9d2a9cecc1b1a33369db7c08061f7e49684e84f3ca3325aef0a179b7b5
+  mtime ns: 1798548056288696858
+
+build.log dirty lib.rs timestamp: 1798548056.288636258
+lib.rs mtime ns: 1798548056288636258 (exact match)
+All changed files predate the job launch at 1798548144.7445052.
+
+Raw result: 7/7 passed, 0 failed, 0 ignored; expected and observed names match.

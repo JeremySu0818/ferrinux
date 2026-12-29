@@ -33,6 +33,7 @@ fn concurrent_online_initialization_is_serialized() {
         assert_eq!(gp.state.ncpus, 4);
         assert_eq!(gp.state.n_online_cpus, 4);
         assert_eq!(gp.node.qsmaskinitnext, 0b1111);
+        assert_eq!(gp.node.expmaskinitnext, 0b1111);
         let cpus = rcu_data_cpus();
         assert!(cpus.iter().all(|rdp| rdp.beenonline));
     }
@@ -72,5 +73,47 @@ fn boot_initialization_waits_for_runtime_guards() {
         assert_eq!(gp.state.ncpus, 1);
         assert_eq!(gp.state.n_online_cpus, 1);
         assert_eq!(gp.node.qsmaskinitnext, 0b0001);
+        assert_eq!(gp.node.expmaskinitnext, 0b0001);
     }
+}
+
+#[test]
+fn boot_retry_does_not_recount_expmasked_cpu() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    gp_state().reset_scenario();
+    {
+        let mut gp = gp_state();
+        gp.node.qsmaskinitnext = 0;
+        gp.node.expmaskinitnext = 1 << 1;
+        gp.state.ncpus = 2;
+        gp.state.n_online_cpus = 1;
+    }
+    {
+        let mut cpus = rcu_data_cpus();
+        for rdp in cpus.iter_mut() {
+            *rdp = RcuData::zeroed();
+        }
+        // The pinned offline transition clears cpu_started and qsmaskinitnext
+        // but leaves beenonline set.  The callback list may be disabled until
+        // prepare_cpu re-enables it during this starting retry.
+        cpus[1].beenonline = true;
+        cpus[1].cpu_started = false;
+        cpus[1].mynode_is_root = true;
+        cpus[1].grpmask = 1 << 1;
+    }
+
+    boot_smp_cpus_if_needed(1 << 1);
+    // A second starting call must take the cpu_started early-out without
+    // changing either count or either history mask.
+    boot_smp_cpus_if_needed(1 << 1);
+
+    let gp = gp_state();
+    assert_eq!(gp.state.ncpus, 2);
+    assert_eq!(gp.state.n_online_cpus, 2);
+    assert_eq!(gp.node.qsmaskinitnext, 1 << 1);
+    assert_eq!(gp.node.expmaskinitnext, 1 << 1);
+    let cpus = rcu_data_cpus();
+    assert!(cpus[1].cpu_started);
+    assert!(cpus[1].beenonline);
+    assert!(cpus[1].cblist.is_enabled());
 }

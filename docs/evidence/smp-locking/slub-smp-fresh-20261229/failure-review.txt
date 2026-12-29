@@ -1,0 +1,46 @@
+Failed fresh full SLUB SMP Miri group review — 2026-12-29
+
+Job and termination
+  Job `635d62f1f0a8` failed with runner exit 1, ended at
+  1798541165.7903574, and its completion notice was delivered. The runner
+  reported `sheaf_tests: rc=-9 seconds=22564.366 passed=0 failed=0 ignored=0`.
+  The signal and elapsed time are recorded; the raw logs do not establish an
+  OOM or any other root cause, so none is claimed. This is not a passing or
+  complete group.
+
+Raw files and tested input identity
+  The original runner log is `/tmp/opencode/ferrinux-slub-smp-fresh-20261229-runner.log`.
+  `failed-miri-raw.tar.gz` contains all 25 files under
+  `/tmp/opencode/ferrinux-slub-smp-fresh-20261229/miri/`, including build.log,
+  all 11 target logs, all 11 list logs, summary.txt, and results.json.
+  Job HEAD is `6e0c5791b32a6427fc58ed600a0bcc16addddbfb` (live snapshot).
+  Current main HEAD is identical. The Rust/tool diff and status checks against
+  that HEAD are empty; the reference HEAD is
+  `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`. The job used default Miri flags.
+
+Raw target review
+  - `sheaf_tests`: 51 expected, 40 observed, rc=-9. Forty tests completed with
+    `ok`; `shared_try_return_conflict_preserves_pair_and_restores_lock` was in
+    progress at the end of the raw log. Ten further tests were not started;
+    11 expected names are missing from observed_tests. There is no final result
+    line and no FAILED, panic, or error marker in the raw target log.
+  - `defer_tests`: 43/43 passed, 0 failed, 0 ignored; 6 warnings.
+  - `freelist_atomic_tests`: 8/8 passed, 0 failed, 0 ignored; 4 warnings.
+  - `smp_ownership_tests`: 4/4 passed, 0 failed, 0 ignored; no warnings.
+  - `flush_tests`: 26/26 passed, 0 failed, 0 ignored; 20 warnings.
+  - `lock_tests`: 6/6 passed, 0 failed, 0 ignored; no warnings.
+  - `smp_context_tests`: 1/1 passed, 0 failed, 0 ignored; 3 warnings.
+  - `smp_partial_collection`: 3/3 passed, 0 failed, 0 ignored; 6 warnings.
+  - `smp_rcu_startup`: 1/1 passed, 0 failed, 0 ignored; 6 warnings.
+  - `smp_sheaf_retry`: 1/1 passed, 0 failed, 0 ignored; no warnings.
+  - `cpuhp_up_tests`: 5/5 passed, 0 failed, 0 ignored; 3 warnings.
+
+  The ten completed targets total 98 passed, 0 failed, and 0 ignored out of
+  98 observed tests. The full group expected 149 tests. The warnings are the
+  existing integer-to-pointer provenance warnings, not test failures.
+
+Disposition
+  The failed job was inspected and its records preserved before ACK. ACK only
+  clears the finished job record; it does not establish a pass. The complete
+  SLUB SMP Miri gate remains open and unverified, and a fresh run is required
+  when memory permits. No full AP/RCU or live SMP/IRQ/hotplug claim is made.

@@ -1,0 +1,30 @@
+Base Ferrinux HEAD: 6e0c5791b32a6427fc58ed600a0bcc16addddbfb
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Focused final checks (from rust/):
+  cargo test --locked -p rcu --test boot_concurrency --test gp_tests
+  cargo test --release --locked -p rcu --test boot_concurrency --test gp_tests
+  cargo test --locked -p rcu
+  cargo test --release --locked -p rcu
+  cargo fmt --check -p rcu
+  cargo clippy --locked -p rcu --all-targets
+
+Workspace gate (from repository root):
+  python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-retry-20261229/workspace-debug-final.log.gz
+
+Release workspace (from rust/):
+  cargo test --workspace --release --locked
+
+Retained attempts:
+  docs/evidence/smp-locking/rcu-retry-20261229/workspace-debug.log.gz
+    initial exit 101 in unchanged llist del_all; failed attempt retained.
+  docs/evidence/smp-locking/rcu-retry-20261229/workspace-debug-retry.log.gz
+    retry exit 0, 2059 passed.
+  docs/evidence/smp-locking/rcu-retry-20261229/workspace-debug-final.log.gz
+    final staged-input exit 0, 2059 passed.
+  docs/evidence/smp-locking/rcu-retry-20261229/workspace-release-final.log
+    final release exit 0, 2059 passed; raw cargo output.
+  docs/evidence/smp-locking/rcu-retry-20261229/host-logs.tar.gz
+    26 raw host logs, including diagnostics and final checks.
+
+No full SLUB SMP Miri, payload, or QEMU result is claimed for this snapshot.
