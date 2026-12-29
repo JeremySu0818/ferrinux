@@ -245,6 +245,19 @@ pub trait CpuhpRcuOwner {
         self.validate(outgoing, destination)
     }
 
+    /// Whether callback migration has completed for an owner with phase
+    /// tracking. Owners without phase tracking retain the historical behavior
+    /// and default to `true`.
+    fn callbacks_migrated(&self) -> bool {
+        true
+    }
+
+    /// Whether the online-count update has completed for an owner with phase
+    /// tracking. Owners without phase tracking default to `true`.
+    fn dead_count_updated(&self) -> bool {
+        true
+    }
+
     fn report_dead(&mut self, cpu: usize);
     fn dead_cpu(&mut self, cpu: usize);
     fn migrate_callbacks(&mut self, outgoing: usize, destination: usize);
@@ -345,20 +358,28 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
     ) -> Result<(), SlabError> {
         self.validate(outgoing, destination)?;
         // The idle report and callback migration precede every control-CPU
-        // state below CPUHP_AP_OFFLINE. The online-count update precedes
-        // every state below CPUHP_RCUTREE_PREP. If the owner has not recorded
-        // those committed steps, entering below the corresponding boundary
-        // is inconsistent and must not silently skip them.
+        // state below CPUHP_AP_IDLE_DEAD. The online-count update precedes
+        // every state below CPUHP_RCUTREE_PREP - 1. The exact boundary states
+        // are recoverable: state 84 may resume migration and state 42 may
+        // resume the count update. Lower states cannot skip those operations.
         if previous <= CPUHP_AP_IDLE_DEAD && !self.reported_dead {
             return Err(SlabError::CpuhpInvalidState(previous));
         }
-        if previous < CPUHP_AP_OFFLINE && self.reported_dead && !self.callbacks_migrated {
+        if previous < CPUHP_AP_IDLE_DEAD && self.reported_dead && !self.callbacks_migrated {
             return Err(SlabError::CpuhpInvalidState(previous));
         }
-        if previous < CPUHP_RCUTREE_PREP && !self.dead_count_updated {
+        if previous < CPUHP_RCUTREE_PREP - 1 && !self.dead_count_updated {
             return Err(SlabError::CpuhpInvalidState(previous));
         }
         Ok(())
+    }
+
+    fn callbacks_migrated(&self) -> bool {
+        self.callbacks_migrated
+    }
+
+    fn dead_count_updated(&self) -> bool {
+        self.dead_count_updated
     }
 
     fn report_dead(&mut self, cpu: usize) {
@@ -559,6 +580,21 @@ fn cpuhp_offline_inner(
         // integration boundary; the RCU report itself is deferred to the
         // pinned idle-dead transition below.
         state.cpus[cpu].set_interrupts_enabled(false);
+    }
+
+    if let Some(context) = rcu.as_mut() {
+        // A retry can enter exactly at the idle-dead state after the report
+        // completed but before callback migration unwound. Resume only that
+        // missing operation, with the destination IRQ restoration guard.
+        if previous == CPUHP_AP_IDLE_DEAD && !context.owner.callbacks_migrated() {
+            let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
+            context.owner.migrate_callbacks(cpu, context.destination);
+        }
+        // Likewise, state 42 is the pre-count-update position left by
+        // cpuhp_next_state. Complete only a missing count update on retry.
+        if previous == CPUHP_RCUTREE_PREP - 1 && !context.owner.dead_count_updated() {
+            context.owner.dead_cpu(cpu);
+        }
     }
 
     let mut current = previous;

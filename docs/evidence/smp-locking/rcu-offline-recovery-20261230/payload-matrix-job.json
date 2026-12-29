@@ -1,0 +1,23 @@
+{
+  "id": "b845845d90c0",
+  "state": "passed",
+  "started": 1798579718.7660723,
+  "head": "22a9684263e6c804081c39ac0f049b3c4906c6bd",
+  "snapshot": "live",
+  "why": "Boot the interrupted offline recovery payload",
+  "work": "Finalize the recovery evidence while the immutable image runs the 20-check matrix",
+  "resume": "Inspect every comparison and require late-stage records in all eight boot logs before ACK; keep live hotplug gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh rcu-offline-recovery-20261230 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/ferrinux-smp-repro/recovery-payload-matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2291187,
+  "exit": 0,
+  "ended": 1798579737.193208,
+  "delivered_at": 1798579737.3792756
+}

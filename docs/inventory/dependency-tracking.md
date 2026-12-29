@@ -39,6 +39,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- Interrupted offline recovery now resumes callback migration at state 84 and
+  the online-count update at state 42 after an injected unwind, while lower
+  inconsistent states remain fail-loud. The focused target passes ten tests;
+  the workspace exercise passes 2,157 tests, SLUB debug/release pass 395 each,
+  and 40 tooling tests pass. Payload build/verify passed and recovery QEMU
+  matrix job `b845845d90c0` passed 20/20 after a full-log audit. Evidence:
+  `docs/evidence/smp-locking/rcu-offline-recovery-20261230/`. A live payload
+  offline caller and the other hotplug/dependent gates remain open.
 - Partial idle-dead entry validation now rejects an inconsistent state before
   any mask or callback mutation when the owner has not recorded the required
   report, migration, or count update. The focused target passes eight tests,

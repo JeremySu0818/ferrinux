@@ -1,0 +1,23 @@
+{
+  "id": "3a6c5c149b34",
+  "state": "passed",
+  "started": 1798579688.6070902,
+  "head": "22a9684263e6c804081c39ac0f049b3c4906c6bd",
+  "snapshot": "live",
+  "why": "Build the interrupted offline recovery payload",
+  "work": "Finalize the recovery evidence while the production payload builds",
+  "resume": "Inspect the build record and raw log, verify the image, then run and independently audit the QEMU matrix; keep live hotplug gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone rcu-offline-recovery-20261230 --record build-record-rcu-offline-recovery-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/recovery-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2289976,
+  "exit": 0,
+  "ended": 1798579702.3114874,
+  "delivered_at": 1798579702.582821
+}

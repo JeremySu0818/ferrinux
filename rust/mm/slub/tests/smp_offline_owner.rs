@@ -97,6 +97,55 @@ impl CpuhpRcuOwner for RecordingOwner {
     }
 }
 
+struct PanicMigrationOwner {
+    inner: RcuOfflineOwner,
+    panic_once: bool,
+    panic_dead_once: bool,
+}
+
+impl CpuhpRcuOwner for PanicMigrationOwner {
+    fn validate(&self, outgoing: usize, destination: usize) -> Result<(), SlabError> {
+        self.inner.validate(outgoing, destination)
+    }
+
+    fn validate_at(
+        &self,
+        outgoing: usize,
+        destination: usize,
+        previous: i32,
+    ) -> Result<(), SlabError> {
+        self.inner.validate_at(outgoing, destination, previous)
+    }
+
+    fn report_dead(&mut self, cpu: usize) {
+        self.inner.report_dead(cpu);
+    }
+
+    fn dead_cpu(&mut self, cpu: usize) {
+        if self.panic_dead_once {
+            self.panic_dead_once = false;
+            panic!("injected dead-count unwind");
+        }
+        self.inner.dead_cpu(cpu);
+    }
+
+    fn migrate_callbacks(&mut self, outgoing: usize, destination: usize) {
+        if self.panic_once {
+            self.panic_once = false;
+            panic!("injected callback migration unwind");
+        }
+        self.inner.migrate_callbacks(outgoing, destination);
+    }
+
+    fn callbacks_migrated(&self) -> bool {
+        self.inner.callbacks_migrated()
+    }
+
+    fn dead_count_updated(&self) -> bool {
+        self.inner.dead_count_updated()
+    }
+}
+
 #[test]
 fn owner_operations_follow_cpuhp_walk_boundaries() {
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -184,6 +233,84 @@ fn owner_retry_preserves_completed_rcu_transitions() {
     cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner).unwrap();
     drop(owner);
     assert_eq!(RETRY_CALLS.load(Ordering::SeqCst), 2);
+    assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
+}
+
+#[test]
+fn owner_recovers_interrupted_callback_migration() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    let mut owner = PanicMigrationOwner {
+        inner: RcuOfflineOwner::new(1).unwrap(),
+        panic_once: true,
+        panic_dead_once: false,
+    };
+    let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner)
+    }));
+    assert!(first.is_err());
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_IDLE_DEAD);
+
+    cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner).unwrap();
+    drop(owner);
+    assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
+}
+
+#[test]
+fn owner_recovers_interrupted_dead_count() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    let mut owner = PanicMigrationOwner {
+        inner: RcuOfflineOwner::new(1).unwrap(),
+        panic_once: false,
+        panic_dead_once: true,
+    };
+    let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner)
+    }));
+    assert!(first.is_err());
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_RCUTREE_PREP - 1);
+
+    cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner).unwrap();
+    drop(owner);
     assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
 }
