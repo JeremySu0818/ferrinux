@@ -86,8 +86,9 @@ pub mod apicdef {
     pub const APIC_DFR_FLAT: u32 = 0xffff_ffff; // apicdef.h:59
     pub const APIC_ISR: u16 = 0x100; // apicdef.h:64
     pub const APIC_ISR_NR: usize = 8; // apicdef.h:65 (8 × 32-bit regs)
+    pub const APIC_TMR: u16 = 0x180; // apicdef.h:66
     pub const APIC_ESR: u16 = 0x280; // apicdef.h:68
-    pub const APIC_IRR: u16 = 0x180; // apicdef.h:72 (0x100 + 0x80)
+    pub const APIC_IRR: u16 = 0x200; // apicdef.h:67
     pub const APIC_LVTT: u16 = 0x320; // apicdef.h:103
     pub const APIC_LVT0: u16 = 0x350; // apicdef.h:106
     pub const APIC_LVTPC: u16 = 0x340; // apicdef.h:105

@@ -30,6 +30,8 @@ after an independent full-log audit. See
 `docs/evidence/smp-locking/rcu-offline-ordering-20261230/`, and
 `docs/evidence/smp-locking/cpuhp-unwind-20261230/`.
 
+Hotplug: live AML/PRES offline. `432bee163480`: 2171; SLUB: 395+395; tooling: 40; `ae1dd2e4ae3b`: 20/20. Evidence: `docs/evidence/smp-locking/`. Gaps open.
+
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
 real scheduler/IRQ/migration/hotplug and non-pair readers>. Next: continue smp
 with live IRQ/lock-ordering and migration/hotplug execution; registry growth

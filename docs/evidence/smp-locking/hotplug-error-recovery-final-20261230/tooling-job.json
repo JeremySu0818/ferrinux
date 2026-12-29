@@ -1,0 +1,23 @@
+{
+  "id": "394394d82d9b",
+  "state": "passed",
+  "started": 1798583943.0010374,
+  "head": "4171acdbb4e5a16e34036ab4a3ffb7f56a85c349",
+  "snapshot": "live",
+  "why": "Run final repository tooling tests",
+  "work": "Review the final evidence and commit message while the tooling suite runs",
+  "resume": "Inspect the tooling result, then create only the local Conventional Commit if all gates pass",
+  "command": "python3 -B -m unittest discover -s tools/tests -p 'test_*.py'",
+  "log": "/tmp/opencode/ferrinux-smp-repro/tooling-final2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2386263,
+  "exit": 0,
+  "ended": 1798583972.633694,
+  "delivered_at": 1798583972.7986763
+}

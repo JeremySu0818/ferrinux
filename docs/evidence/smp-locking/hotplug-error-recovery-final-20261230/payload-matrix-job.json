@@ -1,0 +1,23 @@
+{
+  "id": "ae1dd2e4ae3b",
+  "state": "passed",
+  "started": 1798583857.056538,
+  "head": "4171acdbb4e5a16e34036ab4a3ffb7f56a85c349",
+  "snapshot": "live",
+  "why": "Run the final 20-check QEMU matrix",
+  "work": "Audit matrix comparisons and update the hotplug evidence while the boots run",
+  "resume": "Inspect every comparison and attempt log, then finish staged review and the local commit if all checks pass",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh payload-hotplug-final2-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/matrix-hotplug-final2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2382788,
+  "exit": 0,
+  "ended": 1798583872.0156853,
+  "delivered_at": 1798583872.1785734
+}

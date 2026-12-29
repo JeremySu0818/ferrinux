@@ -182,6 +182,17 @@ fn stale_isr_gets_one_eoi_per_bit() {
 }
 
 #[test]
+fn irr_is_read_from_its_distinct_register() {
+    assert_ne!(APIC_IRR, APIC_TMR);
+    let mut m = MockApic::qemu_reset();
+    m.set(APIC_TMR, 0xdead_beef);
+    m.set(APIC_IRR, 0x1234_5678);
+    let st = setup_local_apic(&mut m, &LocalApicInit::bsp_default());
+    assert_eq!(st.irr[0], 0x1234_5678);
+    assert_ne!(st.irr[0], 0xdead_beef);
+}
+
+#[test]
 fn focus_bit_survives_the_spiv_rewrites() {
     // The X86_32-only FOCUS_DISABLED clear must NOT happen: bit 9
     // carries through both SPIV read-modify-writes.

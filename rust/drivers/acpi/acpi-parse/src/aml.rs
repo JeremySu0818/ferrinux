@@ -897,11 +897,21 @@ fn term<'a>(
             Ok(())
         }
         op::MUTEX | op::EVENT => {
-            namestring(b, i)?;
+            let raw = namestring(b, i)?;
+            let (segs, nseg, rooted, parents) = name_segments(raw);
             if *i >= b.len() {
                 return Err(AcpiErr::AmlTruncated);
             }
-            *i += 1;
+            *i += 1; // SynchFlags
+            let saved = *plen;
+            join_path(path, plen, &segs, nseg, rooted, parents)?;
+            let kind = if op == op::MUTEX {
+                Kind::Mutex
+            } else {
+                Kind::Event
+            };
+            ns.push(&path[..*plen], kind, 0, 0, &[])?;
+            *plen = saved;
             Ok(())
         }
         op::REGION => {

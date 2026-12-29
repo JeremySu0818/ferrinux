@@ -87,7 +87,8 @@ use e820::{
 // the tbxfroot.c/tbutils.c table path, the psargs.c/psloop.c namespace
 // builder, the rsmisc/rsaddr resource walker and the tbfadt.c FADT
 // conversion; the golden L176-L195 window's functional producer).
-use acpi_parse::{aml, devices, exec, fadt, link, osc, pnpids, resources, AcpiResult};
+use acpi_parse::exec::RegionOps;
+use acpi_parse::{aml, devices, exec, fadt, link, osc, pnpids, resources, AcpiErr, AcpiResult};
 
 // F.7a/F.7b substrate access traits (bring the trait methods into
 // scope for the F7aLapic/F7bIoApic/F7bPicPorts port adapters below).
@@ -213,11 +214,11 @@ pd_loop:
     rdmsr
     btsl    $8, %eax
     wrmsr
-    # TSS handling (baseline:247-251: lldt 0; ltr __BOOT_TSS = 0x20 —
+    # TSS handling (baseline:247-251: lldt 0; ltr __BOOT_TSS = 0x40 —
     # the payload GDT's TS descriptor; "to keep Intel VT happy")
     xorl    %eax, %eax
     lldt    %ax
-    movl    $0x20, %eax
+    movl    $0x40, %eax
     ltr     %ax
     # Jump to 64-bit mode (baseline:258-277): push __KERNEL_CS (0x10, the
     # 64-bit descriptor) + entry64; CR0 = CR0_STATE = PE|MP|ET|NE|WP|AM|PG
@@ -300,10 +301,8 @@ syscall_entry:
     pop %r9
     pop %rcx
     pop %r11
-    # Keep IF masked in user mode until the per-CPU kernel
-    # stack switch for IRQs lands (an IRQ on the user stack
-    # would run the handler on the wrong stack).
-    andq $-0x201, %r11
+    # FMASK clears IF on syscall entry. Preserve the user's IF here:
+    # CPL3 interrupts use TSS.rsp0, not the user stack.
     sysretq
 
     .section .bss, "aw", @nobits
@@ -327,9 +326,9 @@ syscall_saved_rsp:
     # and `sysretq` reloads it from IA32_STAR.
     .globl enter_user_mode
 enter_user_mode:
-    pushq   $0x3b
+    pushq   $0x2b
     pushq   %rdi
-    pushq   $0x2
+    pushq   $0x202
     pushq   $0x33
     pushq   %rsi
     iretq
@@ -338,6 +337,13 @@ enter_user_mode:
     .globl get_gdtr
 get_gdtr:
     sgdt    (%rdi)
+    ret
+
+    # Reload TR after installing the 64-bit TSS descriptor.
+    .globl load_tr
+load_tr:
+    mov $0x40, %ax
+    ltr %ax
     ret
 
     # load_payload_gdt(): lgdt from gdtr32 (the payload's
@@ -369,13 +375,21 @@ reload_cr3:
     .balign 16
 payload_gdt:
     .quad   0x0000000000000000        # [0] null
-    .quad   0x00cf9a000000ffff        # [1] 32-bit code (sel 8)
-    .quad   0x00af9a000000ffff        # [2] 64-bit code (sel 16)
-    .quad   0x00cf92000000ffff        # [3] data (sel 24)
-    .quad   0x0080890000000000        # [4] TS descriptor (sel 32/0x20)
-    .quad   0x0000000000000000        # [5] TS continued
-    .quad   0x00affb000000ffff        # [6] user 64-bit code, DPL 3 (sel 0x30)
-    .quad   0x00cff3000000ffff        # [7] user data, DPL 3 (sel 0x38)
+    .quad   0x00cf9a000000ffff        # [1] 32-bit kernel code (sel 8)
+    .quad   0x00af9a000000ffff        # [2] 64-bit kernel code (sel 16)
+    .quad   0x00cf92000000ffff        # [3] kernel data (sel 24)
+    .quad   0x00cffb000000ffff        # [4] 32-bit user code, DPL 3 (sel 0x20)
+    .quad   0x00cff3000000ffff        # [5] user data, DPL 3 (sel 0x28)
+    .quad   0x00affb000000ffff        # [6] 64-bit user code, DPL 3 (sel 0x30)
+    .quad   0x0000000000000000        # [7] reserved
+    .quad   0x0080890000000000        # [8] dummy TSS low (sel 0x40)
+    .quad   0x0000000000000000        # [9] dummy TSS high
+    .quad   0x0000000000000000        # [10] reserved
+    .quad   0x0000000000000000        # [11] reserved
+    .quad   0x0000000000000000        # [12] reserved
+    .quad   0x0000000000000000        # [13] reserved
+    .quad   0x0000000000000000        # [14] reserved
+    .quad   0x0000000000000000        # [15] reserved
 payload_gdt_end:
     .set    payload_gdt_limit, payload_gdt_end - payload_gdt - 1
     .balign 8
@@ -877,6 +891,8 @@ extern "C" {
     static f7c_irq_entries_start: u8;
     /// The F.7c packed spurious-stub table (0xEC-0xFF gates).
     static f7c_spurious_entries_start: u8;
+    static mut payload_gdt: u8;
+    fn load_tr();
 }
 
 /// The gate TARGET for vector `v` at the F.7c era (the three
@@ -915,6 +931,40 @@ fn f7c_gate_target(v: usize) -> u64 {
 /// page-aligned; the 4 KiB lives in .bss).
 static mut IDT_TABLE: idt::IdtTable = idt::IdtTable::new();
 
+/// The 64-bit hardware TSS used for CPL3->CPL0 interrupt stack switches.
+/// IST remains zero; the CPU loads rsp0 on those transitions.
+#[repr(C, packed)]
+struct HwTss {
+    reserved0: u32,
+    rsp0: u64,
+    rsp1: u64,
+    rsp2: u64,
+    reserved1: u64,
+    ist: [u64; 7],
+    reserved2: u64,
+    reserved3: u16,
+    io_map_base: u16,
+}
+
+impl HwTss {
+    const fn new() -> Self {
+        Self {
+            reserved0: 0,
+            rsp0: 0,
+            rsp1: 0,
+            rsp2: 0,
+            reserved1: 0,
+            ist: [0; 7],
+            reserved2: 0,
+            reserved3: 0,
+            io_map_base: 0,
+        }
+    }
+}
+
+static mut HW_TSS: HwTss = HwTss::new();
+const _: [(); 104] = [(); core::mem::size_of::<HwTss>()];
+
 /// Boundary sentinel (B-F7A-1): the IDT/LAPIC substrate produced
 /// out-of-model state — a MADT LAPIC address outside the identity-
 /// mapped window, a post-setup register readback disagreeing with the
@@ -932,12 +982,51 @@ fn panic_model_irq_substrate(what: &'static [u8], detail: u64) -> ! {
     halt_forever()
 }
 
+/// Install the hardware TSS used for user-mode interrupt stack switches.
+/// The boot stack is idle while ring 3 runs, so it is a safe dedicated
+/// CPL0 stack for the BSP; kernel-mode interrupts retain their current
+/// stack because no privilege transition occurs.
+fn f7a_install_tss() {
+    unsafe {
+        let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
+        tss.rsp0 = core::ptr::addr_of!(boot_stack_top) as u64;
+        tss.io_map_base = core::mem::size_of::<HwTss>() as u16;
+        let base = core::ptr::addr_of!(HW_TSS) as u64;
+        let limit = (core::mem::size_of::<HwTss>() - 1) as u64;
+        let desc: [u8; 16] = [
+            (limit & 0xff) as u8,
+            ((limit >> 8) & 0xff) as u8,
+            (base & 0xff) as u8,
+            ((base >> 8) & 0xff) as u8,
+            ((base >> 16) & 0xff) as u8,
+            0x89, // present, DPL0, available 64-bit TSS
+            ((limit >> 16) & 0x0f) as u8,
+            ((base >> 24) & 0xff) as u8,
+            ((base >> 32) & 0xff) as u8,
+            ((base >> 40) & 0xff) as u8,
+            ((base >> 48) & 0xff) as u8,
+            ((base >> 56) & 0xff) as u8,
+            0,
+            0,
+            0,
+            0,
+        ];
+        let gdt = core::ptr::addr_of_mut!(payload_gdt).cast::<u8>().add(8 * 8);
+        core::ptr::copy_nonoverlapping(desc.as_ptr(), gdt, desc.len());
+        // The decompressor still has its smaller stub GDT active here.
+        // Load the payload GDT before using selector 0x40 for TR.
+        load_payload_gdt();
+        load_tr();
+    }
+}
+
 /// Install the 256-gate IDT over [`IDT_TABLE`] (the F.7a substrate
 /// contract above) and verify it through SIDT. Upstream position:
 /// the trap_init()/idt_setup_* era in start_kernel — no observable
 /// output exists for the IDT, so the install rides at the very top of
 /// `rust_main`, before any subsystem could fault.
 fn f7a_idt_install() {
+    f7a_install_tss();
     // SAFETY: single-threaded, preemption-inherent boot era; IDT_TABLE
     // is a sole-owner static; the lidt operand points at the table
     // (live, 16-byte aligned, limit 256*16-1) and stays installed
@@ -2383,27 +2472,39 @@ fn f7c_noop_ret(_desc: &mut irq_core::IrqDesc<apic::ioapic::MpChipData>) -> u32 
 /// handler ENTRY for edge, vector.c:1014-1025). `.irq_eoi`
 /// (`ioapic_ack_level`, io_apic.c:1858) is the LEVEL flow tail
 /// (`handle_fasteoi_irq` → `cond_eoi_irq`/`cond_unmask_eoi_irq` →
-/// `chip->irq_eoi`, chip.c:704-778). It is UNREACHABLE on the golden
-/// family before device activation — the four LEVEL pins' RTEs stay
-/// masked from `clear_IO_APIC` through the era, so their descs never
-/// dispatch — and the `ioapic_ack_level` body (mask-bit-clear entry
-/// write + remote-IRR legs) is a recorded unported leg. Bound as a
-/// LOUD sentinel: any execution means the reachability premise is
-/// false — explicit out-of-model, never a silent skip and never a
-/// faked EOI.
+/// `chip->irq_eoi`, chip.c:704-778). The golden boot leaves those RTEs
+/// masked, but a real SCI removes that reachability premise; the TMR,
+/// LAPIC EOI, and explicit IOAPIC EOI/fallback legs are implemented.
 static F7C_IOAPIC_CHIP: irq_core::IrqChip<apic::ioapic::MpChipData> = irq_core::IrqChip {
     name: b"IO-APIC",
     irq_startup: Some(f7c_startup_ioapic_irq),
     irq_mask: Some(f7c_mask_ioapic_irq),
     irq_unmask: Some(f7c_unmask_ioapic_irq),
     irq_ack: Some(f7c_apic_ack_parent),
-    irq_eoi: Some(f7c_ioapic_ack_level_oob),
+    irq_eoi: Some(f7c_ioapic_ack_level),
     has_irq_mask_ack: false,
 };
 
-/// `ioapic_ack_level` sentinel (see [`F7C_IOAPIC_CHIP`]).
-fn f7c_ioapic_ack_level_oob(_desc: &mut irq_core::IrqDesc<apic::ioapic::MpChipData>) {
-    panic_model_irq_substrate(b"ioapic-ack-level", 0);
+/// `ioapic_ack_level` (io_apic.c:1655-1719). There is no affinity-pending
+/// state in this payload, so `irq_complete_move`, `ioapic_prepare_move`, and
+/// `ioapic_finish_move` are no-ops. The TMR/EOI and explicit IOAPIC EOI legs
+/// are live and required for level-triggered SCI delivery.
+fn f7c_ioapic_ack_level(desc: &mut irq_core::IrqDesc<apic::ioapic::MpChipData>) {
+    let data = match desc.chip_data.as_ref() {
+        Some(data) => data,
+        None => panic_model_irq_substrate(b"chipdata-ack-level", u64::from(desc.irq)),
+    };
+    let vector = data.entry.vector();
+    let mut lapic = F7aLapic {
+        base: f7a_lapic_base(),
+    };
+    let tmr = lapic.read(apic::apicdef::APIC_TMR + (((vector & !0x1f) >> 1) as u16));
+    // apic_eoi() must precede any move or explicit IOAPIC EOI.
+    f7c_eoi();
+    if tmr & (1u32 << (vector & 0x1f)) == 0 {
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        tables.eoi_ioapic_pin(&mut f7c_io(), vector, data);
+    }
 }
 
 /// The live IOAPIC MMIO accessor (the MADT-decoded base, single
@@ -16290,6 +16391,11 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
 /// real order: tmigr_init is an early_initcall before smp_init; the
 /// announce lines ride the bringup inside smp_init).
 fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
+    // GPE callers run after this boot frame returns; retain the same zonelist
+    // in static storage instead of borrowing the stack value.
+    unsafe {
+        F13_ZONELIST = *zonelist;
+    }
     // B-33-1a: the topology state-machine boot gates (the mb27/mb29/
     // mb32 token-scan pattern; nr_cpus=/maxcpus= rewrite setup_max_
     // cpus, possible_cpus= the possible map, nosmp forces UP).
@@ -16322,6 +16428,17 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     }
 
     let (ncpus, nnodes) = acpi_topology();
+
+    // The offline owner needs an outgoing idle-task identity for every
+    // possible CPU. This is modeled scheduler metadata, not a claim that the
+    // full scheduler or CPU migration implementation is complete.
+    if ncpus > task::NUM_TASKS {
+        panic_model_smpbringup();
+    }
+    task::boot_task_pool(ncpus);
+    for cpu in 0..ncpus {
+        task::set_task_cpu(cpu, cpu);
+    }
 
     // --- L143: tmigr_init (timer_migration.c:2110-2162). ncpus ==
     // num_possible_cpus() here (no hotplug slots: possible == present
@@ -21487,6 +21604,20 @@ fn f8b_driver_init() {
     {
         panic_f8b_gate(b"cpu_dev_init leg");
     }
+    // Initialize the PRES controller from the same live topology used to
+    // register the CPU devices. The AP online mask is already published at
+    // this driver-init point, so no GPE caller can observe partial state.
+    unsafe {
+        let present = (*core::ptr::addr_of!(F16D3_STATE)).cpu_present;
+        let online = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
+        let apic_ids = (*core::ptr::addr_of!(F16D3_STATE)).cpu_to_apicid;
+        (*core::ptr::addr_of_mut!(F13_HOTPLUG)).init(
+            ncpus,
+            |cpu| (present >> cpu) & 1 != 0,
+            |cpu| (online >> cpu) & 1 != 0,
+            |cpu| apic_ids[cpu] as u64,
+        );
+    }
     // container_dev_init (container.c:34-45): the failure pr_err
     // lands in the print ring (the ring gate below catches);
     // upstream ignores the return value — so do we.
@@ -26047,6 +26178,82 @@ static mut F13_FACS_CAP: [u32; 3] = [0; 3];
 /// `acpi_gpe_count`).
 static mut F13_GPE_STATE: acpi_acpica::evgpe::GpeState = acpi_acpica::evgpe::GpeState::NEW;
 
+/// CPU hotplug controller and the zonelist retained for post-boot GPE callers.
+static mut F13_HOTPLUG: base::cpudev::CpuHotplugState = base::cpudev::CpuHotplugState::new();
+static mut F13_ZONELIST: Mb9Zonelist = Mb9Zonelist {
+    entries: [0; MB9_MAX_NR_ZONES],
+    len: 0,
+};
+
+/// The AML PRES mutex and deferred CPU notifications. Linux queues Notify
+/// through kacpi_notify_wq; the payload drains the same events after the
+/// outer method has released CPLK instead of recursively acquiring it.
+static mut F13_PRES_LOCK: bool = false;
+
+#[derive(Clone, Copy)]
+struct F13Notification {
+    cpu: usize,
+    event: u32,
+    /// 0=OST in progress, 1=offline, 2=eject, 3=post-eject,
+    /// 4=OST success, 5=complete.
+    phase: u8,
+    /// A best-effort `_OST` evaluation error.  Linux callers ignore this
+    /// status for control flow, but the payload retains it for diagnostics.
+    ost_error: Option<AcpiErr>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum F13NotificationError {
+    Aml(AcpiErr),
+    Cpu(base::cpudev::CpuHotplugError),
+    UnsupportedEvent(u32),
+}
+
+impl From<AcpiErr> for F13NotificationError {
+    fn from(error: AcpiErr) -> Self {
+        Self::Aml(error)
+    }
+}
+
+impl From<base::cpudev::CpuHotplugError> for F13NotificationError {
+    fn from(error: base::cpudev::CpuHotplugError) -> Self {
+        Self::Cpu(error)
+    }
+}
+
+impl F13NotificationError {
+    /// `acpi_device_hotplug`'s status mapping: success is handled by the
+    /// caller, `-EBUSY` is 0x82, `-EPERM` is 0x80, and every other error is
+    /// the generic 0x1 failure status.
+    fn ost_status(&self) -> u32 {
+        match self {
+            Self::Cpu(error) => error.acpi_ost_status(),
+            _ => 0x1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct F13DrainReport {
+    operation_error: Option<F13NotificationError>,
+    ost_error: Option<AcpiErr>,
+}
+
+const F13_NOTIFICATION_ZERO: F13Notification = F13Notification {
+    cpu: 0,
+    event: 0,
+    phase: 0,
+    ost_error: None,
+};
+const F13_NOTIFY_CAPACITY: usize = 16;
+static mut F13_NOTIFY_QUEUE: [F13Notification; F13_NOTIFY_CAPACITY] =
+    [F13_NOTIFICATION_ZERO; F13_NOTIFY_CAPACITY];
+static mut F13_NOTIFY_LEN: usize = 0;
+/// Deferred hotplug errors have their own completion channel.  Retain the
+/// latest drain's errors rather than turning them into a GPE evaluation error.
+static mut F13_NOTIFY_LAST_ERROR: Option<F13NotificationError> = None;
+static mut F13_NOTIFY_LAST_OST_ERROR: Option<AcpiErr> = None;
+
 /// `acpi_sci_irq` + `acpi_irq_handler`/`acpi_irq_context`
 /// (osl.c:72/:92-93).
 static mut F13_OSL: acpi_acpica::osl::OslSciState = acpi_acpica::osl::OslSciState {
@@ -26479,15 +26686,141 @@ fn f13_gpe_method<'n>(
     ns.find(core::str::from_utf8(&path).ok()?)
 }
 
-/// Region accessor for GPE-method EXEC. NO boot-reachable GPE
-/// method on this firmware touches an OperationRegion: `_E01` is
-/// empty, and `_E02`'s single term is the call to `CSCN` whose body
-/// opens with `Acquire` — the pinned interpreter gap (`gpe-exec-
-/// gap` below) fires LONG before any field leg. Any region access
-/// that nevertheless reaches here is outside the verified GPE
-/// program shape for this family, so it is identified explicitly
-/// (fail loud), never modelled by an untested generic accessor.
+/// Resolve the live PRES OperationRegion instead of embedding a fixture
+/// address in the hotplug caller.
+fn f13_pres_window() -> AcpiResult<(u64, u64)> {
+    let ns = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+    let region = ns.find("_SB_.PCI0.PRES.PRST").ok_or(AcpiErr::AmlNotInit)?;
+    let (space, base, len) = region.region_info().ok_or(AcpiErr::AmlBadName)?;
+    if space != 1 || len < 12 || base > u16::MAX as u64 || base + len > u16::MAX as u64 + 1 {
+        return Err(AcpiErr::AmlUnsupportedRegion);
+    }
+    Ok((base, len))
+}
+
+/// Read one containing PRES datum and mirror only observations that can
+/// change the model (selector and flags). Command/data reads are side-effect
+/// free in QEMU and therefore do not mutate the model here.
+fn f13_pres_read_raw(field: exec::SysIoField) -> AcpiResult<(u64, usize)> {
+    let (base, len) = f13_pres_window()?;
+    let bytes = u64::from(field.access_bits) / 8;
+    if !matches!(field.access_bits, 8 | 16 | 32)
+        || field.bits == 0
+        || field.bits > field.access_bits
+        || field.addr < base
+        || field
+            .addr
+            .checked_add(bytes)
+            .is_none_or(|end| end > base + len)
+    {
+        return Err(AcpiErr::AmlUnsupportedRegion);
+    }
+    let offset = (field.addr - base) as usize;
+    let port = field.addr as u16;
+    let raw = unsafe {
+        match field.access_bits {
+            8 => u64::from(inb_masked(port)),
+            16 => u64::from(inw(port)),
+            32 => u64::from(inl(port)),
+            _ => return Err(AcpiErr::AmlUnsupportedRegion),
+        }
+    };
+    unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) }.sync_read(offset, raw);
+    Ok((raw, offset))
+}
+
+/// Write one containing PRES datum with ACPICA's full-field versus
+/// read-modify-write distinction. Eject is allowed only after the real
+/// offline walk; firmware-eject and online-eject remain explicit errors.
+fn f13_pres_write_raw(field: exec::SysIoField, value: u64) -> AcpiResult<()> {
+    let (base, len) = f13_pres_window()?;
+    let bytes = u64::from(field.access_bits) / 8;
+    if !matches!(field.access_bits, 8 | 16 | 32)
+        || field.bits == 0
+        || field.bits > field.access_bits
+        || field.addr < base
+        || field
+            .addr
+            .checked_add(bytes)
+            .is_none_or(|end| end > base + len)
+    {
+        return Err(AcpiErr::AmlUnsupportedRegion);
+    }
+    let offset = (field.addr - base) as usize;
+    let full = field.bit_offset == 0 && field.bits == field.access_bits;
+    let old = if full { 0 } else { f13_pres_read_raw(field)?.0 };
+    let mask = if field.bits == 64 {
+        u64::MAX
+    } else {
+        (1u64 << field.bits) - 1
+    };
+    let new = if full {
+        value
+    } else {
+        (old & !(mask << field.bit_offset)) | ((value & mask) << field.bit_offset)
+    };
+    let action = if new & 2 != 0 {
+        1
+    } else if new & 4 != 0 {
+        2
+    } else if new & 8 != 0 {
+        3
+    } else if new & 16 != 0 {
+        4
+    } else {
+        0
+    };
+    if offset == base::cpudev::CPU_FLAGS_OFFSET_RW {
+        if action == 4 {
+            return Err(AcpiErr::AmlUnsupportedRegion);
+        }
+        if action == 3 {
+            let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
+            if hotplug.selector >= hotplug.nr_cpus
+                || !hotplug.cpus[hotplug.selector].present
+                || hotplug.cpus[hotplug.selector].online
+            {
+                return Err(AcpiErr::AmlUnsupportedRegion);
+            }
+        }
+    }
+    let port = field.addr as u16;
+    unsafe {
+        match field.access_bits {
+            8 => outb(port, new as u8),
+            16 => outw(port, new as u16),
+            32 => outl(port, new as u32),
+            _ => return Err(AcpiErr::AmlUnsupportedRegion),
+        }
+    }
+    unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) }
+        .sync_write(offset, field.access_bits, new, action == 3)
+        .map_err(|_| AcpiErr::AmlUnsupportedRegion)
+}
+
+/// Region accessor for GPE-method EXEC. PRES is the live QEMU SystemIO
+/// region; all other region classes remain explicit out-of-model errors.
 struct F13GpeRegions;
+
+fn f13_cpu_from_path(path: &str) -> AcpiResult<usize> {
+    let rest = path
+        .strip_prefix("_SB_.CPUS.C")
+        .ok_or(AcpiErr::AmlBadName)?;
+    if rest.len() != 3 {
+        return Err(AcpiErr::AmlBadName);
+    }
+    let mut cpu = 0usize;
+    for byte in rest.bytes() {
+        let digit = match byte {
+            b'0'..=b'9' => byte - b'0',
+            b'a'..=b'f' => byte - b'a' + 10,
+            b'A'..=b'F' => byte - b'A' + 10,
+            _ => return Err(AcpiErr::AmlBadName),
+        };
+        cpu = cpu * 16 + usize::from(digit);
+    }
+    Ok(cpu)
+}
 
 impl exec::RegionOps for F13GpeRegions {
     fn pci_cfg_read(&mut self, _adrs: &[u32], reg: u64, _bits: u8) -> AcpiResult<u64> {
@@ -26502,6 +26835,327 @@ impl exec::RegionOps for F13GpeRegions {
     fn sys_mem_write(&mut self, addr: u64, _bits: u8, _val: u64) -> AcpiResult<()> {
         panic_model_f13_acpi_events(b"gpe-exec-region", addr);
     }
+    fn sys_io_read(&mut self, field: exec::SysIoField) -> AcpiResult<u64> {
+        let (raw, _) = f13_pres_read_raw(field)?;
+        let mask = if field.bits == 64 {
+            u64::MAX
+        } else {
+            (1u64 << field.bits) - 1
+        };
+        Ok((raw >> field.bit_offset) & mask)
+    }
+    fn sys_io_write(&mut self, field: exec::SysIoField, val: u64) -> AcpiResult<()> {
+        f13_pres_write_raw(field, val)
+    }
+    fn acquire(&mut self, path: &str, _timeout: u64) -> AcpiResult<()> {
+        if path != "_SB_.PCI0.PRES.CPLK" {
+            return Err(AcpiErr::AmlBadName);
+        }
+        if unsafe { F13_PRES_LOCK } {
+            // The deferred notification drain avoids recursive acquisition;
+            // a true nested acquire is not silently treated as reentrant.
+            return Err(AcpiErr::AmlBadParameter);
+        }
+        unsafe { F13_PRES_LOCK = true };
+        Ok(())
+    }
+    fn release(&mut self, path: &str) -> AcpiResult<()> {
+        if path != "_SB_.PCI0.PRES.CPLK" || !unsafe { F13_PRES_LOCK } {
+            return Err(AcpiErr::AmlBadParameter);
+        }
+        unsafe { F13_PRES_LOCK = false };
+        Ok(())
+    }
+    fn release_all(&mut self) -> AcpiResult<()> {
+        unsafe { F13_PRES_LOCK = false };
+        Ok(())
+    }
+    fn notify(&mut self, path: &str, value: u64) -> AcpiResult<()> {
+        let cpu = f13_cpu_from_path(path)?;
+        let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
+        if cpu >= hotplug.nr_cpus || unsafe { F13_NOTIFY_LEN } >= F13_NOTIFY_CAPACITY {
+            return Err(AcpiErr::AmlPackageLimit);
+        }
+        let len = unsafe { F13_NOTIFY_LEN };
+        unsafe {
+            F13_NOTIFY_QUEUE[len] = F13Notification {
+                cpu,
+                event: value as u32,
+                phase: 0,
+                ost_error: None,
+            };
+            F13_NOTIFY_LEN = len + 1;
+        }
+        Ok(())
+    }
+    fn loop_start(&mut self) -> Option<u64> {
+        // sched_clock_now is nanoseconds; ACPICA's timer and timeout are
+        // expressed in 100 ns units.
+        Some(sched_clock_now() / 100)
+    }
+    fn loop_expired(&mut self, start: Option<u64>) -> bool {
+        let Some(start) = start else {
+            return true;
+        };
+        // ACPI_MAX_LOOP_TIMEOUT=30 seconds; ACPI_100NSEC_PER_SEC=10^7.
+        sched_clock_now() / 100 > start.saturating_add(30 * 10_000_000)
+    }
+}
+
+fn f13_cpu_entry(cpu: usize, method: &[u8]) -> AcpiResult<&'static aml::NsEntry<'static>> {
+    if cpu >= 0x1000 || method.len() > 16 {
+        return Err(AcpiErr::AmlBadName);
+    }
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut path = [0u8; 32];
+    let prefix = b"_SB_.CPUS.C";
+    path[..prefix.len()].copy_from_slice(prefix);
+    let mut n = prefix.len();
+    path[n] = HEX[(cpu >> 8) & 0xf];
+    path[n + 1] = HEX[(cpu >> 4) & 0xf];
+    path[n + 2] = HEX[cpu & 0xf];
+    n += 3;
+    if !method.is_empty() {
+        path[n] = b'.';
+        n += 1;
+        path[n..n + method.len()].copy_from_slice(method);
+        n += method.len();
+    }
+    let path = core::str::from_utf8(&path[..n]).map_err(|_| AcpiErr::AmlBadName)?;
+    let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+    ns.find(path).ok_or(AcpiErr::AmlNotInit)
+}
+
+fn f13_cpu_invoke(cpu: usize, method: &[u8], args: &mut [exec::ArgVal<'_>]) -> AcpiResult<()> {
+    let entry = f13_cpu_entry(cpu, method)?;
+    let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+    let mut regs = F13GpeRegions;
+    let result = exec::eval_method_invoke(entry, args, ns, &mut regs);
+    let cleanup = regs.release_all();
+    result.and(cleanup)
+}
+
+fn f13_invoke_ost(cpu: usize, event: u32, status: u32) -> AcpiResult<()> {
+    let mut empty = [];
+    let mut args = [
+        exec::ArgVal::Int(u64::from(event)),
+        exec::ArgVal::Int(u64::from(status)),
+        exec::ArgVal::Buf(&mut empty),
+    ];
+    f13_cpu_invoke(cpu, b"_OST", &mut args)
+}
+
+fn f13_cpu_status(cpu: usize, args: &mut [exec::ArgVal<'_>]) -> AcpiResult<u64> {
+    let entry = f13_cpu_entry(cpu, b"_STA")?;
+    let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+    let mut regs = F13GpeRegions;
+    let mut out = [0u8; 8];
+    let result = (|| match exec::eval_method_with(entry, args, ns, &mut regs, &mut out)? {
+        exec::OutVal::Int(value) => Ok(value),
+        exec::OutVal::Buf(_) => Err(AcpiErr::AmlOperandType),
+    })();
+    let cleanup = regs.release_all();
+    result.and_then(|value| cleanup.map(|_| value))
+}
+
+fn f13_cpu_warn_eject_incomplete(cpu: usize, status: u64) {
+    let path = f13_cpu_entry(cpu, b"")
+        .map(|entry| entry.path_str())
+        .unwrap_or("<n/a>");
+    record_warn(|co| {
+        co.bytes(b"ACPI: \\");
+        co.bytes(path.as_bytes());
+        co.bytes(b": Eject incomplete - status 0x");
+        co.hexmin(status);
+    });
+}
+
+fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
+    let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+    if cpu >= model.cpus.len() {
+        return Err(AcpiErr::AmlBadName);
+    }
+    if !model.cpus[cpu].used {
+        // Post-eject cleanup is idempotent after an earlier successful
+        // unregister; the architecture and PRES masks are still finalized.
+        unsafe {
+            (*core::ptr::addr_of_mut!(F16D3_STATE)).cpu_present &= !(1u64 << cpu);
+            let hotplug = &mut *core::ptr::addr_of_mut!(F13_HOTPLUG);
+            hotplug.cpus[cpu].present = false;
+            hotplug.cpus[cpu].online = false;
+            hotplug.cpus[cpu].inserting = false;
+            hotplug.cpus[cpu].removing = false;
+            hotplug.cpus[cpu].fw_remove = false;
+        }
+        return Ok(());
+    }
+    let did = model.cpus[cpu].dev;
+    if did == base::model::NONE {
+        return Err(AcpiErr::AmlNotInit);
+    }
+    let nid = model.cpus[cpu].node_id;
+    model.device_release_driver(tab, did);
+    if nid >= 0 {
+        base::nodedev::unregister_cpu_under_node(model, tab, cpu as u32, nid as u32);
+    }
+    model.device_unregister(tab, did);
+    model.cpus[cpu] = base::cpudev::ZERO_CPU;
+    unsafe {
+        (*core::ptr::addr_of_mut!(F16D3_STATE)).cpu_present &= !(1u64 << cpu);
+        let hotplug = &mut *core::ptr::addr_of_mut!(F13_HOTPLUG);
+        hotplug.cpus[cpu].present = false;
+        hotplug.cpus[cpu].online = false;
+        hotplug.cpus[cpu].inserting = false;
+        hotplug.cpus[cpu].removing = false;
+        hotplug.cpus[cpu].fw_remove = false;
+    }
+    Ok(())
+}
+
+fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13NotificationError> {
+    if note.event != 3 && note.event != 0x103 {
+        // Insertion and other notification classes are separate open
+        // obligations; never report them as a successful removal.  Both
+        // ACPI_NOTIFY_EJECT_REQUEST and ACPI_OST_EC_OSPM_EJECT use the
+        // removal path in acpi_generic_hotplug_event.
+        return Err(F13NotificationError::UnsupportedEvent(note.event));
+    }
+    match note.phase {
+        0 => {
+            // The pinned generic-hotplug caller ignores the in-progress _OST
+            // status.  Preserve an evaluation error without changing control
+            // flow; the final status is still emitted by the drain.
+            if let Err(error) = f13_invoke_ost(note.cpu, 3, 0x84) {
+                note.ost_error = Some(error);
+            }
+            note.phase = 1;
+        }
+        1 => {
+            let destination = {
+                let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
+                hotplug
+                    .destination_for(note.cpu)
+                    .ok_or(base::cpudev::CpuHotplugError::Busy(
+                        slub::slab::SlabError::RcuBarrierStall,
+                    ))?
+            };
+            let hotplug = unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) };
+            let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+            let state = unsafe { &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE) };
+            let buddy = unsafe {
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>()
+            };
+            let zonelist = unsafe { &*core::ptr::addr_of!(F13_ZONELIST) };
+            hotplug.remove_cpu(
+                note.cpu,
+                destination,
+                note.cpu,
+                model,
+                state,
+                buddy,
+                zonelist.as_slice(),
+            )?;
+            F21_ONLINE.fetch_and(!(1u64 << note.cpu), core::sync::atomic::Ordering::SeqCst);
+            note.phase = 2;
+        }
+        2 => {
+            let mut args = [exec::ArgVal::Int(1)];
+            f13_cpu_invoke(note.cpu, b"_EJ0", &mut args)?;
+            note.phase = 3;
+        }
+        3 => {
+            let status = f13_cpu_status(note.cpu, &mut [])?;
+            if status & 1 != 0 {
+                // acpi_scan_hot_remove warns but returns success without
+                // post-eject when the device is still enabled.
+                f13_cpu_warn_eject_incomplete(note.cpu, status);
+                note.phase = 4;
+                return Ok(());
+            }
+            f13_cpu_post_eject(note.cpu)?;
+            note.phase = 4;
+        }
+        4 => {
+            // This is the final _OST call.  Its evaluation failure is
+            // diagnostic, not a reason to repeat the hotplug operation.
+            if let Err(error) = f13_invoke_ost(note.cpu, note.event, 0) {
+                note.ost_error = Some(error);
+            }
+            note.phase = 5;
+        }
+        _ => return Err(AcpiErr::AmlBadParameter.into()),
+    }
+    Ok(())
+}
+
+fn f13_drain_notifications() -> F13DrainReport {
+    let mut report = F13DrainReport::default();
+    loop {
+        let len = unsafe { F13_NOTIFY_LEN };
+        if len == 0 {
+            return report;
+        }
+        let queue = core::ptr::addr_of_mut!(F13_NOTIFY_QUEUE);
+        let mut note = unsafe { (*queue)[0] };
+        let phase = note.phase;
+        let result = f13_handle_notification(&mut note);
+        if let Err(error) = result {
+            // acpi_device_hotplug emits one final _OST after the operation,
+            // including failure.  Do not repeat the final call if phase 4
+            // already attempted it, and never leave the failed work item
+            // stuck at the head of the queue.
+            if phase != 4 {
+                if let Err(ost_error) = f13_invoke_ost(note.cpu, note.event, error.ost_status()) {
+                    if note.ost_error.is_none() {
+                        note.ost_error = Some(ost_error);
+                    }
+                }
+            }
+            if let Some(ost_error) = note.ost_error.take() {
+                if report.ost_error.is_none() {
+                    report.ost_error = Some(ost_error);
+                }
+            }
+            if report.operation_error.is_none() {
+                report.operation_error = Some(error);
+            }
+            unsafe {
+                (*queue).copy_within(1..len, 0);
+                F13_NOTIFY_LEN = len - 1;
+            }
+            continue;
+        }
+        if let Some(ost_error) = note.ost_error.take() {
+            if report.ost_error.is_none() {
+                report.ost_error = Some(ost_error);
+            }
+        }
+        if note.phase == 5 {
+            unsafe {
+                (*queue).copy_within(1..len, 0);
+                F13_NOTIFY_LEN = len - 1;
+            }
+        } else {
+            // Intermediate success is not completion: retain the note and
+            // advance to the next phase on the next loop iteration.
+            unsafe { (*queue)[0] = note };
+        }
+    }
+}
+
+fn f13_record_notification_report(report: F13DrainReport) {
+    unsafe {
+        let error = core::ptr::addr_of_mut!(F13_NOTIFY_LAST_ERROR);
+        if core::ptr::read(error).is_none() {
+            core::ptr::write(error, report.operation_error);
+        }
+        let ost_error = core::ptr::addr_of_mut!(F13_NOTIFY_LAST_OST_ERROR);
+        if core::ptr::read(ost_error).is_none() {
+            core::ptr::write(ost_error, report.ost_error);
+        }
+    }
 }
 
 /// F.13d: the payload's DISPATCH_METHOD EXEC — the
@@ -26510,17 +27164,14 @@ impl exec::RegionOps for F13GpeRegions {
 /// namespace: resolve the event's `_Lxx`/`_Exx` name under `\_GPE`
 /// and run the parsed body through `exec::eval_method_gpe`. The
 /// boot fixture provably never dispatches (GPE status ∧ enable ==
-/// 0 — the polling endstate gate re-earns this every boot), yet an
-/// SCI that did fire would execute the firmware's actual method
-/// program, not a placeholder. Interpreter COVERAGE gaps fail loud
-/// with a distinct tag: `_E02` calls `\_SB_.CPUS.CSCN`, whose CPU
-/// hotplug scan body (Acquire/While/SystemIO fields/Notify) is the
-/// unimplemented hotplug-device era — C would run it, so a false
-/// `AE_OK` is forbidden (functional-first rule). Out-of-model
-/// dispatch TYPES likewise fail loud: `initialize_gpe_block`
-/// auto-enables only DISPATCH_METHOD events and no kernel GPE
-/// handler exists on this family, so a non-METHOD enabled event is
-/// a state divergence from the pinned capture, not a supported path.
+/// 0 — the polling endstate gate re-earns this every boot), but a real
+/// SCI executes the firmware's actual method program. `_E02` reaches
+/// `_SB_.CPUS.CSCN`, whose PRES scan and deferred CPU notifications are
+/// implemented over the live namespace and hardware seams. Unsupported
+/// opcodes and dispatch TYPES still fail loud: `initialize_gpe_block`
+/// auto-enables only DISPATCH_METHOD events and no kernel GPE handler
+/// exists on this family, so a non-METHOD enabled event is a state
+/// divergence from the pinned capture, not a supported path.
 struct F13GpeExec;
 
 impl acpi_acpica::evgpe::GpeExec for F13GpeExec {
@@ -26545,12 +27196,18 @@ impl acpi_acpica::evgpe::GpeExec for F13GpeExec {
             panic_model_f13_acpi_events(b"gpe-exec-notmethod", 0);
         }
         let mut regs = F13GpeRegions;
-        match exec::eval_method_gpe(entry, ns, &mut regs) {
+        let result = exec::eval_method_gpe(entry, ns, &mut regs);
+        let cleanup = regs.release_all();
+        drop(regs);
+        // Notify work is deferred until CPLK has been released.  Drain it
+        // even when AML evaluation failed, but keep its operation/OST errors
+        // on the deferred completion channel rather than changing this GPE
+        // method's already-completed evaluation result.
+        let report = f13_drain_notifications();
+        f13_record_notification_report(report);
+        let result = result.and(cleanup);
+        match result {
             Ok(()) => Ok(()),
-            // The pinned interpreter coverage gap (e.g. CSCN's
-            // `Acquire` = AE_AML_BAD_OPCODE on the first out-of-set
-            // opcode). C's interpreter runs the body; ours must not
-            // pretend it did.
             Err(acpi_parse::AcpiErr::AmlBadOpcode(op)) => {
                 panic_model_f13_acpi_events(b"gpe-exec-gap", u64::from(op));
             }
@@ -26559,7 +27216,15 @@ impl acpi_acpica::evgpe::GpeExec for F13GpeExec {
             Err(acpi_parse::AcpiErr::AmlNotInit | acpi_parse::AcpiErr::AmlBadName) => {
                 Err(acpi_acpica::AStatus::NotExist)
             }
-            Err(_) => Err(acpi_acpica::AStatus::Support),
+            Err(acpi_parse::AcpiErr::AmlBadParameter) => Err(acpi_acpica::AStatus::BadParameter),
+            Err(acpi_parse::AcpiErr::AmlPackageLimit | acpi_parse::AcpiErr::AmlTruncated) => {
+                Err(acpi_acpica::AStatus::Limit)
+            }
+            Err(acpi_parse::AcpiErr::AmlOperandType | acpi_parse::AcpiErr::AmlBadBufferSize) => {
+                Err(acpi_acpica::AStatus::OperandType)
+            }
+            Err(acpi_parse::AcpiErr::AmlUnsupportedRegion) => Err(acpi_acpica::AStatus::Support),
+            Err(_) => Err(acpi_acpica::AStatus::Error),
         }
     }
 
@@ -33373,8 +34038,9 @@ fn run_init() -> ! {
     // Enable EFER.SCE (bit 0) so `syscall` works.
     wrmsr(0xc000_0080, unsafe { rdmsr_leg(0xc000_0080) } | 1);
     // Arm syscall/sysret: STAR (SYSCALL CS 0x10, SYSRET
-    // CS base 0x30), LSTAR, FMASK (mask IF).
-    wrmsr(0xc000_0081, (0x30u64 << 48) | (0x10u64 << 32));
+    // user32 CS base 0x23). SYSRET adds 0x10 for 64-bit user CS
+    // (0x33) and 0x08 for user DS (0x2b), matching the GDT above.
+    wrmsr(0xc000_0081, (0x23u64 << 48) | (0x10u64 << 32));
     wrmsr(0xc000_0082, syscall_entry as usize as u64);
     wrmsr(0xc000_0084, 0x200);
     // Reload the payload GDT (entry32 never ran — the

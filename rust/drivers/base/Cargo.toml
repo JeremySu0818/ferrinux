@@ -14,3 +14,10 @@ bench = false
 fs-core = { path = "../../fs/core" }
 kobject = { path = "../../lib/kobject" }
 resource = { path = "../../kernel/resource" }
+slub = { path = "../../mm/slub" }
+buddy = { path = "../../mm/page_alloc" }
+
+[dev-dependencies]
+memblock = { path = "../../mm/memblock" }
+rcu = { path = "../../kernel/rcu" }
+task = { path = "../../kernel/task" }

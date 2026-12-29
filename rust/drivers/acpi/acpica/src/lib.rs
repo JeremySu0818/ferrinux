@@ -74,6 +74,9 @@ pub enum AStatus {
     /// `AE_TYPE` (tbxfload.c:443): `acpi_unload_table(1)` — the
     /// DSDT owner cannot be unloaded.
     Type,
+    /// Generic `AE_ERROR` for an evaluated operation that has no more
+    /// specific status in this crate's subset.
+    Error,
 }
 
 impl AStatus {

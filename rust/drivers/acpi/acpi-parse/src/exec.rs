@@ -48,10 +48,9 @@
 //!   the ToUUID opcode; live fact from `hw/acpi/aml-build.c::
 //!   aml_touuid` + `build_buffer`: `0x11 PkgLength ByteData-size
 //!   data`).
-//! - LocalVar 0x60-0x67 / ArgVar 0x68-0x6F / single-NameSeg
-//!   references: method-frame names first, then the ACPICA
-//!   parent-scope walk into the namespace (F.9c-2: the link methods'
-//!   `PRQx` Field objects and the `IQCR`/`IQST` Method calls). AML
+//! - LocalVar 0x60-0x67 / ArgVar 0x68-0x6F / NameString references:
+//!   method-frame names first, then rooted/multi-segment or parent-scope
+//!   namespace resolution (F.9c-2 and the QEMU CPU-hotplug paths). AML
 //!   method calls have NO opcode: the callee NameString immediately
 //!   followed by its serialized TermArg list, arg count from the
 //!   method flags (live fact: QEMU `aml_call1`,
@@ -82,17 +81,15 @@
 //!   region-limit failures match the ACPICA AE_AML_REGION_LIMIT
 //!   posture.
 //!
-//! Explicitly out of the evaluated set (fail loud, never silent):
-//! While/Break, Package operations, Store of a Buffer onto a Local
-//! (ACPICA deep-copies buffer CONTENTS there; no allocation exists
-//! for it — `AmlOperandType`), buffer-valued CALL arguments (the
-//! pinned programs pass integers or field references only, and never
-//! write through a called method's arguments), multi-segment/
-//! absolute NameStrings in TermArg position (namespace resolution is
-//! single-NameSeg through the scope walk; the live link/IQCR/IQST
-//! programs use only bare NameSegs), arithmetic beyond
-//! And/Or/ShiftLeft/ShiftRight/LEqual/LGreater/LLess/Land/LOr/LNot
-//! (the templates' ≤0xFFFF constants make u64 arithmetic exact).
+//! The CPU-hotplug extension adds bounded `While`/`Break`, integer
+//! `Package`/`Index`/`DerefOf`, rooted NameStrings, SystemIO fields,
+//! mutexes and deferred Notify support. Non-integer package elements,
+//! Store of a Buffer onto a Local (ACPICA deep-copies buffer CONTENTS
+//! there; no allocation exists for it — `AmlOperandType`), nonempty
+//! buffer-valued CALL arguments, unsupported region classes, and
+//! arithmetic beyond And/Or/ShiftLeft/ShiftRight/LEqual/LGreater/LLess/
+//! Land/LOr/LNot remain explicit errors (the templates' ≤0xFFFF
+//! constants make u64 arithmetic exact).
 //!
 //! no_std; fixed capacity; no unsafe; no allocation.
 
@@ -143,6 +140,27 @@ pub enum Val<'a> {
         off: u32,
         width: u8,
     },
+    /// A method-local package and one of its indexed elements. Package
+    /// elements in the QEMU CPU-scan program are integers; other element
+    /// classes remain an explicit operand-type error.
+    Pkg(u8),
+    PkgElem {
+        pkg: u8,
+        index: u16,
+    },
+    /// Internal control-flow marker consumed by the nearest While.
+    #[doc(hidden)]
+    Break,
+}
+
+/// A single SystemIO field datum. `addr` is the containing port, while
+/// `bit_offset` and `bits` describe the field within that datum.
+#[derive(Clone, Copy)]
+pub struct SysIoField {
+    pub addr: u64,
+    pub bit_offset: u64,
+    pub bits: u8,
+    pub access_bits: u8,
 }
 
 /// The caller-supplied OperationRegion accessor (F.9c-2). `adrs` is
@@ -166,6 +184,43 @@ pub trait RegionOps {
     fn sys_mem_write(&mut self, _addr: u64, _bits: u8, _val: u64) -> AcpiResult<()> {
         Err(AcpiErr::AmlUnsupportedRegion)
     }
+    /// `SystemIO` (space 1) field access. The default is deliberately
+    /// fail-loud: a caller must provide the actual port semantics.
+    fn sys_io_read(&mut self, _field: SysIoField) -> AcpiResult<u64> {
+        Err(AcpiErr::AmlUnsupportedRegion)
+    }
+    fn sys_io_write(&mut self, _field: SysIoField, _val: u64) -> AcpiResult<()> {
+        Err(AcpiErr::AmlUnsupportedRegion)
+    }
+    /// AML mutex operations. Notifications and mutexes are distinct from
+    /// register accesses and must be supplied by the execution context.
+    fn acquire(&mut self, _path: &str, _timeout: u64) -> AcpiResult<()> {
+        Err(AcpiErr::AmlUnsupportedRegion)
+    }
+    fn release(&mut self, _path: &str) -> AcpiResult<()> {
+        Err(AcpiErr::AmlUnsupportedRegion)
+    }
+    /// Release every mutex held by a failed evaluation. The default is a
+    /// no-op for region-only callers; mutex owners override it.
+    fn release_all(&mut self) -> AcpiResult<()> {
+        Ok(())
+    }
+    /// AML Notify dispatch. The payload queues CPU notifications so they
+    /// run after the outer method releases its PRES mutex.
+    fn notify(&mut self, _path: &str, _value: u64) -> AcpiResult<()> {
+        Err(AcpiErr::AmlUnsupportedRegion)
+    }
+    /// Monotonic time in ACPICA's 100 ns units for a While deadline.  The
+    /// default is unsupported and fails the first completed iteration rather
+    /// than allowing a malformed loop to hang a region-only caller.
+    fn loop_start(&mut self) -> Option<u64> {
+        None
+    }
+    /// Whether the loop started at `start` exceeded ACPI_MAX_LOOP_TIMEOUT.
+    /// The default is fail-loud when no clock was supplied.
+    fn loop_expired(&mut self, _start: Option<u64>) -> bool {
+        true
+    }
 }
 
 /// Stand-in for evaluations that must not touch any region (the
@@ -184,9 +239,70 @@ impl RegionOps for NoRegionOps {
 /// Target operand of Store/And/Or/TargetName: ACPICA parses
 /// NameString | LocalVar | ArgVar; NullName 0x00 discards.
 #[derive(Clone, Copy)]
-enum Target {
+enum Target<'a> {
     Name([u8; 4]),
+    /// A rooted or multi-segment namespace path.
+    Path(&'a [u8]),
     Local(usize),
+    PkgElem {
+        pkg: u8,
+        index: u16,
+    },
+    Debug,
+}
+
+/// QEMU's CPU scan declares two 255-element packages. Keep their integer
+/// elements in one store shared by all nested calls, rather than putting
+/// a large array in every method frame. Unsupported element classes and
+/// capacity exhaustion are errors, never silent truncation.
+const PACKAGE_ELEMENTS: usize = 255;
+const PACKAGE_SLOTS: usize = 2;
+
+#[derive(Clone, Copy)]
+struct Package {
+    values: [u64; PACKAGE_ELEMENTS],
+    present: [bool; PACKAGE_ELEMENTS],
+}
+
+const EMPTY_PACKAGE: Package = Package {
+    values: [0; PACKAGE_ELEMENTS],
+    present: [false; PACKAGE_ELEMENTS],
+};
+
+struct PackageStore {
+    slots: [Option<Package>; PACKAGE_SLOTS],
+}
+
+impl PackageStore {
+    const fn new() -> Self {
+        Self {
+            slots: [None; PACKAGE_SLOTS],
+        }
+    }
+
+    fn alloc(&mut self) -> AcpiResult<u8> {
+        for (i, slot) in self.slots.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = Some(EMPTY_PACKAGE);
+                return Ok(i as u8);
+            }
+        }
+        Err(AcpiErr::AmlPackageLimit)
+    }
+
+    fn get(&self, pkg: u8) -> AcpiResult<&Package> {
+        self.slots
+            .get(pkg as usize)
+            .and_then(|slot| slot.as_ref())
+            .ok_or(AcpiErr::AmlNotInit)
+    }
+
+    fn get_mut(&mut self, pkg: u8) -> AcpiResult<&mut Package> {
+        self.slots
+            .get_mut(pkg as usize)
+            .and_then(|slot| slot.as_mut())
+            .ok_or(AcpiErr::AmlNotInit)
+    }
 }
 
 /// Method-local buffer capacity (the live `IQCR` PRR0 is 11 bytes;
@@ -273,8 +389,10 @@ impl<'a> Frame<'a> {
 struct Ev<'a, 'n, 'y> {
     fr: Frame<'a>,
     args: &'n mut [ArgVal<'y>],
+    pkgs: &'n mut PackageStore,
     scope: [u8; PATH_CAPACITY],
     sc_len: usize,
+    loop_depth: usize,
 }
 
 /// Shared, cheaply-cloneable lookup context threaded through the
@@ -378,7 +496,12 @@ fn as_int(ev: &mut Ev<'_, '_, '_>, v: Val<'_>) -> AcpiResult<u64> {
             let b = ev.fr.lbuf(loc)?;
             le_extract(b, off, width)
         }
-        Val::ArgBuf(_) | Val::ConstBuf(_) | Val::LocBuf(_) => Err(AcpiErr::AmlOperandType),
+        Val::ArgBuf(_)
+        | Val::ConstBuf(_)
+        | Val::LocBuf(_)
+        | Val::Pkg(_)
+        | Val::PkgElem { .. }
+        | Val::Break => Err(AcpiErr::AmlOperandType),
     }
 }
 
@@ -419,10 +542,16 @@ fn is_name_start(op: u16) -> bool {
     c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_'
 }
 
-/// Target operand: NullName(0x00) | LocalVar | single-NameSeg
-/// NameString (ArgVar targets: the templates never Store to an Arg;
-/// parsing an ArgVar target is out of the evaluated set).
-fn parse_target(b: &[u8], i: &mut usize) -> AcpiResult<Option<Target>> {
+/// Target operand: NullName(0x00) | LocalVar | NameString | Index |
+/// Debug. ArgVar targets remain outside the evaluated set.
+fn parse_target<'a>(
+    b: &'a [u8],
+    i: &mut usize,
+    ev: &mut Ev<'a, '_, '_>,
+    env: Env<'_, 'a>,
+    regs: &mut dyn RegionOps,
+    depth: u32,
+) -> AcpiResult<Option<Target<'a>>> {
     if *i >= b.len() {
         return Err(AcpiErr::AmlTruncated);
     }
@@ -435,12 +564,27 @@ fn parse_target(b: &[u8], i: &mut usize) -> AcpiResult<Option<Target>> {
         *i += 1;
         return Ok(Some(Target::Local((c - 0x60) as usize)));
     }
+    let op = aml::peek_op(b, *i)?;
+    if op == 0x5b31 {
+        *i += 2;
+        return Ok(Some(Target::Debug));
+    }
+    if op == 0x88 {
+        return match termarg(b, i, ev, env, regs, depth + 1)? {
+            Val::PkgElem { pkg, index } => Ok(Some(Target::PkgElem { pkg, index })),
+            _ => Err(AcpiErr::AmlBadName),
+        };
+    }
     let raw = aml::namestring(b, i)?;
     let (segs, nseg, rooted, parents) = aml::name_segments(raw);
-    if nseg != 1 || rooted || parents != 0 {
-        return Err(AcpiErr::AmlBadName); // out of the evaluated set
+    if parents != 0 || nseg == 0 || nseg > 4 {
+        return Err(AcpiErr::AmlBadName);
     }
-    Ok(Some(Target::Name(segs[0])))
+    if nseg == 1 && !rooted {
+        Ok(Some(Target::Name(segs[0])))
+    } else {
+        Ok(Some(Target::Path(raw)))
+    }
 }
 
 /// ACPICA name resolution from the executing method's scope: the
@@ -530,19 +674,24 @@ fn ns_lookup<'n, 'a>(
     }
 }
 
-/// Resolve a namespace Field entry to
-/// (region space, `_ADR` chain, chain len, absolute address, bit
-/// width) through the region's namestring and the field-block scope.
+struct FieldAddr {
+    space: u8,
+    adrs: [u32; 4],
+    nadrs: usize,
+    reg: u64,
+    bit_offset: u64,
+    bits: u8,
+    access_bits: u8,
+}
+
+/// Resolve a namespace Field entry to its region, `_ADR` chain, absolute
+/// address and bit layout through the field-block scope.
 /// Space 2 (`PCI_Config`) additionally resolves the device chain;
 /// space 0 (`SystemMemory`, F.10a the live `HPTM` @ 0xFED00000) is a
 /// direct absolute address.
-fn ns_field_addr(
-    ns: &Namespace<'_>,
-    f: &NsEntry<'_>,
-) -> AcpiResult<(u8, [u32; 4], usize, u64, u8)> {
+fn ns_field_addr(ns: &Namespace<'_>, f: &NsEntry<'_>) -> AcpiResult<FieldAddr> {
     let (raw, bit_off, bits) = f.field_info().ok_or(AcpiErr::AmlBadName)?;
-    if bits > 64 || bits % 8 != 0 || bit_off % 8 != 0 {
-        // Byte-aligned access only (both live fixture field sets).
+    if bits == 0 || bits > 64 {
         return Err(AcpiErr::AmlBadName);
     }
     let (segs, nseg, rooted, parents) = aml::name_segments(raw);
@@ -576,7 +725,7 @@ fn ns_field_addr(
     let rpath = core::str::from_utf8(&joined[..n]).map_err(|_| AcpiErr::AmlBadName)?;
     let region = ns.find(rpath).ok_or(AcpiErr::AmlBadName)?;
     let (space, addr, len) = region.region_info().ok_or(AcpiErr::AmlBadName)?;
-    if space != 0 && space != 2 {
+    if space != 0 && space != 1 && space != 2 {
         return Err(AcpiErr::AmlUnsupportedRegion);
     }
     // PCI_Config device chain (space 2 only): walk the region's scope
@@ -625,21 +774,63 @@ fn ns_field_addr(
             return Err(AcpiErr::AmlBadName);
         }
     }
-    let byte = bit_off / 8;
-    if byte + bits / 8 > len {
+    let region_bits = len.saturating_mul(8);
+    if bit_off > region_bits || bits > region_bits - bit_off {
         // ACPICA AE_AML_REGION_LIMIT posture: fail loud.
         return Err(AcpiErr::AmlTruncated);
     }
-    Ok((space, adrs, nadrs, addr + byte, bits as u8))
+    if space == 1 {
+        // The QEMU PRES fields fit in one naturally aligned datum. Wider
+        // or straddling fields remain explicit unsupported operations.
+        let access_bits = if bits >= 32 {
+            32u64
+        } else if bits >= 16 {
+            16u64
+        } else {
+            8u64
+        };
+        let start = bit_off / access_bits * access_bits;
+        if bit_off + bits > start + access_bits {
+            return Err(AcpiErr::AmlUnsupportedRegion);
+        }
+        Ok(FieldAddr {
+            space,
+            adrs,
+            nadrs,
+            reg: addr + start / 8,
+            bit_offset: bit_off - start,
+            bits: bits as u8,
+            access_bits: access_bits as u8,
+        })
+    } else {
+        if bit_off % 8 != 0 || bits % 8 != 0 {
+            return Err(AcpiErr::AmlBadName);
+        }
+        Ok(FieldAddr {
+            space,
+            adrs,
+            nadrs,
+            reg: addr + bit_off / 8,
+            bit_offset: 0,
+            bits: bits as u8,
+            access_bits: bits as u8,
+        })
+    }
 }
 
 fn region_read(env: Env<'_, '_>, regs: &mut dyn RegionOps, entry: &NsEntry<'_>) -> AcpiResult<u64> {
     let ns = env.ns.ok_or(AcpiErr::AmlNotInit)?;
-    let (space, adrs, nadrs, reg, bits) = ns_field_addr(ns, entry)?;
-    if space == 0 {
-        regs.sys_mem_read(reg, bits)
-    } else {
-        regs.pci_cfg_read(&adrs[..nadrs], reg, bits)
+    let field = ns_field_addr(ns, entry)?;
+    match field.space {
+        0 => regs.sys_mem_read(field.reg, field.bits),
+        1 => regs.sys_io_read(SysIoField {
+            addr: field.reg,
+            bit_offset: field.bit_offset,
+            bits: field.bits,
+            access_bits: field.access_bits,
+        }),
+        2 => regs.pci_cfg_read(&field.adrs[..field.nadrs], field.reg, field.bits),
+        _ => Err(AcpiErr::AmlUnsupportedRegion),
     }
 }
 
@@ -650,11 +841,20 @@ fn region_write(
     val: u64,
 ) -> AcpiResult<()> {
     let ns = env.ns.ok_or(AcpiErr::AmlNotInit)?;
-    let (space, adrs, nadrs, reg, bits) = ns_field_addr(ns, entry)?;
-    if space == 0 {
-        regs.sys_mem_write(reg, bits, val)
-    } else {
-        regs.pci_cfg_write(&adrs[..nadrs], reg, bits, val)
+    let field = ns_field_addr(ns, entry)?;
+    match field.space {
+        0 => regs.sys_mem_write(field.reg, field.bits, val),
+        1 => regs.sys_io_write(
+            SysIoField {
+                addr: field.reg,
+                bit_offset: field.bit_offset,
+                bits: field.bits,
+                access_bits: field.access_bits,
+            },
+            val,
+        ),
+        2 => regs.pci_cfg_write(&field.adrs[..field.nadrs], field.reg, field.bits, val),
+        _ => Err(AcpiErr::AmlUnsupportedRegion),
     }
 }
 
@@ -662,7 +862,7 @@ fn target_write<'a>(
     ev: &mut Ev<'a, '_, '_>,
     env: Env<'_, 'a>,
     regs: &mut dyn RegionOps,
-    t: Target,
+    t: Target<'a>,
     v: Val<'a>,
 ) -> AcpiResult<()> {
     match t {
@@ -680,9 +880,12 @@ fn target_write<'a>(
                     let x = le_extract(b, off, width)?;
                     Val::Int(x)
                 }
-                Val::ArgBuf(_) | Val::ConstBuf(_) | Val::LocBuf(_) => {
-                    return Err(AcpiErr::AmlOperandType)
-                }
+                Val::ArgBuf(_)
+                | Val::ConstBuf(_)
+                | Val::LocBuf(_)
+                | Val::Pkg(_)
+                | Val::PkgElem { .. }
+                | Val::Break => return Err(AcpiErr::AmlOperandType),
                 other => other,
             };
             ev.fr.locals[k] = Some(v);
@@ -714,6 +917,73 @@ fn target_write<'a>(
                 None => Err(AcpiErr::AmlNotInit),
             }
         }
+        Target::Path(raw) => match ns_lookup(raw, ev, env)? {
+            Some(e) if e.kind == Kind::Field => {
+                let x = as_int(ev, v)?;
+                region_write(env, regs, e, x)
+            }
+            // Stores to integer constants are ACPICA no-ops.
+            Some(e) if e.kind == Kind::Int => Ok(()),
+            Some(_) => Err(AcpiErr::AmlOperandType),
+            None => Err(AcpiErr::AmlNotInit),
+        },
+        Target::PkgElem { pkg, index } => {
+            let x = as_int(ev, v)?;
+            let package = ev.pkgs.get_mut(pkg)?;
+            let slot = package
+                .values
+                .get_mut(index as usize)
+                .ok_or(AcpiErr::AmlPackageLimit)?;
+            *slot = x;
+            package.present[index as usize] = true;
+            Ok(())
+        }
+        Target::Debug => Ok(()),
+    }
+}
+
+fn target_read<'a>(
+    ev: &mut Ev<'a, '_, '_>,
+    env: Env<'_, 'a>,
+    regs: &mut dyn RegionOps,
+    t: Target<'a>,
+) -> AcpiResult<u64> {
+    match t {
+        Target::Local(k) => {
+            let v = ev
+                .fr
+                .locals
+                .get(k)
+                .copied()
+                .flatten()
+                .ok_or(AcpiErr::AmlNotInit)?;
+            as_int(ev, v)
+        }
+        Target::Name(seg) => {
+            if let Some(v) = ev.fr.lookup(&seg) {
+                return as_int(ev, v);
+            }
+            match ns_find(env, &ev.scope, ev.sc_len, &seg) {
+                Some(e) if e.kind == Kind::Field => region_read(env, regs, e),
+                Some(e) if e.kind == Kind::Int => e.int().ok_or(AcpiErr::AmlOperandType),
+                Some(_) => Err(AcpiErr::AmlOperandType),
+                None => Err(AcpiErr::AmlNotInit),
+            }
+        }
+        Target::Path(raw) => match ns_lookup(raw, ev, env)? {
+            Some(e) if e.kind == Kind::Field => region_read(env, regs, e),
+            Some(e) if e.kind == Kind::Int => e.int().ok_or(AcpiErr::AmlOperandType),
+            Some(_) => Err(AcpiErr::AmlOperandType),
+            None => Err(AcpiErr::AmlNotInit),
+        },
+        Target::PkgElem { pkg, index } => {
+            let package = ev.pkgs.get(pkg)?;
+            if !package.present[index as usize] {
+                return Err(AcpiErr::AmlNotInit);
+            }
+            Ok(package.values[index as usize])
+        }
+        Target::Debug => Err(AcpiErr::AmlOperandType),
     }
 }
 
@@ -736,7 +1006,9 @@ fn materialize<'a>(dst: &mut Frame<'a>, src: Val<'a>, src_fr: &Frame<'a>) -> Acp
         }
         // Caller-buffer return from a nested call: the pinned
         // programs never do this (call args are Int-only).
-        Val::Field { .. } | Val::ArgBuf(_) => Err(AcpiErr::AmlOperandType),
+        Val::Field { .. } | Val::ArgBuf(_) | Val::Pkg(_) | Val::PkgElem { .. } | Val::Break => {
+            Err(AcpiErr::AmlOperandType)
+        }
     }
 }
 
@@ -744,9 +1016,10 @@ fn materialize<'a>(dst: &mut Frame<'a>, src: Val<'a>, src_fr: &Frame<'a>) -> Acp
 /// call and evaluate the callee. ACPICA passes object REFERENCES;
 /// the pinned programs pass only Integers/field references and
 /// never write through a called method's arguments, so arguments
-/// are passed BY VALUE (fields read at the call boundary). A
-/// buffer-class call argument is `AmlOperandType` (out of the
-/// evaluated set).
+/// are passed BY VALUE (fields read at the call boundary). Empty
+/// buffers are preserved for the Linux `_OST` calling convention;
+/// nonempty buffer-class call arguments remain `AmlOperandType`.
+#[allow(clippy::too_many_arguments)] // the pinned cursor/call-mode shape
 fn call_method<'a>(
     ev: &mut Ev<'a, '_, '_>,
     env: Env<'_, 'a>,
@@ -755,16 +1028,40 @@ fn call_method<'a>(
     b: &'a [u8],
     i: &mut usize,
     depth: u32,
+    require_return: bool,
 ) -> AcpiResult<Val<'a>> {
     let (flags, body) = m.method().ok_or(AcpiErr::AmlBadName)?;
     let argc = (flags & 7) as usize;
     let mut cargs: [ArgVal<'static>; 8] = [const { ArgVal::Int(0u64) }; 8];
     for slot in cargs.iter_mut().take(argc) {
         let av = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
-        if matches!(av, Val::ArgBuf(_) | Val::ConstBuf(_) | Val::LocBuf(_)) {
-            return Err(AcpiErr::AmlOperandType);
-        }
-        *slot = ArgVal::Int(as_int(ev, av)?);
+        *slot = match av {
+            // Linux's _OST callers pass a NULL/zero-length status buffer.
+            // Preserve that object class for the callee; nonempty buffer
+            // arguments remain an explicit unsupported case.
+            Val::ArgBuf(k) => {
+                if arg_buf_ref(ev.args, k)?.is_empty() {
+                    ArgVal::Buf(&mut [])
+                } else {
+                    return Err(AcpiErr::AmlOperandType);
+                }
+            }
+            Val::ConstBuf(b) => {
+                if b.is_empty() {
+                    ArgVal::Buf(&mut [])
+                } else {
+                    return Err(AcpiErr::AmlOperandType);
+                }
+            }
+            Val::LocBuf(k) => {
+                if ev.fr.lbuf(k)?.is_empty() {
+                    ArgVal::Buf(&mut [])
+                } else {
+                    return Err(AcpiErr::AmlOperandType);
+                }
+            }
+            _ => ArgVal::Int(as_int(ev, av)?),
+        };
     }
     // Callee scope = the callee entry's parent path.
     let path = m.path_str();
@@ -779,9 +1076,11 @@ fn call_method<'a>(
     scope[..cscope.len()].copy_from_slice(cscope.as_bytes());
     let mut cev = Ev {
         fr: Frame::new(),
-        args: &mut cargs[..8],
+        args: &mut cargs[..argc],
+        pkgs: &mut *ev.pkgs,
         scope,
         sc_len: cscope.len(),
+        loop_depth: 0,
     };
     let mut j = 0usize;
     let ret = walk(
@@ -792,9 +1091,13 @@ fn call_method<'a>(
         env,
         &mut *regs,
         depth + 1,
-    )?
-    .ok_or(AcpiErr::AmlNoReturnValue)?;
-    materialize(&mut ev.fr, ret, &cev.fr)
+    )?;
+    match ret {
+        Some(Val::Break) => Err(AcpiErr::AmlBadOpcode(0xA5)),
+        Some(v) => materialize(&mut ev.fr, v, &cev.fr),
+        None if require_return => Err(AcpiErr::AmlNoReturnValue),
+        None => Ok(Val::Int(0)),
+    }
 }
 
 /// Parse+evaluate a TermArg (data object, reference, or
@@ -831,6 +1134,30 @@ fn termarg<'a>(
             *i = end;
             Ok(Val::ConstBuf(v))
         }
+        0x12 => {
+            // PackageOp: NumElements is a raw byte in this encoding, not
+            // an Ones TermArg (QEMU emits 0xff for 255 elements).
+            let end = aml::pkg_end(b, i)?;
+            let count = *b.get(*i).ok_or(AcpiErr::AmlTruncated)? as usize;
+            *i += 1;
+            if count > PACKAGE_ELEMENTS {
+                return Err(AcpiErr::AmlPackageLimit);
+            }
+            let pkg = ev.pkgs.alloc()?;
+            let mut index = 0usize;
+            while *i < end {
+                let v = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+                let x = as_int(ev, v)?;
+                if index < count {
+                    let package = ev.pkgs.get_mut(pkg)?;
+                    package.values[index] = x;
+                    package.present[index] = true;
+                }
+                index += 1;
+            }
+            *i = end;
+            Ok(Val::Pkg(pkg))
+        }
         0x60..=0x67 => {
             let k = (op - 0x60) as usize;
             ev.fr.locals[k].ok_or(AcpiErr::AmlNotInit) // AE_AML_UNINITIALIZED_LOCAL
@@ -842,11 +1169,87 @@ fn termarg<'a>(
                 ArgVal::Buf(_) => Ok(Val::ArgBuf(k as u8)),
             }
         }
+        0x75 => {
+            // Increment(Target): integer wraparound, followed by the same
+            // target write path as Store.
+            let t = parse_target(b, i, ev, env, &mut *regs, depth + 1)?
+                .ok_or(AcpiErr::AmlOperandType)?;
+            let old = target_read(ev, env, &mut *regs, t)?;
+            let new = old.wrapping_add(1);
+            target_write(ev, env, &mut *regs, t, Val::Int(new))?;
+            Ok(Val::Int(new))
+        }
+        0x83 => {
+            // DerefOf(Index(Package, index)) yields the integer element.
+            let v = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+            match v {
+                Val::PkgElem { pkg, index } => {
+                    let package = ev.pkgs.get(pkg)?;
+                    if !package.present[index as usize] {
+                        return Err(AcpiErr::AmlNotInit);
+                    }
+                    Ok(Val::Int(package.values[index as usize]))
+                }
+                _ => Err(AcpiErr::AmlOperandType),
+            }
+        }
+        0x86 => {
+            // Notify(NameString, value): dispatch is context-owned; the
+            // payload defers it until the outer PRES mutex is released.
+            let raw = aml::namestring(b, i)?;
+            let entry = ns_lookup(raw, ev, env)?.ok_or(AcpiErr::AmlNotInit)?;
+            let value = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+            let value = as_int(ev, value)?;
+            regs.notify(entry.path_str(), value)?;
+            Ok(Val::Int(0))
+        }
+        0x88 => {
+            // Index(Package, index) returns a reference, not a copy.
+            let package = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+            let pkg = match package {
+                Val::Pkg(pkg) => pkg,
+                _ => return Err(AcpiErr::AmlOperandType),
+            };
+            let index = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+            let index = as_int(ev, index)?;
+            if index >= PACKAGE_ELEMENTS as u64 {
+                return Err(AcpiErr::AmlPackageLimit);
+            }
+            // QEMU emits an explicit NullName target after Index. It is
+            // part of the Index encoding, not a following Zero term.
+            if *i < b.len() && b[*i] == 0x00 {
+                *i += 1;
+            }
+            Ok(Val::PkgElem {
+                pkg,
+                index: index as u16,
+            })
+        }
+        0x5b23 => {
+            let raw = aml::namestring(b, i)?;
+            let entry = ns_lookup(raw, ev, env)?.ok_or(AcpiErr::AmlNotInit)?;
+            // QEMU's DefAcquire emits Timeout as a raw little-endian
+            // u16 (build_append_int_noprefix), not a TermArg opcode.
+            if *i + 2 > b.len() {
+                return Err(AcpiErr::AmlTruncated);
+            }
+            let timeout = u64::from(u16::from_le_bytes([b[*i], b[*i + 1]]));
+            *i += 2;
+            regs.acquire(entry.path_str(), timeout)?;
+            Ok(Val::Int(0))
+        }
+        0x5b27 => {
+            let raw = aml::namestring(b, i)?;
+            let entry = ns_lookup(raw, ev, env)?.ok_or(AcpiErr::AmlNotInit)?;
+            regs.release(entry.path_str())?;
+            Ok(Val::Int(0))
+        }
         0x70 => {
             // Store(Operand, Target): the result is the stored value
             // (acpi_ex_store returns the target's object).
             let src = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
-            let t = parse_target(b, i)?.ok_or(AcpiErr::AmlOperandType)?;
+            let t = parse_target(b, i, ev, env, &mut *regs, depth + 1)?
+                .ok_or(AcpiErr::AmlOperandType)?;
             target_write(ev, env, &mut *regs, t, src)?;
             let stored = match src {
                 Val::Field { arg, off, width } => Val::Int(field_read(ev.args, arg, off, width)?),
@@ -865,7 +1268,7 @@ fn termarg<'a>(
             let bv = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             let bval = as_int(ev, bv)?;
             let r = if op == 0x7B { a & bval } else { a | bval };
-            if let Some(t) = parse_target(b, i)? {
+            if let Some(t) = parse_target(b, i, ev, env, &mut *regs, depth + 1)? {
                 target_write(ev, env, &mut *regs, t, Val::Int(r))?;
             }
             Ok(Val::Int(r))
@@ -916,7 +1319,7 @@ fn termarg<'a>(
             } else {
                 a >> sh
             };
-            if let Some(t) = parse_target(b, i)? {
+            if let Some(t) = parse_target(b, i, ev, env, &mut *regs, depth + 1)? {
                 target_write(ev, env, &mut *regs, t, Val::Int(r))?;
             }
             Ok(Val::Int(r))
@@ -927,24 +1330,24 @@ fn termarg<'a>(
             let a = as_int(ev, av)?;
             Ok(Val::Int(if a == 0 { 1 } else { 0 }))
         }
-        _ if is_name_start(op) => {
-            // NameString reference (single NameSeg): frame names,
-            // then the namespace scope walk (Field reads resolve
-            // through RegionOps; Method references are CALLS whose
-            // serialized args follow at `*i`).
+        _ if op == 0x2e || op == 0x5c || op == 0x5e || op == 0x5f || is_name_start(op) => {
+            // NameString reference: method-local single names first,
+            // then rooted/multi-segment namespace resolution. Field reads
+            // and method calls use the same real caller supplied seams.
             *i -= if op > 0xFF { 2 } else { 1 };
             let raw = aml::namestring(b, i)?;
             let (segs, nseg, rooted, parents) = aml::name_segments(raw);
-            if nseg != 1 || rooted || parents != 0 {
+            if parents != 0 || nseg == 0 || nseg > 4 {
                 return Err(AcpiErr::AmlBadName);
             }
-            let seg = segs[0];
-            if let Some(v) = ev.fr.lookup(&seg) {
-                return Ok(v);
+            if nseg == 1 && !rooted {
+                if let Some(v) = ev.fr.lookup(&segs[0]) {
+                    return Ok(v);
+                }
             }
-            match ns_find(env, &ev.scope, ev.sc_len, &seg) {
+            match ns_lookup(raw, ev, env)? {
                 Some(e) => match e.kind {
-                    Kind::Method => call_method(ev, env, &mut *regs, e, b, i, depth),
+                    Kind::Method => call_method(ev, env, &mut *regs, e, b, i, depth, true),
                     Kind::Field => Ok(Val::Int(region_read(env, &mut *regs, e)?)),
                     Kind::Int => Ok(Val::Int(e.int().ok_or(AcpiErr::AmlOperandType)?)),
                     Kind::Buf => Ok(Val::ConstBuf(e.buf().ok_or(AcpiErr::AmlOperandType)?)),
@@ -989,6 +1392,42 @@ fn do_if<'a>(
     Ok(None)
 }
 
+fn do_while<'a>(
+    b: &'a [u8],
+    i: &mut usize,
+    ev: &mut Ev<'a, '_, '_>,
+    env: Env<'_, 'a>,
+    regs: &mut dyn RegionOps,
+    depth: u32,
+) -> AcpiResult<Option<Val<'a>>> {
+    let end = aml::pkg_end(b, i)?;
+    let body = *i;
+    let loop_start = regs.loop_start();
+    loop {
+        let cv = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+        if as_int(ev, cv)? == 0 {
+            *i = end;
+            return Ok(None);
+        }
+        ev.loop_depth += 1;
+        let result = walk(b, i, end, ev, env, &mut *regs, depth + 1);
+        ev.loop_depth -= 1;
+        match result? {
+            Some(Val::Break) => {
+                *i = end;
+                return Ok(None);
+            }
+            Some(v) => return Ok(Some(v)),
+            None => {}
+        }
+        if regs.loop_expired(loop_start) {
+            *i = end;
+            return Err(AcpiErr::AmlLoopTimeout);
+        }
+        *i = body;
+    }
+}
+
 fn walk<'a>(
     b: &'a [u8],
     i: &mut usize,
@@ -1028,6 +1467,18 @@ fn term<'a>(
             do_if(b, i, ev, env, &mut *regs, depth)
         }
         0xA1 => Err(AcpiErr::AmlBadOpcode(op)), // orphan Else (consumed by do_if)
+        0xA2 => {
+            *i += 1;
+            do_while(b, i, ev, env, &mut *regs, depth)
+        }
+        0xA5 => {
+            *i += 1;
+            if ev.loop_depth == 0 {
+                Err(AcpiErr::AmlBadOpcode(op))
+            } else {
+                Ok(Some(Val::Break))
+            }
+        }
         0xA4 => {
             *i += 1;
             Ok(Some(termarg(b, i, ev, env, &mut *regs, depth + 1)?)) // Return(TermArg)
@@ -1054,6 +1505,7 @@ fn term<'a>(
                     Val::LocBuf(idx)
                 }
                 Val::Int(x) => Val::Int(x),
+                Val::Pkg(pkg) => Val::Pkg(pkg),
                 // Name over a frame buffer / field: the pinned
                 // templates declare only constants here.
                 _ => return Err(AcpiErr::AmlOperandType),
@@ -1067,7 +1519,8 @@ fn term<'a>(
             let src = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             let offv = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             let off = as_int(ev, offv)?;
-            let t = parse_target(b, i)?.ok_or(AcpiErr::AmlBadName)?;
+            let t =
+                parse_target(b, i, ev, env, &mut *regs, depth + 1)?.ok_or(AcpiErr::AmlBadName)?;
             let v = match src {
                 Val::ArgBuf(a) => Val::Field {
                     arg: a,
@@ -1089,13 +1542,19 @@ fn term<'a>(
                 }
                 // ARGP_CREATE_DWORD_FIELD_OP's third operand is a
                 // NAME; a Local target is a parse-level error.
-                Target::Local(_) => Err(AcpiErr::AmlBadName),
+                Target::Local(_) | Target::Path(_) | Target::PkgElem { .. } | Target::Debug => {
+                    Err(AcpiErr::AmlBadName)
+                }
             }
         }
+        0x5b23 | 0x5b27 | 0x86 => {
+            termarg(b, i, ev, env, &mut *regs, depth + 1)?;
+            Ok(None)
+        }
         // Terms that are superoperators with a target (Store/And/Or/
-        // ShiftLeft/ShiftRight) run through the TermArg machine: the
-        // target write already happened inside termarg.
-        0x70 | 0x7B | 0x7D | 0x79 | 0x7A => {
+        // ShiftLeft/ShiftRight/Increment) run through the TermArg machine:
+        // the target write already happened inside termarg.
+        0x70 | 0x75 | 0x7B | 0x7D | 0x79 | 0x7A => {
             termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             Ok(None)
         }
@@ -1108,12 +1567,17 @@ fn term<'a>(
         // the value then unused); Int/Buf/data objects resolve and
         // discard; an unresolvable name is AE_NOT_FOUND (psloop resolves
         // the call target before dispatch).
-        op if op == 0x5c || op == 0x5e || op == 0x5f || (0x41..=0x5a).contains(&op) => {
+        op if op == 0x2e
+            || op == 0x5c
+            || op == 0x5e
+            || op == 0x5f
+            || (0x41..=0x5a).contains(&op) =>
+        {
             let raw = aml::namestring(b, i)?;
             match ns_lookup(raw, ev, env)? {
                 None => Err(AcpiErr::AmlNotInit),
                 Some(e) if matches!(e.kind, Kind::Method) => {
-                    call_method(ev, env, &mut *regs, e, b, i, depth)?;
+                    call_method(ev, env, &mut *regs, e, b, i, depth, false)?;
                     Ok(None) // term-level call: the return object is discarded
                 }
                 Some(e) if e.kind == Kind::Field => {
@@ -1163,11 +1627,14 @@ pub fn eval_method_with<'a>(
     let mut scope = [0u8; PATH_CAPACITY];
     scope[..cscope.len()].copy_from_slice(cscope.as_bytes());
     let env = Env { ns: Some(ns) };
+    let mut packages = PackageStore::new();
     let mut ev = Ev {
         fr: Frame::new(),
         args,
+        pkgs: &mut packages,
         scope,
         sc_len: cscope.len(),
+        loop_depth: 0,
     };
     let mut i = 0usize;
     let v =
@@ -1210,6 +1677,44 @@ pub fn eval_method_with<'a>(
             let b = ev.fr.lbuf(loc)?;
             Ok(OutVal::Int(le_extract(b, off, width)?))
         }
+        Val::Pkg(_) | Val::PkgElem { .. } | Val::Break => Err(AcpiErr::AmlOperandType),
+    }
+}
+
+/// Evaluate a method with arguments and ignore its return object. This is
+/// the ACPICA `ACPI_IGNORE_RETURN_VALUE` posture used by void hotplug
+/// methods such as `_EJ0` and `_OST`.
+pub fn eval_method_invoke<'a>(
+    m: &NsEntry<'a>,
+    args: &mut [ArgVal<'_>],
+    ns: &Namespace<'a>,
+    regs: &mut dyn RegionOps,
+) -> AcpiResult<()> {
+    let (_flags, body) = m.method().ok_or(AcpiErr::AmlBadOpcode(0x14))?;
+    let path = m.path_str();
+    let cscope = match path.rfind('.') {
+        Some(p) => &path[..p],
+        None => "",
+    };
+    if cscope.len() > PATH_CAPACITY {
+        return Err(AcpiErr::AmlBadName);
+    }
+    let mut scope = [0u8; PATH_CAPACITY];
+    scope[..cscope.len()].copy_from_slice(cscope.as_bytes());
+    let env = Env { ns: Some(ns) };
+    let mut packages = PackageStore::new();
+    let mut ev = Ev {
+        fr: Frame::new(),
+        args,
+        pkgs: &mut packages,
+        scope,
+        sc_len: cscope.len(),
+        loop_depth: 0,
+    };
+    let mut i = 0usize;
+    match walk(body, &mut i, body.len(), &mut ev, env, regs, 0)? {
+        Some(Val::Break) => Err(AcpiErr::AmlBadOpcode(0xA5)),
+        _ => Ok(()),
     }
 }
 
@@ -1239,15 +1744,20 @@ pub fn eval_method_gpe<'a>(
     scope[..cscope.len()].copy_from_slice(cscope.as_bytes());
     let env = Env { ns: Some(ns) };
     let mut noargs: [ArgVal<'_>; 0] = [];
+    let mut packages = PackageStore::new();
     let mut ev = Ev {
         fr: Frame::new(),
         args: &mut noargs,
+        pkgs: &mut packages,
         scope,
         sc_len: cscope.len(),
+        loop_depth: 0,
     };
     let mut i = 0usize;
-    walk(body, &mut i, body.len(), &mut ev, env, regs, 0)?;
-    Ok(())
+    match walk(body, &mut i, body.len(), &mut ev, env, regs, 0)? {
+        Some(Val::Break) => Err(AcpiErr::AmlBadOpcode(0xA5)),
+        _ => Ok(()),
+    }
 }
 
 /// Evaluate a parsed Method object with Integer/Buffer arguments
@@ -1259,11 +1769,14 @@ pub fn eval_method_gpe<'a>(
 /// after checking `out_obj->buffer.length == cap->length`.
 pub fn eval_method<'a>(m: &NsEntry<'a>, args: &mut [ArgVal<'_>]) -> AcpiResult<Val<'a>> {
     let (_flags, body) = m.method().ok_or(AcpiErr::AmlBadOpcode(0x14))?;
+    let mut packages = PackageStore::new();
     let mut ev = Ev {
         fr: Frame::new(),
         args,
+        pkgs: &mut packages,
         scope: [0u8; PATH_CAPACITY],
         sc_len: 0,
+        loop_depth: 0,
     };
     let env = Env { ns: None };
     let mut regs = NoRegionOps;
@@ -1271,6 +1784,7 @@ pub fn eval_method<'a>(m: &NsEntry<'a>, args: &mut [ArgVal<'_>]) -> AcpiResult<V
     match walk(body, &mut i, body.len(), &mut ev, env, &mut regs, 0)? {
         // Without an out-param a frame-local buffer cannot escape.
         Some(Val::LocBuf(_) | Val::LocField { .. }) => Err(AcpiErr::AmlOperandType),
+        Some(Val::Pkg(_) | Val::PkgElem { .. } | Val::Break) => Err(AcpiErr::AmlOperandType),
         Some(v) => Ok(v),
         None => Err(AcpiErr::AmlNoReturnValue),
     }

@@ -16,7 +16,13 @@
 use crate::devcore::DeviceInit;
 use crate::model::*;
 use crate::subsys::subsys_system_register;
+use buddy::BuddyObjModel;
 use kobject::KobjectTable;
+use slub::cpuhp::{
+    cpuhp_offline_with_owner, RcuOfflineOwner, RcuOfflineProgress, CPUHP_OFFLINE, CPUHP_ONLINE,
+};
+use slub::sheaf::SlubState;
+use slub::slab::SlabError;
 
 /// ≙ `const struct bus_type cpu_subsys` (cpu.c:394-402).
 /// .match = cpu_subsys_match — acpi_driver_match_device ONLY
@@ -174,4 +180,425 @@ pub fn cpu_dev_init(
     }
     cpu_register_vulnerabilities(model, tab);
     0
+}
+
+/// CPU-hotplug failure classes visible to the ACPI hotplug caller.  The
+/// original SLUB error remains attached for diagnostics and retry decisions;
+/// the class is the negative-errno distinction used by `acpi_device_hotplug`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CpuHotplugError {
+    /// `-EBUSY`: another online CPU is required or hotplug is temporarily busy.
+    Busy(SlabError),
+    /// `-EPERM`/`-EOPNOTSUPP`: the CPU or hotplug operation is not supported.
+    NotSupported(SlabError),
+    /// `-EINVAL`: the requested CPU/state is invalid.
+    Invalid(SlabError),
+    /// Any other model, callback, or I/O failure (`-EIO`/`-ENODEV` family).
+    Failure(SlabError),
+}
+
+impl CpuHotplugError {
+    pub fn source(self) -> SlabError {
+        match self {
+            Self::Busy(error)
+            | Self::NotSupported(error)
+            | Self::Invalid(error)
+            | Self::Failure(error) => error,
+        }
+    }
+
+    /// `acpi_device_hotplug`'s `_OST` status for this negative-errno class
+    /// (`include/linux/acpi.h`: 0x82 busy, 0x80 not supported, 0x01 generic).
+    pub fn acpi_ost_status(&self) -> u32 {
+        match self {
+            Self::Busy(_) => 0x82,
+            Self::NotSupported(_) => 0x80,
+            Self::Invalid(_) | Self::Failure(_) => 0x01,
+        }
+    }
+}
+
+impl From<SlabError> for CpuHotplugError {
+    fn from(error: SlabError) -> Self {
+        match error {
+            SlabError::RcuBarrierStall
+            | SlabError::RcuGracePending
+            | SlabError::CpuMigrationBlocked(_)
+            | SlabError::CpuhpBusy(_)
+            | SlabError::CpuhpTransitionActive
+            | SlabError::CpuhpRegistrationDuringTransition => Self::Busy(error),
+            SlabError::CpuhpInvalidState(_)
+            | SlabError::CpuhpInvalidName
+            | SlabError::CpuOutOfRange(_) => Self::Invalid(error),
+            _ => Self::Failure(error),
+        }
+    }
+}
+
+/// PRES register offsets from QEMU's `hw/acpi/cpu.c`.
+pub const CPU_SELECTOR_OFFSET_WR: usize = 0;
+pub const CPU_FLAGS_OFFSET_RW: usize = 4;
+pub const CPU_CMD_OFFSET_WR: usize = 5;
+pub const CPU_CMD_DATA_OFFSET_RW: usize = 8;
+pub const CPU_CMD_DATA2_OFFSET_R: usize = 0;
+
+/// One possible CPU's hotplug state. `present` and `online` are distinct:
+/// a possible CPU can be absent from the presenter mask while its device
+/// object remains registered.
+#[derive(Clone, Copy)]
+pub struct CpuHotplugRec {
+    pub present: bool,
+    pub online: bool,
+    pub hotpluggable: bool,
+    pub arch_id: u64,
+    pub inserting: bool,
+    pub removing: bool,
+    pub fw_remove: bool,
+    pub ost_event: u32,
+    pub ost_status: u32,
+}
+
+pub const ZERO_HOTPLUG_CPU: CpuHotplugRec = CpuHotplugRec {
+    present: false,
+    online: false,
+    hotpluggable: false,
+    arch_id: 0,
+    inserting: false,
+    removing: false,
+    fw_remove: false,
+    ost_event: 0,
+    ost_status: 0,
+};
+
+/// Progress and identity of an interrupted offline request.  Keeping this
+/// separate from the PRES register file avoids inventing hardware registers;
+/// the flags live in the SLUB owner model and are restored on the next call.
+struct RcuTransition {
+    cpu: usize,
+    destination: usize,
+    task_id: usize,
+    progress: RcuOfflineProgress,
+}
+
+/// The CPU hotplug controller and its PRES register file. The register
+/// operations mirror QEMU's selector/command/data semantics; the offline
+/// operation itself is owned by the SLUB/RCU transition, not by this model.
+pub struct CpuHotplugState {
+    pub cpus: [CpuHotplugRec; NCPUS],
+    pub nr_cpus: usize,
+    pub selector: usize,
+    pub command: u8,
+    transition: Option<RcuTransition>,
+}
+
+impl CpuHotplugState {
+    pub const fn new() -> Self {
+        Self {
+            cpus: [ZERO_HOTPLUG_CPU; NCPUS],
+            nr_cpus: 0,
+            selector: 0,
+            command: 0,
+            transition: None,
+        }
+    }
+
+    /// Initialize possible/present/online state from the live topology.
+    pub fn init(
+        &mut self,
+        nr_cpus: usize,
+        present: impl Fn(usize) -> bool,
+        online: impl Fn(usize) -> bool,
+        arch_id: impl Fn(usize) -> u64,
+    ) {
+        assert!(
+            nr_cpus <= NCPUS,
+            "CPU hotplug topology exceeds model capacity"
+        );
+        self.nr_cpus = nr_cpus;
+        self.selector = 0;
+        self.command = 0;
+        self.transition = None;
+        for cpu in 0..NCPUS {
+            self.cpus[cpu] = ZERO_HOTPLUG_CPU;
+            if cpu < nr_cpus {
+                self.cpus[cpu].present = present(cpu);
+                self.cpus[cpu].online = online(cpu);
+                self.cpus[cpu].hotpluggable = cpu > 0;
+                self.cpus[cpu].arch_id = arch_id(cpu);
+            }
+        }
+    }
+
+    pub fn online_count(&self) -> usize {
+        self.cpus[..self.nr_cpus]
+            .iter()
+            .filter(|cpu| cpu.online)
+            .count()
+    }
+
+    pub fn destination_for(&self, cpu: usize) -> Option<usize> {
+        (0..self.nr_cpus).find(|&candidate| candidate != cpu && self.cpus[candidate].online)
+    }
+
+    fn select_next_event(&mut self) {
+        if self.nr_cpus == 0 {
+            return;
+        }
+        let start = self.selector;
+        let mut iter = start;
+        loop {
+            let rec = &self.cpus[iter];
+            if rec.inserting || rec.removing || rec.fw_remove {
+                self.selector = iter;
+                return;
+            }
+            iter = if iter + 1 < self.nr_cpus { iter + 1 } else { 0 };
+            if iter == start {
+                return;
+            }
+        }
+    }
+
+    /// Read a PRES register using the QEMU selector/command conventions.
+    pub fn read(&self, offset: usize, width: u8) -> u64 {
+        let mask = match width {
+            8 => 0xff,
+            16 => 0xffff,
+            32 => 0xffff_ffff,
+            64 => u64::MAX,
+            _ => panic!("unsupported PRES read width {width}"),
+        };
+        if self.selector >= self.nr_cpus {
+            return 0;
+        }
+        let rec = &self.cpus[self.selector];
+        let value = match offset {
+            CPU_FLAGS_OFFSET_RW => {
+                u64::from(rec.present)
+                    | if rec.inserting { 2 } else { 0 }
+                    | if rec.removing { 4 } else { 0 }
+                    | if rec.fw_remove { 16 } else { 0 }
+            }
+            CPU_CMD_DATA_OFFSET_RW => match self.command {
+                0 => self.selector as u64,
+                3 => rec.arch_id & 0xffff_ffff,
+                _ => 0,
+            },
+            CPU_CMD_DATA2_OFFSET_R => match self.command {
+                3 => rec.arch_id >> 32,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        value & mask
+    }
+
+    /// Write a PRES register in the host model. Insertion/eject operations
+    /// are deliberately rejected until their online/hot-unplug transitions
+    /// are implemented; event clearing and OST data remain live operations.
+    pub fn write(&mut self, offset: usize, width: u8, value: u64) -> Result<(), SlabError> {
+        self.write_inner(offset, width, value, false)
+    }
+
+    /// Mirror a register value read from the hardware into the model. The
+    /// payload still performs the real port access; this only keeps the
+    /// offline owner's view synchronized with QEMU.
+    pub fn sync_read(&mut self, offset: usize, value: u64) {
+        match offset {
+            CPU_SELECTOR_OFFSET_WR => self.selector = value as usize,
+            CPU_FLAGS_OFFSET_RW => {
+                if let Some(rec) = self.cpus.get_mut(self.selector) {
+                    rec.present = value & 1 != 0;
+                    rec.inserting = value & 2 != 0;
+                    rec.removing = value & 4 != 0;
+                    rec.fw_remove = value & 16 != 0;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Commit a hardware write after the real port operation. `allow_eject`
+    /// is granted only by the payload after the CPU offline walk succeeds;
+    /// the model-only `write` entry point never grants it.
+    pub fn sync_write(
+        &mut self,
+        offset: usize,
+        width: u8,
+        value: u64,
+        allow_eject: bool,
+    ) -> Result<(), SlabError> {
+        self.write_inner(offset, width, value, allow_eject)
+    }
+
+    fn write_inner(
+        &mut self,
+        offset: usize,
+        width: u8,
+        value: u64,
+        allow_eject: bool,
+    ) -> Result<(), SlabError> {
+        let mask = match width {
+            8 => 0xff,
+            16 => 0xffff,
+            32 => 0xffff_ffff,
+            64 => u64::MAX,
+            _ => panic!("unsupported PRES write width {width}"),
+        };
+        let value = value & mask;
+        if offset == CPU_SELECTOR_OFFSET_WR {
+            self.selector = value as usize;
+            return Ok(());
+        }
+        if self.selector >= self.nr_cpus {
+            return Ok(());
+        }
+        match offset {
+            CPU_FLAGS_OFFSET_RW => {
+                let rec = &mut self.cpus[self.selector];
+                if value & 2 != 0 {
+                    rec.inserting = false;
+                } else if value & 4 != 0 {
+                    rec.removing = false;
+                } else if value & 8 != 0 {
+                    if !allow_eject {
+                        return Err(SlabError::RcuCpuUnavailable(self.selector));
+                    }
+                    rec.fw_remove = false;
+                } else if value & 16 != 0 {
+                    rec.fw_remove = true;
+                }
+            }
+            CPU_CMD_OFFSET_WR => {
+                if value < 4 {
+                    self.command = value as u8;
+                    if self.command == 0 {
+                        self.select_next_event();
+                    }
+                }
+            }
+            CPU_CMD_DATA_OFFSET_RW => {
+                let rec = &mut self.cpus[self.selector];
+                match self.command {
+                    1 => rec.ost_event = value as u32,
+                    2 => rec.ost_status = value as u32,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Offline one present, hotpluggable, online CPU through the production
+    /// RCU owner. Device and hotplug state change only after the transition
+    /// succeeds; callback-side partial effects remain owned by that walk.
+    #[allow(clippy::too_many_arguments)] // the live owner/model/zonelist context
+    pub fn remove_cpu(
+        &mut self,
+        cpu: usize,
+        destination: usize,
+        task_id: usize,
+        model: &mut DeviceModel,
+        state: &mut SlubState,
+        buddy: &mut BuddyObjModel<'_>,
+        zonelist: &[usize],
+    ) -> Result<(), CpuHotplugError> {
+        if cpu >= self.nr_cpus {
+            return Err(CpuHotplugError::Invalid(SlabError::CpuOutOfRange(cpu)));
+        }
+        let rec = self.cpus[cpu];
+        if !rec.hotpluggable {
+            return Err(CpuHotplugError::NotSupported(SlabError::CpuhpInvalidState(
+                CPUHP_OFFLINE,
+            )));
+        }
+        let did = model.cpus[cpu].dev;
+        if did == NONE || did as usize >= model.devices.len() {
+            return Err(CpuHotplugError::Invalid(SlabError::CpuOutOfRange(cpu)));
+        }
+        let device_offline = model.devices[did as usize].offline;
+        let fully_offline = state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE && !state.cpu_online[cpu];
+        if fully_offline {
+            if !rec.online && device_offline {
+                // device_offline returns a positive result for an already
+                // offline device; it does not rerun the CPUHP/RCU walk.
+                self.transition = None;
+                return Ok(());
+            }
+            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                CPUHP_OFFLINE,
+            )));
+        }
+        if !rec.present {
+            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                CPUHP_OFFLINE,
+            )));
+        }
+        if !rec.online {
+            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                CPUHP_OFFLINE,
+            )));
+        }
+        if self.online_count() <= 1 {
+            return Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall));
+        }
+        if destination >= self.nr_cpus || !self.cpus[destination].online {
+            return Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall));
+        }
+
+        // A failed walk can leave the architecture mask clear while CPUHP
+        // rollback has restored the numeric state.  That is still the same
+        // transition, not a fresh online/offline cycle.  Only a fully online
+        // entry state starts a new request; a conflicting partial request is
+        // rejected rather than silently changing its destination or owner.
+        let fresh = state.cpuhp.cpu_state[cpu] == CPUHP_ONLINE && state.cpu_online[cpu];
+        if fresh {
+            self.transition = None;
+        } else if self.transition.as_ref().is_some_and(|transition| {
+            transition.cpu != cpu
+                || transition.destination != destination
+                || transition.task_id != task_id
+        }) {
+            return Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive));
+        }
+        let had_transition = self.transition.is_some();
+        let progress = self
+            .transition
+            .as_ref()
+            .map(|transition| transition.progress)
+            .unwrap_or_default();
+        let before_state = state.cpuhp.cpu_state[cpu];
+        let mut owner = RcuOfflineOwner::resume(task_id, progress)?;
+        let result = cpuhp_offline_with_owner(state, buddy, zonelist, cpu, destination, &mut owner)
+            .map_err(CpuHotplugError::from);
+        let progress = owner.progress();
+        drop(owner);
+
+        if result.is_ok() {
+            self.transition = None;
+            self.cpus[cpu].online = false;
+            model.devices[did as usize].offline = true;
+        } else if had_transition
+            || !state.cpu_online[cpu]
+            || state.cpuhp.cpu_state[cpu] != before_state
+            || progress != RcuOfflineProgress::default()
+        {
+            self.transition = Some(RcuTransition {
+                cpu,
+                destination,
+                task_id,
+                progress,
+            });
+        } else {
+            self.transition = None;
+        }
+        result
+    }
+}
+
+impl Default for CpuHotplugState {
+    fn default() -> Self {
+        Self::new()
+    }
 }

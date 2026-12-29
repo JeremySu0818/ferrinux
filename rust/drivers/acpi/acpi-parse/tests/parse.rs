@@ -55,17 +55,17 @@ fn fixtures_checksum_and_frame() {
 
 #[test]
 fn namespace_count_and_structure_all_sizes() {
-    // 267 (scope-re-entry dedup, F.10a): the historical pin was 279,
+    // 269 (scope-re-entry dedup, F.10a): the historical pin was 279,
     // which double-counted the 12 re-entered Scope nodes (the DSDT
     // re-enters `\`, `_SB_` x5, `_SB_.PCI0` x5, `_GPE`; the old count
     // = 241 unique dict keys + 15 scope nodes + 23 ACPICA-model
     // nodes). ACPICA node identity (`acpi_ns_lookup`) makes a Scope/
-    // Device redeclaration target the SAME node, so the namespace now
-    // holds exactly the unique nodes: 267 total = 264 objects + 3
-    // scope nodes (`\`, `_SB_`, `_GPE`).
+    // Device redeclaration target the SAME node. The namespace holds
+    // 264 objects + 3 scope nodes + the two real Mutex nodes (`BLCK`
+    // and `PRES.CPLK`); Mutex/Event declarations are not discarded.
     for m in [256u32, 512, 2048, 4096] {
         let ns = parse_size(m);
-        assert_eq!(ns.len(), 267, "namespace entries for {m} MiB");
+        assert_eq!(ns.len(), 269, "namespace entries for {m} MiB");
         let n = |k: Kind| ns.iter().filter(|e| e.kind == k).count();
         assert_eq!(n(Kind::Scope), 3, "unique scope nodes (`\\`, _SB_, _GPE)");
         assert_eq!(n(Kind::Device), 35);
@@ -77,6 +77,9 @@ fn namespace_count_and_structure_all_sizes() {
         assert_eq!(n(Kind::Str), 9);
         assert_eq!(n(Kind::Buf), 40);
         assert_eq!(n(Kind::Pkg), 5);
+        assert_eq!(n(Kind::Mutex), 2, "BLCK and PRES.CPLK");
+        assert_eq!(n(Kind::Event), 0);
+        assert_eq!(ns.find("_SB_.PCI0.PRES.CPLK").unwrap().kind, Kind::Mutex);
         assert_eq!(ns.find("").unwrap().kind, Kind::Scope);
         assert_eq!(ns.find("DBUG").unwrap().kind, Kind::Method);
         assert_eq!(ns.find("_SB_").unwrap().kind, Kind::Scope);

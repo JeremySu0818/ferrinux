@@ -383,8 +383,9 @@ fn platform_handshake_zero_ack_short_circuits() {
 
 #[test]
 fn out_of_model_opcodes_fail_loud() {
-    // While-loop opcode, a missing Return, and a 3-arg method are
-    // explicit errors — never a fabricated success.
+    // Noop, a missing Return, and a 3-arg method are explicit errors —
+    // never a fabricated success. While is implemented separately and is
+    // deliberately not used as an unsupported-opcode fixture.
     let mk = |name: &[u8; 4], nargs: u8, body: &[u8]| -> Vec<u8> {
         let mut m = Vec::new();
         m.push(0x14);
@@ -395,9 +396,9 @@ fn out_of_model_opcodes_fail_loud() {
         m
     };
     let mut ns = Namespace::new();
-    let aml = mk(b"WHEL", 4, &[0xa2, 0x02, 0x01]); // While(One){}
+    let aml = mk(b"UNSP", 4, &[0xa3]); // Noop remains unsupported
     assert!(aml::parse_namespace(&aml, 1, &mut ns).is_ok());
-    let m = ns.find("WHEL").unwrap();
+    let m = ns.find("UNSP").unwrap();
     let mut g = guid(osc::PCI_OSC_UUID);
     let mut cap = [0u8; 12];
     let mut args = [
@@ -408,7 +409,7 @@ fn out_of_model_opcodes_fail_loud() {
     ];
     assert_eq!(
         exec::eval_method(m, &mut args).err(),
-        Some(AcpiErr::AmlBadOpcode(0xA2))
+        Some(AcpiErr::AmlBadOpcode(0xA3))
     );
 
     // No Return in the body -> AmlNoReturnValue (the Store runs, but

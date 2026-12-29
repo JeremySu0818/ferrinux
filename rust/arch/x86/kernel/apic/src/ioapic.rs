@@ -834,6 +834,31 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         Ok(())
     }
 
+    /// `eoi_ioapic_pin` (io_apic.c:459-466): issue the direct EOI on
+    /// IOAPICs with an EOI register, or the mask/edge/restore sequence on
+    /// older parts. The vector is the configured RTE vector, not the GSI.
+    pub fn eoi_ioapic_pin<A: IoApicAccess + ?Sized>(
+        &self,
+        io: &mut A,
+        vector: u32,
+        data: &MpChipData,
+    ) {
+        for &(apic, pin) in &data.pins[..data.n_pins] {
+            if self.ioapics[apic].apicver >= 0x20 {
+                io.eoi(vector);
+            } else {
+                let (lo, hi) = io.read_entry(pin);
+                let entry = RouteEntry { w1: lo, w2: hi };
+                let masked_edge = RouteEntry {
+                    w1: (entry.w1 | RTE_MASKED) & !RTE_LEVEL,
+                    w2: entry.w2,
+                };
+                io.write_entry(pin, masked_edge.w1, masked_edge.w2);
+                io.write_entry(pin, entry.w1, entry.w2);
+            }
+        }
+    }
+
     /// `clear_IO_APIC_pin` (io_apic.c:468-509) — SMI-pin skip,
     /// the un-mask-then-remask leg with re-read, the remote-IRR EOI
     /// leg (`__eoi_ioapic_pin`: `mpc_ioapic_ver >= 0x20` → the direct

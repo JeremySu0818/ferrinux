@@ -289,6 +289,16 @@ impl Drop for CpuIrqGuard<'_> {
     }
 }
 
+/// Completed RCU steps for one serialized offline transition.  This is
+/// progress metadata only; it does not retain the GP or per-CPU guards between
+/// calls.  A wrapper can resume an interrupted walk without duplicating a step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RcuOfflineProgress {
+    reported_dead: bool,
+    callbacks_migrated: bool,
+    dead_count_updated: bool,
+}
+
 /// A production RCU owner backed by the real GP machine, per-CPU bank, and
 /// outgoing task. The guards are acquired in the established GP-then-bank
 /// order and held for the complete offline operation.
@@ -306,6 +316,13 @@ pub struct RcuOfflineOwner {
 
 impl RcuOfflineOwner {
     pub fn new(task_id: usize) -> Result<Self, SlabError> {
+        Self::resume(task_id, RcuOfflineProgress::default())
+    }
+
+    /// Reacquire the guards for a retry and restore only the completed-step
+    /// metadata.  The owner still validates the live outgoing/destination
+    /// state before the callback walk can mutate it.
+    pub fn resume(task_id: usize, progress: RcuOfflineProgress) -> Result<Self, SlabError> {
         if task_id >= task::nr_tasks() {
             return Err(SlabError::RcuCpuUnavailable(task_id));
         }
@@ -322,10 +339,18 @@ impl RcuOfflineOwner {
             gp,
             cpus,
             task_id,
-            reported_dead: false,
-            callbacks_migrated: false,
-            dead_count_updated: false,
+            reported_dead: progress.reported_dead,
+            callbacks_migrated: progress.callbacks_migrated,
+            dead_count_updated: progress.dead_count_updated,
         })
+    }
+
+    pub fn progress(&self) -> RcuOfflineProgress {
+        RcuOfflineProgress {
+            reported_dead: self.reported_dead,
+            callbacks_migrated: self.callbacks_migrated,
+            dead_count_updated: self.dead_count_updated,
+        }
     }
 }
 
@@ -357,6 +382,14 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
         previous: i32,
     ) -> Result<(), SlabError> {
         self.validate(outgoing, destination)?;
+        if self.reported_dead && self.cpus[outgoing].cpu_started {
+            return Err(SlabError::CpuhpInvalidState(previous));
+        }
+        if self.callbacks_migrated && !self.reported_dead
+            || self.dead_count_updated && !self.callbacks_migrated
+        {
+            return Err(SlabError::CpuhpInvalidState(previous));
+        }
         // The idle report and callback migration precede every control-CPU
         // state below CPUHP_AP_IDLE_DEAD. The online-count update precedes
         // every state below CPUHP_RCUTREE_PREP - 1. The exact boundary states

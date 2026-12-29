@@ -90,9 +90,14 @@ version = "0.0.0"
 name = "drivers-base"
 version = "0.0.0"
 dependencies = [
+ "buddy",
  "fs-core",
  "kobject",
+ "memblock",
+ "rcu",
  "resource",
+ "slub",
+ "task",
 ]
 
 [[package]]
@@ -292,6 +297,7 @@ dependencies = [
  "softirq",
  "sound-core",
  "spinlock",
+ "task",
  "tick",
  "time-timer",
  "timekeeping",

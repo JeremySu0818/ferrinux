@@ -124,6 +124,9 @@ pub enum AcpiErr {
     /// A device ids list / per-HID BUS-ID counter set exceeds the
     /// modeled capacity (devices.rs) — explicit, never a truncation.
     DevIdsLimit,
+    /// ACPICA `AE_AML_LOOP_TIMEOUT`: a While loop exceeded the pinned
+    /// 30-second wall-clock deadline.
+    AmlLoopTimeout,
 }
 
 pub type AcpiResult<T> = core::result::Result<T, AcpiErr>;

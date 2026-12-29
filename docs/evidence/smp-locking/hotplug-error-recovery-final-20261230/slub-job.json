@@ -1,0 +1,23 @@
+{
+  "id": "146322643f24",
+  "state": "passed",
+  "started": 1798583941.6840866,
+  "head": "4171acdbb4e5a16e34036ab4a3ffb7f56a85c349",
+  "snapshot": "live",
+  "why": "Run final SLUB debug and release suites",
+  "work": "Review the staged hotplug diff and prepare the commit while both profiles run",
+  "resume": "Inspect both raw logs and counts, then complete the local Conventional Commit if clean",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --offline -p slub && CARGO_BUILD_JOBS=24 cargo test --offline --release -p slub'",
+  "log": "/tmp/opencode/ferrinux-smp-repro/slub-final2-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2385639,
+  "exit": 0,
+  "ended": 1798583962.501084,
+  "delivered_at": 1798583962.6274035
+}
