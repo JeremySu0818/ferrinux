@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Production RCU offline-owner integration through `slub_cpu_dead`.
+
+mod rcu_fixture;
+
+use buddy::{MIGRATE_UNMOVABLE, ZONE_DMA};
+use rcu::{RcuDataRef, RcuHead};
+use rcu_fixture::{test_cache, Storage};
+use slub::cpuhp::{
+    cpuhp_offline_with_owner, CpuhpRcuOwner, RcuOfflineOwner, CPUHP_OFFLINE, CPUHP_RCUTREE_PREP,
+};
+use slub::flush::register_slub_cpuhp;
+use slub::sheaf::{new_slab, SlubState};
+use slub::slab::{alloc_from_new_slab, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use std::sync::Mutex;
+
+static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn handle(rdp: &rcu::RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable for this operation.
+    unsafe { rdp.handle() }
+}
+
+fn cb(_head: *mut RcuHead) {}
+
+struct NoopOwner;
+
+impl CpuhpRcuOwner for NoopOwner {
+    fn report_dead(&mut self, _cpu: usize) {}
+    fn dead_cpu(&mut self, _cpu: usize) {}
+    fn migrate_callbacks(&mut self, _outgoing: usize, _destination: usize) {}
+}
+
+fn duplicate_cb(
+    _state: &mut SlubState,
+    _model: &mut buddy::BuddyObjModel<'_>,
+    _zonelist: &[usize],
+    _cpu: usize,
+) -> Result<(), SlabError> {
+    Ok(())
+}
+
+#[test]
+fn offline_owner_preserves_reader_and_migrates_callback() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.state.gp_seq = 12;
+        gp.state.gp_state = rcu::gp::RCU_GP_DOING_FQS;
+        gp.node.gp_seq = 12;
+        gp.node.qsmask = 0b10;
+    }
+
+    task::set_current_on_cpu(1, 1);
+    task::rcu_read_lock();
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    let mut cache = test_cache(0);
+    cache.sheaf_capacity = 4;
+    let id = state.registry.insert(cache).unwrap();
+    let main0 = state.sheaf_pool.alloc(id, 4).unwrap();
+    state.cache_sheaves[id as usize].percpu[0].main = main0;
+    let main1 = state.sheaf_pool.alloc(id, 4).unwrap();
+    state.cache_sheaves[id as usize].percpu[1].main = main1;
+    state.barns[id as usize].allocated = true;
+    let zones = [ZONE_DMA];
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &zones,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let snapshot = *state.registry.get(id).unwrap();
+    let mut out = [0u64; 1];
+    alloc_from_new_slab(
+        &mut model,
+        &mut state.node_lists[id as usize],
+        &snapshot,
+        slab.base_pfn,
+        &mut out,
+        1,
+    )
+    .unwrap();
+    state.sheaf_pool.get_mut(main1).unwrap().objects[0] = out[0];
+    state.sheaf_pool.get_mut(main1).unwrap().size = 1;
+    register_slub_cpuhp(&mut state).unwrap();
+
+    let mut head = Box::new(RcuHead {
+        next: core::ptr::null_mut(),
+        func: None,
+    });
+    let head_ptr = Box::as_mut_ptr(&mut head);
+    {
+        let mut gp = rcu::gp::gp_state();
+        let cpus = rcu::gp::rcu_data_cpus();
+        // SAFETY: the callback head and per-CPU cells remain stable and owned
+        // until migration and the final observation.
+        unsafe {
+            rcu::call_rcu(handle(&cpus[1]), &mut *head, Some(cb), true, true, &mut gp);
+        }
+    }
+
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+    cpuhp_offline_with_owner(&mut state, &mut model, &zones, 1, 0, &mut owner).unwrap();
+    drop(owner);
+
+    {
+        let gp = rcu::gp::gp_state();
+        assert_eq!(gp.state.n_online_cpus, 1);
+        assert_eq!(gp.node.qsmaskinitnext & 0b10, 0);
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        assert!(!cpus[1].cpu_started);
+        assert!(!cpus[1].cblist.is_enabled());
+        assert_eq!(cpus[1].cblist.n_cbs(), 0);
+        let mut current = cpus[0].cblist.head();
+        let mut found = false;
+        while !current.is_null() {
+            if current == head_ptr {
+                found = true;
+                break;
+            }
+            current = unsafe { (*current).next };
+        }
+        assert!(found, "the outgoing callback was not migrated");
+    }
+    assert!(!state.cpu_online[1]);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
+    assert!(!state.cpus[1].interrupts_enabled());
+    assert!(state.cpus[0].interrupts_enabled());
+    assert_eq!(state.sheaf_pool.get(main1).unwrap().size, 0);
+    assert_eq!(task::task_mut(1).rcu_read_lock_nesting, 1);
+
+    task::set_current_on_cpu(1, 1);
+    task::rcu_read_unlock();
+    assert_eq!(task::task_mut(1).rcu_read_lock_nesting, 0);
+}
+
+#[test]
+fn owner_rejects_uninitialized_rcu() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(1);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+
+    assert!(matches!(
+        RcuOfflineOwner::new(0),
+        Err(SlabError::RcuCpuUnavailable(0))
+    ));
+}
+
+#[test]
+fn owner_rejects_unstarted_destination() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(1);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0001);
+    task::set_current_on_cpu(0, 0);
+
+    let owner = RcuOfflineOwner::new(0).unwrap();
+    assert_eq!(owner.validate(0, 1), Err(SlabError::RcuCpuUnavailable(1)));
+}
+
+#[test]
+fn owner_rejects_duplicate_rcutree_callback() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state
+        .cpuhp
+        .setup_state_nocalls(
+            CPUHP_RCUTREE_PREP,
+            Some("duplicate-rcu-prepare"),
+            None,
+            Some(duplicate_cb),
+        )
+        .unwrap();
+    let mut owner = NoopOwner;
+
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner),
+        Err(SlabError::CpuhpBusy(CPUHP_RCUTREE_PREP))
+    );
+}

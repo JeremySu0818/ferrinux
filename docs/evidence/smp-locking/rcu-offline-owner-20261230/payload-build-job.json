@@ -1,0 +1,23 @@
+{
+  "id": "f4c31599bd3b",
+  "state": "passed",
+  "started": 1798578076.7884967,
+  "head": "87b596b1579f95cf6aed8ffd961bfe414fb51a83",
+  "snapshot": "live",
+  "why": "Build the production RCU offline owner",
+  "work": "Finalize the offline-owner evidence while the production payload builds",
+  "resume": "Inspect the build record and image verification, then run the QEMU matrix; keep smp, offline, grace, task, flush, and irq gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone rcu-offline-owner-20261230 --record build-record-rcu-offline-owner-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/rcu-owner-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2159105,
+  "exit": 0,
+  "ended": 1798578090.6546295,
+  "delivered_at": 1798578090.8115988
+}

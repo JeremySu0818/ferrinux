@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/smp_offline_owner.rs (target/debug/deps/smp_offline_owner-1e5ad8d5134c9e8c)
+
+running 1 test
+test offline_owner_preserves_reader_and_migrates_callback ... FAILED
+
+failures:
+
+---- offline_owner_preserves_reader_and_migrates_callback stdout ----
+
+thread 'offline_owner_preserves_reader_and_migrates_callback' (2140182) panicked at mm/slub/tests/smp_offline_owner.rs:112:9:
+assertion `left == right` failed
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    offline_owner_preserves_reader_and_migrates_callback
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_offline_owner`
+
+Exit 101

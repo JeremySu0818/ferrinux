@@ -29,6 +29,8 @@ use crate::slab::SlabError;
 pub const CPUHP_OFFLINE: i32 = 0;
 /// `CPUHP_SLUB_DEAD` (include/linux/cpuhotplug.h:71).
 pub const CPUHP_SLUB_DEAD: i32 = 10;
+/// `CPUHP_RCUTREE_PREP` (include/linux/cpuhotplug.h:104).
+pub const CPUHP_RCUTREE_PREP: i32 = 43;
 /// `CPUHP_BRINGUP_CPU` (include/linux/cpuhotplug.h:125), the last
 /// control-CPU/BP state before the AP STARTING section.
 pub const CPUHP_BRINGUP_CPU: i32 = 83;
@@ -215,6 +217,137 @@ impl Drop for CpuhpTransitionGuard<'_> {
     }
 }
 
+/// RCU operations owned by one serialized offline transition.
+///
+/// The owner is called at the pinned points: the outgoing CPU's QS report,
+/// the `CPUHP_RCUTREE_PREP` count update, and callback migration after the
+/// control-CPU down walk. Validation happens before any state mutation.
+pub trait CpuhpRcuOwner {
+    fn validate(&self, _outgoing: usize, _destination: usize) -> Result<(), SlabError> {
+        Ok(())
+    }
+
+    fn report_dead(&mut self, cpu: usize);
+    fn dead_cpu(&mut self, cpu: usize);
+    fn migrate_callbacks(&mut self, outgoing: usize, destination: usize);
+}
+
+struct OfflineRcuContext<'a> {
+    owner: &'a mut dyn CpuhpRcuOwner,
+    destination: usize,
+}
+
+/// Restore the destination CPU's IRQ word after callback migration, including
+/// unwinding. The outgoing CPU remains interrupt-disabled after its death.
+struct CpuIrqGuard<'a> {
+    cpu: &'a crate::lock::CpuState,
+    saved: bool,
+}
+
+impl<'a> CpuIrqGuard<'a> {
+    fn new(cpu: &'a crate::lock::CpuState) -> Self {
+        let saved = cpu.interrupts_enabled();
+        cpu.replace_interrupts_enabled(false);
+        Self { cpu, saved }
+    }
+}
+
+impl Drop for CpuIrqGuard<'_> {
+    fn drop(&mut self) {
+        self.cpu.restore_interrupts_enabled(self.saved);
+    }
+}
+
+/// A production RCU owner backed by the real GP machine, per-CPU bank, and
+/// outgoing task. The guards are acquired in the established GP-then-bank
+/// order and held for the complete offline operation.
+pub struct RcuOfflineOwner {
+    gp: rcu::slot::Guard<rcu::gp::Machine>,
+    cpus: rcu::slot::SharedGuard<[rcu::RcuDataCell; rcu::gp::RCU_MODEL_CPUS]>,
+    task_id: usize,
+}
+
+impl RcuOfflineOwner {
+    pub fn new(task_id: usize) -> Result<Self, SlabError> {
+        if task_id >= task::nr_tasks() {
+            return Err(SlabError::RcuCpuUnavailable(task_id));
+        }
+        let (gp, cpus) = loop {
+            if let Some(state) = rcu::gp::try_poll_state() {
+                break state;
+            }
+            core::hint::spin_loop();
+        };
+        if gp.state.ncpus == 0 {
+            return Err(SlabError::RcuCpuUnavailable(task_id));
+        }
+        Ok(Self { gp, cpus, task_id })
+    }
+}
+
+#[allow(unsafe_code)]
+impl CpuhpRcuOwner for RcuOfflineOwner {
+    fn validate(&self, outgoing: usize, destination: usize) -> Result<(), SlabError> {
+        if task::task_cpu(self.task_id) != outgoing {
+            return Err(SlabError::CpuMigrationBlocked(outgoing));
+        }
+        if destination >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(destination));
+        }
+        if !self.cpus[outgoing].cpu_started {
+            return Err(SlabError::RcuCpuUnavailable(outgoing));
+        }
+        if !self.cpus[destination].cpu_started {
+            return Err(SlabError::RcuCpuUnavailable(destination));
+        }
+        Ok(())
+    }
+
+    fn report_dead(&mut self, cpu: usize) {
+        assert!(
+            self.cpus[cpu].cpu_started,
+            "outgoing RCU CPU is not started"
+        );
+        assert_eq!(
+            task::task_cpu(self.task_id),
+            cpu,
+            "outgoing task CPU mismatch"
+        );
+        let mut current = task::task_mut(self.task_id);
+        // SAFETY: the owner holds the GP and per-CPU bank guards for the whole
+        // transition, and the task guard keeps the reader alive for the report.
+        unsafe {
+            self.gp
+                .rcutree_report_cpu_dead(&self.cpus[..], cpu, &mut *current)
+        };
+    }
+
+    fn dead_cpu(&mut self, _cpu: usize) {
+        assert!(
+            self.gp.state.n_online_cpus > 0,
+            "RCU online count underflow"
+        );
+        self.gp.rcutree_dead_cpu();
+    }
+
+    fn migrate_callbacks(&mut self, outgoing: usize, destination: usize) {
+        assert!(
+            !self.cpus[outgoing].cpu_started,
+            "outgoing RCU CPU still started"
+        );
+        assert!(
+            self.cpus[destination].cpu_started,
+            "migration destination is not started"
+        );
+        // SAFETY: both cells and every callback head remain stable under the
+        // owner's GP and per-CPU bank guards.
+        unsafe {
+            self.gp
+                .rcutree_migrate_callbacks(&self.cpus[..], outgoing, destination)
+        };
+    }
+}
+
 /// Roll back the state after a failed down callback.
 ///
 /// `cpuhp_next_state` decrements `st->state` before invoking the callback.
@@ -283,7 +416,42 @@ pub fn cpuhp_offline(
         return Err(SlabError::CpuhpTransitionActive);
     }
     let guard = CpuhpTransitionGuard::new(state);
-    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu)
+    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, None)
+}
+
+/// Run the offline walk with an explicit RCU owner. The destination must be a
+/// different online CPU; validation and the owner's task/CPU checks happen
+/// before any mask or callback state changes.
+pub fn cpuhp_offline_with_owner(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    destination: usize,
+    owner: &mut dyn CpuhpRcuOwner,
+) -> Result<(), SlabError> {
+    if cpu >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(cpu));
+    }
+    if state.cpuhp.transition_active {
+        return Err(SlabError::CpuhpTransitionActive);
+    }
+    if state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE {
+        return cpuhp_offline(state, model, zonelist, cpu);
+    }
+    if state.cpuhp.callback(CPUHP_RCUTREE_PREP, false).is_some() {
+        return Err(SlabError::CpuhpBusy(CPUHP_RCUTREE_PREP));
+    }
+    if destination >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(destination));
+    }
+    if destination == cpu || !state.cpu_online[destination] {
+        return Err(SlabError::RcuBarrierStall);
+    }
+    owner.validate(cpu, destination)?;
+    let guard = CpuhpTransitionGuard::new(state);
+    let mut context = OfflineRcuContext { owner, destination };
+    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, Some(&mut context))
 }
 
 fn cpuhp_offline_inner(
@@ -291,6 +459,7 @@ fn cpuhp_offline_inner(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
     cpu: usize,
+    mut rcu: Option<&mut OfflineRcuContext>,
 ) -> Result<(), SlabError> {
     if cpu >= NR_POSSIBLE_CPUS {
         return Err(SlabError::CpuOutOfRange(cpu));
@@ -312,6 +481,11 @@ fn cpuhp_offline_inner(
     if previous == CPUHP_OFFLINE {
         return Ok(());
     }
+    if let Some(context) = rcu.as_mut() {
+        // The outgoing CPU must not introduce a new reader after this point.
+        state.cpus[cpu].set_interrupts_enabled(false);
+        context.owner.report_dead(cpu);
+    }
 
     let mut current = previous;
     while current > CPUHP_OFFLINE {
@@ -320,6 +494,11 @@ fn cpuhp_offline_inner(
         let step = current;
         current -= 1;
         state.cpuhp.cpu_state[cpu] = current;
+        if step == CPUHP_RCUTREE_PREP {
+            if let Some(context) = rcu.as_mut() {
+                context.owner.dead_cpu(cpu);
+            }
+        }
         if let Some(callback) = state.cpuhp.callback(step, false) {
             if let Err(error) = callback(state, model, zonelist, cpu) {
                 state.cpuhp.last_error[cpu] = Some(error);
@@ -333,6 +512,10 @@ fn cpuhp_offline_inner(
         // recorded boundary, while control flow stays identical.
     }
     state.cpuhp.cpu_state[cpu] = CPUHP_OFFLINE;
+    if let Some(context) = rcu {
+        let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
+        context.owner.migrate_callbacks(cpu, context.destination);
+    }
     Ok(())
 }
 

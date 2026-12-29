@@ -1,0 +1,23 @@
+{
+  "id": "cf9a9bb8814d",
+  "state": "passed",
+  "started": 1798578243.780022,
+  "head": "87b596b1579f95cf6aed8ffd961bfe414fb51a83",
+  "snapshot": "live",
+  "why": "Build the validated RCU offline owner",
+  "work": "Finalize the owner-validation evidence while the production payload builds",
+  "resume": "Inspect the build record and image verification, then run the QEMU matrix; keep all offline and dependent gates open",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone rcu-offline-owner-validation-20261230 --record build-record-rcu-offline-owner-validation-20261230.json",
+  "log": "/tmp/opencode/ferrinux-smp-repro/rcu-owner-validation-payload-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2181186,
+  "exit": 0,
+  "ended": 1798578257.949148,
+  "delivered_at": 1798578258.0702631
+}

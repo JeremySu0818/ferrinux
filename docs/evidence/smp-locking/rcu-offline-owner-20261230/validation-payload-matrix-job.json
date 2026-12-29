@@ -1,0 +1,23 @@
+{
+  "id": "a42cb5572b13",
+  "state": "passed",
+  "started": 1798578290.4938946,
+  "head": "87b596b1579f95cf6aed8ffd961bfe414fb51a83",
+  "snapshot": "live",
+  "why": "Boot the validated RCU offline owner payload",
+  "work": "Finalize the owner-validation evidence while the immutable image runs the 20-check matrix",
+  "resume": "Inspect all matrix checks, retries, image hashes and raw logs before ACK; all offline and dependent gates remain open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh rcu-offline-owner-validation-20261230 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/ferrinux-smp-repro/rcu-owner-validation-payload-matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2187122,
+  "exit": 0,
+  "ended": 1798578309.7708862,
+  "delivered_at": 1798578309.934991
+}
