@@ -43,9 +43,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   every possible CPU, and inline plus linked offline migration preserve
   done/pending order; see `docs/design/offline-inline-migration.md`,
   `docs/design/offline-linked-migration.md`, and the corresponding evidence
-  directories. The kernel `rcu_barrier_entrain` helper/state is implemented and
-  host-tested, but the full blocking driver and live offline transition remain
-  open. Earlier payload build/verify and QEMU pass 20/20 for the two queue units
+  directories. The kernel `rcu_barrier_entrain` helper/state and serialized
+  offline/barrier model are implemented and Miri-tested, but live offline
+  transition and hotplug integration remain open. Earlier payload build/verify
+  and QEMU pass 20/20 for the two queue units
   (four metadata conditions skipped; inline migration used one bounded
   `flag2048` PIT retry); see `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/`
   and `docs/evidence/smp-locking/qemu-offline-inline-migration-20261229/`.
@@ -53,9 +54,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   regressed in `rust/kernel/rcu/tests/boot_concurrency.rs`; see
   `docs/design/cpuhp-boot-state.md` and
   `docs/evidence/smp-locking/rcu-online-snapshots-20261229/`. This verifies the
-  starting/retry snapshot transition only. Offline callback ownership, the full
-  blocking barrier driver, and the full SLUB SMP Miri gate remain open; the
-  barrier helper/state itself is covered by `barrier_tests.rs`.
+  starting/retry snapshot transition only. The serialized offline callback
+  transition and blocking barrier driver are covered by the 2026-12-30 candidate;
+  live hotplug and the full SLUB SMP Miri gate remain open.
+- The 2026-12-30 whole-`RcuData` candidate preserves embedded callback layouts
+  with stable cell/handle access and adds serialized offline/barrier and
+  descriptor-insertion rollback coverage. Official staged workspace passes 2094,
+  focused Miri passes 43 plus layout 1, and combined SLUB passes 358 in both
+  profiles. Evidence: `docs/evidence/smp-locking/rcu-whole-access-20261230/`.
+  Live hotplug, the full 149-test SLUB SMP Miri group, dynamic registry storage,
+  and pool release/stale-handle gates remain open.
 - Offline GP boot snapshots are initialized in the same RCU path and checked
   to remain unchanged during starting; see
   `docs/evidence/smp-locking/rcu-offline-boot-snapshots-20261229/`. Dead

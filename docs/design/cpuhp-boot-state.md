@@ -72,13 +72,12 @@ RCU online integration and live CPU hotplug remain separate open work.
 
 The pinned `rcutree_report_cpu_dead` (`kernel/rcu/tree.c:4468-4515`) reports a
 required quiescent state before clearing `qsmaskinitnext`, and
-`rcutree_dead_cpu` (`:4580-4583`) decrements `n_online_cpus`. The current Rust
-RCU model still has no corresponding production offline operation; `cpuhp_offline`
-covers only the SLUB callback registry. The linked queue transfer and kernel
-barrier helper/state now exist, but they do not supply the dead-CPU mask/count
-transition. Do not claim RCU offline closure. The next unit must define the
-owner and locking for a reader spanning offline, callback migration, and retry,
-and test those transitions through real callers.
+`rcutree_dead_cpu` (`:4580-4583`) decrements `n_online_cpus`. The serialized Rust
+model now implements that mask/count transition and callback migration, but it
+has no live CPU-hotplug caller yet; `cpuhp_offline` still covers only the SLUB
+callback registry. Do not claim live RCU offline closure. The remaining unit must
+connect the real owner and locking for a reader spanning offline, callback
+migration, and retry, and test those transitions through production callers.
 
 ## Offline counterexample and regression plan
 
@@ -114,10 +113,11 @@ fields and helper operations and tests them in `barrier_tests.rs`. The SLUB
 linked transfer has its own safe queue representation and does not silently
 claim to be the same callback-list implementation.
 
-The remaining offline work is the production dead-CPU driver: it must capture
-the dead sequence/state, report the required quiescent state, migrate callbacks
-through the real owner, and only then update masks/counts. The full blocking
-kernel `rcu_barrier` driver and live hotplug integration are still open.
+The serialized model dead-CPU driver and blocking `rcu_barrier` driver now cover
+those transitions and are Miri-tested. The remaining offline work is to connect
+them to the production hotplug owner and caller, including real locking and
+reader lifetime, and to verify live SMP/IRQ behavior. Live hotplug integration
+remains open.
 
 ## RCU model prerequisites
 

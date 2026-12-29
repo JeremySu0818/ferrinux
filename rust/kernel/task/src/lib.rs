@@ -356,7 +356,7 @@ pub fn poll_grace_period(wait: &mut Option<u64>) -> bool {
     poll_grace_period_impl(wait, 0, 0, false).expect("RCU BSP is offline")
 }
 
-fn require_rcu_cpu(rdp: &rcu::RcuData, cpu: usize) {
+fn require_rcu_cpu(rdp: &rcu::RcuDataCell, cpu: usize) {
     assert!(
         rdp.beenonline
             && rdp.grpmask == (1u64 << cpu)
@@ -366,21 +366,37 @@ fn require_rcu_cpu(rdp: &rcu::RcuData, cpu: usize) {
     );
 }
 
-fn poll_split(
+/// # Safety
+/// The caller must hold the stable, serialized per-CPU bank guard for all
+/// handles used by the nested polling operations.
+unsafe fn poll_split(
     gp: &mut rcu::gp::Machine,
-    cpus: &mut [rcu::RcuData],
+    cpus: &[rcu::RcuDataCell],
     caller_cpu: usize,
     gp_cpu: usize,
     target: u64,
 ) -> bool {
     if caller_cpu == gp_cpu {
-        gp.poll_normal(&mut cpus[caller_cpu], target)
+        // SAFETY: the caller's bank guard satisfies the handle contract.
+        gp.poll_normal(unsafe { cpus[caller_cpu].handle() }, target)
     } else if caller_cpu < gp_cpu {
-        let (left, right) = cpus.split_at_mut(gp_cpu);
-        gp.poll_normal_split(&mut left[caller_cpu], &mut right[0], target)
+        let (left, right) = cpus.split_at(gp_cpu);
+        // SAFETY: the two cells are distinct and both remain under the bank
+        // guard for the duration of the split poll.
+        gp.poll_normal_split(
+            unsafe { left[caller_cpu].handle() },
+            unsafe { right[0].handle() },
+            target,
+        )
     } else {
-        let (left, right) = cpus.split_at_mut(caller_cpu);
-        gp.poll_normal_split(&mut right[0], &mut left[gp_cpu], target)
+        let (left, right) = cpus.split_at(caller_cpu);
+        // SAFETY: the two cells are distinct and both remain under the bank
+        // guard for the duration of the split poll.
+        gp.poll_normal_split(
+            unsafe { right[0].handle() },
+            unsafe { left[gp_cpu].handle() },
+            target,
+        )
     }
 }
 
@@ -425,11 +441,12 @@ fn poll_grace_period_impl(
             return Err(cpu);
         }
     }
-    let Some((mut gp, mut cpus)) = rcu::gp::try_poll_state() else {
+    let Some((mut gp, cpus)) = rcu::gp::try_poll_state() else {
         return Ok(false);
     };
     if gp.state.ncpus == 0 && caller_cpu == 0 && gp_cpu == 0 {
-        gp.boot_bsp(&mut cpus[0]);
+        // SAFETY: the shared bank guard keeps the BSP cell alive and serialized.
+        gp.boot_bsp(unsafe { cpus[0].handle() });
     }
     let online = gp.node.qsmaskinitnext;
     for cpu in [caller_cpu, gp_cpu] {
@@ -459,10 +476,11 @@ fn poll_grace_period_impl(
             if t.rcu_node_entry.next == 0 {
                 t.rcu_node_entry.init();
             }
-            gp.note_context_switch(&mut *t, &mut cpus[context_cpu], true);
+            // SAFETY: the shared bank guard covers this context-switch handle.
+            gp.note_context_switch(&mut *t, unsafe { cpus[context_cpu].handle() }, true);
         }
     }
-    let mut completed = poll_split(&mut gp, &mut *cpus, caller_cpu, gp_cpu, target);
+    let mut completed = unsafe { poll_split(&mut gp, &*cpus, caller_cpu, gp_cpu, target) };
     if schedule_remote && !completed && !gp.preempt_blocked_readers_cgp() {
         // A pending GP still owes quiescent states from the other online
         // CPUs. Run each in its own context; the GP thread's own QS was
@@ -472,14 +490,16 @@ fn poll_grace_period_impl(
             if cpu != gp_cpu && online & (1u64 << cpu) != 0 {
                 // The first event arms a newly started GP; the second
                 // reports the CPU's quiescent state for that GP.
-                gp.quiesce_cpu(&mut cpus[cpu]);
-                gp.quiesce_cpu(&mut cpus[cpu]);
+                // SAFETY: the shared bank guard covers each per-CPU QS handle.
+                gp.quiesce_cpu(unsafe { cpus[cpu].handle() });
+                // SAFETY: the shared bank guard covers each per-CPU QS handle.
+                gp.quiesce_cpu(unsafe { cpus[cpu].handle() });
             }
         }
         // Give the GP thread one bounded opportunity to finish after the
         // other CPUs report. A blocked reader or an unfinished CPU still
         // returns RcuGracePending rather than spinning or hiding the wait.
-        completed = poll_split(&mut gp, &mut *cpus, caller_cpu, gp_cpu, target);
+        completed = unsafe { poll_split(&mut gp, &*cpus, caller_cpu, gp_cpu, target) };
     }
     if completed {
         *wait = None;

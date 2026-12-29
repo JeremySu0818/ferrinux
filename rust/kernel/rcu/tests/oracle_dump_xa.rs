@@ -29,6 +29,24 @@ use xarray::*;
 
 const NUM_CPUS: usize = RCU_MODEL_CPUS; // the C harness geometry
 
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the caller keeps the corresponding cell or bank guard alive for
+    // the complete handle use.
+    unsafe { rdp.handle() }
+}
+
+fn with_this<R>(f: impl FnOnce(RcuDataRef) -> R) -> R {
+    let cpu = rcu_data_this_cpu();
+    // SAFETY: `cpu` holds the shared bank guard for the entire closure.
+    f(handle(cpu.cell()))
+}
+
+fn with_cpu<R>(cpu: usize, f: impl FnOnce(RcuDataRef) -> R) -> R {
+    let cpus = rcu_data_cpus();
+    // SAFETY: `cpus` holds the shared bank guard for the entire closure.
+    f(handle(&cpus[cpu]))
+}
+
 /// The pool identity of an entry (node entry addr|2) OR a plain node
 /// pointer (the parent field) — the C node_id's contract (the
 /// xarray oracle_dump's mirror).
@@ -94,9 +112,11 @@ impl Runner {
             m.boot_gp(NUM_CPUS);
         }
         {
-            let mut cpus = rcu_data_cpus();
-            for (c, r) in cpus.iter_mut().enumerate() {
-                *r = RcuData::zeroed();
+            let cpus = rcu_data_cpus();
+            for (c, r) in cpus.iter().enumerate() {
+                // SAFETY: scenario reset abandons every previous callback link.
+                unsafe { r.reset() };
+                let mut r = handle(r);
                 r.mynode_is_root = true;
                 r.grpmask = 1u64 << c;
                 r.beenonline = true;
@@ -331,9 +351,9 @@ impl Runner {
             "f" => node_cache().fail_next = a as i32,
             // ---- machine verbs (uppercase, the tests/oracle_dump.rs
             // models over the xarray-crate globals) ----
-            "W" => rcu_data_this_cpu().qlen_last_fqs_check = a,
+            "W" => with_this(|mut rdp| rdp.qlen_last_fqs_check = a),
             "G" => {
-                ret = gp_state().gp_init(&mut rcu_data_this_cpu()) as u64;
+                ret = with_this(|rdp| gp_state().gp_init(rdp)) as u64;
                 if ret != 0 {
                     self.first_fqs = true; /* fqs_loop entry */
                 }
@@ -341,9 +361,10 @@ impl Runner {
             "Q" => {
                 let cpu = a as usize;
                 assert!(cpu < NUM_CPUS, "Q cpu out of range");
-                let rdp = &mut rcu_data_cpus()[cpu];
-                gp_state().rcu_qs(rdp);
-                gp_state().check_quiescent_state(rdp);
+                with_cpu(cpu, |rdp| {
+                    gp_state().rcu_qs(rdp);
+                    gp_state().check_quiescent_state(rdp);
+                });
             }
             "C" => {
                 // the fqs-loop EXIT gate -> rcu_gp_cleanup (the C
@@ -356,7 +377,7 @@ impl Runner {
                     && !machine.preempt_blocked_readers_cgp();
                 drop(machine);
                 if go {
-                    gp_state().gp_cleanup(&mut rcu_data_this_cpu());
+                    with_this(|rdp| gp_state().gp_cleanup(rdp));
                     ret = 1;
                 } else {
                     ret = 0;
@@ -365,24 +386,28 @@ impl Runner {
             "F" => {
                 assert!(gp_state().gp_in_progress(), "F without a GP");
                 gp_state().state.gp_state = gp::RCU_GP_DOING_FQS;
-                gp_state().gp_fqs(self.first_fqs, &mut *rcu_data_cpus(), &self.ct);
+                let cpus = rcu_data_cpus();
+                // SAFETY: the shared bank guard keeps every cell stable and
+                // serialized for this FQS scan.
+                unsafe { gp_state().gp_fqs(self.first_fqs, &*cpus, &self.ct) };
                 self.first_fqs = false;
             }
             "S" => {
                 let cpu = a as usize;
                 assert!(cpu < NUM_CPUS, "S cpu out of range");
                 let user = bb != 0;
-                let mut cpus = rcu_data_cpus();
                 // The corpus-xa grammar never boots the task pool;
                 // the C harness's constant zeroed current (its
                 // flavor-hook nesting 0) — inert, M-B.32.
-                gp_state().rcu_sched_clock_irq(&mut cpus[cpu], user, &mut *task::task_mut(0));
+                with_cpu(cpu, |rdp| {
+                    gp_state().rcu_sched_clock_irq(rdp, user, &mut *task::task_mut(0))
+                });
             }
             "R" => {
                 // ONE RCU_SOFTIRQ dispatch + the frozen rcu_core on
                 // cpu 0 (the acting/canonical global slot).
                 gp_state().si_pending = false;
-                gp_state().rcu_core(&mut rcu_data_this_cpu(), &mut *task::task_mut(0));
+                with_this(|rdp| gp_state().rcu_core(rdp, &mut *task::task_mut(0)));
             }
             other => panic!("corpus-xa: unknown op {other}"),
         }

@@ -1234,3 +1234,27 @@ fn ic9_sub_units() {
     // 39-cache type-major sequence).
     assert_eq!(ALL_KMALLOC_TYPES.len() * KMALLOC_CREATE_INDEXES.len(), 39);
 }
+
+#[test]
+fn descriptor_insert_failure_does_not_leak_object() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64, 1001]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+
+    desc_zalloc(&mut state, &mut model, &zonelist).unwrap();
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), 1);
+    while state.registry.len() < slub::slab::CACHE_CAP {
+        state.registry.insert(KmemCache::new_zero()).unwrap();
+    }
+    let before = slabmem::inuse(&model, 1000).unwrap();
+    assert_eq!(
+        desc_zalloc(&mut state, &mut model, &zonelist),
+        Err(SlabError::CacheRegistryOverflow)
+    );
+    assert_eq!(slabmem::inuse(&model, 1000).unwrap(), before);
+    assert_eq!(state.registry.len(), slub::slab::CACHE_CAP);
+}

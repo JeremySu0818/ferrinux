@@ -1,0 +1,25 @@
+# Official staged-input workspace gate (from the temporary worktree)
+CARGO_TARGET_DIR=/tmp/opencode/rcu-worktree-exercise-target python3 tools/tests/context.py --exercise docs/evidence/smp-locking/rcu-whole-access-20261230/workspace-final.log.gz
+# Result: exit 0; 2094 passed. workspace.log.gz records the quota failure and
+# workspace-retry.log.gz records an earlier successful run; both are retained.
+
+# Formatting and lint
+cargo fmt --check -p rcu -p task -p xarray -p slub
+CARGO_TARGET_DIR=/tmp/opencode/rcu-worktree-clippy-target cargo clippy --locked -p rcu -p task -p xarray -p slub --all-targets
+
+# Focused Miri on the exact worktree snapshot
+MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' CARGO_TARGET_DIR=/tmp/opencode/rcu-worktree-miri-target cargo +nightly miri test --locked -p rcu --test barrier_tests --test offline_tests --test barrier_driver_tests --test gp_tests --test call_rcu_tests --test boot_concurrency --test oracle_dump --test oracle_dump_xa --test oracle_dump_task
+MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' CARGO_TARGET_DIR=/tmp/opencode/rcu-worktree-miri-target cargo +nightly miri test --locked -p rcu --test data_layout_tests
+
+# Release profile on the same snapshot
+CARGO_TARGET_DIR=/tmp/opencode/rcu-worktree-release-target cargo test --release --locked -p rcu -p task -p xarray -p slub
+
+# SLUB and descriptor evidence from the identical combined source export
+CARGO_TARGET_DIR=/tmp/opencode/rcu-descriptor-probe-target cargo test --locked -p slub --test rcu_tests
+CARGO_TARGET_DIR=/tmp/opencode/rcu-descriptor-probe-target cargo test --locked -p slub --test init_chain_tests
+CARGO_TARGET_DIR=/tmp/opencode/rcu-descriptor-probe-target cargo test --locked -p slub
+CARGO_TARGET_DIR=/tmp/opencode/rcu-descriptor-probe-release-target cargo test --release --locked -p slub
+
+# Prior full callback-list Miri run; the layout assertion was subsequently moved
+# to data_layout_tests.rs so this target did not need to be repeated.
+MIRIFLAGS='-Zmiri-ignore-leaks -Zmiri-preemption-rate=0.1' CARGO_TARGET_DIR=/tmp/opencode/rcu-whole-probe-miri-target cargo +nightly miri test --locked -p rcu --test segcblist_tests

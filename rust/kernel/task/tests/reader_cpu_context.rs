@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use rcu::gp::{boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, DEFER_QS_IDLE, DEFER_QS_PENDING};
-use rcu::RcuData;
+use rcu::{RcuDataCell, RcuDataRef};
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // the complete operation.
+    unsafe { rdp.handle() }
+}
 
 fn reset() {
     task::boot_task_pool(1);
     gp_state().reset_scenario();
-    let mut cpus = rcu_data_cpus();
-    for rdp in cpus.iter_mut() {
-        *rdp = RcuData::zeroed();
+    let cpus = rcu_data_cpus();
+    for rdp in cpus.iter() {
+        // SAFETY: scenario reset abandons every previous callback and reader.
+        unsafe {
+            rdp.reset();
+        }
     }
 }
 
 fn arm_reader() {
     boot_smp_cpus_if_needed(0b1111);
     {
-        let mut cpus = rcu_data_cpus();
-        cpus[0].defer_qs_pending = DEFER_QS_PENDING;
-        cpus[1].defer_qs_pending = DEFER_QS_PENDING;
+        let cpus = rcu_data_cpus();
+        let mut rdp0 = handle(&cpus[0]);
+        let mut rdp1 = handle(&cpus[1]);
+        rdp0.defer_qs_pending = DEFER_QS_PENDING;
+        rdp1.defer_qs_pending = DEFER_QS_PENDING;
     }
     let mut task = task::current();
     task.rcu_read_lock_nesting = 1;
@@ -104,8 +115,9 @@ fn reader_uses_the_callers_cpu_slot() {
     reset();
     boot_smp_cpus_if_needed(0b0101);
     {
-        let mut cpus = rcu_data_cpus();
-        cpus[2].grpmask = 0;
+        let cpus = rcu_data_cpus();
+        let mut rdp = handle(&cpus[2]);
+        rdp.grpmask = 0;
     }
     assert!(std::panic::catch_unwind(|| boot_smp_cpus_if_needed(0b0111)).is_err());
     {
@@ -176,8 +188,8 @@ fn reader_uses_the_callers_cpu_slot() {
     reset();
     {
         let mut gp = gp_state();
-        let mut cpus = rcu_data_cpus();
-        gp.boot_bsp(&mut cpus[0]);
+        let cpus = rcu_data_cpus();
+        gp.boot_bsp(handle(&cpus[0]));
         assert_eq!(gp.state.ncpus, 1);
     }
     boot_smp_cpus_if_needed(0b1111);

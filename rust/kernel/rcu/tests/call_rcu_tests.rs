@@ -24,6 +24,12 @@ fn head() -> Box<RcuHead> {
     })
 }
 
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: each fixture keeps its cell at a stable address and serializes
+    // all handle use for the duration of the test.
+    unsafe { rdp.handle() }
+}
+
 // Compare the exact stored pointers. Reifying the same function
 // again can yield a different address (including under Miri).
 static CB_A: unsafe fn(*mut RcuHead) = cb_a;
@@ -51,10 +57,11 @@ fn first_call_inits_the_disabled_cblist_and_enqueues() {
     // tree.c:3188-3198 — the early-boot branch: not enabled + empty
     // -> rcu_segcblist_init, drop through to enqueue.
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let rdp = handle(&rdp_cell);
     assert!(!rdp.cblist.is_enabled());
     let mut h = head();
-    unsafe { call_rcu(&mut rdp, &mut *h, Some(CB_A), false, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h, Some(CB_A), false, true, &mut m) };
     assert!(rdp.cblist.is_enabled());
     assert_eq!(rdp.cblist.n_cbs(), 1);
     assert_eq!(rdp.cblist.get_seglen(RCU_NEXT_TAIL), 1);
@@ -66,12 +73,13 @@ fn first_call_inits_the_disabled_cblist_and_enqueues() {
 #[test]
 fn enqueues_are_fifo_with_func_stored() {
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let rdp = handle(&rdp_cell);
     let mut hs: Vec<_> = (0..3).map(|_| head()).collect();
     unsafe {
         for (i, h) in hs.iter_mut().enumerate() {
             call_rcu(
-                &mut rdp,
+                rdp,
                 &mut **h,
                 if i == 1 { Some(CB_B) } else { Some(CB_A) },
                 false,
@@ -102,15 +110,16 @@ fn enqueues_are_fifo_with_func_stored() {
 fn null_func_returns_without_enqueuing() {
     // tree.c:3163-3165 (WARN_ON_ONCE(!func) -> return).
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let rdp = handle(&rdp_cell);
     let mut h = head();
-    unsafe { call_rcu(&mut rdp, &mut *h, None, false, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h, None, false, true, &mut m) };
     // Nothing enqueued; the cblist stays untouched (never even
     // init'd); the head's fields were NOT written.
     assert_eq!(cblist_state(&rdp.cblist), (0, [0, 0, 0, 0], false, true));
     assert!(h.func.is_none());
     // And a subsequent REAL call works normally.
-    unsafe { call_rcu(&mut rdp, &mut *h, Some(CB_A), false, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h, Some(CB_A), false, true, &mut m) };
     assert_eq!(rdp.cblist.n_cbs(), 1);
 }
 
@@ -120,13 +129,14 @@ fn disabled_nonempty_cblist_drops_through_without_reinit() {
     // NON-empty cblist (the WARN case; diagnostics elided, control
     // flow continues) drops through to the plain enqueue.
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let mut rdp = handle(&rdp_cell);
     rdp.cblist.init();
     let mut h0 = head();
-    unsafe { call_rcu(&mut rdp, &mut *h0, Some(CB_A), false, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h0, Some(CB_A), false, true, &mut m) };
     rdp.cblist.disable();
     let mut h1 = head();
-    unsafe { call_rcu(&mut rdp, &mut *h1, Some(CB_A), false, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h1, Some(CB_A), false, true, &mut m) };
     assert!(!rdp.cblist.is_enabled()); // NOT re-inited
     assert_eq!(rdp.cblist.n_cbs(), 2);
     assert_eq!(rdp.cblist.get_seglen(RCU_NEXT_TAIL), 2);
@@ -140,10 +150,11 @@ fn irqs_disabled_gates_the_kick_guard() {
     // qlen_last_fqs_check so the gate is observable: the machine's
     // note_gp_changes CALLS-IN counter.)
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let mut rdp = handle(&rdp_cell);
     rdp.qlen_last_fqs_check = -(DEFAULT_RCU_QHIMARK); // guard: n_cbs > 0
     let mut h = head();
-    unsafe { call_rcu(&mut rdp, &mut *h, Some(CB_A), true, true, &mut m) };
+    unsafe { call_rcu(rdp, &mut *h, Some(CB_A), true, true, &mut m) };
     assert_eq!(rdp.cblist.n_cbs(), 1); // enqueued anyway
     assert_eq!(m.note_calls, 0); // gated before the guard
                                  // Same state, irqs enabled: the guard fires and — M-B.26 — the
@@ -153,10 +164,11 @@ fn irqs_disabled_gates_the_kick_guard() {
                                  // rcu_start_this_gp): gp_flags gains RCU_GP_FLAG_INIT and
                                  // rnp->gp_seq_needed = rcu_seq_snap(0) = 4.
     let mut m2 = Machine::new();
-    let mut rdp2 = RcuData::zeroed();
+    let rdp2_cell = RcuDataCell::zeroed();
+    let mut rdp2 = handle(&rdp2_cell);
     rdp2.qlen_last_fqs_check = -(DEFAULT_RCU_QHIMARK);
     let mut h2 = head();
-    unsafe { call_rcu(&mut rdp2, &mut *h2, Some(CB_A), false, true, &mut m2) };
+    unsafe { call_rcu(rdp2, &mut *h2, Some(CB_A), false, true, &mut m2) };
     assert_eq!(m2.note_calls, 1);
     assert_eq!(m2.state.gp_flags, gp::RCU_GP_FLAG_INIT);
     assert_eq!(m2.node.gp_seq_needed, 4);
@@ -168,21 +180,23 @@ fn kick_guard_is_strict_greater_than() {
     // tree.c:3081: n_cbs > qlen + qhimark — the equality boundary
     // (the machine's note counter exposes the guard's evaluation).
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let mut rdp = handle(&rdp_cell);
     rdp.qlen_last_fqs_check = 10 - DEFAULT_RCU_QHIMARK; // qlen+qhi = 10
     rdp.cblist.init();
     // Synthetic seglen bump (the guard reads n_cbs only):
     rdp.cblist.set_len(10);
     let mut h = head();
-    unsafe { call_rcu(&mut rdp, &mut *h, Some(CB_A), false, true, &mut m) }; // n_cbs 11
+    unsafe { call_rcu(rdp, &mut *h, Some(CB_A), false, true, &mut m) }; // n_cbs 11
     assert_eq!(m.note_calls, 1);
     let mut m2 = Machine::new();
-    let mut rdp2 = RcuData::zeroed();
+    let rdp2_cell = RcuDataCell::zeroed();
+    let mut rdp2 = handle(&rdp2_cell);
     rdp2.qlen_last_fqs_check = 10 - DEFAULT_RCU_QHIMARK; // qlen+qhi = 10
     rdp2.cblist.init();
     rdp2.cblist.set_len(9); // +1 = 10 == boundary -> NO fire
     let mut h2 = head();
-    unsafe { call_rcu(&mut rdp2, &mut *h2, Some(CB_A), false, true, &mut m2) };
+    unsafe { call_rcu(rdp2, &mut *h2, Some(CB_A), false, true, &mut m2) };
     assert_eq!(m2.note_calls, 0);
     assert_eq!(m2.state.gp_flags, 0);
 }
@@ -192,11 +206,12 @@ fn reference_qhimark_is_unreachable_for_a_boot_corpus() {
     // The recorded untested-case evidence: 256 enqueues (the oracle
     // pool bound) keep the guard FALSE at the reference qhimark.
     let mut m = Machine::new();
-    let mut rdp = RcuData::zeroed();
+    let rdp_cell = RcuDataCell::zeroed();
+    let rdp = handle(&rdp_cell);
     let mut hs: Vec<_> = (0..256).map(|_| head()).collect();
     unsafe {
         for h in hs.iter_mut() {
-            call_rcu(&mut rdp, &mut **h, Some(CB_A), false, true, &mut m);
+            call_rcu(rdp, &mut **h, Some(CB_A), false, true, &mut m);
         }
     }
     assert_eq!(rdp.cblist.n_cbs(), 256);

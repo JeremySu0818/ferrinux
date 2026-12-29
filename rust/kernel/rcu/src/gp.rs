@@ -71,8 +71,8 @@
 //! mbs, the rcu_qs barrier and the cleanup root-node mb.
 
 use crate::{
-    rcu_seq_ctr, rcu_seq_done, rcu_seq_snap, rcu_seq_state, GpPollState, RcuCblist, RcuData,
-    RcuGpSeq, RcuHead, DEFAULT_MAX_RCU_BLIMIT, DEFAULT_RCU_BLIMIT, DEFAULT_RCU_QHIMARK,
+    rcu_seq_ctr, rcu_seq_done, rcu_seq_snap, rcu_seq_state, GpPollState, RcuCblist, RcuDataCell,
+    RcuDataRef, RcuGpSeq, RcuHead, DEFAULT_MAX_RCU_BLIMIT, DEFAULT_RCU_BLIMIT, DEFAULT_RCU_QHIMARK,
     DEFAULT_RCU_QLOMARK, RCU_DONE_TAIL, RCU_NEXT_READY_TAIL, RCU_SEQ_STATE_MASK,
 };
 use core::sync::atomic::{fence, AtomicBool, AtomicI32, Ordering};
@@ -325,6 +325,16 @@ static RCU_BARRIER_STATE: RcuBarrierState = RcuBarrierState {
     cpu_count: AtomicI32::new(0),
     completion: AtomicBool::new(false),
 };
+
+/// Errors from the serialized barrier driver.  `GracePending` preserves the
+/// operation for retry when a reader or CPU cannot make progress; `BarrierStall`
+/// reports the bounded model's failure to finish after sustained progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RcuBarrierError {
+    CpuUnavailable(usize),
+    GracePending,
+    BarrierStall,
+}
 
 /// `struct rcu_state` (kernel/rcu/tree.h:356-427) — the GP
 /// bookkeeping the frozen fragments write. `gp_kthread` is modeled
@@ -657,6 +667,11 @@ pub struct Machine {
     /// The `note_gp_changes` CALLS-IN counter (the dump's note
     /// column — the C harness's entry wrapper, oracle_main.c).
     pub note_calls: i64,
+    /// Serialized barrier-driver state.  A pending driver returns resumes the
+    /// same sequence and initial-count phase on the next call.
+    pub barrier_drive_active: bool,
+    pub barrier_drive_gseq: u64,
+    pub barrier_wait: Option<u64>,
     /// The WARN_ON_ONCE model. Sites now run past 31 (the M-B.32
     /// blocked-reader callsites), so the ONCE flags are a u64.
     pub warned_sites: u64,
@@ -768,26 +783,42 @@ pub unsafe fn rcu_barrier_callback(rhp: *mut RcuHead) {
 /// The two execution contexts in a grace-period poll. Distinct caller
 /// and GP-thread CPUs use disjoint mutable slots; no process-global
 /// current-CPU projection is shared by the two contexts.
-enum PollRdp<'a> {
-    Same(&'a mut RcuData),
-    Split {
-        caller: &'a mut RcuData,
-        gp: &'a mut RcuData,
-    },
+enum PollRdp {
+    Same(RcuDataRef),
+    Split { caller: RcuDataRef, gp: RcuDataRef },
 }
 
-impl<'a> PollRdp<'a> {
-    fn caller(&mut self) -> &mut RcuData {
+/// Obtain two distinct per-CPU handles without borrowing the bank mutably.
+///
+/// # Safety
+/// The caller must keep both cells stable and serialized for the returned
+/// handles and their callback links.
+unsafe fn rcu_pair_for_migration(
+    cpus: &[RcuDataCell],
+    first: usize,
+    second: usize,
+) -> (RcuDataRef, RcuDataRef) {
+    assert!(
+        first < cpus.len() && second < cpus.len(),
+        "RCU CPU out of range"
+    );
+    assert!(first != second, "RCU migration requires distinct CPUs");
+    // SAFETY: the caller's migration contract covers both stable cells.
+    unsafe { (cpus[first].handle(), cpus[second].handle()) }
+}
+
+impl PollRdp {
+    fn caller(&mut self) -> RcuDataRef {
         match self {
-            Self::Same(rdp) => rdp,
-            Self::Split { caller, .. } => caller,
+            Self::Same(rdp) => *rdp,
+            Self::Split { caller, .. } => *caller,
         }
     }
 
-    fn gp(&mut self) -> &mut RcuData {
+    fn gp(&mut self) -> RcuDataRef {
         match self {
-            Self::Same(rdp) => rdp,
-            Self::Split { gp, .. } => gp,
+            Self::Same(rdp) => *rdp,
+            Self::Split { gp, .. } => *gp,
         }
     }
 }
@@ -808,6 +839,9 @@ impl Machine {
             rcu_num_nodes: 1,
             seams: SeamCounters::ZERO,
             note_calls: 0,
+            barrier_drive_active: false,
+            barrier_drive_gseq: 0,
+            barrier_wait: None,
             warned_sites: 0,
             warn_count: 0,
         }
@@ -818,6 +852,9 @@ impl Machine {
     /// disturbing the grace-period machine.
     pub fn reset_barrier_state(&mut self) {
         self.state.barrier_sequence = 0;
+        self.barrier_drive_active = false;
+        self.barrier_drive_gseq = 0;
+        self.barrier_wait = None;
         RCU_BARRIER_STATE.cpu_count.store(0, Ordering::SeqCst);
         RCU_BARRIER_STATE.completion.store(false, Ordering::SeqCst);
     }
@@ -849,7 +886,7 @@ impl Machine {
     /// `rcu_barrier_entrain` (tree.c:3830-3862), with NOCB operations reduced
     /// to the reference configuration's false/offloaded legs.  The per-CPU
     /// head is appended only when the sequence guard admits this barrier.
-    pub fn rcu_barrier_entrain(&mut self, rdp: &mut RcuData) -> bool {
+    pub fn rcu_barrier_entrain(&mut self, mut rdp: RcuDataRef) -> bool {
         let gseq = self.state.barrier_sequence;
         fence(Ordering::Acquire);
         let lseq = rdp.barrier_seq_snap;
@@ -860,9 +897,13 @@ impl Machine {
             return false;
         }
         rdp.barrier_head.func = Some(rcu_barrier_callback);
-        let head = &raw mut rdp.barrier_head;
-        // SAFETY: `rdp` and its barrier head are stable for this operation;
-        // `SegCbList::entrain` keeps the head live until callback invocation.
+        // Derive the embedded link from the cell's raw storage pointer.  A
+        // pointer derived from a temporary `&mut RcuData` would be invalidated
+        // by the next whole-object reborrow.
+        let head = rdp.barrier_head_ptr();
+        // SAFETY: the handle contract keeps `RcuData` and its embedded head at
+        // stable addresses; `SegCbList::entrain` keeps the head live until
+        // callback invocation.
         let entrained = unsafe { rdp.cblist.entrain(head) };
         if entrained {
             RCU_BARRIER_STATE.cpu_count.fetch_add(1, Ordering::SeqCst);
@@ -883,14 +924,24 @@ impl Machine {
 
     /// End the barrier sequence and publish the end snapshot to every
     /// possible CPU, including CPUs which had no callbacks.
-    pub fn rcu_barrier_end(&mut self, cpus: &mut [RcuData]) {
+    /// # Safety
+    /// Every cell must remain at a stable address and be serialized by the
+    /// caller for the duration of this operation, with no callback links into
+    /// a cell being reset or moved.
+    pub unsafe fn rcu_barrier_end(&mut self, cpus: &[RcuDataCell]) {
         if seq_end(&mut self.state.barrier_sequence) {
             self.warn_once(WARN_SITE_BARRIER_SEQ_END);
         }
         let gseq = self.state.barrier_sequence;
         for rdp in cpus {
+            // SAFETY: the function's caller supplies the stable, serialized
+            // per-CPU bank required by the handle contract.
+            let mut rdp = unsafe { rdp.handle() };
             rdp.barrier_seq_snap = gseq;
         }
+        self.barrier_drive_active = false;
+        self.barrier_drive_gseq = 0;
+        self.barrier_wait = None;
     }
 
     /// The boot model (design §5): the rcu_cpu_starting
@@ -1045,7 +1096,7 @@ impl Machine {
     }
 
     /// `zero_cpu_stall_ticks` (tree_stall.h:216-221).
-    fn zero_cpu_stall_ticks(&self, rdp: &mut RcuData) {
+    fn zero_cpu_stall_ticks(&self, mut rdp: RcuDataRef) {
         rdp.ticks_this_gp = 0;
         rdp.softirq_snap = 0; // kstat_softirqs_cpu ≡ 0 (env)
         rdp.last_fqs_resched = JIFFIES;
@@ -1133,7 +1184,7 @@ impl Machine {
     fn cleanup_dead_rnp(&self) {}
 
     /// `rcu_gpnum_ovf` (tree.c:803-813).
-    fn gpnum_ovf(&self, rdp: &mut RcuData, rnp_gp_seq: u64) {
+    fn gpnum_ovf(&self, mut rdp: RcuDataRef, rnp_gp_seq: u64) {
         if ULONG_CMP_LT(rdp.gp_seq.wrapping_add(self.seq_gpwrap_lag), rnp_gp_seq) {
             rdp.gpwrap = true;
             rdp.gpwrap_count += 1;
@@ -1146,7 +1197,7 @@ impl Machine {
     /// `rcu_disable_urgency_upon_qs` (tree.c:722-731):
     /// `tick_nohz_full_cpu ≡ false` (env) → the forced-tick leg
     /// never fires.
-    fn disable_urgency_upon_qs(&self, rdp: &mut RcuData) {
+    fn disable_urgency_upon_qs(&self, mut rdp: RcuDataRef) {
         rdp.rcu_urgent_qs = false;
         rdp.rcu_need_heavy_qs = false;
     }
@@ -1154,7 +1205,7 @@ impl Machine {
     /// `rcu_start_this_gp` (tree.c:1014-1082) — `rnp_start` is the
     /// root (the only node); the funnel walk is a single iteration
     /// exiting at the `!rnp->parent` break.
-    fn start_this_gp(&mut self, rdp: &mut RcuData, gp_seq_req: u64) -> bool {
+    fn start_this_gp(&mut self, rdp: RcuDataRef, gp_seq_req: u64) -> bool {
         let mut ret = false;
         // trace "Startleaf"
         if ULONG_CMP_GE(self.node.gp_seq_needed, gp_seq_req)
@@ -1196,7 +1247,7 @@ impl Machine {
     /// single-node leaf IS the root, so the C's
     /// `rnp_start->gp_seq_needed = rnp->gp_seq_needed` is a
     /// self-write (kept visible).
-    fn unlock_out_push(&mut self, rdp: &mut RcuData, gp_seq_req: u64) {
+    fn unlock_out_push(&mut self, mut rdp: RcuDataRef, gp_seq_req: u64) {
         if ULONG_CMP_LT(gp_seq_req, self.node.gp_seq_needed) {
             // C also writes `rnp_start->gp_seq_needed =
             // rnp->gp_seq_needed` — the self-write is an observability
@@ -1207,7 +1258,7 @@ impl Machine {
     }
 
     /// `rcu_accelerate_cbs` (tree.c:1139-1176).
-    fn accelerate_cbs(&mut self, rdp: &mut RcuData) -> bool {
+    fn accelerate_cbs(&mut self, mut rdp: RcuDataRef) -> bool {
         // If no pending (not yet ready to invoke) callbacks,
         // nothing to do. (:1147-1149)
         if !rdp.cblist.pend_cbs() {
@@ -1227,7 +1278,7 @@ impl Machine {
     }
 
     /// `rcu_accelerate_cbs_unlocked` (tree.c:1185-1203).
-    fn accelerate_cbs_unlocked(&mut self, rdp: &mut RcuData) {
+    fn accelerate_cbs_unlocked(&mut self, mut rdp: RcuDataRef) {
         let gs = self.get_state_full();
         if !rdp.gpwrap && ULONG_CMP_GE(rdp.gp_seq_needed, gs.norm) {
             // "Old request still live, so mark recent callbacks."
@@ -1242,7 +1293,7 @@ impl Machine {
     }
 
     /// `rcu_advance_cbs` (tree.c:1215-1232).
-    fn advance_cbs(&mut self, rdp: &mut RcuData) -> bool {
+    fn advance_cbs(&mut self, mut rdp: RcuDataRef) -> bool {
         if !rdp.cblist.pend_cbs() {
             return false;
         }
@@ -1258,7 +1309,7 @@ impl Machine {
 
     /// `__note_gp_changes` (tree.c:1269-1316). `rcu_rdp_is_offloaded
     /// ≡ false` (NOCB unset): the `if (!offloaded)` legs always run.
-    fn note_gp_changes_core(&mut self, rdp: &mut RcuData) -> bool {
+    fn note_gp_changes_core(&mut self, mut rdp: RcuDataRef) -> bool {
         // "Nothing to do" (:1277-1279):
         if rdp.gp_seq == self.node.gp_seq {
             return false;
@@ -1300,7 +1351,7 @@ impl Machine {
     /// `note_gp_changes` (tree.c:1318-1337) — the CALLS-IN counter
     /// (the dump's note column) fires first, mirroring the C
     /// harness's entry wrapper (oracle_main.c).
-    pub fn note_gp_changes(&mut self, rdp: &mut RcuData) {
+    pub fn note_gp_changes(&mut self, rdp: RcuDataRef) {
         self.note_calls += 1;
         let rnp_gp_seq = self.node.gp_seq;
         // The `|| !raw_spin_trylock_rcu_node(rnp)` leg: the trylock
@@ -1358,7 +1409,7 @@ impl Machine {
     /// `WARN_ON_ONCE(rdp->cpu != smp_processor_id())` identity check
     /// is the harness's own consistency (the caller passes the rdp
     /// OF THE ACTING CPU — never violated in the corpus, recorded).
-    fn report_qs_rdp(&mut self, rdp: &mut RcuData) {
+    fn report_qs_rdp(&mut self, mut rdp: RcuDataRef) {
         if rdp.cpu_no_qs_norm || rdp.gp_seq != self.node.gp_seq || rdp.gpwrap {
             // "The grace period in which this quiescent state was
             // recorded has ended, so don't report it upwards."
@@ -1383,7 +1434,7 @@ impl Machine {
     }
 
     /// `rcu_check_quiescent_state` (tree.c:2530-2555).
-    pub fn check_quiescent_state(&mut self, rdp: &mut RcuData) {
+    pub fn check_quiescent_state(&mut self, rdp: RcuDataRef) {
         // "Check for grace-period ends and beginnings."
         self.note_gp_changes(rdp);
         // "Does this CPU still need to do its part for current
@@ -1403,7 +1454,7 @@ impl Machine {
     /// Run one CPU's tick/core quiescent-state pair in its own context.
     /// This is the serialized scheduler operation for an online CPU other
     /// than the GP thread; it does not initialize or change the CPU mask.
-    pub fn quiesce_cpu(&mut self, rdp: &mut RcuData) {
+    pub fn quiesce_cpu(&mut self, rdp: RcuDataRef) {
         self.rcu_qs(rdp);
         self.check_quiescent_state(rdp);
     }
@@ -1412,7 +1463,7 @@ impl Machine {
     /// (the `WRITE_ONCE(current->rcu_read_unlock_special.b.need_qs,
     /// false)` targets the acting task — env model, the C harness's
     /// g_current_task; no machine state here).
-    pub fn rcu_qs(&self, rdp: &mut RcuData) {
+    pub fn rcu_qs(&self, mut rdp: RcuDataRef) {
         if rdp.cpu_no_qs_norm {
             rdp.cpu_no_qs_norm = false;
             fence(Ordering::SeqCst); // the :306 barrier() ("Co-
@@ -1458,7 +1509,7 @@ impl Machine {
     /// data: THE GP-KTHREAD MODEL RUNS ON CPU 0 (the frozen
     /// this_cpu_ptr(&rcu_data) legs), the design §4 model the corpus
     /// encodes with the `G` op.
-    pub fn gp_init(&mut self, rdp: &mut RcuData) -> bool {
+    pub fn gp_init(&mut self, rdp: RcuDataRef) -> bool {
         self.state.gp_activity = JIFFIES;
         if self.state.gp_flags == 0 {
             // "Spurious wakeup, tell caller to go back to sleep."
@@ -1553,7 +1604,7 @@ impl Machine {
 
     /// `rcu_gp_cleanup` (tree.c:2177-2299) — `rdp`: the GP-kthread
     /// model's rdp (cpu 0, design §4), the frozen this_cpu_ptr legs.
-    pub fn gp_cleanup(&mut self, rdp: &mut RcuData) {
+    pub fn gp_cleanup(&mut self, rdp: RcuDataRef) {
         self.state.gp_activity = JIFFIES;
         self.state.gp_end = JIFFIES;
         let gp_duration = self.state.gp_end.wrapping_sub(self.state.gp_start);
@@ -1632,7 +1683,7 @@ impl Machine {
     /// leg (whose rcu_force_quiescent_state is the fail-loud FQS
     /// seam). Reached from `call_rcu` (crate root) via
     /// [`Machine::call_rcu_core_guard`].
-    fn call_rcu_core_kick(&mut self, rdp: &mut RcuData, head: *mut crate::RcuHead) {
+    fn call_rcu_core_kick(&mut self, mut rdp: RcuDataRef, head: *mut crate::RcuHead) {
         // "Are we ignoring a completed grace period?"
         self.note_gp_changes(rdp);
         // "Start a new grace period if one not already started."
@@ -1657,7 +1708,7 @@ impl Machine {
     /// entry `call_rcu` reaches after the enqueue and the
     /// irq/offline gates (the `!rcu_is_watching()` invoke leg is
     /// the recorded ALWAYS-WATCHING constant).
-    pub fn call_rcu_core_guard(&mut self, rdp: &mut RcuData, head: *mut crate::RcuHead) {
+    pub fn call_rcu_core_guard(&mut self, rdp: RcuDataRef, head: *mut crate::RcuHead) {
         if rdp.cblist.n_cbs() > rdp.qlen_last_fqs_check + self.qhimark {
             self.call_rcu_core_kick(rdp, head);
         }
@@ -1695,7 +1746,7 @@ impl Machine {
     /// tree.c's static `rcu_rdp_cpu_online` through the
     /// rcu.h:470-473 !RCU_BOOST `rcu_rnp_online_cpus` (≡
     /// qsmaskinitnext).
-    fn rdp_cpu_online(&self, rdp: &RcuData) -> bool {
+    fn rdp_cpu_online(&self, rdp: RcuDataRef) -> bool {
         rdp.grpmask & self.node.qsmaskinitnext != 0
     }
 
@@ -1714,7 +1765,7 @@ impl Machine {
     /// `rcu_watching_snap_save` (tree.c:820-840): 1 credits the
     /// implicit quiescent state (extended quiescent at the snapshot;
     /// trace_rcu_fqs "dti" is an observation hook).
-    fn watching_snap_save(&mut self, rdp: &mut RcuData, ct_now: i32) -> i32 {
+    fn watching_snap_save(&mut self, mut rdp: RcuDataRef, ct_now: i32) -> i32 {
         rdp.watching_snap = ct_now;
         if Self::watching_snap_in_eqs(rdp.watching_snap) {
             let seq = self.node.gp_seq;
@@ -1731,7 +1782,7 @@ impl Machine {
     /// `tick_nohz_full_cpu ≡ false`, so the resched_cpu legs are
     /// inert with a live record_gp_stall_check_time; the
     /// stall-cputime snap is gated by rcu_cpu_stall_cputime ≡ false.
-    fn watching_snap_recheck(&mut self, rdp: &mut RcuData, ct_now: i32) -> i32 {
+    fn watching_snap_recheck(&mut self, mut rdp: RcuDataRef, ct_now: i32) -> i32 {
         if self.watching_snap_stopped_since(rdp.watching_snap, ct_now) {
             let seq = self.node.gp_seq;
             self.gpnum_ovf(rdp, seq);
@@ -1783,7 +1834,9 @@ impl Machine {
     /// discipline the scan always sees the synced copies, the
     /// interpreter's `rdp` IS canonical) and `ct` the
     /// context_tracking counters.
-    fn force_qs_rnp(&mut self, first: bool, rdps: &mut [RcuData], ct: &[i32]) {
+    /// # Safety
+    /// The caller must hold stable, serialized per-CPU cells for this scan.
+    unsafe fn force_qs_rnp(&mut self, first: bool, rdps: &[RcuDataCell], ct: &[i32]) {
         self.state.cbovld = self.state.cbovldnext;
         self.state.cbovldnext = false;
         // rcu_for_each_leaf_node — the single leaf (cond_resched and
@@ -1810,17 +1863,20 @@ impl Machine {
             if self.node.qsmask & (1u64 << cpu) == 0 {
                 continue;
             }
+            // SAFETY: the caller's stable, serialized bank guard covers this
+            // handle and all nested GP operations.
+            let rdp = unsafe { rdps[cpu].handle() };
             let ret = if first {
-                self.watching_snap_save(&mut rdps[cpu], ct[cpu])
+                self.watching_snap_save(rdp, ct[cpu])
             } else {
-                self.watching_snap_recheck(&mut rdps[cpu], ct[cpu])
+                self.watching_snap_recheck(rdp, ct[cpu])
             };
             if ret > 0 {
-                mask |= rdps[cpu].grpmask;
-                self.disable_urgency_upon_qs(&mut rdps[cpu]);
+                mask |= rdp.grpmask;
+                self.disable_urgency_upon_qs(rdp);
             }
             if ret < 0 {
-                rsmask |= rdps[cpu].grpmask;
+                rsmask |= rdp.grpmask;
             }
         }
         if mask != 0 {
@@ -1835,7 +1891,9 @@ impl Machine {
 
     /// `rcu_gp_fqs` (tree.c:2055-2086): one round of
     /// quiescent-state forcing.
-    pub fn gp_fqs(&mut self, first_time: bool, rdps: &mut [RcuData], ct: &[i32]) {
+    /// # Safety
+    /// The caller must hold stable, serialized per-CPU cells for the FQS scan.
+    pub unsafe fn gp_fqs(&mut self, first_time: bool, rdps: &[RcuDataCell], ct: &[i32]) {
         let mut nr_fqs = self.state.nr_fqs_jiffies_stall;
         self.state.gp_activity = JIFFIES;
         self.state.n_force_qs += 1;
@@ -1849,7 +1907,8 @@ impl Machine {
             nr_fqs -= 1;
             self.state.nr_fqs_jiffies_stall = nr_fqs;
         }
-        self.force_qs_rnp(first_time, rdps, ct);
+        // SAFETY: this function's caller supplies the same bank guard.
+        unsafe { self.force_qs_rnp(first_time, rdps, ct) };
         // "Clear flag to prevent immediate re-entry."
         if self.state.gp_flags & RCU_GP_FLAG_FQS != 0 {
             self.state.gp_flags &= !RCU_GP_FLAG_FQS;
@@ -1973,7 +2032,7 @@ impl Machine {
     /// {0, GP_TASKS, GP_BLKD, GP_TASKS|GP_BLKD} and the expedited
     /// arms are frozen-but-unreachable; `rdp->cpu_no_qs.b.exp` ≡
     /// false kills the tail report/WARN pair. `t`: C's `current`.
-    fn preempt_ctxt_queue<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: &mut RcuData) {
+    fn preempt_ctxt_queue<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: RcuDataRef) {
         let blkd_state: i32 = if self.node.gp_tasks.is_some() {
             RCU_GP_TASKS
         } else {
@@ -2099,7 +2158,7 @@ impl Machine {
     pub fn note_context_switch<T: RcuBlockedTask>(
         &mut self,
         t: &mut T,
-        rdp: &mut RcuData,
+        rdp: RcuDataRef,
         preempt: bool,
     ) {
         // trace_rcu_utilization("Start") — elided; lockdep_assert
@@ -2158,7 +2217,7 @@ impl Machine {
     /// LIVE field since M-B.32 (the only PENDING setter is the dead
     /// unlock_special if-branch, so it stays IDLE corpus-wide; the
     /// CLEAR legs are real).
-    fn defer_qs_clear(rdp: &mut RcuData) {
+    fn defer_qs_clear(mut rdp: RcuDataRef) {
         rdp.defer_qs_pending = DEFER_QS_IDLE;
     }
 
@@ -2169,7 +2228,7 @@ impl Machine {
     /// reader reaches the REAL `rcu_defer_qs_clear` (the G-4b-era
     /// seam stub retired); the `local_irq_save` + restore pair is
     /// the env enabled-boundary no-op.
-    pub fn preempt_deferred_qs<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: &mut RcuData) {
+    pub fn preempt_deferred_qs<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: RcuDataRef) {
         if !Self::preempt_need_deferred_qs(t) {
             if t.nesting_get() > 0 {
                 Self::defer_qs_clear(rdp);
@@ -2193,7 +2252,7 @@ impl Machine {
     /// `set_need_resched_current`/`irq_work_queue_on` wake legs,
     /// the `dqs`-witnessed machinery on the C side) is INERT, and
     /// control falls to [`Self::preempt_deferred_qs_irqrestore`].
-    pub fn read_unlock_special<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: &mut RcuData) {
+    pub fn read_unlock_special<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: RcuDataRef) {
         // if (in_nmi()) return; — env false.
         self.preempt_deferred_qs_irqrestore(t, rdp);
     }
@@ -2208,7 +2267,7 @@ impl Machine {
     /// env-dead. `flags`: the env irq-state payload (enabled at the
     /// op boundary → every `*_irqrestore` unlock leg is a plain
     /// env no-op).
-    fn preempt_deferred_qs_irqrestore<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: &mut RcuData) {
+    fn preempt_deferred_qs_irqrestore<T: RcuBlockedTask>(&mut self, t: &mut T, rdp: RcuDataRef) {
         if rdp.defer_qs_pending == DEFER_QS_PENDING {
             Self::defer_qs_clear(rdp);
         }
@@ -2341,7 +2400,7 @@ impl Machine {
     /// head's recorded function pointer runs (the oracle callbacks
     /// log the invocation at the `trace_rcu_invoke_callback`
     /// position, the dump's V record).
-    pub fn rcu_do_batch(&mut self, rdp: &mut RcuData) {
+    pub fn rcu_do_batch(&mut self, mut rdp: RcuDataRef) {
         // :2589-2597 "If no callbacks are ready, just return." (the
         // zero-batch start/end traces elided).
         if !rdp.cblist.ready_cbs() {
@@ -2471,7 +2530,7 @@ impl Machine {
     /// then this frozen body for the acting cpu's rdp (the C's
     /// `raw_cpu_ptr(&rcu_data)` under the harness's cpu-0
     /// activation).
-    pub fn rcu_core(&mut self, rdp: &mut RcuData, current: &mut impl RcuBlockedTask) {
+    pub fn rcu_core(&mut self, rdp: RcuDataRef, current: &mut impl RcuBlockedTask) {
         // :2874-2875 cpu_is_offline ≡ false (no early return); the
         // WARN_ON_ONCE(!beenonline) callsite is modeled — boot
         // beenonline=true makes it inert corpus-wide, but the
@@ -2571,7 +2630,7 @@ impl Machine {
     /// fail-loud legs) never run. The sysctl env
     /// (rcu_stall_is_suppressed, rcu_cpu_stall_ftrace_dump,
     /// csd_lock_suppress_rcu_stall) is all false (config 0).
-    fn check_cpu_stall(&mut self, rdp: &RcuData) {
+    fn check_cpu_stall(&mut self, rdp: RcuDataRef) {
         // :787-790: (suppressed && !kick) || !gp_in_progress.
         if !self.gp_in_progress() {
             return;
@@ -2641,7 +2700,7 @@ impl Machine {
     /// `rcu_pending` (tree.c:3734-3792) — G-4c: the tick's RAISE
     /// decision, frozen leg-for-leg. True ⇒ the caller runs
     /// invoke_rcu_core (the sw bit).
-    fn pending(&mut self, rdp: &RcuData, user: bool) -> bool {
+    fn pending(&mut self, rdp: RcuDataRef, user: bool) -> bool {
         // :3743 the stall witness (inert, documented above).
         self.check_cpu_stall(rdp);
         // :3746-3748 the NOCB deferred-wakeup query:
@@ -2714,7 +2773,7 @@ impl Machine {
     /// scripting — no pinned SETTER runs). The
     /// `set_need_resched_current` in the no-QS branch is the `dqs`
     /// witness.
-    fn flavor_sched_clock_irq(&mut self, rdp: &mut RcuData, current: &mut impl RcuBlockedTask) {
+    fn flavor_sched_clock_irq(&mut self, rdp: RcuDataRef, current: &mut impl RcuBlockedTask) {
         // lockdep_assert_irqs_disabled — env.
         const PREEMPT_SOFTIRQ_HIT: bool = false; // preempt_count() ≡ 0
         if current.nesting_get() > 0 || PREEMPT_SOFTIRQ_HIT {
@@ -2750,7 +2809,7 @@ impl Machine {
     /// false leg whose set_need_resched_current is the dqs seam.
     pub fn rcu_sched_clock_irq(
         &mut self,
-        rdp: &mut RcuData,
+        mut rdp: RcuDataRef,
         user: bool,
         current: &mut impl RcuBlockedTask,
     ) {
@@ -2800,30 +2859,39 @@ impl Default for Machine {
 /// for the corpus-xa grammar and its own consumers).
 pub const RCU_MODEL_CPUS: usize = 4;
 
-use crate::slot::{Guard, Slot};
-use core::ops::{Deref, DerefMut};
+use crate::slot::{Guard, SharedGuard, Slot};
+use core::ops::Deref;
 
 // SAFETY: the CPU bank lives at its final static address. The raw tails
 // point inside this bank or to heads whose owners satisfy call_rcu's
-// lifetime contract. All CPUs share a single exclusive borrow, including
-// the this-CPU projection. No link is followed during guard transfer.
-static G_RCU_DATA: Slot<[RcuData; RCU_MODEL_CPUS]> =
-    unsafe { Slot::linked([const { RcuData::zeroed() }; RCU_MODEL_CPUS]) };
+// lifetime contract. Shared guards serialize the bank; every handle is
+// derived from its cell's UnsafeCell, never from a mutable whole-bank borrow.
+static G_RCU_DATA: Slot<[RcuDataCell; RCU_MODEL_CPUS]> =
+    unsafe { Slot::linked([const { RcuDataCell::zeroed() }; RCU_MODEL_CPUS]) };
 static G_GP_STATE: Slot<Machine> = Slot::new(Machine::new());
 /// Serializes boot-time per-CPU initialization without holding a GP or
 /// per-CPU slot while waiting for another initializer.
 static G_BOOT_DRIVER: Slot<()> = Slot::new(());
 
-pub struct ThisCpu(Guard<[RcuData; RCU_MODEL_CPUS]>, usize);
-impl Deref for ThisCpu {
-    type Target = RcuData;
-    fn deref(&self) -> &RcuData {
+pub struct ThisCpu(SharedGuard<[RcuDataCell; RCU_MODEL_CPUS]>, usize);
+impl ThisCpu {
+    /// Project this CPU to a handle under the shared bank guard.
+    ///
+    /// # Safety
+    /// The guard and cell must remain alive and serialized for every handle,
+    /// and no whole-object reference may overlap a later handle mutation.
+    pub unsafe fn handle(&self) -> RcuDataRef {
+        unsafe { self.0[self.1].handle() }
+    }
+
+    pub fn cell(&self) -> &RcuDataCell {
         &self.0[self.1]
     }
 }
-impl DerefMut for ThisCpu {
-    fn deref_mut(&mut self) -> &mut RcuData {
-        &mut self.0[self.1]
+impl Deref for ThisCpu {
+    type Target = RcuDataCell;
+    fn deref(&self) -> &RcuDataCell {
+        &self.0[self.1]
     }
 }
 pub fn rcu_data_this_cpu() -> ThisCpu {
@@ -2836,8 +2904,8 @@ pub fn rcu_data_on_cpu(cpu: usize) -> ThisCpu {
     assert!(cpu < RCU_MODEL_CPUS, "RCU CPU out of range");
     ThisCpu(rcu_data_cpus(), cpu)
 }
-pub fn rcu_data_cpus() -> Guard<[RcuData; RCU_MODEL_CPUS]> {
-    G_RCU_DATA.borrow()
+pub fn rcu_data_cpus() -> SharedGuard<[RcuDataCell; RCU_MODEL_CPUS]> {
+    G_RCU_DATA.borrow_shared()
 }
 pub fn gp_state() -> Guard<Machine> {
     G_GP_STATE.borrow()
@@ -2845,13 +2913,13 @@ pub fn gp_state() -> Guard<Machine> {
 
 /// Acquire the node and per-CPU slots in the boot driver's order. If the
 /// per-CPU bank is busy, the node guard is dropped with the `?` early return.
-fn try_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>)> {
-    Some((G_GP_STATE.try_borrow()?, G_RCU_DATA.try_borrow()?))
+fn try_state() -> Option<(Guard<Machine>, SharedGuard<[RcuDataCell; RCU_MODEL_CPUS]>)> {
+    Some((G_GP_STATE.try_borrow()?, G_RCU_DATA.try_borrow_shared()?))
 }
 
 /// A poll can overlap AP startup. Acquire in the boot driver's order,
 /// dropping the node guard immediately if the per-CPU bank is busy.
-pub fn try_poll_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>)> {
+pub fn try_poll_state() -> Option<(Guard<Machine>, SharedGuard<[RcuDataCell; RCU_MODEL_CPUS]>)> {
     try_state()
 }
 
@@ -2861,7 +2929,8 @@ pub fn try_poll_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPU
 /// lock-order cycle while the pinned reader waits for the RCU-node lock.
 /// The caller must not already hold either slot (the pinned lock is
 /// non-reentrant).
-pub(crate) fn borrow_read_unlock_state() -> (Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>) {
+pub(crate) fn borrow_read_unlock_state(
+) -> (Guard<Machine>, SharedGuard<[RcuDataCell; RCU_MODEL_CPUS]>) {
     loop {
         if let Some(state) = try_state() {
             return state;
@@ -2883,6 +2952,15 @@ fn borrow_boot<T>(slot: &'static Slot<T>) -> Guard<T> {
     }
 }
 
+fn borrow_boot_shared<T>(slot: &'static Slot<T>) -> SharedGuard<T> {
+    loop {
+        if let Some(guard) = slot.try_borrow_shared() {
+            break guard;
+        }
+        core::hint::spin_loop();
+    }
+}
+
 /// Initialize selected possible CPUs for an already-SMP caller on the
 /// address-stable static bank.  `rcu_init_one` wires every possible CPU's
 /// node and group mask; only bits in `online` receive the prepare and
@@ -2898,7 +2976,7 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     }
     let _driver = borrow_boot(&G_BOOT_DRIVER);
     let mut gp = borrow_boot(&G_GP_STATE);
-    let mut cpus = borrow_boot(&G_RCU_DATA);
+    let cpus = borrow_boot_shared(&G_RCU_DATA);
     let fresh = gp.state.ncpus == 0;
     if fresh {
         assert!(
@@ -2930,7 +3008,10 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     }
     // rcu_init_one performs this possible-CPU wiring before any online
     // events.  Leave existing online slots for boot_cpu's consistency check.
-    for (cpu, rdp) in cpus.iter_mut().enumerate() {
+    // SAFETY: the boot driver and shared bank guards serialize this bank, and
+    // each handle is derived from its cell rather than a mutable bank borrow.
+    for (cpu, rdp) in cpus.iter().enumerate() {
+        let mut rdp = unsafe { rdp.handle() };
         if fresh {
             // rcu_boot_init_percpu_data initializes both snapshots for every
             // possible CPU before any selected CPU starts.
@@ -2946,7 +3027,8 @@ pub fn boot_smp_cpus_if_needed(online: u64) {
     }
     for cpu in 0..cpus.len() {
         if online & (1u64 << cpu) != 0 {
-            gp.boot_cpu(&mut *cpus, cpu);
+            // SAFETY: the boot driver holds both guards for this transition.
+            unsafe { gp.boot_cpu(&*cpus, cpu) };
         }
     }
 }
@@ -2971,7 +3053,7 @@ impl Machine {
     }
 
     /// The `rcutree_prepare_cpu` fields represented by this model.
-    fn prepare_cpu(&self, rdp: &mut RcuData) {
+    fn prepare_cpu(&self, mut rdp: RcuDataRef) {
         rdp.qlen_last_fqs_check = 0;
         rdp.n_force_qs_snap = self.state.n_force_qs;
         rdp.blimit = crate::DEFAULT_RCU_BLIMIT;
@@ -2989,10 +3071,13 @@ impl Machine {
 
     /// Initialize one possible CPU, including the online effects of
     /// `rcutree_report_cpu_starting` for fields present in this model.
-    fn boot_cpu(&mut self, cpus: &mut [RcuData], cpu: usize) {
+    /// # Safety
+    /// The caller must hold the stable, serialized per-CPU bank guard.
+    unsafe fn boot_cpu(&mut self, cpus: &[RcuDataCell], cpu: usize) {
         assert!(cpu < cpus.len(), "RCU CPU out of range");
         let mask = 1u64 << cpu;
-        let rdp = &mut cpus[cpu];
+        // SAFETY: the caller's bank guard satisfies the handle contract.
+        let mut rdp = unsafe { cpus[cpu].handle() };
         if rdp.cpu_started {
             return;
         }
@@ -3016,7 +3101,7 @@ impl Machine {
 
     /// Initialize the BSP before reaching the first GP kthread step.
     /// Keep callbacks already enqueued by a cache's early initialization.
-    pub fn boot_bsp(&mut self, rdp: &mut RcuData) {
+    pub fn boot_bsp(&mut self, mut rdp: RcuDataRef) {
         if self.state.ncpus == 0 {
             self.boot_gp(1);
             self.node.blkd_tasks.init();
@@ -3037,10 +3122,248 @@ impl Machine {
         }
     }
 
+    /// `rcutree_report_cpu_dead` (tree.c:4468-4515), with the single-node
+    /// lock hierarchy and NOCB-disabled configuration reduced to their pinned
+    /// legs.  The outgoing CPU reports any required quiescent state before the
+    /// mask is cleared, captures the offline GP snapshot, and stops being
+    /// started.
+    ///
+    /// # Safety
+    /// The per-CPU cell and any task links must remain at their initialized
+    /// addresses, with the pin's locking and interrupt context satisfied by the
+    /// caller.
+    pub unsafe fn rcutree_report_cpu_dead<T: RcuBlockedTask>(
+        &mut self,
+        cpus: &[RcuDataCell],
+        cpu: usize,
+        current: &mut T,
+    ) {
+        assert!(cpu < cpus.len(), "RCU CPU out of range");
+        // SAFETY: the caller supplies the stable, serialized per-CPU bank.
+        let mut rdp = unsafe { cpus[cpu].handle() };
+        let mask = rdp.grpmask;
+        self.preempt_deferred_qs(current, rdp);
+        rdp.rcu_ofl_gp_seq = self.state.gp_seq;
+        rdp.rcu_ofl_gp_state = self.state.gp_state;
+        if self.node.qsmask & mask != 0 {
+            self.disable_urgency_upon_qs(rdp);
+            let gps = self.node.gp_seq;
+            self.report_qs_rnp(mask, gps);
+        }
+        self.node.qsmaskinitnext &= !mask;
+        rdp.cpu_started = false;
+    }
+
+    /// `rcutree_dead_cpu` (tree.c:4580-4586).  This is the process-context
+    /// count update, separate from the outgoing CPU's mask/QS transition.
+    pub fn rcutree_dead_cpu(&mut self) {
+        self.state.n_online_cpus -= 1;
+    }
+
+    /// `rcutree_migrate_callbacks` (tree.c:4523-4571).  Entrain before the
+    /// merge, preserve source/destination advance short-circuit order, and
+    /// disable the outgoing list only after the complete splice.
+    ///
+    /// # Safety
+    /// Both cells and every callback head must remain at stable addresses and
+    /// serialized for the whole operation, with the pin's locking context.
+    pub unsafe fn rcutree_migrate_callbacks(
+        &mut self,
+        cpus: &[RcuDataCell],
+        outgoing: usize,
+        destination: usize,
+    ) {
+        assert!(
+            outgoing < cpus.len() && destination < cpus.len(),
+            "RCU CPU out of range"
+        );
+        if outgoing == destination {
+            return;
+        }
+        // SAFETY: the migration contract covers both stable cells.
+        let (src, dst) = unsafe { rcu_pair_for_migration(cpus, outgoing, destination) };
+        if src.cblist.is_offloaded() || src.cblist.is_empty() {
+            return;
+        }
+        self.rcu_barrier_entrain(src);
+        let mut needwake = self.advance_cbs(src);
+        if !needwake {
+            needwake = self.advance_cbs(dst);
+        }
+        // Splice through cell-derived field pointers.  Taking `&mut RcuData`
+        // for either side would invalidate an embedded callback link still
+        // present in the other list.
+        let src_list = unsafe { &mut *src.cblist_ptr() };
+        let dst_list = unsafe { &mut *dst.cblist_ptr() };
+        // SAFETY: both lists are initialized in their stable cells and all
+        // transferred heads remain live and exclusively owned until invoked.
+        unsafe { dst_list.merge(src_list) };
+        if !needwake {
+            needwake = self.advance_cbs(dst);
+        }
+        // SAFETY: the source list is still in its stable cell after the splice.
+        unsafe { (*src.cblist_ptr()).disable() };
+        if needwake {
+            self.kthread_wake();
+        }
+    }
+
+    /// Poll a barrier GP using distinct caller and GP-thread CPU contexts.
+    ///
+    /// # Safety
+    /// The caller must hold stable, serialized cells for both contexts.
+    unsafe fn poll_barrier_gp(
+        &mut self,
+        cpus: &[RcuDataCell],
+        caller_cpu: usize,
+        gp_cpu: usize,
+        target: u64,
+    ) -> bool {
+        if caller_cpu == gp_cpu {
+            // SAFETY: the caller's bank guard covers this cell.
+            return self.poll_normal(unsafe { cpus[caller_cpu].handle() }, target);
+        }
+        if caller_cpu < gp_cpu {
+            let (left, right) = cpus.split_at(gp_cpu);
+            // SAFETY: the two cells are distinct and remain under the caller's
+            // bank guard for the split poll.
+            self.poll_normal_split(
+                unsafe { left[caller_cpu].handle() },
+                unsafe { right[0].handle() },
+                target,
+            )
+        } else {
+            let (left, right) = cpus.split_at(caller_cpu);
+            // SAFETY: the two cells are distinct and remain under the caller's
+            // bank guard for the split poll.
+            self.poll_normal_split(
+                unsafe { right[0].handle() },
+                unsafe { left[gp_cpu].handle() },
+                target,
+            )
+        }
+    }
+
+    /// Drive one serialized `rcu_barrier` operation through the existing GP
+    /// and callback machine.  The tasks slice supplies the acting task for
+    /// each owning CPU; no remote reader is hidden or implicitly released.
+    /// Already-ready callbacks are invoked before requesting another GP.
+    ///
+    /// # Safety
+    /// Every cell and task link must remain at its initialized address for the
+    /// whole operation, all callback heads must remain live and exclusively
+    /// owned until invocation, and the caller must supply the pin's per-CPU
+    /// locking and interrupt context.
+    pub unsafe fn rcu_barrier_drive<T: RcuBlockedTask>(
+        &mut self,
+        cpus: &[RcuDataCell],
+        tasks: &mut [&mut T],
+        caller_cpu: usize,
+        gp_cpu: usize,
+    ) -> Result<(), RcuBarrierError> {
+        assert!(!cpus.is_empty() && cpus.len() == tasks.len());
+        assert!(caller_cpu < cpus.len() && gp_cpu < cpus.len());
+        for cpu in [caller_cpu, gp_cpu] {
+            if self.node.qsmaskinitnext & (1u64 << cpu) == 0 {
+                return Err(RcuBarrierError::CpuUnavailable(cpu));
+            }
+        }
+        if !self.barrier_drive_active {
+            let snapshot = rcu_seq_snap(self.state.barrier_sequence);
+            let Some(gseq) = self.rcu_barrier_begin(snapshot) else {
+                return Ok(());
+            };
+            self.barrier_drive_gseq = gseq;
+            self.barrier_drive_active = true;
+            self.barrier_wait = None;
+            for rdp in cpus {
+                // SAFETY: the driver contract keeps every cell stable and
+                // serialized for this entire operation.
+                let mut rdp = unsafe { rdp.handle() };
+                if rdp.barrier_seq_snap == gseq {
+                    continue;
+                }
+                if rdp.cblist.n_cbs() == 0 {
+                    rdp.barrier_seq_snap = gseq;
+                    continue;
+                }
+                // The model executes the IPI handler in the owning CPU
+                // context.  Offline non-offloaded CPUs use the same entrain
+                // operation without an IPI, as in the pinned branch.
+                self.rcu_barrier_entrain(rdp);
+            }
+            self.rcu_barrier_remove_initial_count();
+        }
+        if self.state.barrier_sequence != self.barrier_drive_gseq {
+            return Err(RcuBarrierError::BarrierStall);
+        }
+        if self.barrier_completion() {
+            // SAFETY: the driver contract covers the complete cell bank.
+            unsafe { self.rcu_barrier_end(cpus) };
+            return Ok(());
+        }
+
+        // DONE callbacks may already be invocable.  Do not invent a new GP for
+        // them; this is the pinned barrier's no-additional-GP fast path.
+        for (rdp, task) in cpus.iter().zip(tasks.iter_mut()) {
+            // SAFETY: the driver contract covers this cell and its task.
+            let rdp = unsafe { rdp.handle() };
+            self.rcu_core(rdp, &mut **task);
+        }
+        if self.barrier_completion() {
+            // SAFETY: the driver contract covers the complete cell bank.
+            unsafe { self.rcu_barrier_end(cpus) };
+            return Ok(());
+        }
+
+        let mut wait = self.barrier_wait.take();
+        let mut previous_progress = false;
+        for _ in 0..64 {
+            let target = *wait.get_or_insert_with(|| rcu_seq_snap(self.state.gp_seq));
+            // SAFETY: the driver contract covers both polling contexts.
+            let mut completed = unsafe { self.poll_barrier_gp(cpus, caller_cpu, gp_cpu, target) };
+            if completed {
+                wait = None;
+            }
+            if !completed && !self.preempt_blocked_readers_cgp() {
+                for (cpu, rdp) in cpus.iter().enumerate() {
+                    // SAFETY: the driver contract covers each online cell.
+                    let rdp = unsafe { rdp.handle() };
+                    if cpu != gp_cpu && self.rdp_cpu_online(rdp) {
+                        self.quiesce_cpu(rdp);
+                        self.quiesce_cpu(rdp);
+                    }
+                }
+                // SAFETY: the driver contract covers both polling contexts.
+                completed = unsafe { self.poll_barrier_gp(cpus, caller_cpu, gp_cpu, target) };
+                if completed {
+                    wait = None;
+                }
+            }
+            for (rdp, task) in cpus.iter().zip(tasks.iter_mut()) {
+                // SAFETY: the driver contract covers this cell and its task.
+                let rdp = unsafe { rdp.handle() };
+                self.rcu_core(rdp, &mut **task);
+            }
+            if self.barrier_completion() {
+                // SAFETY: the driver contract covers the complete cell bank.
+                unsafe { self.rcu_barrier_end(cpus) };
+                return Ok(());
+            }
+            if !completed && !previous_progress {
+                self.barrier_wait = wait;
+                return Err(RcuBarrierError::GracePending);
+            }
+            previous_progress = completed;
+        }
+        self.barrier_wait = wait;
+        Err(RcuBarrierError::BarrierStall)
+    }
+
     /// Poll for a complete normal GP in one execution context. A request
     /// made during a GP needs the next boundary too. Remote CPUs must
     /// report their own QS.
-    pub fn poll_normal(&mut self, rdp: &mut RcuData, target: u64) -> bool {
+    pub fn poll_normal(&mut self, rdp: RcuDataRef, target: u64) -> bool {
         self.poll_normal_inner(&mut PollRdp::Same(rdp), target)
     }
 
@@ -3050,8 +3373,8 @@ impl Machine {
     /// use the GP thread's slot, matching `rcu_gp_kthread` in tree.c.
     pub fn poll_normal_split(
         &mut self,
-        caller_rdp: &mut RcuData,
-        gp_rdp: &mut RcuData,
+        caller_rdp: RcuDataRef,
+        gp_rdp: RcuDataRef,
         target: u64,
     ) -> bool {
         self.poll_normal_inner(
@@ -3063,7 +3386,7 @@ impl Machine {
         )
     }
 
-    fn poll_normal_inner(&mut self, rdp: &mut PollRdp<'_>, target: u64) -> bool {
+    fn poll_normal_inner(&mut self, rdp: &mut PollRdp, target: u64) -> bool {
         while ULONG_CMP_LT(self.state.gp_seq, target) {
             if self.start_this_gp(rdp.caller(), target) {
                 self.kthread_wake();

@@ -1398,3 +1398,182 @@ fn offline_migration_rejects_duplicate_slab_ownership() {
     assert_eq!(pending_kinds(&state, &model, 0), destination_before);
     assert_eq!(pending_kinds(&state, &model, 1), source_before);
 }
+
+fn prepare_stamp_migration(state: &mut SlubState, completed_gp: u64) {
+    let queue = state.rcu_for_cpu(1).unwrap();
+    queue.completed_gp = completed_gp;
+    queue.call_rcu(RcuKind::SheafNoBarn(7, 0)).unwrap();
+    state.cpu_online[1] = false;
+}
+
+#[test]
+fn migration_stamp_floor_accepts_max_minus_one() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    prepare_stamp_migration(&mut state, u64::MAX - 2);
+
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    let entries = pending_kinds(&state, &model, 0);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].0, RcuKind::SheafNoBarn(7, 0));
+    assert_eq!(entries[0].1, u64::MAX - 1);
+    assert_eq!(entries[1].0, RcuKind::Barrier(42));
+    assert_eq!(entries[1].1, u64::MAX - 1);
+}
+
+#[test]
+fn migration_stamp_overflow_rolls_back() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    prepare_stamp_migration(&mut state, u64::MAX - 1);
+    let before = pending_kinds(&state, &model, 1);
+
+    assert_eq!(
+        slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(pending_kinds(&state, &model, 1), before);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+}
+
+#[test]
+fn migration_barrier_pool_capacity_is_atomic() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state.cpu_online[1] = false;
+    for i in 0..64u64 {
+        state
+            .rcu_for_cpu(1)
+            .unwrap()
+            .call_rcu(RcuKind::Barrier(1000 + i))
+            .unwrap();
+        slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42 + i).unwrap();
+    }
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 128);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    let destination_before = pending_kinds(&state, &model, 0);
+
+    state
+        .rcu_for_cpu(1)
+        .unwrap()
+        .call_rcu(RcuKind::Barrier(2000))
+        .unwrap();
+    let source_before = pending_kinds(&state, &model, 1);
+    assert_eq!(
+        slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 999),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(pending_kinds(&state, &model, 0), destination_before);
+    assert_eq!(pending_kinds(&state, &model, 1), source_before);
+
+    state.current_cpu = 0;
+    while state.rcu_for_cpu_ref(0).unwrap().pending_len() != 0 {
+        synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    }
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 999).unwrap();
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
+}
+
+#[test]
+fn offline_linked_migration_malformed_chain_is_atomic_and_retryable() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(2048);
+    let mut state = SlubState::new();
+    let (_cache1, pfns1) = make_slab_source(&mut state, &mut model, 1, 100);
+    let (_cache2, pfns2) = make_slab_source(&mut state, &mut model, 2, 200);
+    state.cpu_online[1] = false;
+    state.cpu_online[2] = false;
+    let source1_before = pending_kinds(&state, &model, 1);
+    let source2_before = pending_kinds(&state, &model, 2);
+    let malformed = *pfns2.last().unwrap();
+    model.memmap.page_mut(malformed).unwrap().set_page_type(0);
+
+    assert_eq!(
+        slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::SlabNotFound(malformed))
+    );
+    assert_eq!(pending_kinds(&state, &model, 1), source1_before);
+    assert_eq!(state.rcu_for_cpu_ref(2).unwrap().pending_len(), 33);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+
+    model
+        .memmap
+        .page_mut(malformed)
+        .unwrap()
+        .set_page_type(buddy::PGTY_SLAB);
+    assert_eq!(pending_kinds(&state, &model, 2), source2_before);
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    for pfn in pfns1.into_iter().chain(pfns2) {
+        assert!(!slabmem::is_slab(&model, pfn));
+    }
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
+}
+
+#[test]
+fn offline_migration_destination_failure_rolls_back_and_retries() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    seed_blocks(&mut model, 900, 1);
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, slab.base_pfn).unwrap();
+    state
+        .rcu_for_cpu(1)
+        .unwrap()
+        .call_rcu(RcuKind::SheafNoBarn(7, cache))
+        .unwrap();
+    state.cpu_online[1] = false;
+    let source_before = pending_kinds(&state, &model, 1);
+    let destination_before = pending_kinds(&state, &model, 0);
+    model
+        .memmap
+        .page_mut(slab.base_pfn)
+        .unwrap()
+        .set_page_type(0);
+
+    assert_eq!(
+        slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42),
+        Err(SlabError::SlabNotFound(slab.base_pfn))
+    );
+    assert_eq!(pending_kinds(&state, &model, 1), source_before);
+    assert_eq!(pending_kinds(&state, &model, 0), destination_before);
+    assert!(state.rcu_barriers.iter().all(|node| !node.in_use));
+
+    model
+        .memmap
+        .page_mut(slab.base_pfn)
+        .unwrap()
+        .set_page_type(buddy::PGTY_SLAB);
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    let entries = pending_kinds(&state, &model, 0);
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0].0, RcuKind::Slab(slab.base_pfn, cache));
+    assert_eq!(entries[1].0, RcuKind::SheafNoBarn(7, cache));
+    assert_eq!(entries[2].0, RcuKind::Barrier(42));
+}

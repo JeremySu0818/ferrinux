@@ -4,33 +4,34 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Committed AP/RCU startup, per-CPU queues, inline migration, and payload/QEMU
-units remain recorded under `docs/evidence/smp-locking/`. The linked
-slab-continuation and kernel `rcu_barrier_entrain` candidate passes focused
-SLUB 27, complete SLUB 352 in both profiles, complete RCU 50 in both profiles,
-and staged workspace 2,079. Evidence:
-`docs/evidence/smp-locking/offline-linked-migration-20261229/`. Payload
-`xtask verify` and QEMU pass 20/20 on first-attempt boots; image SHA-256
-`ceb26a1d42c47192754faa603024bcbd9ddb0b61e2ed5da1473395c19ade9d2c`.
+The candidate at base `33a1efa1b04b486aeacd1fd8f5c5fecb06d4a124`
+implements stable whole-`RcuData` cell/handle access without changing embedded
+callback heads or layout contracts, serialized offline/dead-transition and
+blocking `rcu_barrier` model operations, and descriptor insertion-failure
+rollback. The SLUB queue model and kernel RCU callback-list model remain separate.
 
-The full 149-test SLUB SMP Miri group remains unlaunched: latest available
-memory was 13,077 MiB versus the 13,312 MiB admission threshold. Failed or
-interrupted Miri jobs `6eec72a6b67e`, `635d62f1f0a8`, `5d70c8320fbd`, and
-pool job `6bd1d73721a5` remain unverified; fresh pool Miri is open.
+Verification on the candidate snapshot: official staged workspace **2094 passed**,
+release affected crates **472 passed**, clippy clean, and focused Miri **43 passed**
+plus layout **1 passed**. Combined SLUB evidence is **358/358** in debug and
+release, focused RCU **32/32**, and init-chain **16/16**. The prior full
+callback-list Miri target passed **12/12**; its layout assertions now have a
+separate passing target. Evidence:
+`docs/evidence/smp-locking/rcu-whole-access-20261230/`.
 
-The full blocking kernel `rcu_barrier` driver, dead-CPU transition, live
-SMP/IRQ/hotplug, registry/pool, general RCU concurrency, and other rewrite
-obligations remain open. Keep `workers`, `offline`, and `flush` in recheck.
-Registry still needs dynamic storage and descriptor/per-cache creation rollback.
+The full 149-test SLUB SMP Miri group remains unlaunched because available memory
+was below the 13,312 MiB admission threshold. Original jobs `4da76cf27399`,
+`21ce5e3556b4`, and `52890558d023` remain running and unverified here. Live
+SMP/IRQ/hotplug integration, general RCU concurrency, dynamic registry storage,
+and pool release/stale-handle work remain open. Payload/QEMU was not rerun for
+this candidate.
 
 Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
 real scheduler/IRQ/migration/hotplug, non-pair readers, and Miri>. Next: run the
 full SLUB SMP Miri group when memory permits, then continue registry/pool and
-live hotplug work. See `docs/design/offline-linked-migration.md` for this unit's
-remaining bounded-model limits.
+live-hotplug work.
 
 ```sh
-python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/mm/slub/src/rcu.rs:1091-1160 rust/mm/slub/tests/rcu_tests.rs:1223-1260
+python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130
 ```
 
 Jobs: docs/engineering/job-delivery.md.

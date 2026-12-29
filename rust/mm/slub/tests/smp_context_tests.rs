@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 mod rcu_fixture;
+use rcu::{RcuDataCell, RcuDataRef};
 use rcu_fixture::*;
 use slub::rcu::synchronize_rcu;
 use slub::sheaf::SlubState;
+
+fn handle(rdp: &RcuDataCell) -> RcuDataRef {
+    // SAFETY: the shared bank guard keeps the cell stable and serialized for
+    // the complete operation.
+    unsafe { rdp.handle() }
+}
 
 fn run(caller: usize) -> (u64, u64) {
     task::boot_task_pool(1);
@@ -15,8 +22,9 @@ fn run(caller: usize) -> (u64, u64) {
         gp.node.qsmaskinitnext = 0b0011;
     }
     {
-        let mut cpus = rcu::gp::rcu_data_cpus();
-        for (cpu, rdp) in cpus.iter_mut().take(2).enumerate() {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for (cpu, rdp) in cpus.iter().take(2).enumerate() {
+            let mut rdp = handle(rdp);
             rdp.beenonline = true;
             rdp.cpu_started = true;
             rdp.grpmask = 1u64 << cpu;
@@ -24,8 +32,10 @@ fn run(caller: usize) -> (u64, u64) {
             rdp.blimit = rcu::DEFAULT_RCU_BLIMIT;
             rdp.cblist.init();
         }
-        cpus[0].gp_seq_needed = 111;
-        cpus[1].gp_seq_needed = 222;
+        let mut rdp0 = handle(&cpus[0]);
+        let mut rdp1 = handle(&cpus[1]);
+        rdp0.gp_seq_needed = 111;
+        rdp1.gp_seq_needed = 222;
     }
     let mut storage = Storage::default();
     let mut model = storage.seeded_model(1024);

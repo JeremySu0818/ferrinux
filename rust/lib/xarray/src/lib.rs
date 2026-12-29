@@ -819,7 +819,7 @@ pub unsafe fn xa_load(xa: &XArray, index: u64) -> u64 {
 // ---------------------------------------------------------------------------
 
 use core::cell::UnsafeCell;
-use rcu::{call_rcu, gp::Machine, RcuData, RcuHead};
+use rcu::{call_rcu, gp::Machine, RcuHead};
 
 /// `__GFP_BITS_SHIFT` (gfp_types.h:293): `___GFP_LAST_BIT` = 24 at
 /// this reference config (LOCKDEP=n drops ___GFP_NOLOCKDEP_BIT,
@@ -1220,8 +1220,17 @@ pub fn node_cache() -> Guard<XaNodeCache> {
 /// trees, callback queues and readers before reusing their storage.
 pub unsafe fn xa_env_reset(cap: usize) {
     node_cache().rebuild(cap);
-    *rcu_data_this_cpu() = RcuData::zeroed();
-    rcu_data_this_cpu().cblist.init();
+    {
+        let cpu = rcu_data_this_cpu();
+        // SAFETY: this reset is serialized and every previous callback queue
+        // and reader has been abandoned, as required by this function's
+        // contract.  The handle comes from the cell, not a mutable bank borrow.
+        unsafe {
+            cpu.cell().reset();
+            let mut rdp = cpu.handle();
+            rdp.cblist.init();
+        }
+    }
     *GP_WAIT.borrow() = None;
     *gp_state() = Machine::new();
 }
@@ -1271,8 +1280,11 @@ pub unsafe fn xa_node_free(node: u64) {
     // XA_NODE_BUG_ON(!list_empty(&node->private_list)) — the model's
     // list_empty is the zero encoding, always true (a never-linked
     // list) — the check cannot fire (the same in the C harness).
+    let cpu = rcu_data_this_cpu();
+    // SAFETY: the per-CPU guard remains alive for this call and serializes the
+    // cell; the embedded callback head belongs to the detached node.
     call_rcu(
-        &mut rcu_data_this_cpu(),
+        unsafe { cpu.handle() },
         head,
         Some(radix_tree_node_rcu_free),
         false,
@@ -2293,11 +2305,12 @@ pub unsafe fn xa_gp_step(gp_seq: &mut u64) -> u64 {
     }
     let mut gp = gp_state();
     *gp_seq = gp.node.gp_seq;
-    let mut cpu = rcu_data_this_cpu();
+    let cpu = rcu_data_this_cpu();
     let before = cpu.n_cbs_invoked;
     while cpu.cblist.ready_cbs() {
         gp.si_pending = false;
-        gp.rcu_core(&mut cpu, &mut *task::current());
+        // SAFETY: `cpu` holds the shared bank guard for the whole drain loop.
+        gp.rcu_core(unsafe { cpu.handle() }, &mut *task::current());
     }
     cpu.n_cbs_invoked - before
 }

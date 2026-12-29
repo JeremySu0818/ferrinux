@@ -78,7 +78,12 @@ fn outermost_unlock_runs_the_live_irqrestore_legs() {
     // (a) word ZERO: reached but early-out (the guard is the pin's
     // `if (.s)` — NOT every outermost unlock).
     reader::rcu_read_lock(&mut t);
-    rcu::gp::rcu_data_this_cpu().cpu_no_qs_norm = true; // preset
+    {
+        let cpu = rcu::gp::rcu_data_this_cpu();
+        // SAFETY: the per-CPU guard lives for this initialization only.
+        let mut rdp = unsafe { cpu.handle() };
+        rdp.cpu_no_qs_norm = true; // preset
+    }
     reader::rcu_read_unlock(&mut t);
     assert!(
         rcu::gp::rcu_data_this_cpu().cpu_no_qs_norm,
