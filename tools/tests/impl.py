@@ -87,13 +87,15 @@ def deliver(names):
     sys.stdout.flush()
 
 
-def fingerprint():
-    return hashlib.sha256(json.dumps([page(n) for n in (*CORE, *RISKS, *REVIEW)]).encode()).hexdigest()
+def fingerprints():
+    # Validate every page, but only refresh material that was actually required.
+    return {n: hashlib.sha256(page(n).encode()).hexdigest() for n in (*CORE, *RISKS, *REVIEW)}
 
 
-def start(receipt, head, ref, source):
+def start(receipt, head, ref, source, *, maintenance=False):
     path = receipt.with_suffix(".impl.skills")
-    identity = [head, ref, fingerprint()]
+    identity = [head, ref, maintenance]
+    versions = fingerprints()
     prior = json.loads(path.read_text()) if path.exists() else {}
     required = risks(source)
     if prior.get("identity") == identity:
@@ -103,29 +105,33 @@ def start(receipt, head, ref, source):
     print("Before editing run python3 tools/tests/context.py --skills",
           "(automatic risks:", ", ".join(sorted(required)) or "none", ")")
     sys.stdout.flush()
-    path.write_text(json.dumps(dict(identity=identity, required=sorted(required), loaded=[])))
+    state = dict(identity=identity, versions=versions, required=sorted(required), loaded=[])
+    path.write_text(json.dumps(state))
 
 
 def skills(git, receipt, head, ref, extra=None, review=False):
     path = receipt.with_suffix(".impl.skills")
     state = json.loads(path.read_text()) if path.exists() else {}
-    if state.get("identity") != [head, ref, fingerprint()]:
+    if state.get("identity", [])[:2] != [head, ref] or "versions" not in state:
         raise ValueError("Reload python3 tools/tests/context.py for the current skill")
     if git("diff", "--name-only", "--", SKILL.relative_to(ROOT).as_posix()):
         raise ValueError("Stage the skill version used for this review")
     patch = git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames",
                 "-U0", *RISK_PATHS)
     required = set(state["required"]) | risks(changes(patch))
-    loaded = set(state["loaded"])
+    versions = fingerprints()
+    changed = {n for n in versions if versions[n] != state["versions"].get(n)}
+    core = [n for n in CORE if n in changed]
+    loaded = set(state["loaded"]) - changed
     if extra is not None:
         required.update(extra)
         if required - RISKS.keys():
             raise ValueError(f"Unknown risk. Choose from {sorted(RISKS)}")
-        if required - loaded:
+        if core or required - loaded:
             receipt.with_suffix(".review").unlink(missing_ok=True)
         state["required"] = sorted(required)
         # A manual request can explicitly refresh material already delivered.
-        names = sorted((required - loaded) | set(extra))
+        names = core + sorted((required - loaded) | set(extra))
         if names:
             deliver(names)
         rust = git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames",
@@ -140,10 +146,13 @@ def skills(git, receipt, head, ref, extra=None, review=False):
         print("Risk pages:", ", ".join(sorted(required)) or "none",
               "— inspect indirect callers and add missed risks.")
         sys.stdout.flush()
+        state["versions"] = versions
         state["loaded"] = sorted(loaded | required)
         state["assessed"] = True
         path.write_text(json.dumps(state))
         return
+    if core or changed.intersection(required):
+        raise ValueError("Reload changed pages with python3 tools/tests/context.py --skills")
     if not state.get("assessed") or required - loaded:
         raise ValueError("Run python3 tools/tests/context.py --skills before proceeding: "
                          + ", ".join(sorted(required - loaded)))

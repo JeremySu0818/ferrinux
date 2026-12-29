@@ -64,6 +64,25 @@ def handoff(rev):
     return commands[0]
 
 
+def startup():
+    for name in START:
+        print((ROOT / name).read_text())
+    jobs.report()
+
+
+def staged_paths():
+    paths = git("diff", "--cached", "--name-only", "-z", "--no-renames", *impl.PATHS)
+    return set(paths.split("\0")) - {""}
+
+
+def maintenance_scope(head, paths):
+    for name in sorted(paths):
+        if name not in START and not name.startswith(("docs/engineering/", "tools/tests/")):
+            raise ValueError(f"Load migration context for {name}")
+        if name == "PROGRESS.md" and handoff("") != handoff(head):
+            raise ValueError("Load migration context to change the active handoff")
+
+
 def load(key, upstream, rust, test, head, receipt):
     ref = pin()
     rows = parse(git("show", f"{head}:{REGISTER}"))
@@ -71,9 +90,7 @@ def load(key, upstream, rust, test, head, receipt):
     if key == active[0] and (key, upstream, rust, test) != active:
         raise ValueError("Wrong active excerpts. Run python3 tools/tests/context.py without arguments")
     affected = reach(rows, [key])
-    for name in START:
-        print((ROOT / name).read_text())
-    jobs.report()
+    startup()
     print("Active obligation", key)
     for name in sorted(affected | rows[key][1]):
         state, needs, gate = rows[name]
@@ -90,9 +107,12 @@ def load(key, upstream, rust, test, head, receipt):
         print(head, ref, key, upstream, rust, test, file=out)
 
 
-def loaded_ids(receipt, head, ref):
-    active = handoff(head)
+def loaded_ids(receipt, head, ref, *, maintenance_paths=None):
     records = receipt.read_text().splitlines() if receipt.exists() else []
+    if maintenance_paths is not None and records == [f"{head} {ref} maintenance"]:
+        maintenance_scope(head, maintenance_paths)
+        return set()
+    active = handoff(head)
     current = [line.split()[2:] for line in records
                if line.startswith(f"{head} {ref} ") and len(line.split()) == 6]
     if list(active) not in current:
@@ -193,7 +213,7 @@ def check_rows(old, new, loaded):
             yield key
 
 
-def review_index(head, receipt, review, ref):
+def review_index(head, receipt, review, ref, *, migration=True):
     impl.skills(git, receipt, head, ref, review=review)
     if git("diff", "--cached", "--no-renames", "--name-only", "--", "rust"):
         impl.tested(git, receipt, head, ref)
@@ -202,10 +222,14 @@ def review_index(head, receipt, review, ref):
     staged = git("diff", "--cached", "--raw", "--no-abbrev", "--no-renames", *paths)
     path = receipt.with_suffix(".review")
     if review:
-        key = handoff(head)[0]
-        print(key, parse(git("show", f"{head}:{REGISTER}"))[key][2])
+        if migration:
+            key = handoff(head)[0]
+            print(key, parse(git("show", f"{head}:{REGISTER}"))[key][2])
         print(git("diff", "--cached", "--stat", "--no-renames", *paths))
-        print("Check each new constant against Linux. Verify the production caller and varied inputs.")
+        if migration:
+            print("Check each new constant against Linux. Verify the production caller and varied inputs.")
+        else:
+            print("Verify the changed workflow with positive and negative controls.")
         sys.stdout.flush()
         path.write_text(head + "\n" + staged)
     elif not path.exists() or path.read_text() != head + "\n" + staged:
@@ -213,13 +237,11 @@ def review_index(head, receipt, review, ref):
 
 
 def check(head, receipt, review=False):
-    names = git("diff", "--cached", "--name-only", "-z", "--no-renames",
-                *impl.PATHS)
-    changed = set(names.split("\0")) - {""}
+    changed = staged_paths()
     if not changed:
         return
     ref = pin()
-    loaded = loaded_ids(receipt, head, ref)
+    loaded = loaded_ids(receipt, head, ref, maintenance_paths=changed)
     if "PROGRESS.md" in changed or any(p.startswith("rust/") for p in changed):
         key, upstream, rust, test = handoff("")
         previous = handoff(head)[0]
@@ -235,7 +257,7 @@ def check(head, receipt, review=False):
         excerpt(ROOT, "", rust, "rust/", display=False)
         excerpt(ROOT, "", test, "rust/", display=False)
     if REGISTER not in changed:
-        review_index(head, receipt, review, ref)
+        review_index(head, receipt, review, ref, migration=bool(loaded))
         return
     staged = git("show", ":" + REGISTER)
     old = parse(git("show", f"{head}:{REGISTER}"), review=True)
@@ -292,6 +314,7 @@ def check(head, receipt, review=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--maintenance", action="store_true", help="load workflow and tooling context")
     mode.add_argument("--skills", action="store_true", help="load required risk pages plus optional names")
     mode.add_argument("--exercise", metavar="LOG", help="run workspace tests against staged inputs")
     mode.add_argument("--check", action="store_true")
@@ -302,9 +325,19 @@ def main():
     head = git("rev-parse", "HEAD").strip()
     receipt = local_paths.paths(ROOT)["receipt"]
     receipt.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.skills or args.exercise:
+    if args.maintenance:
+        if args.inputs:
+            parser.error("--maintenance takes no arguments")
         ref = pin()
-        loaded_ids(receipt, head, ref)
+        maintenance_scope(head, staged_paths())
+        startup()
+        # Clear previous migration attestations before replacing skill state.
+        receipt.write_text("")
+        impl.start(receipt, head, ref, "", maintenance=True)
+        receipt.write_text(f"{head} {ref} maintenance\n")
+    elif args.skills or args.exercise:
+        ref = pin()
+        loaded_ids(receipt, head, ref, maintenance_paths=staged_paths() if args.skills else None)
         if args.skills:
             jobs.report()
             impl.skills(git, receipt, head, ref, extra=args.inputs)

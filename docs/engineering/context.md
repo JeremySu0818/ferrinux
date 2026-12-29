@@ -3,10 +3,20 @@
 Keep existing Git hooks and chain the tracked check. With no configured hook,
 run `git config --local core.hooksPath .githooks` on a fresh checkout.
 
+## Maintenance
+
+For changes confined to the three startup files, `docs/engineering/` or
+`tools/tests/`, start with `python3 tools/tests/context.py --maintenance`.
+Keep the active handoff command unchanged. This loads the startup files, jobs
+and core guidance without kernel excerpts. Trace the affected tool and its
+callers, and test acceptance and rejection. Use the same skills, staged
+review and commit checks below. If scope expands, restart with the default
+command before editing. Maintenance cannot supply migration or closure proof.
+
 ## Each unit
 
 1. Use the [startup command](../../AGENTS.md) once. It selects the committed
-   PROGRESS.md ranges. For additional IDs use its explicit form with ranges
+   PROGRESS.md ranges for migration. For additional IDs use its explicit form with ranges
    found by symbol. Read any missing output, live edits and raw evidence.
    After interruption compare HEAD, index, worktree and receipts. Distinguish
    the tested snapshot from later edits and the last verified commit.
@@ -18,7 +28,9 @@ run `git config --local core.hooksPath .githooks` on a fresh checkout.
 
    `python3 tools/tests/context.py --skills`
 
-   Routing scans excerpts and patch lines outside Markdown, dist and evidence.
+   Routing scans loaded source and staged changes outside Markdown, dist and
+   evidence. After staging a skill edit, `--skills` refreshes changed core
+   and required risk pages. Each `--review` still delivers all review pages.
    Inventory includes all engineering paths. Add `concurrency`,
    `rust-soundness` or `failure-recovery` after --skills as needed. Explicit
    names refresh pages. The hook checks delivery. Only actual observations

@@ -9,9 +9,10 @@ and differential experiments. Record unresolved conflicts.
 ## Resume
 
 Current user instructions set scope. At startup and after compaction read
-AGENTS.md, PROGRESS.md (state) and PLAN.md (order). For migration, one run of
-`python3 tools/tests/context.py` supplies all three plus source. Read its full
-output here before editing. Repeat on every new ID and HEAD change. Never
+AGENTS.md, PROGRESS.md (state) and PLAN.md (order). Run
+`python3 tools/tests/context.py` for all three plus migration source.
+Use `--maintenance` for [workflow-only changes](docs/engineering/context.md#maintenance).
+Read the full output here before editing. Repeat on every new ID and HEAD change. Never
 redirect, truncate or substitute summaries. Follow [the workflow](docs/engineering/context.md)
 and keep pre-commit enabled. Verify inventory claims. History has no authority
 over engineering decisions.
