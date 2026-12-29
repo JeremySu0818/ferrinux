@@ -1437,6 +1437,9 @@ fn dump(state: &SlubState, model: &Model) -> String {
                 let name = state.registry.get(cache_id).unwrap().name;
                 d.push_str(&format!("W slab {} {}\n", name, pfn));
             }
+            RcuKind::Barrier(id) => {
+                d.push_str(&format!("W barrier {}\n", id));
+            }
         }
     }
 

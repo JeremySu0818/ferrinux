@@ -247,6 +247,9 @@ pub enum SlabError {
     LocalUnlockUnheld,
     /// The RCU deferred-callback queue reached its bound.
     RcuQueueOverflow,
+    /// An offline migration cannot transfer a slab-owned linked continuation
+    /// with the bounded inline representation.
+    RcuMigrationLinked,
     /// The barrier could not advance past an outstanding callback.
     RcuBarrierStall,
     /// A caller, GP worker or reader CPU has not completed RCU startup.

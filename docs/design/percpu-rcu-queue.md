@@ -1,8 +1,10 @@
 # Per-CPU SLUB RCU queues and barrier dispatch
 
-Status: CPU-owned callback storage and all-possible-CPU SLUB barrier dispatch
-are implemented and host-verified. Offline callback migration and the kernel
-RCU `rcu_barrier_entrain` state machine remain open; this is not offline closure.
+Status: CPU-owned callback storage, all-possible-CPU SLUB barrier dispatch, and
+inline offline queue migration are implemented and host-verified. Slab-owned
+linked continuations and the kernel RCU `rcu_barrier_entrain` state machine
+remain open; this is not complete offline closure. See
+`docs/design/offline-inline-migration.md` for the migration protocol.
 
 ## Ownership mismatch and counterexample
 
@@ -30,12 +32,12 @@ handoff on CPU0 and one on CPU1, boots CPU1's RCU context explicitly, and checks
 that all queues are empty and both callbacks are counted. It does not implicitly
 online a CPU or hide an unavailable-CPU error.
 
-Offline CPUs with pending callbacks still require the pinned migration path:
-entrain the barrier callback before merging, preserve slab-owned continuations,
-and disable the outgoing list only after a successful merge. The bounded queue
-also has a fixed inline capacity, so migration must not silently drop or
-overflow callbacks. Those operations, and the kernel RCU barrier sequence/head/
-snapshot/count/completion state, remain open in `docs/design/cpuhp-boot-state.md`.
+Inline offline migration follows the pinned order: entrain the barrier token
+before merging and empty the outgoing queue only after a successful transfer.
+Linked continuations and fixed-capacity overflow still require a complete
+migration representation and must not be silently dropped. The kernel RCU
+barrier sequence/head/snapshot/count/completion state remains open in
+`docs/design/cpuhp-boot-state.md`.
 
 ## Verification
 

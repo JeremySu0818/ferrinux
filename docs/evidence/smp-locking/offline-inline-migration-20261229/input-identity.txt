@@ -1,0 +1,12 @@
+Base HEAD: 41fbd73163a950cb738b53f2ab49d4d0a9db77dd
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Staged Rust entries (old blob -> new blob):
+5750ec2a -> aa22fcfe  rust/mm/slub/src/rcu.rs
+54d4b9c6 -> 40d22bf6  rust/mm/slub/src/sheaf.rs
+f341891b -> 41cdc0c9  rust/mm/slub/src/slab.rs
+6626b2b2 -> 21a74b96  rust/mm/slub/tests/rcu_tests.rs
+a5442df0 -> c5f18f39  rust/mm/slub/tests/slub_init_oracle_dump.rs
+
+The final workspace gate record binds the same staged Rust snapshot and HEAD.
+No Miri job was launched for this snapshot.

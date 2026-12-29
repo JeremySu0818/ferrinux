@@ -955,6 +955,8 @@ pub struct SlubState {
     pub rcu: crate::rcu::RcuQueue,
     /// Deferred RCU callback queues for possible CPUs 1 through 3.
     pub rcu_secondary: [crate::rcu::RcuQueue; NR_POSSIBLE_CPUS - 1],
+    /// Identifier allocated for the next SLUB barrier ordering token.
+    pub(crate) next_rcu_barrier_id: u64,
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
     /// The serialized [`crate::cpuhp::cpuhp_offline`] transition owns
     /// changes to this mask; the raw SLUB teardown callback does not.
@@ -1025,6 +1027,7 @@ impl SlubState {
             restore_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
             rcu_secondary: [const { crate::rcu::RcuQueue::new() }; NR_POSSIBLE_CPUS - 1],
+            next_rcu_barrier_id: 0,
             cpu_online: [true; NR_POSSIBLE_CPUS],
             slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
             deferred: [const { crate::defer::DeferredWork::new() }; NR_POSSIBLE_CPUS],
@@ -1065,6 +1068,34 @@ impl SlubState {
             Ok(&self.rcu)
         } else {
             Ok(&self.rcu_secondary[cpu - 1])
+        }
+    }
+
+    /// Borrow two distinct per-CPU queues without aliasing the CPU0 queue or
+    /// the secondary array.  The caller handles same-CPU migration as a no-op.
+    pub(crate) fn rcu_pair(
+        &mut self,
+        first: usize,
+        second: usize,
+    ) -> Result<(&mut crate::rcu::RcuQueue, &mut crate::rcu::RcuQueue), SlabError> {
+        if first >= NR_POSSIBLE_CPUS || second >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(first.max(second)));
+        }
+        assert!(first != second, "RCU queue pair requires distinct CPUs");
+        if first == 0 {
+            let second = &mut self.rcu_secondary[second - 1];
+            return Ok((&mut self.rcu, second));
+        }
+        if second == 0 {
+            let first = &mut self.rcu_secondary[first - 1];
+            return Ok((first, &mut self.rcu));
+        }
+        if first < second {
+            let (left, right) = self.rcu_secondary.split_at_mut(second - 1);
+            Ok((&mut left[first - 1], &mut right[0]))
+        } else {
+            let (left, right) = self.rcu_secondary.split_at_mut(first - 1);
+            Ok((&mut right[0], &mut left[second - 1]))
         }
     }
 

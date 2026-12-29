@@ -93,14 +93,14 @@ is retained or migrated exactly once, the online count decreases once, and a
 subsequent online/retry restores a consistent state. A neighboring control
 with no reader and no callback must show the same mask/count transition without
 inventing work. This remains a design requirement, not an implemented or
-verified offline path. SLUB now has per-CPU callback queues and an all-possible-
-CPU barrier dispatch (`docs/design/percpu-rcu-queue.md`), but it does not migrate
-an offline queue or entrain the kernel RCU barrier callback. A real migration
-must preserve callback and slab-continuation ownership before changing callback
-state. The AP handoff uses the serialized control-CPU protocol and retained
-zonelist described above; an AP never concurrently mutates `MB13E_SLUB_STATE`.
-Offline RCU still needs dead capture, callback migration, and barrier/entrain
-state.
+verified offline path. SLUB now has per-CPU callback queues, an all-possible-
+CPU barrier dispatch, and inline offline queue migration
+(`docs/design/offline-inline-migration.md`). Linked slab continuations and the
+kernel RCU barrier callback still require complete migration and entrain state;
+no offline or live-hotplug closure is claimed. The AP handoff uses the serialized
+control-CPU protocol and retained zonelist described above; an AP never
+concurrently mutates `MB13E_SLUB_STATE`. Offline RCU still needs linked
+continuation migration and kernel barrier/entrain state.
 
 ## Offline barrier prerequisite
 

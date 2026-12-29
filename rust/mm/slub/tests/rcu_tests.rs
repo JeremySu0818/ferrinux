@@ -10,7 +10,7 @@ use slub::cache::SLAB_TYPESAFE_BY_RCU;
 use slub::geometry::KmemCacheOrderObjects;
 use slub::rcu::{flush_rcu_free, free_slab_deferred, synchronize_rcu, RcuKind};
 use slub::sheaf::{new_slab, SlabFreeState, SlubState, SHEAF_NONE};
-use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slab::{SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 
 #[test]
@@ -900,4 +900,117 @@ fn secondary_cpu_enqueue_does_not_use_bsp_queue() {
     state.rcu().call_rcu(RcuKind::SheafNoBarn(7, 0)).unwrap();
     assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
     assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
+}
+
+#[test]
+fn offline_inline_migration_preserves_order_and_stamp_floor() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    {
+        let src = state.rcu_for_cpu(1).unwrap();
+        src.call_rcu(RcuKind::SheafNoBarn(11, 0)).unwrap();
+        src.completed_gp = 1;
+        src.call_rcu(RcuKind::SheafNoBarn(12, 0)).unwrap();
+        src.completed_gp = 1;
+    }
+    state
+        .rcu_for_cpu(0)
+        .unwrap()
+        .call_rcu(RcuKind::SheafNoBarn(13, 0))
+        .unwrap();
+
+    slub::rcu::migrate_rcu_callbacks(&mut state, &mut model, 1, 0, 42).unwrap();
+    let dst = state.rcu_for_cpu_ref(0).unwrap();
+    let kinds = dst
+        .pending_slice()
+        .iter()
+        .flatten()
+        .map(|(kind, _)| *kind)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        kinds,
+        vec![
+            RcuKind::SheafNoBarn(11, 0),
+            RcuKind::SheafNoBarn(13, 0),
+            RcuKind::SheafNoBarn(12, 0),
+            RcuKind::Barrier(42),
+        ]
+    );
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+
+    state
+        .rcu_for_cpu(0)
+        .unwrap()
+        .call_rcu(RcuKind::SheafNoBarn(14, 0))
+        .unwrap();
+    let last_stamp = state
+        .rcu_for_cpu_ref(0)
+        .unwrap()
+        .pending_slice()
+        .last()
+        .unwrap()
+        .unwrap()
+        .1;
+    assert_eq!(
+        last_stamp, 3,
+        "later callbacks stay behind the merged token"
+    );
+}
+
+#[test]
+fn offline_migration_capacity_preflight_is_atomic() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    state
+        .rcu_for_cpu(0)
+        .unwrap()
+        .call_rcu(RcuKind::SheafNoBarn(1, 0))
+        .unwrap();
+    for cpu in [1, 2] {
+        let queue = state.rcu_for_cpu(cpu).unwrap();
+        for _ in 0..15 {
+            queue.call_rcu(RcuKind::SheafNoBarn(7, 0)).unwrap();
+        }
+        state.cpu_online[cpu] = false;
+    }
+
+    assert_eq!(
+        slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    for cpu in [0, 1, 2] {
+        let expected = if cpu == 0 { 1 } else { 15 };
+        assert_eq!(
+            state.rcu_for_cpu_ref(cpu).unwrap().pending_len(),
+            expected,
+            "capacity failure must not merge an earlier queue"
+        );
+    }
+}
+
+#[test]
+fn rcu_barrier_migrates_offline_inline_queue() {
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(1024);
+    let mut state = SlubState::new();
+    let cache = state.registry.insert(test_cache(0)).unwrap();
+    let sheaf = state.sheaf_pool.alloc(cache, 4).unwrap();
+    state
+        .rcu_for_cpu(1)
+        .unwrap()
+        .call_rcu(RcuKind::SheafNoBarn(sheaf, cache))
+        .unwrap();
+    state.cpu_online[1] = false;
+    // CPU0 has completed the wait, so the migrated callback can drain without
+    // implicitly bringing CPU1 online.  Before migration, CPU1 instead returns
+    // RcuCpuUnavailable(1) at the grace-period poll.
+    state.rcu_for_cpu(0).unwrap().completed_gp = 1;
+
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert!(state.sheaf_pool.get(sheaf).is_err());
+    for cpu in 0..slub::sheaf::NR_POSSIBLE_CPUS {
+        assert_eq!(state.rcu_for_cpu_ref(cpu).unwrap().pending_len(), 0);
+    }
 }

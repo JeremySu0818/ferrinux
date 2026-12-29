@@ -35,6 +35,9 @@ pub enum RcuKind {
     SheafNoBarn(u32, u32),
     /// `rcu_free_slab`: (base pfn, cache id).
     Slab(u64, u32),
+    /// An ordering token for `rcu_barrier`; dequeuing it completes that
+    /// token without freeing a sheaf or slab.
+    Barrier(u64),
 }
 
 /// The pending-callback bound (fail-loud overflow).
@@ -73,6 +76,9 @@ pub struct RcuQueue {
     pub n_cbs_invoked: u64,
     /// An in-flight normal GP, retained across blocked polls.
     waiting: Option<u64>,
+    /// Minimum stamp for later enqueues after a merge.  This keeps new
+    /// callbacks behind migrated entries without changing completed_gp.
+    not_before: u64,
 }
 
 impl RcuQueue {
@@ -87,13 +93,20 @@ impl RcuQueue {
             completed_gp: 0,
             n_cbs_invoked: 0,
             waiting: None,
+            not_before: 0,
         }
     }
 
     /// A callback arriving after the wait started cannot share it.
     fn stamp(&self) -> u64 {
-        self.completed_gp
-            .wrapping_add(1 + u64::from(self.waiting.is_some()))
+        let stamp = self
+            .completed_gp
+            .wrapping_add(1 + u64::from(self.waiting.is_some()));
+        if self.not_before != 0 && rcu::gp::ULONG_CMP_LT(stamp, self.not_before) {
+            self.not_before
+        } else {
+            stamp
+        }
     }
 
     /// `call_rcu()`: defer `kind` until the grace period it stamps.
@@ -104,6 +117,76 @@ impl RcuQueue {
         let stamp = self.stamp();
         self.pending[self.len] = Some((kind, stamp));
         self.len += 1;
+        Ok(())
+    }
+
+    /// Entrain an ordering token behind the last pending callback.  The token
+    /// shares that callback's stamp, so it does not invent a new grace period.
+    pub(crate) fn entrain_barrier(&mut self, id: u64) -> Result<(), SlabError> {
+        if self.len == 0 {
+            return Ok(());
+        }
+        if self.linked != 0 {
+            return Err(SlabError::RcuMigrationLinked);
+        }
+        if self.len >= RCU_QUEUE_CAP {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        let stamp = self.pending[self.len - 1].expect("dense RCU queue").1;
+        self.pending[self.len] = Some((RcuKind::Barrier(id), stamp));
+        self.len += 1;
+        Ok(())
+    }
+
+    /// Merge an inline source queue using the pinned done/pending split.
+    /// Done entries precede the destination's old entries; pending entries
+    /// follow them.  The source is empty only after the complete transfer.
+    pub(crate) fn merge_inline_from(
+        &mut self,
+        src: &mut RcuQueue,
+        model: &BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        if self.linked != 0 || src.linked != 0 {
+            return Err(SlabError::RcuMigrationLinked);
+        }
+        if src.len == 0 {
+            return Ok(());
+        }
+        let done = src.done_prefix(model)?;
+        let total = self
+            .len
+            .checked_add(src.len)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        if total > RCU_QUEUE_CAP {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+
+        let mut merged = [None; RCU_QUEUE_CAP];
+        let mut next = 0;
+        for slot in &src.pending[..done] {
+            merged[next] = *slot;
+            next += 1;
+        }
+        for slot in &self.pending[..self.len] {
+            merged[next] = *slot;
+            next += 1;
+        }
+        for slot in &src.pending[done..src.len] {
+            merged[next] = *slot;
+            next += 1;
+        }
+        let last_stamp = merged[total - 1].expect("nonempty merged RCU queue").1;
+        let next_stamp = last_stamp
+            .checked_add(1)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        if self.not_before == 0 || rcu::gp::ULONG_CMP_LT(self.not_before, next_stamp) {
+            self.not_before = next_stamp;
+        }
+        self.pending = merged;
+        self.len = total;
+        src.pending = [None; RCU_QUEUE_CAP];
+        src.len = 0;
+        src.not_before = 0;
         Ok(())
     }
 
@@ -442,6 +525,9 @@ fn dispatch_batch(
                 rcu_free_sheaf_nobarn(state, model, zonelist, sheaf_id, cache_id)
             }
             RcuKind::Slab(base_pfn, cache_id) => rcu_free_slab(state, model, cache_id, base_pfn),
+            // The token is complete when it is dequeued after all preceding
+            // callbacks; rcu_barrier does not return before that dequeue.
+            RcuKind::Barrier(_) => Ok(()),
         };
         // On failure the failed callback and everything behind it
         // stay queued; the error stays loud for the next attempt.
@@ -451,6 +537,57 @@ fn dispatch_batch(
         state.rcu().n_cbs_invoked += 1;
     }
     Ok(dispatched)
+}
+
+/// Migrate one offline CPU's inline callback queue to an online destination.
+/// The barrier token is entrained before the done/pending merge and moves with
+/// the callbacks.  Linked continuations and capacity overflow are rejected
+/// before any queue is changed.
+pub fn migrate_rcu_callbacks(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    outgoing: usize,
+    destination: usize,
+    barrier_id: u64,
+) -> Result<(), SlabError> {
+    if outgoing >= NR_POSSIBLE_CPUS || destination >= NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(outgoing.max(destination)));
+    }
+    if outgoing == destination {
+        return Ok(());
+    }
+    let (src, dst) = state.rcu_pair(outgoing, destination)?;
+    if src.pending_len() == 0 {
+        return Ok(());
+    }
+    if src.linked != 0 || dst.linked != 0 {
+        return Err(SlabError::RcuMigrationLinked);
+    }
+    let required = src
+        .len
+        .checked_add(1)
+        .and_then(|len| len.checked_add(dst.len))
+        .ok_or(SlabError::RcuQueueOverflow)?;
+    if required > RCU_QUEUE_CAP {
+        return Err(SlabError::RcuQueueOverflow);
+    }
+    // Validate the source view before entraining the token.  Inline queues
+    // need no backing reads, but keep the same fallible observation point as
+    // the general merge so failures cannot follow a partial transfer.
+    let _ = src.done_prefix(model)?;
+    src.entrain_barrier(barrier_id)?;
+    if let Err(error) = dst.merge_inline_from(src, model) {
+        // merge_inline_from commits only after its complete temporary array is
+        // built.  Remove the just-entrained token if a later validation fails.
+        if src.len != 0
+            && matches!(src.pending[src.len - 1], Some((RcuKind::Barrier(id), _)) if id == barrier_id)
+        {
+            src.len -= 1;
+            src.pending[src.len] = None;
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Drain the current CPU's queue through the FIFO position of Linux's
@@ -483,6 +620,49 @@ pub fn rcu_barrier(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<(), SlabError> {
+    let current = state.current_cpu;
+    let destination = if current < NR_POSSIBLE_CPUS && state.cpu_online[current] {
+        Some(current)
+    } else {
+        (0..NR_POSSIBLE_CPUS).find(|&cpu| state.cpu_online[cpu])
+    };
+    let Some(destination) = destination else {
+        return Err(SlabError::RcuBarrierStall);
+    };
+
+    // Reject known migration failures before changing any queue.  Offline
+    // queues are then entrained and merged into the selected online CPU.
+    let mut required = state.rcu_for_cpu_ref(destination)?.pending_len();
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        if state.cpu_online[cpu] || state.rcu_for_cpu_ref(cpu)?.pending_len() == 0 {
+            continue;
+        }
+        let (src, dst) = state.rcu_pair(cpu, destination)?;
+        if src.linked != 0 || dst.linked != 0 {
+            return Err(SlabError::RcuMigrationLinked);
+        }
+        let additional = src
+            .pending_len()
+            .checked_add(1)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        required = required
+            .checked_add(additional)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        if required > RCU_QUEUE_CAP {
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        let _ = src.done_prefix(model)?;
+    }
+    let barrier_id = state
+        .next_rcu_barrier_id
+        .checked_add(1)
+        .ok_or(SlabError::RcuQueueOverflow)?;
+    state.next_rcu_barrier_id = barrier_id;
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        if !state.cpu_online[cpu] && state.rcu_for_cpu_ref(cpu)?.pending_len() != 0 {
+            migrate_rcu_callbacks(state, model, cpu, destination, barrier_id)?;
+        }
+    }
     for cpu in 0..NR_POSSIBLE_CPUS {
         state.with_cpu(cpu, |state| rcu_barrier_on_cpu(state, model, zonelist))?;
     }

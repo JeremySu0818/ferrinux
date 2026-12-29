@@ -39,12 +39,12 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
-- SLUB RCU callback ownership is now per possible CPU, and the SLUB barrier
-  dispatches every possible CPU in its owning context; see
-  `docs/design/percpu-rcu-queue.md` and
-  `docs/evidence/smp-locking/percpu-rcu-queue-20261229/`. Offline queue
-  migration and kernel `rcu_barrier_entrain` remain open. Payload build/verify
-  and QEMU pass 20/20 (four metadata conditions skipped); see
+- SLUB RCU callback ownership is per possible CPU, the SLUB barrier dispatches
+  every possible CPU, and inline offline migration preserves done/pending order;
+  see `docs/design/offline-inline-migration.md` and
+  `docs/evidence/smp-locking/offline-inline-migration-20261229/`. Linked
+  continuation migration and kernel `rcu_barrier_entrain` remain open. Payload
+  build/verify and QEMU pass 20/20 (four metadata conditions skipped); see
   `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/`.
 - Online RCU GP snapshots are implemented in `rust/kernel/rcu/src/gp.rs` and
   regressed in `rust/kernel/rcu/tests/boot_concurrency.rs`; see

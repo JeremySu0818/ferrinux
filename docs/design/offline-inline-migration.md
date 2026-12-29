@@ -1,0 +1,56 @@
+# Inline offline RCU callback migration
+
+Status: inline offline queue migration and barrier-token ordering are implemented
+and host-verified. Slab-owned linked continuations, migration capacity beyond the
+inline bound, and the kernel RCU `rcu_barrier_entrain` state machine remain open.
+This is not complete offline or live-hotplug closure.
+
+## Counterexample and ownership
+
+Pinned `rcutree_migrate_callbacks` entrains `rcu_barrier_entrain` before merging
+the outgoing callback list and disables that list only after the merge. The Rust
+model previously had per-CPU queues but no migration: an offline CPU with a
+pending inline callback made `rcu_barrier` return `RcuCpuUnavailable(cpu)`.
+
+The regression uses a real zero-length sheaf callback on offline CPU1 and an
+online CPU0 queue whose completed wait lets the migrated callback drain without
+implicitly bringing CPU1 online. Before the fix, the barrier fails with
+`RcuCpuUnavailable(1)` (`before.log.gz` in
+`docs/evidence/smp-locking/offline-inline-migration-20261229/`). After the fix,
+the callback migrates, is freed exactly once, and every queue is empty.
+
+## Merge and barrier ordering
+
+`migrate_rcu_callbacks` preflights linked state and capacity, entrains a
+`RcuKind::Barrier` token behind the source's last pending stamp, and merges the
+inline source into an online destination. Done source entries precede the
+destination's old entries; pending source entries and the token follow them.
+The source is empty only after the complete transfer. If a later validation
+fails, the just-entrained token is removed so the operation can be retried.
+
+A `not_before` stamp floor keeps later enqueues behind the merged token. It is
+unset-aware and uses the pinned wrap-safe sequence comparison; overflow at the
+sequence boundary fails loudly. The token is complete when dequeued after all
+preceding callbacks, which is also when `rcu_barrier` may return.
+
+`rcu_barrier` selects an online destination, preflights every offline queue
+before changing any of them, migrates offline inline queues, and then drains all
+possible CPUs in their owning contexts. Linked continuations return
+`RcuMigrationLinked`; capacity overflow returns `RcuQueueOverflow` without a
+silent loss. These are bounded-model failures, not claims of pinned Linux
+failure behavior.
+
+## Verification
+
+- Pre-fix real-callback run: `RcuCpuUnavailable(1)` (`before.log.gz`).
+- Focused RCU target: 21 passed (`focused-after.log.gz`).
+- Complete SLUB suite: 346 passed in debug and 346 passed in release
+  (`slub-debug.log.gz`, `slub-release.log.gz`).
+- Staged workspace gate: 2,070 passed (`workspace-debug-final3.log.gz`).
+  An earlier attempt failed in the unrelated kobject parallel test
+  (`workspace-debug-final2.log.gz`); that target passed alone and the rerun
+  passed. Clippy and formatting checks pass.
+
+No focused or full SLUB SMP Miri result is claimed for this snapshot. Linked
+continuation migration and kernel barrier sequence/head/snapshot/count/
+completion state remain open in `docs/design/cpuhp-boot-state.md`.
