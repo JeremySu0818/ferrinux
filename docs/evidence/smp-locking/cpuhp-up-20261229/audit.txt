@@ -1,0 +1,18 @@
+Read-only audit range:
+  38465afad6374797c6212311fd8ce8466f042ab3..48a1f6a0753bd8998eae8fdbcc6a59d5996bae0e
+Command:
+  python3 -B tools/tests/audit.py 38465afad6374797c6212311fd8ce8466f042ab3 \
+    48a1f6a0753bd8998eae8fdbcc6a59d5996bae0e --list GROUP
+
+Inventory: one engineering commit, 142 paths. `kernel` contains
+`rust/mm/slub/src/cpuhp.rs`; `validation` contains `cpuhp_up_tests.rs` and
+`flush_tests.rs`; `guidance` contains `PROGRESS.md`; `evidence` contains the
+build records and the preserved raw artifacts. The production increasing-state
+walker is also called by the existing offline rollback path. No complete AP
+online caller is claimed.
+
+Follow-up review: the pin's `_cpu_up` and `cpuhp_next_state` both no-op when
+`st->state >= target`, so rejecting an out-of-enum prior state above that
+branch would change reference behavior. Keep the invalid-input policy open
+pending a reference-reachable differential case. Full split-phase AP/RCU
+online integration and live scheduler/IRQ/hotplug remain open.

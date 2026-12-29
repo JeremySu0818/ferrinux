@@ -24,5 +24,7 @@ backed VMA, and file-table suites pass in debug and release, and the staged
 full debug workspace passes 2,046 tests in 356 clean result blocks. A fresh
 full release-workspace run and pair-focused Miri verification remain open.
 Job `6bd1d73721a5` was launched at `c3186f0a12` before the pair edits and is
-still running; its raw logs under `/tmp/opencode/miri-pool-inuse-20261229-c3186f0a/`
-are historical for this follow-up, not pair verification.
+interrupted. Its runner log and the raw log directory
+`/tmp/opencode/miri-pool-inuse-20261229-c3186f0a/` are absent, so its five test
+results and input identity cannot be reviewed or ACKed. It provides no pair
+verification; fresh pool Miri remains open.
