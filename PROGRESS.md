@@ -17,7 +17,7 @@ Details: `docs/evidence/smp-locking/rcu-starting-model-20261229/`,
 `docs/evidence/smp-locking/cpuhp-ap-20261229/`, and
 `docs/evidence/smp-locking/qemu-ap-handoff-20261229/`.
 Next: full Miri when memory permits. The bounded AP SLUB handoff is implemented;
-offline RCU still needs per-CPU callback ownership and barrier state.
+offline RCU still needs per-CPU callback ownership and barrier/entrain state.
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,

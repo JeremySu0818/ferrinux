@@ -100,6 +100,15 @@ control-CPU protocol and retained zonelist described above; an AP never
 concurrently mutates `MB13E_SLUB_STATE`. Offline RCU still needs per-CPU
 callback ownership and barrier/entrain state.
 
+## Offline barrier prerequisite
+
+Pinned `rcutree_migrate_callbacks` calls `rcu_barrier_entrain` before merging
+callbacks. That operation uses `rcu_state.barrier_sequence`, `rdp->barrier_seq_snap`,
+`rdp->barrier_head`, and `rcu_state.barrier_cpu_count`, together with the barrier
+callback and completion machinery. Those fields and operations are absent from
+the current Rust model. A correct offline implementation must add or explicitly
+account for them before migration; skipping entrain would change barrier ordering.
+
 ## RCU model prerequisites
 
 The pinned structures also contain `cpu_started`, `rcu_ofl_gp_seq`,
