@@ -1,0 +1,125 @@
+# Ctor acceptance corpus for the pinned SLUB allocator.
+#
+# Grammar is the slub-init oracle grammar.  C's trailing ctor selector is:
+#   0 = no constructor, 1 = the legacy no-op marker, 2 = a 16-byte 0xA5 stamp.
+# The stamping caches use use_freeptr_offset=1 and freeptr_offset=0 so the
+# constructor's first word overlaps the freelist link.  The b record reads
+# bytes from the slab containing the newest allocation of the named cache;
+# its object index may name either a taken or a still-free object.
+#
+# Each scenario starts with the same init-chain seed profile as the backing
+# corpus.  The additional order-0 blocks cover cache/sheaf setup.  The large
+# cache has seven 4480-byte objects in an order-3 slab; the second order-3
+# block is seeded only after the expected exhaustion, making the retry a
+# real producer/consumer transition rather than a pre-seeded success.
+
+# ---- Small stamp: taken and freelist objects, with link/ctor interleave ----
+S ctor-stamp small-order
+B 1000 0 0
+B 1001 0 0
+B 1002 0 0
+B 1003 0 0
+B 1004 0 0
+B 1005 0 0
+B 1006 0 0
+B 1007 0 0
+B 1008 0 0
+B 2000 1 0
+B 2002 1 0
+B 2004 1 0
+B 2006 1 0
+B 2008 1 0
+B 2010 1 0
+I
+B 3000 0 0
+B 3001 0 0
+B 3002 0 0
+B 3003 0 0
+B 3004 0 0
+B 3005 0 0
+B 3006 0 0
+B 3007 0 0
+B 3008 0 0
+B 3009 0 0
+B 3010 0 0
+C ctor-stamp 64 0 0 2 1 0
+A ctor-stamp 2
+b ctor-stamp 0 0 16
+b ctor-stamp 60 0 16
+b ctor-stamp 61 0 16
+
+# ---- Neighboring control: same ctor geometry, but the marker does not write ----
+S ctor-control small-control
+B 1000 0 0
+B 1001 0 0
+B 1002 0 0
+B 1003 0 0
+B 1004 0 0
+B 1005 0 0
+B 1006 0 0
+B 1007 0 0
+B 1008 0 0
+B 2000 1 0
+B 2002 1 0
+B 2004 1 0
+B 2006 1 0
+B 2008 1 0
+B 2010 1 0
+I
+B 3000 0 0
+B 3001 0 0
+B 3002 0 0
+B 3003 0 0
+B 3004 0 0
+B 3005 0 0
+B 3006 0 0
+B 3007 0 0
+B 3008 0 0
+B 3009 0 0
+B 3010 0 0
+C ctor-control 64 0 0 1 1 0
+A ctor-control 2
+b ctor-control 0 0 16
+b ctor-control 60 0 16
+b ctor-control 61 0 16
+
+# ---- Large object: >4 KiB ctor, freelist order, exhaustion and retry ----
+S ctor-large large-retry
+B 1000 0 0
+B 1001 0 0
+B 1002 0 0
+B 1003 0 0
+B 1004 0 0
+B 1005 0 0
+B 1006 0 0
+B 1007 0 0
+B 1008 0 0
+B 2000 1 0
+B 2002 1 0
+B 2004 1 0
+B 2006 1 0
+B 2008 1 0
+B 2010 1 0
+I
+B 3000 0 0
+B 3001 0 0
+B 3002 0 0
+B 3003 0 0
+B 3004 0 0
+B 3005 0 0
+B 3006 0 0
+B 3007 0 0
+B 3008 0 0
+B 3009 0 0
+B 3010 0 0
+B 4000 3 0
+C ctor-large 4480 0 0 2 1 0
+A ctor-large 1
+b ctor-large 0 0 16
+b ctor-large 4 0 16
+b ctor-large 5 0 16
+A ctor-large 6
+E ctor-large 1
+B 4008 3 0
+A ctor-large 1
+b ctor-large 0 0 16

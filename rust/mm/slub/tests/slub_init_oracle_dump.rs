@@ -114,6 +114,13 @@ fn list_len(m: &Model, order: usize, mt: usize) -> usize {
 /// ctor branch). Mirrors the harness's harness_marker_ctor.
 fn harness_marker_ctor(_obj: &mut [u8]) {}
 
+/// The observable counterpart of `harness_stamp_ctor`: the fixture objects
+/// are at least 16 bytes, and the first word intentionally overlaps an
+/// explicit zero freepointer offset.
+fn harness_stamp_ctor(obj: &mut [u8]) {
+    obj[..16].fill(0xA5);
+}
+
 // ---------------------------------------------------------------------------
 // Corpus parsing (grammar: scenarios.txt header; oracle_main.c main is
 // authoritative — S scenario start, B buddy seed block, I init chain,
@@ -266,9 +273,18 @@ enum Rec {
         size: u32,
         flags: u32,
         align: u32,
-        ctor: bool,
+        /// 0 = no ctor, 1 = the legacy no-op marker, 2 = the byte stamp.
+        ctor: u32,
         use_freeptr: bool,
         freeptr: u32,
+    },
+    /// `b <cache> <object-index> <offset> <length>`: read a normalized
+    /// byte window from the slab containing the newest allocation.
+    ObserveBytes {
+        name: String,
+        index: u32,
+        offset: u32,
+        length: u32,
     },
 }
 
@@ -618,6 +634,38 @@ fn parse_scenarios(path: &str) -> Vec<Vec<Rec>> {
                 );
                 scenarios.last_mut().unwrap().push(Rec::MemOffline);
             }
+            "b" => {
+                let name = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("b name, line {}", lineno + 1))
+                    .to_string();
+                let index: u32 = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("b index, line {}", lineno + 1))
+                    .parse()
+                    .unwrap();
+                let offset: u32 = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("b offset, line {}", lineno + 1))
+                    .parse()
+                    .unwrap();
+                let length: u32 = parts
+                    .next()
+                    .unwrap_or_else(|| panic!("b length, line {}", lineno + 1))
+                    .parse()
+                    .unwrap();
+                assert!(
+                    scenarios.last().is_some(),
+                    "b before any S (line {})",
+                    lineno + 1
+                );
+                scenarios.last_mut().unwrap().push(Rec::ObserveBytes {
+                    name,
+                    index,
+                    offset,
+                    length,
+                });
+            }
             "C" => {
                 let name = parts
                     .next()
@@ -644,14 +692,13 @@ fn parse_scenarios(path: &str) -> Vec<Vec<Rec>> {
                     .unwrap_or_else(|| panic!("C align, line {}", lineno + 1))
                     .parse()
                     .unwrap();
-                // the ctor/use_freeptr are 0/1 (the harness sscanf %u —
-                // C bool semantics; Rust bool::parse rejects "0"/"1").
-                let ctor: bool = parts
+                // The ctor selector is 0 (none), 1 (the legacy no-op
+                // marker), or 2 (the observable byte stamp).
+                let ctor: u32 = parts
                     .next()
                     .unwrap_or_else(|| panic!("C ctor, line {}", lineno + 1))
-                    .parse::<u32>()
-                    .unwrap()
-                    != 0;
+                    .parse()
+                    .unwrap();
                 let use_freeptr: bool = parts
                     .next()
                     .unwrap_or_else(|| panic!("C use_freeptr, line {}", lineno + 1))
@@ -1148,6 +1195,52 @@ fn run_scenario(recs: Vec<Rec>) -> String {
                                 .unwrap_or_else(|e| panic!("o: {e:?}"));
                         o_lines.push(format!("o {ret}"));
                     }
+                    Rec::ObserveBytes {
+                        name,
+                        index,
+                        offset,
+                        length,
+                    } => {
+                        let cache_id = cache_id_by_name(&state, &name);
+                        let (top_name, obj) = stack
+                            .last()
+                            .cloned()
+                            .expect("b with an empty allocation stack");
+                        assert_eq!(top_name, name, "b stack top is a different cache");
+                        let base_pfn = slub::slabmem::page_slab_of_addr(&model, obj)
+                            .unwrap_or_else(|e| panic!("b slab lookup: {e:?}"));
+                        assert_eq!(
+                            slub::slabmem::cache_id(&model, base_pfn).unwrap(),
+                            cache_id,
+                            "b slab belongs to a different cache"
+                        );
+                        let cache = state.registry.get(cache_id).unwrap();
+                        let stride = cache.size;
+                        assert!(index < slub::slabmem::objects(&model, base_pfn).unwrap());
+                        assert!(
+                            offset <= stride && length <= stride - offset,
+                            "b observation exceeds the object stride"
+                        );
+                        assert!(
+                            length <= 256 && offset % 8 == 0 && length % 8 == 0,
+                            "b observation requires aligned words and a 256-byte bound"
+                        );
+                        let addr = slub::slab::object_address(base_pfn, stride, index)
+                            + offset as u64;
+                        let mut bytes = vec![0u8; length as usize];
+                        slub::slabmem::read_into(&model, addr, &mut bytes)
+                            .unwrap_or_else(|e| panic!("b read: {e:?}"));
+                        // The mirror's freepointer values are already
+                        // pfn-relative offsets; the C observer normalizes
+                        // its window pointers to this same space.
+                        let hex = bytes
+                            .iter()
+                            .map(|byte| format!("{byte:02x}"))
+                            .collect::<String>();
+                        o_lines.push(format!(
+                            "b {name} {base_pfn} {index} {offset} {length} {hex}"
+                        ));
+                    }
                     Rec::Create {
                         name,
                         size,
@@ -1167,9 +1260,12 @@ fn run_scenario(recs: Vec<Rec>) -> String {
                         // freeptr_offset (the vfs_caches_init geometry).
                         let mut args = KmemCacheArgs::new();
                         args.align = align;
-                        if ctor {
-                            args.ctor = Some(harness_marker_ctor);
-                        }
+                        args.ctor = match ctor {
+                            0 => None,
+                            1 => Some(harness_marker_ctor),
+                            2 => Some(harness_stamp_ctor),
+                            _ => panic!("bad ctor selector {ctor}"),
+                        };
                         args.use_freeptr_offset = use_freeptr;
                         args.freeptr_offset = freeptr;
                         kmem_cache_create(

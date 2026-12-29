@@ -4361,6 +4361,9 @@ struct harness_rec {
 	unsigned long pfn;
 	unsigned int order;
 	unsigned int count;
+	unsigned int index;
+	unsigned int offset;
+	unsigned int length;
 	int mt;
 	unsigned int csize;
 	unsigned int cflags;
@@ -4386,6 +4389,14 @@ static void harness_marker_ctor(void *p)
 	(void)p;
 }
 
+/* A ctor with an observable in-place effect.  The fixture caches are at
+ * least 16 bytes; the stamp deliberately includes the first word so an
+ * explicit freeptr_offset of zero distinguishes visit/link ordering. */
+static void harness_stamp_ctor(void *p)
+{
+	memset(p, 0xA5, 16);
+}
+
 /* the cache by name (the slab_caches walk — strcmp; the statics are
  * NOT on the list — the bootstrap copies only — slub.c:8663). */
 static struct kmem_cache *harness_cache_by_name(const char *name)
@@ -4406,6 +4417,57 @@ static void harness_dump_O(char op, struct kmem_cache *s, void *obj)
 {
 	fprintf(harness_dump, "O %c %s %ld\n", op, s->name ? s->name : "?",
 		(long)((char *)obj - (char *)harness_window_base));
+}
+
+/* b <cache> <object-index> <offset> <length>: observe bytes in the slab
+ * containing the cache's newest allocated object.  The object index is
+ * independent of the allocation stack, so this can inspect both taken and
+ * still-free objects.  Pointer-valued words are normalized to the same
+ * pfn-relative offset space as the Rust mirror; the stamp and all other
+ * bytes remain literal. */
+static void harness_dump_bytes(const char *name, unsigned int index,
+			       unsigned int offset, unsigned int len)
+{
+	struct kmem_cache *s = harness_cache_by_name(name);
+	struct harness_alloc_rec top;
+	struct slab *slab;
+	unsigned char buf[256];
+	unsigned int i;
+
+	if (harness_alloc_stack_len == 0) {
+		fprintf(stderr, "FATAL: b %s with an empty allocation stack\n", name);
+		abort();
+	}
+	top = harness_alloc_stack[harness_alloc_stack_len - 1];
+	if (top.cache != s) {
+		fprintf(stderr, "FATAL: b %s — the stack top is a different cache\n", name);
+		abort();
+	}
+	slab = virt_to_slab(top.obj);
+	if (!slab || slab->slab_cache != s || index >= slab->objects ||
+	    offset > s->size || len > s->size - offset || len > sizeof(buf) ||
+	    (offset & 7) || (len & 7)) {
+		fprintf(stderr, "FATAL: invalid b observation %s %u %u %u\n",
+			name, index, offset, len);
+		abort();
+	}
+	memcpy(buf, (char *)slab_address(slab) +
+	       (unsigned long)index * s->size + offset, len);
+	for (i = 0; i < len; i += sizeof(unsigned long)) {
+		unsigned long value;
+
+		memcpy(&value, buf + i, sizeof(value));
+		if (value >= harness_window_base &&
+		    value - harness_window_base < ORACLE_WINDOW_SIZE) {
+			value -= harness_window_base;
+			memcpy(buf + i, &value, sizeof(value));
+		}
+	}
+	fprintf(harness_dump, "b %s %lu %u %u %u ", name, slab->h_pfn,
+		index, offset, len);
+	for (i = 0; i < len; i++)
+		fprintf(harness_dump, "%02x", buf[i]);
+	fputc('\n', harness_dump);
 }
 
 /* run one record (the child process — the fresh globals). */
@@ -4611,6 +4673,12 @@ static void harness_run_rec(const struct harness_rec *r,
 		}
 		break;
 	}
+	case 'b':
+		/* Observe a taken or freelist object through the newest
+		 * allocation of the same cache.  This is an observation only;
+		 * it does not mutate allocator state. */
+		harness_dump_bytes(r->name, r->index, r->offset, r->length);
+		break;
 	case 'C': {
 		struct kmem_cache_args args = { 0 };
 		struct kmem_cache *s;
@@ -4619,8 +4687,20 @@ static void harness_run_rec(const struct harness_rec *r,
 		 * align/ctor/use_freeptr_offset/freeptr_offset model the real
 		 * vfs_caches_init KMEM_CACHE geometry. */
 		args.align = r->calign;
-		if (r->cctor)
+		switch (r->cctor) {
+		case 0:
+			args.ctor = NULL;
+			break;
+		case 1:
 			args.ctor = harness_marker_ctor;
+			break;
+		case 2:
+			args.ctor = harness_stamp_ctor;
+			break;
+		default:
+			fprintf(stderr, "FATAL: bad ctor selector %u\n", r->cctor);
+			abort();
+		}
 		args.use_freeptr_offset = r->cusefreeptr;
 		args.freeptr_offset = r->cfreeptr;
 		s = __kmem_cache_create_args(r->name, r->csize, &args, r->cflags);
@@ -5058,6 +5138,14 @@ int main(int argc, char **argv)
 			if (sscanf(line + 1, "%lu %u %d", &r->pfn, &r->order,
 				   &r->mt) != 3) {
 				fprintf(stderr, "FATAL: bad B: %s", line);
+				abort();
+			}
+			break;
+		case 'b':
+			/* b <cache> <object-index> <offset> <length>. */
+			if (sscanf(line + 1, "%63s %u %u %u", r->name,
+				   &r->index, &r->offset, &r->length) != 4) {
+				fprintf(stderr, "FATAL: bad b: %s", line);
 				abort();
 			}
 			break;
