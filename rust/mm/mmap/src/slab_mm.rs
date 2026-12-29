@@ -649,7 +649,13 @@ impl VmaStore for SlabMmStruct<'_, '_> {
         // __mmap_setup has already cleared PTEs and closed the old VMAs.
         // __mmap_new_vma still competes with them for pool space. On
         // failure vms_abort_munmap_vmas leaves a gap, even after splits.
-        let fresh = self.alloc_record(&vma);
+        // Boundary splits can borrow temporary slots. Like insert(), a
+        // non-merging replacement needs one permanent slot after detach.
+        let fresh = if self.map_count() - targets.len() >= MAX_VMAS {
+            Err(-12)
+        } else {
+            self.alloc_record(&vma)
+        };
         if let Err(error) = super::release_targets(self, targets) {
             if let Ok(addr) = fresh {
                 self.pool.free(self.model, addr).map_err(|_| -12)?;

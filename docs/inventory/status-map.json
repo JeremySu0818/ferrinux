@@ -196,6 +196,7 @@
         "docs/evidence/cache-shrink/",
         "docs/evidence/reclaim/",
         "docs/evidence/offline-cpuhp/",
+        "docs/evidence/mm-audit-20261229/",
         "docs/evidence/smp-locking/",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/refill-conflict-production.md",

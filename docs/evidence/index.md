@@ -285,6 +285,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [mb9-zone-memmap-20261217](mb9-zone-memmap-20261217/README.md)
 - [mem-under-node](mem-under-node/README.md)
 - [mm-above4g](mm-above4g/README.md)
+- [mm-audit-20261229](mm-audit-20261229/README.md)
 - [mm-brk](mm-brk/README.md)
 - [mm-hint-fallback](mm-hint-fallback/README.md)
 - [mm-madvise](mm-madvise/README.md)

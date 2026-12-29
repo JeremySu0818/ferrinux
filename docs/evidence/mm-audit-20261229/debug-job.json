@@ -1,0 +1,20 @@
+{
+  "id": "b8b21e8b23fa",
+  "state": "passed",
+  "started": 1798511099.95832,
+  "head": "6cd8043e4b5b7cce66cb84e6998fad8318fb528e",
+  "snapshot": "live",
+  "why": "Validate allocator, RCU and VMA repairs on staged workspace",
+  "work": "Compare the Rust tests and file lifetime against the pinned madvise and page reference paths and update evidence and inventory",
+  "resume": "Inspect staged workspace input IDs, counts, failures and exit, preserve log and review",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/mm-audit-20261229/workspace.log.gz",
+  "log": "/tmp/ferrinux-audit-mmw_uyht/repair/gate.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1334280,
+  "exit": 0,
+  "ended": 1798511119.2563365
+}

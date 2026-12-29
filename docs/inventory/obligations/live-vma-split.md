@@ -516,3 +516,13 @@ unreached test; its raw artifacts are under
 `docs/evidence/directional-munmap-20261228/miri-fb1867c92eb6/`. Its result must
 not be used for the latest inputs. A fresh Miri snapshot is required after
 memory admission becomes available.
+
+## Fixed replacement and file removal audit
+
+The backed store now checks permanent slot capacity after discounting
+detached records. The 64-entry bound still differs from Linux. Keep the
+Maple Tree and page-table gates open. MADV_REMOVE no longer unmaps VMAs.
+File-backed punches use an explicit file resolver and the VFS fallocate
+path. The real mmap lock drop, userfaultfd removal, live file identities,
+shared anonymous shmem backing and filesystem integration remain open.
+See [the regression evidence](../../evidence/mm-audit-20261229/README.md).

@@ -98,3 +98,12 @@ Still open:
   `rust/mm/mmap/tests/slab_mm_tests.rs` and
   `rust/fs/core/tests/slab_file_table_tests.rs`. Other geometry variants and
   the backed-store geometry gate remain subject to review.
+
+## Pool record and initialization follow-up
+
+The pool passes the cache constructor into freelist building. Pop, push
+and rollback compare the prior head and count with one recorded pair.
+[Regression evidence](../../evidence/mm-audit-20261229/README.md) covers
+an injected stale head at unchanged inuse and constructor writes across
+reuse. Release of a nonempty pool, policy flags and multislab allocation
+remain open.

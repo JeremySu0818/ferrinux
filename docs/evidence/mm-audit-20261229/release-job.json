@@ -1,0 +1,20 @@
+{
+  "id": "66348c5439de",
+  "state": "passed",
+  "started": 1798511119.9944425,
+  "head": "6cd8043e4b5b7cce66cb84e6998fad8318fb528e",
+  "snapshot": "live",
+  "why": "Compare release workspace against debug after page, pool and VMA repairs",
+  "work": "Update partial mappings, link the focused and counterexample evidence and check dependency reachability",
+  "resume": "Check the release results against the exact staged Rust changes and verify all affected tests before commit",
+  "command": "bash -c 'cd rust && cargo test --release --workspace --locked'",
+  "log": "/tmp/ferrinux-audit-mmw_uyht/repair/release.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1347551,
+  "exit": 0,
+  "ended": 1798511400.6914535
+}

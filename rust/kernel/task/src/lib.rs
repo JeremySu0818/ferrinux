@@ -353,7 +353,7 @@ pub fn rcu_read_unlock_on_cpu(cpu: usize) {
 /// runs. Preserve the snapshot while blocked so retries cannot move the goal.
 /// No callback runs under these borrows.
 pub fn poll_grace_period(wait: &mut Option<u64>) -> bool {
-    poll_grace_period_impl(wait, 0, 0, false)
+    poll_grace_period_impl(wait, 0, 0, false).expect("RCU BSP is offline")
 }
 
 fn require_rcu_cpu(rdp: &rcu::RcuData, cpu: usize) {
@@ -391,6 +391,17 @@ fn poll_split(
 /// before the first mutation. The default [`poll_grace_period`] wrapper does
 /// not implicitly schedule remote QS.
 pub fn poll_grace_period_on_cpu(wait: &mut Option<u64>, caller_cpu: usize, gp_cpu: usize) -> bool {
+    try_poll_grace_period_on_cpu(wait, caller_cpu, gp_cpu).expect("RCU CPU unavailable")
+}
+
+/// A caller with a separate CPU lifecycle must be able to retry after
+/// rcutree_report_cpu_starting. Report the missing CPU without advancing
+/// the GP, moving readers or implicitly bringing any CPU online.
+pub fn try_poll_grace_period_on_cpu(
+    wait: &mut Option<u64>,
+    caller_cpu: usize,
+    gp_cpu: usize,
+) -> Result<bool, usize> {
     poll_grace_period_impl(wait, caller_cpu, gp_cpu, true)
 }
 
@@ -399,7 +410,7 @@ fn poll_grace_period_impl(
     caller_cpu: usize,
     gp_cpu: usize,
     schedule_remote: bool,
-) -> bool {
+) -> Result<bool, usize> {
     // Independent host allocators can poll concurrently. Serialize only
     // the GP thread step, never the wait for a reader to exit.
     static DRIVER: Slot<()> = Slot::new(());
@@ -409,39 +420,35 @@ fn poll_grace_period_impl(
         }
         core::hint::spin_loop();
     };
-    assert!(
-        caller_cpu < rcu::gp::RCU_MODEL_CPUS && gp_cpu < rcu::gp::RCU_MODEL_CPUS,
-        "RCU CPU out of range"
-    );
-    let mut gp = rcu::gp::gp_state();
-    let mut cpus = rcu::gp::rcu_data_cpus();
-    if gp.state.ncpus == 0 {
-        assert!(
-            caller_cpu == 0 && gp_cpu == 0,
-            "SMP RCU bank not initialized"
-        );
+    for cpu in [caller_cpu, gp_cpu] {
+        if cpu >= rcu::gp::RCU_MODEL_CPUS {
+            return Err(cpu);
+        }
+    }
+    let Some((mut gp, mut cpus)) = rcu::gp::try_poll_state() else {
+        return Ok(false);
+    };
+    if gp.state.ncpus == 0 && caller_cpu == 0 && gp_cpu == 0 {
         gp.boot_bsp(&mut cpus[0]);
     }
     let online = gp.node.qsmaskinitnext;
+    for cpu in [caller_cpu, gp_cpu] {
+        if online & (1u64 << cpu) == 0 {
+            return Err(cpu);
+        }
+    }
     for cpu in 0..rcu::gp::RCU_MODEL_CPUS {
         if online & (1u64 << cpu) != 0 {
             require_rcu_cpu(&cpus[cpu], cpu);
         }
     }
-    require_rcu_cpu(&cpus[caller_cpu], caller_cpu);
-    require_rcu_cpu(&cpus[gp_cpu], gp_cpu);
-    assert!(
-        online & (1u64 << caller_cpu) != 0 && online & (1u64 << gp_cpu) != 0,
-        "RCU caller or GP CPU is offline"
-    );
     // Validate every active reader's own CPU before the first context
     // switch can mutate the blocked list or a per-CPU QS slot.
     for i in 0..nr_tasks().max(1) {
         let cpu = task_cpu(i);
         let t = task_mut(i);
-        if t.rcu_read_lock_nesting > 0 {
-            require_rcu_cpu(&cpus[cpu], cpu);
-            assert!(online & (1u64 << cpu) != 0, "RCU reader CPU is offline");
+        if t.rcu_read_lock_nesting > 0 && online & (1u64 << cpu) == 0 {
+            return Err(cpu);
         }
     }
     let target = *wait.get_or_insert_with(|| rcu::rcu_seq_snap(gp.state.gp_seq));
@@ -474,9 +481,8 @@ fn poll_grace_period_impl(
         // returns RcuGracePending rather than spinning or hiding the wait.
         completed = poll_split(&mut gp, &mut *cpus, caller_cpu, gp_cpu, target);
     }
-    if !completed {
-        return false;
+    if completed {
+        *wait = None;
     }
-    *wait = None;
-    true
+    Ok(completed)
 }

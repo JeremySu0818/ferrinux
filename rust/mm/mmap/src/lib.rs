@@ -1567,8 +1567,8 @@ fn madvise_behavior_valid(behavior: i32) -> bool {
 /// gap inside the range yields `-ENOMEM` (after
 /// applying the behavior to the VMAs found), as
 /// upstream does. Flag behaviors rewrite
-/// `vm_flags` per VMA; `MADV_REMOVE` unmaps via
-/// `do_munmap`; page-level behaviors
+/// `vm_flags` per VMA. File hole punches require
+/// [`do_madvise_with_files`]. Other page-level behaviors
 /// (`WILLNEED` / `DONTNEED` / `FREE` / `COLD` /
 /// `PAGEOUT` / `POPULATE_*`) have no VMA-level
 /// effect in this model.
@@ -1577,6 +1577,91 @@ pub fn do_madvise<S: VmaStore>(
     start: u64,
     len_in: u64,
     behavior: i32,
+) -> Result<(), i32> {
+    do_madvise_with_files(mm, start, len_in, behavior, None)
+}
+
+/// VFS context for file-backed MADV_REMOVE. Resolve the nonzero vm_file
+/// identity to a live FileTable slot (which can itself be zero). The file
+/// operation receives that slot, mode, byte offset and byte count.
+pub struct MadviseFiles<'a> {
+    pub registry: &'a fs_core::superblock::FileSystemRegistry,
+    pub dentries: &'a fs_core::dentry::DentryTable,
+    pub inodes: &'a fs_core::inode::InodeTable,
+    pub files: &'a mut fs_core::open::FileTable,
+    pub resolve: &'a dyn Fn(usize) -> Option<usize>,
+    pub fallocate: &'a mut dyn FnMut(usize, u32, i64, i64) -> i32,
+}
+
+/// mm/madvise.c:madvise_remove. The VMA survives both success and
+/// failure. Only the covered file bytes are passed to the filesystem.
+fn madvise_remove(
+    v: VmArea,
+    start: u64,
+    end: u64,
+    files: Option<&mut MadviseFiles<'_>>,
+) -> Result<(), i32> {
+    use fs_core::fallocate::{vfs_fallocate, FALLOC_FL_KEEP_SIZE, FALLOC_FL_PUNCH_HOLE};
+    if v.vm_flags & VM_LOCKED != 0 || v.vm_file == 0 {
+        return Err(-22);
+    }
+    let shared_write = VM_SHARED | VM_MAYWRITE;
+    let Some(ctx) = files else {
+        // Metadata-only callers have no filesystem to perform a punch.
+        return Err(if v.vm_flags & shared_write == shared_write {
+            -95
+        } else {
+            -13
+        });
+    };
+    let slot = (ctx.resolve)(v.vm_file).ok_or(-22)?;
+    let file = ctx.files.get(slot).ok_or(-22)?;
+    let dentry = ctx.dentries.get(file.f_path.dentry).ok_or(-22)?;
+    if ctx.inodes.get(dentry.d_inode).is_none() || file.count == 0 {
+        return Err(-22);
+    }
+    if v.vm_flags & shared_write != shared_write {
+        return Err(-13);
+    }
+    let offset = (v.vm_pgoff << PAGE_SHIFT).wrapping_add(start - v.vm_start) as i64;
+    // The table is exclusively borrowed across the call, so this extra
+    // reference cannot disappear while the file operation runs.
+    if file.count == u32::MAX || !ctx.files.fget(slot) {
+        return Err(-75);
+    }
+    struct FileRef<'a>(&'a mut fs_core::open::FileTable, usize);
+    impl Drop for FileRef<'_> {
+        fn drop(&mut self) {
+            assert!(self.0.fput(self.1), "lost MADV_REMOVE file reference");
+        }
+    }
+    let held = FileRef(ctx.files, slot);
+    let mut punch = |mode, off, len| (ctx.fallocate)(slot, mode, off, len);
+    let result = vfs_fallocate(
+        ctx.registry,
+        ctx.dentries,
+        ctx.inodes,
+        held.0,
+        slot,
+        FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+        offset,
+        (end - start) as i64,
+        Some(&mut punch),
+    );
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(result)
+    }
+}
+
+/// Run the advice walk with optional VFS state for file operations.
+pub fn do_madvise_with_files<S: VmaStore>(
+    mm: &mut S,
+    start: u64,
+    len_in: u64,
+    behavior: i32,
+    mut files: Option<&mut MadviseFiles<'_>>,
 ) -> Result<(), i32> {
     if !madvise_behavior_valid(behavior) {
         return Err(-22); // -EINVAL
@@ -1620,6 +1705,13 @@ pub fn do_madvise<S: VmaStore>(
         }
         let mut flags = v.vm_flags;
         match behavior {
+            MADV_REMOVE => {
+                let next = v.vm_end.min(end);
+                madvise_remove(v, cursor, next, files.as_deref_mut())?;
+                cursor = next;
+                i += 1;
+                continue;
+            }
             MADV_NORMAL => flags &= !(VM_SEQ_READ | VM_RAND_READ),
             MADV_SEQUENTIAL => flags = (flags & !VM_RAND_READ) | VM_SEQ_READ,
             MADV_RANDOM => flags = (flags & !VM_SEQ_READ) | VM_RAND_READ,
@@ -1650,9 +1742,6 @@ pub fn do_madvise<S: VmaStore>(
         let (slot, next) = vma_modify_flags(mm, i, v, cursor, v.vm_end.min(end), flags, -11)?;
         cursor = next;
         i = slot + 1;
-    }
-    if behavior == MADV_REMOVE && cursor > start {
-        do_munmap(mm, start, len)?;
     }
     if gap || cursor < end {
         return Err(-12); // -ENOMEM

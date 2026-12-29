@@ -321,3 +321,55 @@ fn pool_record_inuse_tracks_alloc_and_free() {
     assert_eq!(slabmem::inuse(&model, base).unwrap(), local + 1);
     slabmem::set_inuse(&mut model, base, local).unwrap();
 }
+
+#[test]
+fn pool_constructs_once_and_rejects_stale_head_before_mutation() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let mut model = seeded_model();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 511)
+        .unwrap();
+    let mut cache = pool_cache();
+    cache.object_size = 32;
+    cache.ctor = Some(|bytes| {
+        CALLS.fetch_add(1, Ordering::Relaxed);
+        bytes[..32].fill(0xa5);
+    });
+    let mut pool = BackedObjectPool::new(
+        &mut model,
+        &[ZONE_DMA],
+        0,
+        &cache,
+        0,
+        gfp::GFP_ALLOWED_MASK_BOOT,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap();
+    let base = pool.base_pfn;
+    assert_eq!(CALLS.load(Ordering::Relaxed), 16);
+    let object = pool.alloc(&mut model).unwrap();
+    let mut data = [0; 32];
+    pool.read_object(&model, object, &mut data).unwrap();
+    assert_eq!(data, [0xa5; 32]);
+    pool.write_object(&mut model, object, &[0x75; 32]).unwrap();
+    slabmem::set_freelist_head(&mut model, base, 2).unwrap();
+    assert!(matches!(
+        pool.alloc(&mut model),
+        Err(SlabError::PoolRecordConflict(1, _, 2, _))
+    ));
+    assert!(matches!(
+        pool.free(&mut model, object),
+        Err(SlabError::PoolRecordConflict(1, _, 2, _))
+    ));
+    assert_eq!((pool.free_head, pool.inuse), (1, 1));
+    assert_eq!(slabmem::freelist_head(&model, base).unwrap(), 2);
+    assert_eq!(slabmem::inuse(&model, base).unwrap(), 1);
+    slabmem::set_freelist_head(&mut model, base, 1).unwrap();
+    pool.free(&mut model, object).unwrap();
+    assert_eq!(pool.alloc(&mut model).unwrap(), object);
+    pool.read_object(&model, object, &mut data).unwrap();
+    assert_eq!(data, [0x75; 32]);
+    assert_eq!(CALLS.load(Ordering::Relaxed), 16);
+}

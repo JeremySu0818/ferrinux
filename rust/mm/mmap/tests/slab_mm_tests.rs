@@ -534,10 +534,11 @@ fn differential_mremap_brk_madvise_remove() {
             assert_eq!(t1, t2);
             assert_eq!(snapshot(&plain), snapshot(&backed), "mremap move");
 
-            // MADV_REMOVE unmaps via do_munmap.
-            assert_eq!(do_madvise(&mut plain, t1, 0x1000, MADV_REMOVE), Ok(()));
-            assert_eq!(do_madvise(&mut backed, t2, 0x1000, MADV_REMOVE), Ok(()));
-            assert_eq!(snapshot(&plain), snapshot(&backed), "MADV_REMOVE");
+            let before = snapshot(&plain);
+            assert_eq!(do_madvise(&mut plain, t1, 0x1000, MADV_REMOVE), Err(-22));
+            assert_eq!(do_madvise(&mut backed, t2, 0x1000, MADV_REMOVE), Err(-22));
+            assert_eq!(snapshot(&plain), before);
+            assert_eq!(snapshot(&backed), before);
 
             // do_brk: grow from start_brk, then shrink.
             plain.start_brk = 0x5000_0000;
@@ -1292,4 +1293,53 @@ fn undersized_record_geometry_is_rejected() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn fixed_replacement_cannot_keep_temporary_split_slots() {
+    fn map<S: VmaStore>(mm: &mut S, addr: u64, len: u64, prot: u32) -> Result<u64, i32> {
+        do_mmap(
+            mm,
+            0,
+            addr,
+            len,
+            prot,
+            MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | mmap::MAP_LOCKED,
+            0,
+            mmap::DEFAULT_MAX_MAP_COUNT,
+            false,
+        )
+    }
+    for (count, expected) in [(MAX_VMAS - 2, Ok(0x11000)), (MAX_VMAS - 1, Err(-12))] {
+        let mut fixture = Fixture::default();
+        let mut model = fixture.seeded_model();
+        let mut slab = new_mm_with_order(&mut model, 740, 1, 128);
+        let mut plain = MmStruct::default();
+        for i in 0..count {
+            let addr = 0x10000 + i as u64 * 0x5000;
+            assert_eq!(map(&mut slab, addr, 0x3000, PROT_READ), Ok(addr));
+            assert_eq!(map(&mut plain, addr, 0x3000, PROT_READ), Ok(addr));
+        }
+        assert_eq!(map(&mut plain, 0x11000, 0x1000, PROT_WRITE), expected);
+        assert_eq!(map(&mut slab, 0x11000, 0x1000, PROT_WRITE), expected);
+        assert_eq!(slab.map_count(), MAX_VMAS);
+        assert_eq!(snapshot(&slab), snapshot(&plain));
+        assert_eq!(slab.locked_vm, plain.locked_vm);
+        assert_eq!(
+            slab.locked_vm,
+            3 * count as u64 - u64::from(expected.is_err())
+        );
+        assert_eq!(
+            slab.find_vma_intersection(0x11000, 0x12000).is_some(),
+            expected.is_ok()
+        );
+        if expected.is_err() {
+            // The original protection can still merge into the neighbors.
+            assert_eq!(map(&mut slab, 0x11000, 0x1000, PROT_READ), Ok(0x11000));
+            assert_eq!(map(&mut plain, 0x11000, 0x1000, PROT_READ), Ok(0x11000));
+            assert_eq!(slab.map_count(), count);
+            assert_eq!(slab.locked_vm, 3 * count as u64);
+            assert_eq!(snapshot(&slab), snapshot(&plain));
+        }
+    }
 }

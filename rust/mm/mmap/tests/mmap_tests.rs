@@ -1566,16 +1566,13 @@ fn do_madvise_gates_and_remove() {
     assert_ne!(mm.find_vma(a).unwrap().vm_flags & VM_DONTCOPY, 0);
     // Top-down: the second mapping sits below `a`.
     assert_eq!(mm.find_vma(b).unwrap().vm_start + PAGE_SIZE, a);
-    // MADV_REMOVE unmaps the range.
+    // A private anonymous mapping cannot back a file hole.
+    let before = mm.vmas;
     assert_eq!(
         do_madvise(&mut mm, a + PAGE_SIZE, PAGE_SIZE, MADV_REMOVE),
-        Ok(())
+        Err(-22)
     );
-    assert_eq!(
-        mm.find_vma_intersection(a + PAGE_SIZE, a + 2 * PAGE_SIZE),
-        None
-    );
-    assert_eq!(mm.find_vma(a).unwrap().vm_end, a + PAGE_SIZE);
+    assert_eq!(mm.vmas, before);
 }
 
 #[test]
@@ -2857,4 +2854,94 @@ fn flag_translation() {
     assert_ne!(flags & VM_HUGETLB, 0);
     assert_eq!(vm_flags_from(PROT_READ, MAP_PRIVATE) & VM_NORESERVE, 0);
     assert_ne!(flags & VM_MAY_ACCESS, 0);
+}
+
+#[test]
+fn madvise_remove_punches_file_bytes_without_unmapping_or_leaking_a_reference() {
+    use fs_core::{
+        dentry::DentryTable, inode::InodeTable, mount::Path, open::FileTable,
+        superblock::FileSystemRegistry, NIL, S_IFREG,
+    };
+    let mut registry = FileSystemRegistry::default();
+    let mut inodes = InodeTable::default();
+    let mut dentries = DentryTable::default();
+    let mut files = FileTable::default();
+    let sb = registry.sget(b"ramfs", 0, |_| {}).unwrap();
+    registry.get_mut(sb).unwrap().s_maxbytes = 1 << 40;
+    let ino = inodes.new_inode(sb).unwrap();
+    inodes.get_mut(ino).unwrap().i_mode = S_IFREG | 0o644;
+    let dentry = dentries.d_alloc(NIL, b"punch").unwrap();
+    dentries.d_instantiate(dentry, ino);
+    let slot = files.alloc_empty_file(0).unwrap();
+    let file = files.get_mut(slot).unwrap();
+    file.f_path = Path { mnt: 0, dentry };
+    file.f_mode = fs_core::FMODE_WRITE | fs_core::FMODE_CAN_WRITE;
+    let mut mm = MmStruct::default();
+    let shared = VM_SHARED | VM_MAYWRITE;
+    let base = 0x10000;
+    mmap_region(&mut mm, base, base + 3 * PAGE_SIZE, shared, 2, 42).unwrap();
+    let before = mm.vmas;
+    let start = base + PAGE_SIZE;
+    assert_eq!(do_madvise(&mut mm, start, 1, MADV_REMOVE), Err(-95));
+    let mut contents = vec![0x35; 5 * PAGE_SIZE as usize];
+    for error in [-5, 0] {
+        let mut calls = 0;
+        let mut ctx = MadviseFiles {
+            registry: &registry,
+            dentries: &dentries,
+            inodes: &inodes,
+            files: &mut files,
+            resolve: &|handle| (handle == 42).then_some(slot),
+            fallocate: &mut |file, mode, off, len| {
+                assert_eq!((file, mode, off, len), (slot, 3, 0x3000, 0x1000));
+                calls += 1;
+                if error == 0 {
+                    contents[off as usize..(off + len) as usize].fill(0);
+                }
+                error
+            },
+        };
+        assert_eq!(
+            do_madvise_with_files(&mut mm, start, 1, MADV_REMOVE, Some(&mut ctx)),
+            if error == 0 { Ok(()) } else { Err(error) }
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(files.get(slot).unwrap().count, 1);
+        assert_eq!(mm.vmas, before);
+        for (index, byte) in contents.iter().enumerate() {
+            assert_eq!(
+                *byte,
+                if error == 0 && (0x3000..0x4000).contains(&index) {
+                    0
+                } else {
+                    0x35
+                }
+            );
+        }
+    }
+
+    for (flags, handle, error) in [
+        (VM_LOCKED | shared, 42, -22),
+        (VM_MAYWRITE, 42, -13),
+        (VM_SHARED, 42, -13),
+        (shared, 99, -22),
+    ] {
+        let mut mm = MmStruct::default();
+        mmap_region(&mut mm, base, base + PAGE_SIZE, flags, 0, handle).unwrap();
+        let before = mm.vmas;
+        let mut ctx = MadviseFiles {
+            registry: &registry,
+            dentries: &dentries,
+            inodes: &inodes,
+            files: &mut files,
+            resolve: &|id| (id == 42).then_some(slot),
+            fallocate: &mut |_, _, _, _| panic!("unexpected punch"),
+        };
+        assert_eq!(
+            do_madvise_with_files(&mut mm, base, PAGE_SIZE, MADV_REMOVE, Some(&mut ctx)),
+            Err(error)
+        );
+        assert_eq!(mm.vmas, before);
+        assert_eq!(files.get(slot).unwrap().count, 1);
+    }
 }

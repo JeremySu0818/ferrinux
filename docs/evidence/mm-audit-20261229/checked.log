@@ -1,0 +1,4 @@
+    Checking slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Checking fs-core v0.0.0 (/home/jeremy/ferrinux/rust/fs/core)
+    Checking mmap v0.0.0 (/home/jeremy/ferrinux/rust/mm/mmap)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.25s

@@ -140,3 +140,24 @@ fn invalid_refcount_transitions_preserve_the_word() {
     );
     assert_eq!(page.ref_count(), 0);
 }
+
+#[test]
+fn final_put_observes_previous_owners_writes() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let page = PageObj::default();
+    page.set_ref_count(2);
+    let writes = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    std::thread::scope(|scope| {
+        for owner in 0..2 {
+            let (page, writes) = (&page, &writes);
+            scope.spawn(move || {
+                writes[owner].store(owner + 1, Ordering::Relaxed);
+                if page.put_page_testzero().unwrap() {
+                    let other = 1 - owner;
+                    assert_eq!(writes[other].load(Ordering::Relaxed), other + 1);
+                }
+            });
+        }
+    });
+    assert_eq!(page.ref_count(), 0);
+}

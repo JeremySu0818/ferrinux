@@ -328,6 +328,7 @@ name = "mmap"
 version = "0.0.0"
 dependencies = [
  "buddy",
+ "fs-core",
  "memblock",
  "slub",
 ]

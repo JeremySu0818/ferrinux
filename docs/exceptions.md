@@ -76,6 +76,13 @@ The later `move-cleanup-20261229` probe is the same disposable host-test
 category: its scratch userspace stubs and C fixture are not linked into
 Ferrinux or used as a production backend.
 
+The [MADV_REMOVE audit](evidence/mm-audit-20261229/README.md) also
+uses a disposable host fixture. The archived C declarations and driver
+call the pinned static madvise_remove function with instrumented file
+and lock operations. This lets the test observe the arguments and
+reference lifetime at the VFS boundary without changing the pin.
+Only the host probe consumes these fragments.
+
 ## Status
 
 | id | component | status |

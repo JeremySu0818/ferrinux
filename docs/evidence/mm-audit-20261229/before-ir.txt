@@ -1,0 +1,10 @@
+; <buddy::objfree::BuddyObjModel>::free_page
+  %_8.i82 = atomicrmw sub ptr %_6.i, i32 1 monotonic, align 4, !noalias !529
+; <buddy::obj::PageObj>::page_ref_freeze
+  %0 = cmpxchg ptr %_5, i32 %count, i32 0 monotonic monotonic, align 4
+; <buddy::obj::PageObj>::put_page_testzero
+  %_8 = atomicrmw sub ptr %_6, i32 1 monotonic, align 4
+; <buddy::obj::PageObj>::get_page_unless_zero
+  %1 = cmpxchg weak ptr %_10.i, i32 %current.sroa.0.0.i, i32 %_6.i monotonic monotonic, align 4
+; <buddy::obj::PageObj>::page_ref_add_unless_zero
+  %1 = cmpxchg weak ptr %_10, i32 %current.sroa.0.0, i32 %_6 monotonic monotonic, align 4

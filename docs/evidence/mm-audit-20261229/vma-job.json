@@ -1,0 +1,20 @@
+{
+  "id": "4ca49f772827",
+  "state": "passed",
+  "started": 1798511212.0767035,
+  "head": "6cd8043e4b5b7cce66cb84e6998fad8318fb528e",
+  "snapshot": "live",
+  "why": "Re-run pinned Linux VMA differential against the backed fixed replacement change",
+  "work": "Review staged production code and tests against each reproducer and the boot-time CPU contract",
+  "resume": "Validate all six comparison classes and retain sanitizer output and the job identity",
+  "command": "python3 tools/oracle/vma/compare.py",
+  "log": "/tmp/ferrinux-audit-mmw_uyht/repair/vma.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1349455,
+  "exit": 0,
+  "ended": 1798511220.5233576
+}

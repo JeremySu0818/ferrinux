@@ -390,10 +390,13 @@ impl PageObj {
         self.page_ref_sub(1);
     }
 
+    // Documentation/atomic_t.txt:162-178. Value-returning atomic RMWs
+    // without a suffix are fully ordered on success, including the last
+    // reference in ___free_pages. A failed conditional RMW is unordered.
     /// `page_ref_sub_and_test` (page_ref.h:193-200).
     pub fn page_ref_sub_and_test(&self, nr: i32) -> bool {
         self.ref_count
-            .fetch_sub(nr, Ordering::Relaxed)
+            .fetch_sub(nr, Ordering::SeqCst)
             .wrapping_sub(nr)
             == 0
     }
@@ -401,7 +404,7 @@ impl PageObj {
     /// `page_ref_inc_return` (page_ref.h:207-214).
     pub fn page_ref_inc_return(&self) -> i32 {
         self.ref_count
-            .fetch_add(1, Ordering::Relaxed)
+            .fetch_add(1, Ordering::SeqCst)
             .wrapping_add(1)
     }
 
@@ -413,7 +416,7 @@ impl PageObj {
     /// `page_ref_dec_return` (page_ref.h:235-242).
     pub fn page_ref_dec_return(&self) -> i32 {
         self.ref_count
-            .fetch_sub(1, Ordering::Relaxed)
+            .fetch_sub(1, Ordering::SeqCst)
             .wrapping_sub(1)
     }
 
@@ -428,7 +431,7 @@ impl PageObj {
             match self.ref_count.compare_exchange_weak(
                 current,
                 current.wrapping_add(nr),
-                Ordering::Relaxed,
+                Ordering::SeqCst,
                 Ordering::Relaxed,
             ) {
                 Ok(_) => return true,
@@ -454,7 +457,7 @@ impl PageObj {
     /// `page_ref_freeze` (page_ref.h:284-291).
     pub fn page_ref_freeze(&self, count: i32) -> bool {
         self.ref_count
-            .compare_exchange(count, 0, Ordering::Relaxed, Ordering::Relaxed)
+            .compare_exchange(count, 0, Ordering::SeqCst, Ordering::Relaxed)
             .is_ok()
     }
 

@@ -2717,6 +2717,12 @@ pub fn gp_state() -> Guard<Machine> {
     G_GP_STATE.borrow()
 }
 
+/// A poll can overlap AP startup. Acquire in the boot driver's order,
+/// dropping the node guard immediately if the per-CPU bank is busy.
+pub fn try_poll_state() -> Option<(Guard<Machine>, Guard<[RcuData; RCU_MODEL_CPUS]>)> {
+    Some((G_GP_STATE.try_borrow()?, G_RCU_DATA.try_borrow()?))
+}
+
 /// Acquire a boot-time slot, waiting for a guard held by another execution
 /// context. The pinned RCU-node lock is likewise non-reentrant: a caller must
 /// not recursively hold the same slot. The boot driver serializes other boot

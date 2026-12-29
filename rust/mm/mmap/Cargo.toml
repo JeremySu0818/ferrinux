@@ -10,6 +10,7 @@ path = "src/lib.rs"
 bench = false
 
 [dependencies]
+fs-core = { path = "../../fs/core" }
 # The SlabMmStruct migration: VMA records live in SLUB backing.
 slub = { path = "../../mm/slub" }
 buddy = { path = "../../mm/page_alloc" }

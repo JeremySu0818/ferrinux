@@ -249,7 +249,9 @@ pub enum SlabError {
     RcuQueueOverflow,
     /// The barrier could not advance past an outstanding callback.
     RcuBarrierStall,
-    /// A reader or remote CPU still owes a quiescent state.
+    /// A caller, GP worker or reader CPU has not completed RCU startup.
+    RcuCpuUnavailable(usize),
+    /// The GP driver is busy or a CPU still owes a quiescent state.
     RcuGracePending,
     /// The `deferred_percpu_work.objects` queue reached its bound.
     DeferredQueueOverflow,

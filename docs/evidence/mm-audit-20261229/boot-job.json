@@ -1,0 +1,20 @@
+{
+  "id": "027d9a0fff4f",
+  "state": "passed",
+  "started": 1798511168.6400192,
+  "head": "6cd8043e4b5b7cce66cb84e6998fad8318fb528e",
+  "snapshot": "live",
+  "why": "Rebuild, verify and boot the x86 payload using the repaired allocator and RCU code",
+  "work": "Inspect release and debug logs, reconcile the staged input IDs and prepare the audit note",
+  "resume": "Review 20 boot comparisons, retries, metadata and build hash, then preserve the original artifacts",
+  "command": "bash -ec 'label=mm-audit-6cd8043e; cargo run --locked -p xtask -- build --milestone \"$label\" --record \"build-record-$label.json\"; cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin; sha256sum dist/ferrinux-mb1-x86_64.bin; FERRINUX_QEMU=\"$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64\" bash tools/tests/run_matrix.sh \"$label\"; sha256sum dist/ferrinux-mb1-x86_64.bin'",
+  "log": "/tmp/ferrinux-audit-mmw_uyht/repair/boot.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1348517,
+  "exit": 0,
+  "ended": 1798511428.6816084
+}

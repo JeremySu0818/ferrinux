@@ -5,22 +5,22 @@
 **Active ID `smp`** blocks `workers` and stays **recheck**; node-refill
 fallback and stale-pair regression are landed.
 
-SMP adds caller/GP split, CPU projection, migration guards, serialized direct-AP
-RCU initialization, and boot-time GP/per-CPU guard waits. Boot-guard suites pass
-388/profile. The pool inuse repair adds one SLUB regression (333/profile); its
-follow-up commits freelist head and inuse together with conflict/rollback handling.
-Pair focused SLUB/VMA/file-table suites pass debug/release (333/308 per profile);
-staged debug workspace passes 2,046 tests in 356 clean blocks. Earlier inuse-only
-debug/release workspaces also pass. Prior xtask, 20/20 QEMU, and four-corpus
-oracle evidence remains. Evidence:
-`docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-caller-gp-20261229/`
-and `docs/evidence/smp-locking/rcu-slab-overflow-20261228/smp-boot-rcu-init-20261229/`.
-General RCU concurrency, full initialization, real scheduler/IRQ/migration/hotplug,
-and Miri remain open. Pair fresh full release workspace and pair Miri are pending.
+Audit repairs based on 6cd8043e cover SLUB RCU poll admission and retry,
+ordered page references, backed pool constructors and stale head rejection,
+fixed VMA replacement capacity, and MADV_REMOVE through VFS. See
+`docs/evidence/mm-audit-20261229/README.md`. Debug and release each pass 2,051.
+QEMU passes 20/20 without retries. The VMA oracle matches 35 cases and
+the isolated MADV_REMOVE probe matches 144.
+SMP keeps the caller/GP split, CPU projection, migration guards, serialized
+direct-AP RCU startup and boot-time guard waits. General RCU concurrency,
+full initialization, real scheduler/IRQ/migration/hotplug remain open.
+The startup/poll probe passed with a held reader. Next test AP startup
+overlapping reader unlock and GP progress on distinct CPUs.
+Retest non-pair readers, live hotplug and the worker prerequisites.
 
-Job `6bd1d73721a5` (pool Miri at `c3186f0a12`) is still running and predates
-pair edits; it is historical, not pair verification or ACK. Logs:
-`/tmp/opencode/miri-pool-inuse-job.log` and
+Job `6bd1d73721a5` is historical pool Miri on c3186f0a12, before the pair
+and audit changes. Inspect its five tests and save logs before ACK. Fresh
+Miri on the repaired inputs remains open. Historical job output lives in
 `/tmp/opencode/miri-pool-inuse-20261229-c3186f0a/`.
 
 `ctor` is closed by formal differential at `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a`
@@ -28,7 +28,7 @@ pair edits; it is historical, not pair verification or ACK. Logs:
 recheck: 80-cache probe hits the 64-entry cap; see `docs/design/registry-dynamic-storage.md`.
 Registry review requires descriptor/per-cache creation rollback.
 Allocator/VMA recovery, public-bulk, and Maple Tree remain open. Full SLUB SMP
-Miri is admission-blocked (13,312 MiB default vs 8,947 available); focused RCU
+Miri is admission-blocked (13,312 MiB default); focused RCU
 and four SLUB SMP targets passed 1/1 and 9/9 with one worker (2,048/4,096 MiB).
 Live page-table/`VM_ACCOUNT` verification remains open. Regular payload/QEMU
 meta conditions remain skipped. Handoff: `python3 tools/tests/local_paths.py handoff`.
