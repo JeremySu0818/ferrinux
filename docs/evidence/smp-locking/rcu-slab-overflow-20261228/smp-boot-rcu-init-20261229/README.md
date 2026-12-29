@@ -26,13 +26,14 @@ that sequence and the offline geometry of the remaining slots.
 - Immediately before `kmem_cache_init`, the BSP calls
   `boot_smp_cpus_if_needed(0b0001)`, modeling the per-CPU portion of early
   `rcu_init` without changing the later announcement window.
-- The BSP's F.21 wait loop calls `boot_smp_cpus_if_needed(1u64 << cpu)`
-  after each live `F21_ONLINE` publication. The AP does not access the
-  global RCU bank concurrently; the control CPU serializes the projection.
-  This is a host-side model of the AP online effect, not a claim that the AP
-  directly executed `rcutree_report_cpu_starting`.
-- The AP entry comment now records that boundary explicitly. No online mask
-  is inferred from `SlubState::cpu_online` or initialized implicitly during
+- The AP requests RCU initialization immediately after the alive release,
+  before TSC synchronization, and waits for the control CPU before setting
+  `F21_ONLINE`. The BSP wait loop performs the selected initializer and marks
+  the handshake complete. This preserves initialization-before-publication
+  ordering without giving the AP concurrent access to the global RCU bank.
+  The earlier post-online BSP projection was ordering-wrong and is
+  superseded; direct AP-side RCU execution remains absent. No online mask is
+  inferred from `SlubState::cpu_online` or initialized implicitly during
   grace-period polling.
 
 ## Verification
@@ -41,19 +42,19 @@ that sequence and the offline geometry of the remaining slots.
   incremental BSP/AP sequence. `affected-debug.log` and
   `affected-release.log` each pass 386 tests in 41 clean result blocks.
   Formatting and task Clippy pass (`fmt.log`, `task-clippy.log`).
-- `workspace-debug.log.gz` and `workspace-release.log` each pass 2,043 tests
-  in 355 result blocks with zero failures, ignored tests, filtered tests, or
-  count mismatches. The release raw log SHA-256 is
-  `42c8783b719d35bf3fa6da4d1f2344ee44bc715e4037d8b542d47de84611db5b`;
-  its job receipt is `workspace-release-job.json` (`f4d05590a835`).
-- The real xtask build and `xtask verify` pass (`payload-verify.log` and
-  `build-record.json`). The live image SHA-256 is
-  `3fa65cdbc7c0654fd22ba818ce83248e305f5634d04532deda1ca313721f5cde`;
+- `workspace-debug-early.log.gz` and `workspace-release-early.log` each pass
+  2,043 tests in 355 result blocks with zero failures, ignored tests, filtered
+  tests, or count mismatches. The release raw log SHA-256 is
+  `ead6c9a7dfa20c0b964e9217857b41320e2e4a7c95b34d13ec5a450803fd9ece`;
+  its job receipt is `workspace-release-early-job.json` (`2ec2e5d3a5c3`).
+- The real xtask build and `xtask verify` pass (`payload-verify-early.log` and
+  `build-record-early.json`). The live image SHA-256 is
+  `d4a92eb7e6a762aec14a1f13e510c5fa56534965a368a680444abbce91e25b1c`;
   the payload SHA-256 is
-  `ea4693aa3616ec46273a39b1a0041260d23aa1e630cc4b45553d7ffd0b00f773`.
+  `138b5e21518632dd8de3f420068bce0dc0629c1ae2233e7f7f72db73ac6cbecb`.
 - The disposable QEMU matrix passes 20/20 checks, with one attempt per boot
-  and the completion sentinel present in every log (`matrix-summary.log`,
-  `matrix-job.json` (`8ec15fe554dc`), and `matrix/`). All four flag boot
+  and the completion sentinel present in every log (`matrix-early-summary.log`,
+  `matrix-early-job.json` (`89ec0e5b6c33`), and `matrix-early/`). All four flag boot
   comparison families report `DIFF-PASS`. The four regular-boot comparison
   files also report `DIFF-PASS`, but each explicitly records
   `conditions equivalence: SKIPPED (meta not supplied)`; those conditions

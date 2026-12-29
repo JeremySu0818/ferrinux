@@ -14941,9 +14941,17 @@ static F21_CALLIN: [core::sync::atomic::AtomicU8; 4] = [
     core::sync::atomic::AtomicU8::new(0),
     core::sync::atomic::AtomicU8::new(0),
 ];
+/// RCU online publication handshake: 1 = AP requests initialization,
+/// 2 = the control CPU has initialized that CPU's RCU slot.
+static F21_RCU_STATE: [core::sync::atomic::AtomicU8; 4] = [
+    core::sync::atomic::AtomicU8::new(0),
+    core::sync::atomic::AtomicU8::new(0),
+    core::sync::atomic::AtomicU8::new(0),
+    core::sync::atomic::AtomicU8::new(0),
+];
 /// `cpu_online_mask` (the LIVE count feeds the "Brought up" line):
 /// bit 0 = the boot CPU (online since the smp_prepare_boot_cpu era),
-/// the APs set their bits at the end of start_secondary.
+/// the APs set their bits after the RCU publication handshake.
 static F21_ONLINE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 /// The divergent-AP poison (checked by the BSP wait loops).
 static F21_POISON: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
@@ -15242,9 +15250,9 @@ pub extern "C" fn f21_ap_early(apicid: u64) -> u64 {
 /// The AP's `start_secondary` window on the per-CPU stack: the
 /// callin/alive store, the cpuhp_ap_sync_alive release wait, the TSC
 /// sync target leg, the `ap_calibrate_delay` era (F.21b), the online
-/// bit, then the park halt. The control CPU publishes the RCU online
-/// projection after that bit; cpu_init/fpu__init_cpu/early_percpu/
-/// ap_starting and the cpuhp walks remain recorded honest absences
+/// bit, then the park halt. The control CPU initializes RCU before that
+/// bit is published; cpu_init/fpu__init_cpu/early_percpu/ap_starting and
+/// the cpuhp walks remain recorded honest absences
 /// (design §4) — the AP runs with interrupts DISABLED and never
 /// returns.
 #[no_mangle]
@@ -15263,6 +15271,13 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
     while F21_CALLIN[c].load(core::sync::atomic::Ordering::SeqCst) < 2 {
         f21_pause();
     }
+    // Match start_secondary's RCU position before TSC synchronization:
+    // request initialization and wait for the control CPU before any
+    // online publication or concurrent access to the global RCU bank.
+    F21_RCU_STATE[c].store(1, core::sync::atomic::Ordering::SeqCst);
+    while F21_RCU_STATE[c].load(core::sync::atomic::Ordering::SeqCst) != 2 {
+        f21_pause();
+    }
     // Check TSC synchronization with the control CPU
     // (start_secondary, smpboot.c:283).
     f21_check_tsc_sync_target(c);
@@ -15271,8 +15286,8 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
     // + JIFFIES_64: fills F21_LPJ[c] (cpu_data slot), feeds the
     // golden L152-L154 drop family and the impress_friends sum.
     f21_ap_calibrate_delay(c);
-    // start_secondary's online leg (the lock_vector_lock window is
-    // the recorded absence): set CPU online.
+    // start_secondary's online leg: the RCU handshake completed above,
+    // so publish the online bit only after initialization.
     F21_ONLINE.fetch_or(1u64 << c, core::sync::atomic::Ordering::SeqCst);
     // The park (idle_threads absent — design §4): poll for the F.22
     // cache_aps_init rendezvous instead of halting unconditionally
@@ -16088,6 +16103,12 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
                 F21_SYNC_REQ[cpu].store(0, core::sync::atomic::Ordering::SeqCst);
                 f21_check_tsc_sync_source(cpu);
             }
+            if F21_RCU_STATE[cpu].load(core::sync::atomic::Ordering::SeqCst) == 1 {
+                // Initialize before releasing the AP's online publication.
+                // The control CPU alone accesses the global RCU bank.
+                rcu::gp::boot_smp_cpus_if_needed(1u64 << cpu);
+                F21_RCU_STATE[cpu].store(2, core::sync::atomic::Ordering::SeqCst);
+            }
             if (F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst) >> cpu) & 1 != 0 {
                 break;
             }
@@ -16096,10 +16117,6 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
             }
             f21_pause();
         }
-        // The control CPU publishes each AP's online effect after the
-        // live online bit. This keeps the global RCU bank serialized;
-        // the AP does not access it concurrently.
-        rcu::gp::boot_smp_cpus_if_needed(1u64 << cpu);
     }
 
     // The functional endstate gate (silent on success): ALL kicked

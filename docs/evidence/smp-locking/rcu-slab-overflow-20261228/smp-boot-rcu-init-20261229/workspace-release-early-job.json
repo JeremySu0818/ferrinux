@@ -1,0 +1,24 @@
+{
+  "id": "2ec2e5d3a5c3",
+  "state": "passed",
+  "started": 1798507593.7839813,
+  "head": "eee186f7f29dee867ba6433161e53d106b4e6e1b",
+  "snapshot": "live",
+  "why": "Verify the early-handshake snapshot in a fresh live release workspace",
+  "work": "Complete final staged review and evidence while both jobs run",
+  "resume": "Inspect exit status, all result counts, skipped cases, raw logs, and staged/live source identity; preserve evidence before ACK",
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "log": "/tmp/opencode/smp-early-live-workspace-release.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1177485,
+  "exit": 0,
+  "ended": 1798507596.8889241,
+  "delivered_at": 1798507597.041582
+}
