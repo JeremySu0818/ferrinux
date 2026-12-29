@@ -30,13 +30,14 @@ after an independent full-log audit. See
 `docs/evidence/smp-locking/rcu-offline-ordering-20261230/`, and
 `docs/evidence/smp-locking/cpuhp-unwind-20261230/`.
 
-Hotplug+STA: 2172 workspace; SLUB 395+395; tooling 40. Matrix 20/20 (one PIT retry). Evidence: `docs/evidence/smp-locking/`. Gaps open.
+Hotplug+STA: 2173 workspace; SLUB 395+395; tooling 40. Final image
+`c448f5db…`; matrix `e9642adf15a2` 20/20 (PIT retry). Package `0xb`
+and buffer repairs match. Evidence: `docs/evidence/smp-locking/hotplug-sta-package-20261230/`. Gaps open.
 
-Blocked workers on smp <general RCU concurrency, full node-tree/workqueue init,
-real scheduler/IRQ/migration/hotplug and non-pair readers>. Next: continue smp
-with live IRQ/lock-ordering and migration/hotplug execution; registry growth
-and descriptor lifetime through pool teardown remain separate. Keep stale
-handles, VMA recovery and partial release paths open.
+Blocked workers on smp <RCU concurrency, node-tree/workqueue init,
+scheduler/IRQ/migration/hotplug and non-pair readers>. Next: live IRQ/lock
+ordering and migration/hotplug; registry and descriptor lifetime remain
+separate. Keep stale handles, VMA recovery and partial release open.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

@@ -39,6 +39,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- Post-eject `_STA` now distinguishes ACPICA short-buffer integer repair from
+  package/oversized-buffer externalization overflow. The staged candidate
+  passes 2,173 workspace tests, 203 release `acpi-parse` tests, SLUB debug and
+  release (395 each), and 40 tooling tests. Payload build/verify, normal QMP
+  removal, and final matrix job `e9642adf15a2` pass 20/20 (one bounded PIT
+  retry). The empty package produces the pinned `0xb` warning in both
+  implementations. Evidence:
+  `docs/evidence/smp-locking/hotplug-sta-package-20261230/`. General AML forms,
+  live RCU migration observation, insertion/online transitions, and real
+  scheduler/IRQ interleaving remain open; `smp` stays `recheck`.
 - Interrupted offline recovery now resumes callback migration at state 84 and
   the online-count update at state 42 after an injected unwind, while lower
   inconsistent states remain fail-loud. The focused target passes ten tests;

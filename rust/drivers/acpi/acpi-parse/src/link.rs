@@ -176,7 +176,7 @@ fn bus_get_status<'a>(
             let mut args: [ArgVal<'static>; 1] = [const { ArgVal::Int(0u64) }; 1];
             match exec::eval_method_with(e, &mut args[..0], ns, regs, &mut out)? {
                 OutVal::Int(x) => x,
-                OutVal::Buf(_) => return Err(AcpiErr::AmlOperandType),
+                OutVal::Buf(_) | OutVal::Pkg(_) => return Err(AcpiErr::AmlOperandType),
             }
         }
         Kind::Int => e.int().ok_or(AcpiErr::AmlOperandType)?,
@@ -222,7 +222,7 @@ fn resource_bytes<'a>(
             let mut args: [ArgVal<'static>; 1] = [const { ArgVal::Int(0u64) }; 1];
             match exec::eval_method_with(e, &mut args[..0], ns, regs, out)? {
                 OutVal::Buf(n) => Ok(Some(n)),
-                OutVal::Int(_) => Err(AcpiErr::AmlOperandType),
+                OutVal::Int(_) | OutVal::Pkg(_) => Err(AcpiErr::AmlOperandType),
             }
         }
         _ => Err(AcpiErr::AmlOperandType),

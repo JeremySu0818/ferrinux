@@ -216,12 +216,12 @@ evidence = ["docs/design/x86-boot-slice.md (M-B.4 differential vs C zlib)"]
 [[unit]]
 id = "crate-acpi-parse"
 upstream = ["drivers/acpi/tables.c", "drivers/acpi/acpica/ns* .c", "drivers/acpi/acpica/ds* .c", "drivers/acpi/acpica/rs* .c", "drivers/acpi/acpica/ex* .c"]
-symbols = ["acpi_parse_entries", "namespace build (static subset)", "_CRS resource walk", "acpi_ut_eisa decode"]
+symbols = ["acpi_parse_entries", "namespace build (static subset)", "_CRS resource walk", "acpi_ut_eisa decode", "hotplug_sta_value/AmlReturnBufferOverflow/OutVal::Pkg"]
 rust = ["rust/drivers/acpi/acpi-parse/src/"]
-status = "partial-model (extended F.9c-1 + F.9c-2 2026-12-19: the exec.rs/osc.rs/link.rs units add scoped CONTROL-METHOD execution (method calls, frame-local Name buffers, CreateDWordField, namespace Field R/W through caller RegionOps) to this crate)"
-deviations = ["static/AML-constant evaluation plus the F.9c-1/F.9c-2 SCOPED interpreter (see crate-acpi-osc + crate-acpi-pci-link): a named opcode set only, everything else fail-loud; no general control-method coverage (tracked: full dsexec/dswscope/dsmthand stack, namespaces with runtime operands, method-local sync objects, region spaces beyond PCI_Config 2)"]
+status = "partial-model (extended F.9c-1 + F.9c-2 2026-12-19: the exec.rs/osc.rs/link.rs units add scoped CONTROL-METHOD execution (method calls, frame-local Name buffers, CreateDWordField, namespace Field R/W through caller RegionOps) to this crate; post-eject _STA integer/buffer/package externalization is covered for the pinned hotplug caller)"
+deviations = ["static/AML-constant evaluation plus the F.9c-1/F.9c-2 SCOPED interpreter (see crate-acpi-osc + crate-acpi-pci-link): a named opcode set only, everything else fail-loud; no general control-method coverage (tracked: full dsexec/dswscope/dsmthand stack, namespaces with runtime operands, method-local sync objects, region spaces beyond PCI_Config 2); unsupported string/object forms and general hotplug transitions remain open"]
 kconfig = ["CONFIG_ACPI", "CONFIG_ACPI_TABLE_UPGRADE pending"]
-evidence = ["tests/fixtures/acpi/PROVENANCE.md", "docs/design/boot-mid-window-slice.md §16-§23", "docs/evidence/mb42f-pnp-20261218/ (fadt::SCI_INTERRUPT + _CRS walker reuse in mb42f)"]
+evidence = ["tests/fixtures/acpi/PROVENANCE.md", "docs/design/boot-mid-window-slice.md §16-§23", "docs/evidence/mb42f-pnp-20261218/ (fadt::SCI_INTERRUPT + _CRS walker reuse in mb42f)", "docs/evidence/smp-locking/hotplug-sta-package-20261230/"]
 
 [[unit]]
 id = "crate-acpi-osc"

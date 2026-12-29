@@ -268,7 +268,7 @@ fn crs_bytes<'a>(
         }
         Kind::Method => match eval_method_with(e, &mut [], ns, regs, out)? {
             OutVal::Buf(n) => Ok(Some(n)),
-            OutVal::Int(_) => Err(AcpiErr::AmlOperandType),
+            OutVal::Int(_) | OutVal::Pkg(_) => Err(AcpiErr::AmlOperandType),
         },
         _ => Err(AcpiErr::AmlOperandType),
     }

@@ -230,6 +230,13 @@ fn fixture_ns() -> Namespace<'static> {
     ns
 }
 
+fn eval_sta_image(image: &[u8], out: &mut [u8]) -> AcpiResult<exec::OutVal> {
+    let mut ns = Namespace::new();
+    aml::parse_namespace(image, 1, &mut ns).unwrap();
+    let method = ns.find("_STA").unwrap();
+    exec::eval_method_with(method, &mut [], &ns, &mut exec::NoRegionOps, out)
+}
+
 #[test]
 fn cpu_scan_reads_pres_and_defers_notification() {
     let ns = fixture_ns();
@@ -279,6 +286,12 @@ fn hotplug_sta_outcomes_are_not_guessed() {
         HotplugStaOutcome::Warning(0x3003)
     );
     assert_eq!(
+        acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(
+            AcpiErr::AmlReturnBufferOverflow,
+        ))),
+        HotplugStaOutcome::Warning(0x000b)
+    );
+    assert_eq!(
         acpi_parse::hotplug_sta_outcome(Err(HotplugStaError::Aml(AcpiErr::AmlBadName))),
         HotplugStaOutcome::Warning(0x300d)
     );
@@ -297,6 +310,61 @@ fn hotplug_sta_outcomes_are_not_guessed() {
     assert_eq!(
         acpi_parse::hotplug_sta_outcome(Ok(1)),
         HotplugStaOutcome::Status(1)
+    );
+}
+
+#[test]
+fn hotplug_sta_return_objects_follow_acpica_copy_rules() {
+    // Return(Package()) has no integer repair and needs more than the
+    // 24-byte external union on the pinned ABI.
+    let package = [
+        0x14, 0x0a, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x12, 0x02, 0x00,
+    ];
+    let mut out = [0u8; 24];
+    let evaluated = eval_sta_image(&package, &mut out);
+    assert_eq!(
+        acpi_parse::hotplug_sta_value(evaluated, &out),
+        Err(AcpiErr::AmlReturnBufferOverflow)
+    );
+
+    // ACPICA's predefined _STA repair converts both empty and short buffers
+    // to little-endian integers before the external type check.
+    let empty_buffer = [
+        0x14, 0x0a, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x11, 0x02, 0x00,
+    ];
+    let evaluated = eval_sta_image(&empty_buffer, &mut out);
+    assert_eq!(acpi_parse::hotplug_sta_value(evaluated, &out), Ok(0));
+
+    let one_byte_buffer = [
+        0x14, 0x0b, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x11, 0x03, 0x01, 0x17,
+    ];
+    let evaluated = eval_sta_image(&one_byte_buffer, &mut out);
+    assert_eq!(acpi_parse::hotplug_sta_value(evaluated, &out), Ok(0x17));
+
+    // Nine bytes cannot be repaired to an integer and cannot fit the
+    // external object plus its payload in 24 bytes.
+    let mut long_buffer = vec![
+        0x14, 0x14, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x11, 0x0c, 0x0a, 0x09,
+    ];
+    long_buffer.extend_from_slice(&[0x5a; 9]);
+    let evaluated = eval_sta_image(&long_buffer, &mut out);
+    assert_eq!(
+        acpi_parse::hotplug_sta_value(evaluated, &out),
+        Err(AcpiErr::AmlReturnBufferOverflow)
+    );
+    let mut small_out = [0u8; 8];
+    assert_eq!(
+        eval_sta_image(&long_buffer, &mut small_out).err(),
+        Some(AcpiErr::AmlReturnBufferOverflow)
+    );
+
+    // A malformed BufferOp is not an external return-buffer overflow.
+    let malformed = [
+        0x14, 0x0a, b'_', b'S', b'T', b'A', 0x00, 0xa4, 0x11, 0x02, 0x01,
+    ];
+    assert_eq!(
+        eval_sta_image(&malformed, &mut out).err(),
+        Some(AcpiErr::AmlBadBufferSize)
     );
 }
 

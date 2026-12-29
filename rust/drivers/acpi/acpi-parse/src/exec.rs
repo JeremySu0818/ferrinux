@@ -1599,6 +1599,9 @@ pub enum OutVal {
     Int(u64),
     /// Buffer bytes: `out[..n]`.
     Buf(usize),
+    /// A package object, retained by its interpreter slot.  Callers that do
+    /// not model package externalization reject it explicitly.
+    Pkg(u8),
 }
 
 /// Namespace-aware method evaluation for the link programs
@@ -1644,7 +1647,7 @@ pub fn eval_method_with<'a>(
         Val::LocBuf(k) => {
             let bytes = ev.fr.lbuf(k)?;
             if bytes.len() > out.len() {
-                return Err(AcpiErr::AmlBadBufferSize);
+                return Err(AcpiErr::AmlReturnBufferOverflow);
             }
             let n = bytes.len();
             out[..n].copy_from_slice(bytes);
@@ -1652,7 +1655,7 @@ pub fn eval_method_with<'a>(
         }
         Val::ConstBuf(b) => {
             if b.len() > out.len() {
-                return Err(AcpiErr::AmlBadBufferSize);
+                return Err(AcpiErr::AmlReturnBufferOverflow);
             }
             let n = b.len();
             out[..n].copy_from_slice(b);
@@ -1664,7 +1667,7 @@ pub fn eval_method_with<'a>(
                 ArgVal::Int(_) => return Err(AcpiErr::AmlOperandType),
             };
             if src.len() > out.len() {
-                return Err(AcpiErr::AmlBadBufferSize);
+                return Err(AcpiErr::AmlReturnBufferOverflow);
             }
             let n = src.len();
             out[..n].copy_from_slice(src);
@@ -1677,7 +1680,8 @@ pub fn eval_method_with<'a>(
             let b = ev.fr.lbuf(loc)?;
             Ok(OutVal::Int(le_extract(b, off, width)?))
         }
-        Val::Pkg(_) | Val::PkgElem { .. } | Val::Break => Err(AcpiErr::AmlOperandType),
+        Val::Pkg(pkg) => Ok(OutVal::Pkg(pkg)),
+        Val::PkgElem { .. } | Val::Break => Err(AcpiErr::AmlOperandType),
     }
 }
 

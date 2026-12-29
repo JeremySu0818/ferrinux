@@ -100,6 +100,9 @@ pub enum AcpiErr {
     /// Buffer declared a non-constant size object (AE_AML_OPERAND_TYPE
     /// family in the BufferOp argument path).
     AmlBadBufferSize,
+    /// The external return object does not fit the caller's buffer
+    /// (AE_BUFFER_OVERFLOW in acpi_ut_initialize_buffer).
+    AmlReturnBufferOverflow,
     /// Operand class mismatch in an evaluated method (AE_AML_OPERAND_
     /// TYPE in acpi_ex_*, exec.rs: buffer in integer context, mixed
     /// LEqual classes, Store of a Buffer where the set stores
@@ -162,6 +165,34 @@ pub fn hotplug_sta_outcome(result: Result<u64, HotplugStaError>) -> HotplugStaOu
     }
 }
 
+/// Convert an evaluated `_STA` object through ACPICA's integer interface.
+///
+/// The predefined-name repair is best-effort: buffers of at most eight bytes
+/// become little-endian integers (including an empty buffer as zero), while a
+/// package or a larger buffer remains non-integer.  `acpi_evaluate_integer`
+/// supplies a `union acpi_object`-sized external buffer.  On the pinned
+/// x86-64 ABI that is 24 bytes; a package needs at least two such objects and
+/// an unconverted buffer needs its payload as well, so both fail with
+/// AE_BUFFER_OVERFLOW before the final integer-type check.
+pub fn hotplug_sta_value(result: Result<exec::OutVal, AcpiErr>, out: &[u8]) -> AcpiResult<u64> {
+    match result {
+        Ok(exec::OutVal::Int(value)) => Ok(value),
+        Ok(exec::OutVal::Buf(len)) => {
+            let bytes = out.get(..len).ok_or(AcpiErr::AmlReturnBufferOverflow)?;
+            if bytes.len() > 8 {
+                return Err(AcpiErr::AmlReturnBufferOverflow);
+            }
+            let mut value = 0u64;
+            for (index, byte) in bytes.iter().enumerate() {
+                value |= u64::from(*byte) << (index * 8);
+            }
+            Ok(value)
+        }
+        Ok(exec::OutVal::Pkg(_)) => Err(AcpiErr::AmlReturnBufferOverflow),
+        Err(error) => Err(error),
+    }
+}
+
 /// Return the ACPICA status used by the post-eject `_STA` warning for an
 /// unambiguous evaluation error.  `None` means the error must remain a hotplug
 /// operation failure: `AmlNotInit` and region/model errors do not identify a
@@ -169,6 +200,7 @@ pub fn hotplug_sta_outcome(result: Result<u64, HotplugStaError>) -> HotplugStaOu
 pub const fn hotplug_sta_warning_code(error: AcpiErr) -> Option<u32> {
     match error {
         AcpiErr::AmlOperandType | AcpiErr::AmlBadBufferSize => Some(0x3003),
+        AcpiErr::AmlReturnBufferOverflow => Some(0x000b),
         AcpiErr::AmlBadName => Some(0x300d),
         AcpiErr::AmlPackageLimit => Some(0x300b),
         _ => None,

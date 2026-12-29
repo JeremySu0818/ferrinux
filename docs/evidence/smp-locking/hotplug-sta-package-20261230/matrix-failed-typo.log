@@ -1,0 +1,37 @@
+Missing reg boot log or metadata for 256 MiB
+REG-CMP 256 rc=2
+Missing flag boot log or metadata for 256 MiB
+FLAG 256 check_meminfo rc=1
+FLAG 256 check_zonemap rc=1
+FLAG 256 check_rcu_window rc=1
+FLAG 256 check_cmdline_logbuf rc=1
+Missing reg boot log or metadata for 512 MiB
+REG-CMP 512 rc=2
+Missing flag boot log or metadata for 512 MiB
+FLAG 512 check_meminfo rc=1
+FLAG 512 check_zonemap rc=1
+FLAG 512 check_rcu_window rc=1
+FLAG 512 check_cmdline_logbuf rc=1
+Missing reg boot log or metadata for 2048 MiB
+REG-CMP 2048 rc=2
+Missing flag boot log or metadata for 2048 MiB
+FLAG 2048 check_meminfo rc=1
+FLAG 2048 check_zonemap rc=1
+FLAG 2048 check_rcu_window rc=1
+FLAG 2048 check_cmdline_logbuf rc=1
+Missing reg boot log or metadata for 4096 MiB
+REG-CMP 4096 rc=2
+Missing flag boot log or metadata for 4096 MiB
+FLAG 4096 check_meminfo rc=1
+FLAG 4096 check_zonemap rc=1
+FLAG 4096 check_rcu_window rc=1
+FLAG 4096 check_cmdline_logbuf rc=1
+MATRIX payload-hotplug-sta-package-20261230 pass=0 fail=20 (of 20)
+reg256 attempts=1 final=missing-log rc=1
+flag256 attempts=1 final=missing-log rc=1
+reg512 attempts=1 final=missing-log rc=1
+flag512 attempts=1 final=missing-log rc=1
+reg2048 attempts=1 final=missing-log rc=1
+flag2048 attempts=1 final=missing-log rc=1
+reg4096 attempts=1 final=missing-log rc=1
+flag4096 attempts=1 final=missing-log rc=1

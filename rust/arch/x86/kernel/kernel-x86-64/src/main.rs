@@ -26952,12 +26952,12 @@ fn f13_cpu_status(
     let entry = f13_cpu_entry(cpu, b"_STA").map_err(|_| acpi_parse::HotplugStaError::NotFound)?;
     let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
     let mut regs = F13GpeRegions;
-    let mut out = [0u8; 8];
+    // acpi_evaluate_integer supplies a union acpi_object, which is 24 bytes
+    // on the pinned x86-64 ABI, rather than an integer-only eight-byte buffer.
+    let mut out = [0u8; 24];
     let result = (|| -> AcpiResult<u64> {
-        match exec::eval_method_with(entry, args, ns, &mut regs, &mut out)? {
-            exec::OutVal::Int(value) => Ok(value),
-            exec::OutVal::Buf(_) => Err(AcpiErr::AmlOperandType),
-        }
+        let evaluated = exec::eval_method_with(entry, args, ns, &mut regs, &mut out);
+        acpi_parse::hotplug_sta_value(evaluated, &out)
     })();
     let cleanup = regs.release_all();
     result
