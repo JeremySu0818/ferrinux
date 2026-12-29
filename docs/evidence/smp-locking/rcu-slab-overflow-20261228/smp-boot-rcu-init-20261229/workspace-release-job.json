@@ -1,0 +1,24 @@
+{
+  "id": "f4d05590a835",
+  "state": "passed",
+  "started": 1798507275.6874166,
+  "head": "e282fe6db2641ccf0ac5150567489aa2aac9e5dd",
+  "snapshot": "live",
+  "why": "Verify the live SMP RCU boot-integration snapshot in a fresh release workspace",
+  "work": "Prepare final staged review and boot evidence while the release workspace and QEMU matrix run",
+  "resume": "Inspect exit status, all result counts, skipped cases, raw logs, and staged/live source identity; preserve evidence before ACK",
+  "command": "cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "log": "/tmp/opencode/smp-boot-live-workspace-release.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1163894,
+  "exit": 0,
+  "ended": 1798507279.0277047,
+  "delivered_at": 1798507279.231183
+}

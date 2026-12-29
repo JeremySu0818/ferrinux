@@ -1,0 +1,24 @@
+{
+  "id": "8ec15fe554dc",
+  "state": "passed",
+  "started": 1798507273.3944547,
+  "head": "e282fe6db2641ccf0ac5150567489aa2aac9e5dd",
+  "snapshot": "live",
+  "why": "Run the live SMP RCU boot-integration image through the disposable QEMU matrix",
+  "work": "Prepare final workspace and boot evidence while the live matrix runs",
+  "resume": "Inspect every matrix result, raw log, image identity, and staged source identity; preserve evidence before ACK",
+  "command": "bash -c 'FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh smp-rcu-init-live'",
+  "log": "/tmp/opencode/smp-boot-live-matrix.log",
+  "miriflags": null,
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d45f261f7ffe71NkW1Lc6OxyPt"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1163792,
+  "exit": 0,
+  "ended": 1798507293.7112339,
+  "delivered_at": 1798507293.8566287
+}

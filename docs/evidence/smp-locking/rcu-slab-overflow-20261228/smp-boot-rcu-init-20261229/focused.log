@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/reader_cpu_context.rs (target/debug/deps/reader_cpu_context-04dce9b1da1fe743)
+
+running 1 test
+test reader_uses_the_callers_cpu_slot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

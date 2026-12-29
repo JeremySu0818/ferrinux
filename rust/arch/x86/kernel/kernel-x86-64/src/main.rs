@@ -6603,6 +6603,10 @@ fn mb13e_slub_init(zone_model: &Mb9ZoneModel) {
             buf: [0; 128],
             len: 0,
         };
+        // rcu_init runs before SLUB with only the boot CPU online
+        // (kernel/rcu/tree.c:4953-4977). Keep the later announcement
+        // window separate from this state producer.
+        rcu::gp::boot_smp_cpus_if_needed(0b0001);
         if let Err(err) =
             slub::init_chain::kmem_cache_init(state, model, zonelist, &order_cfg, &mut banner)
         {
@@ -15238,8 +15242,9 @@ pub extern "C" fn f21_ap_early(apicid: u64) -> u64 {
 /// The AP's `start_secondary` window on the per-CPU stack: the
 /// callin/alive store, the cpuhp_ap_sync_alive release wait, the TSC
 /// sync target leg, the `ap_calibrate_delay` era (F.21b), the online
-/// bit, then the park halt. cpu_init/fpu__init_cpu/rcu/early_percpu/
-/// ap_starting and the cpuhp walks are the recorded honest absences
+/// bit, then the park halt. The control CPU publishes the RCU online
+/// projection after that bit; cpu_init/fpu__init_cpu/early_percpu/
+/// ap_starting and the cpuhp walks remain recorded honest absences
 /// (design §4) — the AP runs with interrupts DISABLED and never
 /// returns.
 #[no_mangle]
@@ -16091,6 +16096,10 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize) -> u64 {
             }
             f21_pause();
         }
+        // The control CPU publishes each AP's online effect after the
+        // live online bit. This keeps the global RCU bank serialized;
+        // the AP does not access it concurrently.
+        rcu::gp::boot_smp_cpus_if_needed(1u64 << cpu);
     }
 
     // The functional endstate gate (silent on success): ALL kicked

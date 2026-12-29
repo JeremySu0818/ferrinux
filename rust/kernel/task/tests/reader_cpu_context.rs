@@ -138,6 +138,40 @@ fn reader_uses_the_callers_cpu_slot() {
         assert_eq!(t.special_s(), 0x0100);
     }
 
+    // Early BSP initialization followed by each AP's online publication
+    // must preserve the existing slots and add exactly one online CPU.
+    reset();
+    boot_smp_cpus_if_needed(0b0001);
+    {
+        let gp = gp_state();
+        assert_eq!(gp.state.ncpus, 1);
+        assert_eq!(gp.state.n_online_cpus, 1);
+        assert_eq!(gp.node.qsmaskinitnext, 0b0001);
+    }
+    boot_smp_cpus_if_needed(0b0011);
+    {
+        let gp = gp_state();
+        assert_eq!(gp.state.ncpus, 2);
+        assert_eq!(gp.state.n_online_cpus, 2);
+        assert_eq!(gp.node.qsmaskinitnext, 0b0011);
+        let cpus = rcu_data_cpus();
+        assert!(cpus[0].beenonline);
+        assert!(cpus[1].beenonline);
+        assert!(!cpus[2].beenonline);
+        assert_eq!(cpus[0].grpmask, 1);
+        assert_eq!(cpus[1].grpmask, 2);
+    }
+    boot_smp_cpus_if_needed(0b0111);
+    {
+        let gp = gp_state();
+        assert_eq!(gp.state.ncpus, 3);
+        assert_eq!(gp.state.n_online_cpus, 3);
+        assert_eq!(gp.node.qsmaskinitnext, 0b0111);
+        let cpus = rcu_data_cpus();
+        assert!(cpus[2].beenonline);
+        assert!(!cpus[3].beenonline);
+    }
+
     // Upgrading a BSP-initialized bank must not duplicate online counts.
     reset();
     {

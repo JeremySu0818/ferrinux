@@ -182,6 +182,10 @@ inside the `ferrinux.meminfo` gate immediately after `mb13e_slub_init`
   geometry arrays, workqueue creations, `init_IRQ`'s irq_desc allocation,
   `srcu_init`'s conversions, timekeeping init — each stays with its
   later slice (SMP/scheduler, RCU-internals, IRQ, reclaim, time slices).
+  Addendum 2026-12-29: the single-node per-CPU RCU bank now has BSP early
+  initialization and BSP-controlled AP online publication. Full node-tree,
+  workqueue, AP-side RCU execution, and the other B-24-1 machinery remain
+  open; the announcement window is still emission-only.
 - B-24-2: the tasks-flavor `rtpcp_array` allocations + cblist/INIT_WORK
   init legs (the slub-allocation identity leg of `cblist_init_generic`)
   — trigger: the RCU-tasks slice.

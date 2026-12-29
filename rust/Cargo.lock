@@ -283,6 +283,7 @@ dependencies = [
  "percpu",
  "pnp",
  "printk",
+ "rcu",
  "resource",
  "rtc-core",
  "security-keys",
