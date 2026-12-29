@@ -44,6 +44,10 @@ snapshot/count/completion state, remain open in `docs/design/cpuhp-boot-state.md
 - Complete SLUB suite: 343 passed in debug and 343 passed in release
   (`slub-debug.log.gz`, `slub-release.log.gz`).
 - Staged workspace gate: 2,067 passed (`workspace-debug.log.gz`).
+- Payload build/`xtask verify` and the pinned QEMU matrix pass 20/20 (four
+  regular-boot metadata conditions skipped); image SHA-256 is
+  `825e360c8a78dbcbce4e1f962ad1ec590d593c19f4bd6dbaa5e949c04366fc39`.
+  Evidence: `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/`.
 - Clippy and formatting checks pass.
 
 No focused or full SLUB SMP Miri result is claimed for this snapshot.

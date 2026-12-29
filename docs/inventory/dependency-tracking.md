@@ -43,7 +43,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   dispatches every possible CPU in its owning context; see
   `docs/design/percpu-rcu-queue.md` and
   `docs/evidence/smp-locking/percpu-rcu-queue-20261229/`. Offline queue
-  migration and kernel `rcu_barrier_entrain` remain open.
+  migration and kernel `rcu_barrier_entrain` remain open. Payload build/verify
+  and QEMU pass 20/20 (four metadata conditions skipped); see
+  `docs/evidence/smp-locking/qemu-percpu-rcu-queue-20261229/`.
 - Online RCU GP snapshots are implemented in `rust/kernel/rcu/src/gp.rs` and
   regressed in `rust/kernel/rcu/tests/boot_concurrency.rs`; see
   `docs/design/cpuhp-boot-state.md` and

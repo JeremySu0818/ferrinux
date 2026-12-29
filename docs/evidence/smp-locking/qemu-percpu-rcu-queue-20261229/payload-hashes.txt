@@ -1,0 +1,2 @@
+825e360c8a78dbcbce4e1f962ad1ec590d593c19f4bd6dbaa5e949c04366fc39  dist/ferrinux-mb1-x86_64.bin
+a3c0ab0a6df28f0975aac59d0066b4b4482bf86fe699b0671d6911f7d319c65e  dist/build-record-percpu-rcu-queue-20261229.json
