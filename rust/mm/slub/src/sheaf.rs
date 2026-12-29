@@ -949,8 +949,12 @@ pub struct SlubState {
     /// restore the previous CPU because the callback left ownership behind.
     /// Wrapper state for failure observation, not a C per-CPU field.
     pub(crate) restore_error: core::cell::Cell<Option<SlabError>>,
-    /// The deferred RCU callback queue (grace periods).
+    /// The deferred RCU callback queue for CPU0.  Secondary possible CPUs
+    /// have independent queues in `rcu_secondary`; `rcu()` selects the queue
+    /// for `current_cpu`, so CPU0 fixtures retain their existing view.
     pub rcu: crate::rcu::RcuQueue,
+    /// Deferred RCU callback queues for possible CPUs 1 through 3.
+    pub rcu_secondary: [crate::rcu::RcuQueue; NR_POSSIBLE_CPUS - 1],
     /// The ONLINE cpu set (the pin's `for_each_online_cpu` domain).
     /// The serialized [`crate::cpuhp::cpuhp_offline`] transition owns
     /// changes to this mask; the raw SLUB teardown callback does not.
@@ -1020,6 +1024,7 @@ impl SlubState {
             current_cpu: BSP_CPU,
             restore_error: core::cell::Cell::new(None),
             rcu: crate::rcu::RcuQueue::new(),
+            rcu_secondary: [const { crate::rcu::RcuQueue::new() }; NR_POSSIBLE_CPUS - 1],
             cpu_online: [true; NR_POSSIBLE_CPUS],
             slub_flush: [const { crate::flush::SlubFlushWorkSlot::new() }; NR_POSSIBLE_CPUS],
             deferred: [const { crate::defer::DeferredWork::new() }; NR_POSSIBLE_CPUS],
@@ -1039,6 +1044,30 @@ impl SlubState {
 }
 
 impl SlubState {
+    /// Select the deferred RCU queue owned by `cpu`.
+    pub fn rcu_for_cpu(&mut self, cpu: usize) -> Result<&mut crate::rcu::RcuQueue, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        if cpu == 0 {
+            Ok(&mut self.rcu)
+        } else {
+            Ok(&mut self.rcu_secondary[cpu - 1])
+        }
+    }
+
+    /// Immutable form of [`Self::rcu_for_cpu`] for ownership observations.
+    pub fn rcu_for_cpu_ref(&self, cpu: usize) -> Result<&crate::rcu::RcuQueue, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        if cpu == 0 {
+            Ok(&self.rcu)
+        } else {
+            Ok(&self.rcu_secondary[cpu - 1])
+        }
+    }
+
     /// Migrate the modeled execution context to `cpu` only when no lock or
     /// preemption-disabled section owned by the current owner blocks the
     /// switch.  Serialized `held` flags remain authoritative for the existing
@@ -1883,7 +1912,9 @@ impl SlabFreeState for SlubState {
     }
 
     fn rcu(&mut self) -> &mut crate::rcu::RcuQueue {
-        &mut self.rcu
+        let cpu = self.current_cpu;
+        self.rcu_for_cpu(cpu)
+            .expect("SlubState current_cpu is outside the possible-CPU set")
     }
 
     fn vmstat(&mut self) -> &mut SlabVmstat {
@@ -2275,7 +2306,7 @@ pub fn __kmem_cache_free_bulk(
     validate_bulk_objects(state, model, cache_id, p)?;
     // Reject an invalid existing continuation before the first internal group
     // can commit.  Flush and PCS fallback callers share this ownership boundary.
-    state.rcu.validate_continuations(model)?;
+    state.rcu().validate_continuations(model)?;
     let mut size = p.len();
     while size != 0 {
         size = free_bulk_group(state, model, cache_id, p, size)?;
@@ -2331,7 +2362,7 @@ pub(crate) fn __kmem_cache_free_bulk_with_remainder(
     // The remainder-aware flush family has the same pre-commit boundary as the
     // public entry: validate existing continuations before changing the sheaf,
     // slab records, or queued ownership.
-    state.rcu.validate_continuations(model)?;
+    state.rcu().validate_continuations(model)?;
     let mut size = p.len();
     *remaining = size;
     while size != 0 {

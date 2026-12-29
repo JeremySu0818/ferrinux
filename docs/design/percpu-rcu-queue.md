@@ -1,0 +1,49 @@
+# Per-CPU SLUB RCU queues and barrier dispatch
+
+Status: CPU-owned callback storage and all-possible-CPU SLUB barrier dispatch
+are implemented and host-verified. Offline callback migration and the kernel
+RCU `rcu_barrier_entrain` state machine remain open; this is not offline closure.
+
+## Ownership mismatch and counterexample
+
+`SlubState` previously had one `RcuQueue`, so an enqueue made while
+`current_cpu = 1` populated the CPU0 queue. The distinguishing input is a
+secondary-CPU `call_rcu` through `state.rcu()`: correct ownership leaves CPU0
+empty and places the entry on CPU1. The pre-fix disposable-archive regression
+fails with CPU0 length `1` instead of `0` (`before.log.gz` in
+`docs/evidence/smp-locking/percpu-rcu-queue-20261229/`).
+
+The representation retains `rcu` as the CPU0 queue for existing fixtures and
+adds `rcu_secondary` for possible CPUs 1 through 3. `rcu_for_cpu` and
+`rcu_for_cpu_ref` provide checked access, while `SlabFreeState::rcu` selects
+`current_cpu`. Production enqueue, validation, and dispatch paths use that
+selection. The shared slow-free path takes a guarded snapshot of the execution
+CPU and projects the matching queue; `kmem_cache_free_on_cpu` passes its
+explicit CPU through instead of silently using CPU0.
+
+## Barrier ordering
+
+A per-CPU barrier that drains only the caller's queue leaves callbacks on other
+CPUs pending. `rcu_barrier` therefore iterates every possible CPU and dispatches
+each queue in its owning `with_cpu` context. The flush regression has one
+handoff on CPU0 and one on CPU1, boots CPU1's RCU context explicitly, and checks
+that all queues are empty and both callbacks are counted. It does not implicitly
+online a CPU or hide an unavailable-CPU error.
+
+Offline CPUs with pending callbacks still require the pinned migration path:
+entrain the barrier callback before merging, preserve slab-owned continuations,
+and disable the outgoing list only after a successful merge. The bounded queue
+also has a fixed inline capacity, so migration must not silently drop or
+overflow callbacks. Those operations, and the kernel RCU barrier sequence/head/
+snapshot/count/completion state, remain open in `docs/design/cpuhp-boot-state.md`.
+
+## Verification
+
+- Pre-fix counterexample: CPU0 queue length `1` instead of `0` (`before.log.gz`).
+- Focused RCU and flush targets: 44 passed (`focused-after.log.gz`).
+- Complete SLUB suite: 343 passed in debug and 343 passed in release
+  (`slub-debug.log.gz`, `slub-release.log.gz`).
+- Staged workspace gate: 2,067 passed (`workspace-debug.log.gz`).
+- Clippy and formatting checks pass.
+
+No focused or full SLUB SMP Miri result is claimed for this snapshot.

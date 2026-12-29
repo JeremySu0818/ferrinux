@@ -41,8 +41,8 @@ fn defer_until_the_callers_rcu_cpu_is_online() {
     assert_eq!(rcu::gp::gp_state().state.ncpus, 0);
     state.migrate_to(0).unwrap();
     assert_eq!(synchronize_rcu(&mut state, &mut model, &zones), Ok(0));
-    free_slab_deferred(&mut state, &mut model, id, slab.base_pfn).unwrap();
     state.migrate_to(1).unwrap();
+    free_slab_deferred(&mut state, &mut model, id, slab.base_pfn).unwrap();
     assert_eq!(
         synchronize_rcu(&mut state, &mut model, &zones),
         Err(SlabError::RcuCpuUnavailable(1))
@@ -57,12 +57,12 @@ fn defer_until_the_callers_rcu_cpu_is_online() {
         );
         assert_eq!(rcu::gp::gp_state().node.qsmaskinitnext, 3);
     }
-    assert_eq!(state.rcu.completed_gp, 1);
-    assert_eq!(state.rcu.pending_len(), 1);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().completed_gp, 0);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
     assert!(slabmem::is_slab(&model, slab.base_pfn));
     assert_eq!(synchronize_rcu(&mut state, &mut model, &zones), Ok(1));
-    assert_eq!(state.rcu.pending_len(), 0);
-    assert_eq!(state.rcu.completed_gp, 2);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().completed_gp, 1);
     assert!(!slabmem::is_slab(&model, slab.base_pfn));
     assert_eq!(state.vmstat.unreclaimable_b, 0);
 }

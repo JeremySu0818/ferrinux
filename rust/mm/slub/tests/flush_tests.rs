@@ -462,7 +462,10 @@ fn shrink_flush_overflow_retains_and_retries() {
         "main untouched"
     );
     assert_eq!(state.sheaf_pool.get(rcu_free).unwrap().size, 1);
-    assert_eq!(state.rcu.pending_len(), slub::rcu::RCU_QUEUE_CAP);
+    assert_eq!(
+        state.rcu_for_cpu_ref(0).unwrap().pending_len(),
+        slub::rcu::RCU_QUEUE_CAP
+    );
     let idx = 953;
     assert_eq!(
         slabmem::inuse(&model, idx).unwrap(),
@@ -470,32 +473,39 @@ fn shrink_flush_overflow_retains_and_retries() {
         "only the spare flushed"
     );
 
+    // Drain the CPU0 backlog in its owning context; the later handoff and
+    // retry remain on that same queue.
+    state.current_cpu = 0;
     // The grace period drains the backlog at the rcu_do_batch
     // quantum (M-B.33: one advance dispatches DEFAULT_RCU_BLIMIT=10
     // and carries the DONE remainder to the next).
     synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
     assert_eq!(
-        state.rcu.pending_len(),
+        state.rcu_for_cpu_ref(0).unwrap().pending_len(),
         slub::rcu::RCU_QUEUE_CAP - slub::rcu::DEFAULT_RCU_BLIMIT,
         "one quantum dispatched, the DONE remainder retained"
     );
-    while state.rcu.pending_len() != 0 {
+    while state.rcu_for_cpu_ref(0).unwrap().pending_len() != 0 {
         synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
     }
-    assert_eq!(state.rcu.pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
     assert_eq!(
         kmem_cache_shrink(&mut state, &mut model, &zonelist, a),
         Ok(1)
     );
     let pcs = &state.cache_sheaves[a as usize].percpu[0];
     assert_eq!(pcs.rcu_free, SHEAF_NONE);
-    assert_eq!(state.rcu.pending_len(), 1, "deferred exactly once");
+    assert_eq!(
+        state.rcu_for_cpu_ref(0).unwrap().pending_len(),
+        1,
+        "deferred exactly once"
+    );
     assert!(state.sheaf_pool.get(rcu_free).is_ok());
     assert_eq!(state.sheaf_pool.get(main).unwrap().size, 0, "main flushed");
 
     // The next grace period frees the sheaf and its object once.
     synchronize_rcu(&mut state, &mut model, &zonelist).unwrap();
-    assert_eq!(state.rcu.pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
     assert!(
         state.sheaf_pool.get(rcu_free).is_err(),
         "freed exactly once"
@@ -763,13 +773,14 @@ fn flush_rcu_sheaves_on_cache_is_unconditional_and_keeps_skip() {
             assert_eq!(state.slub_flush[cpu].s, a, "EVERY online cpu was targeted");
         }
     }
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
     assert_eq!(
-        state.rcu.pending_len(),
+        state.rcu_for_cpu_ref(1).unwrap().pending_len(),
         1,
-        "the detached sheaf reached call_rcu"
+        "the detached sheaf reached call_rcu on its owning CPU"
     );
     assert!(
-        matches!(state.rcu.pending_slice()[0], Some((RcuKind::SheafNoBarn(s, c), _)) if s == rcu_free && c == a)
+        matches!(state.rcu_for_cpu_ref(1).unwrap().pending_slice()[0], Some((RcuKind::SheafNoBarn(s, c), _)) if s == rcu_free && c == a)
     );
 }
 
@@ -785,6 +796,7 @@ fn flush_all_rcu_sheaves_barriers_first_and_dispatches_all() {
     // The pcs leg: a second sheaf sitting in cpu1's rcu_free slot.
     let slotted = fill_sheaf(&mut state, a, &objs[1..2]);
     state.cache_sheaves[a as usize].percpu[1].rcu_free = slotted;
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
 
     slub::flush::flush_all_rcu_sheaves(&mut state, &mut model, &zonelist).unwrap();
 
@@ -793,15 +805,17 @@ fn flush_all_rcu_sheaves_barriers_first_and_dispatches_all() {
         0,
         "the barrier delivered FIRST"
     );
+    let pending = (0..slub::sheaf::NR_POSSIBLE_CPUS)
+        .map(|cpu| state.rcu_for_cpu_ref(cpu).unwrap().pending_len())
+        .sum::<usize>();
     assert_eq!(
-        state.rcu.pending_len(),
-        0,
-        "rcu_barrier dispatched both preceding callbacks"
+        pending, 0,
+        "rcu_barrier dispatched every preceding callback"
     );
-    assert_eq!(
-        state.rcu.n_cbs_invoked, 2,
-        "both sheaf handoffs counted (tree.c:2685)"
-    );
+    let invoked = (0..slub::sheaf::NR_POSSIBLE_CPUS)
+        .map(|cpu| state.rcu_for_cpu_ref(cpu).unwrap().n_cbs_invoked)
+        .sum::<u64>();
+    assert_eq!(invoked, 2, "both sheaf handoffs counted (tree.c:2685)");
     // The dpw handoff rode the BARN kind: a non-empty sheaf with
     // barn room is RETAINED on the full list (pin reuse). The
     // flush_rcu_sheaf handoff rode the NOBARN kind: flush + free.

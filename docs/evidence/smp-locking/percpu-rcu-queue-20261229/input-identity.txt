@@ -1,0 +1,17 @@
+Base HEAD: 342776b23f3b521c217cbc319d8c49aa4f92b107
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Staged Rust entries (old blob -> new blob):
+9f2008bf -> 713535dc  rust/mm/slub/src/defer.rs
+55fbdc7e -> be6627ba  rust/mm/slub/src/flush.rs
+d14080fb -> bda4244e  rust/mm/slub/src/free.rs
+91498360 -> 5750ec2a  rust/mm/slub/src/rcu.rs
+61928657 -> 801f814d  rust/mm/slub/src/shared.rs
+47865077 -> 54d4b9c6  rust/mm/slub/src/sheaf.rs
+b9df9805 -> 3841cf4b  rust/mm/slub/src/shrink.rs
+d1f89023 -> 8c554f68  rust/mm/slub/tests/flush_tests.rs
+9718fccb -> 6626b2b2  rust/mm/slub/tests/rcu_tests.rs
+ecfaa39d -> c554e465  rust/mm/slub/tests/smp_rcu_startup.rs
+
+The workspace gate record binds the same staged Rust snapshot and HEAD.
+No Miri job was launched for this snapshot.

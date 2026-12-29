@@ -20,16 +20,17 @@ Next: full Miri when memory permits. AP SLUB handoff and online GP snapshots
 are implemented; offline RCU still needs dead capture/callback/barrier state (see
 `docs/design/cpuhp-boot-state.md`).
 
-Independent epoll/RCU snapshot units pass host, workspace, payload, and QEMU
-gates; `files` stays recheck (details in `docs/design/`).
+Independent units pass host, workspace, payload, and QEMU gates. Per-CPU RCU
+queues and the all-CPU SLUB barrier landed; offline migration and
+`files` remain recheck (see `docs/design/`).
 
 Open: general RCU concurrency and full initialization, real scheduler/IRQ/
 migration/hotplug, concurrent poll/task-pool borrowing, non-pair readers,
 worker prerequisites, and full split-phase AP/RCU online integration. Keep
 `workers`, `offline`, and `flush` in recheck.
 
-Historical pool Miri `6bd1d73721a5` is interrupted with missing raw logs;
-its five results/input identity remain unverified and fresh pool Miri is open.
+Historical pool Miri `6bd1d73721a5` lacks raw logs; its results/identity are
+unverified and fresh pool Miri is open.
 
 `ctor` is closed by formal differential at `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a` (`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`).
 Registry remains recheck: an 80-cache probe hits the 64-entry cap and needs

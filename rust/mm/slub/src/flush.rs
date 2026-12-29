@@ -51,7 +51,8 @@ pub use crate::cpuhp::cpuhp_offline;
 use crate::free::sheaf_flush_main;
 use crate::rcu::RcuKind;
 use crate::sheaf::{
-    cache_snapshot, free_empty_sheaf, sheaf_flush_unused, SlubState, NR_POSSIBLE_CPUS, SHEAF_NONE,
+    cache_snapshot, free_empty_sheaf, sheaf_flush_unused, SlabFreeState, SlubState,
+    NR_POSSIBLE_CPUS, SHEAF_NONE,
 };
 use crate::slab::SlabError;
 
@@ -99,7 +100,10 @@ pub fn pcs_flush_all(
     }
     // The rcu_free sheaf defers through RCU (nobarn).
     if rcu_free != SHEAF_NONE {
-        if let Err(e) = state.rcu.call_rcu(RcuKind::SheafNoBarn(rcu_free, cache_id)) {
+        if let Err(e) = state
+            .rcu()
+            .call_rcu(RcuKind::SheafNoBarn(rcu_free, cache_id))
+        {
             // The bounded queue rejected the handoff (the spare
             // flush can nest `free_slab_deferred` enqueues): the
             // sheaf was never enqueued, so the slot keeps owning
@@ -143,7 +147,7 @@ pub fn __pcs_flush_all_cpu(
     let rcu_free = state.cache_sheaves[cache_id as usize].percpu[cpu].rcu_free;
     if rcu_free != SHEAF_NONE {
         state
-            .rcu
+            .rcu()
             .call_rcu(RcuKind::SheafNoBarn(rcu_free, cache_id))?;
         state.cache_sheaves[cache_id as usize].percpu[cpu].rcu_free = SHEAF_NONE;
     }
@@ -681,7 +685,10 @@ fn flush_rcu_sheaf(state: &mut SlubState, cache_id: u32) -> Result<(), SlabError
     };
     state.sheaf_unlock(cache_id)?;
     if rcu_free != SHEAF_NONE {
-        if let Err(e) = state.rcu.call_rcu(RcuKind::SheafNoBarn(rcu_free, cache_id)) {
+        if let Err(e) = state
+            .rcu()
+            .call_rcu(RcuKind::SheafNoBarn(rcu_free, cache_id))
+        {
             state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].rcu_free = rcu_free;
             return Err(e);
         }

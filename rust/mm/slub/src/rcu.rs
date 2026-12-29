@@ -21,7 +21,7 @@ use buddy::BuddyObjModel;
 use crate::cache::SLAB_TYPESAFE_BY_RCU;
 use crate::sheaf::{
     free_empty_sheaf, sheaf_flush_unused, SlabFreeState, SlubState, MAX_EMPTY_SHEAVES,
-    MAX_FULL_SHEAVES, SHEAF_NONE,
+    MAX_FULL_SHEAVES, NR_POSSIBLE_CPUS, SHEAF_NONE,
 };
 use crate::slab::{free_slab, SlabError};
 use crate::slabmem::{self, PARTIAL_NULL};
@@ -372,7 +372,7 @@ pub fn flush_rcu_free(state: &mut SlubState, cache_id: u32) -> Result<bool, Slab
     if sheaf == SHEAF_NONE {
         return Ok(false);
     }
-    if let Err(e) = state.rcu.call_rcu(RcuKind::SheafNoBarn(sheaf, cache_id)) {
+    if let Err(e) = state.rcu().call_rcu(RcuKind::SheafNoBarn(sheaf, cache_id)) {
         state.sheaf_lock(cache_id)?;
         state.cache_sheaves[cache_id as usize].percpu[cpu].rcu_free = sheaf;
         state.sheaf_unlock(cache_id)?;
@@ -412,13 +412,15 @@ fn dispatch_batch(
 ) -> Result<usize, SlabError> {
     // An entrained barrier can drain a DONE prefix without waiting
     // through another GP. A synchronize request still needs a full GP.
-    if limit == usize::MAX || state.rcu.done_prefix(model)? == 0 {
-        if !task::try_poll_grace_period_on_cpu(&mut state.rcu.waiting, state.current_cpu, 0)
+    if limit == usize::MAX || state.rcu().done_prefix(model)? == 0 {
+        let cpu = state.current_cpu;
+        if !task::try_poll_grace_period_on_cpu(&mut state.rcu().waiting, cpu, 0)
             .map_err(SlabError::RcuCpuUnavailable)?
         {
             return Err(SlabError::RcuGracePending);
         }
-        state.rcu.completed_gp = state.rcu.completed_gp.wrapping_add(1);
+        let completed_gp = state.rcu().completed_gp;
+        state.rcu().completed_gp = completed_gp.wrapping_add(1);
     }
     // The rcu_do_batch quantum (tree.c:2613-2615
     // `bl = blimit.max(pending >> div)`): the quantum excess stays
@@ -426,12 +428,12 @@ fn dispatch_batch(
     // count is snapshotted before the first callback — the
     // extraction precedes invocation, so a nested call_rcu joins a
     // later batch.
-    let done = state.rcu.done_prefix(model)?;
+    let done = state.rcu().done_prefix(model)?;
     let quantum = DEFAULT_RCU_BLIMIT.max(done >> RCU_DIVISOR);
     let mut dispatched = 0usize;
     for _ in 0..done.min(quantum).min(limit) {
-        state.rcu.validate_pop_completed(model)?;
-        let (kind, _) = state.rcu.pending[0].expect("dense RCU queue");
+        state.rcu().validate_pop_completed(model)?;
+        let (kind, _) = state.rcu().pending[0].expect("dense RCU queue");
         let ran = match kind {
             RcuKind::Sheaf(sheaf_id, cache_id) => {
                 rcu_free_sheaf(state, model, zonelist, sheaf_id, cache_id)
@@ -444,30 +446,45 @@ fn dispatch_batch(
         // On failure the failed callback and everything behind it
         // stay queued; the error stays loud for the next attempt.
         ran?;
-        state.rcu.pop_completed(model)?;
+        state.rcu().pop_completed(model)?;
         dispatched += 1;
-        state.rcu.n_cbs_invoked += 1;
+        state.rcu().n_cbs_invoked += 1;
     }
     Ok(dispatched)
 }
 
-/// The FIFO position of Linux's barrier callback (tree.c:3830).
-/// Enqueues by earlier callbacks land behind that position.
-pub fn rcu_barrier(
+/// Drain the current CPU's queue through the FIFO position of Linux's
+/// barrier callback (tree.c:3830). Enqueues by earlier callbacks land behind
+/// that position.
+fn rcu_barrier_on_cpu(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<(), SlabError> {
-    let mut remaining = state.rcu.pending_len();
+    let mut remaining = state.rcu().pending_len();
     while remaining != 0 {
         // A late first arrival can be stamped one GP beyond an
         // interrupted wait. Only that earlier wait may finish empty.
-        let resuming = state.rcu.waiting.is_some();
+        let resuming = state.rcu().waiting.is_some();
         let ran = dispatch_batch(state, model, zonelist, remaining)?;
         if ran == 0 && !resuming {
             return Err(SlabError::RcuBarrierStall);
         }
         remaining -= ran;
+    }
+    Ok(())
+}
+
+/// `rcu_barrier()` waits for preceding callbacks on every possible CPU.
+/// Each queue is dispatched in its owning CPU context; offline queue
+/// migration and the kernel's `rcu_barrier_entrain` state are separate work.
+pub fn rcu_barrier(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+) -> Result<(), SlabError> {
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        state.with_cpu(cpu, |state| rcu_barrier_on_cpu(state, model, zonelist))?;
     }
     Ok(())
 }

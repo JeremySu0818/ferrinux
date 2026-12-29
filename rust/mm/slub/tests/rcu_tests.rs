@@ -9,7 +9,7 @@ use rcu_fixture::*;
 use slub::cache::SLAB_TYPESAFE_BY_RCU;
 use slub::geometry::KmemCacheOrderObjects;
 use slub::rcu::{flush_rcu_free, free_slab_deferred, synchronize_rcu, RcuKind};
-use slub::sheaf::{new_slab, SlubState, SHEAF_NONE};
+use slub::sheaf::{new_slab, SlabFreeState, SlubState, SHEAF_NONE};
 use slub::slab::{NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 
@@ -556,7 +556,7 @@ fn current_cpu_flush_locks_and_restores_its_own_slot() {
     st.sheaf_unlock(id).unwrap();
     assert!(flush_rcu_free(&mut st, id).unwrap());
     assert_eq!(
-        st.rcu.pending_slice()[0],
+        st.rcu_for_cpu_ref(1).unwrap().pending_slice()[0],
         Some((RcuKind::SheafNoBarn(b, id), 1))
     );
     assert_eq!(st.cache_sheaves[id as usize].percpu[0].rcu_free, a);
@@ -565,7 +565,10 @@ fn current_cpu_flush_locks_and_restores_its_own_slot() {
     let saved = st.cache_sheaves[id as usize].percpu[1].rcu_free;
     for _ in 1..slub::rcu::RCU_QUEUE_CAP {
         let x = st.sheaf_pool.alloc(id, 4).unwrap();
-        st.rcu.call_rcu(RcuKind::SheafNoBarn(x, id)).unwrap();
+        st.rcu_for_cpu(1)
+            .unwrap()
+            .call_rcu(RcuKind::SheafNoBarn(x, id))
+            .unwrap();
     }
     assert_eq!(
         flush_rcu_free(&mut st, id),
@@ -888,4 +891,13 @@ fn rcu_pop_failure_preserves_queue() {
     assert!(state.sheaf_pool.get(sheaves[0]).is_err());
     assert!(!slabmem::is_slab(&model, 800));
     assert_eq!(state.vmstat.unreclaimable_b, 0);
+}
+
+#[test]
+fn secondary_cpu_enqueue_does_not_use_bsp_queue() {
+    let mut state = SlubState::new();
+    state.current_cpu = 1;
+    state.rcu().call_rcu(RcuKind::SheafNoBarn(7, 0)).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
 }

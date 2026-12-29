@@ -52,7 +52,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use crate::free::{can_free_to_pcs, free_to_pcs};
 use crate::rcu::RcuKind;
 use crate::sheaf::{
-    __slab_free, cache_snapshot, virt_to_slab, DetachedFreelist, SlubState, NR_POSSIBLE_CPUS,
+    __slab_free, cache_snapshot, virt_to_slab, DetachedFreelist, SlabFreeState, SlubState,
+    NR_POSSIBLE_CPUS,
 };
 use crate::slab::{object_index, SlabError};
 
@@ -506,7 +507,7 @@ pub fn deliver_object(
 
 /// Enqueue one detached sheaf through the production RCU operation.
 pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u32) -> Result<(), SlabError> {
-    state.rcu.call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
+    state.rcu().call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
 }
 
 fn deferred_percpu_work_fn(

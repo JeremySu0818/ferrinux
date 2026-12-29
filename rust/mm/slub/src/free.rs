@@ -77,7 +77,8 @@ use crate::sheaf::{
     __kmem_cache_free_bulk, __kmem_cache_free_bulk_with_remainder, __slab_free, alloc_empty_sheaf,
     build_detached_freelist, cache_snapshot, free_empty_sheaf, restore_uncommitted_objects,
     sheaf_flush_unused, validate_bulk_objects, validate_sheaf_flush_size, virt_to_slab,
-    BarnReplaceResult, DetachedFreelist, SlubState, SHEAF_BOOTSTRAP, SHEAF_CAP, SHEAF_NONE,
+    BarnReplaceResult, DetachedFreelist, SlabFreeState, SlubState, SHEAF_BOOTSTRAP, SHEAF_CAP,
+    SHEAF_NONE,
 };
 use crate::slab::{
     free_flags_allow_spinning, object_index, to_alloc_flags, SlabError, MAX_OBJS_PER_SLAB,
@@ -456,7 +457,7 @@ pub fn __kfree_rcu_sheaf(
             if defer && state.deferred[cpu].sheaf_pending_len() >= crate::defer::DEFER_QUEUE_CAP {
                 return Err(SlabError::SheafDeferQueueOverflow);
             }
-            if !defer && state.rcu.pending_len() >= crate::rcu::RCU_QUEUE_CAP {
+            if !defer && state.rcu().pending_len() >= crate::rcu::RCU_QUEUE_CAP {
                 return Err(SlabError::RcuQueueOverflow);
             }
         }
@@ -469,7 +470,7 @@ pub fn __kfree_rcu_sheaf(
             if defer {
                 crate::defer::defer_rcu_sheaf(state, cache_id, sheaf_id)?;
             } else {
-                state.rcu.call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))?;
+                state.rcu().call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))?;
             }
         }
         Ok(true)
@@ -1265,7 +1266,7 @@ pub fn kmem_cache_free_bulk(
     // This is read-only and preserves the public bulk API's existing result
     // boundary while preventing a later chain error from stranding earlier
     // committed groups and compacted identities in `p`.
-    state.rcu.validate_continuations(model)?;
+    state.rcu().validate_continuations(model)?;
     // 2. the sheaf branch (cache_has_sheaves ≡ sheaf_capacity != 0 —
     //    slab.h:1384 harness counterpart).
     if s.sheaf_capacity != 0 {

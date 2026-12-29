@@ -448,6 +448,24 @@ impl<'a> SharedSlub<'a> {
         &self,
         f: impl FnOnce(&mut SharedFreeState<'_>, &mut BuddyObjModel<'_>) -> Result<T, SlabError>,
     ) -> Result<T, SlabError> {
+        // Take a guarded snapshot of the execution CPU, then release the
+        // guard before the operation's field projections. The snapshot is
+        // the queue-selection input; no reference into the state escapes it.
+        let cpu = {
+            let _guard = self.read_guard();
+            unsafe { (*self.state.get()).current_cpu }
+        };
+        self.with_shared_free_state_on_cpu(cpu, f)
+    }
+
+    fn with_shared_free_state_on_cpu<T>(
+        &self,
+        cpu: usize,
+        f: impl FnOnce(&mut SharedFreeState<'_>, &mut BuddyObjModel<'_>) -> Result<T, SlabError>,
+    ) -> Result<T, SlabError> {
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
         let _state_guard = self.read_guard();
         let _node_guard = self.node_guard();
         let _model_guard = self.model_guard();
@@ -459,7 +477,11 @@ impl<'a> SharedSlub<'a> {
         // no whole-state mutable reference is formed.
         let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
         let node_lists = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).node_lists) };
-        let rcu = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu) };
+        let rcu = if cpu == 0 {
+            unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu) }
+        } else {
+            unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).rcu_secondary[cpu - 1]) }
+        };
         let vmstat = unsafe { &mut *core::ptr::addr_of_mut!((*state_ptr).vmstat) };
         let restore_error = unsafe { &*core::ptr::addr_of!((*state_ptr).restore_error) };
         let mut free_state = SharedFreeState {
@@ -503,11 +525,16 @@ impl<'a> SharedSlub<'a> {
         if fast {
             return Ok(());
         }
-        self.slab_free_slow_on_cpu(cache_id, object)
+        self.slab_free_slow_on_cpu(cpu, cache_id, object)
     }
 
-    fn slab_free_slow_on_cpu(&self, cache_id: u32, object: u64) -> Result<(), SlabError> {
-        self.with_shared_free_state(|free_state, model| {
+    fn slab_free_slow_on_cpu(
+        &self,
+        cpu: usize,
+        cache_id: u32,
+        object: u64,
+    ) -> Result<(), SlabError> {
+        self.with_shared_free_state_on_cpu(cpu, |free_state, model| {
             let base_pfn = virt_to_slab(model, object)?;
             let rec_cache = crate::slabmem::cache_id(model, base_pfn)?;
             if rec_cache != cache_id {
