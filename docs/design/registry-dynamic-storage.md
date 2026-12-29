@@ -64,6 +64,34 @@ A correct replacement must preserve all of the following together:
    allocator, non-const initialization, and allocation-failure handling; it
    cannot be introduced only in host tests.
 
+## Creation rollback observations
+
+The pinned dynamic creation path frees the descriptor after a failed
+`do_kmem_cache_create` (`mm/slab_common.c:249-263`), and the latter releases
+per-cache resources before returning an error (`mm/slub.c:8908-8910`). The
+boot creation path also executes that release before its caller panics. The
+replacement must therefore treat creation as one rollback transaction, not
+only as a registry-array insertion.
+
+The current Rust path does not retain a descriptor rollback handle:
+`desc_zalloc` allocates `obj`, discards it as the descriptor identity, and then
+inserts the registry entry (`rust/mm/slub/src/init_chain.rs:223-238`). The
+insertion error path returns without freeing `obj`; there is no cleanup path
+that returns it to the allocator. Later node/barn and per-CPU sheaf
+initialization can also fail after registry
+and per-cache mutations (`init_chain.rs:299-305`, called at `:684-686`); the
+current caller returns or panics without the pinned release sequence.
+
+The next representation must retain the descriptor handle through creation,
+implement the applicable per-cache release operations, and roll back registry
+IDs, counts, lists, locks, sheaves, and buddy ownership on every failure. It
+must also make retry after insertion, node/barn, or per-CPU sheaf failure safe.
+The existing 80-cache cap reproduction does not test these rollback cases;
+fault injection must cover failure after a successful descriptor allocation,
+after partial node/barn initialization, and after partial per-CPU sheaf
+initialization, checking prior registry state and allocator ownership as well
+as a successful retry.
+
 ## Alternatives assessed
 
 - **Larger `CACHE_CAP`:** rejected; it only moves the first failure and leaves

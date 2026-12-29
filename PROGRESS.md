@@ -26,6 +26,7 @@ pair edits; it is historical, not pair verification or ACK. Logs:
 `ctor` is closed by formal differential at `b7c74cc5403e4d86b278b5d98ccdd9eed9ee647a`
 (`docs/evidence/ctor-scratch/verify-ctor-closure-20261229.log`). Registry remains
 recheck: 80-cache probe hits the 64-entry cap; see `docs/design/registry-dynamic-storage.md`.
+Registry review requires descriptor/per-cache creation rollback.
 Allocator/VMA recovery, public-bulk, and Maple Tree remain open. Full SLUB SMP
 Miri is admission-blocked (13,312 MiB default vs 8,947 available); focused RCU
 and four SLUB SMP targets passed 1/1 and 9/9 with one worker (2,048/4,096 MiB).
