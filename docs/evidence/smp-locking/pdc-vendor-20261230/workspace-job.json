@@ -1,0 +1,23 @@
+{
+  "id": "cbd6db3ee1eb",
+  "state": "passed",
+  "started": 1798598664.016694,
+  "head": "c075a32257078ef84e886e7b178c63c2afb3d199",
+  "snapshot": "live",
+  "why": "Run the _PDC vendor and capability workspace gate",
+  "work": "Preserve _PDC vendor/capability evidence and update obligations while the workspace gate runs",
+  "resume": "Inspect the workspace log and input identity, run the payload matrix, preserve evidence, and commit the verified _PDC fix with idle-override gates open",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pdc-vendor-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/pdc-vendor-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2813095,
+  "exit": 0,
+  "ended": 1798598675.1231074,
+  "delivered_at": 1798598675.31368
+}

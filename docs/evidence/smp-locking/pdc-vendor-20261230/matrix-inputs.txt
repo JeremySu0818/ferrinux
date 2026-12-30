@@ -1,0 +1,3 @@
+:100644 100644 8c7317e96a7723cee2bc833ebf834abe58f5408d e71cc4ec41d28acdfed34ca68b4ad8c7e2d0630c M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 1129bd0c3b5f03c2c5a22054d2709fc3f67409e5 317b2e48d474fce57ba84406dd52c8c36935e939 M	rust/drivers/acpi/acpi-parse/src/processor_pdc.rs
+:100644 100644 f2a81fdbf652cf669b305854d6ed64e309f8bf7d b657251808e82a12c88dded5b88862f4a7ee4743 M	rust/drivers/acpi/acpi-parse/tests/processor_pdc.rs

@@ -39,6 +39,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The `_PDC` candidate corrects the x86 vendor gate to Intel/Centaur and
+  shares the raw capability-bit computation with focused regressions.  Its
+  workspace job `cbd6db3ee1eb` passes 2,202 tests, and payload matrix job
+  `6688012c89c5` passes 20/20 DIFF-PASS on image `f49da826…` (one permitted
+  `flag512` PIT retry).  Idle override, namespace walking, full feature-word/
+  Xen handling, the missing-selected-MADT UP/MPS fallback, and production
+  outgoing-CPU RCU remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/pdc-vendor-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

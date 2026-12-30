@@ -27264,41 +27264,17 @@ fn f13_info_unable_map_lapic() {
 }
 
 fn f13_arch_has_pdc() -> bool {
-    let vendor = f16b_vendor();
-    vendor == *b"GenuineIntel" || vendor == *b"CentaurHauls" || vendor == *b"  Shanghai  "
+    acpi_parse::processor_pdc::arch_has_acpi_pdc(&f16b_vendor())
 }
 
 /// `arch_acpi_set_proc_cap_bits` for the default idle policy.  EST is
 /// CPUID.1:ECX[7], ACPI is CPUID.1:EDX[22], HWP is CPUID.6:EAX[7], and
 /// MWAIT is CPUID.1:ECX[3] in the pinned feature-word layout.
 fn f13_arch_pdc_bits() -> u32 {
-    const P_FFH: u32 = 0x0001;
-    const C_C1_HALT: u32 = 0x0002;
-    const T_FFH: u32 = 0x0004;
-    const SMP_C1PT: u32 = 0x0008;
-    const SMP_C2C3: u32 = 0x0010;
-    const SMP_P_SWCOORD: u32 = 0x0020;
-    const SMP_T_SWCOORD: u32 = 0x0080;
-    const C_C1_FFH: u32 = 0x0100;
-    const C_C2C3_FFH: u32 = 0x0200;
-    const SMP_P_HWCOORD: u32 = 0x0800;
-    const COLLAB_PROC_PERF: u32 = 0x1000;
-
     let (_, _, ecx1, edx1) = cpuid_leaf(1);
-    let mut cap = SMP_C2C3 | SMP_C1PT | C_C1_HALT | C_C1_FFH | C_C2C3_FFH | SMP_T_SWCOORD;
-    if ecx1 & (1 << 7) != 0 {
-        cap |= SMP_C1PT | C_C1_HALT | SMP_P_SWCOORD | SMP_P_HWCOORD | P_FFH;
-    }
-    if edx1 & (1 << 22) != 0 {
-        cap |= T_FFH;
-    }
-    if cpuid_leaf(6).0 & (1 << 7) != 0 {
-        cap |= COLLAB_PROC_PERF;
-    }
-    if ecx1 & (1 << 3) == 0 {
-        cap &= !(C_C1_FFH | C_C2C3_FFH);
-    }
-    cap
+    // The idle override is still unimplemented; pass the default no-override
+    // value and keep `IDLE_NOMWAIT` open rather than claiming that leg.
+    acpi_parse::processor_pdc::arch_pdc_bits(ecx1, edx1, cpuid_leaf(6).0, false)
 }
 
 /// `acpi_processor_set_pdc`: evaluate the real `_PDC` method when the x86

@@ -37,3 +37,21 @@ fn set_pdc_gates_and_evals() {
     // Eval failure propagates.
     assert!(!acpi_processor_set_pdc(true, true, 0, &mut |_| false));
 }
+
+#[test]
+fn vendor_gate_and_cap_bits_match_x86() {
+    assert!(arch_has_acpi_pdc(b"GenuineIntel"));
+    assert!(arch_has_acpi_pdc(b"CentaurHauls"));
+    assert!(!arch_has_acpi_pdc(b"  Shanghai  "));
+    assert!(!arch_has_acpi_pdc(b"AuthenticAMD"));
+
+    // MWAIT supported: C_C1_FFH/C_C2C3_FFH remain; without MWAIT they clear.
+    assert_eq!(arch_pdc_bits(1 << 3, 0, 0, false), 0x039a);
+    assert_eq!(arch_pdc_bits(0, 0, 0, false), 0x009a);
+    let est = arch_pdc_bits((1 << 7) | (1 << 3), 0, 0, false);
+    assert_eq!(est, 0x039a | 0x0008 | 0x0002 | 0x0020 | 0x0800 | 0x0001);
+    assert_ne!(arch_pdc_bits(1 << 3, 1 << 22, 0, false) & 0x0004, 0);
+    assert_ne!(arch_pdc_bits(1 << 3, 0, 1 << 7, false) & 0x1000, 0);
+    assert_eq!(arch_pdc_bits(1 << 3, 0, 0, true) & 0x0300, 0);
+    assert_eq!(arch_pdc_bits(1 << 3, 0, 0, false) & 0x0300, 0x0300);
+}

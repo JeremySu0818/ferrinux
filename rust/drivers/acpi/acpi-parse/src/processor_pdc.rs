@@ -28,6 +28,42 @@ impl PdcBuffer {
     }
 }
 
+/// x86 `arch_has_acpi_pdc`: only Intel and Centaur vendors are eligible.
+pub fn arch_has_acpi_pdc(vendor: &[u8; 12]) -> bool {
+    vendor == b"GenuineIntel" || vendor == b"CentaurHauls"
+}
+
+/// x86 `arch_acpi_set_proc_cap_bits`, with the idle override supplied by the
+/// caller.  The bit assignments mirror `proc_cap_intel.h` and `asm/acpi.h`.
+pub fn arch_pdc_bits(ecx1: u32, edx1: u32, hwp_eax: u32, idle_nomwait: bool) -> u32 {
+    const P_FFH: u32 = 0x0001;
+    const C_C1_HALT: u32 = 0x0002;
+    const T_FFH: u32 = 0x0004;
+    const SMP_C1PT: u32 = 0x0008;
+    const SMP_C2C3: u32 = 0x0010;
+    const SMP_P_SWCOORD: u32 = 0x0020;
+    const SMP_T_SWCOORD: u32 = 0x0080;
+    const C_C1_FFH: u32 = 0x0100;
+    const C_C2C3_FFH: u32 = 0x0200;
+    const SMP_P_HWCOORD: u32 = 0x0800;
+    const COLLAB_PROC_PERF: u32 = 0x1000;
+
+    let mut cap = SMP_C2C3 | SMP_C1PT | C_C1_HALT | C_C1_FFH | C_C2C3_FFH | SMP_T_SWCOORD;
+    if ecx1 & (1 << 7) != 0 {
+        cap |= SMP_C1PT | C_C1_HALT | SMP_P_SWCOORD | SMP_P_HWCOORD | P_FFH;
+    }
+    if edx1 & (1 << 22) != 0 {
+        cap |= T_FFH;
+    }
+    if hwp_eax & (1 << 7) != 0 {
+        cap |= COLLAB_PROC_PERF;
+    }
+    if ecx1 & (1 << 3) == 0 || idle_nomwait {
+        cap &= !(C_C1_FFH | C_C2C3_FFH);
+    }
+    cap
+}
+
 /// `struct acpi_object_list` for the single BUFFER
 /// object `acpi_processor_alloc_pdc()` builds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

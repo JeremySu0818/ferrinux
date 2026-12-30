@@ -1,0 +1,23 @@
+{
+  "id": "6688012c89c5",
+  "state": "passed",
+  "started": 1798598687.5392988,
+  "head": "c075a32257078ef84e886e7b178c63c2afb3d199",
+  "snapshot": "live",
+  "why": "Run the _PDC vendor normal payload matrix",
+  "work": "Preserve _PDC evidence and update obligations while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, raw logs, retries and input identity, preserve the matrix, refresh state, and commit the verified _PDC fix with idle-override gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh pdc-vendor-final-20261230",
+  "log": "/tmp/opencode/pdc-vendor-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2820556,
+  "exit": 0,
+  "ended": 1798598882.3738515,
+  "delivered_at": 1798598882.5357206
+}

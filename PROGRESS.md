@@ -15,6 +15,12 @@ and the post-scan duplicate probe.  It passed 2,201 workspace tests and matrix
 fallback remains open.  Evidence: `docs/evidence/smp-locking/duplicate-madt-20261230/`
 and `docs/evidence/smp-locking/initrd-scan-20261230/`.
 
+The `_PDC` fix corrects Intel/Centaur gating and raw capability bits.  Workspace
+`cbd6db3ee1eb` passed 2,202 tests; matrix `6688012c89c5` passed 20/20 on image
+`f49da826…` (one `flag512` PIT retry).  Idle/namespace/full-feature/Xen and
+missing-MADT/RCU gates remain open.  Evidence:
+`docs/evidence/smp-locking/pdc-vendor-20261230/`.
+
 Open: bounded IDA pool/model/domain, per-HID lifetime, malformed copied-blob
 parity, production outgoing-CPU `call_rcu`, uncompressed sentinel, general AML,
 scheduler/IRQ, `maxcpus>4`, missing-selected-MADT fallback, lifetime, and
