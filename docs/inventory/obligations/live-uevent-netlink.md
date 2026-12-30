@@ -65,8 +65,16 @@ null-name destination lookup, disconnect reset, and connected-peer checks. Image
 `4e04cdeb…` passes `xtask verify`; workspace job `db292407d131` passes 2,346
 tests, null-name/peer/disconnect differentials are `DIFF-PASS`, and matrix job
 `6e200fd9152b` passes 20/20. Evidence is in
-`docs/evidence/smp-locking/netlink-connect-20261231/`. Larger user datagram
-storage and other group masks remain open.
+`docs/evidence/smp-locking/netlink-connect-20261231/`. The group-mask follow-up clears unknown bind bits and preserves `ffs` and
+source group metadata for unicast, multicast, combined masks, and connected
+destinations. Image `9c674eff…` passes `xtask verify`; workspace job
+`cb88cf35274c` passes 2,349 tests, and group-2/combined-mask live comparisons
+are `DIFF-PASS`. Evidence is in `docs/evidence/smp-locking/netlink-groups-20261231/`;
+matrix job `e7c76be79183` passed 20/20 (reg512 required one permitted PIT
+retry). Larger user datagram storage and randomized autobind collision fallback
+remain open. Large datagrams also need an owned
+allocation/lifetime design: `BootMem` exists, but `NetlinkSockets` has no
+allocator owner.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and

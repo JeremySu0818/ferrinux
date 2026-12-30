@@ -28,12 +28,12 @@ requests, default send-buffer checks, safe sink copies, and access_ok versus
 mapped-copy fault ordering. Send image `a2bce43f…` passed 2,337 tests and
 matrix `2b64e08d27d3` 20/20. Receive image `14180c09…` passed verify,
 workspace `04e9fa62bc1a` (2,341 tests), normal/overflow/copy-fault
-`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Unicast/multicast/connect images
-`d0ad8610…`/`60d65248…`/`4e04cdeb…` passed 2,343/2,344/2,346 tests; matrices
-`01a81026`/`cc11dfcd6b9f`/`6e200fd9152b` passed 20/20. Connect
-done. Next: large datagrams, other group masks, general socket/sysfs, early
-removal, type-2, production RCU, MPC/MSI/proc, and other vendor/heterogeneous
-AP paths. `smp` recheck.
+`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Group `9c674eff` passed
+2,349 tests and matrix `e7c76be79183` passed 20/20 (reg512 required one
+permitted PIT retry). Group review done. Next: large datagrams, randomized
+autobind collision fallback, general socket/sysfs, early removal, type-2,
+production RCU, MPC/MSI/proc, and other vendor/heterogeneous AP paths. `smp`
+recheck.
 
 ## Dependency closure
 

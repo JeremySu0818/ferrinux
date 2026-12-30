@@ -220,7 +220,7 @@ fn invalid_socket_bind_and_destination_inputs_are_not_success() {
     let packet = request_packet(b"x");
     assert_eq!(
         netlinks.user_sendmsg(fd, address(1, 2), &packet, &mut kobj),
-        Err(EOPNOTSUPP)
+        Err(ECONNREFUSED)
     );
 }
 
@@ -834,4 +834,84 @@ fn connected_peer_mismatch_is_refused_but_matching_peer_is_allowed() {
         .unwrap();
     assert_eq!(received.message.portid, 200);
     assert_eq!(received.message.as_bytes(), &packet[..]);
+}
+
+#[test]
+fn bind_masks_unknown_groups_but_unicast_keeps_destination_group() {
+    let (mut sockets, mut table) = initialized();
+    let receiver = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(receiver, address(100, 2)).unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    assert_eq!(
+        sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .find(|socket| socket.fd == receiver)
+            .unwrap()
+            .groups,
+        0
+    );
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 2), &packet, &mut table),
+        Ok(packet.len())
+    );
+    let received = sockets.user_recvmsg(receiver, 512, MSG_DONTWAIT).unwrap();
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(received.message.groups, 2);
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+    assert_eq!(table.uevent_seqnum(), 0);
+}
+
+#[test]
+fn combined_mask_uses_lowest_group_for_multicast_and_unicast() {
+    let (mut sockets, mut table) = initialized();
+    let destination = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let observer = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(destination, address(100, 1)).unwrap();
+    sockets.user_bind(observer, address(101, 1)).unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 3), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(sockets.uevent_queued(100), 1);
+    assert_eq!(sockets.uevent_queued(101), 1);
+    assert_eq!(sockets.uevent_queued(200), 0);
+    let first = sockets
+        .user_recvmsg(destination, 512, MSG_DONTWAIT)
+        .unwrap();
+    let second = sockets.user_recvmsg(observer, 512, MSG_DONTWAIT).unwrap();
+    assert_eq!(first.message.groups, 1);
+    assert_eq!(second.message.groups, 1);
+    assert_eq!(first.message.portid, 200);
+    assert_eq!(second.message.portid, 200);
+    assert_eq!(first.message.as_bytes(), &packet[..]);
+    assert_eq!(second.message.as_bytes(), &packet[..]);
+}
+
+#[test]
+fn connect_uses_ffs_for_group_metadata() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(sockets.user_connect(fd, address(100, 2)), Ok(()));
+    assert_eq!(sockets.user_connected_destination(fd), Ok(address(100, 2)));
+    assert_eq!(sockets.user_connect(fd, address(100, 3)), Ok(()));
+    assert_eq!(sockets.user_connected_destination(fd), Ok(address(100, 1)));
 }

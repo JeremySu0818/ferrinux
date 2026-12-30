@@ -215,14 +215,17 @@ impl NetlinkSockets {
         if address.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
+        // The uevent protocol has only group 1 registered; unknown bind bits
+        // are cleared before subscription, as in netlink_bind.
+        let groups = address.groups & UEVENT_GROUP;
         if socket.bound {
             if address.pid != socket.portid {
                 return Err(EINVAL);
             }
-            if !self.uevent_set_groups(socket.portid, address.groups) {
+            if !self.uevent_set_groups(socket.portid, groups) {
                 return Err(ESRCH);
             }
-            socket.groups = address.groups;
+            socket.groups = groups;
             self.user_sockets[index] = Some(socket);
             return Ok(());
         }
@@ -241,11 +244,16 @@ impl NetlinkSockets {
         if collision {
             return Err(EADDRINUSE);
         }
-        self.uevent_listen(portid, address.groups)
-            .map_err(|error| if error == EEXIST { EADDRINUSE } else { error })?;
+        self.uevent_listen(portid, groups).map_err(|error| {
+            if error == EEXIST {
+                EADDRINUSE
+            } else {
+                error
+            }
+        })?;
         socket.bound = true;
         socket.portid = portid;
-        socket.groups = address.groups;
+        socket.groups = groups;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }
@@ -340,11 +348,7 @@ impl NetlinkSockets {
         if destination.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
-        // Only the registered uevent group is currently supported for
-        // multicast.  Other masks and connected-socket state remain open.
-        if destination.groups != 0 && destination.groups != UEVENT_GROUP {
-            return Err(EOPNOTSUPP);
-        }
+        let destination_group = group_index(destination.groups);
         if !socket.bound {
             self.user_bind(fd, SockAddrNl::kernel())?;
         }
@@ -354,17 +358,22 @@ impl NetlinkSockets {
             return Err(EMSGSIZE);
         }
         if destination.groups != 0 {
-            self.user_multicast_scattered(fd, destination.pid, packet)?;
+            self.user_multicast_scattered(fd, destination.pid, destination_group, packet)?;
             if destination.pid != 0 {
                 return self.user_unicast_scattered(
                     fd,
                     destination.pid,
-                    destination.groups,
+                    group_mask(destination_group),
                     packet,
                 );
             }
         } else if destination.pid != 0 {
-            return self.user_unicast_scattered(fd, destination.pid, destination.groups, packet);
+            return self.user_unicast_scattered(
+                fd,
+                destination.pid,
+                group_mask(destination_group),
+                packet,
+            );
         }
 
         let mut offset = 0usize;
@@ -430,6 +439,7 @@ impl NetlinkSockets {
         &mut self,
         fd: u32,
         destination_portid: u32,
+        group: u32,
         packet: &dyn MessageSource,
     ) -> Result<(), i32> {
         let packet_len = packet.len();
@@ -438,11 +448,18 @@ impl NetlinkSockets {
         }
         let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
         packet.copy_to(0, &mut bytes[..packet_len])?;
+        // Other group indices have no registered listeners.  The skb import
+        // still happens before the ignored broadcast result and the following
+        // unicast or kernel-input leg.
+        if group != UEVENT_GROUP {
+            return Ok(());
+        }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let sender_portid = self.user_sockets[index]
             .expect("socket slot checked")
             .portid;
-        let message = UeventMessage::new_from(sender_portid, UEVENT_GROUP, &bytes[..packet_len])?;
+        let message =
+            UeventMessage::new_from(sender_portid, group_mask(group), &bytes[..packet_len])?;
         self.user_broadcast(message, destination_portid, sender_portid);
         Ok(())
     }
