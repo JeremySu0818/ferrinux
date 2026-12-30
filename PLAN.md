@@ -20,9 +20,9 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after the MPS parser candidate
+## Current milestone after MPS parser commit `297d7e69`
 
-Keep `smp` active/`recheck`.  The MPS parser/scan candidate passed workspace
+Keep `smp` active/`recheck`.  The MPS parser/scan unit passed workspace
 `ef4aa624017f` (2,215 tests), release tests (4), and matrix `04de7cf77ab5`
 (20/20 on image `095f921e…`, all boots on attempt 1).  Earlier units and
 evidence remain under `docs/evidence/smp-locking/`.

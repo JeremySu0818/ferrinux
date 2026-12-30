@@ -13,7 +13,7 @@ Verified local units:
   matrix `6688012c89c5` 20/20; idle execution, namespace, and feature/Xen gates
   remain open.
 
-The MPS parser/scan candidate adds pinned floating-pointer and MPC primitives;
+Local unit `297d7e69` adds pinned floating-pointer and MPC primitives;
 the live scan uses the floating-pointer parser.  Workspace `ef4aa624017f`
 passed 2,215 tests, release tests passed 4, and matrix `04de7cf77ab5` passed
 20/20 on image `095f921e…` with all boots on attempt 1.  Earlier

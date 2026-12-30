@@ -72,7 +72,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   actual idle execution, full feature/Xen handling, missing-MADT fallback, and
   production RCU remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/early-options-20261230/`.
-- The MPS parser candidate adds the pinned floating-pointer/MPC layouts and
+- Local commit `297d7e69` adds the pinned floating-pointer/MPC layouts and
   uses the floating-pointer parser in the live scan.  Workspace job
   `ef4aa624017f` passes 2,215 tests, release tests pass 4, and matrix job
   `04de7cf77ab5` passes 20/20 on image `095f921e…` with all boots on attempt
