@@ -779,8 +779,8 @@ id = "late-mpc-dump"
 upstream = ["arch/x86/kernel/mpparse.c:181-243 (smp_dump_mptable and smp_read_mpc)", "lib/hexdump.c:128-294 (hex_dump_to_buffer and print_hex_dump)", "lib/vsprintf.c:809-849 (early pointer rendering)"]
 symbols = ["payload F16eLateMpcOps::dump, mpparse::HexDumpLine, and walk_late_mpc preserve the full-table dump and Dumped outcome"]
 rust = ["rust/arch/x86/kernel/mpparse/src/lib.rs (HexDumpLine)", "rust/arch/x86/kernel/mpparse/tests/hexdump.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F16eLateMpcOps and late caller)"]
-status = "partial model — the validated full-table unknown-entry dump and stop/caller result are implemented and differentially verified for the final-entry Q35 case; malformed MPC paths and other SMP gates remain open; tested default/no-IRQ cases are covered by late-mpc-default"
-evidence = ["docs/evidence/smp-locking/mpc-unknown-20261230/README.md", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-full-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/workspace.log.gz", "docs/evidence/smp-locking/mpc-unknown-20261230/matrix-final/"]
+status = "partial model — the validated full-table unknown-entry dump and stop/caller result are implemented and differentially verified for final-entry and offset-88 mid-table Q35 cases; malformed MPC paths and other SMP gates remain open; tested default/no-IRQ cases are covered by late-mpc-default"
+evidence = ["docs/evidence/smp-locking/mpc-unknown-20261230/README.md", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-full-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/middle-entry/README.md", "docs/evidence/smp-locking/mpc-unknown-20261230/middle-entry/dump-compare.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/middle-entry/key-compare.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/workspace.log.gz", "docs/evidence/smp-locking/mpc-unknown-20261230/matrix-final/"]
 
 [[unit]]
 id = "late-mpc-default"

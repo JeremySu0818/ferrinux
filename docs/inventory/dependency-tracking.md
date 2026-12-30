@@ -116,8 +116,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   the validated full table, and stops after the dump through the real late caller.  Workspace job
   `f24adde8b1b9` passes 2,236 tests, and matrix job `8ae9866bc59f` passes 20/20
   on image `f64f3108…` with all eight boots on attempt 1.  The four-vCPU
-  reference and Rust probes emit the same 13 rows and reach orderly shutdown;
-  malformed MPC paths beyond the tested default/no-IRQ cases, full warning
+  reference and Rust probes emit the same 13 rows and reach orderly shutdown.
+  A later offset-88 mid-table probe also matches 13 dump rows and 14 key
+  observations on image `68a6722b…`; see `mpc-unknown-20261230/middle-entry/`.
+  Malformed MPC paths beyond the tested default/no-IRQ cases, full warning
   stack/register dumps, hot-add/RCU/uevent, and the other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-unknown-20261230/`.

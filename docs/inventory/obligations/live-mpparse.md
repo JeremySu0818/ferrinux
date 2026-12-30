@@ -134,8 +134,9 @@ The following remain open:
    raw logs.
 3. Resolve the default type-2 mismatch (the pinned `setup_IO_APIC` NULL
    dereference versus Rust `timer-no-cfg`) and differential-test malformed MPC
-   extents and unknown entries beyond the verified final-entry, 40-byte
-   short-header, 43/44/45/46/64/65-byte, and four header-fault cases.
+   extents and unknown entries beyond the verified final-entry and offset-88
+   mid-table cases, 40-byte short-header, 43/44/45/46/64/65-byte, and four
+   header-fault cases.
    Missing-MADT completeness, physical page-boundary and non-Q35 mapping cases
    also remain open.  The current bounded errors are deliberate safe-boundary
    behavior, not a claim of C out-of-bounds/read/dump parity or reproduction of

@@ -28,6 +28,14 @@ results, table images, and corrected probe metadata. The original generated
 metadata with its stale hardcoded `smp` field is retained as
 `probe-original.json`; the corrected field is `smp: 4`.
 
+## Mid-table unknown entry
+
+A second probe changes entry index 4 at offset 88 from type 3 to `0xff`, leaving
+later entries in the table.  Both kernels emit the same 13 dump rows and 14
+selected observations, including the no-explicit-IRQ fallback, four-CPU topology,
+and orderly shutdown.  Raw logs, identical table images, injection receipts, and
+comparisons are in `middle-entry/`; see `middle-entry/README.md`.
+
 ## Verification
 
 - Workspace job `f24adde8b1b9`: **2,236 passed**, zero failed, zero ignored;

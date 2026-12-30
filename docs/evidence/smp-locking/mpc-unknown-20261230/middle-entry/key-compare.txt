@@ -1,0 +1,16 @@
+REFERENCE_KEY_LINES 14 RUST_KEY_LINES 14
+KEY-SEQUENCE-MATCH True
+APIC: Static calls initialized
+MPTABLE: OEM ID: BOCHSCPU
+MPTABLE: Product ID: 0.1         
+MPTABLE: APIC at: 0xFEE00000
+Your mptable is wrong, contact your HW vendor!
+type ff
+BIOS bug, no explicit IRQ entries, using default mptable. (tell your hw vendor)
+CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+APIC: Switch to symmetric I/O mode setup
+smp: Brought up 1 node, 4 CPUs
+smpboot: Total of 4 processors activated (<timing> BogoMIPS)
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown
