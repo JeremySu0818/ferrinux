@@ -16,6 +16,7 @@ pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
 pub const SO_SNDBUF: u32 = 7;
 pub const SO_PEEK_OFF: u32 = 42;
+pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -46,6 +47,9 @@ pub const SOCK_MIN_SNDBUF: i32 = 4_608;
 /// Initial `sysctl_wmem_max`; runtime netns sysctl mutation remains a separate
 /// obligation.
 pub const SYSCTL_WMEM_MAX: u32 = 4 << 20;
+/// Pinned TCP state numbers from `include/net/tcp_states.h`.
+pub const TCP_CLOSE: u32 = 7;
+pub const TCP_LISTEN: u32 = 10;
 pub const SOCK_CLOEXEC: u32 = 0x8_0000;
 pub const SOCK_NONBLOCK: u32 = 0x800;
 
@@ -236,6 +240,8 @@ pub struct UserNetlinkSocket {
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,
+    /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
+    pub state: u32,
     /// `NETLINK_CONNECTED` and the saved `dst_portid`/`ffs(dst_group)` state.
     pub connected: bool,
     pub dst_portid: u32,

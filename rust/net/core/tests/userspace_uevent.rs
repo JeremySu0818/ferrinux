@@ -903,6 +903,32 @@ fn peekoff_option_is_unsupported_for_netlink() {
 }
 
 #[test]
+fn acceptconn_option_reports_netlink_close_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_ACCEPTCONN),
+        Ok(0)
+    );
+    for value in [0, 1, -1] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_ACCEPTCONN, value),
+            Err(ENOPROTOOPT)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_ACCEPTCONN, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

@@ -221,6 +221,15 @@ families with a real callback and general
 socket/SMP gates remain open. Evidence:
 `docs/evidence/smp-locking/netlink-peekoff-20261231/`.
 
+The `SO_ACCEPTCONN` follow-up adds the pinned socket state field, initialized to
+`TCP_CLOSE`, and evaluates `SO_ACCEPTCONN` against `TCP_LISTEN`; sets retain the
+generic `ENOPROTOOPT` fallthrough after common import. Image `da9837e9…` passes
+`xtask verify`; the complete normalized live differential is `DIFF-PASS` at
+9,555 bytes per side. Workspace job `6a35b8822854` passed 2,374 tests with no
+failures or ignored cases; matrix job `2896e210b31c` passed 20/20 with one
+attempt per boot. A real listen/accept path and general socket/SMP gates
+remain open. Evidence: `docs/evidence/smp-locking/netlink-acceptconn-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

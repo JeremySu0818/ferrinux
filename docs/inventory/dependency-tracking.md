@@ -296,6 +296,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   families with a real callback and other
   socket/SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-peekoff-20261231/`.
+- The `SO_ACCEPTCONN` follow-up adds the pinned socket state field and evaluates
+  the option against `TCP_LISTEN`; sets retain `ENOPROTOOPT` after common import.
+  Image `da9837e9…` passes `xtask verify`; the complete normalized differential
+  is `DIFF-PASS` at 9,555 bytes per side. Workspace job `6a35b8822854` passed
+  2,374 tests with no failures or ignored cases; matrix job `2896e210b31c`
+  passed 20/20 with one attempt per boot. A real listen/accept path and other
+  socket/SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-acceptconn-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`
