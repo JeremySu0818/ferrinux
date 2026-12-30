@@ -42,6 +42,7 @@ pub const NETLINK_SNDBUF_RESERVE: usize = 32;
 /// `MAX_SCHEDULE_TIMEOUT` (`LONG_MAX`) on the pinned x86_64 target.
 const LINGER_MAX_SCHEDULE_TIMEOUT: u64 = i64::MAX as u64;
 
+pub const EPERM: i32 = -1;
 pub const ENOMEM: i32 = -12;
 pub const EEXIST: i32 = -17;
 pub const ENODEV: i32 = -19;
@@ -397,6 +398,7 @@ impl NetlinkSockets {
             nofcs: false,
             rcvmark: false,
             rcvpriority: false,
+            filter_locked: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -1045,6 +1047,7 @@ impl NetlinkSockets {
             crate::netlink::SO_NOFCS => Ok(socket.nofcs as i32),
             crate::netlink::SO_RCVMARK => Ok(socket.rcvmark as i32),
             crate::netlink::SO_RCVPRIORITY => Ok(socket.rcvpriority as i32),
+            crate::netlink::SO_LOCK_FILTER => Ok(socket.filter_locked as i32),
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1333,6 +1336,12 @@ impl NetlinkSockets {
             crate::netlink::SO_NOFCS => socket.nofcs = value != 0,
             crate::netlink::SO_RCVMARK => socket.rcvmark = value != 0,
             crate::netlink::SO_RCVPRIORITY => socket.rcvpriority = value != 0,
+            crate::netlink::SO_LOCK_FILTER => {
+                if socket.filter_locked && value == 0 {
+                    return Err(EPERM);
+                }
+                socket.filter_locked = value != 0;
+            }
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);

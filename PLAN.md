@@ -18,20 +18,20 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket SO_BUF_LOCK completion
+## Current milestone: bounded socket SO_LOCK_FILTER completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
-Earlier netlink units remain partial; evidence is indexed in
-`docs/evidence/smp-locking/`. Commit `42805f34` completed SO_RCVPRIORITY.
-The SO_BUF_LOCK candidate image `f5ff05fa…` passes `xtask verify`; workspace
-`a581ed44b2c2` passed 2,393 tests; live DIFF-PASS is 980 bytes per side; matrix
-`8e66facea7db` passed 20/20 with no retries. Next evaluate another unblocked
+Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
+Commit `25741ba1` completed SO_BUF_LOCK.
+The SO_LOCK_FILTER candidate image `d6105e25…` passes `xtask verify`; workspace
+`ea9d47043646` passed 2,394 tests; live DIFF-PASS is 666 bytes per side; matrix
+`0173c4e45e68` passed 20/20 with no retries. Next evaluate another unblocked
 socket option without assuming credentials, allocator behavior, or scheduler
-support. Buffer-lock enforcement, other `sk_userlocks` producers and
-protocol-specific lock bits, priority ancillary delivery, exact receive-memory
+support. Filter attachment/detachment, buffer-lock enforcement, other
+`sk_userlocks` producers, priority ancillary delivery, exact receive-memory
 accounting, general socket/sysfs, allocation failure, listener RCU, CRNG, and
 remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still needs live
 credentials.

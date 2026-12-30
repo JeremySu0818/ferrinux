@@ -946,6 +946,74 @@ fn buflock_option_preserves_mask_and_rejects_invalid_bits() {
 }
 
 #[test]
+fn lockfilter_option_enforces_locked_transition() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER, 0),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER, 1),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(1)
+    );
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_LOCK_FILTER)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [1, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER, 0),
+        Err(EPERM)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER, 2),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_LOCK_FILTER, 0),
+        Err(EPERM)
+    );
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(other, SOL_SOCKET, SO_LOCK_FILTER),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_LOCK_FILTER, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

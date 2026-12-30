@@ -410,6 +410,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   enforcement, other `sk_userlocks` producers, and protocol-specific lock bits
   remain open, along with the other gates.
   Evidence: `docs/evidence/smp-locking/netlink-buflock-20261231/`.
+- The bounded `SO_LOCK_FILTER` follow-up adds per-socket flag state and the
+  pinned locked-transition `EPERM` rule with generic set/get routing. Focused
+  net-core tests pass 69/69 in debug and release; workspace job `ea9d47043646`
+  passed 2,394 tests with no failures or ignored cases. The preserved pre-change
+  differential is intentionally `DIFF-FAIL`. Image `d6105e25…` passes
+  `xtask verify`; the complete live differential is `DIFF-PASS` at 666 bytes per
+  side. Matrix job `0173c4e45e68` passed 20/20 with no retries. Filter
+  attachment, detachment, and their locking effects remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-lockfilter-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

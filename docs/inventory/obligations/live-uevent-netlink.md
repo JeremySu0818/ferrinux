@@ -346,6 +346,16 @@ live differential is `DIFF-PASS` at 980 bytes per side. Matrix job
 with the other gates.
 Evidence: `docs/evidence/smp-locking/netlink-buflock-20261231/`.
 
+The bounded `SO_LOCK_FILTER` follow-up adds per-socket flag state and the
+pinned locked-transition `EPERM` rule with generic set/get routing. Focused
+net-core tests pass 69/69 in debug and release; workspace job `ea9d47043646`
+passed 2,394 tests with no failures or ignored cases. The preserved pre-change
+differential is intentionally `DIFF-FAIL`. Image `d6105e25…` passes
+`xtask verify`; the complete live differential is `DIFF-PASS` at 666 bytes per
+side. Matrix job `0173c4e45e68` passed 20/20 with no retries. Filter attachment,
+detachment, and their locking effects remain open.
+Evidence: `docs/evidence/smp-locking/netlink-lockfilter-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

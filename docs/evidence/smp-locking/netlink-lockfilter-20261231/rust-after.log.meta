@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (d6105e25964ede970b1c90590f6dee62dfc0169caf7d715fdce6dc628b0e85d2)
+# initramfs: /tmp/opencode/lockfilter-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-LOCK-FILTER:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T22:47:58+00:00
