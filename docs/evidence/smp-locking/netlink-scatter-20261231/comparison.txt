@@ -1,0 +1,23 @@
+message 1: normalized_payload_match=True
+  reference_seq=1015 rust_seq=89
+  reference_len=45 rust_len=43
+message 2: normalized_payload_match=True
+  reference_seq=1016 rust_seq=90
+  reference_len=45 rust_len=43
+reference: sequence_increment=True (1015 -> 1016)
+rust: sequence_increment=True (89 -> 90)
+SOCKET=3: reference=True rust=True
+BIND=0: reference=True rust=True
+SEND=49: reference=True rust=True
+SEND2=49: reference=True rust=True
+SOURCE_FAMILY=16 SOURCE_PID=0 SOURCE_GROUPS=1: reference=True rust=True
+BAD_COUNT=-90: reference=True rust=True
+BAD_LEN=-22: reference=True rust=True
+BAD_ADDR=-14: reference=True rust=True
+ZERO=-61: reference=True rust=True
+LARGE_ALLOWED=212960: reference=True rust=True
+LARGE=-90: reference=True rust=True
+NETLINK-PROBE:done: reference=True rust=True
+RECV=positive: reference=[b'45'] rust=[b'43'] pass=True
+RECV2=positive: reference=[b'45'] rust=[b'43'] pass=True
+DIFF-PASS

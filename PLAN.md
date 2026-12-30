@@ -30,9 +30,14 @@ MODALIAS differential are committed as `b453117e`; its Q35 matrix passed
 object; auxiliary production remains open pending a real reachable producer,
 not a synthetic fixture. The bounded userspace uevent netlink subset passed
 2,292 workspace tests, image verification, a 20/20 Q35 matrix, and a live
-two-message differential; general socket/sysfs remains open. Other
-vendor/family and heterogeneous AP paths remain explicit open work. Next:
-general socket/sysfs, early removal, type-2, production RCU, MPC/MSI/proc.
+two-message differential. The 2026-12-31 scattered-send follow-up adds
+validated multi-iovec kernel-port-0 requests and the default send-buffer
+limit; image `a2bce43f…` passes verify, workspace job `a167d66d4f64` passes
+2,337 tests, its enhanced live differential is `DIFF-PASS`, and matrix job
+`2b64e08d27d3` passes 20/20. Final staged review and check passed; scattered
+receive and general socket/sysfs remain open. Other vendor/family and
+heterogeneous AP paths remain explicit open work. Next: general socket/sysfs,
+early removal, type-2, production RCU, MPC/MSI/proc.
 `smp` recheck.
 
 ## Dependency closure

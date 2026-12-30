@@ -10,9 +10,14 @@ Netlink/init (2,298), IDA/HID (2,302), 244 archived loose records, PCI/PIIX
 (2,319 + PC trace), SLUB delivery (2,322), SLUB/RCU/CPUHP/XArray/cpudev
 (2,328, f44c15b0) and ACPI AML Index/Package, _PRT overflow, serial8250
 autoconfig_irq restore and PRES write-guard fixes (2,332 workspace, 376 release,
-verify 9207dd23, 20/20 Q35) all passed. Remaining open gates: general
-socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT, type-2
-IRQ0 cfg fault discrepancy, DMA/SCSI and the other SMP gates.
+verify 9207dd23, 20/20 Q35) all passed. The scattered-send candidate adds
+validated multi-iovec kernel-port-0 requests and the default send-buffer
+limit; image `a2bce43f…` passes verify, workspace job `a167d66d4f64` passes
+2,337 tests, the enhanced live differential is `DIFF-PASS`, and matrix job
+`2b64e08d27d3` passes 20/20 (evidence `docs/evidence/smp-locking/netlink-scatter-20261231/`).
+Final staged review and check passed. Remaining open gates: scattered
+receive and general socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing
+MADT, type-2 IRQ0 cfg fault discrepancy, DMA/SCSI and the other SMP gates.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395

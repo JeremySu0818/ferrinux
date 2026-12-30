@@ -1,0 +1,17 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: afc7defe133a14c4c2aa04cc6a88a64fc88ad02b (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: a2bce43fb04dd2a227d6b4c636e409fac177859467b19e85f5611fae8e280a62
+# probe source sha256: bc6c52bb9e7b6658f66c94652cf6caee1dc0b2917cc2675661f0baa82a6347a0
+# probe initramfs: 5c95250cfd78441559648076f493e964efb3e988b72be415ca1decb4349bfa67
+# workspace log compressed sha256: b50b30ea8333a7cda5653a2bf96135de88416e16c74fe4720cdb7304cd6f1b69
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after the probe restart request)
+# build job: 72abecd73cd6 (exit 0)
+# workspace job: a167d66d4f64 (exit 0; 2337 passed, 0 failed, 0 ignored)
+# matrix job: 2b64e08d27d3 (exit 0; 20/20 DIFF-PASS, one attempt per boot)
+# live comparison: DIFF-PASS; only absolute SEQNUM values normalized
+# reference-only SO_SNDBUF observation: 212992 (reference-sndbuf.log.gz)

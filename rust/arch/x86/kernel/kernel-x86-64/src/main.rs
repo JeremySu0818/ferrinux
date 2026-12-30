@@ -37852,12 +37852,152 @@ struct InitSyscallSink;
 use arch_x86_mm::{init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
 use net_core::netlink::{Iovec, MsgHdr, SockAddrNl};
 
+/// Send-side user iovec iterator.  The records remain in the init task's
+/// identity-mapped user PMDs; net-core sees only the safe MessageSource API.
+struct ImportedSendMessage {
+    iov: *const Iovec,
+    iovlen: usize,
+    len: usize,
+}
+
+impl ImportedSendMessage {
+    fn read_iov(&self, index: usize) -> Iovec {
+        // SAFETY: every caller first runs inspect(), which validates the
+        // complete iovec array and its extent.  The init task is stopped in
+        // this syscall, so the records cannot be replaced during the call.
+        unsafe { self.iov.add(index).read_unaligned() }
+    }
+
+    /// import_iovec's two passes: copy/check every length first, then validate
+    /// each source extent and apply the per-call MAX_RW_COUNT truncation.
+    fn inspect(&self) -> Result<usize, i32> {
+        if self.iovlen == 0 {
+            return Ok(0);
+        }
+        if self.iovlen > net_core::netlink::UIO_MAXIOV {
+            // __copy_msghdr rejects the count before import_iovec.
+            return Err(net_core::uevent::EMSGSIZE);
+        }
+        let array_len = self
+            .iovlen
+            .checked_mul(core::mem::size_of::<Iovec>())
+            .ok_or(net_core::netlink::EFAULT)?;
+        if !init_user_range(self.iov as usize, array_len) {
+            return Err(net_core::netlink::EFAULT);
+        }
+        for index in 0..self.iovlen {
+            let iov = self.read_iov(index);
+            if iov.len > isize::MAX as usize {
+                return Err(net_core::uevent::EINVAL);
+            }
+        }
+
+        let mut total = 0usize;
+        for index in 0..self.iovlen {
+            let iov = self.read_iov(index);
+            // A single segment uses import_ubuf: clamp before access_ok.  The
+            // multi-segment path validates the original extent before clamping.
+            let validation_len = if self.iovlen == 1 {
+                iov.len.min(net_core::netlink::MAX_RW_COUNT)
+            } else {
+                iov.len
+            };
+            if !init_user_range(iov.base as usize, validation_len) {
+                return Err(net_core::netlink::EFAULT);
+            }
+            let remaining = net_core::netlink::MAX_RW_COUNT - total;
+            total += iov.len.min(remaining);
+        }
+        Ok(total)
+    }
+}
+
+impl net_core::netlink::MessageSource for ImportedSendMessage {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        if self.inspect()? != self.len {
+            return Err(net_core::netlink::EFAULT);
+        }
+        Ok(())
+    }
+
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
+        let total = self.inspect()?;
+        if total != self.len || offset > total || out.len() > total - offset {
+            return Err(net_core::netlink::EFAULT);
+        }
+        if out.is_empty() {
+            return Ok(());
+        }
+
+        let mut skip = offset;
+        let mut written = 0usize;
+        let mut total_before = 0usize;
+        for index in 0..self.iovlen {
+            let iov = self.read_iov(index);
+            let effective = iov.len.min(net_core::netlink::MAX_RW_COUNT - total_before);
+            if skip >= effective {
+                skip -= effective;
+                total_before += effective;
+                continue;
+            }
+            let take = core::cmp::min(out.len() - written, effective - skip);
+            let source = (iov.base as usize)
+                .checked_add(skip)
+                .ok_or(net_core::netlink::EFAULT)?;
+            if !init_user_range(source, take) {
+                return Err(net_core::netlink::EFAULT);
+            }
+            // SAFETY: inspect() validated the complete source extent and the
+            // init user PMDs are disjoint from the kernel destination.  The
+            // single stopped task keeps both extents stable for this copy.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    iov.base.wrapping_add(skip),
+                    out.as_mut_ptr().wrapping_add(written),
+                    take,
+                );
+            }
+            written += take;
+            total_before += effective;
+            skip = 0;
+            if written == out.len() {
+                return Ok(());
+            }
+        }
+        Err(net_core::netlink::EFAULT)
+    }
+}
+
 impl InitSyscallSink {
     fn socket_fd(fd: u64) -> Result<u32, i64> {
         // SAFETY: single init task, no callback during descriptor lookup.
         let sockets = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
         sockets.check_socket_fd(fd as u32).map_err(i64::from)?;
         Ok(fd as u32)
+    }
+
+    fn import_send_message(message: *const u8) -> Result<(MsgHdr, ImportedSendMessage), i64> {
+        let fault = -i64::from(kernel_syscall::EFAULT);
+        if !init_user_range(message as usize, core::mem::size_of::<MsgHdr>()) {
+            return Err(fault);
+        }
+        // SAFETY: the complete msghdr is in the mapped init user PMD.  Snapshot
+        // the integer and pointer fields before importing any iovec records.
+        let hdr = unsafe { message.cast::<MsgHdr>().read_unaligned() };
+        if !hdr.name.is_null() && (hdr.namelen as i32) < 0 {
+            return Err(i64::from(net_core::uevent::EINVAL));
+        }
+        let mut imported = ImportedSendMessage {
+            iov: hdr.iov as *const Iovec,
+            iovlen: hdr.iovlen,
+            len: 0,
+        };
+        imported.len = imported.inspect().map_err(i64::from)?;
+        Ok((hdr, imported))
     }
 
     fn import_message(message: *const u8) -> Result<(MsgHdr, Iovec), i64> {
@@ -37955,7 +38095,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(fd) => fd,
             Err(e) => return e,
         };
-        let (hdr, iov) = match Self::import_message(message) {
+        let (hdr, packet) = match Self::import_send_message(message) {
             Ok(pair) => pair,
             Err(e) => return e,
         };
@@ -37974,21 +38114,11 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if flags as i32 & net_core::netlink::MSG_OOB != 0 || hdr.controllen != 0 {
             return i64::from(net_core::uevent::EOPNOTSUPP);
         }
-        if !init_user_range(iov.base as usize, iov.len) {
-            return -i64::from(kernel_syscall::EFAULT);
-        }
-        let packet: &[u8] = if iov.len == 0 {
-            &[]
-        } else {
-            // SAFETY: bytes lie in one mapped user PMD disjoint from
-            // kernel owners and remain stable during this synchronous call.
-            unsafe { core::slice::from_raw_parts(iov.base, iov.len) }
-        };
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The
         // direct sequence append does not reenter the kobject transport.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        match netlinks.user_sendmsg(fd, destination, packet, kobj) {
+        match netlinks.user_sendmsg_scattered(fd, destination, &packet, kobj) {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }

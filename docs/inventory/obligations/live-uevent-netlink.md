@@ -34,11 +34,19 @@ tests, `xtask verify`, and a 20/20 Q35 matrix. A two-message live differential
 matches after normalizing only the absolute SEQNUM offset; each side increments
 it by one. Evidence is in `docs/evidence/smp-locking/netlink-uevent-20261230/`.
 
+The 2026-12-31 scattered-send candidate extends that bounded path to validated
+multi-iovec requests to kernel port 0, including headers and ACK echoes split
+across segments and enforces the default send-buffer limit. Image `a2bce43f…`
+passes `xtask verify`; workspace job `a167d66d4f64` passes 2,337 tests, the
+enhanced live differential matches normalized payloads, importer errors and
+both threshold outcomes, and matrix job `2b64e08d27d3` passes 20/20. Evidence
+is in `docs/evidence/smp-locking/netlink-scatter-20261231/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general
-userspace netlink socket families/destinations/multi-iovec/blocking waits,
-namespaces, listener teardown,
+userspace netlink socket families/destinations, scattered receive buffers and
+blocking waits, namespaces, listener teardown,
 allocation-failure injection, initcall-blacklist variants, and full
 RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
 probe found no auxiliary device or LNXVIDEO object; that does not close the

@@ -4,15 +4,16 @@
 //! payload. This module owns the netlink side of that operation: creation
 //! of the kernel socket, listener group subscriptions, and queued delivery.
 //! The bounded userspace path implements socket/bind/sendmsg/recvmsg/close
-//! for one contiguous request to the kernel uevent socket.  General socket
-//! families, connected destinations, multi-iovec messages, and blocking waits
-//! remain separate runtime obligations.
+//! for requests to the kernel uevent socket.  The send input accepts both a
+//! contiguous slice and a validated scattered message source.  General socket
+//! families, connected destinations, scattered receive buffers, and blocking
+//! waits remain separate runtime obligations.
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
-    SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
-    NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST,
-    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
+    MessageSource, SliceMessage, SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_OOB,
+    MSG_PEEK, MSG_TRUNC, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED,
+    NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
 };
 use kobject::KobjectTable;
 
@@ -22,6 +23,10 @@ pub const MAX_UEVENT_LISTENERS: usize = 4;
 pub const UEVENT_QUEUE_LEN: usize = 4;
 /// 2048-byte environment + bounded kobject path + action/header headroom.
 pub const UEVENT_MESSAGE_SIZE: usize = 2048 + 256 + 16;
+/// `sysctl_wmem_default` on the pinned x86_64: `SKB_TRUESIZE(256) * 256`.
+pub const NETLINK_SNDBUF: usize = 212_992;
+/// The 32-byte reserve checked by `netlink_sendmsg` before skb allocation.
+pub const NETLINK_SNDBUF_RESERVE: usize = 32;
 
 pub const ENOMEM: i32 = -12;
 pub const EEXIST: i32 = -17;
@@ -33,6 +38,7 @@ pub const EAGAIN: i32 = -11;
 pub const EINVAL: i32 = -22;
 pub const EMFILE: i32 = -24;
 pub const ENODATA: i32 = -61;
+pub const EMSGSIZE: i32 = -90;
 pub const ENOTSOCK: i32 = -88;
 pub const EOPNOTSUPP: i32 = -95;
 pub const EPROTONOSUPPORT: i32 = -93;
@@ -255,8 +261,23 @@ impl NetlinkSockets {
         packet: &[u8],
         kobj: &mut KobjectTable,
     ) -> Result<usize, i32> {
+        self.user_sendmsg_scattered(fd, destination, &SliceMessage::new(packet), kobj)
+    }
+
+    /// Send a validated contiguous or scattered message source to the kernel
+    /// uevent socket.  Headers and bounded callback/ACK copies may cross any
+    /// iovec boundary; no userspace pointer enters this unsafe-free crate.
+    pub fn user_sendmsg_scattered(
+        &mut self,
+        fd: u32,
+        destination: SockAddrNl,
+        packet: &dyn MessageSource,
+        kobj: &mut KobjectTable,
+    ) -> Result<usize, i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
+        packet.validate()?;
+        let packet_len = packet.len();
         if packet.is_empty() {
             return Err(ENODATA);
         }
@@ -270,23 +291,43 @@ impl NetlinkSockets {
         if !socket.bound {
             self.user_bind(fd, SockAddrNl::kernel())?;
         }
+        // netlink_sendmsg checks the default send buffer after autobind and
+        // before allocating/copying the skb.
+        if packet_len > NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE {
+            return Err(EMSGSIZE);
+        }
 
         let mut offset = 0usize;
-        while packet.len().saturating_sub(offset) >= NLMSG_HDRLEN {
-            let remaining = packet.len() - offset;
-            let len = read_u32(packet, offset) as usize;
+        while packet_len.saturating_sub(offset) >= NLMSG_HDRLEN {
+            let remaining = packet_len - offset;
+            let mut header = [0u8; NLMSG_HDRLEN];
+            packet.copy_to(offset, &mut header)?;
+            let len = read_u32(&header, 0) as usize;
             if len < NLMSG_HDRLEN || len > remaining {
                 break;
             }
-            let flags = read_u16(packet, offset + 6);
-            let kind = read_u16(packet, offset + 4);
+            let flags = read_u16(&header, 6);
+            let kind = read_u16(&header, 4);
             // netlink_rcv_skb passes the *remaining* skb to the callback
             // before pulling the aligned nlmsg. The header still counts
             // against UEVENT_BUFFER_SIZE when SEQNUM is appended.
             let mut error = 0;
             if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
+                let mut gathered = [0u8; kobject::UEVENT_BUFFER_SIZE];
                 let mut message = [0u8; kobject::UEVENT_BUFFER_SIZE];
-                match kobj.append_uevent_seqnum(&packet[offset..], &mut message) {
+                let appended = if remaining <= gathered.len() {
+                    // Import the complete remaining skb before changing the
+                    // sequence.  The closure is then an infallible kernel copy.
+                    packet.copy_to(offset, &mut gathered[..remaining])?;
+                    kobj.append_uevent_seqnum_from(remaining, &mut message, |dst| {
+                        dst.copy_from_slice(&gathered[..remaining]);
+                    })
+                } else {
+                    // The pinned size check fails before skb_copy_expand.  No
+                    // data copy is needed on this branch.
+                    kobj.append_uevent_seqnum_from(remaining, &mut message, |_| {})
+                };
+                match appended {
                     Ok(end) => {
                         let result = self.uevent_broadcast(&message[NLMSG_HDRLEN..end]);
                         if !matches!(result, ESRCH | ENOBUFS) {
@@ -298,7 +339,7 @@ impl NetlinkSockets {
             }
             if flags & NLM_F_ACK != 0 || error != 0 {
                 let portid = self.user_sockets[index].expect("bound sender").portid;
-                self.netlink_ack(portid, &packet[offset..offset + len], error);
+                self.netlink_ack(portid, &header, len, error, packet, offset)?;
             }
             let Some(aligned) = len.checked_add(3).map(|value| value & !3) else {
                 break;
@@ -309,16 +350,24 @@ impl NetlinkSockets {
                 aligned
             };
         }
-        Ok(packet.len())
+        Ok(packet_len)
     }
 
     /// Default NETLINK_CAP_ACK and EXT_ACK are off. Success echoes
     /// only the header. Errors echo the aligned request to the sender.
-    fn netlink_ack(&mut self, portid: u32, request: &[u8], error: i32) {
+    fn netlink_ack(
+        &mut self,
+        portid: u32,
+        request_header: &[u8],
+        request_len: usize,
+        error: i32,
+        packet: &dyn MessageSource,
+        offset: usize,
+    ) -> Result<(), i32> {
         let echoed = if error == 0 {
             NLMSG_HDRLEN
         } else {
-            request.len()
+            request_len
         };
         let mut reply = UeventMessage::ZERO;
         let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3);
@@ -328,12 +377,12 @@ impl NetlinkSockets {
             .flatten()
             .find(|l| l.portid == portid)
         else {
-            return;
+            return Ok(());
         };
         if len > reply.bytes.len() || listener.len == UEVENT_QUEUE_LEN {
             listener.pending_error = Some(ENOBUFS);
             self.uevent_dropped += 1;
-            return;
+            return Ok(());
         }
         reply.len = len;
         reply.bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
@@ -341,12 +390,16 @@ impl NetlinkSockets {
         if error == 0 {
             reply.bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
         }
-        reply.bytes[8..12].copy_from_slice(&request[8..12]);
+        reply.bytes[8..12].copy_from_slice(&request_header[8..12]);
         reply.bytes[12..16].copy_from_slice(&portid.to_le_bytes());
         reply.bytes[16..20].copy_from_slice(&error.to_le_bytes());
-        reply.bytes[20..20 + echoed].copy_from_slice(&request[..echoed]);
+        // The capacity check above bounds this copy.  Success echoes the
+        // header; errors echo the complete request.  A source fault is
+        // returned before the reply is published to the listener queue.
+        packet.copy_to(offset, &mut reply.bytes[20..20 + echoed])?;
         listener.queue[(listener.head + listener.len) % UEVENT_QUEUE_LEN] = reply;
         listener.len += 1;
+        Ok(())
     }
 
     /// Peek or remove the oldest message for a bound user socket, preserving the

@@ -65,6 +65,59 @@ pub struct MsgHdr {
     pub flags: i32,
 }
 
+/// `UIO_MAXIOV` from the pinned UAPI.  The syscall importer uses this before
+/// multiplying the iovec count by the C record size.
+pub const UIO_MAXIOV: usize = 1024;
+/// `MAX_RW_COUNT` from include/linux/fs.h (INT_MAX & PAGE_MASK).
+pub const MAX_RW_COUNT: usize = 0x7fff_f000;
+/// Negative EFAULT used by the safe net-core byte-source boundary.
+pub const EFAULT: i32 = -14;
+
+/// A contiguous or scattered message imported by a syscall adapter.
+///
+/// The adapter validates every source extent before net-core changes any
+/// kobject or listener state.  `copy_to` is then a bounded read within
+/// [`MessageSource::len`]; it does not allocate or expose user pointers to
+/// the unsafe-free net-core crate.
+pub trait MessageSource {
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    /// Validate every source extent before the caller has side effects.
+    fn validate(&self) -> Result<(), i32>;
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32>;
+}
+
+/// A safe contiguous [`MessageSource`], used by the existing one-iovec path.
+pub struct SliceMessage<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> SliceMessage<'a> {
+    pub const fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes }
+    }
+}
+
+impl MessageSource for SliceMessage<'_> {
+    fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
+        if offset > self.bytes.len() || out.len() > self.bytes.len() - offset {
+            return Err(EFAULT);
+        }
+        out.copy_from_slice(&self.bytes[offset..offset + out.len()]);
+        Ok(())
+    }
+}
+
 pub const NLMSG_HDRLEN: usize = 16;
 pub const NLM_F_ACK: u16 = 4;
 pub const NLM_F_CAPPED: u16 = 0x100;

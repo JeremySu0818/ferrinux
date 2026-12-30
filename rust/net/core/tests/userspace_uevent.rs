@@ -23,6 +23,78 @@ fn address(pid: u32, groups: u32) -> SockAddrNl {
     }
 }
 
+struct SegmentedMessage<'a> {
+    parts: &'a [&'a [u8]],
+}
+
+impl MessageSource for SegmentedMessage<'_> {
+    fn len(&self) -> usize {
+        self.parts.iter().map(|part| part.len()).sum()
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
+        let len = self.len();
+        if offset > len || out.len() > len - offset {
+            return Err(EFAULT);
+        }
+        if out.is_empty() {
+            return Ok(());
+        }
+        let mut skip = offset;
+        let mut written = 0;
+        for part in self.parts {
+            if skip >= part.len() {
+                skip -= part.len();
+                continue;
+            }
+            let take = core::cmp::min(out.len() - written, part.len() - skip);
+            out[written..written + take].copy_from_slice(&part[skip..skip + take]);
+            written += take;
+            skip = 0;
+            if written == out.len() {
+                return Ok(());
+            }
+        }
+        Err(EFAULT)
+    }
+}
+
+struct InvalidMessage;
+
+impl MessageSource for InvalidMessage {
+    fn len(&self) -> usize {
+        32
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        Err(EFAULT)
+    }
+
+    fn copy_to(&self, _offset: usize, _out: &mut [u8]) -> Result<(), i32> {
+        Err(EFAULT)
+    }
+}
+
+struct OversizedMessage;
+
+impl MessageSource for OversizedMessage {
+    fn len(&self) -> usize {
+        NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE + 1
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn copy_to(&self, _offset: usize, _out: &mut [u8]) -> Result<(), i32> {
+        Err(EFAULT)
+    }
+}
+
 fn initialized() -> (NetlinkSockets, KobjectTable) {
     let mut netlinks = NetlinkSockets::new();
     netlinks.uevent_init().unwrap();
@@ -310,4 +382,161 @@ fn success_ack_follows_broadcast_and_overrun_precedes_data() {
         sockets.user_recvmsg(fd, 128, 0).unwrap().message.as_bytes(),
         b"pending"
     );
+}
+
+#[test]
+fn scattered_send_matches_contiguous_when_header_is_split() {
+    let packet = request_packet(b"scattered\0");
+    let parts: [&[u8]; 3] = [&packet[..7], &packet[7..16], &packet[16..]];
+
+    let (mut scattered, mut scattered_kobj) = initialized();
+    let scattered_fd = scattered
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    scattered
+        .user_bind(scattered_fd, address(100, UEVENT_GROUP))
+        .unwrap();
+    let source = SegmentedMessage { parts: &parts };
+    assert_eq!(
+        scattered.user_sendmsg_scattered(
+            scattered_fd,
+            SockAddrNl::kernel(),
+            &source,
+            &mut scattered_kobj,
+        ),
+        Ok(packet.len())
+    );
+
+    let (mut contiguous, mut contiguous_kobj) = initialized();
+    let contiguous_fd = contiguous
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    contiguous
+        .user_bind(contiguous_fd, address(100, UEVENT_GROUP))
+        .unwrap();
+    assert_eq!(
+        contiguous.user_sendmsg(
+            contiguous_fd,
+            SockAddrNl::kernel(),
+            &packet,
+            &mut contiguous_kobj,
+        ),
+        Ok(packet.len())
+    );
+
+    assert_eq!(
+        scattered_kobj.uevent_seqnum(),
+        contiguous_kobj.uevent_seqnum()
+    );
+    assert_eq!(
+        scattered.uevent_message(100, 0),
+        contiguous.uevent_message(100, 0)
+    );
+}
+
+#[test]
+fn every_two_segment_split_preserves_multiple_record_boundaries() {
+    let mut packet = request_packet(b"A");
+    packet.extend_from_slice(&[0, 0, 0]);
+    packet.extend(request_packet(b"B"));
+    let expected_first = [packet[16..].to_vec(), b"SEQNUM=1\0".to_vec()].concat();
+
+    for split in 0..=packet.len() {
+        let (mut sockets, mut table) = initialized();
+        let fd = sockets
+            .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+            .unwrap();
+        sockets.user_bind(fd, address(100, UEVENT_GROUP)).unwrap();
+        let parts: [&[u8]; 2] = [&packet[..split], &packet[split..]];
+        let source = SegmentedMessage { parts: &parts };
+        assert_eq!(
+            sockets.user_sendmsg_scattered(fd, SockAddrNl::kernel(), &source, &mut table),
+            Ok(packet.len()),
+            "split {split}"
+        );
+        assert_eq!(table.uevent_seqnum(), 2, "split {split}");
+        assert_eq!(
+            sockets.uevent_message(100, 0),
+            Some(expected_first.as_slice()),
+            "split {split}"
+        );
+        assert_eq!(
+            sockets.uevent_message(100, 1),
+            Some(&b"BSEQNUM=2\0"[..]),
+            "split {split}"
+        );
+    }
+}
+
+#[test]
+fn invalid_scattered_source_has_no_autobind_or_sequence_side_effects() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg_scattered(fd, SockAddrNl::kernel(), &InvalidMessage, &mut table,),
+        Err(EFAULT)
+    );
+    assert!(
+        !sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .find(|socket| socket.fd == fd)
+            .unwrap()
+            .bound
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
+    assert_eq!(sockets.uevent_dropped(), 0);
+}
+
+#[test]
+fn large_scattered_remaining_skb_still_returns_a_gathered_error_ack() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, UEVENT_GROUP)).unwrap();
+    let mut request = request_packet(b"ok");
+    request[6] |= NLM_F_ACK as u8;
+    let request_len = request.len();
+    request.extend_from_slice(&[0xa5; 3000]);
+    let parts: [&[u8]; 2] = [&request[..5], &request[5..]];
+    let source = SegmentedMessage { parts: &parts };
+    assert_eq!(
+        sockets.user_sendmsg_scattered(fd, SockAddrNl::kernel(), &source, &mut table),
+        Ok(request.len())
+    );
+    assert_eq!(table.uevent_seqnum(), 1);
+    let ack = sockets.user_recvmsg(fd, 128, MSG_DONTWAIT).unwrap().message;
+    assert_eq!(&ack.as_bytes()[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(
+        &ack.as_bytes()[20..20 + request_len],
+        &request[..request_len]
+    );
+    assert_eq!(&ack.as_bytes()[20 + request_len..], &[0, 0]);
+}
+
+#[test]
+fn send_buffer_limit_follows_autobind_and_precedes_parsing() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg_scattered(fd, SockAddrNl::kernel(), &OversizedMessage, &mut table,),
+        Err(EMSGSIZE)
+    );
+    assert!(
+        sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .find(|socket| socket.fd == fd)
+            .unwrap()
+            .bound
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
+    assert_eq!(sockets.uevent_dropped(), 0);
 }

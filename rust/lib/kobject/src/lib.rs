@@ -455,6 +455,28 @@ impl KobjectTable {
     /// the size and copy checks.  A failure therefore does not roll it back,
     /// and no bytes are published to the caller on that failure path.
     pub fn append_uevent_seqnum(&mut self, data: &[u8], out: &mut [u8]) -> Result<usize, i32> {
+        self.append_uevent_seqnum_from(data.len(), out, |dst| {
+            dst.copy_from_slice(data);
+        })
+    }
+
+    /// Append a sequence number to an already imported skb extent.
+    ///
+    /// The closure performs the kernel-side copy only after the same sequence
+    /// increment, length and capacity checks as `append_uevent_seqnum`.  A
+    /// scattered syscall importer pre-copies any extent that can fit, so a
+    /// user fault is returned before this operation changes the sequence.
+    /// Extents too large for the uevent buffer return `EINVAL` without calling
+    /// the closure, just as the pinned broadcast returns before its copy.
+    pub fn append_uevent_seqnum_from<F>(
+        &mut self,
+        data_len: usize,
+        out: &mut [u8],
+        copy: F,
+    ) -> Result<usize, i32>
+    where
+        F: FnOnce(&mut [u8]),
+    {
         self.uevent_seqnum = self.uevent_seqnum.wrapping_add(1);
         let mut digits = [0u8; 20];
         let mut first = digits.len();
@@ -468,17 +490,16 @@ impl KobjectTable {
             }
         }
         let suffix_len = 7 + (digits.len() - first) + 1; // "SEQNUM=" + digits + NUL
-        let total = data.len().checked_add(suffix_len).ok_or(ENOMEM)?;
+        let total = data_len.checked_add(suffix_len).ok_or(ENOMEM)?;
         if total > UEVENT_BUFFER_SIZE {
             return Err(EINVAL);
         }
         if out.len() < total {
             return Err(ENOMEM);
         }
-        out[..data.len()].copy_from_slice(data);
-        out[data.len()..data.len() + 7].copy_from_slice(b"SEQNUM=");
-        out[data.len() + 7..data.len() + 7 + digits.len() - first]
-            .copy_from_slice(&digits[first..]);
+        copy(&mut out[..data_len]);
+        out[data_len..data_len + 7].copy_from_slice(b"SEQNUM=");
+        out[data_len + 7..data_len + 7 + digits.len() - first].copy_from_slice(&digits[first..]);
         out[total - 1] = 0;
         Ok(total)
     }
