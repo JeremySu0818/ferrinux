@@ -347,6 +347,35 @@ impl NetlinkSockets {
         }
     }
 
+    /// Return the local or saved-peer address through the netlink `getname`
+    /// operation.  An unconnected peer has the zero destination stored by
+    /// `netlink_connect`, while the local address remains the bound port ID and
+    /// group mask even before the first bind.
+    pub fn user_getname(&self, fd: u32, peer: bool) -> Result<SockAddrNl, i32> {
+        self.check_socket_fd(fd)?;
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if peer {
+            if socket.connected {
+                Ok(SockAddrNl {
+                    family: AF_NETLINK as u16,
+                    pad: 0,
+                    pid: socket.dst_portid,
+                    groups: group_mask(socket.dst_group),
+                })
+            } else {
+                Ok(SockAddrNl::kernel())
+            }
+        } else {
+            Ok(SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: socket.portid,
+                groups: socket.groups,
+            })
+        }
+    }
+
     /// Close a userspace socket and remove its group subscription.  The fd
     /// slot becomes available for immediate reuse.
     pub fn user_close(&mut self, fd: u32) -> Result<(), i32> {

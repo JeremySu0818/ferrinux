@@ -917,6 +917,36 @@ fn connect_uses_ffs_for_group_metadata() {
 }
 
 #[test]
+fn getname_reports_local_and_saved_peer_addresses() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(0, 0)));
+    assert_eq!(sockets.user_getname(fd, true), Ok(address(0, 0)));
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 1)));
+    assert_eq!(sockets.user_getname(fd, true), Ok(address(0, 0)));
+    sockets.user_connect(fd, address(200, 2)).unwrap();
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 1)));
+    assert_eq!(sockets.user_getname(fd, true), Ok(address(200, 2)));
+    sockets
+        .user_connect(
+            fd,
+            SockAddrNl {
+                family: AF_UNSPEC as u16,
+                pad: 0,
+                pid: 0,
+                groups: 0,
+            },
+        )
+        .unwrap();
+    assert_eq!(sockets.user_getname(fd, true), Ok(address(0, 0)));
+    assert_eq!(sockets.user_getname(999, false), Err(EBADF));
+    assert_eq!(sockets.user_getname(0, false), Err(ENOTSOCK));
+}
+
+#[test]
 fn autobind_collision_uses_unique_negative_portids_and_reuse() {
     let (mut sockets, _table) = initialized();
     let first = sockets

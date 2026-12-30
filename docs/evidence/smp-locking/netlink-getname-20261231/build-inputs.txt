@@ -1,0 +1,5 @@
+:100644 100644 c4937d2e2d5e8cdd02900167425d394f158dfcc4 45a3534aa5b52979befd594841378132ebfcc275 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 93db11d9c9d675738c329fee67a120b001ecc59b 45bc8444c2e65b3a8436a95fdefbad779196f2fc M	rust/kernel/syscall/src/lib.rs
+:100644 100644 dba8ab9516cb4a563ceaed7fc7b4db0288d016ed eac79c7661899094d1daa3a5bfed0af1bb93e19d M	rust/kernel/syscall/tests/syscall_cells.rs
+:100644 100644 23a0dcd3218b8f3b88ff38b3bdd148602a68b79b 28b9fa0ec5d0650f56a1928961c7d5b31857e400 M	rust/net/core/src/uevent.rs
+:100644 100644 cb89b65af86b4782876aea0f9c0245ffad59d1a7 77132a0efd96943e43e8c8ec14ba314fd7733338 M	rust/net/core/tests/userspace_uevent.rs

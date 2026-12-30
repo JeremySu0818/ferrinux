@@ -38066,6 +38066,55 @@ impl InitSyscallSink {
         imported.len = imported.inspect_metadata().map_err(i64::from)?;
         Ok((hdr, imported))
     }
+
+    /// `do_getsockname`/`move_addr_to_user` for the bounded netlink name
+    /// operation.  The length field is updated before the clamped copy, including
+    /// when that copy subsequently faults.
+    fn getname(&mut self, fd: u64, address: *mut u8, address_len: *mut i32, peer: bool) -> i64 {
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        // SAFETY: the sole BSP init syscall owner; getname only reads socket
+        // state and does not reenter a callback.
+        let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+        let name = match netlinks.user_getname(fd, peer) {
+            Ok(name) => name,
+            Err(error) => return i64::from(error),
+        };
+        if !init_user_range(address_len as usize, 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: the four-byte length field was checked above; user pointers
+        // may be unaligned, and the init task is the only active task.
+        let len = unsafe { address_len.read_unaligned() };
+        if len < 0 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        let copied = (len as usize).min(core::mem::size_of::<SockAddrNl>());
+        // SAFETY: the same checked length field is writable by the single init
+        // task.  This write deliberately precedes the address copy, as in
+        // move_addr_to_user, and remains visible if that copy faults.
+        unsafe {
+            address_len.write_unaligned(core::mem::size_of::<SockAddrNl>() as i32);
+        }
+        if copied != 0 {
+            if !init_user_range(address as usize, copied) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: `name` is an initialized 12-byte C record on the kernel
+            // stack, `copied` is at most its size, the user extent was checked,
+            // and the user mapping is disjoint from the kernel stack.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    (&name as *const SockAddrNl).cast::<u8>(),
+                    address,
+                    copied,
+                );
+            }
+        }
+        0
+    }
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
@@ -38120,6 +38169,14 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         netlinks
             .user_bind(fd, address)
             .map_or_else(i64::from, |()| 0)
+    }
+
+    fn getsockname(&mut self, fd: u64, address: *mut u8, address_len: *mut i32) -> i64 {
+        self.getname(fd, address, address_len, false)
+    }
+
+    fn getpeername(&mut self, fd: u64, address: *mut u8, address_len: *mut i32) -> i64 {
+        self.getname(fd, address, address_len, true)
     }
 
     fn connect(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {

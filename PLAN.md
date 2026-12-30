@@ -31,7 +31,10 @@ fallback retries unique negative IDs with safe wraparound; focused tests pass
 passes 2,354 tests, and live autobind/unicast is `DIFF-PASS`; matrix
 `52bdd7b3213e` passes 20/20. Evidence:
 `docs/evidence/smp-locking/netlink-autobind-20261231/`.
-Randomized CRNG parity remains open. Next: large datagrams, general socket/sysfs, early removal, type-2,
+Randomized CRNG parity remains open. Getname image `f2b49b01…` passes verify,
+workspace `7bb66eb50504` passes 2,355 tests, live getname/autobind differentials
+are `DIFF-PASS`, and matrix `a92caa618e22` passes 20/20. Next: large datagrams,
+general socket/sysfs, early removal, type-2,
 production RCU, MPC/MSI/proc, and other vendor/heterogeneous AP paths. `smp`
 recheck.
 

@@ -80,6 +80,13 @@ randomized autobind CRNG parity remain open. Large datagrams also need an owned
 allocation/lifetime design: `BootMem` exists, but `NetlinkSockets` has no
 allocator owner.
 
+The getname follow-up adds syscall 51/52 routing and the pinned local/peer
+address and `move_addr_to_user` length semantics. Image `f2b49b01…` passes
+`xtask verify`; workspace job `7bb66eb50504` passes 2,355 tests; the complete
+getname transcript and autobind unique-negative-port-ID comparison are
+`DIFF-PASS`; matrix job `a92caa618e22` passes 20/20. Evidence is in
+`docs/evidence/smp-locking/netlink-getname-20261231/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

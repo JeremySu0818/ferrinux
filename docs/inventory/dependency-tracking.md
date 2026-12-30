@@ -145,6 +145,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   are `DIFF-PASS`; matrix job `52bdd7b3213e` passes 20/20. This deterministic
   model does not close randomized CRNG parity, general task/TGID behavior, or SMP
   gates. Evidence: `docs/evidence/smp-locking/netlink-autobind-20261231/`.
+- The getname follow-up adds syscall 51/52 routing and pinned local/peer address
+  and user-length semantics. Image `f2b49b01…` passes `xtask verify`; workspace
+  job `7bb66eb50504` passes 2,355 tests; the complete getname transcript and
+  autobind unique-negative-port-ID comparison are `DIFF-PASS`; matrix job
+  `a92caa618e22` passes 20/20. General socket/sysfs, large datagrams, randomized
+  CRNG parity and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-getname-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

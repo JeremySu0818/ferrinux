@@ -18,7 +18,9 @@ fallback retries unique negative IDs with safe wraparound; focused tests pass
 31/31. Normalized image `853d27db…` passes verify; workspace `8edcbd94ca62`
 passes 2,354 tests; live autobind/unicast is `DIFF-PASS`; matrix `52bdd7b3213e`
 passes 20/20.
-Randomized CRNG parity remains open. Remaining gates: large datagrams, general
+Randomized CRNG parity remains open. Getname image `f2b49b01…` passes verify;
+workspace `7bb66eb50504` passes 2,355 tests; live getname/autobind differentials
+pass; matrix `a92caa618e22` passes 20/20. Remaining gates: large datagrams, general
 socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT, type-2 IRQ0
 cfg discrepancy, DMA/SCSI and other SMP gates.
 

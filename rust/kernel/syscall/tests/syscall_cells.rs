@@ -166,6 +166,16 @@ fn getpid_and_unknown() {
     );
     assert_eq!(
         dispatch(
+            SYS_GETSOCKNAME,
+            [0; 6],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        -38
+    );
+    assert_eq!(
+        dispatch(
             SYS_REBOOT,
             [0xdead, 0xbeef, LINUX_REBOOT_CMD_RESTART, 0, 0, 0],
             &mut sink,
@@ -199,6 +209,18 @@ impl SyscallSink for SocketSink {
         assert_eq!((fd, address_len), (3, 12));
         assert!(!address.is_null());
         0
+    }
+    fn getsockname(&mut self, fd: u64, address: *mut u8, address_len: *mut i32) -> i64 {
+        assert_eq!(fd, 3);
+        assert!(!address.is_null());
+        assert!(!address_len.is_null());
+        51
+    }
+    fn getpeername(&mut self, fd: u64, address: *mut u8, address_len: *mut i32) -> i64 {
+        assert_eq!(fd, 3);
+        assert!(!address.is_null());
+        assert!(!address_len.is_null());
+        52
     }
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
         assert_eq!((fd, flags), (3, 0));
@@ -240,6 +262,41 @@ fn socket_syscalls_route_to_the_runtime_sink() {
             &mut iopl_out
         ),
         0
+    );
+    let mut address_len = 12i32;
+    assert_eq!(
+        dispatch(
+            SYS_GETSOCKNAME,
+            [
+                3,
+                &byte as *const u8 as u64,
+                &mut address_len as *mut i32 as u64,
+                0,
+                0,
+                0
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        51
+    );
+    assert_eq!(
+        dispatch(
+            SYS_GETPEERNAME,
+            [
+                3,
+                &byte as *const u8 as u64,
+                &mut address_len as *mut i32 as u64,
+                0,
+                0,
+                0
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        52
     );
     assert_eq!(
         dispatch(
