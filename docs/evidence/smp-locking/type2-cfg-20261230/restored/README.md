@@ -23,3 +23,11 @@ matrix does not exercise the type-2 injection and does not close this mismatch.
 The pinned raw NULL dereference, complete C warning stacks/register dumps, and
 other MPS/MPC and SMP gates remain open.  No synthetic crash, register dump,
 RCU completion, or topology state is introduced.
+
+## Additional default types
+
+Types 3, 4, 5, 6, and 7 were also probed on the same restored image.  Both
+kernels print the expected configuration and `..TIMER` vector and reach orderly
+shutdown with no panic; type 5 also matches both ELCR fallback messages.  See
+`types-3-7/compare.txt` and the raw `types-3-7/typeN/` receipts.  These controls
+do not close the type-2 or ACPI enable-fail mismatches.

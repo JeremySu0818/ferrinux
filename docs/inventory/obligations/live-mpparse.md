@@ -136,9 +136,11 @@ The following remain open:
    dereference versus Rust `timer-no-cfg`) and differential-test malformed MPC
    extents and unknown entries beyond the verified final-entry and offset-88
    mid-table cases.  The restored image `2a554534…` probe reconfirmed that
-   boundary; its type-1 control matches `..TIMER` and orderly shutdown.  Evidence:
-   `docs/evidence/smp-locking/type2-cfg-20261230/restored/`.  Continue with
-   the 40-byte short-header, 43/44/45/46/64/65-byte, and four header-fault cases.
+   boundary; its type-1 control matches `..TIMER` and orderly shutdown.  Types
+   3-7 also match on the restored image, including type 5's ELCR fallback pair.
+   Evidence: `docs/evidence/smp-locking/type2-cfg-20261230/restored/` and
+   `docs/evidence/smp-locking/type2-cfg-20261230/restored/types-3-7/`.  Continue
+   with the 40-byte short-header, 43/44/45/46/64/65-byte, and four header-fault cases.
    Missing-MADT completeness and non-Q35/other physical mapping cases remain
    open; the Q35 page-boundary relocation is verified in
    `docs/evidence/smp-locking/mpc-extents-20261230/page-boundary/`.  The current bounded errors are deliberate safe-boundary

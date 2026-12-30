@@ -1,0 +1,20 @@
+Restored-image default MPS types 3-7 — 2026-12-30
+
+Rust image SHA-256: 765958b3058a31d5d8173d69ff6bf82ad873e1b12afef881d06965bedd6eafae
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+All probes used the same q35/qemu64, 2048 MiB, four-CPU configuration, initrd,
+and live GDB MPF injection as the type-1/type-2 restored probes.
+
+For every type in 3, 4, 5, 6, and 7, the reference and Rust both:
+  - print `Default MP configuration #N`;
+  - print `..TIMER: vector=0x30 apic1=0 pin1=2 apic2=0 pin2=0`;
+  - reach `FERRINUX-INIT: done, requesting orderly shutdown`;
+  - report `completion_seen=true` and `panic_seen=false`;
+  - exit through the init debug-exit path with `qemu_exit=99`.
+
+Type 5 additionally matches `ISA/PCI bus type with no IRQ information... falling
+back to ELCR` and `Using ELCR to identify PCI interrupts` in both streams.
+
+These neighboring controls do not alter the type-2 raw-NULL versus
+`timer-no-cfg` mismatch or the separate ACPI enable-fail/disable lineage.  Raw
+probe receipts and serial logs are under `typeN/{reference,rust}/`.

@@ -221,6 +221,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   control matches `..TIMER` and orderly shutdown.  The mismatch and complete
   C warning/register traces remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/type2-cfg-20261230/restored/`.
+- Restored default MPS types 3-7 match the reference's configuration and
+  `..TIMER` output and reach orderly shutdown; type 5 also matches both ELCR
+  fallback messages.  The type-2 raw-NULL mismatch and ACPI enable-fail/disable
+  lineage remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/type2-cfg-20261230/restored/types-3-7/`.
 - Local commit `128ce13b` distinguishes an absent table from a present empty
   table and now performs the real conf1/direct type-1 path with no ECAM records.
   Build `2ef604434591` produced image `765958b3…`; workspace `b9b285d86524`
