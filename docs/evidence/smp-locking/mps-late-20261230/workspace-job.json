@@ -1,0 +1,23 @@
+{
+  "id": "f7696ca3fac2",
+  "state": "passed",
+  "started": 1798602341.4708543,
+  "head": "403ebf12a9ec0192e8342d934b59c087a404e2ca",
+  "snapshot": "live",
+  "why": "Run the late MPS and UP integration workspace gate",
+  "work": "Preserve the late/UP/cascade attempts and prepare the normal payload matrix while the partial integration is tested",
+  "resume": "Inspect workspace and input identity, validate the normal control and open boot-window blocker, run the normal matrix, preserve evidence, and commit only the partial late integration with geometry/PIC fallback open",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mps-late-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/mps-late-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2947269,
+  "exit": 0,
+  "ended": 1798602352.7361057,
+  "delivered_at": 1798602352.964563
+}

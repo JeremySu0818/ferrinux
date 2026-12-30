@@ -32,14 +32,16 @@ The following remain open and must not be inferred from that result:
    for present tables.  The early MPS header caller is also implemented and
    matches the reference header differential.  If the selected instance is
    absent (the two-MADT `acpi_apic_instance=3` fixture), Linux continues through
-   its UP/MPS fallback with one-CPU topology and IRQ changes; the candidate now
-   reaches that header but still reaches the late MADT-required fail-loud gate.
-   The pinned path also needs late MPS parsing, the repeated
-   `register_lapic_address` warning and stack trace, and UP/PIC topology, so a
-   topology-only shortcut is not parity.  Current reference and candidate logs
-   are preserved in
-   `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*` and
-   `docs/evidence/smp-locking/mps-early-20261230/`.  The shared MPS parsing
+   its UP/MPS fallback with one-CPU topology and IRQ changes; the partial late
+   candidate now reaches the MPS header, MPS-disable line, and one-CPU topology,
+   but still stops at fixed four-CPU boot-window geometry and PIC/virtual-wire
+   gates.  The pinned path also needs late MPC parsing, the repeated
+   `register_lapic_address` warning and stack trace, and complete UP/PIC
+   routing, so a topology-only shortcut is not parity.  Current reference and
+   candidate logs are preserved in
+   `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`,
+   `docs/evidence/smp-locking/mps-early-20261230/`, and
+   `docs/evidence/smp-locking/mps-late-20261230/`.  The shared MPS parsing
    primitives are recorded separately in [live-mpparse.md](live-mpparse.md);
    their presence does not close this fallback or the malformed-MPC parity gap.
 

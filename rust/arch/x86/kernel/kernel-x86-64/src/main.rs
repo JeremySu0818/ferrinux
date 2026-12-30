@@ -1628,11 +1628,12 @@ fn f15b_acpi_boot_init(zp: usize) {
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F15B_STATE) };
     let root = acpi_root();
     let madt = acpi_find_table(&root, b"APIC");
-    if madt == 0 {
-        panic_model_irq_substrate(b"madt", 0);
-    }
-    let mlen = unsafe { rd32(madt + 4) } as usize;
-    if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
+    let mlen = if madt != 0 {
+        (unsafe { rd32(madt + 4) }) as usize
+    } else {
+        0
+    };
+    if madt != 0 && (mlen < 44 || acpi_checksum(madt, mlen) != 0) {
         panic_model_irq_substrate(b"madt-checksum", mlen as u64);
     }
     // `acpi_reduced_hw_init` (boot.c:1546): gated by
@@ -1703,6 +1704,16 @@ fn f15b_acpi_boot_init(zp: usize) {
             co.bytes(b"ACPI: PM-Timer IO Port: ");
             co.hashlx(u64::from(pmt));
         });
+    }
+
+    if madt == 0 {
+        // `acpi_process_madt`'s missing-table arm: forget the MPS configuration
+        // before the late MPS call, then continue with the independent HPET
+        // tail.  UP topology and the repeated LAPIC warning remain later gates.
+        record_warn(|co| co.bytes(b"ACPI: No APIC-table, disabling MPS"));
+        unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = false };
+        f15b_hpet_and_tail(&root, st);
+        return;
     }
 
     // `acpi_process_madt` (boot.c:1371): `acpi_parse_madt` again
@@ -2127,10 +2138,17 @@ fn f15b_acpi_boot_init(zp: usize) {
         panic_model_f15b(b"using-acpi", 0);
     }
 
+    f15b_hpet_and_tail(&root, st);
+}
+
+/// The FADT/HPET tail shared by the normal MADT path and the missing-MADT
+/// late-MPS-disable path.  Keeping this tail independent lets the missing
+/// path continue without inventing an IOAPIC or processor topology.
+fn f15b_hpet_and_tail(root: &AcpiRoot, st: &mut F15bState) {
     // `acpi_table_parse(ACPI_SIG_HPET, acpi_parse_hpet)` (boot.c:897).
     // Table layout (actbl1.h:2121): id u32 @36, GAS @40 (space_id
     // @40, address u64 @44), sequence u8 @52.
-    let hpet = acpi_find_table(&root, b"HPET");
+    let hpet = acpi_find_table(root, b"HPET");
     if hpet == 0 {
         panic_model_f15b(b"hpet-absent", 0);
     }
@@ -2287,9 +2305,6 @@ fn f7b_init_irq() {
             }
         }
     }
-    if !unsafe { (*core::ptr::addr_of!(F7B_TABLES)).acpi_ioapic } {
-        panic_model_irq_substrate(b"cascade-leg", 0);
-    }
     // `init_bsp_APIC()` — empty inline on 64-bit (asm/apic.h:191).
     // `legacy_pic->init(0)` (irqinit.c:67 → i8259.c:349-400 with
     // auto_eoi = 0). Read-back gate: both IMRs fully masked — the
@@ -2329,6 +2344,35 @@ fn f7b_init_irq() {
             || desc.chip_data.is_some()
         {
             panic_model_irq_substrate(b"xtpic-bind", i as u64);
+        }
+    }
+
+    if !unsafe { (*core::ptr::addr_of!(F7B_TABLES)).acpi_ioapic } {
+        // native_init_IRQ's non-ACPI cascade request.  It runs after the
+        // legacy PIC bindings, with the same fresh-action startup path as
+        // the other request_irq callers.
+        let desc = f7b_desc(2);
+        desc.action = Some(unsafe { &mut *core::ptr::addr_of_mut!(F7C_CASCADE_ACTION) });
+        let (warn_not_activated, chip_startup) =
+            irq_core::manage::setup_irq_first_action(desc, irq_core::irqf::NO_THREAD, |d| {
+                d.state |= irq_core::irqd::ACTIVATED;
+                true
+            });
+        if warn_not_activated || chip_startup != 0 || !desc.is_started() || !desc.is_activated() {
+            record_err(|co| co.bytes(b"cascade: request_irq() failed"));
+            panic_model_irq_substrate(
+                b"cascade-request",
+                (u64::from(warn_not_activated) << 32) | u64::from(chip_startup),
+            );
+        }
+        let action = desc.action.as_ref().unwrap();
+        if action.name != b"cascade"
+            || action.flags != irq_core::irqf::NO_THREAD
+            || action.irq != 2
+            || desc.chip.name != b"XT-PIC"
+            || desc.chip_data.is_some()
+        {
+            panic_model_irq_substrate(b"cascade-state", 2);
         }
     }
 }
@@ -2670,6 +2714,20 @@ static mut F7C_TIMER_ACTION: irq_core::IrqAction = irq_core::IrqAction {
     name: b"timer",
     flags: x86_time::TIMER_IRQ_FLAGS,
     irq: 0,
+    dev_id: 0,
+    next: None,
+};
+
+/// `no_action` for the legacy IRQ2 cascade request.
+fn f7c_no_action(_irq: u32, _dev_id: usize) -> irq_core::IrqRet {
+    irq_core::IrqRet::None_
+}
+
+static mut F7C_CASCADE_ACTION: irq_core::IrqAction = irq_core::IrqAction {
+    handler: f7c_no_action,
+    name: b"cascade",
+    flags: irq_core::irqf::NO_THREAD,
+    irq: 2,
     dev_id: 0,
     next: None,
 };
@@ -8956,6 +9014,19 @@ fn f16e_register_lapic_address(address: u64) {
         panic_model_f16(b"mps-lapic-twice", address);
     }
     st.lapic_address = address;
+    let missing_madt = unsafe { !(*core::ptr::addr_of!(F15B_STATE)).acpi_lapic };
+    let already_registered =
+        unsafe { (*core::ptr::addr_of!(F16D3_STATE)).boot_cpu_apic_id != F16D3_BAD_APICID };
+    if missing_madt && !already_registered {
+        // apic_set_fixmap(true) in register_lapic_address reads the boot APIC
+        // ID and performs the first topology_register_boot_apic.  Do not hold
+        // the F16E mutable reference across the MMIO/topology consumer.
+        let boot_apic =
+            (unsafe { rd32(apic_bsp_addr() + apic::apicdef::APIC_ID as usize) } >> 24) & 0xff;
+        let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
+        st.boot_cpu_apic_id = boot_apic;
+        f16d3_topo_register_apic(st, boot_apic, F16D3_CPU_ACPIID_INVALID, true);
+    }
 }
 
 /// `mpparse_parse_early_smp_config` (setup.c:1199), after the early ACPI MADT
@@ -12219,62 +12290,64 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     // the shared apic_bsp_addr decode (the F7aLapic read/write
     // precedent; the boot PD covers the 4 GiB identity window the
     // 0xfee00000 base lives in).
-    let boot_apic =
-        (unsafe { rd32(apic_bsp_addr() + apic::apicdef::APIC_ID as usize) } >> 24) & 0xff;
-    st.boot_cpu_apic_id = boot_apic;
-    f16d3_topo_register_apic(st, boot_apic, F16D3_CPU_ACPIID_INVALID, true);
+    if st.boot_cpu_apic_id == F16D3_BAD_APICID {
+        let boot_apic =
+            (unsafe { rd32(apic_bsp_addr() + apic::apicdef::APIC_ID as usize) } >> 24) & 0xff;
+        st.boot_cpu_apic_id = boot_apic;
+        f16d3_topo_register_apic(st, boot_apic, F16D3_CPU_ACPIID_INVALID, true);
+    }
 
     // ---- (3) the acpi_parse_madt_lapic_entries walk (boot.c:1057-
     // 1086; F.15b already refused types 7/9/10 and proved LAPICs
     // exist) ----
     let root = acpi_root();
     let madt = acpi_find_table(&root, b"APIC");
-    if madt == 0 {
-        panic_model_irq_substrate(b"madt", 0);
-    }
-    let mlen = unsafe { rd32(madt + 4) } as usize;
-    if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
-        panic_model_irq_substrate(b"madt-checksum", mlen as u64);
-    }
-    // acpi_support_online_capable (boot.c:153-158): FADT rev > 6 or
-    // (== 6 && minor >= 3).  minor_revision is at actbl.h's offset 131,
-    // after arm_boot_flags, not immediately after the standard header.
-    let fadt = acpi_find_table(&root, b"FACP");
-    if fadt == 0 {
-        panic_model_irq_substrate(b"fadt", 0);
-    }
-    let frev = unsafe { rd8(fadt + 8) };
-    let fminor = unsafe { rd8(fadt + acpi_parse::fadt::MINOR_REVISION) };
-    let online_capable = acpi_online_capable(frev, fminor);
-    // boot.c:177 `!hypervisor_is_type(X86_HYPER_NATIVE)` leg: the
-    // F.16d-2 hyper state (NATIVE on the fixture — guest sigs panic
-    // in that era, so this is honestly NATIVE).
-    let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
     // The boot APIC was registered before this walk.  Count the other
     // usable entries independently so the final mask/count gate can
-    // distinguish present CPUs from possible-but-disabled CPUs.
+    // distinguish present CPUs from possible-but-disabled CPUs.  With no
+    // selected MADT there is no firmware enumeration to add here.
     let mut expected_assigned = 1usize;
     let mut expected_disabled = 0usize;
-    f15b_madt_pass(madt, mlen, 0, 8, &mut |e| {
-        let id = unsafe { rd8(e + 3) } as u32;
-        let acpi_id = unsafe { rd8(e + 2) } as u32;
-        let flags = unsafe { rd32(e + 4) };
-        if id == 0xff {
-            return; // acpi_parse_lapic "Ignore invalid ID"
+    if madt != 0 {
+        let mlen = unsafe { rd32(madt + 4) } as usize;
+        if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
+            panic_model_irq_substrate(b"madt-checksum", mlen as u64);
         }
-        let enabled = flags & 1 != 0;
-        if !acpi_processor_usable(flags, online_capable, native) {
-            return;
+        // acpi_support_online_capable (boot.c:153-158): FADT rev > 6 or
+        // (== 6 && minor >= 3).  minor_revision is at actbl.h's offset 131,
+        // after arm_boot_flags, not immediately after the standard header.
+        let fadt = acpi_find_table(&root, b"FACP");
+        if fadt == 0 {
+            panic_model_irq_substrate(b"fadt", 0);
         }
-        if enabled {
-            if id != st.boot_cpu_apic_id {
-                expected_assigned += 1;
+        let frev = unsafe { rd8(fadt + 8) };
+        let fminor = unsafe { rd8(fadt + acpi_parse::fadt::MINOR_REVISION) };
+        let online_capable = acpi_online_capable(frev, fminor);
+        // boot.c:177 `!hypervisor_is_type(X86_HYPER_NATIVE)` leg: the
+        // F.16d-2 hyper state (NATIVE on the fixture — guest sigs panic
+        // in that era, so this is honestly NATIVE).
+        let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
+        f15b_madt_pass(madt, mlen, 0, 8, &mut |e| {
+            let id = unsafe { rd8(e + 3) } as u32;
+            let acpi_id = unsafe { rd8(e + 2) } as u32;
+            let flags = unsafe { rd32(e + 4) };
+            if id == 0xff {
+                return; // acpi_parse_lapic "Ignore invalid ID"
             }
-        } else {
-            expected_disabled += 1;
-        }
-        f16d3_topology_register_apic(st, id, acpi_id, enabled, is_bsp, has_apic_base);
-    });
+            let enabled = flags & 1 != 0;
+            if !acpi_processor_usable(flags, online_capable, native) {
+                return;
+            }
+            if enabled {
+                if id != st.boot_cpu_apic_id {
+                    expected_assigned += 1;
+                }
+            } else {
+                expected_disabled += 1;
+            }
+            f16d3_topology_register_apic(st, id, acpi_id, enabled, is_bsp, has_apic_base);
+        });
+    }
 
     // ---- (4) the topology_init_possible_cpus body (topology.c:452-
     // 558) ----
@@ -12287,16 +12360,19 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     let mut assigned = st.nr_assigned_cpus;
     let mut disabled = st.nr_disabled_cpus;
     let total = assigned + disabled;
-    // restrict_to_up() = apic_is_disabled (xen_pv false) — false: the
-    // F.7a era LIVED with the APIC enabled ⇒ C's clamp block runs and
-    // its `allowed = 1` initializer (the restrict-true case) is never
-    // the value used.
-    if assigned > st.nr_cpu_ids {
+    // restrict_to_up() is true when the late MPS disable cleared
+    // smp_found_config.  The normal ACPI path retains its APIC-enabled leg.
+    let restrict_to_up = unsafe { !(*core::ptr::addr_of!(F16E_STATE)).smp_found_config };
+    if !restrict_to_up && assigned > st.nr_cpu_ids {
         // WARN_ON_ONCE + the clamp (WARN rendering = the stack-dump
         // era, honest absent): loud instead.
         panic_model_f16(b"f16d3-warn-assigned", assigned as u64);
     }
-    let allowed = core::cmp::min(total, st.nr_cpu_ids);
+    let allowed = if restrict_to_up {
+        1
+    } else {
+        core::cmp::min(total, st.nr_cpu_ids)
+    };
     if total > allowed {
         record_warn(|co| {
             co.bytes(b"CPU topo: ");
@@ -12426,7 +12502,7 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
         || st.cpu_possible.count_ones() as usize != allowed
         || st.cpu_present.count_ones() as usize != assigned
         || st.boot_cpu_apic_id != 0
-        || st.real_bsp_apic_id != 0
+        || (!restrict_to_up && st.real_bsp_apic_id != 0)
         || st.dom_shifts[F16D3_CORE] != 2
         || st.max_threads_per_core != 1
         || st.num_cores_per_package as usize != allowed
@@ -15200,6 +15276,11 @@ fn acpi_topology() -> (usize, usize) {
     let madt = acpi_find_table(&root, b"APIC");
     let srat = acpi_find_table(&root, b"SRAT");
     if madt == 0 {
+        if unsafe { !(*core::ptr::addr_of!(F16E_STATE)).smp_found_config } {
+            // Late MPS disable leaves the architectural UP topology: one
+            // possible CPU in the single firmware node.
+            return (1, 1);
+        }
         panic_model_smpbringup();
     }
 

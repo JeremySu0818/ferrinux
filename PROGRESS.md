@@ -13,21 +13,22 @@ Verified local units:
   matrix `6688012c89c5` 20/20; idle execution, namespace, and feature/Xen gates
   remain open.
 
-Local unit `297d7e69` adds the MPS primitives.  Early MPS integration now
-runs the silent early MADT transition and MPC header caller at `setup.c:1198-
-1199`.  Workspace `1223a5c93794` passed 2,215 tests, release tests passed 4,
-and matrix `605058075588` passed 20/20 on image `03dd1a9f…` with all boots on
-attempt 1.  The normal control and missing-instance header differential pass;
-the late UP/MPS fallback remains open.  Evidence:
-`docs/evidence/smp-locking/mps-early-20261230/`; earlier units remain under
-`docs/evidence/smp-locking/`.
+Local unit `297d7e69` and the early MPS integration are committed.  The
+partial late candidate clears MPS on a missing selected MADT, reuses early
+boot-APIC registration, selects one-CPU topology, and performs the IRQ2
+cascade request.  Workspace `f7696ca3fac2` passed 2,215 tests, release tests
+passed 4, and normal matrix `e3f2b75d2fcc` passed 20/20 on image `0331dff4…`
+with all boots on attempt 1.  The normal control passes; the missing-instance
+control reaches one CPU but stops at fixed four-CPU geometry/PIC gates.
+Evidence: `docs/evidence/smp-locking/mps-late-20261230/`; earlier units remain
+under `docs/evidence/smp-locking/`.
 
-Open: late MPC/UP integration and repeated warnings, malformed-MPC parity,
-idle execution, IDA/lifetime, production RCU/uevent, uncompressed sentinel,
-AML/scheduler/IRQ, `maxcpus>4`, and duplicate `-acpitable`.  Prior:
-`8795dbdf`, `c5375c9a`, `e174e400`.  Next: implement late MPS disable/default
-LAPIC registration and UP/PIC topology, or a real production caller; never
-substitute a synthetic producer.
+Open: fixed-geometry/PIC and repeated-warning fallback, late MPC entries,
+malformed-MPC parity, idle execution, IDA/lifetime, production RCU/uevent,
+uncompressed sentinel, AML/scheduler/IRQ, `maxcpus>4`, and duplicate
+`-acpitable`.  Prior: `8795dbdf`, `c5375c9a`, `e174e400`.  Next: migrate
+geometry consumers to live topology and implement PIC/virtual-wire handling
+or a real production caller; never substitute a synthetic producer.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

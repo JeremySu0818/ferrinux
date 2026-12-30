@@ -56,7 +56,7 @@ separately. A matching message alone never closes an obligation.
 - [shared-lock](obligations/live-shared-lock.md) · SharedSlub CAS lock repair is partially verified; real SMP/IRQ gates remain open
 - [hot-add-device-check](obligations/live-hotadd-device-check.md) · bounded event-1 device-check and topology failure handling verified; successful hot-add/RCU/SMP gates remain open
 - [initrd-scan](obligations/live-initrd-scan.md) · copied-table override consumption and physical installation verified by custom differentials; malformed/out-of-model edges, production RCU, and other SMP gates remain open
-- [mpparse](obligations/live-mpparse.md) · floating-pointer scanning and the early MPC header caller are integrated; late MPC/UP fallback, malformed-MPC parity, and production RCU remain open
+- [mpparse](obligations/live-mpparse.md) · floating-pointer scanning, early MPC header handling, and partial late MPS/UP/cascade integration are implemented; fixed-geometry/PIC fallback, malformed-MPC parity, and production RCU remain open
 - [ida-xarray](obligations/live-ida-xarray.md) · XArray-backed IDA and ACPI per-HID allocation verified in the host model; production RCU production, full allocation domain, and per-HID lifetime remain open
 - [pdc-vendor](obligations/live-pdc.md) · Intel/Centaur vendor gating and raw capability-bit regressions are implemented; idle execution, namespace walk, full feature-word/Xen handling, and production RCU remain open
 - [idle-override](obligations/live-idle-override.md) · exact early `idle=` parsing/state and `_PDC`/`_CST` consumers are implemented; idle-routine selection, scheduler poll behavior, and broader SMP gates remain open

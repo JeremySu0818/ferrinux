@@ -87,6 +87,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   differential pass; the late UP/MPS fallback, repeated warnings, malformed-
   MPC parity, and production RCU remain open.  Evidence:
   `docs/evidence/smp-locking/mps-early-20261230/`.
+- The partial late MPS/UP candidate clears MPS on a missing selected MADT,
+  reuses early boot-APIC registration, selects one-CPU topology, and performs
+  the IRQ2 cascade request.  Workspace job `f7696ca3fac2` passes 2,215 tests,
+  release tests pass 4, and normal matrix job `e3f2b75d2fcc` passes 20/20 on
+  image `0331dff4…` with all boots on attempt 1.  The missing-instance control
+  still stops at fixed four-CPU boot-window geometry and PIC/virtual-wire
+  gates; repeated warnings, late MPC entries, malformed-MPC parity, and
+  production RCU remain open.  Evidence:
+  `docs/evidence/smp-locking/mps-late-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes
