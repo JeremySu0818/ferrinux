@@ -38389,6 +38389,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_BROADCAST
                     | net_core::netlink::SO_KEEPALIVE
                     | net_core::netlink::SO_RXQ_OVFL
+                    | net_core::netlink::SO_WIFI_STATUS
                     | net_core::netlink::SO_OOBINLINE
                     | net_core::netlink::SO_REUSEADDR
                     | net_core::netlink::SO_REUSEPORT

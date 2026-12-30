@@ -296,6 +296,16 @@ is `DIFF-PASS` at 542 bytes per side. Matrix rerun `cf888395b975` passed 20/20 w
 archived. Overflow ancillary delivery and the other gates remain open.
 Evidence: `docs/evidence/smp-locking/netlink-rxq-ovfl-20261231/`.
 
+The bounded `SO_WIFI_STATUS` follow-up adds per-socket boolean state and generic
+set/get routing with pinned `valbool`, short-length, and fault behavior.
+Workspace job `1dfbb1532c1e` passed 2,389 tests with no failures or ignored
+cases; the preserved pre-change differential is intentionally `DIFF-FAIL`.
+Image `6dcd4c1d…` passes `xtask verify`; a full release workspace run also passed
+2,389 tests, and the complete live differential is `DIFF-PASS` at 548 bytes per
+side. Matrix job `a8529499c8d5` passed 20/20 with no retries. WiFi-status
+ancillary delivery and the other gates remain open.
+Evidence: `docs/evidence/smp-locking/netlink-wifi-status-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

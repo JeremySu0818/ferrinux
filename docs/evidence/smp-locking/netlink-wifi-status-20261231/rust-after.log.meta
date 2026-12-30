@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (6dcd4c1dc45b8641d963883e2b8ab7c66fe1c7086c07ce70660254e1b34bb18c)
+# initramfs: /tmp/opencode/wifi-status-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-WIFI-STATUS:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T22:22:30+00:00

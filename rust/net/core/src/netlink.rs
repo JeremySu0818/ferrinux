@@ -16,6 +16,7 @@ pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
 pub const SO_SNDBUF: u32 = 7;
 pub const SO_RXQ_OVFL: u32 = 40;
+pub const SO_WIFI_STATUS: u32 = 41;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;
@@ -253,6 +254,8 @@ pub struct UserNetlinkSocket {
     pub keepalive: bool,
     /// `SOCK_RXQ_OVFL`, controlled by `SO_RXQ_OVFL`.
     pub rxq_ovfl: bool,
+    /// `SOCK_WIFI_STATUS`, controlled by `SO_WIFI_STATUS`.
+    pub wifi_status: bool,
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,

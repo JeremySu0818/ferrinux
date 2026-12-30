@@ -1,0 +1,8 @@
+# matrix job: a8529499c8d5 (exit 0; 20/20 DIFF-PASS)
+# image: 6dcd4c1dc45b8641d963883e2b8ab7c66fe1c7086c07ce70660254e1b34bb18c
+# launch inputs: build-inputs.txt and workspace-inputs.txt (four changed Rust inputs)
+# no Rust input or image changed after matrix launch; subsequent edits are evidence-only
+# raw boots: 8 final logs; comparisons: 20; all final logs reached completion
+# attempts: every boot succeeded on attempt 1; no retries
+# validator: MATRIX-VALIDATE-PASS; matrix-validation.txt preserves the result
+# matrix logs archive sha256: c031d9337ac008168509f9ef4cd44a57deecd7f4c7563ac382a9c3bf522550b2
