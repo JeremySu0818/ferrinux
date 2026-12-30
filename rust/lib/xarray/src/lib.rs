@@ -1280,7 +1280,10 @@ pub unsafe fn xa_node_free(node: u64) {
     // XA_NODE_BUG_ON(!list_empty(&node->private_list)) — the model's
     // list_empty is the zero encoding, always true (a never-linked
     // list) — the check cannot fire (the same in the C harness).
-    let cpu = rcu_data_this_cpu();
+    // `this_cpu_ptr(&rcu_data)` belongs to the acting task's execution CPU,
+    // not implicitly to the BSP.  The task crate owns that modeled scheduler
+    // context; the RCU bank remains explicitly projected and serialized here.
+    let cpu = rcu::gp::rcu_data_on_cpu(task::current_cpu());
     // SAFETY: the per-CPU guard remains alive for this call and serializes the
     // cell; the embedded callback head belongs to the detached node.
     call_rcu(

@@ -20,6 +20,14 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
+## Current milestone after `c5375c9a`
+
+Keep `smp` active/`recheck`. Establish a real pinned vmalloc/XArray mutation in
+the payload's per-CPU `VmapBlockQueue`, with explicit CPU ownership and stable
+callback storage, then observe migration through the production ACPI offline
+caller. No synthetic callback or implicit online transition; all other gates
+stay open.
+
 ## Dependency closure
 
 Before selection and after prerequisite changes check the [register](docs/inventory/dependency-tracking.md)

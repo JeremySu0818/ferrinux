@@ -1,0 +1,30 @@
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Reference kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Reference vmlinux SHA-256: 991db68a27bc785b47a0ad3a3ee2fb0569221112cb90f25e6e89fc7bc7c1ff13
+Rust image probed: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Rust image SHA-256: 86357050afb90e10fe9dea7621276a07c44f8a5a4dd687de7b30e2da753b9e18
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 (11.1.4)
+Initrd: /tmp/opencode/ferrinux-smp-repro/halt-initramfs.cpio.gz
+Machine: q35, cpu qemu64, memory 2048 MiB, -smp 3,maxcpus=4
+Rust append: console=ttyS0 panic=-1
+Reference append: console=ttyS0 panic=-1 nokaslr
+
+Remove/reinsert state probes (CPU1, device /machine/unattached/device[2]):
+KERNEL=/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin SERIAL=/tmp/opencode/ferrinux-smp-repro/rust-remove-state-serial.log python3 /tmp/opencode/ferrinux-smp-repro/qmp_remove_state.py
+KERNEL=/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage REFERENCE=1 SERIAL=/tmp/opencode/ferrinux-smp-repro/reference-remove-state-serial.log python3 /tmp/opencode/ferrinux-smp-repro/qmp_remove_state.py
+The same probe is preserved as repro_remove_state.py.
+
+XArray current-CPU regression (from rust/):
+CARGO_BUILD_JOBS=24 cargo test --locked -p xarray --test mutation_tests node_free_uses_current_task_cpu -- --exact --nocapture
+CARGO_BUILD_JOBS=8 cargo test --locked -p slub --test smp_offline_owner offline_owner_preserves_reader_and_migrates_callback -- --exact --nocapture
+
+The Rust image hash above identifies the image used for these remove/reinsert
+probes. It predates the uncommitted XArray ownership fix; a fresh payload build
+and matrix are required for the final candidate. No result here closes the
+permanent payload XArray producer/migration obligation.
+
+Final candidate image SHA-256: 4e0a81d6c67f8344c9d702f830e2aac9d855d4160349a0fc727a7d375740ea61
+Final remove/reinsert probes used the same commands with SERIAL names ending in
+`-final`; their QMP and serial logs are preserved as `remove-reinsert-*-final-*.log.gz`.
+Final matrix job: ea55c420850c (20/20 DIFF-PASS, eight complete panic-free boots).

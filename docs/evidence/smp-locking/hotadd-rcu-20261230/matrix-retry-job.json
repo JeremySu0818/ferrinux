@@ -1,0 +1,23 @@
+{
+  "id": "5f14d9bb7135",
+  "state": "passed",
+  "started": 1798592956.9145393,
+  "head": "c5375c9a37cd36d1476c61a8636e5873cb24a62d",
+  "snapshot": "live",
+  "why": "repeat full boot matrix after truncated reg-256 serial capture",
+  "work": "Preserve initial and independent retry evidence and audit matrix completeness",
+  "resume": "Require 20/20 DIFF-PASS and eight complete panic-free boots before commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh hotadd-rcu-current-cpu-retry-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-rcu-matrix-retry-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2642839,
+  "exit": 0,
+  "ended": 1798592971.7953198,
+  "delivered_at": 1798592971.9707623
+}

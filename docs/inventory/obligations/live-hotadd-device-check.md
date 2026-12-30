@@ -11,12 +11,14 @@ native topology. The earlier bounded result and its 2,175-test workspace/matrix
 evidence are in
 `docs/evidence/smp-locking/hotadd-device-check-20261230/README.md`.
 
-The current candidate additionally implements uncompressed-initrd ACPI
+Local commit `c5375c9a` additionally implements uncompressed-initrd ACPI
 overrides and successful hot-add registration/binding. Its workspace job
-`a0f8ca82b8c6` passed 2,179 tests with zero failures or ignored cases; the
+`cb170c17381e` passed 2,179 tests with zero failures or ignored cases; the
 uncompressed differential emits `CPU3 has been hot-added` and `_OST` source
 1/status 0. The independent state probe shows possible `0xf`, present
-`0x7 -> 0xf`, and online `0x7` unchanged. See
+`0x7 -> 0xf`, and online `0x7` unchanged. Retry matrix job `2930454692bc`
+passed 20/20 DIFF-PASS after the initial truncated-capture failure was
+preserved and independently reproduced. See
 `docs/evidence/smp-locking/hotadd-initrd-20261230/README.md` for raw logs and
 input identity.
 
@@ -29,10 +31,13 @@ The following remain open and must not be inferred from that result:
 2. A permanent production `call_rcu` producer must be connected through a live
    XArray/SLUB caller and observed migrating during CPU offline. The earlier
    disposable XArray probe is not production evidence.
-3. Remove/reinsert remains unverified. Both disposable controls abort inside
-   QEMU before a `device_add` response. Unused initrd override tables also need
-   the later `acpi_table_initrd_scan` installation path, and physical-node /
-   registry lifetime and allocation-failure warning fidelity need review.
+3. Valid `-smp 3,maxcpus=4` remove/reinsert now matches the reference on the
+   final image `4e0a81d6…`: possible `0x7`, present `0x7 -> 0x5 -> 0x7`, and
+   online `0x7 -> 0x5`, with no implicit online after re-add. The all-present
+   `-smp 4` re-add control was an invalid QEMU setup, not a guest failure.
+   Unused initrd override tables still need the later `acpi_table_initrd_scan`
+   installation path, and physical-node / registry lifetime and allocation-
+   failure warning fidelity need review.
 4. General AML forms, `maxcpus>4`, real scheduler/IRQ interleaving, the IOAPIC
    misroute statistic, and W+X parity remain separate SMP gates. Intel/Centaur
    idle-override `_PDC` capability handling remains configuration-specific work.

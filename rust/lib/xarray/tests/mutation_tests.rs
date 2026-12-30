@@ -848,3 +848,39 @@ fn cmpxchg_track_free_legs() {
         assert_eq!(xa_load(&xa, 70000), xa_mk_value(4));
     }
 }
+
+#[test]
+fn node_free_uses_current_task_cpu() {
+    let _g = lock();
+    // SAFETY: this is a fresh serialized scenario with no surviving nodes.
+    unsafe { xa_env_reset(8) };
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: the scenario reset abandons every previous callback.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+
+    let xa = XArray::new();
+    let value = xa_mk_value(9);
+    unsafe {
+        assert_eq!(xa_store(&xa, 64, value, GFP_KERNEL), 0);
+        assert_eq!(xa_erase(&xa, 64), value);
+    }
+
+    let (cpu0, cpu1) = {
+        let cpus = rcu::gp::rcu_data_cpus();
+        (cpus[0].cblist.n_cbs(), cpus[1].cblist.n_cbs())
+    };
+    task::set_current_on_cpu(0, 0);
+    assert_eq!(cpu0, 0, "CPU0 must not own CPU1's node callbacks");
+    assert_eq!(cpu1, 2, "both detached nodes belong to CPU1");
+}

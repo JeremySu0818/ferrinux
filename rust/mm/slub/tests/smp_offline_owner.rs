@@ -4,7 +4,6 @@
 mod rcu_fixture;
 
 use buddy::{MIGRATE_UNMOVABLE, ZONE_DMA};
-use rcu::{RcuDataRef, RcuHead};
 use rcu_fixture::{test_cache, Storage};
 use slub::cpuhp::{
     cpuhp_offline_with_owner, CpuhpRcuOwner, RcuOfflineOwner, CPUHP_AP_IDLE_DEAD, CPUHP_OFFLINE,
@@ -17,13 +16,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
-
-fn handle(rdp: &rcu::RcuDataCell) -> RcuDataRef {
-    // SAFETY: the shared bank guard keeps the cell stable for this operation.
-    unsafe { rdp.handle() }
-}
-
-fn cb(_head: *mut RcuHead) {}
 
 struct NoopOwner;
 
@@ -341,6 +333,18 @@ fn offline_owner_preserves_reader_and_migrates_callback() {
 
     task::set_current_on_cpu(1, 1);
     task::rcu_read_lock();
+
+    // Produce real XArray node callbacks while the reader on CPU1 remains
+    // open.  The node pool is scenario-owned and has no surviving users.
+    // SAFETY: this test holds the serialization lock and abandons the prior
+    // scenario's nodes before rebuilding the cache.
+    unsafe { xarray::node_cache().rebuild(8) };
+    let xa = xarray::XArray::new();
+    let value = xarray::xa_mk_value(9);
+    unsafe {
+        assert_eq!(xarray::xa_store(&xa, 64, value, xarray::GFP_KERNEL), 0);
+        assert_eq!(xarray::xa_erase(&xa, 64), value);
+    }
     task::set_current_on_cpu(0, 0);
 
     let mut storage = Storage::default();
@@ -384,20 +388,21 @@ fn offline_owner_preserves_reader_and_migrates_callback() {
     state.sheaf_pool.get_mut(main1).unwrap().size = 1;
     register_slub_cpuhp(&mut state).unwrap();
 
-    let mut head = Box::new(RcuHead {
-        next: core::ptr::null_mut(),
-        func: None,
-    });
-    let head_ptr = Box::as_mut_ptr(&mut head);
+    let mut expected = Vec::new();
     {
-        let mut gp = rcu::gp::gp_state();
         let cpus = rcu::gp::rcu_data_cpus();
-        // SAFETY: the callback head and per-CPU cells remain stable and owned
-        // until migration and the final observation.
-        unsafe {
-            rcu::call_rcu(handle(&cpus[1]), &mut *head, Some(cb), true, true, &mut gp);
+        let mut current = cpus[1].cblist.head();
+        while !current.is_null() {
+            let node = current as u64 - xarray::XA_NODE_RCU_HEAD_OFFSET as u64;
+            assert!(
+                xarray::node_cache().id_of(node).is_some(),
+                "offline fixture callback is not an XArray node"
+            );
+            expected.push(current as usize);
+            current = unsafe { (*current).next };
         }
     }
+    assert_eq!(expected.len(), 2, "the store/erase must free two nodes");
 
     let mut owner = RcuOfflineOwner::new(1).unwrap();
     cpuhp_offline_with_owner(&mut state, &mut model, &zones, 1, 0, &mut owner).unwrap();
@@ -413,16 +418,18 @@ fn offline_owner_preserves_reader_and_migrates_callback() {
         assert!(!cpus[1].cpu_started);
         assert!(!cpus[1].cblist.is_enabled());
         assert_eq!(cpus[1].cblist.n_cbs(), 0);
-        let mut current = cpus[0].cblist.head();
-        let mut found = false;
-        while !current.is_null() {
-            if current == head_ptr {
-                found = true;
-                break;
+        for expected_head in expected {
+            let mut current = cpus[0].cblist.head();
+            let mut found = false;
+            while !current.is_null() {
+                if current as usize == expected_head {
+                    found = true;
+                    break;
+                }
+                current = unsafe { (*current).next };
             }
-            current = unsafe { (*current).next };
+            assert!(found, "an outgoing XArray callback was not migrated");
         }
-        assert!(found, "the outgoing callback was not migrated");
     }
     assert!(!state.cpu_online[1]);
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);

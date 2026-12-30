@@ -1,0 +1,23 @@
+{
+  "id": "1ff2a85bcf70",
+  "state": "passed",
+  "started": 1798592910.0780756,
+  "head": "c5375c9a37cd36d1476c61a8636e5873cb24a62d",
+  "snapshot": "live",
+  "why": "boot matrix for fresh XArray current-CPU payload image",
+  "work": "Preserve build and verify records and review matrix input identity",
+  "resume": "Require 20/20 DIFF-PASS and complete panic-free boots before commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh hotadd-rcu-current-cpu-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-rcu-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2641479,
+  "exit": 0,
+  "ended": 1798592924.811034,
+  "delivered_at": 1798592924.9895906
+}

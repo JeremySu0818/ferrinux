@@ -48,16 +48,26 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   permanent live RCU production, online-capable possible-but-not-present
   topology, and the other SMP gates remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/hotadd-device-check-20261230/README.md`.
-- The current uncommitted candidate adds uncompressed-initrd ACPI overrides and
-  successful hot-add registration/binding. Workspace job `a0f8ca82b8c6` passes
-  2,179 tests with zero failures or ignored cases; the uncompressed differential
+- Local commit `c5375c9a` adds uncompressed-initrd ACPI overrides and
+  successful hot-add registration/binding. Workspace job `cb170c17381e` passes
+  2,179 tests with zero failures or ignored cases; retry matrix job
+  `2930454692bc` passes 20/20 DIFF-PASS after the initial truncated-capture
+  failure and independent retries are preserved. The uncompressed differential
   matches override addresses, `CPU3 has been hot-added`, and `_OST` source
   1/status 0. Independent state reads show possible `0xf`, present `0x7 -> 0xf`,
   and online `0x7` unchanged; fresh reference traces do not show an automatic
-  `cpu_up`. Permanent live RCU production, remove/reinsert, general AML,
-  scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor lifetime, and the
-  other SMP gates remain open; `smp` stays `recheck`. Evidence:
+  `cpu_up`. Permanent live RCU production, general AML, scheduler/IRQ
+  interleaving, `maxcpus>4`, registry/descriptor lifetime, and the other SMP
+  gates remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/hotadd-initrd-20261230/README.md`.
+- The uncommitted XArray ownership candidate passes workspace job `04077ca1f047`
+  (2,180 tests, zero failures or ignored cases) and final matrix job
+  `ea55c420850c` (20/20 DIFF-PASS, eight complete panic-free boots) on image
+  `4e0a81d6…`. Valid `-smp 3,maxcpus=4` remove/reinsert also matches the
+  reference on that image. Permanent payload XArray production/migration, general
+  AML, scheduler/IRQ, `maxcpus>4`, lifetime, duplicate `-acpitable`, and W+X
+  remain open; `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/hotadd-rcu-20261230/README.md`.
 - Post-eject `_STA` now distinguishes ACPICA short-buffer integer repair from
   package/oversized-buffer externalization overflow, and package results no
   longer expose a dropped interpreter-slot index. The staged candidate passes
