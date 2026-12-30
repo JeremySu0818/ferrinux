@@ -221,7 +221,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   control matches `..TIMER` and orderly shutdown.  The mismatch and complete
   C warning/register traces remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/type2-cfg-20261230/restored/`.
-- The partial no-MCFG unit distinguishes an absent table from a present empty
+- Local commit `128ce13b` distinguishes an absent table from a present empty
   table and now performs the real conf1/direct type-1 path with no ECAM records.
   Build `2ef604434591` produced image `765958b3…`; workspace `b9b285d86524`
   passed 2,249 tests and Q35 matrix `084e53887b3d` passed 20/20.  The `pc`
