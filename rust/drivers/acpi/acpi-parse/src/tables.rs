@@ -99,6 +99,103 @@ pub fn initrd_override_decision(
     }
 }
 
+/// Parse the signed, base-0 integer accepted by Linux `kstrtoint`.
+///
+/// The command-line handler returns `-EINVAL` for either malformed input or
+/// overflow, so both cases use `AmlBadParameter` here.  Radix detection is
+/// performed after an optional sign, one trailing newline is accepted, and
+/// the final value must fit in the signed 32-bit `int` used by the caller.
+pub fn parse_kstrtoint(input: &[u8]) -> AcpiResult<i32> {
+    let (negative, mut s) = match input.first() {
+        Some(b'-') => (true, &input[1..]),
+        Some(b'+') => (false, &input[1..]),
+        _ => (false, input),
+    };
+    if s.is_empty() {
+        return Err(AcpiErr::AmlBadParameter);
+    }
+
+    let (radix, prefix) = if s[0] == b'0' {
+        if s.len() > 2 && (s[1] == b'x' || s[1] == b'X') && s[2].is_ascii_hexdigit() {
+            (16u32, 2usize)
+        } else {
+            (8u32, 0usize)
+        }
+    } else {
+        (10u32, 0usize)
+    };
+    s = &s[prefix..];
+
+    let mut value = 0u64;
+    let mut digits = 0usize;
+    let mut index = 0usize;
+    while index < s.len() {
+        let digit = match s[index] {
+            b'0'..=b'9' => u32::from(s[index] - b'0'),
+            b'a'..=b'f' => u32::from(s[index] - b'a') + 10,
+            b'A'..=b'F' => u32::from(s[index] - b'A') + 10,
+            _ => break,
+        };
+        if digit >= radix {
+            break;
+        }
+        value = value
+            .checked_mul(u64::from(radix))
+            .and_then(|v| v.checked_add(u64::from(digit)))
+            .ok_or(AcpiErr::AmlBadParameter)?;
+        digits += 1;
+        index += 1;
+    }
+    if digits == 0 {
+        return Err(AcpiErr::AmlBadParameter);
+    }
+    if index < s.len() && s[index] == b'\n' {
+        index += 1;
+    }
+    if index != s.len() {
+        return Err(AcpiErr::AmlBadParameter);
+    }
+
+    let limit = if negative {
+        2_147_483_648u64
+    } else {
+        2_147_483_647u64
+    };
+    if value > limit {
+        return Err(AcpiErr::AmlBadParameter);
+    }
+    if negative {
+        if value == 2_147_483_648 {
+            Ok(i32::MIN)
+        } else {
+            Ok(-(value as i32))
+        }
+    } else {
+        Ok(value as i32)
+    }
+}
+
+/// Select the Nth matching table using ACPICA's `++j < instance` rule.
+/// Instance zero and one both select the first match; instance two selects
+/// the second, and so on.  The returned index is the input iterator index.
+pub fn table_instance_index<I>(tables: I, signature: &[u8; 4], instance: u32) -> Option<usize>
+where
+    I: IntoIterator,
+    I::Item: AsRef<[u8]>,
+{
+    let wanted = instance.max(1) as usize;
+    let mut seen = 0usize;
+    for (index, candidate) in tables.into_iter().enumerate() {
+        if candidate.as_ref() == signature {
+            seen += 1;
+            if seen == wanted {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
 /// RSDP signature "RSD PTR " (aclocal.h ACP_SIG_STRING_LENGTH=8).
 const RSDP_SIG: &[u8; 8] = b"RSD PTR ";
 

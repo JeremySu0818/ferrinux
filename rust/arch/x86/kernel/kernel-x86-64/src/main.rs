@@ -4342,6 +4342,17 @@ impl ConsoleOut {
         self.bytes(&buf[i..]);
     }
 
+    /// Signed decimal for the early `acpi_apic_instance` handlers.  The
+    /// unsigned magnitude form also handles `i32::MIN` without overflow.
+    fn dec_signed(&mut self, v: i32) {
+        if v < 0 {
+            self.byte(b'-');
+            self.dec_width(u64::from(v.unsigned_abs()), 0);
+        } else {
+            self.dec_width(v as u64, 0);
+        }
+    }
+
     /// `%02d` for the caller-pinned 0..=99 range (ACPI device
     /// instance numbers — the "PNP0A08:00" name suffix, F.9c-1;
     /// the _UID leg gates the range before calling).
@@ -14986,7 +14997,7 @@ fn acpi_root() -> AcpiRoot {
 
 /// One root-table entry lookup by signature; 0 when absent
 /// (acpi_table_parse leg).
-fn acpi_find_table(root: &AcpiRoot, sig: &[u8; 4]) -> usize {
+fn acpi_find_table_instance(root: &AcpiRoot, sig: &[u8; 4], instance: u32) -> usize {
     // F.15a-migrated consumer view: drivers/acpi/tables.c
     // acpi_table_parse() resolves through ACPICA's acpi_get_table —
     // the INSTALLED descriptor list, not a fresh RSDT walk. Once
@@ -14995,13 +15006,16 @@ fn acpi_find_table(root: &AcpiRoot, sig: &[u8; 4]) -> usize {
     // pre-F.15a fallback the descriptor-less state leaves live.
     let list = unsafe { &*core::ptr::addr_of!(F15_LIST) };
     if list.current_table_count != 0 {
-        for td in list.tables[..list.current_table_count as usize].iter() {
-            if &td.signature == sig {
-                return td.address as usize;
-            }
-        }
-        return 0;
+        let signatures = list.tables[..list.current_table_count as usize]
+            .iter()
+            .map(|td| &td.signature);
+        return match acpi_parse::tables::table_instance_index(signatures, sig, instance) {
+            Some(index) => list.tables[index].address as usize,
+            None => 0,
+        };
     }
+    let wanted = instance.max(1) as usize;
+    let mut seen = 0usize;
     let step = if root.wide { 8 } else { 4 };
     let mut e = root.addr + 36;
     while e + step <= root.addr + root.len {
@@ -15016,12 +15030,26 @@ fn acpi_find_table(root: &AcpiRoot, sig: &[u8; 4]) -> usize {
                 *slot = unsafe { rd8(tp + k) };
             }
             if &t == sig {
-                return tp;
+                seen += 1;
+                if seen == wanted {
+                    return tp;
+                }
             }
         }
         e += step;
     }
     0
+}
+
+fn acpi_find_table(root: &AcpiRoot, sig: &[u8; 4]) -> usize {
+    // ACPICA uses the signed early-param value converted to u32 only for
+    // MADT lookups; other signatures retain the first-instance behavior.
+    let instance = if sig == b"APIC" {
+        unsafe { *core::ptr::addr_of!(ACPI_APIC_INSTANCE) as u32 }
+    } else {
+        0
+    };
+    acpi_find_table_instance(root, sig, instance)
 }
 
 fn acpi_topology() -> (usize, usize) {
@@ -31252,6 +31280,9 @@ static mut F15_LIST: acpi_acpica::tbtables::RootTableList =
 static mut F15_GLOBALS: acpi_acpica::tbtables::TbGlobals = acpi_acpica::tbtables::TbGlobals::new();
 static mut F15_RSDP_ADDR: u64 = 0;
 
+/// `acpi_apic_instance` (tables.c:39), including the signed early-param value.
+static mut ACPI_APIC_INSTANCE: i32 = 0;
+
 /// A validated initrd table copied to stable memblock-owned storage.
 /// `used` mirrors `acpi_initrd_installed`: an override can be consumed only
 /// once, even if a later table has the same identity.
@@ -31495,6 +31526,57 @@ fn f15a_acpi_table_initrd_scan(zp: usize) {
     if result.is_err() {
         panic_model_f15_tables(b"initrd-scan", 0);
     }
+}
+
+/// Parse the early `acpi_apic_instance` parameter at the same position as
+/// Linux's `parse_early_param`: before the NX/APIC reports and before any
+/// ACPI table consumer.  A malformed value warns and leaves the old value;
+/// a valid value updates the signed global and emits the pinned notice.
+fn f15_parse_apic_instance(zp: usize) {
+    let mut buf = [0u8; COMMAND_LINE_SIZE];
+    let len = cmdline_copy(zp, &mut buf);
+    let Some((value, bare)) = f20_cmdline_param(&buf[..len], b"acpi_apic_instance") else {
+        return;
+    };
+    if bare {
+        record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
+        return;
+    }
+    let value = match acpi_parse::tables::parse_kstrtoint(value) {
+        Ok(value) => value,
+        Err(_) => {
+            record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
+            return;
+        }
+    };
+    unsafe { core::ptr::addr_of_mut!(ACPI_APIC_INSTANCE).write(value) };
+    f21_record_notice(|co| {
+        co.bytes(b"ACPI: Shall use APIC/MADT table ");
+        co.dec_signed(value);
+    });
+}
+
+/// `check_multiple_madt` (tables.c:358-375), immediately after the initrd
+/// scan.  Probe instance two explicitly; preserve a valid selected instance
+/// when a second MADT exists, and reset to zero when it does not.
+fn f15_check_multiple_madt() {
+    let root = acpi_root();
+    let second = acpi_find_table_instance(&root, b"APIC", 2);
+    if second == 0 {
+        unsafe { core::ptr::addr_of_mut!(ACPI_APIC_INSTANCE).write(0) };
+        return;
+    }
+    let instance = unsafe { *core::ptr::addr_of!(ACPI_APIC_INSTANCE) };
+    record_warn(|co| {
+        co.bytes(b"ACPI: BIOS bug: multiple APIC/MADT found, using ");
+        co.dec_signed(instance);
+    });
+    record_warn(|co| {
+        co.bytes(b"ACPI: If \"acpi_apic_instance=");
+        co.dec_signed(if instance != 0 { 0 } else { 2 });
+        co.bytes(b"\" works better, notify linux-acpi@vger.kernel.org");
+    });
+    // The physical identity map needs no acpi_put_table reference release.
 }
 
 /// `acpi_table_upgrade` (drivers/acpi/tables.c:422-544): scan the raw
@@ -31978,6 +32060,10 @@ fn mb5c_memory_accounting(zp: usize) {
         // D4/D10; trigger: the page-table unit reconciles reservation
         // semantics explicitly).
 
+        // --- early ACPI instance parameter (tables.c:774-786), before
+        // the NX/APIC reports and before every ACPI table consumer.
+        f15_parse_apic_instance(zp);
+
         // --- F.16a: x86_report_nx + apic_setup_apic_calls
         // (setup.c:994/:996 — after the RAM-map print :975, before
         // dmi_setup :1011): golden L26-L27 (NX, APIC) land exactly
@@ -32155,6 +32241,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // acpi_table_initrd_scan (setup.c:1198; boot.c:1613), before
         // initmem_init and the NUMA/NODE_DATA output below.
         f15a_acpi_table_initrd_scan(zp);
+        f15_check_multiple_madt();
 
         // --- M-B.9: NUMA fallback + zone cluster (design §3.8 D6/D7).
         // Baseline position order (golden timestamps): the NUMA lines

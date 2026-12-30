@@ -1,0 +1,55 @@
+PRE-FIX DUPLICATE-MADT DIFF-FAIL
+Pinned Linux selects instance 2, prints the early notice and duplicate-MADT warnings, and uses lint[0x2].
+The pre-fix Rust path ignores acpi_apic_instance and uses lint[0x1].
+
+Unified normalized ACPI-window diff:
+--- pinned
++++ pre-fix-rust
+@@ -1,38 +1,3 @@
+-ACPI: Shall use APIC/MADT table 2
+-NX (Execute Disable) protection: active
+-APIC: Static calls initialized
+-DMI: SMBIOS 2.8 present.
+-DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+-DMI: Memory slots populated: 1/1
+-tsc: Fast TSC calibration using PIT
+-tsc: Detected 3686.225 MHz processor
+-last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+-MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+-x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+-found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+-RAMDISK: [mem 0x7ffce000-0x7ffcffff]
+-ACPI: SSDT ACPI table found in initrd [kernel/firmware/acpi/SSDT][0x24]
+-ACPI: FACP ACPI table found in initrd [kernel/firmware/acpi/FACP][0xf4]
+-ACPI: APIC ACPI table found in initrd [kernel/firmware/acpi/APIC][0x90]
+-ACPI: APIC ACPI table found in initrd [kernel/firmware/acpi/APIC_SECOND][0x90]
+-modified physical RAM map:
+-modified: [mem 0x0000000000000000-0x0000000000000fff]  device reserved
+-modified: [mem 0x0000000000001000-0x000000000009fbff]  System RAM
+-modified: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+-modified: [gap 0x00000000000a0000-0x00000000000effff]
+-modified: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+-modified: [mem 0x0000000000100000-0x000000007ffddfff]  System RAM
+-modified: [mem 0x000000007ffde000-0x000000007ffde237]  ACPI NVS
+-modified: [mem 0x000000007ffde238-0x000000007ffdefff]  System RAM
+-modified: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+-modified: [gap 0x0000000080000000-0x00000000afffffff]
+-modified: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+-modified: [gap 0x00000000c0000000-0x00000000fed1bfff]
+-modified: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+-modified: [gap 0x00000000fed20000-0x00000000fffbffff]
+-modified: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+-modified: [gap 0x0000000100000000-0x000000fcffffffff]
+-modified: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+ ACPI: Early table checksum verification disabled
+ ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+ ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+@@ -58,8 +23,6 @@
+ ACPI: SSDT 0x000000007FFDE000 000024 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+ ACPI: Table Upgrade: install [APIC-OTHER -SECOND  ]
+ ACPI: APIC 0x000000007FFDE1A8 000090 (v03 OTHER  SECOND   00000002 BXPC 00000001)
+-ACPI: BIOS bug: multiple APIC/MADT found, using 2
+-ACPI: If "acpi_apic_instance=0" works better, notify linux-acpi@vger.kernel.org
+ No NUMA configuration found
+ Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+ NODE_DATA(0) allocated [mem 0x7ffda680-0x7ffddfff]

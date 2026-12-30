@@ -27,9 +27,13 @@ The following remain open and must not be inferred from that result:
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning
    fidelity, IOAPIC misroute statistics, and Intel/Centaur `_PDC` handling.
-5. `check_multiple_madt`/`acpi_apic_instance`: duplicate-MADT warnings and
-   instance selection remain unimplemented.  The current descriptor lookup is
-   first-match, and the single-MADT differentials do not exercise this leg.
+5. Missing-selected-MADT fallback: early `acpi_apic_instance` parsing,
+   instance-aware lookup, and `check_multiple_madt` warnings are implemented
+   for present tables.  If the selected instance is absent (the two-MADT
+   `acpi_apic_instance=3` fixture), Linux continues through its UP/MPS fallback
+   with one-CPU topology and IRQ changes; the candidate still reaches the
+   existing MADT-required fail-loud gate.  This remains open and is not a
+   full-domain duplicate-MADT pass.
 
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not

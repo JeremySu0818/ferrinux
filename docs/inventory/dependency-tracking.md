@@ -39,6 +39,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The duplicate-MADT candidate implements strict early `acpi_apic_instance`
+  parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
+  workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes
+  20/20 DIFF-PASS on image `cd93a5b3…`; default and malformed controls match.
+  The missing-selected-MADT UP/MPS fallback remains open and is not a
+  full-domain pass.  Evidence:
+  `docs/evidence/smp-locking/duplicate-madt-20261230/`.
 - Local commit `0e9ba1d0` implements copied-blob override consumption and
   physical installation before `initmem_init`, including the equal/older
   revision bit transition.  Its revised workspace exercise passes 2,199 tests

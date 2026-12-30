@@ -1,0 +1,12 @@
+reg-256 metadata/image/marker/W+X/no-panic: pass; LF 389
+flag-256 metadata/image/marker/W+X/no-panic: pass; LF 392
+reg-512 metadata/image/marker/W+X/no-panic: pass; LF 392
+flag-512 metadata/image/marker/W+X/no-panic: pass; LF 390
+reg-2048 metadata/image/marker/W+X/no-panic: pass; LF 389
+flag-2048 metadata/image/marker/W+X/no-panic: pass; LF 389
+reg-4096 metadata/image/marker/W+X/no-panic: pass; LF 399
+flag-4096 metadata/image/marker/W+X/no-panic: pass; LF 397
+comparisons: 20/20 DIFF-PASS
+attempts: all eight boots completed on attempt 1
+input identity: 3/3 changed Rust entries match the workspace receipt
+image: cd93a5b3398dcc8912eeb3aa46a3061d9932200861bad827b548eea63fd5b3e0

@@ -1,0 +1,3 @@
+MISSING-SELECTED-MADT FALLBACK — OPEN
+
+With acpi_apic_instance=3 and only two MADTs, pinned Linux preserves instance 3 in the duplicate warning, then continues through its UP/MPS fallback: it prints `APIC: ACPI MADT or MP tables are not detected`, reduces topology to one CPU, and reaches orderly shutdown. The candidate still reaches the existing MADT-required fail-loud gate and times out. This is not a passing duplicate-MADT result and remains an explicit obligation.

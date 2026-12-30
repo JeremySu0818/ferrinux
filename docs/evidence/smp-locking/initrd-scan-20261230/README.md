@@ -112,7 +112,7 @@ producer.  No synthetic callback or host-only probe is accepted as closure.
 The bounded IDA bitmap pool, serialized host model, per-HID bus-id removal,
 full `INT_MAX` allocation domain, malformed copied-blob parity, uncompressed
 layout sentinel, general AML, scheduler/IRQ interleaving, `maxcpus>4`,
-registry/descriptor/physical-node lifetime, duplicate-MADT/`acpi_apic_instance`,
-duplicate `-acpitable`,
+registry/descriptor/physical-node lifetime, duplicate-MADT/`acpi_apic_instance`
+and missing-selected-MADT fallback, duplicate `-acpitable`,
 allocation-warning fidelity, IOAPIC misroute statistics, and Intel/Centaur
 `_PDC` handling also remain open.  `smp` stays `recheck`.

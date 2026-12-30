@@ -22,17 +22,15 @@ Retrieval limits never limit verification or implementation.
 
 ## Current milestone after 0e9ba1d0
 
-Keep `smp` active/`recheck`.  Commit `0e9ba1d0` has 2,199 workspace tests,
-fresh pinned differentials, and build/verify on image `a107e845…`.
-Matrix `18405dbe2813` failed 18/20 on a truncated capture; two independent
-retries passed the affected checks.  Fresh matrix `29f182ec8959` passed 20/20
-with the permitted `reg256` PIT retry preserved.  Evidence:
-`docs/evidence/smp-locking/initrd-scan-20261230/`, `matrix-consumed-retry/`,
-and `final/retry/`.  Next establish a real production vmalloc/XArray/SLUB
-producer with explicit CPU ownership and stable callback storage, then observe
-migration through the ACPI offline caller.  Preserve the uncompressed sentinel,
-malformed-input obligation, and all other gates; never substitute a synthetic
-callback or force a result.
+Keep `smp` active/`recheck`.  Commit `0e9ba1d0` has 2,199 workspace tests and
+matrix `29f182ec8959` 20/20; the duplicate-MADT candidate has 2,201 tests and
+matrix `92a69727d62d` 20/20 on image `cd93a5b3…`.  The failed `18405dbe2813`
+capture and independent retries are preserved.  The missing-selected-MADT
+UP/MPS fallback remains open.  Evidence: `docs/evidence/smp-locking/duplicate-madt-20261230/`
+and `docs/evidence/smp-locking/initrd-scan-20261230/`.  Next implement that
+fallback or establish a real production vmalloc/XArray/SLUB producer with
+explicit CPU ownership and stable callback storage; never substitute a
+synthetic callback or force a result.
 
 ## Dependency closure
 

@@ -1,0 +1,3 @@
+:100644 100644 31862bfd83cf09f88cd94828d0ddd01758ba93cc 8c7317e96a7723cee2bc833ebf834abe58f5408d M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 4740a5c124c1684ee3b748476c77ff559532b58d 79a106db3fa85821bc2e2842461f0399901fff96 M	rust/drivers/acpi/acpi-parse/src/tables.rs
+:100644 100644 1fc9794b743d9e72046b26eaa6ae10ad43317044 79c2b77ac32d835d609b14b76f70086ad086d2dc M	rust/drivers/acpi/acpi-parse/tests/initrd_scan.rs

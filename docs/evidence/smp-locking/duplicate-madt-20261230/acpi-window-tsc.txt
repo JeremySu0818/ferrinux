@@ -1,0 +1,11 @@
+--- reference
++++ rust
+@@ -5,7 +5,7 @@
+ DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+ DMI: Memory slots populated: 1/1
+ tsc: Fast TSC calibration using PIT
+-tsc: Detected 3686.234 MHz processor
++tsc: Detected 3686.247 MHz processor
+ last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+ MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+ x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  

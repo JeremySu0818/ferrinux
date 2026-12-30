@@ -1,0 +1,4 @@
+duplicate ACPI window: DIFF-PASS
+31 lines byte-identical after timestamp normalization
+Early instance notice precedes NX and APIC static-call output on both sides.
+The initial TSC-frequency-only report is retained as duplicate-final-acpi-window-tsc.txt.

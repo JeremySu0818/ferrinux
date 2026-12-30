@@ -271,10 +271,12 @@ fallback leg owns it) — matching C.
   rather than C's continue-with-error-line flow; the crate's
   `Err` returns ARE the faithful error legs (host-cell pinned),
   the console rendering of a failing install is out of era.
-- D-15-8 `check_multiple_madt`/`acpi_apic_instance`: the surrounding
-  `acpi_table_init_complete` side effect is not implemented.  Duplicate-MADT
-  warnings and instance selection remain open; the current descriptor lookup
-  is first-match and the single-MADT differentials do not exercise this leg.
+- D-15-8 `check_multiple_madt`/`acpi_apic_instance`: early signed parsing,
+  instance-aware lookup, and duplicate warnings are implemented for present
+  tables.  The missing-selected-instance UP/MPS fallback remains open: with
+  two MADTs and instance 3, Linux continues with one-CPU topology while the
+  candidate retains its MADT-required fail-loud gate.  Do not claim full-domain
+  duplicate-MADT coverage.
 
 ## 8. Implementation record (2026-12-20)
 

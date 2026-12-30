@@ -2,7 +2,10 @@
 //! Initrd table-blob walk boundaries and root-table exclusions.
 
 use acpi_parse::{
-    tables::{initrd_override_decision, walk_initrd_tables, InitrdOverrideDecision},
+    tables::{
+        initrd_override_decision, parse_kstrtoint, table_instance_index, walk_initrd_tables,
+        InitrdOverrideDecision,
+    },
     AcpiErr,
 };
 
@@ -102,4 +105,59 @@ fn override_consumes_matching_revision_rejection_before_scan() {
         Err(AcpiErr::TableTruncated)
     );
     assert!(!short_installed);
+}
+
+#[test]
+fn kstrtoint_supports_sign_radix_newline_and_boundaries() {
+    for (input, expected) in [
+        (&b"0"[..], 0),
+        (&b"+42"[..], 42),
+        (&b"-42"[..], -42),
+        (&b"0x10"[..], 16),
+        (&b"-0X10"[..], -16),
+        (&b"010"[..], 8),
+        (&b"42\n"[..], 42),
+        (&b"2147483647"[..], i32::MAX),
+        (&b"-2147483648"[..], i32::MIN),
+    ] {
+        assert_eq!(parse_kstrtoint(input), Ok(expected), "input {input:?}");
+    }
+    for input in [
+        &b""[..],
+        &b"+"[..],
+        &b"-"[..],
+        &b"08"[..],
+        &b"0x"[..],
+        &b"1x"[..],
+        &b"1\n\n"[..],
+        &b"2147483648"[..],
+        &b"-2147483649"[..],
+        &b"999999999999999999999999"[..],
+    ] {
+        assert_eq!(
+            parse_kstrtoint(input),
+            Err(AcpiErr::AmlBadParameter),
+            "input {input:?}"
+        );
+    }
+}
+
+#[test]
+fn table_instance_index_matches_acpica_instance_rules() {
+    let tables = [*b"APIC", *b"APIC", *b"SSDT", *b"APIC"];
+    for (instance, expected) in [
+        (0, Some(0)),
+        (1, Some(0)),
+        (2, Some(1)),
+        (3, Some(3)),
+        (4, None),
+        (u32::MAX, None),
+    ] {
+        assert_eq!(
+            table_instance_index(tables.iter(), b"APIC", instance),
+            expected,
+            "instance {instance}"
+        );
+    }
+    assert_eq!(table_instance_index(tables.iter(), b"MADT", 1), None);
 }

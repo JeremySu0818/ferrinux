@@ -1,0 +1,23 @@
+{
+  "id": "018da2c49eef",
+  "state": "passed",
+  "started": 1798598393.3107033,
+  "head": "99f33ec6bc4fda77b669a55b1a95b202863232ea",
+  "snapshot": "live",
+  "why": "Run the duplicate-MADT workspace gate",
+  "work": "Preserve duplicate-MADT differential evidence and update obligations while the workspace gate runs",
+  "resume": "Inspect the workspace log and input identity, preserve duplicate and missing-instance evidence, run the payload matrix, and commit the verified partial result with the fallback gate open",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/duplicate-madt-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/duplicate-madt-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2799109,
+  "exit": 0,
+  "ended": 1798598405.67352,
+  "delivered_at": 1798598405.878819
+}
