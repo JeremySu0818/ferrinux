@@ -15,9 +15,12 @@ pub const SO_REUSEADDR: u32 = 2;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
 pub const SO_OOBINLINE: u32 = 10;
+pub const SO_LINGER: u32 = 13;
 pub const SO_REUSEPORT: u32 = 15;
 pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
+/// `CONFIG_HZ` from the pinned reference configuration, used by `SO_LINGER`.
+pub const LINGER_HZ: u64 = 1000;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
 pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
@@ -58,6 +61,14 @@ impl SockAddrNl {
             groups: 1,
         }
     }
+}
+
+/// `struct linger` at the socket-option ABI boundary.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Linger {
+    pub l_onoff: i32,
+    pub l_linger: i32,
 }
 
 /// `ffs(nl_groups)`: the one-based index of the lowest set group bit.
@@ -176,6 +187,14 @@ pub const MSG_OOB: i32 = 1;
 pub const MSG_DONTWAIT: i32 = 0x40;
 pub const MSG_TRUNC: i32 = 0x20;
 
+/// A socket option in its ABI byte representation.  `len` is the record size;
+/// the syscall adapter copies only the caller-requested prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserSocketOption {
+    pub bytes: [u8; 8],
+    pub len: usize,
+}
+
 /// One userspace netlink socket and its fd/listener binding.
 #[derive(Clone, Copy, Debug)]
 pub struct UserNetlinkSocket {
@@ -186,6 +205,9 @@ pub struct UserNetlinkSocket {
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,
+    pub linger_on: bool,
+    /// `sk_lingertime` in jiffies; disabling linger does not clear it.
+    pub linger_time: u64,
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,

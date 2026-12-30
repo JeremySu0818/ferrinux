@@ -154,6 +154,16 @@ Evidence is in `docs/evidence/smp-locking/netlink-reuse-20261231/`. Other socket
 options, sysfs, allocation-failure injection, and listener RCU lifecycle remain
 open.
 
+The `SO_LINGER` follow-up adds the pinned 8-byte record, per-socket flag and
+jiffy timeout, unsigned timeout conversion/clamping, disable persistence, and
+variable-length getsockopt prefix copies. Image `8d2d772f…` passes `xtask
+verify`; workspace job `31d2e6876cd6` passes 2,365 tests with no failures or
+ignored cases; the complete normalized live differential is `DIFF-PASS` at
+3,384 bytes per side; matrix job `742887b264d2` passed 20/20 with one attempt
+per boot. Evidence is in `docs/evidence/smp-locking/netlink-linger-20261231/`.
+Other socket options, sysfs, allocation-failure injection, and listener RCU
+lifecycle remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

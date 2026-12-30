@@ -545,6 +545,137 @@ fn reuseaddr_does_not_change_netlink_portid_collision() {
 }
 
 #[test]
+fn linger_option_preserves_record_and_timeout_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let words = |option: UserSocketOption| {
+        let onoff = i32::from_le_bytes(option.bytes[..4].try_into().unwrap());
+        let time = i32::from_le_bytes(option.bytes[4..].try_into().unwrap());
+        (onoff, time, option.len)
+    };
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (0, 0, 8)
+    );
+    sockets
+        .user_set_linger(
+            fd,
+            SOL_SOCKET,
+            Linger {
+                l_onoff: 1,
+                l_linger: 5,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (1, 5, 8)
+    );
+    sockets
+        .user_set_linger(
+            fd,
+            SOL_SOCKET,
+            Linger {
+                l_onoff: 0,
+                l_linger: 0,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (0, 5, 8)
+    );
+    sockets
+        .user_set_linger(
+            fd,
+            SOL_SOCKET,
+            Linger {
+                l_onoff: 2,
+                l_linger: -1,
+            },
+        )
+        .unwrap();
+    // LONG_MAX / 1000, truncated to the C int record field.
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (1, -1511828489, 8)
+    );
+    sockets
+        .user_set_linger(
+            fd,
+            SOL_SOCKET,
+            Linger {
+                l_onoff: 0,
+                l_linger: 123,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (0, -1511828489, 8)
+    );
+    sockets
+        .user_set_linger(
+            fd,
+            SOL_SOCKET,
+            Linger {
+                l_onoff: 1,
+                l_linger: 11,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_LINGER)
+                .unwrap()
+        ),
+        (1, 11, 8)
+    );
+    assert_eq!(
+        words(
+            sockets
+                .user_socket_option_bytes(fd, SOL_SOCKET, SO_TYPE)
+                .unwrap()
+        ),
+        (SOCK_RAW as i32, 0, 4)
+    );
+    assert_eq!(
+        sockets.user_set_linger(
+            fd,
+            999,
+            Linger {
+                l_onoff: 1,
+                l_linger: 1,
+            },
+        ),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

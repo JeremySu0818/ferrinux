@@ -11,11 +11,11 @@
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
-    group_index, group_mask, MessageSink, MessageSource, SliceMessage, SockAddrNl,
-    UserNetlinkSocket, AF_NETLINK, AF_UNSPEC, EFAULT, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
-    NETLINK_ADD_MEMBERSHIP, NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE,
-    NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
-    SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
+    group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
+    UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT, LINGER_HZ, MSG_DONTWAIT,
+    MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR,
+    NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM,
+    SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -36,6 +36,8 @@ pub const UEVENT_MESSAGE_SIZE: usize = 2048 + 256 + 16;
 pub const NETLINK_SNDBUF: usize = 212_992;
 /// The 32-byte reserve checked by `netlink_sendmsg` before skb allocation.
 pub const NETLINK_SNDBUF_RESERVE: usize = 32;
+/// `MAX_SCHEDULE_TIMEOUT` (`LONG_MAX`) on the pinned x86_64 target.
+const LINGER_MAX_SCHEDULE_TIMEOUT: u64 = i64::MAX as u64;
 
 pub const ENOMEM: i32 = -12;
 pub const EEXIST: i32 = -17;
@@ -317,6 +319,8 @@ impl NetlinkSockets {
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
+            linger_on: false,
+            linger_time: 0,
             bound: false,
             portid: 0,
             groups: 0,
@@ -788,6 +792,33 @@ impl NetlinkSockets {
         }
     }
 
+    /// Return a generic socket option in its ABI byte representation.  The
+    /// integer-only `user_socket_option` remains the compatibility path for
+    /// existing callers; variable-size records use this method instead.
+    pub fn user_socket_option_bytes(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+    ) -> Result<UserSocketOption, i32> {
+        if level == crate::netlink::SOL_SOCKET && optname == crate::netlink::SO_LINGER {
+            self.check_socket_fd(fd)?;
+            let index = self.find_user_socket(fd).ok_or(EBADF)?;
+            let socket = self.user_sockets[index].expect("socket slot checked");
+            let mut bytes = [0u8; 8];
+            bytes[..4].copy_from_slice(&(socket.linger_on as i32).to_le_bytes());
+            // C assigns the unsigned-long jiffy quotient to int.  Preserve its
+            // low 32 bits rather than saturating the userspace record.
+            let seconds = (socket.linger_time / LINGER_HZ) as u32 as i32;
+            bytes[4..].copy_from_slice(&seconds.to_le_bytes());
+            return Ok(UserSocketOption { bytes, len: 8 });
+        }
+        let value = self.user_socket_option(fd, level, optname)?;
+        let mut bytes = [0u8; 8];
+        bytes[..4].copy_from_slice(&value.to_le_bytes());
+        Ok(UserSocketOption { bytes, len: 4 })
+    }
+
     /// Return and clear the pending socket error for `SO_ERROR`. Linux reports
     /// the positive errno and atomically clears `sk_err`; an unbound socket or
     /// one without a pending error returns zero.
@@ -895,6 +926,31 @@ impl NetlinkSockets {
                 socket.reuseport = false;
             }
             _ => return Err(ENOPROTOOPT),
+        }
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// Set the 8-byte `SO_LINGER` record.  The flag and timeout have separate
+    /// commit points in the pinned code: disabling changes only the flag, while
+    /// enabling converts the signed input to an unsigned jiffy timeout and
+    /// applies `MAX_SCHEDULE_TIMEOUT` clamping.
+    pub fn user_set_linger(&mut self, fd: u32, level: u32, option: Linger) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        socket.linger_on = option.l_onoff != 0;
+        if socket.linger_on {
+            // The C assignment to unsigned long sign-extends a negative int.
+            let seconds = option.l_linger as i64 as u64;
+            socket.linger_time = if seconds >= LINGER_MAX_SCHEDULE_TIMEOUT / LINGER_HZ {
+                LINGER_MAX_SCHEDULE_TIMEOUT
+            } else {
+                seconds * LINGER_HZ
+            };
         }
         self.user_sockets[index] = Some(socket);
         Ok(())

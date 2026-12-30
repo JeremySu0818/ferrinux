@@ -38318,6 +38318,35 @@ impl InitSyscallSink {
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
+        if level == net_core::netlink::SOL_SOCKET && optname == net_core::netlink::SO_LINGER {
+            if optlen < 4 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if optlen < 8 {
+                // Linux imports the first word before rejecting a short linger
+                // record, so a bad pointer takes precedence over EINVAL here.
+                if !init_user_range(optval as usize, 4) {
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: the first four bytes were checked above; the pointer
+                // may be unaligned and the init task is the only active task.
+                let _ = unsafe { optval.read_unaligned() };
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if !init_user_range(optval as usize, 8) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the complete two-word record was checked above; the init
+            // task is the only active task and the pointer may be unaligned.
+            let option = unsafe { optval.cast::<net_core::netlink::Linger>().read_unaligned() };
+            // SAFETY: the sole BSP init syscall owner; this updates only the
+            // socket's linger state and does not reenter a callback.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            return match netlinks.user_set_linger(fd, level, option) {
+                Ok(()) => 0,
+                Err(error) => i64::from(error),
+            };
+        }
         if level == net_core::netlink::SOL_SOCKET
             && matches!(
                 optname,
@@ -38366,8 +38395,8 @@ impl InitSyscallSink {
     }
 
     /// `sk_getsockopt` for the bounded generic socket options.  The option length
-    /// is imported first; the pending error is then taken before the value copy,
-    /// so a value-copy fault still clears the error but does not write `optlen`.
+    /// is imported first; option resolution (including `SO_ERROR` clear-on-read)
+    /// precedes the value copy, so a copy fault does not write `optlen`.
     fn get_socket_option(
         &mut self,
         fd: u64,
@@ -38392,22 +38421,21 @@ impl InitSyscallSink {
         if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }
-        // SAFETY: the sole BSP init syscall owner; taking the error does not
+        // SAFETY: the sole BSP init syscall owner; resolving the option does not
         // reenter a callback or retain a borrow across the user copy.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let error = match netlinks.user_socket_option(fd, level, optname) {
-            Ok(error) => error,
+        let option = match netlinks.user_socket_option_bytes(fd, level, optname) {
+            Ok(option) => option,
             Err(error) => return i64::from(error),
         };
-        let copied = (len as usize).min(core::mem::size_of::<i32>());
+        let copied = (len as usize).min(option.len);
         if copied != 0 {
             if !init_user_range(optval as usize, copied) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
-            let bytes = error.to_le_bytes();
-            // SAFETY: `bytes` is initialized for four bytes and the destination
-            // extent was checked immediately before this copy.
-            unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), optval, copied) };
+            // SAFETY: `option.bytes` is initialized for `option.len` bytes and
+            // the destination extent was checked immediately before this copy.
+            unsafe { core::ptr::copy_nonoverlapping(option.bytes.as_ptr(), optval, copied) };
         }
         let out_len = copied as i32;
         if !init_user_range(optlen as usize, 4) {
