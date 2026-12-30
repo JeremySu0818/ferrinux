@@ -1,0 +1,20 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: 461ba695aa09442a0760c876bbcee9c8a1e4bfaa (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# before rust image: 34318890b915f12a9c23d86315341a8c1fd6941827e20f870a531ec8ee5f778a
+# candidate rust image: 1bd6a53d3a1ebe48937307c1e3271adce4f4098079629f5eeea318d3236e5ea0
+# build job: ea502f781850 (exit 0; raw log and build record preserved)
+# verify: exit 0; verify.log.gz sha256 0c5a37aaa04557d7b4726f49a7611ce5d8df22f81bf4668a62a8418afdab186f
+# comparison: DIFF-PASS; normalized transcript 9208 bytes per side; comparison.txt sha256 f29290b661e63b1d13bf62b2984f29a6650a21517b942fd38ccfdc91d040860e
+# before reference log.gz sha256: 1929829b16bfb1df5106a6ab2d5ef9efaa1ef995df12c9e0a7abbe5686d0d8e0
+# before rust log.gz sha256: a626935c80238d6a45cacad86bb172b5c1362d848a94f12b983a288184361b9f
+# after rust log.gz sha256: 7b5cc1364dff9ad031f80621ad16de805b57e2ef3e46501932c1788f007c6824
+# workspace job: d4a607dd6e04 (exit 0; 2373 passed, 0 failed, 0 ignored)
+# workspace log sha256: 04b4a3d24d1721cbdc8a339846750134b83dad451e0fc45d8f0078a056511f69
+# matrix job: e5544969a4a4 (exit 0; 20/20 DIFF-PASS; one attempt per boot)
+# matrix logs archive sha256: d7215d73e799b0060ddfeba91356ba22d28e414269c56afec793db2df76bd5a3
+# probe source sha256: c2bfe9a24c585a506c75c2e1261303773cda87e00b4d94f1ed1c1b9fe20fd236
+# probe initramfs: 4d12774fb088a853ae6f20bd7f80d78d92d4ad348b6b69b996b8ee47bd7041b8
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr

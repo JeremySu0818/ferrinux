@@ -811,6 +811,9 @@ impl NetlinkSockets {
             crate::netlink::SO_RCVLOWAT => Ok(socket.rcvlowat),
             crate::netlink::SO_SNDLOWAT => Ok(1),
             crate::netlink::SO_SNDBUF => Ok(socket.sndbuf),
+            // netlink_ops has no set_peek_off callback, so both generic
+            // operations reject this option before any value is produced.
+            crate::netlink::SO_PEEK_OFF => Err(EOPNOTSUPP),
             // The pinned generic get branch leaves its zeroed union unchanged.
             crate::netlink::SO_BSDCOMPAT => Ok(0),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
@@ -972,6 +975,7 @@ impl NetlinkSockets {
                 };
             }
             crate::netlink::SO_SNDLOWAT => return Err(ENOPROTOOPT),
+            crate::netlink::SO_PEEK_OFF => return Err(EOPNOTSUPP),
             // The pinned generic set branch is intentionally empty after the
             // common four-byte import; it has no persistent socket state.
             crate::netlink::SO_BSDCOMPAT => {}

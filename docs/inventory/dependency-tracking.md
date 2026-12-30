@@ -287,6 +287,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   write-space wakeup behavior, `SO_RCVBUF`, force variants, and other socket/SMP
   gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-sndbuf-20261231/`.
+- The `SO_PEEK_OFF` follow-up implements the pinned netlink `EOPNOTSUPP` result
+  and common set-import/get-error ordering. Image `1bd6a53d…` passes `xtask
+  verify`; the complete normalized differential is `DIFF-PASS` at 9,208 bytes
+  per side. Workspace job `d4a607dd6e04` passed 2,373 tests with no failures or
+  ignored cases; matrix job `e5544969a4a4` passed 20/20 with one attempt per boot.
+  Peek-offset support for
+  families with a real callback and other
+  socket/SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-peekoff-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

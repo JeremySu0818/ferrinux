@@ -210,6 +210,17 @@ differential is `DIFF-PASS` at 8,661 bytes per side, including the small-buffer
 force variants, and general socket/SMP gates remain open. Evidence:
 `docs/evidence/smp-locking/netlink-sndbuf-20261231/`.
 
+The `SO_PEEK_OFF` follow-up implements the pinned netlink `EOPNOTSUPP` result
+for both generic operations and preserves four-byte set-import, short-input,
+bad-pointer, and failed-get copy ordering. Image `1bd6a53d…` passes `xtask
+verify`; the complete normalized live differential is `DIFF-PASS` at 9,208 bytes
+per side. Workspace job `d4a607dd6e04` passed 2,373 tests with no failures or
+ignored cases; matrix job `e5544969a4a4` passed 20/20 with one attempt per boot.
+Peek-offset support for
+families with a real callback and general
+socket/SMP gates remain open. Evidence:
+`docs/evidence/smp-locking/netlink-peekoff-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

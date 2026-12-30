@@ -877,6 +877,32 @@ fn sndbuf_option_normalizes_and_drives_send_limit() {
 }
 
 #[test]
+fn peekoff_option_is_unsupported_for_netlink() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_PEEK_OFF),
+        Err(EOPNOTSUPP)
+    );
+    for value in [0, 1, -1, i32::MIN, i32::MAX] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_PEEK_OFF, value),
+            Err(EOPNOTSUPP)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_PEEK_OFF, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets
