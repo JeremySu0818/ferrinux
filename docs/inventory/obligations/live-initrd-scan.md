@@ -32,8 +32,11 @@ The following remain open and must not be inferred from that result:
    for present tables.  If the selected instance is absent (the two-MADT
    `acpi_apic_instance=3` fixture), Linux continues through its UP/MPS fallback
    with one-CPU topology and IRQ changes; the candidate still reaches the
-   existing MADT-required fail-loud gate.  This remains open and is not a
-   full-domain duplicate-MADT pass.
+   existing MADT-required fail-loud gate.  The pinned path also needs MPS
+   early/late MPC parsing and the repeated `register_lapic_address` warning and
+   stack trace, so a topology-only shortcut is not parity.  Current reference
+   and candidate logs are preserved in
+   `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`.
 
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not

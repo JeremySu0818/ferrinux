@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/initrd-scan-duplicate.cpio
+[run_kernel] log:       /tmp/opencode/missing-madt-qemu/missing-rust-current-20261230T031007Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

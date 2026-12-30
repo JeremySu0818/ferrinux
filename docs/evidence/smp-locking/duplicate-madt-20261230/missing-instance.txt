@@ -1,3 +1,10 @@
 MISSING-SELECTED-MADT FALLBACK — OPEN
 
 With acpi_apic_instance=3 and only two MADTs, pinned Linux preserves instance 3 in the duplicate warning, then continues through its UP/MPS fallback: it prints `APIC: ACPI MADT or MP tables are not detected`, reduces topology to one CPU, and reaches orderly shutdown. The candidate still reaches the existing MADT-required fail-loud gate and times out. This is not a passing duplicate-MADT result and remains an explicit obligation.
+
+Fresh current-image control (2026-12-30): the reference reaches orderly shutdown;
+the candidate times out at `FERRINUX-PANIC-MODEL: irq substrate madt out of model
+0x0`.  The pinned path also requires MPS early/late MPC parsing and the repeated
+`register_lapic_address` warning/stack trace.  A one-CPU topology shortcut would
+not establish parity.  Raw current logs and receipts are preserved beside this
+file as `missing-current-*.log.gz` and `missing-current-*.receipt`.

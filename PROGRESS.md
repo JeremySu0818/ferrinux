@@ -23,11 +23,10 @@ release tests passed 273/277, 14 early differentials passed, and matrices
 `docs/evidence/smp-locking/`.
 
 Open: idle execution/scheduler poll, IDA pool/domain, per-HID/malformed/lifetime,
-production `call_rcu`, uncompressed sentinel, general AML/scheduler/IRQ,
-`maxcpus>4`, missing-MADT fallback, and duplicate `-acpitable`.  Prior:
-`8795dbdf`, `c5375c9a`, `e174e400`, `a6d611d8`.  Next: implement the
-missing-selected-MADT fallback or a real production allocation caller; never
-substitute a synthetic producer.
+production `call_rcu`/uevent, uncompressed sentinel, AML/scheduler/IRQ,
+`maxcpus>4`, missing-MADT/MPS-warning fallback, and duplicate `-acpitable`.
+Prior: `8795dbdf`, `c5375c9a`, `e174e400`.  Next: implement missing-MADT
+fallback or a real production caller; never substitute a synthetic producer.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130
