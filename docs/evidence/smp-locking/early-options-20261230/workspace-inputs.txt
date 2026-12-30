@@ -1,0 +1,3 @@
+:100644 100644 43ad3192349474c828b14a275628bb5af3b3e735 f68e7244e766280ac5aecdceb75aad9fedadae6a M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 a544f9f192146f4cba96c959c6bc4c720089301c d3ee8aa8d7472c2f3ec49dee452bbea327f568d8 M	rust/lib/cmdline/src/lib.rs
+:100644 100644 3370078de4409dd719b91ae0d6aea1bea658e887 740276ad5cee0f43de75dd9faf88743dceb92512 M	rust/lib/cmdline/tests/next_arg.rs

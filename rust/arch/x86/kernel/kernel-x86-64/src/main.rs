@@ -13864,9 +13864,10 @@ impl F20State {
     }
 }
 
-/// SAFETY: era A (f20a_arch_mm_preinit) is the sole writer; era B
-/// (f20b_pci_iommu_init) and the in-era gate only read (runs-after on
-/// the single boot thread; maps unit f20-swiotlb-pci-dma).
+/// SAFETY: the early ordered parser and era A (f20a_arch_mm_preinit) are
+/// single-threaded writers; era B (f20b_pci_iommu_init) and the in-era gate
+/// only read (runs-after on the single boot thread; maps unit
+/// f20-swiotlb-pci-dma).
 static mut F20_STATE: F20State = F20State::new();
 
 /// Fail-loud sentinel for the F.20 out-of-model legs (each call site
@@ -13904,41 +13905,16 @@ fn cmdline_copy(zp: usize, buf: &mut [u8]) -> usize {
 }
 
 /// `parse_parameters`/`parse_one`/`do_early_param` (init/main.c) mirror
-/// for one early_param key: space-separated token walk (argv_split
-/// semantics); `name=value` yields Some((&value[..], false)); a BARE
-/// `name` yields Some((empty, true)) — C passes a NULL value, the
-/// distinction `iommu_setup`'s :113-114 branch consumes; absent yields
-/// None. Exact key match (early_param strcmp's the key — NOT a
-/// substring like cmdline_has).
-fn f20_word_param<'a>(word: &'a [u8], name: &[u8]) -> Option<(&'a [u8], bool)> {
-    if word.len() < name.len() || &word[..name.len()] != name {
-        return None;
-    }
-    if word.len() == name.len() {
-        return Some((&[], true));
-    }
-    if word[name.len()] == b'=' {
-        return Some((&word[name.len() + 1..], false));
-    }
-    None
-}
-
+/// for one early parameter key.  `next_arg` supplies quote-aware tokens,
+/// `parameq` name matching, and the bare-`--` delimiter; `name=value`
+/// yields `Some((value, false))`, while a bare `name` yields
+/// `Some((empty, true))` for the C NULL-value distinction.  Absent yields
+/// `None`.
 fn f20_cmdline_param<'a>(cmdline: &'a [u8], name: &[u8]) -> Option<(&'a [u8], bool)> {
-    let mut pos = 0usize;
-    while pos < cmdline.len() {
-        let start = pos;
-        while pos < cmdline.len() && cmdline[pos] != b' ' {
-            pos += 1;
-        }
-        let word = &cmdline[start..pos];
-        if let Some(param) = f20_word_param(word, name) {
-            return Some(param);
-        }
-        while pos < cmdline.len() && cmdline[pos] == b' ' {
-            pos += 1;
-        }
-    }
-    None
+    let mut args = cmdline::NextArg::new(cmdline);
+    let arg = args.find_param(name)?;
+    let value = args.value(&arg);
+    Some((value.unwrap_or(&[]), value.is_none()))
 }
 
 /// `simple_strtoul(str, &end, 0)` (lib/string.c) numeric-prefix mirror:
@@ -14524,11 +14500,9 @@ fn f20_endstate_gate(st: &F20State, reserved: &memblock::RegionList, max_pfn: u6
 }
 
 /// Era A — the `arch_mm_preinit` -> `pci_iommu_alloc` orchestration
-/// (pci-dma.c:96-107). The early_param parses run at this era's head
-/// (C's parse_early_param is much earlier in start_kernel; these
-/// globals' first consumers are all inside this window — recorded; the
-/// iommu-then-swiotlb fixed order only matters when BOTH tokens carry
-/// printing legs — the fixture carries neither).
+/// (pci-dma.c:96-107).  The early `iommu` and `swiotlb` handlers run in
+/// `f15_parse_early_options`; this era performs detection, allocation, and
+/// end-state gates without parsing the options a second time.
 fn f20a_arch_mm_preinit(
     zp: usize,
     memory: &memblock::RegionList,
@@ -14541,12 +14515,8 @@ fn f20a_arch_mm_preinit(
     let mut cbuf = [0u8; COMMAND_LINE_SIZE];
     let clen = cmdline_copy(zp, &mut cbuf);
     let cmdline = &cbuf[..clen];
-    if let Some((val, bare)) = f20_cmdline_param(cmdline, b"iommu") {
-        f20_iommu_setup(st, val, bare);
-    }
-    if let Some((val, bare)) = f20_cmdline_param(cmdline, b"swiotlb") {
-        f20_setup_io_tlb_npages(st, val, bare);
-    }
+    // `iommu` and `swiotlb` were handled by the early ordered parser;
+    // this era only performs detection, allocation, and end-state gates.
 
     // pci_iommu_alloc :98-101: the xen_pv_domain leg (the whole
     // pci_xen_swiotlb_init/SWIOTLB_XEN era) — the F.19 audit era pinned
@@ -31548,6 +31518,26 @@ fn f15_parse_early_options(zp: usize) {
                 co.bytes(b"ACPI: Shall use APIC/MADT table ");
                 co.dec_signed(value);
             });
+            continue;
+        }
+        if cmdline::parameq(param, b"iommu") {
+            let bare = value.is_none();
+            if bare {
+                record_warn(|co| co.bytes(b"Malformed early option 'iommu'"));
+            }
+            f20_iommu_setup(
+                unsafe { &mut *core::ptr::addr_of_mut!(F20_STATE) },
+                value.unwrap_or(&[]),
+                bare,
+            );
+            continue;
+        }
+        if cmdline::parameq(param, b"swiotlb") {
+            f20_setup_io_tlb_npages(
+                unsafe { &mut *core::ptr::addr_of_mut!(F20_STATE) },
+                value.unwrap_or(&[]),
+                value.is_none(),
+            );
             continue;
         }
         if cmdline::parameq(param, b"idle") {

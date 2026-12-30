@@ -24,6 +24,7 @@ The following remain open:
 3. The missing-selected-MADT UP/MPS fallback, production outgoing-CPU
    XArray/SLUB `call_rcu` production, and the other documented SMP/AML/lifetime
    obligations.
-4. Other early-option consumers and complete command-line integration remain
-   open.  The `next_arg` tokenizer itself now covers quoting and dash
-   normalization; see `live-next-arg.md` for its scoped evidence.
+4. Additional early-option consumers and complete command-line integration
+   remain open.  The shared helper now covers `iommu`, `swiotlb`, `netconsole`,
+   `idle`, and `acpi_apic_instance`; see `live-early-options.md` for the scoped
+   evidence and the intentional B-39-1 iommu gate.

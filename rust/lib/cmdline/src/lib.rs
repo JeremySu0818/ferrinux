@@ -34,12 +34,26 @@ impl<'a> NextArg<'a> {
         Self { buf, pos: 0 }
     }
 
-    pub fn param(&self, arg: &Arg) -> &[u8] {
+    pub fn param(&self, arg: &Arg) -> &'a [u8] {
         arg.param.slice(self.buf)
     }
 
-    pub fn value(&self, arg: &Arg) -> Option<&[u8]> {
+    pub fn value(&self, arg: &Arg) -> Option<&'a [u8]> {
         arg.value.map(|span| span.slice(self.buf))
+    }
+
+    /// Find the first matching parameter using `parse_args` name and
+    /// delimiter rules.  A bare `--` ends the kernel-option stream.
+    pub fn find_param(&mut self, name: &[u8]) -> Option<Arg> {
+        while let Some(arg) = self.next_arg() {
+            if arg.value.is_none() && self.param(&arg) == b"--" {
+                return None;
+            }
+            if parameq(self.param(&arg), name) {
+                return Some(arg);
+            }
+        }
+        None
     }
 
     /// Mirror `next_arg`: quotes group whitespace, the first non-zero `=`

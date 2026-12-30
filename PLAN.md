@@ -20,17 +20,14 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after the `next_arg` candidate
+## Current milestone after the early-options candidate
 
-Keep `smp` active/`recheck`.  The idle/`next_arg` candidates passed workspace
-`14f5f39d5580`/`cbfb076cf69a` (2,206/2,210 tests), release tests (273/277),
-14 early differentials, and matrices `4706c947725f`/`39ca5fa002c1` (20/20 on
-images `5dc8322…`/`99f25c6…`; one permitted `reg512` retry in the first).
-Actual idle execution, other early consumers, full feature/Xen handling, and
-missing-MADT/RCU gates stay open.  Evidence:
-`docs/evidence/smp-locking/idle-override-20261230/` and
-`docs/evidence/smp-locking/next-arg-20261230/`; prior units remain under
-`docs/evidence/smp-locking/`.  Next implement the
+Keep `smp` active/`recheck`.  The early-options candidate passed workspace
+`01bf1b942b12` (2,211 tests), release tests (278), 11 final early-option
+controls, and matrix `dc1542a63b89` (20/20 on image `dab1dd5b…`).  Earlier
+idle/`next_arg` results and evidence remain under `docs/evidence/smp-locking/`.
+The B-39-1 iommu gate, actual idle execution, other early consumers, full
+feature/Xen handling, and missing-MADT/RCU gates stay open.  Next implement the
 missing-selected-MADT fallback or a real production vmalloc/XArray/SLUB
 producer with explicit CPU ownership and stable callback storage; never
 substitute a synthetic callback or force a result.

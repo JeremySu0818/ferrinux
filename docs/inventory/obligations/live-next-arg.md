@@ -20,4 +20,7 @@ The following remain open:
    XArray/SLUB `call_rcu` production, and the other documented SMP/AML/lifetime
    obligations.
 
-Evidence: `docs/evidence/smp-locking/next-arg-20261230/`.
+Evidence: `docs/evidence/smp-locking/next-arg-20261230/`.  The subsequent
+shared-helper and early-handler integration is recorded in
+`docs/inventory/obligations/live-early-options.md` and
+`docs/evidence/smp-locking/early-options-20261230/`.

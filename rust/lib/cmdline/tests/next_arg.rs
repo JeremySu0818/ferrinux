@@ -86,3 +86,20 @@ fn parameq_normalizes_dashes_but_not_other_characters() {
     assert!(!parameq(b"idle", b"idle-long"));
     assert!(!parameq(b"idle-long", b"idle"));
 }
+
+#[test]
+fn find_param_uses_quotes_names_and_delimiter_rules() {
+    let mut cursor = NextArg::new(b"idle=\"poll\" acpi-apic-instance=2");
+    let arg = cursor
+        .find_param(b"acpi_apic_instance")
+        .expect("APIC option");
+    assert_eq!(cursor.param(&arg), b"acpi-apic-instance");
+    assert_eq!(cursor.value(&arg), Some(&b"2"[..]));
+
+    let mut cursor = NextArg::new(b"idle=halt idle=poll");
+    let arg = cursor.find_param(b"idle").expect("first idle option");
+    assert_eq!(cursor.value(&arg), Some(&b"halt"[..]));
+
+    let mut cursor = NextArg::new(b"-- idle=nomwait");
+    assert!(cursor.find_param(b"idle").is_none());
+}

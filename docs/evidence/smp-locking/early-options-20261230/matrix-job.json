@@ -1,0 +1,23 @@
+{
+  "id": "dc1542a63b89",
+  "state": "passed",
+  "started": 1798600875.284971,
+  "head": "2026ac69514e87d7928b82cfec6d8aec5bd52f8d",
+  "snapshot": "live",
+  "why": "Run the early-options normal payload matrix",
+  "work": "Preserve early-option and tokenizer evidence while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, raw logs, retries, and input identity, preserve the matrix, refresh state, and commit the verified early-option integration with remaining SMP gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh early-options-final-20261230",
+  "log": "/tmp/opencode/early-options-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2883828,
+  "exit": 0,
+  "ended": 1798600890.1237552,
+  "delivered_at": 1798600890.2730777
+}
