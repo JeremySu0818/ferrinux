@@ -10,15 +10,14 @@ its workspace `cb170c17381e` and retry matrix `2930454692bc` passed. Evidence:
 an online transition.
 
 Commit `e174e400` fixed XArray node-free CPU ownership; its workspace and final
-matrix passed. The uncommitted W+X candidate enables conditional EFER.NXE on
-BSP/AP entry paths and NX on uncovered huge PMDs. Workspace `8d9952b0bd39` passed
-2,181 tests with no failures or ignored cases. Image `0b92ee2f…` passed build/
-verify, matrix `dbf0a7aaea47` passed 20/20 with eight complete panic-free boots
-and zero W+X pages, and final remove/reinsert matched the reference. Next: commit
-this verified unit, then connect a permanent payload XArray/SLUB producer. The
-uncompressed layout retains its pre-existing `f15 tables rsdp-bootparam` sentinel;
-general AML, scheduler/IRQ, `maxcpus>4`, lifetime, and duplicate `-acpitable`
-remain open.
+matrix passed. Commit `a6d611d8` enables conditional EFER.NXE on BSP/AP entry
+paths and NX on uncovered huge PMDs. Workspace `8d9952b0bd39` passed 2,181 tests
+with no failures or ignored cases. Image `0b92ee2f…` passed build/verify, matrix
+`dbf0a7aaea47` passed 20/20 with eight complete panic-free boots and zero W+X
+pages, and final remove/reinsert matched the reference. Next: connect a permanent
+payload XArray/SLUB producer through a real vmalloc caller. The uncompressed
+layout retains its pre-existing `f15 tables rsdp-bootparam` sentinel; general
+AML, scheduler/IRQ, `maxcpus>4`, lifetime, and duplicate `-acpitable` remain open.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

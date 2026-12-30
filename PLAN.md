@@ -20,13 +20,13 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current W+X candidate
+## Current milestone after `a6d611d8`
 
-Keep `smp` active/`recheck`. The NX candidate passed its workspace receipt and
-final matrix on image `0b92ee2f…`, including complete late records and zero W+X
-pages. Commit the verified unit, then establish a real payload vmalloc/XArray
-producer. Preserve the uncompressed-layout sentinel and all other gates until
-separately verified; do not force `wx = 0` or suppress diagnostics.
+Keep `smp` active/`recheck`. The NX/W+X unit is committed and verified on image
+`0b92ee2f…`. Next establish a real payload vmalloc/XArray producer with explicit
+CPU ownership and stable callback storage, then observe migration through the
+production ACPI offline caller. Preserve the uncompressed-layout sentinel and
+all other gates; do not substitute a synthetic callback or force a result.
 
 ## Dependency closure
 
