@@ -316,6 +316,15 @@ side. Matrix job `00c495a58677` passed 20/20 with no retries. FCS behavior and
 the other gates remain open.
 Evidence: `docs/evidence/smp-locking/netlink-nofcs-20261231/`.
 
+The bounded `SO_RCVMARK` follow-up adds per-socket boolean state and generic
+set/get routing with pinned `valbool`, short-length, and fault behavior.
+Workspace job `b4b712f89b37` passed 2,391 tests with no failures or ignored
+cases; the preserved pre-change differential is intentionally `DIFF-FAIL`.
+Image `328130197e53…` passes `xtask verify`; the complete live differential
+is `DIFF-PASS` at 540 bytes per side. Matrix job `3f48ba6866e6` passed 20/20
+with no retries. Mark behavior and the other gates remain open.
+Evidence: `docs/evidence/smp-locking/netlink-rcvmark-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

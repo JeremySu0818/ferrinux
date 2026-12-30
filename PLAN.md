@@ -18,28 +18,22 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket SO_NOFCS evaluation
+## Current milestone: bounded socket SO_RCVMARK completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
-Earlier netlink units remain partial. NO_ENOBUFS image `ba341b4c…` passes
-`xtask verify`; workspace `b9b547831906` passed 2,387 tests; live DIFF-PASS is
-1,617 bytes; matrix `99097cc7f767` passed 20/20 (one reg256 PIT retry); failed
-`556bcfa22a34` is archived. Commit `6784a398` completed that unit. SO_RXQ_OVFL image `933c6534…` passes `xtask verify`;
-workspace `c31e78546d28` and a full release run passed 2,388 tests; live
-DIFF-PASS is 542 bytes per side; matrix `cf888395b975` passed 20/20 with no
-retries. Commit `e946beff` completed that unit. SO_WIFI_STATUS image `6dcd4c1d…`
-passes `xtask verify`; workspace `1dfbb1532c1e` and a full release run passed
-2,389 tests; live DIFF-PASS is 548 bytes per side; matrix `a8529499c8d5` passed
-20/20 with no retries. Commit `a3dfd1c1` completed that unit. SO_NOFCS image
-`305fe2c0…` passes `xtask verify`; workspace `7c643b17e8cc` and a full release
-run passed 2,390 tests; live DIFF-PASS is 536 bytes per side; matrix `00c495a58677`
-passed 20/20 with no retries. Finalize the evidence and commit this bounded unit.
-Other flags, exact receive-memory accounting,
-socket/sysfs, allocation failure, listener RCU, and the remaining SMP/RCU/IRQ/
-online gates stay open. `SO_PRIORITY` still needs live credentials.
+Earlier netlink units remain partial; their images, tests, differentials and
+matrices are indexed in `docs/evidence/smp-locking/`. Commit `072b2aa3`
+completed SO_NOFCS. The SO_RCVMARK candidate image `328130197e53…` passes
+`xtask verify`; workspace `b4b712f89b37` passed 2,391 tests; live DIFF-PASS is
+540 bytes per side; matrix `3f48ba6866e6` passed 20/20 with no retries.
+Mark behavior, exact receive-memory accounting, general socket/sysfs,
+allocation failure, listener RCU, CRNG, and remaining SMP/RCU/IRQ/online
+gates stay open. `SO_PRIORITY` still needs live credentials. Next evaluate
+`SO_RCVPRIORITY` or another unblocked option without assuming credentials,
+allocator behavior, or scheduler support.
 
 ## Dependency closure
 

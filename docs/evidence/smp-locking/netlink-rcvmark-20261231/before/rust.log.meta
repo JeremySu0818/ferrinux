@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (305fe2c06f560a690010aa7cb4ec2e8ffe2da3585b8a2a8d4101118b1f28691b)
+# initramfs: /tmp/opencode/rcvmark-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-RCVMARK:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T22:28:02+00:00

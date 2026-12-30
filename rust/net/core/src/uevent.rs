@@ -395,6 +395,7 @@ impl NetlinkSockets {
             rxq_ovfl: false,
             wifi_status: false,
             nofcs: false,
+            rcvmark: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -1041,6 +1042,7 @@ impl NetlinkSockets {
             crate::netlink::SO_RXQ_OVFL => Ok(socket.rxq_ovfl as i32),
             crate::netlink::SO_WIFI_STATUS => Ok(socket.wifi_status as i32),
             crate::netlink::SO_NOFCS => Ok(socket.nofcs as i32),
+            crate::netlink::SO_RCVMARK => Ok(socket.rcvmark as i32),
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
             crate::netlink::SO_REUSEADDR => Ok(socket.reuseaddr as i32),
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
@@ -1324,6 +1326,7 @@ impl NetlinkSockets {
             crate::netlink::SO_RXQ_OVFL => socket.rxq_ovfl = value != 0,
             crate::netlink::SO_WIFI_STATUS => socket.wifi_status = value != 0,
             crate::netlink::SO_NOFCS => socket.nofcs = value != 0,
+            crate::netlink::SO_RCVMARK => socket.rcvmark = value != 0,
             crate::netlink::SO_OOBINLINE => socket.oob_inline = value != 0,
             crate::netlink::SO_REUSEADDR => socket.reuseaddr = value != 0,
             crate::netlink::SO_REUSEPORT => {
