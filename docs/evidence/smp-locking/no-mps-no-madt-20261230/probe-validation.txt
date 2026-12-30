@@ -1,0 +1,29 @@
+No-MPS/no-MADT candidate probe validation — 2026-12-30
+
+Job 765385532611: passed, exit 0, snapshot live, HEAD
+b1e78114abf4e6cb494c6e54adb2a70c6cfdd359.
+Command: python3 /tmp/opencode/no_mps_no_madt_rust_probe.py
+Job log: probe-job.log (SHA-256
+e394c09c3aee46dffe08f5786290a200e841395e05dc44f6e1a309db70ee99bf).
+Metadata: probe-job.json. Candidate raw files: after/rust/.
+
+The job log and candidate receipt independently confirm:
+- QEMU exit 99, no timeout, and the completion marker.
+- Image SHA-256 68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8.
+- ELF SHA-256 b30d112d81b854581c82536e96c8ae82cb1245bfe47890da9bdb6b3006bc68fa.
+- Initramfs SHA-256 b88381fb46b98bef77bdf657cb0def9b79c6cd6cc49bc9ae6aff0b0a69580c0e.
+- The same q35/qemu64, 2048 MiB, four-CPU conditions and
+  `console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3` command line as the
+  pinned reference probe.
+- Verified MPF invalidation at 0xf66c0, with no `found SMP MP-table` line and
+  no model panic.
+
+`compare.txt` records 19/19 matching timestamp-independent observations:
+missing-instance diagnostics, all nine CPU-topology lines, one present CPU,
+virtual-wire-no-configuration selection, skipped IO-APIC remapping, one brought-
+up CPU, and orderly init completion.  BogoMIPS is normalized as timing-dependent.
+Neither log contains the MPS-found line or the MPS-disable warning.
+
+The complete normalized diff is preserved as `full-normalized.diff`; it still
+contains pre-existing timing, allocator, driver-ordering, and payload-output
+differences.  This is not a claim of byte-exact full-log or full-SMP parity.

@@ -103,6 +103,15 @@ workspace `010b148fb813` passed 2,246 tests, matrix `98fb5105c19c` passed 20/20,
 and all four header-fault comparisons plus the normal control match.  Missing-MADT
 completeness, physical-map cases, and the type-2 raw mismatch remain open.
 
+The no-MPS/no-selected-MADT unit in `docs/evidence/smp-locking/no-mps-no-madt-20261230/`
+removes the invalid empty-scan `mp-absent` failure and preserves the pinned false
+state for later ACPI/APIC callers.  Build `fe3f9a3596b8` produced image `68a6722b…`;
+workspace `cfaf8137e66a` passed 2,246 tests, matrix `e72d17d3a77a` passed 20/20,
+and the injected comparison matches 19 key observations.  A no-MPS/valid-MADT
+control also matches 17 observations and retains ACPI SMP (`3 present + 1
+hotplug`).  Full warning traces, other missing-MADT/MPS combinations, physical-map
+cases, and the remaining SMP gates stay open.
+
 The following remain open:
 
 1. Complete the late MPC state machine beyond the verified valid-entry,
@@ -113,7 +122,7 @@ The following remain open:
    disable, early boot-APIC registration, UP topology, and IRQ2 cascade remain
    partial for the other configurations.
 2. Complete the full warning stack/register-dump behavior and the remaining
-   missing-selected-MADT UP/MPS fallback, MSI, and proc/sysfs verification.
+   missing-selected-MADT/MPS combinations, MSI, and proc/sysfs verification.
    The two-MADT `acpi_apic_instance=3` counterexample now reaches one-CPU UP/PIC
    boot with one stable warning identity at each repeated registration site;
    the valid control emits no warnings.  Full C stack/register details,

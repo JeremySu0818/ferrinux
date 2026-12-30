@@ -1,0 +1,23 @@
+{
+  "id": "cfaf8137e66a",
+  "state": "passed",
+  "started": 1798616733.83682,
+  "head": "b1e78114abf4e6cb494c6e54adb2a70c6cfdd359",
+  "snapshot": "live",
+  "why": "Run the no-MPS/no-MADT workspace gate",
+  "work": "Inspect all test counts and the exact staged input receipt",
+  "resume": "Preserve the workspace log and complete the differential review",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/no-mps-no-madt-20261230/workspace-candidate.log.gz",
+  "log": "/tmp/opencode/no-mps-no-madt-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3594379,
+  "exit": 0,
+  "ended": 1798616743.8414462,
+  "delivered_at": 1798616744.101681
+}

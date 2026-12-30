@@ -1,0 +1,18 @@
+{
+  "qemu_exit": 99,
+  "terminated_after_timeout": false,
+  "kernel_sha256": "68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8",
+  "initrd": "/tmp/opencode/initrd-scan-duplicate.cpio",
+  "initrd_sha256": "b88381fb46b98bef77bdf657cb0def9b79c6cd6cc49bc9ae6aff0b0a69580c0e",
+  "append": "console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3",
+  "machine": "q35",
+  "cpu": "qemu64",
+  "memory_mib": 2048,
+  "smp": 4,
+  "injection_verified": true,
+  "found_smp_line": false,
+  "no_apic_table_line": false,
+  "completion_seen": true,
+  "panic_seen": false,
+  "log": "/tmp/opencode/no-mps-no-madt-rust/rust.log"
+}

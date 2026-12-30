@@ -9393,8 +9393,8 @@ fn f16a_nx_and_apic_calls() {
 // memblock_reserve(base,16) + physptr ⇒
 // memblock_reserve(physptr, mpc->length). No-match prints NOTHING
 // (the legacy disable legs are config-gated off) — the model scans
-// faithfully and only the fixture-shape gate (`mp-absent`) fires
-// loud, protecting the CAPTURE. The fixture anchor lies inside the
+// faithfully.  An empty scan leaves both state flags false for the
+// later ACPI/APIC fallback. The fixture anchor lies inside the
 // mb8 reserve_bios_regions cover ([bios_start,0x100000)) so the
 // reservations are idempotent in the REAL reserved list
 // (add = merge-to-minimal-cover; the census stays unchanged —
@@ -9497,15 +9497,9 @@ fn f16e_find_mptable(reserved: &mut memblock::RegionList) {
     if ebda != 0 {
         let _ = f16e_smp_scan_config(reserved, ebda, 0x400);
     }
-    // Golden-family fixture-shape gate: all four reference
-    // captures print the line (the QEMU q35 family ships the
-    // MP-table floating pointer in the BIOS area); a silent scan
-    // means platform drift for this window family.
-    // SAFETY: read-only endstate check.
-    let found = unsafe { (*core::ptr::addr_of!(F16E_STATE)).mpf_found };
-    if !found {
-        panic_model_f16(b"mp-absent", ebda);
-    }
+    // A miss is the pinned no-MPS state, not a malformed table.  The
+    // later ACPI/APIC callers derive UP and virtual-wire behavior from
+    // the unchanged `smp_found_config`/`mpf_found` state.
 }
 
 /// Borrow a stable physical-memory extent for the early MPS parser.  The

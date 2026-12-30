@@ -1,0 +1,28 @@
+No-MPS/no-MADT candidate build validation — 2026-12-30
+
+Job fe3f9a3596b8: passed, exit 0, snapshot live, HEAD
+b1e78114abf4e6cb494c6e54adb2a70c6cfdd359.
+Command: cargo run --locked -p xtask -- build --milestone no-mps-no-madt-work --record build-record-no-mps-no-madt-work-20261230.json
+Raw job log: job.log (219 lines, SHA-256
+a1010288c0c9a4aa626e83ebef73429c155e78d114656bed07d61a357e62efb7).
+Job metadata: job.json. Build record: build-record.json (SHA-256
+a733b39014bb0906a236f277c6a31d628a619f15103dcf11dd9f5998a91eb9bb).
+
+Tested staged Rust input:
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  index blob e53ef3162774e2b180fea4ac0839ee72337954ca
+  (base blob 0dcfb5c311a0a490f5a33615edf490a01750b9b4)
+- No unstaged or untracked Rust/tools/tests inputs were present at inspection.
+
+Artifact identity independently checked after the job:
+- image dist/ferrinux-mb1-x86_64.bin:
+  68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8
+- payload build/payload.bin:
+  e99beda5f6e9df1e441854aa7e94dd89b03838a34b78b5c6ca7e3c9f383a9a25
+- ELF rust/target/x86_64-unknown-none/release/ferrinux-x86-64:
+  b30d112d81b854581c82536e96c8ae82cb1245bfe47890da9bdb6b3006bc68fa
+The raw log reports a byte-exact decompression round trip and the same image
+hash. The build record names the pinned Linux baseline d88db0afbbce.
+
+This receipt establishes the build only. Boot differential and full workspace
+verification remain pending.

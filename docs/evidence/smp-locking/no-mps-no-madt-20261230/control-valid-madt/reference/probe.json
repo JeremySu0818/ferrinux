@@ -1,0 +1,18 @@
+{
+  "qemu_exit": 99,
+  "terminated_after_timeout": false,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd": "/tmp/opencode/initrd-scan-standard.cpio",
+  "initrd_sha256": "cef79b4d4471f33094ecaee5957821585c7feb27356dd9d91595923e79f335e2",
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "machine": "q35",
+  "cpu": "qemu64",
+  "memory_mib": 2048,
+  "smp": 4,
+  "injection_verified": true,
+  "found_smp_line": false,
+  "no_apic_table_line": false,
+  "completion_seen": true,
+  "panic_seen": false,
+  "log": "/tmp/opencode/no-mps-valid-madt-reference/reference.log"
+}

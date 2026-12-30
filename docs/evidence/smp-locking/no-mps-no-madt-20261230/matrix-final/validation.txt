@@ -1,0 +1,24 @@
+No-MPS/no-MADT candidate matrix validation — 2026-12-30
+
+Job e72d17d3a77a: passed, exit 0, snapshot live, HEAD
+b1e78114abf4e6cb494c6e54adb2a70c6cfdd359.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh no-mps-no-madt-final-20261230
+Runner log: job.log (SHA-256
+985dcf722a81923430b7996c869bd0d00401983371e47eb4a5c9e9cee3cfa8c1).
+Job metadata: job.json. Complete raw output: raw/.
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8
+
+Independent raw-file checks:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached `FERRINUX-INIT: done, requesting orderly shutdown`.
+- 8/8 raw boot logs contain neither `FERRINUX-PANIC-MODEL` nor `Kernel panic`.
+- 8/8 attempts records say `attempts=1 final=reached-model`.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+This is the normal-configuration matrix, not the injected no-MPS differential.
+The latter is preserved under `before/` and `after/` with its own comparison.
+No full-log, warning-trace, hot-add/RCU/uevent, MSI/proc, physical-map, or
+other SMP parity claim is made.

@@ -1,0 +1,23 @@
+REFERENCE_KEY_LINES 19 RUST_KEY_LINES 19
+KEY-SEQUENCE-MATCH True
+ACPI: BIOS bug: multiple APIC/MADT found, using 3
+ACPI: If "acpi_apic_instance=0" works better, notify linux-acpi@vger.kernel.org
+CPU topo: Max. logical packages:   1
+CPU topo: Max. logical nodes:      1
+CPU topo: Num. nodes per package:  1
+CPU topo: Max. logical dies:       1
+CPU topo: Max. dies per package:   1
+CPU topo: Max. threads per core:   1
+CPU topo: Num. cores per package:     1
+CPU topo: Num. threads per package:   1
+CPU topo: Allowing 1 present CPUs plus 0 hotplug CPUs
+APIC: ACPI MADT or MP tables are not detected
+APIC: Switch to virtual wire mode setup with no configuration
+Not enabling interrupt remapping due to skipped IO-APIC setup
+smp: Brought up 1 node, 1 CPU
+smpboot: Total of 1 processors activated (<timing> BogoMIPS)
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown
+reference found_smp= False disable_mps_warning= False completion= True panic= False
+rust found_smp= False disable_mps_warning= False completion= True panic= False

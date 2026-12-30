@@ -1,0 +1,21 @@
+No-MPS/no-MADT lint and image verification — 2026-12-30
+
+`cargo fmt --check -p kernel-x86-64` passed from rust/.
+
+The actual target command passed:
+  cargo clippy --locked -p kernel-x86-64 --target x86_64-unknown-none --all-targets
+Raw log: clippy-target.log (SHA-256
+40b1650250828d83520c3bc9337745d9e23916a223638717930a393d3d3166f7).
+It finishes with the same 34 kernel-x86-64 warnings and 474 lines as the prior
+UP-fallback target baseline `mpc-up-fallback-20261230/clippy-target2.log`; the
+changed region introduces no new diagnostic category.
+
+The additional host invocation without `--target x86_64-unknown-none` was also
+tried and failed with the known `no_std` error `unwinding panics are not
+supported without std`; its complete log is preserved as
+`clippy-host-attempt.log`.  It is not counted as a passing target gate.
+
+`cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin` passed on
+image 68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8.
+Raw output: verify.log (SHA-256
+3df0d6e17238e6cfc10dcc37f7238d555b68322324a27c4c73c8bc9d7de2fd93).

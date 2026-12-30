@@ -1,0 +1,8 @@
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x103a790
+
+Thread 1 hit Breakpoint 1, 0x000000000103a790 in ferrinux_x86_64::f16e_smp_scan_config ()
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+NO_MPS_INJECTION_VERIFIED {"injection_verified": true, "mpf_base": "0xf66c0", "original_mpf": "5f4d505fd0660f0001045b0000000000", "after_mpf": "00000000000000000000000000000000"}
+[Inferior 1 (process 1) detached]

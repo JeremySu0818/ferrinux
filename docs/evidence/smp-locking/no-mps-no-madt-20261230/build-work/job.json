@@ -1,0 +1,23 @@
+{
+  "id": "fe3f9a3596b8",
+  "state": "passed",
+  "started": 1798616673.4827363,
+  "head": "b1e78114abf4e6cb494c6e54adb2a70c6cfdd359",
+  "snapshot": "live",
+  "why": "Build the no-MPS/no-MADT fallback candidate",
+  "work": "Inspect the build receipt and run the identical verified differential probe",
+  "resume": "Preserve candidate evidence and address the next live caller mismatch",
+  "command": "cargo run --locked -p xtask -- build --milestone no-mps-no-madt-work --record build-record-no-mps-no-madt-work-20261230.json",
+  "log": "/tmp/opencode/no-mps-no-madt-build-work-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3591728,
+  "exit": 0,
+  "ended": 1798616686.470912,
+  "delivered_at": 1798616686.7138686
+}

@@ -1,0 +1,22 @@
+No-MPS/no-MADT workspace validation — 2026-12-30
+
+Job cfaf8137e66a: passed, exit 0, snapshot live, HEAD
+b1e78114abf4e6cb494c6e54adb2a70c6cfdd359.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/no-mps-no-madt-20261230/workspace-candidate.log.gz
+Job log: workspace-job.log (SHA-256
+296be5c1041599db021472d19ed05a16dd7eab6bffb61b643e62ece3a114578d).
+Original compressed workspace log: workspace-candidate.log.gz (SHA-256
+0387c727220841a314c3626895defc04a00046d1389f864ef2ca328ed9f231b6).
+
+Raw log inspection:
+- Base HEAD and pinned Linux revision d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+  match the job and current checkout.
+- The staged Rust snapshot in the log matches the current index exactly:
+  main.rs base blob 0dcfb5c311a0a490f5a33615edf490a01750b9b4, candidate blob
+  e53ef3162774e2b180fea4ac0839ee72337954ca.
+- 384 test-result blocks parse to 2,246 passed, 0 failed, 0 ignored.
+- The raw log ends with Exit 0; no unstaged or untracked Rust/tools/tests inputs
+  were present at inspection.
+
+The original log is staged for the staged review. This does not establish boot
+parity or close the remaining SMP obligations.

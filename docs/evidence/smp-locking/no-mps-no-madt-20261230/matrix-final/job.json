@@ -1,0 +1,23 @@
+{
+  "id": "e72d17d3a77a",
+  "state": "passed",
+  "started": 1798616806.5817645,
+  "head": "b1e78114abf4e6cb494c6e54adb2a70c6cfdd359",
+  "snapshot": "live",
+  "why": "Run the no-MPS/no-MADT QEMU matrix",
+  "work": "Inspect all 20 comparisons and preserve remaining MPS/SMP gaps",
+  "resume": "Complete the partial unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh no-mps-no-madt-final-20261230",
+  "log": "/tmp/opencode/no-mps-no-madt-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3600442,
+  "exit": 0,
+  "ended": 1798616822.0535934,
+  "delivered_at": 1798616822.2503066
+}

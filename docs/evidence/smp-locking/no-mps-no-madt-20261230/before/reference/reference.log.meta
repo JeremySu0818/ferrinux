@@ -1,0 +1,5 @@
+# kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage (eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d)
+# initramfs: /tmp/opencode/initrd-scan-duplicate.cpio (b88381fb46b98bef77bdf657cb0def9b79c6cd6cc49bc9ae6aff0b0a69580c0e)
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3
+# qemu_exit=99 timeout=60s

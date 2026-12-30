@@ -1,0 +1,176 @@
+--- reference
+
++++ rust
+
+@@ -1,3 +1,3 @@
+
+-Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026
++Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Wed Dec 30 15:44:33 CST 2026
+ Command line: console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3
+ BIOS-provided physical RAM map:
+@@ -23,5 +23,5 @@
+
+ DMI: Memory slots populated: 1/1
+ tsc: Fast TSC calibration using PIT
+-tsc: Detected 3686.223 MHz processor
++tsc: Detected 3686.208 MHz processor
+ last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+ MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+@@ -110,7 +110,6 @@
+
+ On node 0, zone DMA32: 33 pages in unavailable ranges
+ setup_percpu: NR_CPUS:64 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:1
+-percpu: Embedded 53 pages/cpu s176920 r8192 d31976 u2097152
++percpu: Embedded 10 pages/cpu s144 r8192 d32624 u524288
+ Kernel command line: console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3
+-Unknown kernel command line parameters "nokaslr", will be passed to user space.
+ printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+ Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+@@ -141,6 +140,6 @@
+
+ APIC: Switch to virtual wire mode setup with no configuration
+ Not enabling interrupt remapping due to skipped IO-APIC setup
+-clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a44fd48940, max_idle_ns: 881590521895 ns
+-Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.44 BogoMIPS (lpj=3686223)
++clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a44e1b65a7, max_idle_ns: 881590514052 ns
++Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.41 BogoMIPS (lpj=3686208)
+ Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+ Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+@@ -164,14 +163,12 @@
+
+ smp: Bringing up secondary CPUs ...
+ smp: Brought up 1 node, 1 CPU
+-smpboot: Total of 1 processors activated (7372.44 BogoMIPS)
+-Memory: 2013796K/2096628K available (20938K kernel code, 2988K rwdata, 8104K rodata, 2932K init, 604K bss, 79068K reserved, 0K cma-reserved)
++smpboot: Total of 1 processors activated (7372.41 BogoMIPS)
++Memory: 2055356K/2096628K available (1173K kernel code, 847K rwdata, 118K rodata, 0K init, 2375K bss, 41228K reserved, 0K cma-reserved)
+ devtmpfs: initialized
+-ACPI: PM: Registering ACPI NVS region [mem 0x7ffde000-0x7ffde237] (568 bytes)
+ posixtimers hash table entries: 512 (order: 1, 8192 bytes, linear)
+ futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+-PM: RTC time: 07:42:33, date: 2026-12-30
++PM: RTC time: 07:45:07, date: 2026-12-30
+ NET: Registered PF_NETLINK/PF_ROUTE protocol family
+ audit: initializing netlink subsys (disabled)
+-audit: type=2000 audit(1798616553.181:1): state=initialized audit_enabled=0 res=1
+ thermal_sys: Registered thermal governor 'step_wise'
+ cpuidle: using governor menu
+@@ -242,7 +239,4 @@
+
+ ACPI: PCI: Interrupt link GSIG configured for IRQ 22
+ ACPI: PCI: Interrupt link GSIH configured for IRQ 23
+-ACPI: Unable to map lapic to logical cpu number
+-ACPI: Unable to map lapic to logical cpu number
+-ACPI: Unable to map lapic to logical cpu number
+ iommu: Default domain type: Translated
+ iommu: DMA domain TLB invalidation policy: lazy mode
+@@ -298,7 +292,7 @@
+
+ PCI: CLS 0 bytes, default 64
+ Unpacking initramfs...
++Freeing initrd memory: 8K
+ Initialise system trusted keyrings
+ workingset: timestamp_bits=56 (anon: 51) max_order=19 bucket_order=0 (anon: 0)
+-Freeing initrd memory: 8K
+ NFS: Registering the id_resolver key type
+ Key type id_resolver registered
+@@ -318,4 +312,12 @@
+
+ Non-volatile memory driver v1.3
+ ACPI: bus type drm_connector registered
++i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
++serio: i8042 KBD port at 0x60,0x64 irq 1
++serio: i8042 AUX port at 0x60,0x64 irq 12
++rtc_cmos PNP0B00:00: RTC can wake from S4
++input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
++rtc_cmos PNP0B00:00: registered as rtc0
++rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
++input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+ loop: module loaded
+ ACPI: \_SB_.LNKA: Enabled at IRQ 10
+@@ -335,10 +337,10 @@
+
+ ata5: SATA max UDMA/133 abar m4096@0xfebd5000 port 0xfebd5300 irq 16 lpm-pol 1
+ ata6: SATA max UDMA/133 abar m4096@0xfebd5000 port 0xfebd5380 irq 16 lpm-pol 1
+-e100: Intel(R) PRO/100 Network Driver
+-e100: Copyright(c) 1999-2006 Intel Corporation
+-e1000: Intel(R) PRO/1000 Network Driver
+-e1000: Copyright (c) 1999-2006 Intel Corporation.
+-e1000e: Intel(R) PRO/1000 Network Driver
+-e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
++Intel(R) PRO/100 Network Driver
++Copyright(c) 1999-2006 Intel Corporation
++Intel(R) PRO/1000 Network Driver
++Copyright (c) 1999-2006 Intel Corporation.
++Intel(R) PRO/1000 Network Driver
++Copyright(c) 1999 - 2015 Intel Corporation.
+ ACPI: \_SB_.LNKG: Enabled at IRQ 11
+ e1000e 0000:00:02.0: Interrupt Throttling Rate (ints/sec) set to dynamic conservative mode
+@@ -350,11 +352,4 @@
+
+ usbcore: registered new interface driver usblp
+ usbcore: registered new interface driver usb-storage
+-i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+-serio: i8042 KBD port at 0x60,0x64 irq 1
+-serio: i8042 AUX port at 0x60,0x64 irq 12
+-rtc_cmos PNP0B00:00: RTC can wake from S4
+-input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+-rtc_cmos PNP0B00:00: registered as rtc0
+-rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+ device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+ hid: raw HID events driver (C) Jiri Kosina
+@@ -363,5 +358,4 @@
+
+ usbhid: USB HID core driver
+ i2c i2c-0: Memory type 0x07 not supported yet, not instantiating SPD
+-input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+ nf_conntrack_irc: The irc conntrack helper is scheduled for removal.
+ Please contact the netfilter-devel mailing list if you still need this.
+@@ -374,36 +368,31 @@
+
+ Key type dns_resolver registered
+ IPI shorthand broadcast: enabled
+-sched_clock: Marking stable (968314269, 25678263)->(997796321, -3803789)
++sched_clock: Marking stable (418288031, 0)->(443417247, -25129216)
+ registered taskstats version 1
+ Loading compiled-in X.509 certificates
+ Demotion targets for Node 0: null
+-PM:   Magic number: 6:717:724
+-block loop4: hash matches
++PM:  Magic number: 6:270:775
+ netconsole: network logging started
+ cfg80211: Loading compiled-in X.509 certificates for regulatory database
+-kworker/u4:11 (69) used greatest stack depth: 15128 bytes left
+ Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+ Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
++ALSA device list:
++  No soundcards found.
+ faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+ cfg80211: failed to load regulatory.db
+-ALSA device list:
+-  No soundcards found.
+-ata5: SATA link down (SStatus 0 SControl 300)
++ata1: SATA link down (SStatus 0 SControl 300)
++ata2: SATA link down (SStatus 0 SControl 300)
+ ata3: SATA link up 1.5 Gbps (SStatus 113 SControl 300)
+ ata3.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+ ata3.00: applying bridge limits
++ata3.00: configured for UDMA/100
+ ata4: SATA link down (SStatus 0 SControl 300)
+-ata2: SATA link down (SStatus 0 SControl 300)
+-ata1: SATA link down (SStatus 0 SControl 300)
++ata5: SATA link down (SStatus 0 SControl 300)
+ ata6: SATA link down (SStatus 0 SControl 300)
+-ata3.00: configured for UDMA/100
+-scsi 2:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
++scsi 2:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 0 CCS
+ sr 2:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+ cdrom: Uniform CD-ROM driver Revision: 3.20
+ sr 2:0:0:0: Attached scsi generic sg0 type 5
+-Freeing unused kernel image (initmem) memory: 2932K
+-Write protecting the kernel read-only data: 30720k
+-Freeing unused kernel image (text/rodata gap) memory: 1588K
+-Freeing unused kernel image (rodata/data gap) memory: 88K
++Write protecting the kernel read-only data: 1296k
+ x86/mm: Checked W+X mappings: passed, no W+X pages found.
+ Run /init as init process

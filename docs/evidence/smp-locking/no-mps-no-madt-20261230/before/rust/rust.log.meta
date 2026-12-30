@@ -1,0 +1,5 @@
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (0859c9208a77e853ca8d54fd631fda424cbe573bde464a1217ba49afbc218f81)
+# initramfs: /tmp/opencode/initrd-scan-duplicate.cpio (b88381fb46b98bef77bdf657cb0def9b79c6cd6cc49bc9ae6aff0b0a69580c0e)
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr acpi_apic_instance=3
+# qemu_exit=0 timeout=60s
