@@ -15,8 +15,8 @@ cascade request, and implements PIC SCI/GSI registration, PIC resource and
 legacy-IRQ paths, live `_PIC`/`_PRT` evaluation, and dynamic IRQ/MSI
 allocation.  The missing-instance and normal controls reach orderly shutdown;
 the missing control now has one-CPU UP topology and the reference link/ATA
-IRQ values, but repeated LAPIC/topology warnings and full log parity remain
-open.  Workspace `workspace-final2-20261230.log.gz` passed 2,228 tests, and
+IRQ values, but full repeated LAPIC/topology warning stack traces and full log
+parity remain open.  Workspace `workspace-final2-20261230.log.gz` passed 2,228 tests, and
 final build job `c316a2aff578` verified image `abd8dcaf…`.  Final3 matrix job
 `661839538a6a` passed 20/20 on that image with complete raw logs; its evidence
 is in `final3-matrix/`.  The truncated final2 capture and successful diagnostic
@@ -40,6 +40,16 @@ all-enabled and disabled-CPU controls reach orderly shutdown; the disabled
 control still lacks the reference hot-add event.  This is partial evidence,
 not a fallback-completion claim.
 
+The repeated-warning implementation in
+`docs/evidence/smp-locking/repeated-warnings-20261230/` adds independent
+`WARN_ON_ONCE` call-site state and the real second LAPIC/boot-APIC registration
+after the missing-MADT MPS disable.  Final workspace job `ba4307754bca` passed
+2,234 tests; image `7044a554…` passed verification; matrix job `5690d58c78d0`
+passed 20/20 on all eight boots.  The missing control emits one stable warning
+identity at each site and shuts down; the valid control emits none.  Full C
+warning stack/register dumps remain open, so this is not full log or fallback
+parity.
+
 The following remain open:
 
 1. Complete the late MPC state machine beyond the verified valid-entry path:
@@ -49,16 +59,17 @@ The following remain open:
    tested Q35 input; the early header caller, late MPS disable, early
    boot-APIC registration, UP topology, and IRQ2 cascade remain partial for
    the other configurations.
-2. Implement the missing-selected-MADT UP/MPS fallback's repeated
-   `register_lapic_address` and topology warnings, and complete full MSI and
-   proc/sysfs verification.  The two-MADT `acpi_apic_instance=3`
-   counterexample was observed reaching one-CPU UP/PIC boot and reference
-   link/ATA IRQ values, but its fresh raw-log differential, repeated warnings,
-   full interrupt-table parity, and remaining lifetime gates are not closed;
-   a one-CPU shortcut is not parity.  The link descriptor flag decoding,
-   nonzero `_PRT` SourceIndex handling, persistent penalty state, diagnostic
-   ordering, and runtime named-integer writes are implemented and host-tested;
-   their replacement full payload matrix passed with complete raw logs.
+2. Complete the full warning stack/register-dump behavior and the remaining
+   missing-selected-MADT UP/MPS fallback, MSI, and proc/sysfs verification.
+   The two-MADT `acpi_apic_instance=3` counterexample now reaches one-CPU UP/PIC
+   boot with one stable warning identity at each repeated registration site;
+   the valid control emits no warnings.  Full C stack/register details,
+   interrupt-table parity, and remaining lifetime gates are not closed; a
+   one-CPU shortcut or stable warning line is not parity.  The link descriptor
+   flag decoding, nonzero `_PRT` SourceIndex handling, persistent penalty
+   state, diagnostic ordering, and runtime named-integer writes are implemented
+   and host-tested; their replacement full payload matrix passed with complete
+   raw logs.
 3. Differential-test malformed MPC extents and unknown entries.  The current
    bounded errors are deliberate safe-boundary behavior, not a claim of C
    out-of-bounds/read/dump parity.

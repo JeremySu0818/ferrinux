@@ -9359,6 +9359,9 @@ struct F16eState {
     mpf_base: u64,
     /// `mp_lapic_addr` after the early MPS/default registration.
     lapic_address: u64,
+    /// The `WARN_ON_ONCE(mp_lapic_addr)` call-site state in
+    /// `register_lapic_address`; it is independent of the topology warning.
+    lapic_warn_once: printk::WarnOnce,
     /// `num_procs` from the late MPS processor entries.
     num_procs: usize,
 }
@@ -9370,6 +9373,7 @@ impl F16eState {
             mpf_found: false,
             mpf_base: 0,
             lapic_address: 0,
+            lapic_warn_once: printk::WarnOnce::new(),
             num_procs: 0,
         }
     }
@@ -9512,27 +9516,65 @@ fn f16e_mpc_error(error: mpparse::MpcError, bytes: &[u8]) {
     unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = false };
 }
 
-/// The early `register_lapic_address` state owner.  A second registration is
-/// not silently collapsed: its WARN/stack-trace behavior is still open.
+/// Render the stable identity of the pinned `WARN_ON_ONCE(mp_lapic_addr)`
+/// site.  The payload does not have a C kernel unwinder or the reference
+/// build's register dump; those compiler-specific details remain an explicit
+/// gap rather than being fabricated here.
+fn f16e_warn_lapic_address() {
+    record_warn(|co| {
+        co.bytes(b"WARNING: arch/x86/kernel/apic/apic.c:2098 at register_lapic_address, CPU#0: swapper/0");
+    });
+}
+
+/// The early `register_lapic_address` state owner.  Every call evaluates the
+/// condition before replacing `mp_lapic_addr`; a repeated call still performs
+/// the fixmap/read and boot-APIC registration even when its warning is
+/// suppressed by the once flag.
 fn f16e_register_lapic_address(address: u64) {
-    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16E_STATE) };
-    if st.lapic_address != 0 {
-        panic_model_f16(b"mps-lapic-twice", address);
+    let warn = {
+        let st = unsafe { &mut *core::ptr::addr_of_mut!(F16E_STATE) };
+        st.lapic_warn_once.evaluate(st.lapic_address != 0).emit
+    };
+    if warn {
+        f16e_warn_lapic_address();
     }
-    st.lapic_address = address;
-    let missing_madt = unsafe { !(*core::ptr::addr_of!(F15B_STATE)).acpi_lapic };
-    let already_registered =
-        unsafe { (*core::ptr::addr_of!(F16D3_STATE)).boot_cpu_apic_id != F16D3_BAD_APICID };
-    if missing_madt && !already_registered {
-        // apic_set_fixmap(true) in register_lapic_address reads the boot APIC
-        // ID and performs the first topology_register_boot_apic.  Do not hold
-        // the F16E mutable reference across the MMIO/topology consumer.
+    unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).lapic_address = address };
+
+    // apic_set_fixmap(true) reads the boot APIC and calls
+    // topology_register_boot_apic only in xAPIC mode.  Do not hold the F16E
+    // mutable reference across the MMIO/topology consumer.
+    let apicbase = unsafe { rdmsr_leg(0x1b) };
+    if apicbase & (1 << 10) == 0 {
         let boot_apic =
             (unsafe { rd32(apic_bsp_addr() + apic::apicdef::APIC_ID as usize) } >> 24) & 0xff;
         let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
-        st.boot_cpu_apic_id = boot_apic;
-        f16d3_topo_register_apic(st, boot_apic, F16D3_CPU_ACPIID_INVALID, true);
+        f16d3_topology_register_boot_apic(st, boot_apic);
     }
+}
+
+/// The x86_64 `init_apic_mappings` fallback at setup.c:1245.  A configured
+/// SMP/ACPI path returns without touching the early registration.  After the
+/// late ACPI missing-MADT arm clears `smp_found_config`, the x86_64
+/// `detect_init_APIC` arm registers the architectural default address, which
+/// is the second registration in the pinned missing-instance sequence.
+fn f16e_init_apic_mappings() {
+    // Keep the configured SMP/ACPI path free of any new APIC access.  The
+    // fallback below returns before detect_init_APIC in x2APIC mode; the
+    // payload's existing early-APIC model uses the live APICBASE bit for this
+    // distinction, so do not manufacture a second xAPIC registration/warning.
+    if unsafe { (*core::ptr::addr_of!(F16E_STATE)).smp_found_config } {
+        return;
+    }
+    if unsafe { rdmsr_leg(0x1b) } & (1 << 10) != 0 {
+        return;
+    }
+    // The x86_64 detect_init_APIC arm requires X86_FEATURE_APIC.  The
+    // no-APIC/disable facility path is not modeled by this payload; retain a
+    // loud gate instead of claiming that it registered a LAPIC.
+    if cpuid_leaf(1).3 & (1 << 9) == 0 {
+        panic_model_f16(b"f16e-no-apic", 0);
+    }
+    f16e_register_lapic_address(apic::apicdef::APIC_DEFAULT_PHYS_BASE as u64);
 }
 
 const F16E_CPU_ENABLED: u8 = 1;
@@ -12445,6 +12487,9 @@ struct F16d3State {
     cpu_to_apicid: [u32; F16D3_NR_CPUS],
     cpu_to_acpiid: [u32; F16D3_NR_CPUS],
     boot_cpu_apic_id: u32,
+    /// The `WARN_ON_ONCE(boot_cpu_apic_id != BAD_APICID)` call-site state in
+    /// `topology_register_boot_apic`.
+    boot_warn_once: printk::WarnOnce,
     real_bsp_apic_id: u32,
     /// topology.c:66 — INITIALIZED to 1 (CPU #0 reserved for the
     /// boot CPU; the boot branch of topo_register_apic consumes it
@@ -12486,6 +12531,7 @@ impl F16d3State {
             cpu_to_apicid: [F16D3_BAD_APICID; F16D3_NR_CPUS],
             cpu_to_acpiid: [F16D3_CPU_ACPIID_INVALID; F16D3_NR_CPUS],
             boot_cpu_apic_id: F16D3_BAD_APICID,
+            boot_warn_once: printk::WarnOnce::new(),
             real_bsp_apic_id: F16D3_BAD_APICID,
             nr_assigned_cpus: 1,
             nr_disabled_cpus: 0,
@@ -12680,6 +12726,26 @@ fn f16d3_topo_register_apic(st: &mut F16d3State, apic_id: u32, acpi_id: u32, pre
         }
         f16d3_set_bit(&mut st.apic_maps[dom], bit);
     }
+}
+
+/// `topology_register_boot_apic` (topology.c:282-288).  The warning is
+/// evaluated before replacing the boot ID, but registration and the
+/// `topo_register_apic` call happen on every invocation, including calls whose
+/// warning was suppressed by the once flag.
+fn f16d3_topology_register_boot_apic(st: &mut F16d3State, apic_id: u32) {
+    let warn = st
+        .boot_warn_once
+        .evaluate(st.boot_cpu_apic_id != F16D3_BAD_APICID)
+        .emit;
+    if warn {
+        // As with the LAPIC site, only the stable warning identity is rendered;
+        // the reference's compiler-specific register/stack dump remains open.
+        record_warn(|co| {
+            co.bytes(b"WARNING: arch/x86/kernel/cpu/topology.c:284 at topology_register_boot_apic, CPU#0: swapper/0");
+        });
+    }
+    st.boot_cpu_apic_id = apic_id;
+    f16d3_topo_register_apic(st, apic_id, F16D3_CPU_ACPIID_INVALID, true);
 }
 
 /// topology.c:126-201 check_for_real_bsp (ALL arms live-dispatched);
@@ -13049,8 +13115,7 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     if st.boot_cpu_apic_id == F16D3_BAD_APICID {
         let boot_apic =
             (unsafe { rd32(apic_bsp_addr() + apic::apicdef::APIC_ID as usize) } >> 24) & 0xff;
-        st.boot_cpu_apic_id = boot_apic;
-        f16d3_topo_register_apic(st, boot_apic, F16D3_CPU_ACPIID_INVALID, true);
+        f16d3_topology_register_boot_apic(st, boot_apic);
     }
 
     // ---- (3) the acpi_parse_madt_lapic_entries walk (boot.c:1057-
@@ -13110,8 +13175,7 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     // :467-470 the fake-boot-APIC leg — unreachable here (the boot
     // registration ran above), kept honest:
     if st.boot_cpu_apic_id == F16D3_BAD_APICID {
-        st.boot_cpu_apic_id = 0;
-        f16d3_topo_register_apic(st, 0, F16D3_CPU_ACPIID_INVALID, true);
+        f16d3_topology_register_boot_apic(st, 0);
     }
     let mut assigned = st.nr_assigned_cpus;
     let mut disabled = st.nr_disabled_cpus;
@@ -33522,6 +33586,11 @@ fn mb5c_memory_accounting(zp: usize) {
         // before the last APIC mapping/topology consumers.  Its guards
         // preserve the normal ACPI+IO-APIC early return.
         f16e_parse_late_smp_config();
+
+        // setup.c:1245: the last APIC mapping opportunity.  This is a no-op
+        // for a configured SMP/ACPI path and performs the repeated default
+        // LAPIC/boot-APIC registration after the missing-MADT MPS disable.
+        f16e_init_apic_mappings();
 
         // --- F.16d-3: topology_init_possible_cpus (setup.c:1247 —
         // after acpi_boot_init/init_apic_mappings :1241/:1245, before

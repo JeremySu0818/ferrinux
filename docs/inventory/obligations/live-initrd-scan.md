@@ -29,21 +29,21 @@ The following remain open and must not be inferred from that result:
    fidelity, IOAPIC misroute statistics, and Intel/Centaur `_PDC` handling.
 5. Missing-selected-MADT fallback: early `acpi_apic_instance` parsing,
    instance-aware lookup, and `check_multiple_madt` warnings are implemented
-   for present tables.  The early MPS header caller is also implemented and
-   matches the reference header differential.  If the selected instance is
-   absent (the two-MADT `acpi_apic_instance=3` fixture), Linux continues through
-   its UP/MPS fallback with one-CPU topology and IRQ changes; the partial late
-   candidate now reaches the MPS header, MPS-disable line, and one-CPU topology,
-   but still stops at fixed four-CPU boot-window geometry and PIC/virtual-wire
-   gates.  The pinned path also needs late MPC parsing, the repeated
-   `register_lapic_address` warning and stack trace, and complete UP/PIC
-   routing, so a topology-only shortcut is not parity.  Current reference and
-   candidate logs are preserved in
+   for present tables.  The early MPS header caller matches the reference
+   header differential.  The repeated-registration unit now emits one stable
+   warning identity at each repeated LAPIC/boot-APIC site and reaches orderly
+   shutdown in the two-MADT `acpi_apic_instance=3` fixture; the valid control
+   emits no warnings.  Full C warning stack/register dumps, complete UP/PIC
+   routing, late/default/malformed MPC behavior, and other parity gates remain
+   open, so this is not a topology-only or full-fallback completion claim.
+   Current reference and candidate logs are preserved in
    `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`,
-   `docs/evidence/smp-locking/mps-early-20261230/`, and
-   `docs/evidence/smp-locking/mps-late-20261230/`.  The shared MPS parsing
-   primitives are recorded separately in [live-mpparse.md](live-mpparse.md);
-   their presence does not close this fallback or the malformed-MPC parity gap.
+   `docs/evidence/smp-locking/mps-early-20261230/`,
+   `docs/evidence/smp-locking/mps-late-20261230/`, and
+   `docs/evidence/smp-locking/repeated-warnings-20261230/`.  The shared MPS
+   parsing primitives are recorded separately in
+   [live-mpparse.md](live-mpparse.md); their presence does not close this
+   fallback or the malformed-MPC parity gap.
 
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not

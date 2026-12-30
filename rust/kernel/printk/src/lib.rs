@@ -114,6 +114,44 @@ pub const KERN_NOTICE: u8 = 5;
 /// `KERN_ERR` severity (pci-gap pr_err arm).
 pub const KERN_ERR: u8 = 3;
 
+/// The result of evaluating one `WARN_ON_ONCE` call site.
+///
+/// The C macro returns the condition on every evaluation, including an
+/// evaluation whose warning was suppressed by the once flag.  Keeping both
+/// bits avoids accidentally turning a suppressed warning into a false branch
+/// condition for callers such as `topology_init_possible_cpus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WarnOnceResult {
+    pub condition: bool,
+    pub emit: bool,
+}
+
+/// Per-call-site state for `WARN_ON_ONCE` (`include/asm-generic/bug.h`).
+///
+/// Each instance represents one macro expansion, not a global warning
+/// counter.  A true condition consumes the once flag even when an earlier
+/// evaluation already emitted the warning; a false condition does not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WarnOnce {
+    emitted: bool,
+}
+
+impl WarnOnce {
+    pub const fn new() -> Self {
+        WarnOnce { emitted: false }
+    }
+
+    /// Evaluate the condition and report whether this evaluation must render
+    /// the warning.  The condition bit is preserved for macro-return users.
+    pub fn evaluate(&mut self, condition: bool) -> WarnOnceResult {
+        let emit = condition && !self.emitted;
+        if condition {
+            self.emitted = true;
+        }
+        WarnOnceResult { condition, emit }
+    }
+}
+
 /// `enum printk_info_flags` (internal.h:54-59).
 pub const LOG_FORCE_CON: u8 = 1;
 /// text ended with a newline.

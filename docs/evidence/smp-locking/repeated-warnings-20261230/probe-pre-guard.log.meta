@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (3d76dc1af9c7c846531d39e0a1e609486cc39af71e77a2514351613356a5f2fc)
+# initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/duplicate-madt-20261230/initrd-scan-duplicate.cpio
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 acpi_apic_instance=3
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=99 timeout=30s
+# date_utc: 2026-12-30T05:53:26+00:00
