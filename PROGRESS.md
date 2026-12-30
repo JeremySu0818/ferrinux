@@ -4,20 +4,23 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Commit `c5375c9a` added initrd ACPI overrides and hot-add registration/binding;
-its workspace `cb170c17381e` and retry matrix `2930454692bc` passed. Evidence:
-`docs/evidence/smp-locking/hotadd-initrd-20261230/`. Registration does not imply
-an online transition.
+The current XArray-backed IDA unit adds `rust/lib/idr`, real ACPI per-HID
+instances, and pinned first-entry/range regressions.  Its final workspace
+exercise passed 2,195 tests with no failures or ignored cases, and a 507-step
+pinned-C differential matched in debug and release.  The final2 payload
+build/verify passed on image
+`88e80c3e21360cf987e795492f853f01ebcfe75646a989ca02e5c46c9a407314`; matrix
+job `191dc1c9eb21` passed 20/20 (one permitted PIT retry on reg256).  Evidence:
+`docs/evidence/smp-locking/ida-xarray-20261230/`.  The bounded bitmap pool,
+serialized host model, per-HID object removal, and permanent production
+outgoing-CPU `call_rcu` producer remain open.
 
-Commit `e174e400` fixed XArray node-free CPU ownership; its workspace and final
-matrix passed. Commit `a6d611d8` enables conditional EFER.NXE on BSP/AP entry
-paths and NX on uncovered huge PMDs. Workspace `8d9952b0bd39` passed 2,181 tests
-with no failures or ignored cases. Image `0b92ee2f…` passed build/verify, matrix
-`dbf0a7aaea47` passed 20/20 with eight complete panic-free boots and zero W+X
-pages, and final remove/reinsert matched the reference. Next: connect a permanent
-payload XArray/SLUB producer through a real vmalloc caller. The uncompressed
-layout retains its pre-existing `f15 tables rsdp-bootparam` sentinel; general
-AML, scheduler/IRQ, `maxcpus>4`, lifetime, and duplicate `-acpitable` remain open.
+Prior verified units: `c5375c9a` (initrd ACPI/hot-add; registration does not
+online a CPU), `e174e400` (XArray node-free ownership), and `a6d611d8`
+(NX/W+X; image `0b92ee2f…`, matrix `dbf0a7aaea47`).  The uncompressed layout
+retains `f15 tables rsdp-bootparam`; general AML, scheduler/IRQ, `maxcpus>4`,
+lifetime, and duplicate `-acpitable` remain open.  Next: connect a permanent
+production XArray/SLUB `call_rcu` producer through a real vmalloc caller.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

@@ -1,0 +1,35 @@
+Final2 IDA/XArray payload matrix review — 2026-12-30
+
+Job: 191dc1c9eb21
+Receipt: state=passed, exit=0, HEAD=a86bebb2b062d6fca766d58018ba0c563c50d043,
+snapshot=live.  The receipt and launcher output are preserved as
+matrix-job-final2.json and matrix-driver-final2.log.
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 88e80c3e21360cf987e795492f853f01ebcfe75646a989ca02e5c46c9a407314
+The same hash appears in build-record-final2.json, image-final2.sha256, and
+all eight final metadata files.  `xtask verify` passed before the matrix.
+
+Result: 20/20 DIFF-PASS.  Every cmp-*.txt file was inspected.  The eight final
+raw logs were inspected in full; each contains
+`FERRINUX-INIT: done, requesting orderly shutdown` and
+`x86/mm: Checked W+X mappings: passed, no W+X pages found.`  Metadata records
+qemu_exit=99 for every final boot.
+
+Attempts: reg256 required attempt 2 because attempt 1 hit the harness's
+recognized `tsc era pit-fail` platform flake and timed out after 180 seconds;
+its raw log and runner verdict are retained under logs/attempts/.  Attempt 2
+reached the model and exited through isa-debug-exit.  Every other boot reached
+the model on attempt 1.  No non-PIT retry or suppressed failure is claimed.
+
+Tested input identity: the 14 staged Rust/tool/test raw entries in
+staged-inputs-final2.txt match the workspace-final2.log header exactly.  At
+review there were no unstaged or untracked files under rust/, tools/, or tests/.
+The HEAD and pinned reference are a86bebb2b062d6fca766d58018ba0c563c50d043 and
+d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5 respectively.
+
+Raw evidence: matrix-logs-final2.tar.gz contains the complete matrix directory,
+including attempts, final logs, metadata, and all comparisons.  This is normal
+compressed-boot evidence only; it does not exercise ACPI hot-add allocation or
+an outgoing-CPU RCU callback and does not close the SMP/production-producer
+obligations.

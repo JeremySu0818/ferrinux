@@ -1,0 +1,15 @@
+[package]
+name = "idr"
+version = "0.0.0"
+edition = "2021"
+description = "Ferrinux XArray-backed IDA allocator (lib/idr.c and include/linux/idr.h, pinned v7.3.9)"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+bench = false
+
+[dependencies]
+rcu = { path = "../../kernel/rcu" }
+xarray = { path = "../xarray" }

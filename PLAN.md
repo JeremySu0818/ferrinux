@@ -22,11 +22,14 @@ Retrieval limits never limit verification or implementation.
 
 ## Current milestone after `a6d611d8`
 
-Keep `smp` active/`recheck`. The NX/W+X unit is committed and verified on image
-`0b92ee2f…`. Next establish a real payload vmalloc/XArray producer with explicit
-CPU ownership and stable callback storage, then observe migration through the
-production ACPI offline caller. Preserve the uncompressed-layout sentinel and
-all other gates; do not substitute a synthetic callback or force a result.
+Keep `smp` active/`recheck`. The XArray-backed IDA unit has host, pinned
+differential, final2 payload build/verify, and matrix job `191dc1c9eb21`
+20/20 evidence on image `88e80c3e…` in
+`docs/evidence/smp-locking/ida-xarray-20261230/`. Next establish a real
+production vmalloc/XArray/SLUB producer with explicit CPU ownership and stable
+callback storage, then observe migration through the production ACPI offline
+caller. Preserve the uncompressed-layout sentinel and all other gates; do not
+substitute a synthetic callback or force a result.
 
 ## Dependency closure
 

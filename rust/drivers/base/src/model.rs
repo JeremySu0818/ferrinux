@@ -516,6 +516,9 @@ const ZERO_PRINT: PrintRec = PrintRec {
 };
 
 impl DeviceModel {
+    // This is a copied zeroed template, not a shared mutable static.  The
+    // XArray/IDA fields own their atomics independently in each destination.
+    #[allow(clippy::declare_interior_mutable_const)]
     pub const NEW: DeviceModel = DeviceModel {
         devices: [ZERO_DEV; NDEV],
         buses: [ZERO_BUS; NBUS],
@@ -528,9 +531,7 @@ impl DeviceModel {
         virtual_kobj: NIL,
         platform_bus: NONE,
         faux_bus_root: NONE,
-        devid_ida: crate::ida::Ida {
-            bits: [0; crate::ida::IDA_MAX / 64],
-        },
+        devid_ida: crate::ida::Ida::new(),
         memories: [crate::memory::ZERO_MEMORY; NMEM],
         node_devices: [crate::nodedev::ZERO_NODE; NNODE],
         cpus: [crate::cpudev::ZERO_CPU; NCPUS],

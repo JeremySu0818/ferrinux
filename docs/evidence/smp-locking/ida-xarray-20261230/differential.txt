@@ -1,0 +1,35 @@
+Pinned C versus Rust IDA differential, 2026-12-30
+
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Rust candidate: staged rust/lib/idr and its XArray dependencies
+Generator seed: 0x1DA (507 mixed operations)
+
+The temporary pinned userspace radix-tree export was used without modifying
+the reference checkout.  The operation stream mixed alloc_min, alloc_max,
+alloc_range, free, find_first_range, exists, and destroy, including invalid
+frees and reversed ranges.  The compared streams are differential-c.out,
+differential-rust.out, and differential-rust-release.out.
+
+C probe build (from tools/testing/radix-tree in that temporary export):
+  gcc -I../shared -I. -I../../include -I../../arch/x86/include -I../../../lib \
+    -g -Og -Wall -D_LGPL_SOURCE -fsanitize=address -fsanitize=undefined \
+    /tmp/opencode/ida-differential/probe.c xarray-shared.o radix-tree.o idr.o \
+    linux.o slab.o find_bit.o bitmap.o hweight.o vsprintf.o \
+    -fsanitize=address -fsanitize=undefined -lpthread -lurcu \
+    -o /tmp/opencode/ida-differential/probe-c
+
+Runs:
+  /tmp/opencode/ida-differential/probe-c > differential-c.out
+  cargo run --manifest-path /tmp/opencode/ida-differential/Cargo.toml --offline \
+    > differential-rust.out
+  cargo run --release --manifest-path /tmp/opencode/ida-differential/Cargo.toml \
+    --offline > differential-rust-release.out
+
+Both `cmp differential-c.out differential-rust.out` and
+`cmp differential-c.out differential-rust-release.out` exited 0.  Each stream
+has 507 result lines.
+
+Scope limit: this is an external return-value comparison, not proof of the
+internal allocation path for every input.  It does not compare warning text,
+inject allocation failures, exercise concurrent callers, or cover the full
+INT_MAX domain.  Those obligations remain open in live-ida-xarray.md.

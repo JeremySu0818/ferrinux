@@ -1,0 +1,23 @@
+{
+  "id": "c6fcc3570d16",
+  "state": "passed",
+  "started": 1798595057.8385437,
+  "head": "a86bebb2b062d6fca766d58018ba0c563c50d043",
+  "snapshot": "live",
+  "why": "Run the IDA/XArray payload boot matrix",
+  "work": "Review the staged IDA diff and prepare the remaining production-caller analysis while the disposable VMs boot",
+  "resume": "Inspect every matrix comparison and raw boot log, then continue the production RCU producer work",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh ida-xarray-20261230",
+  "log": "/tmp/opencode/ida-xarray-matrix-20261230-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2704516,
+  "exit": 0,
+  "ended": 1798595073.2306185,
+  "delivered_at": 1798595073.4549725
+}

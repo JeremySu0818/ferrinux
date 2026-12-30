@@ -24,7 +24,11 @@ dependencies = [
 name = "acpi-parse"
 version = "0.0.0"
 dependencies = [
+ "idr",
+ "rcu",
  "resource",
+ "task",
+ "xarray",
 ]
 
 [[package]]
@@ -92,12 +96,14 @@ version = "0.0.0"
 dependencies = [
  "buddy",
  "fs-core",
+ "idr",
  "kobject",
  "memblock",
  "rcu",
  "resource",
  "slub",
  "task",
+ "xarray",
 ]
 
 [[package]]
@@ -182,6 +188,14 @@ name = "i8259"
 version = "0.0.0"
 dependencies = [
  "apic",
+]
+
+[[package]]
+name = "idr"
+version = "0.0.0"
+dependencies = [
+ "rcu",
+ "xarray",
 ]
 
 [[package]]

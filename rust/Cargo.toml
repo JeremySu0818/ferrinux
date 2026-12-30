@@ -99,6 +99,7 @@ members = [
     "lib/rbtree",
     "lib/llist",
     "lib/xarray",
+    "lib/idr",
     "lib/list",
     "lib/kobject",
     "drivers/base",

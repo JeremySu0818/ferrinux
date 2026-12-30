@@ -45,10 +45,16 @@ pub const MAX_DEVICES: usize = 128;
 /// ids string capacity (ACPI IDs are 7 characters; `_CLS`-shaped
 /// longer strings are out of this slice).
 pub const ID_BYTES: usize = 8;
-/// BUS ID capacity ("<7-char hid>:<2 hex>").
-pub const BID_BYTES: usize = 16;
+/// `acpi_bus_id` is the pinned `typedef char acpi_bus_id[8]`.
+pub const BUS_ID_BYTES: usize = 8;
+/// Storage for `dev_set_name("%s:%02x", hid, instance)`.  The modeled HID
+/// can occupy eight bytes; eight hexadecimal digits cover the IDA's full
+/// nonnegative `int` range without truncating the instance.
+pub const DEV_NAME_BYTES: usize = 24;
 /// Path capacity for child-object lookups.
 const PATH_BUF: usize = 96;
+/// `ACPI_NAMESEG_SIZE`: the single-name buffer is four name bytes plus NUL.
+const ACPI_NAME_SEGMENT_BYTES: usize = 4;
 
 /// `struct acpi_hardware_id` list (ids in `_HID`-first order).
 #[derive(Clone, Copy)]
@@ -133,7 +139,7 @@ pub struct AcpiDevice<'n> {
     /// (scan.c:774) — the `PNP0C01:00` / `LNXPWRBN:00` string
     /// `dev_info` renders and `acpi_create_platform_device` uses as
     /// the platform-device name.
-    pub dev_name: [u8; BID_BYTES],
+    pub dev_name: [u8; DEV_NAME_BYTES],
     pub dev_name_len: usize,
     /// `device->pnp.bus_id` (`acpi_device_bid`, acpi_bus.h:237):
     /// the namespace SINGLE_NAME segment (`acpi_device_get_busid`
@@ -142,7 +148,7 @@ pub struct AcpiDevice<'n> {
     /// (scan.c:1252-1256). Consumed by pnpacpi's `dev->name`
     /// (pnpacpi core.c:251) and the button probe's
     /// `"%s [%s]"` print (button.c:766).
-    pub bus_id: [u8; BID_BYTES],
+    pub bus_id: [u8; BUS_ID_BYTES],
     pub bus_id_len: usize,
     /// `device->device_type` (one of the `BUS_TYPE_*` values).
     pub device_type: u8,
@@ -189,9 +195,9 @@ impl<'n> DeviceSet<'n> {
                 sta: 0,
                 present: false,
                 enabled: false,
-                dev_name: [0; BID_BYTES],
+                dev_name: [0; DEV_NAME_BYTES],
                 dev_name_len: 0,
-                bus_id: [0; BID_BYTES],
+                bus_id: [0; BUS_ID_BYTES],
                 bus_id_len: 0,
                 device_type: BUS_TYPE_DEVICE,
             }; MAX_DEVICES],
@@ -227,15 +233,15 @@ pub fn eisa_id_to_string(v: u32) -> [u8; 7] {
 }
 
 /// The per-HID BUS-ID instance counters (`acpi_bus_id_list` +
-/// per-entry `instance_ida`; the fixture set never frees, so the
-/// ascending counter equals `ida_alloc`'s lowest-free). Public
-/// because the baseline list is SHARED between the namespace scan
-/// and `acpi_bus_scan_fixed` — the caller threads one table through
-/// both passes.
+/// per-entry `instance_ida`).  Each entry owns a real XArray-backed IDA;
+/// the baseline list is SHARED between the namespace scan and
+/// `acpi_bus_scan_fixed`, so the caller threads one table through both
+/// passes.  Bus-id object removal after `ida_is_empty` remains a separate
+/// lifetime obligation; freeing an ID never drops a live XArray here.
 pub struct HidCounters {
     keys: [[u8; ID_BYTES]; MAX_DEVICES],
     lens: [usize; MAX_DEVICES],
-    next: [u32; MAX_DEVICES],
+    ids: [Option<idr::Ida>; MAX_DEVICES],
     n: usize,
 }
 
@@ -246,29 +252,32 @@ impl Default for HidCounters {
 }
 
 impl HidCounters {
-    /// `const` so the payload can keep the table out of the boot
-    /// stack's reach (static storage; a 1.5 KiB frame local next to
-    /// the 40 KiB DeviceSet was part of a boot-stack overflow).
+    /// `const` so the payload can keep the table, including its XArray
+    /// back-pointers, out of the boot stack's reach.  Static storage avoids
+    /// the large frame local that caused the earlier boot-stack overflow.
     pub const fn new() -> Self {
         HidCounters {
             keys: [[0; ID_BYTES]; MAX_DEVICES],
             lens: [0; MAX_DEVICES],
-            next: [0; MAX_DEVICES],
+            ids: [const { None }; MAX_DEVICES],
             n: 0,
         }
     }
     /// `acpi_device_bus_id_match` + `acpi_device_set_name`'s
     /// `ida_alloc`: return this device's instance number, inserting a
-    /// new per-HID entry as needed.
-    fn alloc(&mut self, hid: &[u8]) -> AcpiResult<u32> {
+    /// new per-HID entry as needed.  A failed first allocation rolls back
+    /// the new bus-id object just as `acpi_device_add`'s error path does.
+    pub fn alloc(&mut self, hid: &[u8]) -> AcpiResult<u32> {
         if hid.len() > ID_BYTES {
             return Err(AcpiErr::DevIdsLimit);
         }
         for k in 0..self.n {
             if self.keys[k][..self.lens[k]] == *hid {
-                let r = self.next[k];
-                self.next[k] += 1;
-                return Ok(r);
+                let id = self.ids[k].get_or_insert_with(idr::Ida::new).ida_alloc();
+                if id < 0 {
+                    return Err(AcpiErr::IdAlloc(id));
+                }
+                return Ok(id as u32);
             }
         }
         if self.n == MAX_DEVICES {
@@ -277,19 +286,48 @@ impl HidCounters {
         let k = self.n;
         self.keys[k][..hid.len()].copy_from_slice(hid);
         self.lens[k] = hid.len();
-        self.next[k] = 1;
+        self.ids[k] = Some(idr::Ida::new());
         self.n += 1;
-        Ok(0)
+        let id = self.ids[k].as_mut().unwrap().ida_alloc();
+        if id < 0 {
+            self.ids[k] = None;
+            self.n -= 1;
+            return Err(AcpiErr::IdAlloc(id));
+        }
+        Ok(id as u32)
+    }
+
+    /// `acpi_device_cleanup`'s per-HID `ida_free` operation.  Returns false
+    /// when the HID has no bus-id object, matching the list walk's no-op leg.
+    pub fn free(&mut self, hid: &[u8], instance: u32) -> bool {
+        for k in 0..self.n {
+            if self.keys[k][..self.lens[k]] == *hid {
+                if let Some(ida) = self.ids[k].as_mut() {
+                    ida.ida_free(instance as i32);
+                    return true;
+                }
+                return false;
+            }
+        }
+        false
+    }
+
+    /// `ida_is_empty` for the per-HID object, used by cleanup to decide
+    /// whether the bus-id entry itself can be released.
+    pub fn is_empty(&self, hid: &[u8]) -> bool {
+        for k in 0..self.n {
+            if self.keys[k][..self.lens[k]] == *hid {
+                return self.ids[k].as_ref().is_none_or(idr::Ida::is_empty);
+            }
+        }
+        true
     }
 }
 
-fn write_bid(bid: &mut [u8; BID_BYTES], hid: &[u8], instance: u32) -> AcpiResult<usize> {
-    if hid.len() + 4 > BID_BYTES {
-        return Err(AcpiErr::DevIdsLimit);
-    }
-    bid[..hid.len()].copy_from_slice(hid);
-    bid[hid.len()] = b':';
-    let lo = (instance & 0xff) as u8;
+pub fn write_bid(bid: &mut [u8; DEV_NAME_BYTES], hid: &[u8], instance: u32) -> AcpiResult<usize> {
+    // `%02x` is a minimum width, not a byte truncation.  Eight hexadecimal
+    // digits cover the complete u32 instance range.  Check the actual output
+    // length before publishing any bytes so a capacity error is atomic.
     let hexn = |n: u8| -> u8 {
         if n < 10 {
             b'0' + n
@@ -297,9 +335,31 @@ fn write_bid(bid: &mut [u8; BID_BYTES], hid: &[u8], instance: u32) -> AcpiResult
             b'a' + (n - 10)
         }
     };
-    bid[hid.len() + 1] = hexn(lo >> 4);
-    bid[hid.len() + 2] = hexn(lo & 0xf);
-    Ok(hid.len() + 3)
+    let mut digits = [0u8; 8];
+    let mut nd = 0;
+    let mut value = instance;
+    loop {
+        digits[nd] = hexn((value & 0xf) as u8);
+        nd += 1;
+        value >>= 4;
+        if value == 0 {
+            break;
+        }
+    }
+    let width = nd.max(2);
+    let len = hid.len() + 1 + width;
+    if len > DEV_NAME_BYTES {
+        return Err(AcpiErr::DevIdsLimit);
+    }
+    bid[..hid.len()].copy_from_slice(hid);
+    bid[hid.len()] = b':';
+    for i in 0..width {
+        bid[hid.len() + 1 + i] = b'0';
+    }
+    for i in 0..nd {
+        bid[hid.len() + 1 + width - nd + i] = digits[nd - 1 - i];
+    }
+    Ok(len)
 }
 
 /// Namespace child lookup ("<path>.<name>").
@@ -451,7 +511,7 @@ pub fn enumerate_devices<'n, 'a>(
             Some(k) => &path[k + 1..],
             None => path,
         };
-        let mut bl = seg.len().min(BID_BYTES);
+        let mut bl = seg.len().min(ACPI_NAME_SEGMENT_BYTES);
         out.devs[i].bus_id[..bl].copy_from_slice(&seg.as_bytes()[..bl]);
         // "Clean up trailing underscores (if any)" (scan.c:1266-1271):
         // C walks `for (i = 3; i > 1; i--)` over the 4-byte

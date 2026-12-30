@@ -1,7 +1,7 @@
 package	manifest	normal_dependency_of_kernel_x86_64	integration_test_targets
 acpi-acpica	rust/drivers/acpi/acpica/Cargo.toml	yes	6
 acpi-button	rust/drivers/acpi/button/Cargo.toml	yes	1
-acpi-parse	rust/drivers/acpi/acpi-parse/Cargo.toml	yes	29
+acpi-parse	rust/drivers/acpi/acpi-parse/Cargo.toml	yes	30
 apic	rust/arch/x86/kernel/apic/Cargo.toml	yes	7
 arch-x86-mm	rust/arch/x86/mm/Cargo.toml	yes	1
 asymmetric-keys	rust/crypto/asymmetric_keys/Cargo.toml	yes	1
@@ -14,7 +14,7 @@ clockevents	rust/kernel/time/clockevents/Cargo.toml	yes	1
 clocksource	rust/kernel/time/clocksource/Cargo.toml	yes	2
 decompress-gz	rust/lib/decompress/Cargo.toml	yes	1
 drivers-ata	rust/drivers/ata/Cargo.toml	yes	2
-drivers-base	rust/drivers/base/Cargo.toml	yes	8
+drivers-base	rust/drivers/base/Cargo.toml	yes	10
 drivers-block-loop	rust/drivers/block/loop/Cargo.toml	yes	1
 drivers-hid	rust/drivers/hid/Cargo.toml	yes	1
 drivers-i2c	rust/drivers/i2c/Cargo.toml	yes	1
@@ -29,6 +29,7 @@ fs-binfmt-elf	rust/fs/binfmt-elf/Cargo.toml	yes	1
 fs-chardev	rust/fs/chardev/Cargo.toml	yes	1
 fs-core	rust/fs/core/Cargo.toml	yes	58
 i8259	rust/arch/x86/kernel/i8259/Cargo.toml	yes	2
+idr	rust/lib/idr/Cargo.toml	yes	0
 idt	rust/arch/x86/kernel/idt/Cargo.toml	yes	1
 init	rust/kernel/init/Cargo.toml	yes	1
 input	rust/drivers/input/Cargo.toml	yes	3

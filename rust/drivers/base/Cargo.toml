@@ -16,8 +16,10 @@ kobject = { path = "../../lib/kobject" }
 resource = { path = "../../kernel/resource" }
 slub = { path = "../../mm/slub" }
 buddy = { path = "../../mm/page_alloc" }
+idr = { path = "../../lib/idr" }
 
 [dev-dependencies]
 memblock = { path = "../../mm/memblock" }
 rcu = { path = "../../kernel/rcu" }
 task = { path = "../../kernel/task" }
+xarray = { path = "../../lib/xarray" }

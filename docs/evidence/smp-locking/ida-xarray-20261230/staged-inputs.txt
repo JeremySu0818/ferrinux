@@ -1,0 +1,13 @@
+:100644 100644 029fa1f5 a1479648 M	rust/Cargo.lock
+:100644 100644 4017e3c6 f1120f00 M	rust/Cargo.toml
+:100644 100644 4479018e 1c330987 M	rust/drivers/acpi/acpi-parse/Cargo.toml
+:100644 100644 d7c0528b 7cba15bb M	rust/drivers/acpi/acpi-parse/src/devices.rs
+:100644 100644 79b27218 6c2d8ae3 M	rust/drivers/acpi/acpi-parse/src/lib.rs
+:000000 100644 00000000 50d621f2 A	rust/drivers/acpi/acpi-parse/tests/ida.rs
+:100644 100644 acef2760 620d1bb4 M	rust/drivers/base/Cargo.toml
+:100644 100644 507dcd03 bed5fc18 M	rust/drivers/base/src/ida.rs
+:100644 100644 0bd51523 587884bb M	rust/drivers/base/src/model.rs
+:000000 100644 00000000 53e51007 A	rust/drivers/base/tests/ida_tests.rs
+:000000 100644 00000000 e7c9f716 A	rust/lib/idr/Cargo.toml
+:000000 100644 00000000 30b3a9b1 A	rust/lib/idr/src/lib.rs
+:100644 100644 807feced 92b3d426 M	rust/lib/xarray/src/lib.rs

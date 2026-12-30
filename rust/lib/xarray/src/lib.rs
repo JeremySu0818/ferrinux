@@ -235,9 +235,19 @@ impl XArray {
     /// The zero state (the C's XARRAY_INIT — xa_lock unlocked, flags 0,
     /// head NULL).
     pub const fn new() -> Self {
+        Self::new_flags(0)
+    }
+
+    /// Construct an XArray with the supplied initialization flags.
+    ///
+    /// This is the const form of `XARRAY_INIT`: the lock starts unlocked,
+    /// `xa_flags` is exactly `flags`, and `xa_head` is NULL.  Keeping the
+    /// flag word in the constructor lets static ID allocators use the
+    /// pinned `IDA_INIT_FLAGS` without a runtime initialization window.
+    pub const fn new_flags(flags: u32) -> Self {
         Self {
             xa_lock: QSpinlock::new(),
-            xa_flags: AtomicU32::new(0),
+            xa_flags: AtomicU32::new(flags),
             xa_head: AtomicU64::new(0),
         }
     }

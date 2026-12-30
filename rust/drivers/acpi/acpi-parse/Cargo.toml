@@ -12,3 +12,9 @@ bench = false
 
 [dependencies]
 resource = { path = "../../../kernel/resource" }
+idr = { path = "../../../lib/idr" }
+
+[dev-dependencies]
+rcu = { path = "../../../kernel/rcu" }
+task = { path = "../../../kernel/task" }
+xarray = { path = "../../../lib/xarray" }
