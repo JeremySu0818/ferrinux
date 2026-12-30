@@ -1,0 +1,4 @@
+:100644 100644 0a9bc9ee3250aef8564242fab6acffae2793fa98 0d60577ee3d0d58216cf1147cf95c5d7b446945c M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 fb123a96da327314cbb30085c9a81a05de428e24 bfa5fe49ea1db619caca01c322b4d26f253f38e3 M	rust/net/core/src/netlink.rs
+:100644 100644 c82c7e15e9a47132cf72deb6e4e5f1d21051bd93 35b82b2af643fef85abeb32446fcb56c4f4ffce1 M	rust/net/core/src/uevent.rs
+:100644 100644 b91f4f646ad746286142c30164e41b020ab42fc2 f24f95004804dc4d808ed39bdb063c05b629d15e M	rust/net/core/tests/userspace_uevent.rs

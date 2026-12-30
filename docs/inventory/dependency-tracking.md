@@ -357,6 +357,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   broadcast-send-error returns, blocking waits, listener RCU lifecycle, and
   the other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-no-enobufs-20261231/`.
+- The bounded `SO_RXQ_OVFL` follow-up adds per-socket boolean state and generic
+  set/get routing with pinned `valbool`, short-length, and fault behavior. Image
+  `933c6534…` passes `xtask verify`; workspace job `c31e78546d28` and a full
+  release workspace run each passed 2,388 tests, and the complete live
+  differential is `DIFF-PASS` at 542 bytes per side. The first matrix
+  `ccb1e6dd5c08` failed with a transient `flag2048` capture gap; rerun
+  `cf888395b975` passed 20/20 with no retries. Overflow ancillary delivery and
+  the other gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-rxq-ovfl-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

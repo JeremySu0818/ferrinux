@@ -1,0 +1,16 @@
+# baseline rust image: ba341b4ced7eb3f741f582a25a04028e36a20afefa4f5c5be414a8fe4b181d75
+# final workspace job: c31e78546d28 (exit 0; 2388 passed, 0 failed, 0 ignored)
+# workspace log sha256: c7d8d7d8b9c42d92141d00d238d03239da7c7b407a149994cc13b06e9b136811
+# baseline comparison: intentional DIFF-FAIL; before/comparison.txt sha256 222337b38331b2b9a6eacbc7b8dc0c02d9d8c7c1a4819eef244f532d34f09c41
+# reference baseline log sha256: bfc809b56eaff6441653626b4d473195b3a92ac39c2997900d307f81736f2cc1
+# rust baseline log sha256: 4e077ebe7d8ff2d6384686fa41a577fce6984154e300c1400ae808db4f023d93
+# probe source sha256: d1134243cae6da54d10ecf37eba7575888b1e5cb6faa93a18d70a8bacccc4c4b
+# probe initramfs sha256: 6063e26ef824372d48d184fc64f1991fb490fee9e262485a67f3c1a17160f4bd
+# candidate build job: 4f02d720b3d6 (exit 0)
+# candidate rust image: 933c6534a69c1dde93733b8e51ac79788c162b37ef1e0b3f39d078d32891e1f7
+# verify: exit 0; verify.log preserved
+# comparison: DIFF-PASS; complete transcript 542 bytes per side; comparison.txt sha256 15bef71c9565b3c98915de4fa90cd35442e857aea11cebd03d952c611274508e
+# reference-after log.gz sha256: 4cea361de7021eeea518e5fcb9d5903e7bb99c574edef6a4f1ce84842092d451
+# rust-after log.gz sha256: b35986fe98c63612909c1281a0ae8ffc6fca431c974476a75dce814af8499695
+# final matrix job: cf888395b975 (exit 0; 20/20 DIFF-PASS; no retries)
+# matrix logs archive sha256: 3d9a483d930e801cdf630a7b62dae8acfcf79e734a27c88f35a68b22c780c589

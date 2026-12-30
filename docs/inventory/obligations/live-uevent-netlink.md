@@ -288,6 +288,14 @@ and ACK overflow, broadcast-send-error returns, blocking waits, and the other
 gates remain open. Evidence:
 `docs/evidence/smp-locking/netlink-no-enobufs-20261231/`.
 
+The bounded `SO_RXQ_OVFL` follow-up adds per-socket boolean state and generic
+set/get routing with pinned `valbool`, short-length, and fault behavior. Image
+`933c6534…` passes `xtask verify`; workspace job `c31e78546d28` and a full
+release workspace run each passed 2,388 tests, and the complete live differential
+is `DIFF-PASS` at 542 bytes per side. Matrix rerun `cf888395b975` passed 20/20 with no retries; the first failure is
+archived. Overflow ancillary delivery and the other gates remain open.
+Evidence: `docs/evidence/smp-locking/netlink-rxq-ovfl-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

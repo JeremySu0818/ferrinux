@@ -1,0 +1,22 @@
+Failed matrix ccb1e6dd5c08: exit 1, 18/20 DIFF-PASS.
+
+The only failed comparisons were flag2048 check_meminfo and flag2048
+check_rcu_window. The flag2048 serial log has 125 lines and jumps directly from
+`..TIMER` to `FERRINUX-INIT: initramfs init started`; it has no `Memory:` line
+and no panic-model sentinel. All eight final boots reached the completion
+sentinel and all attempts used one try.
+
+Fresh controls with the same Q35/2048M/four-CPU/meminfo conditions were run for
+both the preserved pre-change image ba341b4c… and candidate 933c6534…. Both
+reached orderly shutdown and both check_meminfo and check_rcu_window returned
+DIFF-PASS. The failed capture therefore has a serial-window gap, not a
+demonstrated deterministic SO_RXQ_OVFL regression. Raw controls and checker
+outputs are preserved here; the failed matrix archive is matrix-logs.tar.gz
+(sha256 c86c43314af5e6a4751897cc59ee3458d046fea8b125992d82bf1270a8c45c3c).
+
+The matrix remains unverified until a fresh full-matrix run passes. No Rust
+input or image was changed after the failed run.
+
+Final rerun `cf888395b975` passed 20/20 on the unchanged image with no retries.
+Its archive and attempt ledger are in `../matrix-logs.tar.gz` and
+`../matrix-attempts.txt`.

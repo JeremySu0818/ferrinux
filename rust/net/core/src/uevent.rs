@@ -392,6 +392,7 @@ impl NetlinkSockets {
             no_check: false,
             broadcast: false,
             keepalive: false,
+            rxq_ovfl: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -1035,6 +1036,7 @@ impl NetlinkSockets {
             crate::netlink::SO_NO_CHECK => Ok(socket.no_check as i32),
             crate::netlink::SO_BROADCAST => Ok(socket.broadcast as i32),
             crate::netlink::SO_KEEPALIVE => Ok(socket.keepalive as i32),
+            crate::netlink::SO_RXQ_OVFL => Ok(socket.rxq_ovfl as i32),
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
             crate::netlink::SO_REUSEADDR => Ok(socket.reuseaddr as i32),
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
@@ -1315,6 +1317,7 @@ impl NetlinkSockets {
             crate::netlink::SO_NO_CHECK => socket.no_check = value != 0,
             crate::netlink::SO_BROADCAST => socket.broadcast = value != 0,
             crate::netlink::SO_KEEPALIVE => socket.keepalive = value != 0,
+            crate::netlink::SO_RXQ_OVFL => socket.rxq_ovfl = value != 0,
             crate::netlink::SO_OOBINLINE => socket.oob_inline = value != 0,
             crate::netlink::SO_REUSEADDR => socket.reuseaddr = value != 0,
             crate::netlink::SO_REUSEPORT => {
