@@ -91,9 +91,9 @@ impl Default for FwTable {
     }
 }
 
-fn hex_field(data: &[u8], off: usize) -> Result<u32, i32> {
+fn hex_field_n(data: &[u8], off: usize, width: usize) -> Result<u32, i32> {
     let mut v: u32 = 0;
-    for i in 0..8 {
+    for i in 0..width {
         let c = *data.get(off + i).ok_or(EINVAL)?;
         let d = match c {
             b'0'..=b'9' => (c - b'0') as u32,
@@ -104,6 +104,10 @@ fn hex_field(data: &[u8], off: usize) -> Result<u32, i32> {
         v = (v << 4) | d;
     }
     Ok(v)
+}
+
+fn hex_field(data: &[u8], off: usize) -> Result<u32, i32> {
+    hex_field_n(data, off, 8)
 }
 
 /// Parse a newc (`070701`) cpio archive into the regular
@@ -168,6 +172,111 @@ pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
     }
 }
 
+/// One regular-file result from the early newc directory walk.
+///
+/// `name` is relative to the requested directory (which includes its
+/// trailing slash), and `next_offset` is relative to the input slice.  The
+/// slices borrow the archive; the caller advances the input by
+/// `next_offset` when it wants the following directory entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CpioData<'a> {
+    pub name: &'a [u8],
+    pub data: &'a [u8],
+    pub next_offset: usize,
+}
+
+/// `find_cpio_data` (lib/earlycpio.c): find the next regular file below
+/// `path` in an uncompressed newc archive.  A malformed header, an
+/// out-of-bounds entry, or a missing entry ends the walk, as in the early
+/// boot scanner.  The returned offset is the start of the following entry,
+/// not the matching file's data offset.
+pub fn find_cpio_data<'a>(
+    path: &[u8],
+    data: &'a [u8],
+    next_offset: &mut usize,
+) -> Option<CpioData<'a>> {
+    const HEADER_LEN: usize = 110;
+    const FIELD_OFFSETS: [usize; 13] = [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 86, 94, 102];
+
+    let mut pos = 0usize;
+    while pos < data.len() {
+        // Early cpio skips zero-filled alignment bytes four at a time.
+        if data[pos] == 0 {
+            pos = match pos.checked_add(4) {
+                Some(next) if next <= data.len() => next,
+                _ => return None,
+            };
+            continue;
+        }
+        if pos
+            .checked_add(HEADER_LEN)
+            .is_none_or(|end| end > data.len())
+        {
+            return None;
+        }
+
+        let magic = match hex_field_n(data, pos, 6) {
+            Ok(value) => value,
+            Err(_) => return None,
+        };
+        let mut fields = [0u32; 13];
+        for (i, off) in FIELD_OFFSETS.iter().enumerate() {
+            fields[i] = match hex_field(data, pos + off) {
+                Ok(value) => value,
+                Err(_) => return None,
+            };
+        }
+        if magic != 0x070701 && magic != 0x070702 {
+            return None;
+        }
+        let mode = fields[1];
+        let file_size = fields[6] as usize;
+        let name_size = fields[11] as usize;
+        if name_size == 0 {
+            return None;
+        }
+
+        let name_start = pos.checked_add(HEADER_LEN)?;
+        let name_end = match name_start.checked_add(name_size) {
+            Some(value) if value <= data.len() => value,
+            _ => return None,
+        };
+        // A newc name is NUL-terminated within namesize.  Refuse a
+        // malformed unterminated name rather than reading into file data.
+        if data[name_end - 1] != 0 {
+            return None;
+        }
+        let data_start = {
+            let value = name_end.checked_add(3)?;
+            value & !3
+        };
+        let data_end_unaligned = data_start.checked_add(file_size)?;
+        let data_end = match data_end_unaligned.checked_add(3) {
+            Some(value) if value & !3 <= data.len() => value & !3,
+            _ => return None,
+        };
+        if data_start > data_end_unaligned || data_end_unaligned > data_end {
+            return None;
+        }
+
+        if mode & 0o170000 == 0o100000
+            && name_size > path.len()
+            && data[name_start..name_start + path.len()] == *path
+        {
+            let relative_name_start = name_start + path.len();
+            let relative_name_end = name_end - 1;
+            *next_offset = data_end;
+            return Some(CpioData {
+                name: &data[relative_name_start..relative_name_end],
+                data: &data[data_start..data_end_unaligned],
+                next_offset: data_end,
+            });
+        }
+        pos = data_end;
+    }
+    None
+}
+
 /// Decompress a gzip initrd into `dst` and parse its newc
 /// file table (`unpack_initramfs`'s gzip leg). Returns the
 /// decompressed length.
@@ -175,6 +284,22 @@ pub fn unpack_initramfs_gz(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> R
     let n = decompress_gz::gzip::gunzip_to(src, dst).map_err(|_| EINVAL)?;
     parse_cpio_newc(&dst[..n], table)?;
     Ok(n)
+}
+
+/// Unpack either a gzip or an uncompressed newc initramfs into `dst` and
+/// parse its regular-file table.  The ACPI initrd override scanner consumes
+/// the uncompressed archive directly, so the boot path must accept both
+/// forms rather than treating every initrd as gzip.
+pub fn unpack_initramfs(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Result<usize, i32> {
+    if src.starts_with(&[0x1f, 0x8b, 0x08]) {
+        return unpack_initramfs_gz(src, dst, table);
+    }
+    if src.len() > dst.len() {
+        return Err(ENOSPC);
+    }
+    dst[..src.len()].copy_from_slice(src);
+    parse_cpio_newc(&dst[..src.len()], table)?;
+    Ok(src.len())
 }
 
 /// `fw_get_filesystem_firmware` (main.c:489): walk the

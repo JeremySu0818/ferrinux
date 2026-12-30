@@ -1,0 +1,23 @@
+{
+  "id": "39d07760de78",
+  "state": "failed",
+  "started": 1798592165.455857,
+  "head": "d39677a44a536c67fea77f95ec671641ab9d188c",
+  "snapshot": "live",
+  "why": "full boot matrix for final initrd and hot-add candidate",
+  "work": "Review final differential logs and stage the verified image record",
+  "resume": "Audit all 20 comparisons and eight boot logs, then make the local commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh hotadd-final-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-matrix-final-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2618597,
+  "exit": 1,
+  "ended": 1798592180.3790536,
+  "delivered_at": 1798592180.4865851
+}

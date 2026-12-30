@@ -1,0 +1,13 @@
+:100644 100644 9340dc2da9969722c8d74570d3d34d0f74995a78 400100febc6ae3b64775cb7c65027f0c0cc74bf9 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 2e802b26e965832c7a80792e9c82766b47ab9816 e709402c177e36ba2b9097ee908d6a7e994c63cc M	rust/drivers/acpi/acpi-parse/src/fadt.rs
+:100644 100644 e7db455a4c3b5dd59992b527ea39265eebb39afb 5d530ebf721a6f64e3c349607817d507ec18810b M	rust/drivers/acpi/acpi-parse/src/processor_add.rs
+:100644 100644 6f7175bad47c9a4d24f7672770b4cac165c88d61 ad0aae3d1f8cd9c87fc981890a1a6def5213e688 M	rust/drivers/acpi/acpi-parse/src/tables.rs
+:100644 100644 6c02e026d0a9bc7305042c5d6b23d07bc42e8e25 473fcc5c0e36dabc5e34279e72df167d8e8787c5 M	rust/drivers/acpi/acpi-parse/tests/parse.rs
+:100644 100644 df2f4e03b57741b8a312d48c37231495d463f99e bcdfde89d0d932ebfce358e77bab1faabaaf2c93 M	rust/drivers/acpi/acpi-parse/tests/processor_add.rs
+:100644 100644 adb34924e1a430634b96ca45d8e3b0ab461a80fc 79f245ab42029e54224941d8eda41dc92e579ba3 M	rust/drivers/acpi/acpica/src/tbregistry.rs
+:100644 100644 0def45a20e6aa161cacb76223140cc5eca14f634 6eb99384846c4cc2b07e009a8422aa1a91d67a4d M	rust/drivers/acpi/acpica/src/tbtables.rs
+:100644 100644 00986bad5731404904a419ded606515494b92bcf 6ce7a015e1575c06cd189d1b6b013bb652d73fcc M	rust/drivers/acpi/acpica/tests/tbtables_cells.rs
+:100644 100644 081fce02758f230834d506dc35f56ceb98e200c5 f1a9c551e3f8112ef011c6e80ef7170f05a223a8 M	rust/drivers/base/src/dd.rs
+:100644 100644 547c1d8aac062729aef75a6f016751aa744a1784 9364ac49928ed4ac4d32436a2fcc58ef697a5b06 M	rust/drivers/base/src/devcore.rs
+:100644 100644 6a44e4d79be409a386d4f899b3262a0b7674b423 88c339adb4388b7e784ff6df86f9187d9c99183c M	rust/kernel/firmware/src/lib.rs
+:100644 100644 946bcb2c49b7b50474c2df2782c6a940ccd4ce48 60e3d4c011c7c77c5dc2c3d537f077b84ce494d1 M	rust/kernel/firmware/tests/firmware_cells.rs

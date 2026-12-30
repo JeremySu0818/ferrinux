@@ -2,7 +2,8 @@
 //! cpio (newc parse + fw_path candidate walk).
 
 use kernel_firmware::{
-    fw_get_filesystem_firmware, parse_cpio_newc, request_firmware, FwTable, ENOENT,
+    find_cpio_data, fw_get_filesystem_firmware, parse_cpio_newc, request_firmware,
+    unpack_initramfs, FwTable, ENOENT,
 };
 
 fn hex8(v: u32) -> [u8; 8] {
@@ -132,6 +133,41 @@ fn directories_are_not_candidates_and_dotdot_is_refused() {
         request_firmware(&table, &archive, b"../etc/shadow"),
         Err(-22)
     );
+}
+
+#[test]
+fn early_cpio_walk_uses_the_exact_directory_and_next_offset() {
+    let archive = build_archive(&[
+        (&b"kernel/firmware/acpi/FACP"[..], REGULAR, b"table"),
+        (&b"./init"[..], REGULAR, b"#!/bin/sh\n"),
+    ]);
+    let mut next = 0;
+    let file = find_cpio_data(b"kernel/firmware/acpi/", &archive, &mut next).unwrap();
+    assert_eq!(file.name, b"FACP");
+    assert_eq!(file.data, b"table");
+    assert!(next > 0 && next <= archive.len());
+
+    let remaining = &archive[next..];
+    let mut next_again = 0;
+    assert!(find_cpio_data(b"kernel/firmware/acpi/", remaining, &mut next_again).is_none());
+    // The early ACPI directory does not silently accept a leading ./ prefix.
+    let dotted = build_archive(&[(&b"./kernel/firmware/acpi/FACP"[..], REGULAR, b"table")]);
+    let mut dotted_next = 0;
+    assert!(find_cpio_data(b"kernel/firmware/acpi/", &dotted, &mut dotted_next).is_none());
+}
+
+#[test]
+fn uncompressed_initramfs_is_accepted() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let mut table = FwTable::new();
+    let mut output = vec![0u8; archive.len()];
+    assert_eq!(
+        unpack_initramfs(&archive, &mut output, &mut table),
+        Ok(archive.len())
+    );
+    assert_eq!(output, archive);
+    assert_eq!(table.n_files, 1);
+    assert_eq!(table.find(b"init").map(|f| f.len), Some(10));
 }
 
 #[test]

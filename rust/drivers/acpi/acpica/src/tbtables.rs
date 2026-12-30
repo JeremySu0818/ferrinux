@@ -48,8 +48,9 @@
 //!   `acpi_gbl_disable_ssdt_table_install` = FALSE early (set only
 //!   by the `acpi_no_static_ssdt` cmdline — osl.c:1668 `__init`
 //!   handler — absent on this family, design D-15-7); the
-//!   `acpi_tb_override_table` host hook installs nothing without
-//!   `CONFIG_ACPI_CUSTOM_DSDT` (design D-15-6);
+//!   logical `acpi_tb_override_table` override is absent without
+//!   `CONFIG_ACPI_CUSTOM_DSDT`; the physical initrd override path is
+//!   provided by `TableSource::override_address` (design D-15-6);
 //!   `acpi_tb_notify_table`'s handler is NULL until the
 //!   `acpi_bus_init` era ⇒ no-op; the `acpi_gbl_CDAT` print branch
 //!   is NULL-initialized (tbprint.c:129) and only set by later
@@ -226,6 +227,14 @@ impl TbGlobals {
 /// `false` models the map failure (every `AE_NO_MEMORY` leg).
 pub trait TableSource {
     fn read_phys(&mut self, addr: u64, out: &mut [u8]) -> bool;
+
+    /// Select a physical override for an acquired original table header.
+    /// The default preserves the physical table path; initrd providers
+    /// compare signature/OEM identity and OEM revision and return the stable
+    /// copy's address.
+    fn override_address(&mut self, _existing: &[u8]) -> Option<u64> {
+        None
+    }
 }
 
 /// The console seam (`acpi_os_printf` ⇒ `printk`: the kernel's
@@ -387,6 +396,41 @@ fn le64(h: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(h[o..o + 8].try_into().unwrap_or([0; 8]))
 }
 
+/// Render the initrd override pair before the replacement table header:
+/// the override identity and the old-to-new physical addresses.
+fn print_override<L: LogSink + ?Sized>(sink: &mut L, original: u64, replacement: u64, hdr: &[u8]) {
+    let mut buf = [0u8; 192];
+    let mut f = Fmt {
+        buf: &mut buf,
+        n: 0,
+    };
+    f.bytes(b"ACPI: Table Upgrade: override [");
+    f.field(&hdr[..4], 4);
+    f.byte(b'-');
+    f.field(&hdr[10..16], 6);
+    f.byte(b'-');
+    f.field(&hdr[16..24], 8);
+    f.byte(b']');
+    let n = f.n;
+    sink.line(&buf[..n]);
+
+    let mut buf = [0u8; 192];
+    let mut f = Fmt {
+        buf: &mut buf,
+        n: 0,
+    };
+    f.bytes(b"ACPI: ");
+    f.field(&hdr[..4], 4);
+    f.bytes(b" 0x");
+    f.hex(original >> 32, 8, true);
+    f.hex(original & 0xffff_ffff, 8, true);
+    f.bytes(b" Physical table override, new table: 0x");
+    f.hex(replacement >> 32, 8, true);
+    f.hex(replacement & 0xffff_ffff, 8, true);
+    let n = f.n;
+    sink.line(&buf[..n]);
+}
+
 /// `acpi_tb_print_table_header` (tbprint.c:93-151): the FACS /
 /// RSDP / STANDARD branches in C order (the CDAT branch is pinned
 /// NULL — module header). `hdr` >= 36 bytes (the mapped header or
@@ -531,13 +575,43 @@ fn write_table_index(globals: &mut TbGlobals, target: IndexTarget, loop_index: &
     }
 }
 
+/// Verify a replacement's full checksum when table validation is enabled.
+/// Override verification deliberately has no duplication walk: upstream
+/// passes a NULL table_index for the replacement descriptor.
+fn verify_override<S: TableSource + ?Sized>(
+    src: &mut S,
+    address: u64,
+    length: u32,
+    validation_enabled: bool,
+) -> bool {
+    if !validation_enabled {
+        return true;
+    }
+    let len = length as usize;
+    let mut sum = 0u8;
+    let mut offset = 0usize;
+    let mut chunk = [0u8; 256];
+    while offset < len {
+        let n = core::cmp::min(chunk.len(), len - offset);
+        if !src.read_phys(address + offset as u64, &mut chunk[..n]) {
+            return false;
+        }
+        for &byte in &chunk[..n] {
+            sum = sum.wrapping_add(byte);
+        }
+        offset += n;
+    }
+    sum == 0
+}
+
 /// `acpi_tb_install_standard_table` + `acpi_tb_verify_temp_table`
 /// (+ the full `acpi_tb_check_duplication` walk when validation
 /// is enabled) + `acpi_tb_install_table_with_override`. `address`
 /// is the table's physical address. `acpi_gbl_disable_ssdt_table_install`
-/// is the pinned FALSE (module header); the `override=TRUE` host
-/// hook installs nothing (D-15-6); `signature` param is NULL at
-/// all early callers ⇒ the AE_BAD_SIGNATURE leg is out of the era.
+/// is the pinned FALSE (module header); the logical `override=TRUE` host
+/// hook is absent, while the physical initrd override is selected through
+/// `TableSource` (D-15-6); `signature` param is NULL at all early callers
+/// ⇒ the AE_BAD_SIGNATURE leg is out of the era.
 // The 8-arg shape mirrors the C call graph's ambient state
 // (root list + globals + validation flag + OSL seams + address +
 // out-param target) with one explicit parameter per C global.
@@ -548,10 +622,14 @@ fn install_standard_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
     validation_enabled: bool,
     src: &mut S,
     sink: &mut L,
-    address: u64,
+    mut address: u64,
     target: IndexTarget,
     loop_index: &mut u32,
 ) -> Result<(), AStatus> {
+    // Acquire the original firmware table first.  The initrd override is
+    // considered only after this descriptor has been validated, matching
+    // acpi_tb_install_table_with_override's call order.
+    let original_address = address;
     // --- acpi_tb_acquire_temp_table (PHYSICAL origin): map the
     // 36-byte header to read length/signature (failure ⇒
     // AE_NO_MEMORY + C's "Could not acquire table length" error
@@ -560,8 +638,8 @@ fn install_standard_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
     if !src.read_phys(address, &mut hdr) {
         return Err(AStatus::NoMemory);
     }
-    let real_length = le32(&hdr, 4);
-    let signature = [hdr[0], hdr[1], hdr[2], hdr[3]];
+    let mut real_length = le32(&hdr, 4);
+    let mut signature = [hdr[0], hdr[1], hdr[2], hdr[3]];
 
     // --- acpi_tb_validate_temp_table: !pointer && !validation ⇒
     // the acquire maps only the 36-byte header (the read above);
@@ -638,7 +716,29 @@ fn install_standard_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
                                // loop then compares tables[stale].signature (C UB-adjacent
                                // behavior mirrored at the caller).
     };
-    // acpi_tb_override_table: no-op (D-15-6).
+    // acpi_tb_override_table: try the host's physical override after the
+    // original descriptor has been validated and a slot has been reserved.
+    // A rejected replacement leaves the original descriptor untouched.
+    let original_hdr = hdr;
+    let mut is_override = false;
+    if let Some(replacement) = src.override_address(&original_hdr) {
+        if replacement != 0 {
+            let mut replacement_hdr = [0u8; ACPI_HDR_LEN];
+            if src.read_phys(replacement, &mut replacement_hdr) {
+                let replacement_length = le32(&replacement_hdr, 4);
+                if replacement_length >= ACPI_HDR_LEN as u32
+                    && verify_override(src, replacement, replacement_length, validation_enabled)
+                {
+                    address = replacement;
+                    hdr = replacement_hdr;
+                    real_length = replacement_length;
+                    signature = [hdr[0], hdr[1], hdr[2], hdr[3]];
+                    verified = validation_enabled;
+                    is_override = true;
+                }
+            }
+        }
+    }
     // acpi_tb_init_table_descriptor(&tables[i], address, flags,
     // pointer): memset 0, length READ FROM THE MAPPED HEADER (the
     // real full length), physical origin ⇒ stored pointer NULL
@@ -651,6 +751,9 @@ fn install_standard_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
         flags: ORIGIN_PHYSICAL | if verified { TABLE_IS_VERIFIED } else { 0 },
         validation_count: 0,
     };
+    if is_override {
+        print_override(sink, original_address, address, &hdr);
+    }
     // acpi_tb_print_table_header (the mapped header bytes).
     print_table_header(sink, address, &hdr);
     // "This synchronizes acpi_gbl_dsdt_index": *table_index = i —

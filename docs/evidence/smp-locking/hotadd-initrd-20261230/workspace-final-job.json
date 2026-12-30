@@ -1,0 +1,23 @@
+{
+  "id": "2fecf24e24c8",
+  "state": "passed",
+  "started": 1798591993.6708074,
+  "head": "d39677a44a536c67fea77f95ec671641ab9d188c",
+  "snapshot": "live",
+  "why": "final workspace verification for initrd overrides and hot-add registration",
+  "work": "Run release, lint, and differential review while the final workspace suite runs",
+  "resume": "Inspect final raw logs, run the boot matrix, and make the local commit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/hotadd-initrd-20261230/workspace-final.log.gz",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-workspace-final-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2600482,
+  "exit": 0,
+  "ended": 1798592003.5826018,
+  "delivered_at": 1798592003.984141
+}

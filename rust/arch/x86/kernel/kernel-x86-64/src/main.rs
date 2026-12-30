@@ -1670,7 +1670,7 @@ fn f15b_acpi_boot_init(zp: usize) {
     // reroute the whole APIC model (the mb33 acpi_topology era
     // refuses types 9/10 equally — refusal MOVED HERE as the first
     // consumer point).
-    let online_capable = acpi_online_capable(fadt.revision, unsafe { rd8(facp + 36) });
+    let online_capable = acpi_online_capable(fadt.revision, fadt.minor_revision);
     let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
     let mut lapic_count = 0usize;
     let mut usable_count = 0usize;
@@ -3551,6 +3551,52 @@ fn e820_type_name(t: u32) -> Option<&'static str> {
         12 => Some("persistent RAM (type 12)"),
         0xefffffff => Some("soft reserved"),
         _ => None,
+    }
+}
+
+/// `e820__print_table`: render a sanitized map with gap synthesis and the
+/// caller's label.  Both the initial BIOS map and the ACPI override's
+/// modified map use this same producer.
+fn print_e820_table(who: &str, entries: &[E820Entry]) {
+    let mut range_end_prev = 0u64;
+    for entry in entries {
+        let e = *entry;
+        let range_start = e.addr;
+        let range_end = e.addr.wrapping_add(e.size);
+        let typ = e.r#type;
+        if range_start < range_end_prev {
+            record(|co| co.bytes(b"[Firmware Bug]: out of order E820 entry!"));
+        }
+        if range_start > range_end_prev {
+            let gs = range_end_prev;
+            let ge = range_start - 1;
+            record(|co| {
+                co.bytes(who.as_bytes());
+                co.bytes(b": [gap 0x");
+                co.hex(gs, 16);
+                co.bytes(b"-0x");
+                co.hex(ge, 16);
+                co.bytes(b"]");
+            });
+        }
+        let mend = range_end.wrapping_sub(1);
+        record(|co| {
+            co.bytes(who.as_bytes());
+            co.bytes(b": [mem 0x");
+            co.hex(range_start, 16);
+            co.bytes(b"-0x");
+            co.hex(mend, 16);
+            co.bytes(b"] ");
+            co.byte(b' ');
+            match e820_type_name(typ) {
+                Some(name) => co.bytes(name.as_bytes()),
+                None => {
+                    co.bytes(b"type ");
+                    co.dec_width(typ as u64, 0);
+                }
+            }
+        });
+        range_end_prev = range_end;
     }
 }
 
@@ -11974,14 +12020,14 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
         panic_model_irq_substrate(b"madt-checksum", mlen as u64);
     }
     // acpi_support_online_capable (boot.c:153-158): FADT rev > 6 or
-    // (== 6 && minor >= 3). minor_revision is the FADT-specific byte
-    // right after the 36-byte standard header (actbl.h:242).
+    // (== 6 && minor >= 3).  minor_revision is at actbl.h's offset 131,
+    // after arm_boot_flags, not immediately after the standard header.
     let fadt = acpi_find_table(&root, b"FACP");
     if fadt == 0 {
         panic_model_irq_substrate(b"fadt", 0);
     }
     let frev = unsafe { rd8(fadt + 8) };
-    let fminor = unsafe { rd8(fadt + 36) };
+    let fminor = unsafe { rd8(fadt + acpi_parse::fadt::MINOR_REVISION) };
     let online_capable = acpi_online_capable(frev, fminor);
     // boot.c:177 `!hypervisor_is_type(X86_HYPER_NATIVE)` leg: the
     // F.16d-2 hyper state (NATIVE on the fixture — guest sigs panic
@@ -12121,10 +12167,10 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     st.cpu_possible = 1;
     st.cpu_present = 1;
     // :535-540 assign CPU numbers to non-present CPUs.
-    let mut disabled = st.nr_disabled_cpus;
+    let mut disabled_to_assign = st.nr_disabled_cpus;
     let mut apicid = 0u32;
-    while disabled != 0 {
-        disabled -= 1;
+    while disabled_to_assign != 0 {
+        disabled_to_assign -= 1;
         apicid = f16d3_find_next_andnot(&st.apic_maps[F16D3_SMT], &st.phys_cpu_present_map, apicid);
         if apicid >= F16D3_MAX_LOCAL_APIC {
             break;
@@ -14961,7 +15007,9 @@ fn acpi_topology() -> (usize, usize) {
     if fadt == 0 {
         panic_model_smpbringup();
     }
-    let online_capable = acpi_online_capable(unsafe { rd8(fadt + 8) }, unsafe { rd8(fadt + 36) });
+    let online_capable = acpi_online_capable(unsafe { rd8(fadt + 8) }, unsafe {
+        rd8(fadt + acpi_parse::fadt::MINOR_REVISION)
+    });
     let native = unsafe { *core::ptr::addr_of!(F16D2_X86_HYPER) } == F16D2_HYPER_NATIVE;
     let mut usable_count = 0usize;
     let mut e = madt + 44;
@@ -21728,7 +21776,10 @@ fn f8b_driver_init() {
         }
         ids
     };
-    let ncpu_want = ncpus;
+    // cpu_dev_register_generic walks the possible range but registers only
+    // present CPUs.  Possible-but-not-present CPUs remain in PRES state and
+    // do not create a device object until a later hot-add.
+    let ncpu_want = present.count_ones() as usize;
     let nnode_want = 1usize;
     let want: [(&str, kobject::Kid, &[u8], kobject::Kid, u32); 11] = [
         // devices_kset kobj: base + system_kset parent + TWO plain
@@ -24956,7 +25007,7 @@ fn mb45f_initramfs_keyring_workingset(
         let dst = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
         let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
         let src = unsafe { core::slice::from_raw_parts(rd_img as *const u8, rd_size as usize) };
-        match kernel_firmware::unpack_initramfs_gz(src, dst, table) {
+        match kernel_firmware::unpack_initramfs(src, dst, table) {
             Ok(n) => {
                 // SAFETY: sole accessor at this era.
                 unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(n) };
@@ -26238,6 +26289,12 @@ static mut F13_GPE_STATE: acpi_acpica::evgpe::GpeState = acpi_acpica::evgpe::Gpe
 
 /// CPU hotplug controller and the zonelist retained for post-boot GPE callers.
 static mut F13_HOTPLUG: base::cpudev::CpuHotplugState = base::cpudev::CpuHotplugState::new();
+/// Per-CPU ACPI processor publication and companion-binding state.  The
+/// slot identity is the stable namespace CPU index; no pointer is retained
+/// across an AML evaluation or device-model callback.
+static mut F13_PROCESSOR_REG: acpi_parse::processor_add::ProcessorRegistry =
+    acpi_parse::processor_add::ProcessorRegistry::new();
+static mut F13_PDC_FALLBACK: bool = false;
 static mut F13_ZONELIST: Mb9Zonelist = Mb9Zonelist {
     entries: [0; MB9_MAX_NR_ZONES],
     len: 0,
@@ -26265,10 +26322,10 @@ enum F13NotificationError {
     Aml(AcpiErr),
     Cpu(base::cpudev::CpuHotplugError),
     UnsupportedEvent(u32),
-    /// A successful LAPIC lookup still needs the hot-add registration and
-    /// online transition.  Stop before committing it rather than reporting
-    /// a partial operation as success.
-    HotaddUnsupported,
+    /// A hot-add registration or companion-binding operation failed with
+    /// the pinned negative errno.  The status mapping is the same as the
+    /// architecture hotplug error classes.
+    Hotadd(i32),
 }
 
 impl From<AcpiErr> for F13NotificationError {
@@ -26290,6 +26347,8 @@ impl F13NotificationError {
     fn ost_status(&self) -> u32 {
         match self {
             Self::Cpu(error) => error.acpi_ost_status(),
+            Self::Hotadd(-16) => 0x82,      // -EBUSY
+            Self::Hotadd(-1 | -95) => 0x80, // -EPERM/-EOPNOTSUPP
             _ => 0x1,
         }
     }
@@ -27106,9 +27165,9 @@ fn f13_cpu_phys_id(cpu: usize, acpi_id: u32, device_declaration: bool) -> AcpiRe
 
 /// The non-mutating part of `topology_hotplug_apic` (topology.c:372-391).
 /// All failure checks precede C's first state write, so this exactly owns
-/// the mapping-failure path.  A successful lookup is deliberately not
-/// committed here: hot-add registration/online transition remains a separate
-/// operation and must not be inferred from a successful lookup.
+/// the mapping-failure path.  A successful lookup is not committed here;
+/// the hot-add map callback commits it before registration, and registration
+/// does not implicitly online the CPU.
 fn f16d3_hotplug_apic_lookup(st: &F16d3State, apic_id: u32) -> Result<usize, i32> {
     if apic_id >= F16D3_MAX_LOCAL_APIC {
         return Err(-22); // -EINVAL
@@ -27134,10 +27193,202 @@ fn f13_info_unable_map_lapic() {
     record(|co| co.bytes(b"ACPI: Unable to map lapic to logical cpu number"));
 }
 
-/// Attempt the processor hot-add identity/mapping portion.  An invalid
-/// physical ID or a failed `acpi_map_cpu` is an attach failure which
+fn f13_arch_has_pdc() -> bool {
+    let vendor = f16b_vendor();
+    vendor == *b"GenuineIntel" || vendor == *b"CentaurHauls" || vendor == *b"  Shanghai  "
+}
+
+/// `arch_acpi_set_proc_cap_bits` for the default idle policy.  EST is
+/// CPUID.1:ECX[7], ACPI is CPUID.1:EDX[22], HWP is CPUID.6:EAX[7], and
+/// MWAIT is CPUID.1:ECX[3] in the pinned feature-word layout.
+fn f13_arch_pdc_bits() -> u32 {
+    const P_FFH: u32 = 0x0001;
+    const C_C1_HALT: u32 = 0x0002;
+    const T_FFH: u32 = 0x0004;
+    const SMP_C1PT: u32 = 0x0008;
+    const SMP_C2C3: u32 = 0x0010;
+    const SMP_P_SWCOORD: u32 = 0x0020;
+    const SMP_T_SWCOORD: u32 = 0x0080;
+    const C_C1_FFH: u32 = 0x0100;
+    const C_C2C3_FFH: u32 = 0x0200;
+    const SMP_P_HWCOORD: u32 = 0x0800;
+    const COLLAB_PROC_PERF: u32 = 0x1000;
+
+    let (_, _, ecx1, edx1) = cpuid_leaf(1);
+    let mut cap = SMP_C2C3 | SMP_C1PT | C_C1_HALT | C_C1_FFH | C_C2C3_FFH | SMP_T_SWCOORD;
+    if ecx1 & (1 << 7) != 0 {
+        cap |= SMP_C1PT | C_C1_HALT | SMP_P_SWCOORD | SMP_P_HWCOORD | P_FFH;
+    }
+    if edx1 & (1 << 22) != 0 {
+        cap |= T_FFH;
+    }
+    if cpuid_leaf(6).0 & (1 << 7) != 0 {
+        cap |= COLLAB_PROC_PERF;
+    }
+    if ecx1 & (1 << 3) == 0 {
+        cap &= !(C_C1_FFH | C_C2C3_FFH);
+    }
+    cap
+}
+
+/// `acpi_processor_set_pdc`: evaluate the real `_PDC` method when the x86
+/// vendor gate applies.  Evaluation failure selects the pinned legacy
+/// performance-control fallback; it is not a CPU-registration failure.
+fn f13_cpu_set_pdc(cpu: usize) {
+    unsafe { core::ptr::addr_of_mut!(F13_PDC_FALLBACK).write(false) };
+    if !f13_arch_has_pdc() {
+        return;
+    }
+    let Some(pdc) = acpi_parse::processor_pdc::acpi_processor_alloc_pdc(f13_arch_pdc_bits()) else {
+        unsafe { core::ptr::addr_of_mut!(F13_PDC_FALLBACK).write(true) };
+        return;
+    };
+    let mut eval_failed = false;
+    let mut eval = |words: &[u32]| {
+        if words.len() != 3 {
+            eval_failed = true;
+            return false;
+        }
+        let mut bytes = [0u8; 12];
+        for (i, word) in words.iter().enumerate() {
+            bytes[i * 4..i * 4 + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        let mut args = [exec::ArgVal::Buf(&mut bytes)];
+        match f13_cpu_invoke(cpu, b"_PDC", &mut args) {
+            Ok(()) => true,
+            Err(_) => {
+                eval_failed = true;
+                false
+            }
+        }
+    };
+    let evaluated = acpi_parse::processor_pdc::acpi_processor_eval_pdc(true, &pdc, &mut eval);
+    drop(eval);
+    if !evaluated || eval_failed {
+        unsafe { core::ptr::addr_of_mut!(F13_PDC_FALLBACK).write(true) };
+    }
+}
+
+/// Commit `topology_hotplug_apic`'s present-map and per-CPU ID updates after
+/// the non-mutating lookup has succeeded.  The online mask is deliberately
+/// untouched: registration does not implicitly online a CPU.
+fn f13_commit_hotplug_map(cpu: usize, phys_id: u32, acpi_id: u32) {
+    if cpu >= F16D3_NR_CPUS || phys_id as usize >= F16D3_APIC_CAP as usize {
+        panic_model_f16(b"f16d3-hotplug-map", cpu as u64);
+    }
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
+    st.cpu_present |= 1u64 << cpu;
+    st.phys_cpu_present_map[(phys_id >> 6) as usize] |= 1u64 << (phys_id & 63);
+    st.cpu_to_apicid[cpu] = phys_id;
+    st.cpu_to_acpiid[cpu] = acpi_id;
+    st.cpuid_to_apicid[cpu] = phys_id;
+    if phys_id & (st.max_threads_per_core - 1) == 0 {
+        st.primary_thread_mask |= 1u64 << cpu;
+    }
+    let hotplug = unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) };
+    if cpu < hotplug.nr_cpus {
+        hotplug.cpus[cpu].present = true;
+        hotplug.cpus[cpu].hotpluggable = cpu > 0;
+        hotplug.cpus[cpu].arch_id = u64::from(phys_id);
+    }
+}
+
+/// Clear the architecture present state used by `acpi_unmap_cpu` and
+/// post-eject cleanup.  The architecture possible and online masks are not
+/// changed; the PRES record's online and transition flags are cleared with
+/// the device.
+fn f13_clear_cpu_presence(cpu: usize) {
+    if cpu >= F16D3_NR_CPUS {
+        return;
+    }
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
+    let apic = st.cpu_to_apicid[cpu];
+    st.cpu_present &= !(1u64 << cpu);
+    if apic != F16D3_BAD_APICID && (apic as usize) < F16D3_APIC_CAP as usize {
+        st.phys_cpu_present_map[(apic >> 6) as usize] &= !(1u64 << (apic & 63));
+    }
+    st.cpu_to_apicid[cpu] = F16D3_BAD_APICID;
+    st.cpu_to_acpiid[cpu] = F16D3_CPU_ACPIID_INVALID;
+    st.primary_thread_mask &= !(1u64 << cpu);
+    let hotplug = unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) };
+    if cpu < hotplug.nr_cpus {
+        hotplug.cpus[cpu].present = false;
+        hotplug.cpus[cpu].online = false;
+        hotplug.cpus[cpu].inserting = false;
+        hotplug.cpus[cpu].removing = false;
+        hotplug.cpus[cpu].fw_remove = false;
+    }
+}
+
+fn f13_unmap_cpu(cpu: usize) {
+    f13_clear_cpu_presence(cpu);
+}
+
+/// x86 `arch_register_cpu`: register an offline CPU device and its node
+/// links.  The node-link return is intentionally ignored by `register_cpu`
+/// upstream; registration itself remains the operation whose error unwinds.
+fn f13_arch_register_cpu(cpu: usize) -> i32 {
+    if cpu >= base::model::NCPUS {
+        return -22;
+    }
+    let (_did, ret) = {
+        let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+        let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+        base::cpudev::register_cpu(model, tab, cpu as u32, cpu > 0, false, 0)
+    };
+    if ret != 0 {
+        return ret;
+    }
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+    let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+    let _ = base::nodedev::register_cpu_under_node(model, tab, cpu as u32, 0, true);
+    0
+}
+
+/// `acpi_bind_one` plus `device_attach`.  The companion HID is taken from
+/// the Processor/Device declaration, and a failed attach clears the
+/// companion while leaving the registered CPU device and present map intact.
+fn f13_bind_cpu(logical_cpu: usize, device_declaration: bool) -> i32 {
+    let hid: &'static [u8] = if device_declaration {
+        b"ACPI0007"
+    } else {
+        b"LNXCPU"
+    };
+    let (model, tab) = unsafe {
+        (
+            &mut *core::ptr::addr_of_mut!(F8B_MODEL),
+            &mut *core::ptr::addr_of_mut!(F8A_KOBTAB),
+        )
+    };
+    if logical_cpu >= model.cpus.len() || !model.cpus[logical_cpu].used {
+        return -19;
+    }
+    let did = model.cpus[logical_cpu].dev;
+    if did == base::model::NONE || model.dev(did).is_none() {
+        return -19;
+    }
+    let bid = match model.bus_to_subsys_ty(tab, &base::cpudev::CPU_SUBSYS) {
+        Some(bid) => bid,
+        None => return -19,
+    };
+    {
+        let d = &model.devices[did as usize];
+        if d.acpi_hid_len != 0 && d.acpi_hid[..d.acpi_hid_len as usize] != *hid {
+            return -17; // -EEXIST: a different companion is already set
+        }
+    }
+    model.set_acpi_companion(did, hid);
+    let ret = base::dd::device_attach(model, tab, bid, did);
+    if ret < 0 {
+        model.clear_acpi_companion(did);
+    }
+    ret
+}
+
+/// Attempt the processor hot-add identity/mapping and registration path.  An
+/// invalid physical ID or a failed `acpi_map_cpu` is an attach failure which
 /// `acpi_bus_attach` suppresses; only the latter has the pinned informational
-/// diagnostic.  A successful mapping is not reported as a completed hot-add.
+/// diagnostic.  A successful mapping continues through registration and bind.
 fn f13_attempt_hotadd(cpu: usize) -> Result<(), F13NotificationError> {
     let (acpi_id, device_declaration) = f13_cpu_identity(cpu)?;
     let phys_id = f13_cpu_phys_id(cpu, acpi_id, device_declaration)?;
@@ -27148,11 +27399,99 @@ fn f13_attempt_hotadd(cpu: usize) -> Result<(), F13NotificationError> {
         let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
         f16d3_hotplug_apic_lookup(st, phys_id)
     };
-    if mapped.is_err() {
-        f13_info_unable_map_lapic();
-        return Ok(());
+    let mapped = match mapped {
+        Ok(id) => id,
+        Err(_) => {
+            f13_info_unable_map_lapic();
+            // acpi_bus_attach suppresses this attach failure; the final
+            // device-check _OST still reports success, as in the pinned path.
+            return Ok(());
+        }
+    };
+
+    let online_before = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
+    let hotplug_online_before = unsafe {
+        let hotplug = &*core::ptr::addr_of!(F13_HOTPLUG);
+        hotplug.cpus.get(mapped).is_some_and(|rec| rec.online)
+    };
+
+    // acpi_processor_hotadd_init owns the map -> set_per_cpu -> arch_register
+    // sequence and its unwind rules.  The map callback performs the two
+    // upstream map side effects after the non-mutating lookup above.
+    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F13_PROCESSOR_REG) };
+    let mut map = || {
+        f13_commit_hotplug_map(mapped, phys_id, acpi_id);
+        f13_cpu_set_pdc(cpu);
+        Ok(mapped as i32)
+    };
+    let mut register = |id: i32| f13_arch_register_cpu(id as usize);
+    let mut unmap = |id: i32| f13_unmap_cpu(id as usize);
+    let ret = acpi_parse::processor_add::acpi_processor_hotadd_init(
+        reg,
+        cpu,
+        phys_id,
+        false,
+        &mut acpi_parse::processor_add::HotaddOps {
+            acpi_map_cpu: &mut map,
+            arch_register_cpu: &mut register,
+            acpi_unmap_cpu: &mut unmap,
+        },
+    );
+    if ret != 0 {
+        return Err(F13NotificationError::Hotadd(ret));
     }
-    Err(F13NotificationError::HotaddUnsupported)
+    reg.cpu_devices[mapped] = true;
+    record(|co| {
+        co.bytes(b"ACPI: CPU");
+        co.dec_width(mapped as u64, 0);
+        co.bytes(b" has been hot-added");
+    });
+
+    // acpi_processor_add: bind the ACPI companion and attempt the driver
+    // attach.  A later bind failure clears only the processor publication;
+    // it does not unregister the CPU or undo the present-map transition.
+    let ret = f13_bind_cpu(mapped, device_declaration);
+    if ret != 0 {
+        reg.processors[mapped] = None;
+        reg.bound[mapped] = false;
+        return Err(F13NotificationError::Hotadd(ret));
+    }
+    reg.bound[mapped] = true;
+
+    // Independent postconditions for the committed operation: the CPU device
+    // and companion are live, both present-map views agree, and registration
+    // has not implicitly changed the online state.
+    let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
+    let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
+    let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
+    let present_map = (phys_id as usize) < F16D3_APIC_CAP as usize
+        && st.phys_cpu_present_map[(phys_id >> 6) as usize] & (1u64 << (phys_id & 63)) != 0;
+    let online_unchanged = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst) == online_before
+        && hotplug
+            .cpus
+            .get(mapped)
+            .is_some_and(|rec| rec.online == hotplug_online_before);
+    let present = st.cpu_present & (1u64 << mapped) != 0;
+    let hotplug_present = hotplug.cpus.get(mapped).is_some_and(|rec| rec.present);
+    if !present
+        || !present_map
+        || !model.cpus[mapped].used
+        || !reg.cpu_devices[mapped]
+        || !reg.bound[mapped]
+        || !hotplug_present
+        || !online_unchanged
+    {
+        panic_model_f13_acpi_events(b"hotadd-postcondition", mapped as u64);
+    }
+    Ok(())
+}
+
+fn f13_processor_attached(namespace_cpu: usize) -> bool {
+    let reg = unsafe { &*core::ptr::addr_of!(F13_PROCESSOR_REG) };
+    reg.device_array
+        .iter()
+        .enumerate()
+        .any(|(logical, device)| *device == Some(namespace_cpu) && reg.bound[logical])
 }
 
 /// `acpi_scan_device_check` for a processor notification.  Missing `_STA`
@@ -27171,7 +27510,7 @@ fn f13_device_check(cpu: usize) -> Result<(), F13NotificationError> {
         return Ok(());
     }
     let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
-    if model.cpus.get(cpu).is_some_and(|rec| rec.used) {
+    if model.cpus.get(cpu).is_some_and(|rec| rec.used) || f13_processor_attached(cpu) {
         // The scan handler is already attached.
         return Ok(());
     }
@@ -27242,6 +27581,17 @@ fn f13_cpu_warn_status_check_failed(cpu: usize, code: u32) {
     });
 }
 
+fn f13_clear_processor_registration(cpu: usize) {
+    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F13_PROCESSOR_REG) };
+    if cpu < reg.device_array.len() {
+        reg.device_array[cpu] = None;
+        reg.processors[cpu] = None;
+        reg.cpu_devices[cpu] = false;
+        reg.bound[cpu] = false;
+    }
+    f13_clear_cpu_presence(cpu);
+}
+
 fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
     let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
     let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
@@ -27251,15 +27601,7 @@ fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
     if !model.cpus[cpu].used {
         // Post-eject cleanup is idempotent after an earlier successful
         // unregister; the architecture and PRES masks are still finalized.
-        unsafe {
-            (*core::ptr::addr_of_mut!(F16D3_STATE)).cpu_present &= !(1u64 << cpu);
-            let hotplug = &mut *core::ptr::addr_of_mut!(F13_HOTPLUG);
-            hotplug.cpus[cpu].present = false;
-            hotplug.cpus[cpu].online = false;
-            hotplug.cpus[cpu].inserting = false;
-            hotplug.cpus[cpu].removing = false;
-            hotplug.cpus[cpu].fw_remove = false;
-        }
+        f13_clear_processor_registration(cpu);
         return Ok(());
     }
     let did = model.cpus[cpu].dev;
@@ -27273,15 +27615,7 @@ fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
     }
     model.device_unregister(tab, did);
     model.cpus[cpu] = base::cpudev::ZERO_CPU;
-    unsafe {
-        (*core::ptr::addr_of_mut!(F16D3_STATE)).cpu_present &= !(1u64 << cpu);
-        let hotplug = &mut *core::ptr::addr_of_mut!(F13_HOTPLUG);
-        hotplug.cpus[cpu].present = false;
-        hotplug.cpus[cpu].online = false;
-        hotplug.cpus[cpu].inserting = false;
-        hotplug.cpus[cpu].removing = false;
-        hotplug.cpus[cpu].fw_remove = false;
-    }
+    f13_clear_processor_registration(cpu);
     Ok(())
 }
 
@@ -30876,6 +31210,43 @@ static mut F15_LIST: acpi_acpica::tbtables::RootTableList =
 static mut F15_GLOBALS: acpi_acpica::tbtables::TbGlobals = acpi_acpica::tbtables::TbGlobals::new();
 static mut F15_RSDP_ADDR: u64 = 0;
 
+/// A validated initrd table copied to stable memblock-owned storage.
+/// `used` mirrors `acpi_initrd_installed`: an override can be consumed only
+/// once, even if a later table has the same identity.
+#[derive(Clone, Copy)]
+struct F15Override {
+    address: u64,
+    length: u32,
+    used: bool,
+}
+
+impl F15Override {
+    const ZERO: Self = Self {
+        address: 0,
+        length: 0,
+        used: false,
+    };
+}
+
+const F15_MAX_INITRD_TABLES: usize = 64;
+static mut F15_OVERRIDES: [F15Override; F15_MAX_INITRD_TABLES] =
+    [F15Override::ZERO; F15_MAX_INITRD_TABLES];
+static mut F15_OVERRIDE_COUNT: usize = 0;
+static mut F15_OVERRIDE_BYTES: u64 = 0;
+static mut F15_OVERRIDE_BASE: u64 = 0;
+
+/// Source metadata retained between the validation pass and the copy pass.
+/// Offsets, rather than borrowed slices, keep the archive owner explicit.
+#[derive(Clone, Copy)]
+struct F15InitrdFile {
+    offset: usize,
+    len: usize,
+}
+
+impl F15InitrdFile {
+    const ZERO: Self = Self { offset: 0, len: 0 };
+}
+
 /// Fail-loud sentinel for the F.15a legs. C's alternative on a locate
 /// failure is `disable_acpi()` (boot.c) — an ACPI-less boot lineage is
 /// unmodelled here, so the sentinel is the honest observable, never a
@@ -30909,6 +31280,69 @@ impl acpi_acpica::tbtables::TableSource for F15Src {
             *b = unsafe { rd8((addr + i as u64) as usize) };
         }
         true
+    }
+
+    fn override_address(&mut self, existing: &[u8]) -> Option<u64> {
+        if existing.len() < 36 {
+            return None;
+        }
+        let (count, base, bytes) = unsafe {
+            (
+                *core::ptr::addr_of!(F15_OVERRIDE_COUNT),
+                *core::ptr::addr_of!(F15_OVERRIDE_BASE),
+                *core::ptr::addr_of!(F15_OVERRIDE_BYTES),
+            )
+        };
+        if count == 0 {
+            return None;
+        }
+        if count > F15_MAX_INITRD_TABLES || base == 0 || bytes == 0 {
+            panic_model_f15_tables(b"override-state", count as u64);
+        }
+        let overrides = unsafe { &mut *core::ptr::addr_of_mut!(F15_OVERRIDES) };
+        for slot in overrides.iter_mut().take(count) {
+            if slot.used {
+                continue;
+            }
+            let address = slot.address;
+            let length = slot.length;
+            if address < base || length < 36 {
+                panic_model_f15_tables(b"override-descriptor", address);
+            }
+            let relative = address - base;
+            let Some(end) = relative.checked_add(u64::from(length)) else {
+                panic_model_f15_tables(b"override-descriptor", address);
+            };
+            if end > bytes {
+                panic_model_f15_tables(b"override-descriptor", address);
+            }
+            let mut hdr = [0u8; 36];
+            if !self.read_phys(address, &mut hdr) {
+                panic_model_f15_tables(b"override-read", address);
+            }
+            let declared = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]);
+            if declared != length {
+                panic_model_f15_tables(b"override-length", address);
+            }
+            if hdr[..4] != existing[..4]
+                || hdr[10..16] != existing[10..16]
+                || hdr[16..24] != existing[16..24]
+            {
+                continue;
+            }
+            let existing_revision =
+                u32::from_le_bytes([existing[24], existing[25], existing[26], existing[27]]);
+            let replacement_revision = u32::from_le_bytes([hdr[24], hdr[25], hdr[26], hdr[27]]);
+            if existing_revision >= replacement_revision {
+                continue;
+            }
+            // test_and_set_bit happens before acquisition/verification in
+            // the pinned override path; a failed later verification therefore
+            // does not make this table eligible for a retry.
+            slot.used = true;
+            return Some(address);
+        }
+        None
     }
 }
 
@@ -30960,15 +31394,198 @@ fn f15_fadt_hook<S: acpi_acpica::tbtables::TableSource>(
     })
 }
 
+fn f15_initrd_override_error(reason: &[u8], name: &[u8]) {
+    record_err(|co| {
+        co.bytes(b"ACPI: ACPI OVERRIDE: ");
+        co.bytes(reason);
+        co.bytes(b" [kernel/firmware/acpi/");
+        co.bytes(name);
+        co.byte(b']');
+    });
+}
+
+/// `acpi_table_upgrade` (drivers/acpi/tables.c:422-544): scan the raw
+/// uncompressed initrd, validate each candidate, allocate stable physical
+/// storage, reserve it as ACPI NVS, and copy the tables there.  The original
+/// initrd remains owned by the later populate_rootfs release path.
+fn f15a_acpi_table_upgrade(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    max_low_pfn: u64,
+) {
+    // This is a single boot-time producer.  Reset the selector state before
+    // looking at the archive so a missing/empty archive cannot inherit an
+    // earlier override.
+    unsafe {
+        core::ptr::addr_of_mut!(F15_OVERRIDE_COUNT).write(0);
+        core::ptr::addr_of_mut!(F15_OVERRIDE_BYTES).write(0);
+        core::ptr::addr_of_mut!(F15_OVERRIDE_BASE).write(0);
+        for slot in (*core::ptr::addr_of_mut!(F15_OVERRIDES)).iter_mut() {
+            *slot = F15Override::ZERO;
+        }
+    }
+
+    let rd_img = unsafe { get_ramdisk_image(zp) };
+    let rd_size = unsafe { get_ramdisk_size(zp) };
+    if rd_img == 0 || rd_size == 0 {
+        return;
+    }
+    // SAFETY: reserve_initrd established this identity-mapped extent and it
+    // is not released until mb45f_initramfs_keyring_workingset below.
+    let src = unsafe { core::slice::from_raw_parts(rd_img as *const u8, rd_size as usize) };
+    let path = b"kernel/firmware/acpi/";
+    let mut files = [F15InitrdFile::ZERO; F15_MAX_INITRD_TABLES];
+    let mut count = 0usize;
+    let mut total = 0u64;
+    let mut remaining = src;
+
+    loop {
+        let mut next = 0usize;
+        let Some(file) = kernel_firmware::find_cpio_data(path, remaining, &mut next) else {
+            break;
+        };
+        if file.data.len() < 36 {
+            f15_initrd_override_error(b"Table smaller than ACPI header", file.name);
+            remaining = &remaining[next..];
+            continue;
+        }
+        if !acpi_parse::tables::is_initrd_table_signature(&file.data[..4]) {
+            f15_initrd_override_error(b"Unknown signature", file.name);
+            remaining = &remaining[next..];
+            continue;
+        }
+        let declared = u32::from_le_bytes([file.data[4], file.data[5], file.data[6], file.data[7]]);
+        if declared as usize != file.data.len() {
+            f15_initrd_override_error(b"File length does not match table length", file.name);
+            remaining = &remaining[next..];
+            continue;
+        }
+        if !acpi_parse::checksum_ok(file.data) {
+            f15_initrd_override_error(b"Bad table checksum", file.name);
+            remaining = &remaining[next..];
+            continue;
+        }
+
+        record(|co| {
+            co.bytes(b"ACPI: ");
+            co.bytes(&file.data[..4]);
+            co.bytes(b" ACPI table found in initrd [kernel/firmware/acpi/");
+            co.bytes(file.name);
+            co.bytes(b"][0x");
+            co.hexmin(u64::from(declared));
+            co.byte(b']');
+        });
+        if count == F15_MAX_INITRD_TABLES {
+            panic_model_f15_tables(b"initrd-table-capacity", count as u64);
+        }
+        let Some(new_total) = total.checked_add(file.data.len() as u64) else {
+            panic_model_f15_tables(b"initrd-size", total);
+        };
+        let Some(relative) = (file.data.as_ptr() as usize).checked_sub(remaining.as_ptr() as usize)
+        else {
+            panic_model_f15_tables(b"initrd-source", 0);
+        };
+        let Some(offset) = (src.len() - remaining.len()).checked_add(relative) else {
+            panic_model_f15_tables(b"initrd-source", 0);
+        };
+        if offset > src.len() || file.data.len() > src.len() - offset {
+            panic_model_f15_tables(b"initrd-source", offset as u64);
+        }
+        files[count] = F15InitrdFile {
+            offset,
+            len: file.data.len(),
+        };
+        count += 1;
+        total = new_total;
+        remaining = &remaining[next..];
+    }
+
+    if count == 0 {
+        return;
+    }
+
+    // ACPI_TABLE_UPGRADE_MAX_PHYS = max_low_pfn_mapped << PAGE_SHIFT on
+    // x86.  The allocator reserves the selected range in `reserved` just as
+    // memblock_phys_alloc_range does.
+    let Some(alloc_limit) = max_low_pfn.checked_shl(12) else {
+        panic_model_f15_tables(b"initrd-alloc-limit", max_low_pfn);
+    };
+    let base = memblock::alloc::alloc_range(memory, reserved, total, 4096, 0, alloc_limit);
+    if base == 0 {
+        // The pinned C path warns and leaves overrides disabled.  This slice
+        // has no WARN/stack unwind yet; fail loudly rather than silently
+        // claiming that the copies exist.
+        panic_model_f15_tables(b"initrd-alloc", total);
+    }
+    let Some(alloc_end) = base.checked_add(total) else {
+        panic_model_f15_tables(b"initrd-alloc-end", base);
+    };
+    let Some(map_end) = alloc_end.checked_add(0xfff) else {
+        panic_model_f15_tables(b"initrd-alloc-end", alloc_end);
+    };
+    if !memblock::alloc::range_is_mapped_model(memory, base >> 12, map_end >> 12) {
+        panic_model_f15_tables(b"initrd-alloc-mapping", base);
+    }
+
+    // arch_reserve_mem_area: e820__range_add(ACPI NVS) followed by
+    // e820__update_table_print.  Preserve the table-full diagnostic while
+    // retaining the pinned drop-and-continue behavior.
+    unsafe {
+        let table = &mut *core::ptr::addr_of_mut!(MB5A_KERNEL_TABLE);
+        let nr = &mut *core::ptr::addr_of_mut!(MB5A_KERNEL_NR);
+        let scratch = &mut *core::ptr::addr_of_mut!(MB5A_SCRATCH);
+        if !e820::range_add(table, nr, base, total, e820::E820_TYPE_NVS) {
+            let mut buf = [0u8; e820::TABLE_FULL_MSG_MAX];
+            let n = e820::format_table_full(base, total, &mut buf);
+            let text_len = n.checked_sub(1).unwrap_or(n);
+            record_err(|co| co.bytes(&buf[..text_len]));
+        }
+        if let e820::UpdateOutcome::Done { new_nr } = e820::update_table(table, *nr, scratch) {
+            *nr = new_nr;
+        }
+        record(|co| co.bytes(b"modified physical RAM map:"));
+        print_e820_table("modified", &table[..*nr as usize]);
+    }
+
+    // Copy in archive order with no synthetic alignment between tables, as
+    // the upstream total_offset loop does.  The allocator's free-range proof
+    // makes source and destination disjoint; both are identity mapped.
+    let overrides = unsafe { &mut *core::ptr::addr_of_mut!(F15_OVERRIDES) };
+    let mut offset = 0u64;
+    for (i, slot) in overrides.iter_mut().take(count).enumerate() {
+        let meta = files[i];
+        let file = &src[meta.offset..meta.offset + meta.len];
+        let destination = base + offset;
+        // SAFETY: meta was bounds-checked during the validation pass; the
+        // destination lies in the freshly allocated, disjoint memblock span.
+        unsafe {
+            core::ptr::copy_nonoverlapping(file.as_ptr(), destination as *mut u8, file.len());
+        }
+        *slot = F15Override {
+            address: destination,
+            length: file.len() as u32,
+            used: false,
+        };
+        offset += meta.len as u64;
+    }
+    unsafe {
+        core::ptr::addr_of_mut!(F15_OVERRIDE_COUNT).write(count);
+        core::ptr::addr_of_mut!(F15_OVERRIDE_BYTES).write(total);
+        core::ptr::addr_of_mut!(F15_OVERRIDE_BASE).write(base);
+    }
+}
+
 /// `acpi_boot_table_init` (arch/x86/kernel/acpi/boot.c; caller
 /// setup.c:1189 — between acpi_table_upgrade and vsmp_init, golden
 /// position: the RAMDISK line L36 and "No NUMA configuration found"
 /// L54 bracket L38-L53). Legs: `dmi_check_system(acpi_dmi_table)` is
 /// D-15-1 (the DMI decode era is a recorded golden gap; the table is
 /// a quirk list that no fixture boot activates);
-/// `acpi_table_upgrade`'s initrd override scan is D-15-6 (the harness
-/// initramfs carries no ACPI override tables — acpi_tb_override_table
-/// installs nothing, exactly as the fixture-family C); `acpi_disabled`
+/// `acpi_table_upgrade`'s initrd override scan is D-15-6; the normal
+/// harness initramfs carries no ACPI override tables, while the uncompressed
+/// override fixture is handled by the producer immediately above;
+/// `acpi_disabled`
 /// is FALSE (the `acpi=`/`noacpi` tokens are the mb36f-era fail-loud
 /// gate — that config is refused, not misprinted); the kexec
 /// `acpi_rsdp=` param is D-15-2 and the EFI config-table root-pointer
@@ -31435,9 +32052,10 @@ fn mb5c_memory_accounting(zp: usize) {
             }
         }
 
-        // --- F.15a: acpi_boot_table_init (setup.c:1189 — right after
-        // reserve_initrd/acpi_table_upgrade; golden L38-L53 sit between
-        // the RAMDISK line and the NUMA block below).
+        // --- acpi_table_upgrade + F.15a: acpi_boot_table_init
+        // (setup.c:1187-1189 — right after reserve_initrd; golden L38-L53
+        // sit between the RAMDISK line and the NUMA block below).
+        f15a_acpi_table_upgrade(zp, memory, reserved, max_low_pfn);
         f15a_acpi_boot_table_init(zp, reserved);
 
         // --- M-B.9: NUMA fallback + zone cluster (design §3.8 D6/D7).
@@ -33763,52 +34381,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
         // %#018Lx = "0x" + 16 nibbles; type names per e820_print_type
         // (leading space after the format's trailing space => two spaces
         // before the name).
-        let mut range_end_prev: u64 = 0;
-        let mut i = 0;
-        while i < *kernel_nr as usize {
-            let e = kernel_table[i]; // value copy (packed struct)
-            let range_start = e.addr;
-            let range_end = e.addr.wrapping_add(e.size);
-            let typ = e.r#type;
-            if range_start < range_end_prev {
-                // baseline: pr_info(FW_BUG "out of order E820 entry!\n");
-                // FW_BUG = "[Firmware Bug]: " (printk.h:109). Unreachable
-                // for a sanitized (sorted) map; implemented for fidelity.
-                record(|co| co.bytes(b"[Firmware Bug]: out of order E820 entry!"));
-            }
-            if range_start > range_end_prev {
-                let gs = range_end_prev;
-                let ge = range_start - 1;
-                record(|co| {
-                    co.bytes(who.as_bytes());
-                    co.bytes(b": [gap 0x");
-                    co.hex(gs, 16);
-                    co.bytes(b"-0x");
-                    co.hex(ge, 16);
-                    co.bytes(b"]");
-                });
-            }
-            let mend = range_end.wrapping_sub(1);
-            record(|co| {
-                co.bytes(who.as_bytes());
-                co.bytes(b": [mem 0x");
-                co.hex(range_start, 16);
-                co.bytes(b"-0x");
-                co.hex(mend, 16);
-                co.bytes(b"] ");
-                co.byte(b' ');
-                match e820_type_name(typ) {
-                    Some(name) => co.bytes(name.as_bytes()),
-                    None => {
-                        // baseline fall-through: " type %u"
-                        co.bytes(b"type ");
-                        co.dec_width(typ as u64, 0);
-                    }
-                }
-            });
-            range_end_prev = range_end;
-            i += 1;
-        }
+        print_e820_table(who, &kernel_table[..*kernel_nr as usize]);
     }
 
     // M-B.5c: the setup_arch-mid → start_kernel-early model chain

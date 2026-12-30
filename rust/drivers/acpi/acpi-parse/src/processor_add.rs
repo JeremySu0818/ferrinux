@@ -1,10 +1,10 @@
 //! `acpi_processor_set_per_cpu` + the binding shell of
 //! `acpi_processor_add()` (drivers/acpi/acpi_processor.c:
-//! 199-224, 419-472). The `_PDC`/`_OSC` probes, idle
-//! states, and the processor driver's `.probe()` body
-//! are recorded absences; the binding edge (get_cpu_device
-//! → acpi_bind_one → device_attach) is modelled as a
-//! `bound` flag + the C return-value contract.
+//! 199-224, 419-472).  The shared hot-add helper owns map/publication/
+//! registration and its unwind rules; the binding shell models the
+//! get_cpu_device → acpi_bind_one → device_attach edge as a `bound` flag
+//! plus the C return-value contract.  Idle-state and processor-driver probe
+//! bodies remain separate obligations.
 
 use crate::processor_info::{acpi_processor_get_info, ProcessorInfo, ProcessorInfoErr, ProcessorProbe};
 use crate::scan_handlers::{ProcessorIdTracker, NR_CPUS};
@@ -24,14 +24,20 @@ pub struct ProcessorRegistry {
     pub bound: [bool; NR_CPUS],
 }
 
-impl Default for ProcessorRegistry {
-    fn default() -> Self {
+impl ProcessorRegistry {
+    pub const fn new() -> Self {
         ProcessorRegistry {
             device_array: [None; NR_CPUS],
             processors: [None; NR_CPUS],
             cpu_devices: [false; NR_CPUS],
             bound: [false; NR_CPUS],
         }
+    }
+}
+
+impl Default for ProcessorRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -63,17 +69,18 @@ pub fn acpi_processor_set_per_cpu(
 /// `set_per_cpu` failure unmaps; `arch_register_cpu`
 /// failure clears the processors slot and unmaps.
 /// `invalid_phys_cpuid` short-circuits to `-ENODEV`.
-/// Callback bundle for `acpi_processor_hotadd_init`.
+/// Callback bundle for `acpi_processor_hotadd_init`.  Per-CPU publication is
+/// performed by this function itself, so callers cannot alias the registry
+/// through a nested callback.
 pub struct HotaddOps<'a> {
     pub acpi_map_cpu: &'a mut dyn FnMut() -> Result<i32, i32>,
-    pub set_per_cpu: &'a mut dyn FnMut(i32) -> i32,
     pub arch_register_cpu: &'a mut dyn FnMut(i32) -> i32,
     pub acpi_unmap_cpu: &'a mut dyn FnMut(i32),
 }
 
 pub fn acpi_processor_hotadd_init(
     reg: &mut ProcessorRegistry,
-    _pr_slot: usize,
+    pr_slot: usize,
     _phys_id: u32,
     invalid_phys_cpuid: bool,
     ops: &mut HotaddOps<'_>,
@@ -84,7 +91,7 @@ pub fn acpi_processor_hotadd_init(
     let Ok(id) = (ops.acpi_map_cpu)() else {
         return -19;
     };
-    let ret = (ops.set_per_cpu)(id);
+    let ret = acpi_processor_set_per_cpu(reg, pr_slot, id, pr_slot);
     if ret != 0 {
         (ops.acpi_unmap_cpu)(id);
         return ret;
@@ -250,9 +257,9 @@ pub fn acpi_processor_add(
         ProcessorInfoErr::Duplicate => -19,
     })?;
     if !reg.cpu_devices.get(info.id as usize).copied().unwrap_or(false) {
-        // hotadd path (acpi_processor_hotadd_init) — the
-        // CPU is not yet registered; recorded absence,
-        // honest -ENODEV rather than a fake success.
+        // This binding-only shell cannot perform hot-add registration.  The
+        // production caller uses `acpi_processor_hotadd_init` first; returning
+        // -ENODEV here avoids a fake successful attach.
         return Err(-19);
     }
     if acpi_processor_set_per_cpu(reg, device_slot, info.id, device_slot) != 0 {

@@ -1,0 +1,23 @@
+{
+  "id": "a0f8ca82b8c6",
+  "state": "passed",
+  "started": 1798591794.7019196,
+  "head": "d39677a44a536c67fea77f95ec671641ab9d188c",
+  "snapshot": "live",
+  "why": "workspace tests for initrd ACPI overrides and hot-add registration",
+  "work": "Review staged diff and prepare SMP evidence while the workspace suite runs",
+  "resume": "Inspect the job and raw workspace log, then run staged review and the boot matrix",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/hotadd-initrd-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2591662,
+  "exit": 0,
+  "ended": 1798591805.1533432,
+  "delivered_at": 1798591805.3497896
+}

@@ -65,6 +65,9 @@ pub const XPMTMR: usize = 0xD0;
 pub const XGPE0: usize = 0xDC;
 pub const XGPE1: usize = 0xE8;
 pub const SLEEP_CONTROL: usize = 0xF4;
+/// `struct acpi_table_fadt.minor_revision` (actbl.h): after reset_value,
+/// arm_boot_flags and their padding, not immediately after the header.
+pub const MINOR_REVISION: usize = 131;
 
 /// GAS layout (struct acpi_generic_address, verified: bit_width +1,
 /// address +4, total 12).
@@ -88,6 +91,9 @@ fn gas_bitwidth(t: &[u8], at: usize) -> AcpiResult<u8> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fadt {
     pub revision: u8,
+    /// FADT minor revision, zero when the declared table is too short to
+    /// contain the field (ACPICA's zero-initialized local FADT copy).
+    pub minor_revision: u8,
     pub table_len: u32,
     pub header_checksum_ok: bool,
     /// acpi_gbl_FADT.Xdsdt after acpi_tb_select_address.
@@ -312,6 +318,11 @@ impl Fadt {
             gpe1_space_id: gas_space(XGPE1)?,
             pm_width_fixed_up: pm1a_evt_fixed || pm1b_evt_fixed || pm1a_cnt_fixed || pm1b_cnt_fixed,
             revision,
+            minor_revision: if MINOR_REVISION < table_len as usize {
+                fadt[MINOR_REVISION]
+            } else {
+                0
+            },
             table_len,
             header_checksum_ok: super::checksum_ok(fadt),
             dsdt_address: sel(DSDT, XDSDT, false)?,

@@ -26,7 +26,6 @@ fn probe_for(id: u8) -> ProcessorProbe {
 fn hotadd_unwind_paths() {
     let mut reg = ProcessorRegistry::default();
     let mut map: Box<dyn FnMut() -> Result<i32, i32>> = Box::new(|| panic!("no map"));
-    let mut set: Box<dyn FnMut(i32) -> i32> = Box::new(|_| panic!("no set"));
     let mut register: Box<dyn FnMut(i32) -> i32> = Box::new(|_| panic!("no register"));
     let mut unmap = |_: i32| panic!("no unmap");
     // Invalid phys_id: immediate -ENODEV.
@@ -38,7 +37,6 @@ fn hotadd_unwind_paths() {
             true,
             &mut HotaddOps {
                 acpi_map_cpu: &mut map,
-                set_per_cpu: &mut set,
                 arch_register_cpu: &mut register,
                 acpi_unmap_cpu: &mut unmap,
             },
@@ -55,17 +53,18 @@ fn hotadd_unwind_paths() {
             false,
             &mut HotaddOps {
                 acpi_map_cpu: &mut map,
-                set_per_cpu: &mut set,
                 arch_register_cpu: &mut register,
                 acpi_unmap_cpu: &mut unmap,
             },
         ),
         -19
     );
-    // set_per_cpu failure unmaps.
+    // A conflicting per-CPU device makes the real set_per_cpu operation fail
+    // and unmaps the newly mapped CPU.
+    reg.device_array[2] = Some(99);
     map = Box::new(|| Ok(2));
-    let mut unmapped = false;
-    set = Box::new(|_| -22);
+    let unmapped = RefCell::new(false);
+    let mut unmap_flag = |_| *unmapped.borrow_mut() = true;
     assert_eq!(
         acpi_processor_hotadd_init(
             &mut reg,
@@ -74,19 +73,18 @@ fn hotadd_unwind_paths() {
             false,
             &mut HotaddOps {
                 acpi_map_cpu: &mut map,
-                set_per_cpu: &mut set,
                 arch_register_cpu: &mut register,
-                acpi_unmap_cpu: &mut |_| unmapped = true,
+                acpi_unmap_cpu: &mut unmap_flag,
             },
         ),
         -22
     );
-    assert!(unmapped);
-    // arch_register_cpu failure clears the slot + unmaps.
-    reg.processors[2] = Some(1);
-    set = Box::new(|_| 0);
+    assert!(*unmapped.borrow());
+    // arch_register_cpu failure clears the processors slot + unmaps.
+    reg = ProcessorRegistry::default();
     register = Box::new(|_| -22);
-    let mut unmapped = false;
+    let unmapped = RefCell::new(false);
+    let mut unmap_flag = |_| *unmapped.borrow_mut() = true;
     assert_eq!(
         acpi_processor_hotadd_init(
             &mut reg,
@@ -95,16 +93,16 @@ fn hotadd_unwind_paths() {
             false,
             &mut HotaddOps {
                 acpi_map_cpu: &mut map,
-                set_per_cpu: &mut set,
                 arch_register_cpu: &mut register,
-                acpi_unmap_cpu: &mut |_| unmapped = true,
+                acpi_unmap_cpu: &mut unmap_flag,
             },
         ),
         -22
     );
-    assert!(unmapped);
+    assert!(*unmapped.borrow());
     assert_eq!(reg.processors[2], None);
-    // Success.
+    // Success publishes both per-CPU slots.
+    reg = ProcessorRegistry::default();
     register = Box::new(|_| 0);
     assert_eq!(
         acpi_processor_hotadd_init(
@@ -114,13 +112,14 @@ fn hotadd_unwind_paths() {
             false,
             &mut HotaddOps {
                 acpi_map_cpu: &mut map,
-                set_per_cpu: &mut set,
                 arch_register_cpu: &mut register,
                 acpi_unmap_cpu: &mut |_| panic!("no unmap"),
             },
         ),
         0
     );
+    assert_eq!(reg.device_array[2], Some(1));
+    assert_eq!(reg.processors[2], Some(1));
 }
 
 #[test]

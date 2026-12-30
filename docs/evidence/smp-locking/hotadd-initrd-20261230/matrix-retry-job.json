@@ -1,0 +1,23 @@
+{
+  "id": "2930454692bc",
+  "state": "passed",
+  "started": 1798592228.1624963,
+  "head": "d39677a44a536c67fea77f95ec671641ab9d188c",
+  "snapshot": "live",
+  "why": "repeat full boot matrix after transient serial truncation",
+  "work": "Audit retry comparisons and preserve the failed-capture evidence",
+  "resume": "Require 20/20 DIFF-PASS and eight complete boot logs before commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh hotadd-final-retry-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-hotadd-matrix-retry-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2620204,
+  "exit": 0,
+  "ended": 1798592243.300382,
+  "delivered_at": 1798592243.4881434
+}

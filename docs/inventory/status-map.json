@@ -106,6 +106,7 @@
       ],
       "evidence": [
         "docs/inventory/workspace.tsv",
+        "docs/evidence/smp-locking/hotadd-initrd-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
       ]

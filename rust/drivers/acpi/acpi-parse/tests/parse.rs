@@ -7,7 +7,7 @@
 //! lines (L183 GPE block 00-3F, L189-195 bus resources).
 
 use acpi_parse::aml::{self, Elem, Kind, Namespace};
-use acpi_parse::fadt::Fadt;
+use acpi_parse::fadt::{Fadt, MINOR_REVISION};
 use acpi_parse::resources::{first_link_irq, walk_resources, ResType};
 use acpi_parse::tables;
 use acpi_parse::{checksum_ok, AcpiErr};
@@ -324,7 +324,9 @@ fn fadt_offset_pins_synthetic() {
     put32(&mut t, 0xdc + 4, 0xB4); // xgpe0
     t[0xdc + 1] = 0x80; // xgpe0 bit_width 128 -> 16 bytes
     put32(&mut t, 0xf4 + 4, 0xB5); // sleep_control
+    t[MINOR_REVISION] = 3; // ACPI 6.3 online-capable minor revision
     let f = Fadt::parse(&t).unwrap();
+    assert_eq!(f.minor_revision, 3);
     assert_eq!(f.dsdt_address, 0xB0);
     assert_eq!(f.pm1a_evt_blk, 0xB1);
     assert_eq!(f.pm1a_cnt_blk, 0xB2);
@@ -335,6 +337,9 @@ fn fadt_offset_pins_synthetic() {
     assert_eq!(f.flags, 0xEF);
     assert_eq!(f.boot_flags, 0xCD);
     assert!(f.has_sleep_control);
+    let mut short = t[..0x74].to_vec();
+    short[4..8].copy_from_slice(&0x74u32.to_le_bytes());
+    assert_eq!(Fadt::parse(&short).unwrap().minor_revision, 0);
     // Zero X fields fall back to the legacy 32-bit values
     // (acpi_tb_select_address).
     for (off, is_gas) in [

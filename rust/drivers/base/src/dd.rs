@@ -263,6 +263,12 @@ fn __device_attach(
     ret
 }
 
+/// ≙ `device_attach()` (dd.c:1101-1180), exposed with its integer result
+/// so ACPI's `device_attach(dev) >= 0` success contract is preserved.
+pub fn device_attach(model: &mut DeviceModel, tab: &mut KobjectTable, bid: Bid, did: Did) -> i32 {
+    __device_attach(model, tab, bid, did, true)
+}
+
 /// ≙ `device_initial_probe()` (dd.c:1181-1195).
 pub fn device_initial_probe(model: &mut DeviceModel, _tab: &mut KobjectTable, bid: Bid, did: Did) {
     if model.buses[bid as usize].autoprobe {

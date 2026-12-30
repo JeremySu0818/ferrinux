@@ -106,6 +106,13 @@ impl DeviceModel {
         d.acpi_hid_len = n as u8;
     }
 
+    /// Clear `ACPI_COMPANION(dev)` during `acpi_unbind_one` rollback.
+    pub fn clear_acpi_companion(&mut self, did: Did) {
+        let d = &mut self.devices[did as usize];
+        d.acpi_hid_len = 0;
+        d.acpi_hid = [0; kobject::NAME_MAX];
+    }
+
     /// ≙ `device_register()` (core.c:3858-3862).
     pub fn device_register(&mut self, tab: &mut KobjectTable, init: &DeviceInit) -> (Did, i32) {
         let did = self.device_initialize(tab, init);

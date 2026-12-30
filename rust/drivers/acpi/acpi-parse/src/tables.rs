@@ -6,6 +6,26 @@
 
 use super::{checksum_ok, le32, le64, AcpiErr, AcpiResult};
 
+/// Signatures accepted by `acpi_table_upgrade`'s initrd scanner
+/// (`drivers/acpi/tables.c:table_sigs`).  RSDP and FACS are deliberately
+/// absent; the other root-table signatures are accepted for override.
+pub const INITRD_TABLE_SIGS: &[[u8; 4]] = &[
+    *b"BERT", *b"BGRT", *b"CPEP", *b"ECDT", *b"EINJ", *b"ERST", *b"HEST", *b"APIC", *b"MSCT",
+    *b"SBST", *b"SLIT", *b"SRAT", *b"ASF!", *b"BOOT", *b"DBGP", *b"DMAR", *b"HPET", *b"IBFT",
+    *b"IVRS", *b"MCFG", *b"MCHI", *b"SLIC", *b"SPCR", *b"SPMI", *b"TCPA", *b"UEFI", *b"WAET",
+    *b"WDAT", *b"WDDT", *b"WDRT", *b"DSDT", *b"FACP", *b"PSDT", *b"RSDT", *b"XSDT", *b"SSDT",
+    *b"IORT", *b"NFIT", *b"HMAT", *b"PPTT", *b"NHLT", *b"AEST", *b"CEDT", *b"AGDI", *b"NBFT",
+    *b"SWFT", *b"MPAM",
+];
+
+/// Whether a four-byte table signature is in the pinned upgrade list.
+pub fn is_initrd_table_signature(signature: &[u8]) -> bool {
+    signature.len() == 4
+        && INITRD_TABLE_SIGS
+            .iter()
+            .any(|sig| sig.as_slice() == signature)
+}
+
 /// RSDP signature "RSD PTR " (aclocal.h ACP_SIG_STRING_LENGTH=8).
 const RSDP_SIG: &[u8; 8] = b"RSD PTR ";
 

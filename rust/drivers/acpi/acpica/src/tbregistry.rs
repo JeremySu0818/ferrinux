@@ -220,9 +220,9 @@ fn next_table_descriptor(list: &mut RootTableList) -> Result<u32, AStatus> {
 }
 
 /// `acpi_tb_install_table_with_override` (tbinstal.c:34-71) minus
-/// the override leg (no host override handler this era — the
-/// `acpi_tb_override_table` seam is recorded absent): append
-/// the verified descriptor at the next free slot.
+/// the logical override leg.  The early physical initrd override is handled
+/// by `tbtables::install_standard_table`; this registry helper appends the
+/// verified descriptor at the next free slot.
 pub fn install_table(list: &mut RootTableList, desc: &TableDesc) -> Result<u32, AStatus> {
     let i = next_table_descriptor(list)?;
     list.tables[i as usize] = *desc;

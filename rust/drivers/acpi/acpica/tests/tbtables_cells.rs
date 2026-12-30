@@ -19,11 +19,15 @@ use acpi_acpica::AStatus;
 /// failure (`false` ⇒ the C `AE_NO_MEMORY` legs).
 struct Image {
     ranges: Vec<(u64, Vec<u8>)>,
+    override_address: Option<u64>,
 }
 
 impl Image {
     fn new() -> Self {
-        Self { ranges: Vec::new() }
+        Self {
+            ranges: Vec::new(),
+            override_address: None,
+        }
     }
     fn put(&mut self, base: u64, bytes: Vec<u8>) {
         self.ranges.push((base, bytes));
@@ -40,6 +44,28 @@ impl tbtables::TableSource for Image {
             }
         }
         false
+    }
+
+    fn override_address(&mut self, existing: &[u8]) -> Option<u64> {
+        let address = self.override_address?;
+        let mut hdr = [0u8; 36];
+        if !self.read_phys(address, &mut hdr) {
+            return None;
+        }
+        if hdr[..4] != existing[..4]
+            || hdr[10..16] != existing[10..16]
+            || hdr[16..24] != existing[16..24]
+        {
+            return None;
+        }
+        let old_revision = u32::from_le_bytes([
+            existing[24],
+            existing[25],
+            existing[26],
+            existing[27],
+        ]);
+        let new_revision = u32::from_le_bytes([hdr[24], hdr[25], hdr[26], hdr[27]]);
+        (old_revision < new_revision).then_some(address)
     }
 }
 
@@ -196,6 +222,29 @@ fn golden_firmware() -> Image {
     img
 }
 
+/// One original FACP and a newer same-OEM replacement in stable storage.
+fn override_firmware(bad_replacement_checksum: bool) -> Image {
+    let mut img = Image::new();
+    img.put(0x000F_6500, rsdp_v0(0x0100_0000));
+    img.put(
+        0x0100_0000,
+        root_table(b"RSDT", &[0x0200_0000], false),
+    );
+    img.put(0x0200_0000, facp(0x0300_0000, 0, 0x0300_0000, 0));
+    img.put(0x0300_0000, std_table(b"DSDT", 0x40, 1));
+    let mut replacement = facp(0x0300_0000, 0, 0x0300_0000, 0);
+    replacement[8] = 6;
+    replacement[24..28].copy_from_slice(&2u32.to_le_bytes());
+    fix_checksum(&mut replacement);
+    if bad_replacement_checksum {
+        let last = replacement.len() - 1;
+        replacement[last] ^= 0x55;
+    }
+    img.put(0x0400_0000, replacement);
+    img.override_address = Some(0x0400_0000);
+    img
+}
+
 #[test]
 fn golden_early_lifecycle_17_lines_byte_exact() {
     let mut list = tbtables::RootTableList::default();
@@ -285,6 +334,40 @@ fn golden_early_lifecycle_17_lines_byte_exact() {
         (0x7FFE_2434, 0x28),
     ];
     assert_eq!(reserves, expect_res);
+}
+
+#[test]
+fn initrd_override_replaces_descriptor_and_logs_in_order() {
+    let mut img = override_firmware(false);
+    let (list, globals, lines, st) = init_with(&mut img, 0x000F_6500, false);
+    assert!(st.is_ok());
+    assert_eq!(list.current_table_count, 2);
+    assert_eq!(list.tables[0].address, 0x0400_0000);
+    assert_eq!(list.tables[0].signature, *b"FACP");
+    assert_eq!(list.tables[1].address, 0x0300_0000);
+    assert_eq!(globals.fadt_index, 0);
+    assert_eq!(globals.dsdt_index, 1);
+    assert_eq!(
+        lines[2],
+        "ACPI: Table Upgrade: override [FACP-BOCHS -BXPC    ]"
+    );
+    assert_eq!(
+        lines[3],
+        "ACPI: FACP 0x0000000002000000 Physical table override, new table: 0x0000000004000000"
+    );
+    assert!(lines[4].starts_with("ACPI: FACP 0x0000000004000000 0000F4 (v06 "));
+    assert!(lines[4].contains("00000002 BXPC 00000001"));
+}
+
+#[test]
+fn bad_override_checksum_falls_back_to_original() {
+    let mut img = override_firmware(true);
+    let (list, _, lines, st) = init_with(&mut img, 0x000F_6500, true);
+    assert!(st.is_ok());
+    assert_eq!(list.current_table_count, 2);
+    assert_eq!(list.tables[0].address, 0x0200_0000);
+    assert_eq!(list.tables[0].flags, ORIGIN_PHYSICAL | TABLE_IS_VERIFIED);
+    assert!(lines.iter().all(|line| !line.contains("table override")));
 }
 
 /// Drive initialize_tables on an arbitrary image.
