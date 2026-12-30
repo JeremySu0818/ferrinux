@@ -1,0 +1,23 @@
+{
+  "id": "661839538a6a",
+  "state": "passed",
+  "started": 1798607181.3102708,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Re-run the full matrix for complete raw serial evidence",
+  "work": "Inspect all final3 raw logs and preserve the truncated final2 attempt",
+  "resume": "Inspect final3 exit, all 20 comparisons, every raw log length and completion tail, QEMU version, and image identity before acknowledgement",
+  "command": "bash tools/tests/run_matrix.sh mps-prt-shared-final3-matrix-20261230",
+  "log": "/tmp/opencode/mps-prt-final3-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3172950,
+  "exit": 0,
+  "ended": 1798607196.968697,
+  "delivered_at": 1798607197.1940804
+}

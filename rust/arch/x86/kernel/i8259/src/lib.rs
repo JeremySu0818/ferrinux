@@ -13,9 +13,9 @@
 //!     `native_init_IRQ` `setup_8259A()` leg is guarded by
 //!     `!acpi_ioapic` (irqinit.c:108-110) and never runs here).
 //!
-//! `enable_8259A_irq`/`unmask_8259A_irq`/`mask_and_ack_8259A` belong
-//! to the live-PIC-era consumers (F.7c+ legs) and are NOT ported
-//! here — tracked, not dropped.
+//! `enable_8259A_irq`/`unmask_8259A_irq`/`mask_and_ack_8259A` and the
+//! ELCR level-routing operation are implemented for the live-PIC consumers;
+//! their diagnostic events use the same [`PicPortIo`] provider as port I/O.
 //!
 //! The cached-mask semantics are reproduced EXACTLY: the C
 //! `cached_master_mask`/`cached_slave_mask` names are byte VIEWS
@@ -38,6 +38,9 @@ pub const PIC_SLAVE_CMD: u16 = 0xa0;
 pub const PIC_SLAVE_IMR: u16 = 0xa1;
 /// `PIC_CASCADE_IR` (asm/i8259.h:26).
 pub const PIC_CASCADE_IR: u32 = 2;
+/// PIC edge/level control registers (arch/x86/pci/irq.c:238-260).
+pub const PIC_ELCR1: u16 = 0x4d0;
+pub const PIC_ELCR2: u16 = 0x4d1;
 /// `MASTER_ICW4_DEFAULT` (asm/i8259.h:27).
 pub const MASTER_ICW4_DEFAULT: u8 = 0x01;
 /// `SLAVE_ICW4_DEFAULT` (asm/i8259.h:28).
@@ -48,7 +51,15 @@ pub const PIC_ICW4_AEOI: u8 = 2;
 /// (the C literal `0x11` at i8259.c:275/:288).
 pub const ICW1_INIT64: u8 = 0x11;
 
-/// The port-IO + delay provider for the PIC legs.
+/// Debug reports whose position relative to port I/O is part of the
+/// pinned operation's observable contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PicDebug {
+    SpuriousIrq(u32),
+    LevelIrq(u32),
+}
+
+/// The port-IO + delay + diagnostic provider for the PIC legs.
 pub trait PicPortIo {
     /// `outb(v, port)`.
     fn outb(&mut self, port: u16, v: u8);
@@ -56,6 +67,8 @@ pub trait PicPortIo {
     fn inb(&mut self, port: u16) -> u8;
     /// `udelay(us)` (init_8259A's 100 µs settle).
     fn udelay(&mut self, us: u32);
+    /// Emit a debug report at the operation's pinned position.
+    fn log_debug(&mut self, event: PicDebug);
 }
 
 /// The `unsigned int cached_irq_mask = 0xffff` state (i8259.c:47).
@@ -70,6 +83,19 @@ pub struct Pic8259 {
     pub cached_irq_mask: u32,
     /// `static int i8259A_auto_eoi` (i8259.c:37, set by `init_8259A`).
     pub auto_eoi: bool,
+    /// Once-per-IRQ spurious mask and the PIC/APIC error counter.
+    pub spurious_irq_mask: u32,
+    pub pic_apic_errors: u64,
+    /// `elcr_irq_mask` (arch/x86/pci/irq.c:248), once-per-IRQ ELCR state.
+    pub elcr_irq_mask: u16,
+}
+
+/// The observable result of the combined mask/ack operation.  `new_spurious`
+/// is true only for the first deferred debug report for an IRQ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PicAckOutcome {
+    pub spurious: bool,
+    pub new_spurious: bool,
 }
 
 impl Default for Pic8259 {
@@ -84,6 +110,9 @@ impl Pic8259 {
         Self {
             cached_irq_mask: 0xffff,
             auto_eoi: false,
+            spurious_irq_mask: 0,
+            pic_apic_errors: 0,
+            elcr_irq_mask: 0,
         }
     }
 
@@ -151,6 +180,91 @@ impl Pic8259 {
             pic.outb(PIC_SLAVE_IMR, self.cached_slave_mask());
         } else {
             pic.outb(PIC_MASTER_IMR, self.cached_master_mask());
+        }
+    }
+
+    /// `elcr_set_level_irq` (arch/x86/pci/irq.c:243-260).  The return value
+    /// reports the first call for this IRQ, which is when the pinned debug
+    /// message is emitted.  The ELCR read and conditional write happen even
+    /// when the hardware bit was already set.
+    pub fn elcr_set_level_irq<P: PicPortIo + ?Sized>(&mut self, pic: &mut P, irq: u32) -> bool {
+        if irq >= 16 || (1u32 << irq) & u32::from(self.elcr_irq_mask) != 0 {
+            return false;
+        }
+        self.elcr_irq_mask |= 1u16 << irq;
+        // arch/x86/pci/irq.c prints before reading or writing ELCR.
+        pic.log_debug(PicDebug::LevelIrq(irq));
+        let port = PIC_ELCR1 + (irq >> 3) as u16;
+        let mask = 1u8 << (irq & 7);
+        let value = pic.inb(port);
+        if value & mask == 0 {
+            pic.outb(port, value | mask);
+        }
+        true
+    }
+
+    /// Read the ISR for the spurious-IRQ check, restoring the IRR selector
+    /// afterward exactly as `i8259A_irq_real` does.
+    fn irq_real<P: PicPortIo + ?Sized>(&self, pic: &mut P, irq: u32) -> bool {
+        let irqmask = 1u32 << irq;
+        if irq < 8 {
+            pic.outb(PIC_MASTER_CMD, 0x0b); // ISR register
+            let value = u32::from(pic.inb(PIC_MASTER_CMD)) & irqmask;
+            pic.outb(PIC_MASTER_CMD, 0x0a); // back to IRR
+            value != 0
+        } else {
+            pic.outb(PIC_SLAVE_CMD, 0x0b);
+            let value = u32::from(pic.inb(PIC_SLAVE_CMD)) & (irqmask >> 8);
+            pic.outb(PIC_SLAVE_CMD, 0x0a);
+            value != 0
+        }
+    }
+
+    /// The real-IRQ half of `mask_and_ack_8259A`: mask through the cached
+    /// byte view, then issue the specific EOI (and the slave-cascade EOI for
+    /// IRQs 8–15) in the pinned order.
+    fn handle_real_irq<P: PicPortIo + ?Sized>(&mut self, pic: &mut P, irq: u32) {
+        if irq & 8 != 0 {
+            pic.inb(PIC_SLAVE_IMR); // dummy read
+            pic.outb(PIC_SLAVE_IMR, self.cached_slave_mask());
+            pic.outb(PIC_SLAVE_CMD, 0x60 + (irq & 7) as u8);
+            pic.outb(PIC_MASTER_CMD, 0x60 + PIC_CASCADE_IR as u8);
+        } else {
+            pic.inb(PIC_MASTER_IMR); // dummy read
+            pic.outb(PIC_MASTER_IMR, self.cached_master_mask());
+            pic.outb(PIC_MASTER_CMD, 0x60 + irq as u8);
+        }
+    }
+
+    /// `mask_and_ack_8259A` (i8259.c:153-225), including the lightweight
+    /// spurious check and once-per-IRQ deferred-report state.  The payload
+    /// supplies the port provider; no host-only callback is substituted.
+    pub fn mask_and_ack_8259a<P: PicPortIo + ?Sized>(
+        &mut self,
+        pic: &mut P,
+        irq: u32,
+    ) -> PicAckOutcome {
+        let irqmask = 1u32 << irq;
+        let mut spurious = false;
+        let mut new_spurious = false;
+        if self.cached_irq_mask & irqmask != 0 && !self.irq_real(pic, irq) {
+            spurious = true;
+            if self.spurious_irq_mask & irqmask == 0 {
+                // i8259.c:212-217 reports before the real-IRQ mask/EOI
+                // sequence, and only on the first deferred report.
+                pic.log_debug(PicDebug::SpuriousIrq(irq));
+                self.spurious_irq_mask |= irqmask;
+                new_spurious = true;
+            }
+            // The deferred debug report is once per IRQ, but the PIC/APIC
+            // error counter is incremented for every spurious interrupt.
+            self.pic_apic_errors += 1;
+        }
+        self.cached_irq_mask |= irqmask;
+        self.handle_real_irq(pic, irq);
+        PicAckOutcome {
+            spurious,
+            new_spurious,
         }
     }
 

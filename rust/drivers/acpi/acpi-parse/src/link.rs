@@ -363,6 +363,25 @@ pub const fn isa_irq_penalty() -> [i64; 16] {
     ]
 }
 
+/// `acpi_irq_penalty_init` (pci_link.c:488-521): fold the registered
+/// links' possible and active IRQs into the persistent ISA penalty table.
+/// This is a separate producer pass; callers must not recreate the table
+/// for each allocation.
+pub fn irq_penalty_init(list: &LinkList, isa_penalty: &mut [i64; 16]) {
+    for link in list.iter() {
+        if link.possible_count != 0 {
+            let penalty = PIRQ_PENALTY_PCI_POSSIBLE / link.possible_count as i64;
+            for &irq in &link.possible[..link.possible_count] {
+                if irq < ACPI_MAX_ISA_IRQS {
+                    isa_penalty[irq as usize] += penalty;
+                }
+            }
+        } else if link.active != 0 && link.active < ACPI_MAX_ISA_IRQS {
+            isa_penalty[link.active as usize] += PIRQ_PENALTY_PCI_POSSIBLE;
+        }
+    }
+}
+
 /// `acpi_irq_pci_sharing_penalty` (pci_link.c:454-471): active
 /// links penalize heavily, possible IRQs lightly.
 pub fn pci_sharing_penalty(list: &LinkList, irq: u32) -> i64 {
@@ -381,13 +400,19 @@ pub fn pci_sharing_penalty(list: &LinkList, irq: u32) -> i64 {
 }
 
 /// `acpi_irq_get_penalty` (pci_link.c:476-485).
-pub fn irq_get_penalty(list: &LinkList, irq: u32, sci_irq: i32, sci_penalty: i64) -> i64 {
+pub fn irq_get_penalty(
+    list: &LinkList,
+    irq: u32,
+    sci_irq: i32,
+    sci_penalty: i64,
+    isa_penalty: &[i64; 16],
+) -> i64 {
     let mut penalty = 0i64;
     if sci_irq >= 0 && irq as i32 == sci_irq {
         penalty += sci_penalty;
     }
     if irq < ACPI_MAX_ISA_IRQS {
-        penalty + isa_irq_penalty()[irq as usize]
+        penalty + isa_penalty[irq as usize]
     } else {
         penalty + pci_sharing_penalty(list, irq)
     }
@@ -402,39 +427,50 @@ pub fn irq_get_penalty(list: &LinkList, irq: u32, sci_irq: i32, sci_penalty: i64
 /// consumed only by non-empty `_SRS` bodies (LNKA-H),
 /// whose evaluation is fail-loud here.
 pub fn build_link_resource(link: &AcpiPciLink, irq: u32, out: &mut [u8]) -> AcpiResult<usize> {
-    // Descriptor flag byte: triggering (bits 0-1),
-    // polarity (bits 2-3), shareable (bit 4 — level
-    // triggering sets SHARED, edge sets EXCLUSIVE,
-    // pci_link.c:303-307).
-    let flag = (link.triggering & 0x3) | ((link.polarity & 0x3) << 2) | if link.triggering == 1 {
-        0x10
-    } else {
-        0
-    };
-    let n = if link.resource_type == 2 {
-        if out.len() < 8 {
-            return Err(AcpiErr::AmlBadBufferSize);
-        }
-        out[0] = 0x89;
-        out[1] = 0x06; // length: flag + count + one LE32
-        out[2] = 0x00;
-        out[3] = flag as u8;
-        out[4] = 1; // interrupt_count
-        out[5..9].copy_from_slice(&irq.to_le_bytes());
-        9
-    } else {
-        if out.len() < 5 {
-            return Err(AcpiErr::AmlBadBufferSize);
-        }
-        out[0] = (0x04 << 3) | 3; // small IRQ, 3 data bytes
-        out[1..3].copy_from_slice(&(1u16 << irq.min(15)).to_le_bytes());
-        out[3] = flag as u8;
-        4
-    };
-    // EndTag (small, 0x79, no data).
-    if out.len() < n + 2 {
-        return Err(AcpiErr::AmlBadBufferSize);
+    // pci_link.c:303-307 and :321-325 choose sharing from the
+    // triggering value; ACPICA then encodes the fields at their
+    // resource-specific bit positions (rsirq.c:47-63 and :165-187).
+    if irq == 0 {
+        return Err(AcpiErr::AmlBadParameter);
     }
+    let shared = if link.triggering == 1 { 0 } else { 1 };
+    let n = match link.resource_type {
+        1 => {
+            // A small IRQ descriptor has only a 16-bit mask.  Do not
+            // silently clamp an unrepresentable IRQ to IRQ15; the pinned
+            // C has no valid small-IRQ representation for this input.
+            if irq >= 16 {
+                return Err(AcpiErr::AmlBadParameter);
+            }
+            if out.len() < 6 {
+                return Err(AcpiErr::AmlBadBufferSize);
+            }
+            let flag = (link.triggering & 1) | ((link.polarity & 1) << 3) | (shared << 4);
+            out[0] = 0x23; // small IRQ, mask + flags
+            out[1..3].copy_from_slice(&(1u16 << irq).to_le_bytes());
+            out[3] = flag as u8;
+            4
+        }
+        2 => {
+            if out.len() < 11 {
+                return Err(AcpiErr::AmlBadBufferSize);
+            }
+            // Extended IRQ: consumer=1, triggering@1, polarity@2,
+            // sharing@3, wake@4 (all remaining bits are zero).
+            let flag =
+                1 | ((link.triggering & 1) << 1) | ((link.polarity & 1) << 2) | (shared << 3);
+            out[0] = 0x89;
+            out[1] = 0x06; // flags + count + one LE32 interrupt
+            out[2] = 0x00;
+            out[3] = flag as u8;
+            out[4] = 1; // interrupt_count
+            out[5..9].copy_from_slice(&irq.to_le_bytes());
+            9
+        }
+        _ => return Err(AcpiErr::AmlBadParameter),
+    };
+    // EndTag (small, 0x79, no data).  The length checks above cover
+    // every write, including the two-byte terminator.
     out[n] = 0x79;
     out[n + 1] = 0x00;
     Ok(n + 2)
@@ -525,6 +561,7 @@ pub fn allocate_irq(
     isa_penalty: &mut [i64; 16],
     resbuf: &mut [u8],
     out_buf: &mut [u8],
+    balance: bool,
 ) -> AcpiResult<u32> {
     let link = list.links.get(link_idx).ok_or(AcpiErr::AmlBadParameter)?;
     if link.initialized {
@@ -534,16 +571,19 @@ pub fn allocate_irq(
         return Err(AcpiErr::AmlBadParameter);
     }
     let mut irq = if link.active != 0 { link.active } else { link.possible[link.possible_count - 1] };
-    // Balance: reverse iteration promotes 9/10/11 and >15.
-    for i in (0..link.possible_count).rev() {
-        let cand = link.possible[i];
-        if irq_get_penalty(list, irq, sci_irq, sci_penalty)
-            > irq_get_penalty(list, cand, sci_irq, sci_penalty)
-        {
-            irq = cand;
+    // Balance only in IO-APIC mode, or when the BIOS supplied no active
+    // IRQ.  PIC mode preserves an already active BIOS assignment.
+    if balance || link.active == 0 {
+        for i in (0..link.possible_count).rev() {
+            let cand = link.possible[i];
+            if irq_get_penalty(list, irq, sci_irq, sci_penalty, isa_penalty)
+                > irq_get_penalty(list, cand, sci_irq, sci_penalty, isa_penalty)
+            {
+                irq = cand;
+            }
         }
     }
-    if irq_get_penalty(list, irq, sci_irq, sci_penalty) >= PIRQ_PENALTY_ISA_ALWAYS {
+    if irq_get_penalty(list, irq, sci_irq, sci_penalty, isa_penalty) >= PIRQ_PENALTY_ISA_ALWAYS {
         return Err(AcpiErr::AmlBadParameter);
     }
     link_set(ns, regs, list, link_idx, irq, isa_penalty, resbuf, out_buf)?;

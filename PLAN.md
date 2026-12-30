@@ -11,27 +11,26 @@ git log -3 --format=fuller -- . ':(top,exclude)prompts/**'
 git -C ../ferrinux-ref/linux rev-parse HEAD
 ```
 
-Verify the full pin against docs/provenance.md before reference use. Recover
-a missing checkout from that record. Run `python3 tools/tests/dependencies.py`
-for actionable work. Use [the index](docs/index.md) for the active obligation,
-mapping and nearest evidence. Verify claims against code, tests and raw logs.
-Read up to three supporting documents per lookup, 120 lines each. Locate symbols
-first. Repeat targeted lookups as needed without preloading ledgers or inventories.
-Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
-Retrieval limits never limit verification or implementation.
+Verify the pin against docs/provenance.md; recover a missing checkout from it.
+Run `python3 tools/tests/dependencies.py` for actionable work. Use [the index](docs/index.md)
+for the active obligation/evidence. Verify claims against code, tests and raw logs.
+Read at most three supporting documents per lookup (120 lines each), locate symbols
+first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
+and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone after partial late MPS/UP integration
+## Current milestone: PIC/UP interrupt and MPS integration
 
-Keep `smp` active/`recheck`.  The partial late candidate passed workspace
-`f7696ca3fac2` (2,215 tests), release tests (4), and normal matrix `e3f2b75d2fcc`
-(20/20 on image `0331dff4…`, all boots on attempt 1).  Early MPS evidence and
-the parser unit `297d7e69` remain under `docs/evidence/smp-locking/`.
+Keep `smp` active/`recheck`.  The uncommitted candidate adds PIC/UP IRQ and
+live `_PIC`/`_PRT` handling.  `workspace-final2-20261230.log.gz` passed 2,228
+tests; final build `c316a2aff578` verified image `abd8dcaf…`; final3 matrix
+`661839538a6a` passed 20/20 with QEMU 11.1.4 (eight boots, attempt 1; all raw
+logs complete).  Evidence is under
+`docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.  The truncated
+final2 capture and successful diagnostic are preserved separately.
 
-Next migrate fixed geometry consumers to live topology and implement
-PIC/virtual-wire routing and late default LAPIC warnings, or establish a real
-production RCU producer with stable callback storage.  Late MPC entries,
-malformed-MPC parity, idle execution, feature/Xen handling, and other SMP gates
-stay open; never substitute a synthetic callback or force a result.
+Next implement repeated LAPIC/topology warnings and the remaining MPC/MSI/proc/
+RCU gates.  The missing-MADT control remains partial; never substitute a
+synthetic producer or claim completion.
 
 ## Dependency closure
 
@@ -45,24 +44,24 @@ python3 tools/tests/dependencies.py ID
 python3 tools/tests/dependencies.py --reopen ID
 ```
 
-Treat prior proof as historical. Integrate real producers, retire approximations,
-and reverify state, errors, effects and logs through each consumer. Preserve
-original gates. In cycles keep a viable entry active and implement the minimum
-on either side; repeat impact checks until every edge is resolved. Close cycles
-together only after testing every direction. Partial work never discharges a gate.
+Treat prior proof as historical. Integrate real producers and reverify state,
+errors, effects and logs through each consumer while preserving original gates.
+In cycles keep a viable entry active and repeat impact checks until every edge
+is resolved; close cycles together only after testing both directions. Partial
+work never discharges a gate.
 
 ## Dependency gates
 
 Follow actual callers for each configuration. An edge means a prerequisite
 for a functional claim. Bootstrap dependencies may require several passes.
 
-1. Pin and reproduce each reference configuration and fixture. Maintain
-   source inventory, Kconfig and ABI mappings, exception register and build
-   interfaces across all architectures. Gate each port on matching evidence.
-2. Trace boot and hardware setup through init/main.c start_kernel,
-   arch setup, memblock, zones, buddy and mm_core_init into kmem_cache_init.
-   Prove page ownership, layout, failure unwind and recycling through a real
-   allocator consumer. See [allocator audit](docs/inventory/foundations.md).
+1. Pin and reproduce each reference configuration/fixture. Maintain source
+   inventory, Kconfig/ABI mappings, exceptions and build interfaces across
+   architectures; gate ports on matching evidence.
+2. Trace boot/hardware setup from init/main.c through arch setup, memblock,
+   zones, buddy and mm_core_init to kmem_cache_init. Prove ownership, layout,
+   unwind and recycling through a real allocator consumer; see
+   [allocator audit](docs/inventory/foundations.md).
 3. Establish execution and lifetime support alongside allocation. Verify
    interrupt state, atomics, lock order, preemption, scheduler, timers and
    RCU grace periods before shared mutable consumers. Preserve early single
@@ -72,10 +71,10 @@ for a functional claim. Bootstrap dependencies may require several passes.
    storage, descriptor growth and final release. Integrate credentials,
    capabilities, namespaces, ACLs and LSM hooks before permission claims.
 5. Trace process creation, exec, faults, signals and syscall dispatch through
-   real consumers. Connect VFS, page cache, writeback, block and filesystems.
-   Use bus, IRQ, DMA and driver lifecycle prerequisites for devices and
-   networking. Recheck all remaining baseline areas against inventory,
-   including modules, security, cgroups, tooling and installation.
+   real consumers; connect VFS, page cache, writeback, block and filesystems.
+   Use bus, IRQ, DMA and driver lifecycle prerequisites for devices/networking.
+   Recheck all baseline areas, including modules, security, cgroups, tooling and
+   installation.
 
 For every edge apply [verification](docs/engineering/verification.md).
 Repair a failing prerequisite before expanding dependents. Existing partial

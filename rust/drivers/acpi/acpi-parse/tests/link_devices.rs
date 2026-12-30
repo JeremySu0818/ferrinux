@@ -253,14 +253,14 @@ fn f9c2_allocate_irq_gsia_gsig_lnka() {
         let mut out = [0u8; 64];
         // GSIA (index 8) -> 16; GSIG (index 14) -> 22.
         assert_eq!(
-            link::allocate_irq(&ns, &mut regs, &mut list, 8, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out).unwrap(),
+            link::allocate_irq(&ns, &mut regs, &mut list, 8, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out, true).unwrap(),
             16,
             "{mib}: GSIA"
         );
         assert!(list.links[8].initialized);
         assert_eq!(list.links[8].active, 16);
         assert_eq!(
-            link::allocate_irq(&ns, &mut regs, &mut list, 14, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out).unwrap(),
+            link::allocate_irq(&ns, &mut regs, &mut list, 14, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out, true).unwrap(),
             22,
             "{mib}: GSIG"
         );
@@ -268,15 +268,18 @@ fn f9c2_allocate_irq_gsia_gsig_lnka() {
         // LNKA: possible [5,10,11], active 10 (PIRQRC
         // bit) — penalty tie between 10 and 11 keeps 10.
         assert_eq!(
-            link::allocate_irq(&ns, &mut regs, &mut list, 0, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out).unwrap(),
+            link::allocate_irq(&ns, &mut regs, &mut list, 0, 9, 4096, &mut isa_penalty, &mut resbuf, &mut out, true).unwrap(),
             10,
             "{mib}: LNKA keeps active on penalty tie"
         );
-        // _PRS flag decode: GSIA is an EXTENDED_IRQ
-        // descriptor (flag 0x09: level, active-low).
+        let updated = link::irq_get_penalty(&list, 10, 9, 4096, &isa_penalty);
+        let initial = link::irq_get_penalty(&list, 10, 9, 4096, &link::isa_irq_penalty());
+        assert_eq!(updated - initial, link::PIRQ_PENALTY_PCI_USING);
+        // _PRS flag decode: GSIA is an EXTENDED_IRQ descriptor
+        // (flag 0x09: consumer, shared, level, active-high).
         assert_eq!(list.links[8].resource_type, 2);
-        assert_eq!(list.links[8].triggering, 1);
-        assert_eq!(list.links[8].polarity, 2);
+        assert_eq!(list.links[8].triggering, 0);
+        assert_eq!(list.links[8].polarity, 0);
     }
 }
 
@@ -368,4 +371,117 @@ fn f9c2_live_link_shapes() {
             g.buf().unwrap_or(&[])
         );
     }
+}
+
+#[test]
+fn link_flag_wire_layouts_and_srs_encoding() {
+    let mut possible = [0u32; 16];
+    let mut flags = acpi_parse::resources::LinkFlags::default();
+
+    // Small IRQ with a flags byte: triggering is bit 0 and polarity bit 3.
+    let small = [0x23, 0x08, 0x00, 0x09, 0x79, 0x00];
+    assert_eq!(
+        acpi_parse::resources::link_possible_full(&small, &mut possible, &mut flags).unwrap(),
+        1
+    );
+    assert_eq!(possible[0], 3);
+    assert_eq!(flags.triggering, 1, "small IRQ edge bit");
+    assert_eq!(flags.polarity, 1, "small IRQ active-low bit 3");
+    assert_eq!(flags.resource_type, 1);
+
+    // Extended IRQ: producer bit 0, triggering bit 1, polarity bit 2.
+    // 0x09 is consumer + shared + level + active-high.
+    let extended = [0x89, 0x06, 0x00, 0x09, 0x01, 22, 0, 0, 0, 0x79, 0x00];
+    assert_eq!(
+        acpi_parse::resources::link_possible_full(&extended, &mut possible, &mut flags).unwrap(),
+        1
+    );
+    assert_eq!(possible[0], 22);
+    assert_eq!(flags.triggering, 0, "extended IRQ level bit 1");
+    assert_eq!(flags.polarity, 0, "extended IRQ active-high bit 2");
+    assert_eq!(flags.resource_type, 2);
+
+    // A two-byte small IRQ descriptor has no flags byte.  The following
+    // EndTag must not be consumed as one; ACPICA defaults to edge/high.
+    let no_flags = [0x22, 0x08, 0x00, 0x79, 0x00];
+    assert_eq!(
+        acpi_parse::resources::link_possible_full(&no_flags, &mut possible, &mut flags).unwrap(),
+        1
+    );
+    assert_eq!(flags.triggering, 1, "no-flag default is edge");
+    assert_eq!(flags.polarity, 0, "no-flag default is active-high");
+
+    let list = LinkList::new();
+    let mut link = list.links[0];
+    link.resource_type = 2;
+    link.triggering = 0;
+    link.polarity = 0;
+    let mut out = [0u8; 16];
+    let n = acpi_parse::link::build_link_resource(&link, 22, &mut out).unwrap();
+    assert_eq!(&out[..n], &extended);
+
+    link.resource_type = 1;
+    link.triggering = 0;
+    link.polarity = 1;
+    let n = acpi_parse::link::build_link_resource(&link, 10, &mut out).unwrap();
+    assert_eq!(&out[..n], &[0x23, 0x00, 0x04, 0x18, 0x79, 0x00]);
+}
+
+#[test]
+fn link_resource_rejects_invalid_irq_and_short_buffers() {
+    let list = LinkList::new();
+    let mut link = list.links[0];
+    let mut out = [0u8; 16];
+
+    link.resource_type = 1;
+    assert!(acpi_parse::link::build_link_resource(&link, 0, &mut out).is_err());
+    assert!(acpi_parse::link::build_link_resource(&link, 16, &mut out).is_err());
+
+    link.resource_type = 2;
+    assert!(acpi_parse::link::build_link_resource(&link, 0, &mut out).is_err());
+    let mut short = [0u8; 8];
+    assert!(acpi_parse::link::build_link_resource(&link, 22, &mut short).is_err());
+
+    link.resource_type = 1;
+    let mut short = [0u8; 5];
+    assert!(acpi_parse::link::build_link_resource(&link, 10, &mut short).is_err());
+
+    link.resource_type = 99;
+    assert!(acpi_parse::link::build_link_resource(&link, 10, &mut out).is_err());
+}
+
+#[test]
+fn irq_penalty_uses_live_table() {
+    let list = LinkList::new();
+    let mut table = acpi_parse::link::isa_irq_penalty();
+    let before = acpi_parse::link::irq_get_penalty(&list, 10, -1, 0, &table);
+    table[10] += 12_345;
+    let after = acpi_parse::link::irq_get_penalty(&list, 10, -1, 0, &table);
+    assert_eq!(after - before, 12_345);
+}
+
+#[test]
+fn irq_penalty_init_folds_registered_links() {
+    let mut list = LinkList::new();
+    list.count = 2;
+    {
+        let possible = &mut list.links[0];
+        possible.possible_count = 1;
+        possible.possible[0] = 10;
+        possible.active = 10;
+        let active_only = &mut list.links[1];
+        active_only.active = 11;
+    }
+    let mut table = acpi_parse::link::isa_irq_penalty();
+    let before10 = table[10];
+    let before11 = table[11];
+    acpi_parse::link::irq_penalty_init(&list, &mut table);
+    assert_eq!(
+        table[10] - before10,
+        acpi_parse::link::PIRQ_PENALTY_PCI_POSSIBLE
+    );
+    assert_eq!(
+        table[11] - before11,
+        acpi_parse::link::PIRQ_PENALTY_PCI_POSSIBLE
+    );
 }

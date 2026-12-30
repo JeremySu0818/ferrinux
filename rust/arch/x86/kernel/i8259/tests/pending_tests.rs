@@ -42,6 +42,9 @@ impl PicPortIo for MockPic {
         }
     }
     fn udelay(&mut self, _us: u32) {}
+    fn log_debug(&mut self, _event: i8259::PicDebug) {
+        panic!("unexpected PIC debug event");
+    }
 }
 
 #[test]

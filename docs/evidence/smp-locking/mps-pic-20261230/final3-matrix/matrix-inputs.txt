@@ -1,0 +1,6 @@
+job=661839538a6a
+head=6817a6ecae877f6586c4c21edc761e98072ec265
+staged_rust_tools_tests_sha256=41c7ac153169cd074d41e899e32e584b739cd4f11709f2c5e827fa11ed2d5072
+image_sha256=abd8dcafb42de812e46918fd5dbd5e20a13b2c68988c84b9c62bf59aa8195bd0
+qemu=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+command=bash tools/tests/run_matrix.sh mps-prt-shared-final3-matrix-20261230

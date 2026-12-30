@@ -1,0 +1,23 @@
+{
+  "id": "0eda331d581c",
+  "state": "passed",
+  "started": 1798606811.1641676,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Run the full workspace gate for the revised ACPI/IRQ candidate",
+  "work": "Review staged diff and prepare payload verification without changing Rust inputs",
+  "resume": "Inspect workspace exit, test counts, raw log, and staged input identity before staging evidence",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mps-pic-20261230/workspace-final-20261230.log.gz",
+  "log": "/tmp/opencode/mps-workspace-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3145661,
+  "exit": 0,
+  "ended": 1798606825.3894432,
+  "delivered_at": 1798606825.5499585
+}

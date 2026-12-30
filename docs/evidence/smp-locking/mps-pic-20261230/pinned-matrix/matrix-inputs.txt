@@ -1,0 +1,9 @@
+job=6233e905e08c
+head=6817a6ecae877f6586c4c21edc761e98072ec265
+image=/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+image_sha256=26ba60da11e2f6928b911a498147a9a57fe9e757a036a055dea081dc9e4cb491
+qemu=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+qemu_version=QEMU emulator version 11.1.4
+command=bash tools/tests/run_matrix.sh mps-prt-shared-pinned-20261230
+staged_rust_tools_tests_sha256=2e43d30d94eae0be4b3f6797485eb02bee53dfcdc21ac63f0ebd612db1ba9f4d
+unstaged_rust_tools_tests_bytes=0

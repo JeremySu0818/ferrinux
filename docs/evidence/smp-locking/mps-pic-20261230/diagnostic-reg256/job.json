@@ -1,0 +1,9 @@
+{
+  "id": "93f783b12319",
+  "state": "passed",
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "command": "bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --tag diagnose-final2-reg256 --memory 256 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "exit": 0,
+  "log": "/home/jeremy/ferrinux-ref/qemu-logs/diagnose-final2-reg256-20261230T050546Z.log"
+}

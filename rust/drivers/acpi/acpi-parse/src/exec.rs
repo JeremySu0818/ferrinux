@@ -131,6 +131,10 @@ pub enum Val<'a> {
     /// Inline `Buffer` data object (or namespace Buf payload)
     /// borrowing the AML image.
     ConstBuf(&'a [u8]),
+    /// A namespace Package object, borrowing its raw count+elements term.
+    /// This is kept distinct from method-local integer packages so callers
+    /// can externalize nested _PRT entries without losing their structure.
+    ConstPkg(&'a [u8]),
     /// Method-local buffer slot `i` (frame-owned; F.9c-2
     /// `Name(PRR0, Buffer …)` and materialized call returns).
     LocBuf(u8),
@@ -498,6 +502,7 @@ fn as_int(ev: &mut Ev<'_, '_, '_>, v: Val<'_>) -> AcpiResult<u64> {
         }
         Val::ArgBuf(_)
         | Val::ConstBuf(_)
+        | Val::ConstPkg(_)
         | Val::LocBuf(_)
         | Val::Pkg(_)
         | Val::PkgElem { .. }
@@ -858,6 +863,20 @@ fn region_write(
     }
 }
 
+fn read_namespace_int(env: Env<'_, '_>, entry: &NsEntry<'_>) -> AcpiResult<u64> {
+    let ns = env.ns.ok_or(AcpiErr::AmlNotInit)?;
+    match ns.read_runtime_int(entry.path_str()) {
+        Some(value) => Ok(value),
+        None => entry.int().ok_or(AcpiErr::AmlOperandType),
+    }
+}
+
+fn write_namespace_int(env: Env<'_, '_>, entry: &NsEntry<'_>, value: u64) -> AcpiResult<()> {
+    env.ns
+        .ok_or(AcpiErr::AmlNotInit)?
+        .write_runtime_int(entry.path_str(), value)
+}
+
 fn target_write<'a>(
     ev: &mut Ev<'a, '_, '_>,
     env: Env<'_, 'a>,
@@ -913,6 +932,10 @@ fn target_write<'a>(
                     let x = as_int(ev, v)?;
                     region_write(env, regs, e, x)
                 }
+                Some(e) if e.kind == Kind::Int => {
+                    let x = as_int(ev, v)?;
+                    write_namespace_int(env, e, x)
+                }
                 Some(_) => Err(AcpiErr::AmlOperandType),
                 None => Err(AcpiErr::AmlNotInit),
             }
@@ -922,8 +945,10 @@ fn target_write<'a>(
                 let x = as_int(ev, v)?;
                 region_write(env, regs, e, x)
             }
-            // Stores to integer constants are ACPICA no-ops.
-            Some(e) if e.kind == Kind::Int => Ok(()),
+            Some(e) if e.kind == Kind::Int => {
+                let x = as_int(ev, v)?;
+                write_namespace_int(env, e, x)
+            }
             Some(_) => Err(AcpiErr::AmlOperandType),
             None => Err(AcpiErr::AmlNotInit),
         },
@@ -965,14 +990,14 @@ fn target_read<'a>(
             }
             match ns_find(env, &ev.scope, ev.sc_len, &seg) {
                 Some(e) if e.kind == Kind::Field => region_read(env, regs, e),
-                Some(e) if e.kind == Kind::Int => e.int().ok_or(AcpiErr::AmlOperandType),
+                Some(e) if e.kind == Kind::Int => read_namespace_int(env, e),
                 Some(_) => Err(AcpiErr::AmlOperandType),
                 None => Err(AcpiErr::AmlNotInit),
             }
         }
         Target::Path(raw) => match ns_lookup(raw, ev, env)? {
             Some(e) if e.kind == Kind::Field => region_read(env, regs, e),
-            Some(e) if e.kind == Kind::Int => e.int().ok_or(AcpiErr::AmlOperandType),
+            Some(e) if e.kind == Kind::Int => read_namespace_int(env, e),
             Some(_) => Err(AcpiErr::AmlOperandType),
             None => Err(AcpiErr::AmlNotInit),
         },
@@ -994,7 +1019,7 @@ fn target_read<'a>(
 fn materialize<'a>(dst: &mut Frame<'a>, src: Val<'a>, src_fr: &Frame<'a>) -> AcpiResult<Val<'a>> {
     match src {
         Val::Int(x) => Ok(Val::Int(x)),
-        Val::ConstBuf(_) => Ok(src),
+        Val::ConstBuf(_) | Val::ConstPkg(_) => Ok(src),
         Val::LocBuf(k) => {
             let bytes = src_fr.lbuf(k)?;
             Ok(Val::LocBuf(dst.alloc_lbuf(bytes)?))
@@ -1349,8 +1374,9 @@ fn termarg<'a>(
                 Some(e) => match e.kind {
                     Kind::Method => call_method(ev, env, &mut *regs, e, b, i, depth, true),
                     Kind::Field => Ok(Val::Int(region_read(env, &mut *regs, e)?)),
-                    Kind::Int => Ok(Val::Int(e.int().ok_or(AcpiErr::AmlOperandType)?)),
+                    Kind::Int => Ok(Val::Int(read_namespace_int(env, e)?)),
                     Kind::Buf => Ok(Val::ConstBuf(e.buf().ok_or(AcpiErr::AmlOperandType)?)),
+                    Kind::Pkg => Ok(Val::ConstPkg(e.raw)),
                     _ => Err(AcpiErr::AmlOperandType), // non-data object reference
                 },
                 None => Err(AcpiErr::AmlNotInit),
@@ -1680,8 +1706,49 @@ pub fn eval_method_with<'a>(
             let b = ev.fr.lbuf(loc)?;
             Ok(OutVal::Int(le_extract(b, off, width)?))
         }
-        Val::Pkg(_) => Ok(OutVal::Pkg),
+        Val::Pkg(_) | Val::ConstPkg(_) => Ok(OutVal::Pkg),
         Val::PkgElem { .. } | Val::Break => Err(AcpiErr::AmlOperandType),
+    }
+}
+
+/// Evaluate a method whose result is a namespace Package object and return
+/// its raw count+elements term.  Method-local integer packages remain an
+/// explicit operand-type error: their storage is frame-owned and cannot be
+/// externalized after this call.  This is the narrow API needed by `_PRT`,
+/// whose selected `PRTP`/`PRTA` objects contain nested packages and strings.
+pub fn eval_method_package<'a>(
+    m: &NsEntry<'a>,
+    args: &mut [ArgVal<'_>],
+    ns: &Namespace<'a>,
+    regs: &mut dyn RegionOps,
+) -> AcpiResult<&'a [u8]> {
+    let (_flags, body) = m.method().ok_or(AcpiErr::AmlBadOpcode(0x14))?;
+    let path = m.path_str();
+    let cscope = match path.rfind('.') {
+        Some(p) => &path[..p],
+        None => "",
+    };
+    if cscope.len() > PATH_CAPACITY {
+        return Err(AcpiErr::AmlBadName);
+    }
+    let mut scope = [0u8; PATH_CAPACITY];
+    scope[..cscope.len()].copy_from_slice(cscope.as_bytes());
+    let env = Env { ns: Some(ns) };
+    let mut packages = PackageStore::new();
+    let mut ev = Ev {
+        fr: Frame::new(),
+        args,
+        pkgs: &mut packages,
+        scope,
+        sc_len: cscope.len(),
+        loop_depth: 0,
+    };
+    let mut i = 0usize;
+    let v =
+        walk(body, &mut i, body.len(), &mut ev, env, regs, 0)?.ok_or(AcpiErr::AmlNoReturnValue)?;
+    match v {
+        Val::ConstPkg(raw) => Ok(raw),
+        _ => Err(AcpiErr::AmlOperandType),
     }
 }
 

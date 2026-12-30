@@ -28,18 +28,19 @@ pub struct IrqChip<D: 'static> {
     /// `chip->irq_ack` (`irq_chip_ack_parent` for `ioapic_chip`,
     /// io_apic.c:1856 — the payload chains it into the LAPIC EOI).
     pub irq_ack: Option<fn(&mut IrqDesc<D>)>,
+    /// `chip->irq_mask_ack` (`mask_and_ack_8259A`, i8259.c:153).  This is
+    /// distinct from the parent `irq_ack` chain: it performs the combined
+    /// mask and specific-EOI operation for the legacy PIC.
+    pub irq_mask_ack: Option<fn(&mut IrqDesc<D>)>,
     /// `chip->irq_eoi` (`ioapic_ack_level`, io_apic.c:1655 — level
     /// flow only; unused by the golden edge timer).
     pub irq_eoi: Option<fn(&mut IrqDesc<D>)>,
-    /// PRESENCE marker for `chip->irq_mask_ack` (i8259A_chip
-    /// `.irq_mask_ack = mask_and_ack_8259A`, i8259.c; init_8259A
-    /// switches it to `disable_8259A_irq` in AEOI mode, i8259.c
-    /// :387-392): the combined read-IRR/ISR-and-EOI callback is not
-    /// expressible in this reduced struct, so it is NOT carried —
-    /// this flag makes [`mask_ack_irq`] report the branch taken as
-    /// out-of-model instead of silently degrading it to mask+ack.
-    /// `false` for `ioapic_chip` (io_apic.c:1851-1867 — no
-    /// `.irq_mask_ack`) and `no_irq_chip` (dummychip.c:39-47).
+    /// Legacy presence marker for chips whose combined callback is not
+    /// representable by this reduced model.  An actual
+    /// `irq_mask_ack` callback is always authoritative; this flag is used
+    /// only to reject a present-but-unimplemented callback shape instead
+    /// of silently degrading it to mask+ack.  It is false for `ioapic_chip`
+    /// and `no_irq_chip`, which have no `.irq_mask_ack` upstream.
     pub has_irq_mask_ack: bool,
 }
 
@@ -69,12 +70,20 @@ pub fn unmask_irq<D: 'static>(desc: &mut IrqDesc<D>) {
     }
 }
 
-/// `mask_ack_irq(desc)` (chip.c:420-430): the upstream
-/// `if (chip->irq_mask_ack)` branch cannot be executed here (see
-/// [`IrqChip::has_irq_mask_ack`]) — reaching it is an explicit
-/// out-of-model boundary, NEVER a silent mask+ack degradation; the
-/// taken `else` leg is `mask_irq` + a trailing `chip->irq_ack`.
+/// `mask_ack_irq(desc)` (chip.c:420-430): execute the optional combined
+/// `chip->irq_mask_ack` callback when present.  A chip carrying the presence
+/// marker without such a callback remains an explicit out-of-model boundary;
+/// the other leg is `mask_irq` + a trailing `chip->irq_ack`.
 pub fn mask_ack_irq<D: 'static>(desc: &mut IrqDesc<D>) -> Result<(), FlowOutOfModel> {
+    // The callback pointer is the upstream presence test.  Do not let a
+    // stale auxiliary marker suppress an implemented operation.
+    if let Some(mask_ack) = desc.chip.irq_mask_ack {
+        mask_ack(desc);
+        // chip.c:424: the combined callback is followed by
+        // irq_state_set_masked; cond_unmask_irq depends on this bit.
+        desc.state |= irqd::IRQ_MASKED;
+        return Ok(());
+    }
     if desc.chip.has_irq_mask_ack {
         return Err(FlowOutOfModel::MaskAckCombined);
     }
@@ -235,10 +244,9 @@ pub enum FlowOutOfModel {
     /// `desc->lock` contention (the `guard(raw_spinlock)` leg) —
     /// impossible in the single-boot-thread model, reported loudly.
     LockHeld,
-    /// `mask_ack_irq` reached on a chip carrying
-    /// `chip->irq_mask_ack` (see [`IrqChip::has_irq_mask_ack`]) —
-    /// the combined `mask_and_ack_8259A` read-IRR/ISR + EOI callback
-    /// is unported, so the branch is refused, never degraded.
+    /// `mask_ack_irq` reached with the legacy presence marker set but
+    /// no callback pointer.  This represents an unimplemented combined
+    /// operation and is refused rather than degraded to mask+ack.
     MaskAckCombined,
 }
 

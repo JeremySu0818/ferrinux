@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux-ref/qemu-logs/mxb-mps-prt-shared-final-20261230-reg256-20261230T044421Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

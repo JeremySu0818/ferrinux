@@ -99,7 +99,7 @@ impl resources::IrqOverridePolicy for Q35Policy {
             None
         }
     }
-    fn register_gsi(&self, gsi: u32) -> Option<u64> {
+    fn register_gsi(&self, gsi: u32, _triggering: u8, _polarity: u8) -> Option<u64> {
         if gsi < 16 {
             Some(u64::from(gsi))
         } else {

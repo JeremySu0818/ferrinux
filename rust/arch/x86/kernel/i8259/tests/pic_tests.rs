@@ -13,6 +13,7 @@ struct Recorder {
 enum Op {
     Out(u16, u8),
     Delay(u32),
+    Debug(PicDebug),
 }
 
 impl PicPortIo for Recorder {
@@ -24,6 +25,9 @@ impl PicPortIo for Recorder {
     }
     fn udelay(&mut self, us: u32) {
         self.ops.push(Op::Delay(us));
+    }
+    fn log_debug(&mut self, event: PicDebug) {
+        self.ops.push(Op::Debug(event));
     }
 }
 
@@ -119,4 +123,139 @@ fn unmask_irq_clears_cached_bit_and_writes_imr() {
     pic.unmask_irq(&mut rec, 13);
     assert_eq!(rec.ops, vec![Op::Out(0xa1, 0xdf)]);
     assert_eq!(pic.cached_irq_mask, 0xdfff);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AckOp {
+    Out(u16, u8),
+    In(u16),
+    Debug(PicDebug),
+}
+
+struct AckRecorder {
+    ops: Vec<AckOp>,
+    isr: u8,
+}
+
+impl PicPortIo for AckRecorder {
+    fn outb(&mut self, port: u16, v: u8) {
+        self.ops.push(AckOp::Out(port, v));
+    }
+
+    fn inb(&mut self, port: u16) -> u8 {
+        self.ops.push(AckOp::In(port));
+        self.isr
+    }
+
+    fn udelay(&mut self, _us: u32) {}
+
+    fn log_debug(&mut self, event: PicDebug) {
+        self.ops.push(AckOp::Debug(event));
+    }
+}
+
+#[test]
+fn mask_and_ack_master_and_slave_sequences() {
+    let mut pic = Pic8259::new();
+    pic.cached_irq_mask = 0xfffa; // timer and cascade actions have unmasked 0 and 2
+    let mut rec = AckRecorder {
+        ops: Vec::new(),
+        isr: 0,
+    };
+    let outcome = pic.mask_and_ack_8259a(&mut rec, 0);
+    assert!(!outcome.spurious && !outcome.new_spurious);
+    assert_eq!(
+        rec.ops,
+        vec![
+            AckOp::In(0x21),
+            AckOp::Out(0x21, 0xfb),
+            AckOp::Out(0x20, 0x60),
+        ]
+    );
+    assert_eq!(pic.cached_irq_mask, 0xfffb);
+
+    pic.cached_irq_mask = 0xdfff; // slave IRQ13 is not masked
+    let mut rec = AckRecorder {
+        ops: Vec::new(),
+        isr: 0,
+    };
+    let outcome = pic.mask_and_ack_8259a(&mut rec, 13);
+    assert!(!outcome.spurious && !outcome.new_spurious);
+    assert_eq!(
+        rec.ops,
+        vec![
+            AckOp::In(0xa1),
+            AckOp::Out(0xa1, 0xff),
+            AckOp::Out(0xa0, 0x65),
+            AckOp::Out(0x20, 0x62),
+        ]
+    );
+    assert_eq!(pic.cached_irq_mask, 0xffff);
+}
+
+#[test]
+fn mask_and_ack_spurious_reports_only_once() {
+    let mut pic = Pic8259::new();
+    let mut rec = AckRecorder {
+        ops: Vec::new(),
+        isr: 0,
+    };
+    let first = pic.mask_and_ack_8259a(&mut rec, 0);
+    assert!(first.spurious && first.new_spurious);
+    assert_eq!(pic.spurious_irq_mask, 1);
+    assert_eq!(pic.pic_apic_errors, 1);
+    assert_eq!(
+        rec.ops,
+        vec![
+            AckOp::Out(0x20, 0x0b),
+            AckOp::In(0x20),
+            AckOp::Out(0x20, 0x0a),
+            AckOp::Debug(PicDebug::SpuriousIrq(0)),
+            AckOp::In(0x21),
+            AckOp::Out(0x21, 0xff),
+            AckOp::Out(0x20, 0x60),
+        ]
+    );
+
+    rec.ops.clear();
+    let second = pic.mask_and_ack_8259a(&mut rec, 0);
+    assert!(second.spurious && !second.new_spurious);
+    assert_eq!(pic.pic_apic_errors, 2);
+    assert_eq!(rec.ops.len(), 6, "no second deferred debug report");
+}
+
+#[test]
+fn elcr_level_is_once_per_irq_and_checks_hardware() {
+    let mut pic = Pic8259::new();
+    let mut rec = AckRecorder {
+        ops: Vec::new(),
+        isr: 0,
+    };
+    assert!(pic.elcr_set_level_irq(&mut rec, 9));
+    assert_eq!(pic.elcr_irq_mask, 1 << 9);
+    assert_eq!(
+        rec.ops,
+        vec![
+            AckOp::Debug(PicDebug::LevelIrq(9)),
+            AckOp::In(0x4d1),
+            AckOp::Out(0x4d1, 0x02),
+        ]
+    );
+
+    rec.ops.clear();
+    assert!(!pic.elcr_set_level_irq(&mut rec, 9));
+    assert!(rec.ops.is_empty(), "a repeated IRQ returns before port I/O");
+    assert!(!pic.elcr_set_level_irq(&mut rec, 16));
+    assert!(rec.ops.is_empty());
+
+    let mut already_set = Pic8259::new();
+    let mut rec = AckRecorder {
+        ops: Vec::new(),
+        isr: 0x02,
+    };
+    assert!(already_set.elcr_set_level_irq(&mut rec, 9));
+    assert_eq!(
+        rec.ops,
+        vec![AckOp::Debug(PicDebug::LevelIrq(9)), AckOp::In(0x4d1)]
+    );
 }

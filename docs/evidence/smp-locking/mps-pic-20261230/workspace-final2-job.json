@@ -1,0 +1,23 @@
+{
+  "id": "db4a65fb307d",
+  "state": "passed",
+  "started": 1798607011.2456787,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Re-run the workspace gate after final formatting corrections",
+  "work": "Review the final staged diff and prepare a fresh payload build",
+  "resume": "Inspect workspace exit, test counts, raw log, and updated staged input identity before staging evidence",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mps-pic-20261230/workspace-final2-20261230.log.gz",
+  "log": "/tmp/opencode/mps-workspace-final2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3162505,
+  "exit": 0,
+  "ended": 1798607022.861339,
+  "delivered_at": 1798607023.0158
+}

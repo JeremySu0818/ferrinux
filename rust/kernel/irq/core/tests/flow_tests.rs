@@ -9,8 +9,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use irq_core::chip::IrqChip;
 use irq_core::chip::{
-    check_irq_resend, handle_edge_irq, handle_fasteoi_irq, handle_level_irq, FlowOutOfModel, EBUSY,
-    EINVAL, RESEND_QUEUE_OUT_OF_MODEL,
+    check_irq_resend, handle_edge_irq, handle_fasteoi_irq, handle_level_irq, mask_ack_irq,
+    FlowOutOfModel, EBUSY, EINVAL, RESEND_QUEUE_OUT_OF_MODEL,
 };
 use irq_core::desc::{IrqAction, IrqDesc, IrqRet};
 use irq_core::istate;
@@ -68,6 +68,9 @@ fn op_unmask(_d: &mut IrqDesc<TData>) {
 fn op_ack(_d: &mut IrqDesc<TData>) {
     log("ack");
 }
+fn op_mask_ack(_d: &mut IrqDesc<TData>) {
+    log("mask_ack");
+}
 fn op_eoi(_d: &mut IrqDesc<TData>) {
     log("eoi");
 }
@@ -101,6 +104,7 @@ static CHIP: IrqChip<TData> = IrqChip {
     irq_mask: Some(op_mask),
     irq_unmask: Some(op_unmask),
     irq_ack: Some(op_ack),
+    irq_mask_ack: None,
     irq_eoi: None,
     has_irq_mask_ack: false,
 };
@@ -114,24 +118,49 @@ static EOI_CHIP: IrqChip<TData> = IrqChip {
     irq_mask: Some(op_mask),
     irq_unmask: Some(op_unmask),
     irq_ack: Some(op_ack),
+    irq_mask_ack: None,
     irq_eoi: Some(op_eoi),
     has_irq_mask_ack: false,
 };
 
-/// The `i8259A_chip` shape (i8259.c: name "XT-PIC", `.irq_mask`/
-/// `.irq_disable` = `disable_8259A_irq`, `.irq_unmask` =
-/// `enable_8259A_irq`, NO `.irq_startup`/`.irq_ack`/`.irq_eoi`, and
-/// the `.irq_mask_ack` PRESENCE marker — the combined
-/// `mask_and_ack_8259A` callback is not expressible, see
-/// [`IrqChip::has_irq_mask_ack`]).
+/// The legacy `i8259A_chip` shape with a presence marker but no
+/// representable combined callback.  The marker is rejected explicitly;
+/// it is not a silent mask+ack substitute.
 static XT_PIC: IrqChip<TData> = IrqChip {
     name: b"XT-PIC",
     irq_startup: None,
     irq_mask: Some(op_mask),
     irq_unmask: Some(op_unmask),
     irq_ack: None,
+    irq_mask_ack: None,
     irq_eoi: None,
     has_irq_mask_ack: true,
+};
+
+/// The executable combined-callback shape used to verify the state bit
+/// that `cond_unmask_irq` consumes after the callback.
+static XT_PIC_ACK: IrqChip<TData> = IrqChip {
+    name: b"XT-PIC",
+    irq_startup: None,
+    irq_mask: Some(op_mask),
+    irq_unmask: Some(op_unmask),
+    irq_ack: None,
+    irq_mask_ack: Some(op_mask_ack),
+    irq_eoi: None,
+    has_irq_mask_ack: true,
+};
+
+/// A callback pointer remains authoritative even if an auxiliary marker
+/// is stale; upstream has no separate marker that could suppress it.
+static XT_PIC_ACK_UNMARKED: IrqChip<TData> = IrqChip {
+    name: b"XT-PIC",
+    irq_startup: None,
+    irq_mask: Some(op_mask),
+    irq_unmask: Some(op_unmask),
+    irq_ack: None,
+    irq_mask_ack: Some(op_mask_ack),
+    irq_eoi: None,
+    has_irq_mask_ack: false,
 };
 
 /// The `no_irq_chip` shape (dummychip.c:39-47): `.irq_startup =
@@ -143,6 +172,7 @@ static NO_IRQ: IrqChip<TData> = IrqChip {
     irq_mask: None,
     irq_unmask: None,
     irq_ack: Some(op_ack),
+    irq_mask_ack: None,
     irq_eoi: None,
     has_irq_mask_ack: false,
 };
@@ -643,6 +673,35 @@ fn mask_ack_combined_is_loud() {
     d2.state |= irqd::IRQ_INPROGRESS; // pm-leg precedes the mask_ack arm
     assert_eq!(handle_edge_irq(&mut d2, 0), Err(FlowOutOfModel::PmPath));
     assert!(drain().is_empty());
+}
+
+/// The combined callback sets `IRQD_IRQ_MASKED` before the level-flow
+/// tail, so the handler's completion re-enters `irq_unmask` just as the
+/// pinned `mask_ack_irq`/`cond_unmask_irq` sequence requires.
+#[test]
+fn combined_mask_ack_sets_masked_for_cond_unmask() {
+    let _s = ser();
+    drain();
+    HANDLERS.store(0, Ordering::SeqCst);
+    let mut d = era_desc(&XT_PIC_ACK);
+    d.state = irqd::ACTIVATED | irqd::IRQ_STARTED;
+    d.handle = Some(handle_level_irq::<TData>);
+    d.action = Some(fresh_action());
+    assert_eq!(handle_level_irq(&mut d, 0), Ok(()));
+    assert_eq!(drain(), vec!["mask_ack", "handler", "unmask"]);
+    assert!(!d.irq_masked());
+    assert_eq!(HANDLERS.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn callback_pointer_is_authoritative_over_marker() {
+    let _s = ser();
+    drain();
+    let mut d = era_desc(&XT_PIC_ACK_UNMARKED);
+    d.state = irqd::ACTIVATED | irqd::IRQ_STARTED;
+    assert_eq!(mask_ack_irq(&mut d), Ok(()));
+    assert_eq!(drain(), vec!["mask_ack"]);
+    assert!(d.irq_masked());
 }
 
 /// `handle_level_irq` (chip.c:689-702) on an expressible chip (the

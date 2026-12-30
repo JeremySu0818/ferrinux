@@ -32,6 +32,7 @@ static CHIP: IrqChip<()> = IrqChip {
     irq_mask: None,
     irq_unmask: None,
     irq_ack: None,
+    irq_mask_ack: None,
     irq_eoi: None,
     has_irq_mask_ack: false,
 };

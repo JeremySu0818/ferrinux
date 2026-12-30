@@ -312,9 +312,10 @@ pub fn first_link_irq(data: &[u8]) -> AcpiResult<u32> {
 /// first_link_irq).
 /// The first non-blank IRQ/ExtIRQ descriptor's flag decode
 /// (`acpi_pci_link_check_possible`, pci_link.c:113-115 /
-/// :137-139): the descriptor flag byte — bits 0-1
-/// triggering (0 edge / 1 level), bits 2-3 polarity
-/// (0 active high / 1 active low).
+/// :137-139).  The wire layouts are different:
+/// small IRQ uses triggering bit 0 and polarity bit 3, while extended IRQ
+/// uses producer bit 0, triggering bit 1 and polarity bit 2.  ACPICA's
+/// no-flag small-IRQ default is EDGE/HIGH (`rsirq.c:31-45`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LinkFlags {
     pub triggering: u32,
@@ -324,13 +325,35 @@ pub struct LinkFlags {
     pub resource_type: u32,
 }
 
-fn record_link_flags(data: &[u8], i: usize, flags: &mut LinkFlags, resource_type: u32) {
-    if i + 3 < data.len() {
-        let f = data[i + 3];
-        flags.triggering = (f & 0x3) as u32;
-        flags.polarity = ((f >> 2) & 0x3) as u32;
-        flags.resource_type = resource_type;
+fn record_link_flags(
+    data: &[u8],
+    i: usize,
+    dlen: usize,
+    flags: &mut LinkFlags,
+    resource_type: u32,
+) -> AcpiResult<()> {
+    flags.resource_type = resource_type;
+    match resource_type {
+        1 => {
+            if dlen >= 3 {
+                let f = *data.get(i + 3).ok_or(AcpiErr::AmlTruncated)?;
+                flags.triggering = u32::from(f & 1);
+                flags.polarity = u32::from((f >> 3) & 1);
+            } else {
+                // ACPI_RSC_SET8(ACPI_EDGE_SENSITIVE) precedes the
+                // no-flag early exit in acpi_rs_get_irq.
+                flags.triggering = 1;
+                flags.polarity = 0;
+            }
+        }
+        2 => {
+            let f = *data.get(i + 3).ok_or(AcpiErr::AmlTruncated)?;
+            flags.triggering = u32::from((f >> 1) & 1);
+            flags.polarity = u32::from((f >> 2) & 1);
+        }
+        _ => return Err(AcpiErr::AmlBadParameter),
     }
+    Ok(())
 }
 
 pub fn link_possible(data: &[u8], out: &mut [u32]) -> AcpiResult<usize> {
@@ -369,7 +392,7 @@ pub fn link_possible_full(
                 if dlen < 2 {
                     return Err(AcpiErr::AmlTruncated);
                 }
-                record_link_flags(data, i, flags, 1);
+                record_link_flags(data, i, dlen, flags, 1)?;
                 let mask = le16(data, i + 1)?;
                 if mask == 0 {
                     i += 1 + dlen; // "Blank _PRS IRQ resource"
@@ -420,7 +443,7 @@ pub fn link_possible_full(
                     i += 3 + dlen; // "Blank _PRS EXT IRQ resource"
                     continue;
                 }
-                record_link_flags(data, i, flags, 2);
+                record_link_flags(data, i, dlen, flags, 2)?;
                 let mut off = i + 5;
                 for slot in out.iter_mut().take(n.min(max)) {
                     let v = le32(data, off)?;
@@ -563,11 +586,11 @@ pub trait IrqOverridePolicy {
     /// `acpi_register_gsi(&dev, gsi, triggering, polarity)`
     /// (resource.c:792 acpi_dev_get_irqresource): `Some(irq)` the
     /// mapped irq, `None` = the < 0 error legs (the
-    /// irqresource_disabled path). The model is the legacy
-    /// identity map the IO-APIC pin programming gives for the
-    /// 8259-routed gsids; gsids outside the implemented pin model
-    /// are out-of-model (the consumers fail loud).
-    fn register_gsi(&self, gsi: u32) -> Option<u64>;
+    /// irqresource_disabled path). The triggering and polarity are the
+    /// final descriptor attributes after the override chain; PIC mode uses
+    /// them for the ELCR side effect, while the IO-APIC pin model uses the
+    /// already programmed entry.
+    fn register_gsi(&self, gsi: u32, triggering: u8, polarity: u8) -> Option<u64>;
 }
 
 /// `valid_IRQ` (resource.c, the IO-APIC-model leg; the
@@ -763,15 +786,19 @@ pub fn walk_pnp_crs(data: &[u8], policy: &dyn IrqOverridePolicy) -> AcpiResult<P
                                 }
                             }
                         }
+                        let (start, end, disabled) = match policy.register_gsi(bit, trig, pol) {
+                            Some(irq) => (irq, irq, false),
+                            None => (u64::from(bit), u64::from(bit), true),
+                        };
                         out.push_res(PnpRes {
                             kind: PnpResKind::Irq,
-                            start: bit as u64,
-                            end: bit as u64,
+                            start,
+                            end,
                             gsi: bit,
                             trig,
                             pol,
                             share,
-                            disabled: false,
+                            disabled,
                         })?;
                     }
                 }
@@ -1137,7 +1164,7 @@ fn get_irqresource(
         }
     }
     let flags = dev_irq_flags(triggering, polarity, shareable, wake_capable);
-    match policy.register_gsi(gsi) {
+    match policy.register_gsi(gsi, triggering, polarity) {
         Some(irq) => out.push_res(DevRes {
             start: irq,
             end: irq,

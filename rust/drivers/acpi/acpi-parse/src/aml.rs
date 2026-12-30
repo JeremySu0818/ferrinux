@@ -28,6 +28,8 @@
 //! Method bodies are OPAQUE (recorded, not executed) — no interpreter
 //! in this slice (documented deferral, \_OSC legs).
 
+use core::cell::Cell;
+
 use super::{le16, le32, le64, AcpiErr, AcpiResult};
 
 /// Max recorded namespace entries (fail-loud beyond; VM records 241).
@@ -198,6 +200,9 @@ impl<'a> NsEntry<'a> {
 pub struct Namespace<'a> {
     entries: [NsEntry<'a>; NS_CAPACITY],
     count: usize,
+    /// Runtime values for mutable namespace Integer objects.  `None`
+    /// means that the immutable AML initializer is still the value.
+    runtime_ints: [Cell<Option<u64>>; NS_CAPACITY],
 }
 
 impl<'a> Default for Namespace<'a> {
@@ -220,6 +225,7 @@ impl<'a> Namespace<'a> {
                 raw: &[],
             }; NS_CAPACITY],
             count: 0,
+            runtime_ints: [const { Cell::new(None) }; NS_CAPACITY],
         }
     }
 
@@ -238,6 +244,28 @@ impl<'a> Namespace<'a> {
     /// First entry at exactly `path` (root = "", dot-joined).
     pub fn find(&self, path: &str) -> Option<&NsEntry<'a>> {
         self.iter().find(|e| e.path_str() == path)
+    }
+
+    fn entry_index(&self, path: &str) -> Option<usize> {
+        self.iter().position(|e| e.path_str() == path)
+    }
+
+    /// Read the current value of a namespace Integer, including a value
+    /// stored by an earlier AML method invocation.
+    pub fn read_runtime_int(&self, path: &str) -> Option<u64> {
+        let index = self.entry_index(path)?;
+        self.runtime_ints[index].get()
+    }
+
+    /// Store a namespace Integer object.  The immutable AML bytes remain
+    /// the initializer; subsequent reads observe this runtime value.
+    pub fn write_runtime_int(&self, path: &str, value: u64) -> AcpiResult<()> {
+        let index = self.entry_index(path).ok_or(AcpiErr::AmlNotInit)?;
+        if self.entries[index].kind != Kind::Int {
+            return Err(AcpiErr::AmlOperandType);
+        }
+        self.runtime_ints[index].set(Some(value));
+        Ok(())
     }
 
     /// Entries whose final segment equals `last`, located under
@@ -298,6 +326,7 @@ impl<'a> Namespace<'a> {
         }
         let mut p = [0u8; PATH_CAPACITY];
         p[..path.len()].copy_from_slice(path);
+        self.runtime_ints[self.count].set(None);
         self.entries[self.count] = NsEntry {
             path_len: path.len(),
             path: p,
@@ -338,7 +367,8 @@ pub struct PkgView<'a> {
 }
 
 impl<'a> PkgView<'a> {
-    fn parse(raw: &'a [u8]) -> AcpiResult<Self> {
+    /// Borrow a raw package term (the count byte followed by its elements).
+    pub fn parse(raw: &'a [u8]) -> AcpiResult<Self> {
         if raw.is_empty() {
             return Err(AcpiErr::AmlTruncated);
         }
@@ -533,12 +563,16 @@ fn read_data_object<'a>(b: &'a [u8], i: &mut usize, rev: u8) -> AcpiResult<Elem<
         }
         op::PACKAGE => {
             let end = pkg_end(b, i)?;
-            Ok(Elem::Nested(&b[*i..end]))
+            let nested = &b[*i..end];
+            *i = end;
+            Ok(Elem::Nested(nested))
         }
         op::BUFFER => {
             let end = pkg_end(b, i)?;
             read_const(b, i)?; // BufferSize
-            Ok(Elem::Buf(&b[*i..end]))
+            let payload = &b[*i..end];
+            *i = end;
+            Ok(Elem::Buf(payload))
         }
         _ => {
             if is_name_char((op & 0xFF) as u8) && op <= 0xFF {

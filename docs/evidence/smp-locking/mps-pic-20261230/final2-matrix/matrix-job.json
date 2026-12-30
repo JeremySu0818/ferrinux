@@ -1,0 +1,23 @@
+{
+  "id": "4289265ab884",
+  "state": "passed",
+  "started": 1798607065.5004966,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Run the final payload matrix with pinned QEMU 11.1.4",
+  "work": "Review final matrix evidence and prepare the local commit",
+  "resume": "Inspect final matrix exit, all 20 comparisons, retries, raw logs, QEMU version, and image identity before acknowledgement",
+  "command": "bash tools/tests/run_matrix.sh mps-prt-shared-final2-matrix-20261230",
+  "log": "/tmp/opencode/mps-prt-final2-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3168362,
+  "exit": 0,
+  "ended": 1798607080.4215198,
+  "delivered_at": 1798607080.6634636
+}

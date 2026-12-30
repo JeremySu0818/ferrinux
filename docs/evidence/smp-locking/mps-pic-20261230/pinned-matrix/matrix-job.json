@@ -1,0 +1,23 @@
+{
+  "id": "6233e905e08c",
+  "state": "passed",
+  "started": 1798606260.3908525,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Run the 20-boot payload matrix with the pinned QEMU 11.1.4",
+  "work": "Review ACPI link-flag and _PRT failure counterexamples without changing live Rust inputs",
+  "resume": "Inspect pinned-QEMU matrix exit, all 20 boots, retries, raw logs, and image identity before acknowledgement",
+  "command": "bash tools/tests/run_matrix.sh mps-prt-shared-pinned-20261230",
+  "log": "/tmp/opencode/mps-prt-matrix-pinned-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3117913,
+  "exit": 0,
+  "ended": 1798606275.7770152,
+  "delivered_at": 1798606275.9661756
+}

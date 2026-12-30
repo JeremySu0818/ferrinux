@@ -992,6 +992,19 @@ pub fn bootstrap_cache_sheaves(
     zonelist: &[usize],
     cache_id: u32,
 ) -> Result<(), SlabError> {
+    bootstrap_cache_sheaves_with_cpus(state, model, zonelist, cache_id, NR_POSSIBLE_CPUS)
+}
+
+/// Bootstrap one cache over exactly `nr_possible_cpus` possible-CPU slots.
+/// The compatibility wrapper above retains the original four-slot model for
+/// existing callers; the payload supplies its live possible-CPU count.
+pub fn bootstrap_cache_sheaves_with_cpus(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    nr_possible_cpus: usize,
+) -> Result<(), SlabError> {
     // [1. the VM_WARN gate — the caller's check (recorded).]
     let s = sheaf::cache_snapshot(state, cache_id)?;
     let args = KmemCacheArgs::new(); // empty_args = {} (:8676).
@@ -1021,7 +1034,7 @@ pub fn bootstrap_cache_sheaves(
     state.barns[cache_id as usize].allocated = true;
 
     // 5. the sheaf loop (the per-CPU main — the explicit capacity).
-    for cpu in 0..NR_POSSIBLE_CPUS {
+    for cpu in 0..nr_possible_cpus {
         match __alloc_empty_sheaf(
             state,
             model,
@@ -1064,6 +1077,16 @@ pub fn bootstrap_kmalloc_sheaves(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<(), SlabError> {
+    bootstrap_kmalloc_sheaves_with_cpus(state, model, zonelist, NR_POSSIBLE_CPUS)
+}
+
+/// Bootstrap all kmalloc caches over the supplied possible-CPU count.
+pub fn bootstrap_kmalloc_sheaves_with_cpus(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    nr_possible_cpus: usize,
+) -> Result<(), SlabError> {
     for ty in kmalloc::ALL_KMALLOC_TYPES {
         for idx in 0..=(KMALLOC_SHIFT_HIGH as usize) {
             let s_id = state.kmalloc_maps.caches[ty as usize][idx];
@@ -1077,7 +1100,7 @@ pub fn bootstrap_kmalloc_sheaves(
             if s.sheaf_capacity != 0 {
                 continue;
             }
-            bootstrap_cache_sheaves(state, model, zonelist, s_id)?;
+            bootstrap_cache_sheaves_with_cpus(state, model, zonelist, s_id, nr_possible_cpus)?;
         }
     }
     Ok(())
@@ -1194,7 +1217,7 @@ pub fn kmem_cache_init<W: Write>(
     // 11. the kmalloc caches (+ the UP transition).
     create_kmalloc_caches(state, model, zonelist, order_cfg)?;
     // 12. the sheaf bootstrap.
-    bootstrap_kmalloc_sheaves(state, model, zonelist)?;
+    bootstrap_kmalloc_sheaves_with_cpus(state, model, zonelist, order_cfg.nr_cpu_ids as usize)?;
     // [13a. the randomization (:8794 — CONFIG off → the stub —
     // recorded.)]
     // 13b. cpuhp_setup_state_nocalls(CPUHP_SLUB_DEAD, "slub:dead",
@@ -1215,7 +1238,7 @@ pub fn kmem_cache_init<W: Write>(
         SLUB_MIN_ORDER,
         SLUB_MAX_ORDER,
         SLUB_MIN_OBJECTS,
-        NR_CPU_IDS,
+        order_cfg.nr_cpu_ids,
         NR_NODE_IDS,
     );
     if banner_res.is_err() {

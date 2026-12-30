@@ -1,0 +1,23 @@
+{
+  "id": "c316a2aff578",
+  "state": "passed",
+  "started": 1798607037.4766023,
+  "head": "6817a6ecae877f6586c4c21edc761e98072ec265",
+  "snapshot": "live",
+  "why": "Build and verify the final formatted payload snapshot",
+  "work": "Review the final build record and prepare the final pinned-QEMU matrix",
+  "resume": "Inspect build/verify exit, image identity, and raw build log before launching the final matrix",
+  "command": "bash -c 'cargo run --locked -p xtask -- build --milestone mps-prt-shared-final2-20261230 --record build-record-mps-prt-shared-final2-20261230.json && cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin'",
+  "log": "/tmp/opencode/mps-payload-final2-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3166845,
+  "exit": 0,
+  "ended": 1798607050.9888146,
+  "delivered_at": 1798607051.1447337
+}

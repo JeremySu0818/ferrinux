@@ -1,0 +1,6 @@
+job=be4d0cdab615
+head=6817a6ecae877f6586c4c21edc761e98072ec265
+staged_rust_tools_tests_sha256=9879dc1bcac7ee4d2afb6e0dae7ff0afd216abd50d166f9c17ad8365d01197e8
+image_sha256=d1d1fddbd9ef4633944be8d7fcbeb5f4fe64c31e0c38e957b80d4bd51955d043
+build_command=cargo run --locked -p xtask -- build --milestone mps-prt-shared-revised-20261230 --record build-record-mps-prt-shared-revised-20261230.json
+verify_command=cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin

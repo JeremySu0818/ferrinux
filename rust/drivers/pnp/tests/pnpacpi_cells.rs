@@ -14,7 +14,7 @@ use acpi_parse::aml::{self, Namespace};
 use acpi_parse::checksum_ok;
 use acpi_parse::devices;
 use acpi_parse::exec::RegionOps;
-use acpi_parse::resources::{IrqOverridePolicy, IrqWarn, PnpResKind};
+use acpi_parse::resources::{walk_pnp_crs, IrqOverridePolicy, IrqWarn, PnpResKind};
 use pnp::{pnpacpi_add_devices, PnpBus, PNP_READ};
 
 const FIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/acpi/");
@@ -105,7 +105,7 @@ impl IrqOverridePolicy for Q35Policy {
             None // no mp entry: the override is silently skipped
         }
     }
-    fn register_gsi(&self, gsi: u32) -> Option<u64> {
+    fn register_gsi(&self, gsi: u32, _triggering: u8, _polarity: u8) -> Option<u64> {
         if gsi < 16 {
             Some(u64::from(gsi)) // 8259-routed identity map (mp_INT)
         } else {
@@ -236,4 +236,46 @@ fn ispnpi_acpi_forms() {
     assert!(!pnp::ispnpidacpi(b"pnp0303")); // lowercase ALPHA fails
     assert!(!pnp::ispnpidacpi(b"PNP0f13")); // lowercase hex fails
     assert!(!pnp::ispnpidacpi(b"PNP0G13")); // 'G' not hex
+}
+
+#[test]
+fn pnp_irq_registration_uses_final_attributes_and_mapped_irq() {
+    struct MappingPolicy {
+        seen: std::cell::Cell<(u32, u8, u8)>,
+    }
+
+    impl IrqOverridePolicy for MappingPolicy {
+        fn dmi_match(&self, _row: usize) -> bool {
+            false
+        }
+        fn int_src_ovr(&self, _gsi: u32) -> bool {
+            false
+        }
+        fn zen(&self) -> bool {
+            false
+        }
+        fn override_irq(&self, _gsi: u32) -> Option<(bool, bool)> {
+            None
+        }
+        fn register_gsi(&self, gsi: u32, triggering: u8, polarity: u8) -> Option<u64> {
+            self.seen.set((gsi, triggering, polarity));
+            Some(u64::from(gsi) + 100)
+        }
+    }
+
+    let policy = MappingPolicy {
+        seen: std::cell::Cell::new((0, 0, 0)),
+    };
+    // Small IRQNoFlags descriptor: mask bit 3, then EndTag.  ACPICA's
+    // no-flags defaults are edge/high/exclusive.
+    let bytes = [0x22, 0x08, 0x00, 0x79, 0x00];
+    let list = walk_pnp_crs(&bytes, &policy).unwrap();
+    assert_eq!(list.nres, 1);
+    assert_eq!(list.res[0].start, 103);
+    assert_eq!(list.res[0].end, 103);
+    assert_eq!(list.res[0].gsi, 3);
+    assert_eq!(list.res[0].trig, 1);
+    assert_eq!(list.res[0].pol, 0);
+    assert!(!list.res[0].disabled);
+    assert_eq!(policy.seen.get(), (3, 1, 0));
 }
