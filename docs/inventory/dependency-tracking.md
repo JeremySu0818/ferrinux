@@ -121,8 +121,8 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   stack/register dumps, hot-add/RCU/uevent, and the other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-unknown-20261230/`.
-- The default-MPS/no-IRQ candidate derives CPU, bus, IO-APIC, IRQ, ELCR, and SCI
-  state through the live callers.  Final build job `02bc7131d53f` verified image
+- Local commit `356a0eb3` implements the default-MPS/no-IRQ unit and derives CPU,
+  bus, IO-APIC, IRQ, ELCR, and SCI state through the live callers.  Final build job `02bc7131d53f` verified image
   `36b3bdf0…`; `workspace9.log.gz` passed 2,242 tests.  Final matrix job
   `b0ce23ba22df` passed 20/20 on all eight boots.  Type-1/3/4/5/6/7, no-IRQ,
   and normal controls match the reference sequences and shut down; type 2

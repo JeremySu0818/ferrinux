@@ -24,11 +24,11 @@ Keep `smp` active/`recheck`.  Committed `e551e6f2` (warning state) and
 `7c8f8613` (unknown-entry dump) are verified; their workspace, matrix, and
 probe results are recorded in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Next stage the final diff, run context review/check, and commit the verified
-default/no-IRQ unit locally.  The type-2 mismatch, malformed MPC extents, full
-warning stack/register dumps, hot-add/RCU/uevent, and remaining MPC/MSI/proc
-gates stay open.  Missing-MADT and disabled-CPU hot-add remain partial; never
-claim fallback completion.
+Committed `356a0eb3` implements the verified default/no-IRQ unit.  Next resolve
+the type-2 reference/Rust mismatch and malformed MPC extents, then complete
+full warning stack/register dumps, hot-add/RCU/uevent, and remaining MPC/MSI/proc
+gates.  `smp` stays active/`recheck`; missing-MADT and disabled-CPU hot-add
+remain partial; never claim fallback completion.
 
 ## Dependency closure
 

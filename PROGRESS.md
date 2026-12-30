@@ -29,16 +29,17 @@ Workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed verifica
 matrix `8ae9866bc59f` passed 20/20.  The four-vCPU unknown-entry dump matches all
 13 rows and shuts down.  Evidence: `docs/evidence/smp-locking/mpc-unknown-20261230/`.
 
-Verified candidate (uncommitted): final build `02bc7131d53f`, image `36b3bdf0…`;
-workspace9 2,242 tests; final matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/
-no-IRQ/normal controls match; type 2 mismatch stays open.  Evidence:
+Committed `356a0eb3`: default MPS/no-IRQ construction and EISA/SCI fixes;
+workspace9 2,242 tests; final build `02bc7131d53f`, image `36b3bdf0…`; final
+matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/no-IRQ/normal controls match;
+type 2 mismatch and other SMP gates stay open.  Evidence:
 `docs/evidence/smp-locking/mpc-default-20261230/`.
 
 Open: warning traces, malformed MPC, hot-add/RCU/uevent, MSI/proc and other
 SMP gates.  Never substitute a synthetic producer or claim fallback completion.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:181-243 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9791-9870 rust/arch/x86/kernel/mpparse/tests/hexdump.rs:1-35
+python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:288-407 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9930-10043 rust/arch/x86/kernel/mpparse/tests/default_mpc.rs:1-120
 ```
 
 Jobs: docs/engineering/job-delivery.md.
