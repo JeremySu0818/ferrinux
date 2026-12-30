@@ -1,8 +1,7 @@
 # Initial ACPI processor scan / disabled-CPU hot-add — 2026-12-30
 
-Status: candidate differential verification is complete; local commit is
-pending.  This is a partial initial-scan hot-add unit; `smp` remains
-active/`recheck`, and production outgoing-CPU RCU/uevent is not claimed.
+Status: partial unit committed as `3717843f`.  `smp` remains active/`recheck`;
+production outgoing-CPU RCU/uevent and full online transition are not claimed.
 
 ## Counterexample and ownership
 

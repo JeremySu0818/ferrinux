@@ -23,11 +23,11 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Committed MPS/UP/ACPI units through `ae0ae86b`. Next: type-2 raw NULL
-dereference, other missing-MADT/MPS combinations, non-Q35 device-probe failures,
-malformed MPC/header and physical-map cases, warning traces, hot-add/RCU/uevent,
-and MPC/MSI/proc gates. `smp` stays active/`recheck`; disabled-CPU hot-add is
-partial; never claim completion.
+Committed MPS/UP/ACPI units through `3717843f`. Next: type-2 raw NULL
+dereference, other MPS/MPC combinations, non-Q35 device-probe failures,
+physical-map cases, warning traces, production RCU/uevent and full online
+transition, and MPC/MSI/proc gates. `smp` stays active/`recheck`; never claim
+completion.
 
 ## Dependency closure
 
