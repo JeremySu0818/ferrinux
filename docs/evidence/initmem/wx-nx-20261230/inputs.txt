@@ -1,0 +1,32 @@
+Pinned Linux: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Reference kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 (11.1.4)
+Initrd: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+Machine: q35, cpu qemu64, memory 2048 MiB, smp 4
+Append: console=ttyS0 panic=-1
+
+Image identities:
+- pre-fix payload: 86357050afb90e10fe9dea7621276a07c44f8a5a4dd687de7b30e2da753b9e18
+  (the later 4e0a81d6 candidate has the same W+X failure mode)
+- naive NX exclusion removal: 408d99c9e418e459e64f4c0af5a680680ad999fbd8cce0771cf0f35a3256ae54
+- EFER.NXE at entry64 only: 4ad24c95108ebf3c0f49189cdef85d5ec0ded5906027901d4b14c72df9d1d332
+- EFER.NXE plus uncovered-huge NX: ea530e4a21b8ff03f515eeb40e94f0eb940f347a9a1846cef518598bbf89679f
+- final production candidate: 0b92ee2fa85826bf199deb1c552f27c6bb01f11be0dc339d468e0df79ba0d793
+- uncompressed pre-W+X control: 7a6b9e095c08cd40e9e7fce289474cf9a35d8d44a9b5a8e127d1d9366241a438
+- uncompressed candidate: c0b7838975b8390e6a2637e9d50aa223ff85cc325441469d4b838f2274c2631c
+
+Build and boot commands used for the final candidate (from the repository root):
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone "wx-nx-final-candidate" --record "build-record-wx-nx-final-candidate.json"
+cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 \
+  bash tools/qemu/run_kernel.sh --kernel dist/ferrinux-mb1-x86_64.bin \
+  --tag wx-final --memory 2048 --timeout 60 --append 'console=ttyS0 panic=-1'
+
+Workspace exercise:
+python3 tools/tests/context.py --exercise docs/evidence/initmem/wx-nx-20261230/workspace.log.gz
+Job 8d9952b0bd39: 2181 passed, zero failed or ignored; exact staged snapshot verified.
+Final matrix job dbf0a7aaea47: 20/20 DIFF-PASS, eight complete panic-free boots,
+all with zero W+X pages and image 0b92ee2fa85826bf199deb1c552f27c6bb01f11be0dc339d468e0df79ba0d793.
+Final remove/reinsert probes used qmp_remove_state.py with SERIAL names ending in
+`-wx-final`; matching masks and zero W+X pages are preserved in the gzip logs.

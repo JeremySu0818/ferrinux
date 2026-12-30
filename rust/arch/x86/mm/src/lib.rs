@@ -91,6 +91,21 @@ pub fn split_pd_entry(
     true
 }
 
+/// Mark the remaining present huge identity-map entries NX.
+///
+/// The early identity map is executable only for the kernel image.  The
+/// kernel-image PMDs have already been split by `mark_rodata_ro`; the entries
+/// left here are the direct-map/data mappings.  `run_init` installs its own
+/// explicit executable user mappings later, so this does not remove those
+/// mappings.  NX only affects instruction fetches, not data accesses.
+pub fn nx_remaining_huge_pages(pd: &mut [u64; 512]) {
+    for entry in pd {
+        if *entry & PTE_PRESENT != 0 && *entry & PTE_PS != 0 {
+            *entry |= PTE_NX;
+        }
+    }
+}
+
 /// The extents `mark_rodata_ro` consumes (init_64.c:1361).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RodataExtents {

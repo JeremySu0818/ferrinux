@@ -165,6 +165,19 @@ cs_reloaded:
     cpuid
     testl   $0x20000000, %edx    # CPUID.8000_0001H:EDX[29] = LM
     jz      no_longmode
+    # Mirror head_64.S: enable NX only when the CPU implements it.
+    movl    $0x80000001, %eax
+    cpuid
+    testl   $0x00100000, %edx    # CPUID.8000_0001H:EDX[20] = NX
+    jz      1f
+    movl    $0xc0000080, %ecx
+    rdmsr
+    movl    %eax, %edi
+    btsl    $11, %eax            # _EFER_NX
+    cmpl    %edi, %eax
+    je      1f
+    wrmsr
+1:
     # Enable PAE (baseline startup_32:167-170, X86_CR4_PAE = bit 5)
     movl    %cr4, %eax
     orl     $0x20, %eax
@@ -265,6 +278,19 @@ entry64:
     movq    %rax, (%rcx)
     cmpq    $boot_stack, %rcx
     jne     .fill_stack
+    # Enable NX before any NX leaf is installed (head_64.S:378-401).
+    movl    $0x80000001, %eax
+    cpuid
+    testl   $0x00100000, %edx
+    jz      2f
+    movl    $0xc0000080, %ecx
+    rdmsr
+    movl    %eax, %edi
+    btsl    $11, %eax
+    cmpl    %edi, %eax
+    je      2f
+    wrmsr
+2:
     # Preserve zeropage pointer (baseline:378: movq %rsi, %r15)
     movq    %rsi, %r15
     movq    %r15, %rdi
@@ -543,6 +569,19 @@ f21_trampoline_start:
     rdmsr
     btsl    $8, %eax
     wrmsr
+    # Enable NX on this AP as secondary_startup_64 does.
+    movl    $0x80000001, %eax
+    cpuid
+    testl   $0x00100000, %edx
+    jz      3f
+    movl    $0xc0000080, %ecx
+    rdmsr
+    movl    %eax, %edi
+    btsl    $11, %eax
+    cmpl    %edi, %eax
+    je      3f
+    wrmsr
+3:
     # The 16->32 transition uses C's EXACT instruction (trampoline_64.S
     # :96-97 `ljmpl $__KERNEL32_CS, $pa_startup_32`), with the runtime
     # base PATCHED INTO an inline template — the real_mode_relocs
@@ -34738,26 +34777,20 @@ fn mark_readonly() {
             core::array::from_fn(|i| elem_base.add(i) as u64),
         )
     };
-    // No NX on any 4 KiB leaf in the split range:
-    // supervisor data accesses through an NX 4 KiB
-    // leaf fault RSVD in this QEMU model (measured:
-    // `ret` popping the boot stack, JIFFIES_64 /
-    // NF6D_SCHED / __per_cpu / rodata digit-table
-    // reads — all live pages the payload keeps
-    // using after mark_readonly). The read-only
-    // protection is the substantive, working part;
-    // upstream's NX on data/brk rides separate
-    // mappings the boot-slice identity map does not
-    // have. The W+X scan below therefore reports
-    // the true (non-passing) count for the RW
-    // data/bss leaves — an honest verdict, not a
-    // synthetic pass.
-    let nx_exclude = [(ext.text_start, ext.image_end)];
+    // Apply the pinned NX range.  EFER.NXE was enabled during entry when
+    // CPUID reported NX; data accesses remain permitted while instruction
+    // fetches from data/BSS are blocked.
+    let nx_exclude: [(u64, u64); 0] = [];
     // SAFETY: PD entries are the live identity map;
     // splits write fresh 4 KiB PDs and repoint entries.
     let result = unsafe {
         arch_x86_mm::mark_rodata_ro(&mut *pd, &mut pds[..n], &pd_phys[..n], &ext, &nx_exclude)
     };
+    // The early identity map is NX outside the kernel image's executable
+    // mapping.  Only uncovered huge PMDs are changed here; run_init installs
+    // its explicit executable user mappings later.
+    // SAFETY: `pd` is the live, exclusively owned PD array installed above.
+    unsafe { arch_x86_mm::nx_remaining_huge_pages(&mut *pd) };
     // Upper entries are already clean (fresh root
     // above); only the PD entries changed here.
     unsafe { reload_cr3() };

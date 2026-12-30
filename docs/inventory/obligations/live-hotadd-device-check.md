@@ -32,12 +32,17 @@ The following remain open and must not be inferred from that result:
    XArray/SLUB caller and observed migrating during CPU offline. The earlier
    disposable XArray probe is not production evidence.
 3. Valid `-smp 3,maxcpus=4` remove/reinsert now matches the reference on the
-   final image `4e0a81d6…`: possible `0x7`, present `0x7 -> 0x5 -> 0x7`, and
+   final image `0b92ee2f…`: possible `0x7`, present `0x7 -> 0x5 -> 0x7`, and
    online `0x7 -> 0x5`, with no implicit online after re-add. The all-present
    `-smp 4` re-add control was an invalid QEMU setup, not a guest failure.
    Unused initrd override tables still need the later `acpi_table_initrd_scan`
    installation path, and physical-node / registry lifetime and allocation-
    failure warning fidelity need review.
-4. General AML forms, `maxcpus>4`, real scheduler/IRQ interleaving, the IOAPIC
-   misroute statistic, and W+X parity remain separate SMP gates. Intel/Centaur
+4. General AML forms, `maxcpus>4`, real scheduler/IRQ interleaving, and the
+   IOAPIC misroute statistic remain separate SMP gates. Intel/Centaur
    idle-override `_PDC` capability handling remains configuration-specific work.
+
+W+X parity now passes on the compressed final image `0b92ee2f…`: matrix job
+`dbf0a7aaea47` reports zero W+X pages in all eight complete boots. The
+uncompressed layout retains its pre-existing `f15 tables rsdp-bootparam` sentinel
+and remains a separate open gate.

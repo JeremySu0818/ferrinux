@@ -20,13 +20,13 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after `e174e400`
+## Current W+X candidate
 
-Keep `smp` active/`recheck`. The XArray ownership fix is committed, but a real
-payload vmalloc/XArray producer is still missing. Next independently trace the
-W+X mismatch from `mark_readonly` through the live page-table walk; do not force
-`wx = 0` or suppress the diagnostic. Preserve the permanent producer and all
-other gates until separately verified.
+Keep `smp` active/`recheck`. The NX candidate passed its workspace receipt and
+final matrix on image `0b92ee2f…`, including complete late records and zero W+X
+pages. Commit the verified unit, then establish a real payload vmalloc/XArray
+producer. Preserve the uncompressed-layout sentinel and all other gates until
+separately verified; do not force `wx = 0` or suppress diagnostics.
 
 ## Dependency closure
 

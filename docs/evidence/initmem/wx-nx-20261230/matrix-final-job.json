@@ -1,0 +1,23 @@
+{
+  "id": "dbf0a7aaea47",
+  "state": "passed",
+  "started": 1798593656.5680387,
+  "head": "c2652531e0b7ce023b0b9517e232accd7b8785f5",
+  "snapshot": "live",
+  "why": "full boot matrix for NX and W+X production candidate",
+  "work": "Preserve W+X probe evidence and audit final matrix raw logs",
+  "resume": "Require 20/20 DIFF-PASS and eight complete panic-free boots before commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh wx-nx-final-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-wx-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2660342,
+  "exit": 0,
+  "ended": 1798593671.4717784,
+  "delivered_at": 1798593671.6567516
+}

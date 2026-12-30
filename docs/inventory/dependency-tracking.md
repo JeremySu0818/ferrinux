@@ -68,6 +68,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   AML, scheduler/IRQ, `maxcpus>4`, lifetime, duplicate `-acpitable`, and W+X
   remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/hotadd-rcu-20261230/README.md`.
+- The W+X production candidate enables conditional EFER.NXE on BSP/AP entry
+  paths and NX on uncovered huge PMDs. Workspace job `8d9952b0bd39` passes 2,181
+  tests with zero failures or ignored cases; final matrix job `dbf0a7aaea47`
+  passes 20/20 DIFF-PASS with eight complete panic-free boots and zero W+X pages
+  on image `0b92ee2f…`. Final remove/reinsert also matches the reference. The
+  uncompressed layout retains its pre-existing `f15 tables rsdp-bootparam`
+  sentinel; permanent payload XArray production and the other SMP gates remain
+  open. Evidence: `docs/evidence/initmem/wx-nx-20261230/README.md`.
 - Post-eject `_STA` now distinguishes ACPICA short-buffer integer repair from
   package/oversized-buffer externalization overflow, and package results no
   longer expose a dropped interpreter-slot index. The staged candidate passes
@@ -132,8 +140,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and QEMU pass 20/20 with one documented PIT retry. Evidence:
   `docs/evidence/smp-locking/cpu-migration-unwind-20261230/`. This covers only
   callback unwinding; live SMP scheduling, IRQ interleaving, lock ordering,
-  migration/hotplug and the other dependent gates remain open. The pre-existing
-  W+X parity gap remains documented in `docs/evidence/initmem/`.
+  migration/hotplug and the other dependent gates remain open. The compressed
+  W+X parity repair is recorded in `docs/evidence/initmem/wx-nx-20261230/`; the
+  uncompressed-layout sentinel remains open.
 - SLUB RCU callback ownership is per possible CPU, the SLUB barrier dispatches
   every possible CPU, and inline plus linked offline migration preserve
   done/pending order; see `docs/design/offline-inline-migration.md`,

@@ -139,3 +139,20 @@ fn check_w_x_counts_only_rw_without_nx() {
     // PD[8] split: text pages RO (no W+X), rodata/data NX.
     assert_eq!(check_w_x(&pd, &tables), 511);
 }
+
+#[test]
+fn nx_remaining_huge_pages_marks_only_present_huge_entries() {
+    let mut pd = huge_pd();
+    pd[0] &= !PTE_PRESENT;
+    pd[1] &= !PTE_PS;
+    let original = pd;
+
+    nx_remaining_huge_pages(&mut pd);
+
+    assert_eq!(pd[0], original[0], "non-present entries stay unchanged");
+    assert_eq!(pd[1], original[1], "non-leaf entries stay unchanged");
+    for entry in &pd[2..] {
+        assert_ne!(*entry & PTE_NX, 0);
+    }
+    assert_eq!(check_w_x(&pd, &[None; 512]), 0);
+}

@@ -1,0 +1,23 @@
+{
+  "id": "8d9952b0bd39",
+  "state": "passed",
+  "started": 1798593611.507015,
+  "head": "c2652531e0b7ce023b0b9517e232accd7b8785f5",
+  "snapshot": "live",
+  "why": "full workspace verification for NX and W+X production fix",
+  "work": "Preserve W+X probe and control evidence and review init mapping domain",
+  "resume": "Inspect raw workspace log and input identity, then run the final boot matrix",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/initmem/wx-nx-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/ferrinux-smp-repro/job-wx-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2656677,
+  "exit": 0,
+  "ended": 1798593620.7860706,
+  "delivered_at": 1798593620.9360633
+}
