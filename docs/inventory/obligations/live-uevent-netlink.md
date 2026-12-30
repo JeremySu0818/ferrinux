@@ -25,3 +25,13 @@ listener teardown, allocation-failure injection, initcall-blacklist
 variants, and full RCU/IRQ/online/early-timing/type-2 and other SMP gates.
 This unit does not claim complete userspace netlink or system-wide MODALIAS
 parity.
+
+## CPU MODALIAS producer blocker
+
+The payload has CPUID leaf readers, but no complete `x86_capability` array or
+canonicalization path. A correct CPU MODALIAS producer must cover the direct
+CPUID leaves, scattered and speculation features, vendor `c_init`, dependency
+filtering, forced capabilities, and the SMP common-mask reduction. Do not
+hard-code a QEMU string or emit a raw partial bitmap. The next required input
+is a reviewed capability producer and canonicalization path, followed by a
+reference MODALIAS differential through the live CPU uevent caller.

@@ -68,7 +68,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   pinned fourth postcore initcall and real PF_NETLINK registration. Final
   image `ed25dcae…` passes workspace 2,275 tests and matrix `08788e927025`
   20/20. CPU/PCI/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/
-  sysfs, listener lifecycle and full RCU/IRQ/online gates remain open;
+  sysfs, listener lifecycle and full RCU/IRQ/online gates remain open.  CPU
+  MODALIAS is blocked pending a complete x86_capability producer and
+  canonicalization; do not substitute a hard-coded or raw partial bitmap.
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
