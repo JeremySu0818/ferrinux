@@ -252,6 +252,18 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   behavior, other socket options, sysfs, allocation-failure injection,
   randomized CRNG parity, listener RCU lifecycle, and other SMP gates remain
   open. Evidence: `docs/evidence/smp-locking/netlink-lowat-20261231/`.
+- The misc-flags follow-up adds independent `SO_DONTROUTE` and `SO_NO_CHECK`
+  state with the pinned four-byte `valbool` normalization and shared get/set
+  copy ordering. Image `bfa97c4e…` passes `xtask verify`; workspace job
+  `a97f19b050c5` passes 2,370 tests with no failures or ignored cases; the
+  complete normalized differential is `DIFF-PASS` at 6,583 bytes per side.
+  Matrix job `26bcea1521e5` passed 20/20 with one attempt per boot. The pinned
+  `SO_DONTROUTE` branch also
+  calls `sk_dst_reset`; no netlink destination-cache producer was found in the
+  pinned netlink path, and route-cache behavior for other families remains
+  open. Other socket options, sysfs, allocation-failure injection, randomized
+  CRNG parity, listener RCU lifecycle, and other SMP gates remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-misc-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

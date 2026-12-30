@@ -745,6 +745,35 @@ fn lowat_options_follow_pinned_normalization_and_errors() {
 }
 
 #[test]
+fn dont_route_and_no_check_options_track_boolean_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    for optname in [SO_DONTROUTE, SO_NO_CHECK] {
+        assert_eq!(sockets.user_socket_option(fd, SOL_SOCKET, optname), Ok(0));
+        for (value, expected) in [(1, 1), (0, 0), (2, 1), (-1, 1)] {
+            assert_eq!(
+                sockets.user_set_socket_option(fd, SOL_SOCKET, optname, value),
+                Ok(())
+            );
+            assert_eq!(
+                sockets.user_socket_option(fd, SOL_SOCKET, optname),
+                Ok(expected)
+            );
+        }
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_DONTROUTE, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

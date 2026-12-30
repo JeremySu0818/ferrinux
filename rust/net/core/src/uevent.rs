@@ -316,6 +316,8 @@ impl NetlinkSockets {
             protocol,
             kind: base_kind,
             nonblocking: kind & SOCK_NONBLOCK != 0,
+            dont_route: false,
+            no_check: false,
             broadcast: false,
             keepalive: false,
             oob_inline: false,
@@ -787,6 +789,8 @@ impl NetlinkSockets {
             crate::netlink::SO_TYPE => Ok(socket.kind as i32),
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
+            crate::netlink::SO_DONTROUTE => Ok(socket.dont_route as i32),
+            crate::netlink::SO_NO_CHECK => Ok(socket.no_check as i32),
             crate::netlink::SO_BROADCAST => Ok(socket.broadcast as i32),
             crate::netlink::SO_KEEPALIVE => Ok(socket.keepalive as i32),
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
@@ -911,7 +915,8 @@ impl NetlinkSockets {
     /// `ENOPROTOOPT`.  The other bounded options preserve netlink's existing
     /// rejection, collision, broadcast-delivery, and keepalive-timer rules.
     /// Enabling `SO_REUSEPORT` returns `EOPNOTSUPP` for this non-INET model;
-    /// zero remains accepted.
+    /// zero remains accepted.  `SO_DONTROUTE` and `SO_NO_CHECK` only store
+    /// flags; route-cache reset and checksum behavior remain outside this model.
     pub fn user_set_socket_option(
         &mut self,
         fd: u32,
@@ -926,6 +931,8 @@ impl NetlinkSockets {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
         match optname {
+            crate::netlink::SO_DONTROUTE => socket.dont_route = value != 0,
+            crate::netlink::SO_NO_CHECK => socket.no_check = value != 0,
             crate::netlink::SO_BROADCAST => socket.broadcast = value != 0,
             crate::netlink::SO_KEEPALIVE => socket.keepalive = value != 0,
             crate::netlink::SO_OOBINLINE => socket.oob_inline = value != 0,

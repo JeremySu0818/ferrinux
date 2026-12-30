@@ -182,6 +182,15 @@ cases. Matrix job `212266cf25e7` passed 20/20 with one attempt per boot.
 Receive-queue
 capacity and send-queue behavior remain outside this bounded claim.
 
+The misc-flags follow-up adds independent `SO_DONTROUTE` and `SO_NO_CHECK`
+state with the pinned four-byte `valbool` normalization and shared get/set copy
+ordering. Image `bfa97c4e…` passes `xtask verify`; workspace job `a97f19b050c5`
+passes 2,370 tests with no failures or ignored cases; the complete normalized
+live differential is `DIFF-PASS` at 6,583 bytes per side. Matrix job
+`26bcea1521e5` passed 20/20 with one attempt per boot. The pinned `SO_DONTROUTE` branch also calls
+`sk_dst_reset`; no netlink destination-cache producer was found in the pinned
+netlink path, and route-cache behavior for other families remains open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general
