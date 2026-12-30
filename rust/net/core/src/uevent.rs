@@ -14,9 +14,9 @@ use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
     UserMembershipList, UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT,
     LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK,
-    NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED,
-    NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
-    SOL_NETLINK,
+    NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN,
+    NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC,
+    SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -26,6 +26,8 @@ pub const UEVENT_GROUP: u32 = 1;
 /// The uevent kernel socket's group bitmap has 32 entries, even though its
 /// own kobject producer emits only group 1.
 pub const NETLINK_GROUP_COUNT: u32 = 32;
+/// The pinned oversized-uevent extended-error string, including its NUL.
+const UEVENT_EXT_MSG: &[u8; 23] = b"uevent message too big\0";
 /// First deterministic negative candidate; Linux's randomized range ends at
 /// -4097 and reserves -4096 as its rover sentinel.
 pub const AUTOBIND_ROVER_START: i32 = -4097;
@@ -69,6 +71,14 @@ pub struct UserRecv {
     pub copied: usize,
     pub return_len: usize,
     pub truncated: bool,
+}
+
+/// Error metadata passed to the ACK builder.  Keeping the optional producer
+/// message beside the errno avoids conflating unrelated error paths.
+#[derive(Clone, Copy, Debug)]
+struct AckError {
+    code: i32,
+    ext_message: Option<&'static [u8; 23]>,
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {
@@ -359,6 +369,7 @@ impl NetlinkSockets {
             groups: 0,
             ngroups: 0,
             cap_ack: false,
+            ext_ack: false,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
             max_pacing_rate: u64::MAX,
@@ -546,8 +557,8 @@ impl NetlinkSockets {
         })
     }
 
-    /// Read one bounded `SOL_NETLINK` flag from the socket record.  CAP_ACK is
-    /// the currently supported flag; other options retain ENOPROTOOPT.
+    /// Read one bounded `SOL_NETLINK` flag from the socket record.  CAP_ACK and
+    /// EXT_ACK are supported; other options retain ENOPROTOOPT.
     pub fn user_netlink_flag(&self, fd: u32, level: u32, optname: u32) -> Result<i32, i32> {
         self.check_socket_fd(fd)?;
         if level != SOL_NETLINK {
@@ -557,6 +568,7 @@ impl NetlinkSockets {
         let socket = self.user_sockets[index].expect("socket slot checked");
         match optname {
             NETLINK_CAP_ACK => Ok(socket.cap_ack as i32),
+            NETLINK_EXT_ACK => Ok(socket.ext_ack as i32),
             _ => Err(ENOPROTOOPT),
         }
     }
@@ -564,7 +576,8 @@ impl NetlinkSockets {
     /// Add or drop one group membership without replacing the socket's port ID
     /// or receive queue.  An unbound socket retains the mask for `getname`; a
     /// subsequent bind replaces it with the bind address's mask, as in Linux.
-    /// CAP_ACK uses the same common value import but does not allocate groups.
+    /// CAP_ACK and EXT_ACK use the same common value import but do not allocate
+    /// groups.
     pub fn user_setsockopt(
         &mut self,
         fd: u32,
@@ -574,13 +587,19 @@ impl NetlinkSockets {
     ) -> Result<(), i32> {
         self.check_socket_fd(fd)?;
         let membership = optname == NETLINK_ADD_MEMBERSHIP || optname == NETLINK_DROP_MEMBERSHIP;
-        if level != SOL_NETLINK || (!membership && optname != NETLINK_CAP_ACK) {
+        if level != SOL_NETLINK
+            || (!membership && optname != NETLINK_CAP_ACK && optname != NETLINK_EXT_ACK)
+        {
             return Err(ENOPROTOOPT);
         }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
-        if optname == NETLINK_CAP_ACK {
-            socket.cap_ack = value != 0;
+        if optname == NETLINK_CAP_ACK || optname == NETLINK_EXT_ACK {
+            if optname == NETLINK_CAP_ACK {
+                socket.cap_ack = value != 0;
+            } else {
+                socket.ext_ack = value != 0;
+            }
             self.user_sockets[index] = Some(socket);
             return Ok(());
         }
@@ -694,6 +713,7 @@ impl NetlinkSockets {
             // before pulling the aligned nlmsg. The header still counts
             // against UEVENT_BUFFER_SIZE when SEQNUM is appended.
             let mut error = 0;
+            let mut ext_message = None;
             if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
                 let mut gathered = [0u8; kobject::UEVENT_BUFFER_SIZE];
                 let mut message = [0u8; kobject::UEVENT_BUFFER_SIZE];
@@ -716,12 +736,30 @@ impl NetlinkSockets {
                             error = result;
                         }
                     }
-                    Err(errno) => error = errno,
+                    Err(errno) => {
+                        error = errno;
+                        if errno == EINVAL {
+                            // append_uevent_seqnum_from returns EINVAL only for
+                            // the pinned UEVENT_BUFFER_SIZE overflow, whose
+                            // extended-error producer is this exact string.
+                            ext_message = Some(UEVENT_EXT_MSG);
+                        }
+                    }
                 }
             }
             if flags & NLM_F_ACK != 0 || error != 0 {
                 let portid = self.user_sockets[index].expect("bound sender").portid;
-                self.netlink_ack(portid, &header, len, error, packet, offset)?;
+                self.netlink_ack(
+                    portid,
+                    &header,
+                    len,
+                    AckError {
+                        code: error,
+                        ext_message,
+                    },
+                    packet,
+                    offset,
+                )?;
             }
             let Some(aligned) = len.checked_add(3).map(|value| value & !3) else {
                 break;
@@ -817,24 +855,44 @@ impl NetlinkSockets {
 
     /// Success always echoes only the header. Errors echo the aligned request
     /// unless the sender enabled NETLINK_CAP_ACK, in which case they are capped
-    /// and marked NLM_F_CAPPED just like successful replies.
+    /// and marked NLM_F_CAPPED just like successful replies.  The bounded
+    /// oversized-uevent message is appended as an NLMSGERR_ATTR_MSG TLV only
+    /// when the sender also enabled NETLINK_EXT_ACK.
     fn netlink_ack(
         &mut self,
         portid: u32,
         request_header: &[u8],
         request_len: usize,
-        error: i32,
+        error: AckError,
         packet: &dyn MessageSource,
         offset: usize,
     ) -> Result<(), i32> {
-        let cap_ack = self
+        let code = error.code;
+        let ext_message = error.ext_message;
+        let sender = self
             .user_sockets
             .iter()
             .flatten()
-            .any(|socket| socket.portid == portid && socket.cap_ack);
-        let capped = error == 0 || cap_ack;
+            .find(|socket| socket.portid == portid);
+        let cap_ack = sender.is_some_and(|socket| socket.cap_ack);
+        let ext_ack = sender.is_some_and(|socket| socket.ext_ack);
+        let capped = code == 0 || cap_ack;
         let echoed = if capped { NLMSG_HDRLEN } else { request_len };
-        let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3);
+        let tlv_len = match (ext_ack, ext_message) {
+            (true, Some(message)) => {
+                let attr_len = 4 + message.len();
+                (attr_len + 3) & !3
+            }
+            _ => 0,
+        };
+        let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3) + tlv_len;
+        let mut ack_flags = 0;
+        if capped {
+            ack_flags |= NLM_F_CAPPED;
+        }
+        if tlv_len != 0 {
+            ack_flags |= NLM_F_ACK_TLVS;
+        }
         let mut reply = match UeventMessage::new_owned(portid, 0, len) {
             Ok(reply) => reply,
             Err(_) => {
@@ -869,15 +927,26 @@ impl NetlinkSockets {
             let bytes = reply.as_bytes_mut();
             bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
             bytes[4..6].copy_from_slice(&NLMSG_ERROR.to_le_bytes());
-            if capped {
-                bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
-            }
+            bytes[6..8].copy_from_slice(&ack_flags.to_le_bytes());
             bytes[8..12].copy_from_slice(&request_header[8..12]);
             bytes[12..16].copy_from_slice(&portid.to_le_bytes());
-            bytes[16..20].copy_from_slice(&error.to_le_bytes());
+            bytes[16..20].copy_from_slice(&code.to_le_bytes());
             // Capped replies echo only the header; uncapped errors echo the
             // complete request. A source fault is returned before publication.
             packet.copy_to(offset, &mut bytes[20..20 + echoed])?;
+            if let (true, Some(message)) = (ext_ack, ext_message) {
+                // The bounded producer string is 23 bytes including NUL, so
+                // attr_len is 27 and fits u16.  The owned reply is zeroed, so
+                // the alignment byte after the string is already zero.
+                // nlmsg_append pads the original request to a four-byte
+                // boundary before attributes are appended.
+                let tlv_offset = 20 + ((echoed + 3) & !3);
+                let attr_len = 4 + message.len();
+                bytes[tlv_offset..tlv_offset + 2].copy_from_slice(&(attr_len as u16).to_le_bytes());
+                bytes[tlv_offset + 2..tlv_offset + 4]
+                    .copy_from_slice(&NLMSGERR_ATTR_MSG.to_le_bytes());
+                bytes[tlv_offset + 4..tlv_offset + 4 + message.len()].copy_from_slice(message);
+            }
         }
         listener.queue[(listener.head + listener.len) % UEVENT_QUEUE_LEN] = reply;
         listener.len += 1;

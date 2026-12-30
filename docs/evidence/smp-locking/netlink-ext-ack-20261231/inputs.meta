@@ -1,0 +1,24 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: db5f3dd0e4098c6b24c324635df4be75c0a20915 (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# before rust image: dac90fee29254b5961b697e1c88d58ce6136de0b31b02a86c6879d37ce1eeeb0
+# candidate rust image: ab13d11c5eefa35799a75c2c9fed2a0f6e738c6423affedbf9a019073d41485e
+# build job: 7c72cc6e76f8 (exit 0; raw log and build record preserved)
+# verify: exit 0; verify.log sha256 2aa2d5a089926a6ea0c4cfcecec938b654f8c298d84499eb24d051318e51eec5
+# comparison: DIFF-PASS; complete four-scenario transcript 1517 bytes per side; comparison.txt sha256 4c25408a4d801603a3e9bbff8c9cbf45b0b87e2817011487bacbbe2e2e77d5b2
+# superseded workspace jobs: 6da839d7e22a (pre-comment) and 0a8fd3cd45a3 (pre-alignment), both exit 0 with 2382 passed
+# final workspace job: 8d10d3495ad8 (exit 0; 2382 passed, 0 failed, 0 ignored)
+# final workspace log sha256: adbe6f05d41e0e3fe7227a066ee5f35ef381d00cc20ef85fd327e33d3c9ef68d
+# before reference log.gz sha256: 09bbe1e68496553c61c6d27ae60ddeb5508ba23472e7bba8efd268807ddb4100
+# before rust log.gz sha256: 7cf0ac985f78044df224cdb33eadcd12dc2c51a8bbfcd7ee59efb892cdbf88d7
+# after rust log.gz sha256: b955773c2f3ccb42da0ad5495f841104616124e8989f825fc76a545bf8c5de7a
+# matrix job: c6f42b59dc15 (exit 0; 20/20 DIFF-PASS; no retries)
+# matrix logs archive sha256: f1ae6eb8d990eafbe68ce766be50e8410ce0d1d7eace439125a5b5e77137ec2c
+# probe source sha256: f24d67137473e7bab1f816618c32acbfff26d46714511b896d051d5d6d00f63e
+# probe initramfs: b464a12640b2ac386d37c7d738676ae885f0c73acbf739064cb844c8965e220d
+# target clippy log sha256: 06b36b68abb9efe8afce68a03ff305f8d3298820d643b747db2193271cd21083
+# superseded workspace log sha256: 5abbd1b1097f9994b8cb57e699e6eb4c6db1dd6113c95d90923d3c48ca002fa9
+# superseded pre-alignment workspace log sha256: 8f2eae4be941103d7d982e62e241fb687bbfe31ca18be3d670fe46b58368b56a
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr

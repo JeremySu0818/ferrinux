@@ -267,6 +267,15 @@ complete live differential is `DIFF-PASS` at 811 bytes per side. Evidence:
 passed 20/20 DIFF-PASS with no retries. EXT_ACK TLVs and the other gates remain
 open.
 
+The bounded `NETLINK_EXT_ACK` follow-up adds per-socket EXT_ACK state and the
+pinned oversized-uevent `uevent message too big` TLV, including CAP_ACK
+interaction and non-aligned request padding. Image `ab13d11c…` passes
+`xtask verify`; workspace job `8d10d3495ad8` passed 2,382 tests with no failures
+or ignored cases, and the complete four-scenario differential is `DIFF-PASS` at
+1,517 bytes per side. Matrix job `c6f42b59dc15` passed 20/20 with no retries.
+Evidence: `docs/evidence/smp-locking/netlink-ext-ack-20261231/`. Other extended-
+error producers and the other gates remain open.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

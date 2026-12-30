@@ -38518,7 +38518,9 @@ impl InitSyscallSink {
             unsafe { optlen.write_unaligned(option.required_len as i32) };
             return result;
         }
-        if level == net_core::netlink::SOL_NETLINK && optname == net_core::netlink::NETLINK_CAP_ACK
+        if level == net_core::netlink::SOL_NETLINK
+            && (optname == net_core::netlink::NETLINK_CAP_ACK
+                || optname == net_core::netlink::NETLINK_EXT_ACK)
         {
             if len < 4 {
                 // The flag callback rejects a short input before replacing

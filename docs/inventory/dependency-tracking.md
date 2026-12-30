@@ -337,6 +337,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   options, sysfs, allocation failure, listener RCU lifecycle, and the other SMP
   gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-cap-ack-20261231/`.
+- The bounded `NETLINK_EXT_ACK` follow-up adds per-socket EXT_ACK state and the
+  pinned oversized-uevent `uevent message too big` TLV, including CAP_ACK
+  interaction and non-aligned request padding. Image `ab13d11c…` passes
+  `xtask verify`; workspace job `8d10d3495ad8` passed 2,382 tests with no
+  failures or ignored cases; the complete four-scenario differential is
+  `DIFF-PASS` at 1,517 bytes per side. Matrix job `c6f42b59dc15` passed 20/20
+  with no retries. Other extended-error producers, other socket options, sysfs,
+  allocation failure, listener RCU lifecycle, and the other SMP gates remain
+  open. Evidence: `docs/evidence/smp-locking/netlink-ext-ack-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

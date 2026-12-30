@@ -41,6 +41,7 @@ pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
 pub const NETLINK_DROP_MEMBERSHIP: u32 = 2;
 pub const NETLINK_LIST_MEMBERSHIPS: u32 = 9;
 pub const NETLINK_CAP_ACK: u32 = 10;
+pub const NETLINK_EXT_ACK: u32 = 11;
 /// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
 pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
@@ -207,6 +208,8 @@ pub trait MessageSink {
 pub const NLMSG_HDRLEN: usize = 16;
 pub const NLM_F_ACK: u16 = 4;
 pub const NLM_F_CAPPED: u16 = 0x100;
+pub const NLM_F_ACK_TLVS: u16 = 0x200;
+pub const NLMSGERR_ATTR_MSG: u16 = 1;
 pub const NLMSG_ERROR: u16 = 2;
 pub const NLM_F_REQUEST: u16 = 1;
 pub const NLMSG_MIN_TYPE: u16 = 0x10;
@@ -265,6 +268,8 @@ pub struct UserNetlinkSocket {
     pub ngroups: u32,
     /// `NETLINK_F_CAP_ACK`, controlling error-ACK payload capping.
     pub cap_ack: bool,
+    /// `NETLINK_F_EXT_ACK`, controlling extended-ACK TLV generation.
+    pub ext_ack: bool,
     /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.

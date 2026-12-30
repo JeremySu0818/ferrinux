@@ -2099,3 +2099,129 @@ fn cap_ack_caps_error_reply_and_clear_restores_it() {
     assert_eq!(&bytes[20..36], &request[..16]);
     assert!(bytes[36..].iter().all(|byte| *byte == b'X'));
 }
+
+#[test]
+fn ext_ack_option_tracks_valbool_without_group_allocation() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_EXT_ACK),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (2, 1), (0, 0), (u32::MAX, 1), (0, 0)] {
+        assert_eq!(
+            sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_EXT_ACK),
+            Ok(expected)
+        );
+    }
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, 1)
+        .unwrap();
+    let list = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(list.required_len, 0);
+    assert_eq!(
+        sockets.user_netlink_flag(fd, 0, NETLINK_EXT_ACK),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, 99),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
+fn ext_ack_appends_size_error_tlv_and_preserves_cap_ack_control() {
+    fn check_tlv(bytes: &[u8], offset: usize) {
+        assert_eq!(u16::from_le_bytes([bytes[offset], bytes[offset + 1]]), 27);
+        assert_eq!(
+            u16::from_le_bytes([bytes[offset + 2], bytes[offset + 3]]),
+            NLMSGERR_ATTR_MSG
+        );
+        assert_eq!(&bytes[offset + 4..offset + 27], b"uevent message too big\0");
+        assert_eq!(bytes[offset + 27], 0);
+    }
+
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 0)).unwrap();
+    let mut request = request_packet(&vec![b'X'; 2024]);
+    request[6] |= NLM_F_ACK as u8;
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, 1)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table),
+        Ok(request.len())
+    );
+    let extended = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = extended.message.as_bytes();
+    assert_eq!(bytes.len(), 2088);
+    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]), NLM_F_ACK_TLVS);
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..36], &request[..16]);
+    assert!(bytes[36..2060].iter().all(|byte| *byte == b'X'));
+    check_tlv(bytes, 2060);
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, 1)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table),
+        Ok(request.len())
+    );
+    let both = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = both.message.as_bytes();
+    assert_eq!(bytes.len(), 64);
+    assert_eq!(
+        u16::from_le_bytes([bytes[6], bytes[7]]),
+        NLM_F_CAPPED | NLM_F_ACK_TLVS
+    );
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..36], &request[..16]);
+    check_tlv(bytes, 36);
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, 0)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table),
+        Ok(request.len())
+    );
+    let cap_only = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = cap_only.message.as_bytes();
+    assert_eq!(bytes.len(), 36);
+    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]), NLM_F_CAPPED);
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..], &request[..16]);
+
+    // A non-aligned request is padded before the TLV, just as nlmsg_append does.
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, 0)
+        .unwrap();
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, 1)
+        .unwrap();
+    let mut unaligned = request_packet(&vec![b'X'; 2025]);
+    unaligned[6] |= NLM_F_ACK as u8;
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &unaligned, &mut table),
+        Ok(unaligned.len())
+    );
+    let reply = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = reply.message.as_bytes();
+    assert_eq!(bytes.len(), 2092);
+    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]), NLM_F_ACK_TLVS);
+    assert_eq!(&bytes[20..36], &unaligned[..16]);
+    assert!(bytes[36..2061].iter().all(|byte| *byte == b'X'));
+    assert_eq!(&bytes[2061..2064], &[0, 0, 0]);
+    check_tlv(bytes, 2064);
+}

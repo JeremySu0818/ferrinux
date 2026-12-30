@@ -18,21 +18,20 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded netlink CAP_ACK and EXT_ACK evaluation
+## Current milestone: bounded netlink EXT_ACK and NO_ENOBUFS evaluation
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
-`NETLINK_LIST_MEMBERSHIPS` passed image `60712cfb…`, workspace `b7c764bf7265`
-(2,378 tests), live DIFF-PASS at 794 bytes per side, and matrix `a66b159e2fa0`
-(20/20). `NETLINK_CAP_ACK` passed image `dac90fee…`, workspace `2842cb2b5763`
-(2,380 tests), live DIFF-PASS at 811 bytes per side, and matrix `4e84855d8fe0`
-(20/20, no retries). Next evaluate bounded `NETLINK_EXT_ACK` for the pinned
-oversized-uevent `uevent message too big` producer and its TLV layout; do not
-claim general EXT_ACK. Other flags, socket/sysfs, allocation failure, listener
-RCU, and the remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still
-needs live credentials.
+`NETLINK_LIST_MEMBERSHIPS` passed image `60712cfb…` (matrix `a66b159e2fa0`),
+`NETLINK_CAP_ACK` passed image `dac90fee…` (matrix `4e84855d8fe0`), and bounded
+`NETLINK_EXT_ACK` passed image `ab13d11c…`, workspace `8d10d3495ad8` (2,382
+tests), four-scenario DIFF-PASS at 1,517 bytes per side, and matrix `c6f42b59dc15`
+(20/20, no retries). Next evaluate bounded `NETLINK_NO_ENOBUFS` for queue-full
+and congestion behavior through the existing listener caller. Other flags,
+socket/sysfs, allocation failure, listener RCU, and the remaining SMP/RCU/IRQ/
+online gates stay open. `SO_PRIORITY` still needs live credentials.
 
 ## Dependency closure
 
