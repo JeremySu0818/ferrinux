@@ -23,9 +23,9 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Committed `356a0eb3`, `a058869b`, and `ae87268d` implement default/no-IRQ,
-short MPC extents and type-2 cfg.  Next resolve the type-2 raw
-NULL-dereference mismatch and remaining malformed MPC extents, warning traces,
+Committed `356a0eb3`, `a058869b`, `ae87268d`, and `f657ad36` implement MPS
+fallback and cfg units.  Next resolve the type-2 raw NULL-dereference mismatch,
+remaining malformed MPC/header and physical-map cases, warning traces,
 hot-add/RCU/uevent, and MPC/MSI/proc gates.  `smp` stays active/`recheck`;
 missing-MADT and disabled-CPU hot-add remain partial; never claim fallback
 completion.

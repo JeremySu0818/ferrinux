@@ -23,6 +23,6 @@ Wrong implementations considered:
 
 Evidence includes debug/release host regressions, the 40-byte control, six
 reference/candidate extent comparisons, the normal control, target lint, and
-the pending full workspace/matrix runs.  Lengths below eight, bad checksum,
+completed workspace job `35d5fddea457` and matrix job `56ce9e17e48c`.  Lengths below eight, bad checksum,
 bad specification, null LAPIC, physical page boundaries, and non-Q35 mappings
 remain unobserved or open; no general malformed-MPC parity claim is made.

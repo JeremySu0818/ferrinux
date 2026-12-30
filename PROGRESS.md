@@ -35,10 +35,9 @@ matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/no-IRQ/normal controls match;
 type 2 mismatch and other SMP gates stay open.  Evidence:
 `docs/evidence/smp-locking/mpc-default-20261230/`.
 
-Committed `a058869b`/`ae87268d`: short MPC extents and live type-2 cfg;
-images `12c7a6de…`/`abc3e4a8…`; tests/matrices passed.  Type-2 raw NULL
-dereference and SMP gates remain open; see
-`docs/evidence/smp-locking/type2-cfg-20261230/`.
+Committed `a058869b`/`ae87268d`/`f657ad36`: MPS extent/cfg units;
+tests/matrices passed.  Type-2 raw NULL dereference, physical map gaps, and
+other SMP gates remain open; see `docs/evidence/smp-locking/mpc-extents-20261230/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:288-407 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9930-10043 rust/arch/x86/kernel/mpparse/tests/default_mpc.rs:1-120

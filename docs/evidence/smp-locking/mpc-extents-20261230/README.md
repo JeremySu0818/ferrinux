@@ -1,7 +1,7 @@
 # Additional declared MPC extents — 2026-12-30
 
-Status: candidate differential verification complete; local commit pending.
-No general malformed-MPC or physical-map parity claim.
+Status: partial unit committed as `f657ad36`.  No general malformed-MPC or
+physical-map parity claim.
 
 The temporary probe changes only the declared MPC length and repairs the
 checksum over that extent.  Each run uses a fresh disposable QEMU process and

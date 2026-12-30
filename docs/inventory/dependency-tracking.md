@@ -145,7 +145,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   20/20.  The pinned reference still has its raw NULL dereference, so the
   external type-2 mismatch and other SMP gates remain open; `smp` stays
   `recheck`.  Evidence: `docs/evidence/smp-locking/type2-cfg-20261230/`.
-- The mapped final-entry MPC candidate uses a side-effect-free strict preflight
+- Local commit `f657ad36` uses a side-effect-free strict preflight
   before a bounded C-mapped fallback for truncated known entries.  Final build
   `ef2e4b44cfd3` produced image `2aa7e4f9…`; workspace `35d5fddea457` passed
   2,246 tests, matrix `56ce9e17e48c` passed 20/20, and the 40-byte, six extent,

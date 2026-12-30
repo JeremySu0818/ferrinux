@@ -13,4 +13,5 @@ complete 389-line log with the expected `Memory::` line and orderly shutdown;
 its raw log and metadata are in `diagnostic/`.  This confirms a capture
 truncation failure, not a memory-accounting regression or a permitted PIT retry.
 The complete failed matrix output is in `raw/`; no result is hidden or
-normalized.  A fresh full matrix is required after the lint-only correction.
+normalized.  The subsequent lint-corrected full matrix job `56ce9e17e48c`
+passed 20/20 on image `2aa7e4f9…`; this capture failure remains preserved.

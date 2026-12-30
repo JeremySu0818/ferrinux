@@ -10,7 +10,7 @@ The nested `Result<(MpcTable, &[u8]), (MpcError, &[u8])>` return type in
 applied; `clippy-kernel-target-final.log` records exit 0 with 34 kernel warnings,
 and the normalized warning multiset matches the prior baseline exactly.  Rust
 edits were held until workspace job `6a5fd759633e` and matrix job
-`ef27cb2c52aa` completed.  Final build job `ef2e4b44cfd3` is pending; the
-affected build, workspace, extent, normal-control, and matrix gates must be
-repeated on its image.  The earlier diagnostic remains preserved in
-clippy-kernel-target.log.
+`ef27cb2c52aa` completed.  Final build job `ef2e4b44cfd3` produced image `2aa7e4f9…`; fresh workspace job
+`35d5fddea457` and matrix job `56ce9e17e48c` passed, and local commit
+`f657ad36` records the partial unit.  The earlier diagnostic remains preserved
+in clippy-kernel-target.log.
