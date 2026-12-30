@@ -24,6 +24,7 @@ pub const SO_BUF_LOCK: u32 = 72;
 pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
+pub const SO_BUSY_POLL: u32 = 46;
 pub const SO_PEERNAME: u32 = 28;
 pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;
@@ -334,6 +335,9 @@ pub struct UserNetlinkSocket {
     /// `sk_scm_security`, controlled by `SO_PASSSEC` when security networking
     /// and SCM receive are enabled; ancillary delivery remains open.
     pub scm_security: bool,
+    /// `sk_ll_usec`; the initial sysctl_net_busy_read is zero. Runtime netns
+    /// sysctl mutation and busy-poll scheduling remain open.
+    pub busy_poll: u32,
     /// `sk_incoming_cpu`; AF_NETLINK has no reuseport callback.
     pub incoming_cpu: i32,
     /// `sk_max_pacing_rate`, `sk_pacing_rate`, and `sk_pacing_status`.

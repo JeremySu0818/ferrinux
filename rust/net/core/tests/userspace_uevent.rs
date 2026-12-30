@@ -1183,6 +1183,74 @@ fn incoming_cpu_option_preserves_signed_state() {
 }
 
 #[test]
+fn busy_poll_option_preserves_nonnegative_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(0)
+    );
+    for value in [0, 1, 7, i32::MAX] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+            Ok(value)
+        );
+    }
+    for value in [-1, i32::MIN] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, value),
+            Err(EINVAL)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+            Ok(i32::MAX)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_BUSY_POLL)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [0xff, 0xff, 0xff, 0x7f, 0, 0, 0, 0]);
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(other, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_BUSY_POLL, 0),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_BUSY_POLL),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 0),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, 0),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(0)
+    );
+}
+
+#[test]
 fn unsupported_family_options_preserve_pinned_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

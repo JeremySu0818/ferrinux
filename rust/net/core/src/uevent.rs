@@ -438,6 +438,7 @@ impl NetlinkSockets {
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
             scm_security: false,
+            busy_poll: 0,
             incoming_cpu: -1,
             max_pacing_rate: u64::MAX,
             pacing_rate: u64::MAX,
@@ -1101,6 +1102,9 @@ impl NetlinkSockets {
                 Ok((socket.rcv_tstamp_ns && socket.tstamp_new) as i32)
             }
             crate::netlink::SO_INCOMING_CPU => Ok(socket.incoming_cpu),
+            // CONFIG_NET_RX_BUSY_POLL is enabled in the pinned configuration.
+            // The initial sysctl value is zero; runtime sysctl changes remain open.
+            crate::netlink::SO_BUSY_POLL => Ok(socket.busy_poll as i32),
             // AF_NETLINK never enables SOCK_ZEROCOPY: its set branch rejects
             // the family before publishing a value. TXREHASH requires TCP and
             // returns before producing a value for this socket.
@@ -1421,6 +1425,12 @@ impl NetlinkSockets {
                 set_timestamp_flags(&mut socket, true, true, value)
             }
             crate::netlink::SO_INCOMING_CPU => socket.incoming_cpu = value,
+            crate::netlink::SO_BUSY_POLL => {
+                if value < 0 {
+                    return Err(EINVAL);
+                }
+                socket.busy_poll = value as u32;
+            }
             // Both families reject these options before changing socket state.
             // The x86 adapter has already imported the common four-byte value.
             crate::netlink::SO_ZEROCOPY | crate::netlink::SO_TXREHASH => {

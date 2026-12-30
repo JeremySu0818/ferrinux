@@ -1,0 +1,1 @@
+DIFF-PASS; complete transcript 840 bytes per side

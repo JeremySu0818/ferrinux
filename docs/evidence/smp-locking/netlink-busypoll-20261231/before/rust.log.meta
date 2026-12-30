@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (a47feb46f45bb063182dbbb2373bef29a4be8f4d4a70b7327e5730ac89dc2c5e)
+# initramfs: /tmp/opencode/busypoll-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-BUSY-POLL:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:49:24+00:00

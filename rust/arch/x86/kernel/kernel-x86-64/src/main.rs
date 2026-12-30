@@ -38408,6 +38408,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_SNDLOWAT
                     | net_core::netlink::SO_SNDBUF
                     | net_core::netlink::SO_PEEK_OFF
+                    | net_core::netlink::SO_BUSY_POLL
                     | net_core::netlink::SO_ACCEPTCONN
                     | net_core::netlink::SO_PASSCRED
                     | net_core::netlink::SO_PASSSEC

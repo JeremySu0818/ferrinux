@@ -10,12 +10,12 @@ Open: CRNG, allocation/listener-RCU, general socket/sysfs, SO_PRIORITY credentia
 exact SO_RCVBUF/runtime sysctls/qdisc, heterogeneous AP, full RCU/IRQ/online/SMP,
 MADT/type-2 IRQ0 raw-NULL mismatch, DMA/SCSI, arbitrary kernfs names, and other
 SMP gates. No general socket/sysfs, randomized CRNG, full RCU/IRQ/online, or SMP
-parity is claimed. Committed as `c927b22a` (SO_RESERVE_MEM). Earlier bounded
+parity is claimed. Committed as `8661ebff` (SO_PASSSEC). Earlier bounded
 netlink units and evidence remain under `docs/evidence/smp-locking/`. The
-bounded SO_PASSSEC candidate image `a47feb46f45b…` passes `xtask verify`;
-workspace exercise passed 2,401 tests; live DIFF-PASS is 704 bytes per side;
+bounded SO_BUSY_POLL candidate image `3299b40abb97…` passes `xtask verify`;
+workspace exercise passed 2,402 tests; live DIFF-PASS is 840 bytes per side;
 matrix passed 20/20 with no retries. Evidence:
-`docs/evidence/smp-locking/netlink-passsec-20261231/`.
+`docs/evidence/smp-locking/netlink-busypoll-20261231/`.
 SO_RCVTIMEO/SO_SNDTIMEO negative-second logging is blocked on a live
 current-task comm/PID and rate-limit producer. Next: review and commit this
 bounded unit, then evaluate another unblocked option; remaining socket and

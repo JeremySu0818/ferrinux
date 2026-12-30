@@ -1,0 +1,9 @@
+# final build: direct xtask invocation exited 0; no detached build job ID
+# first attempt failed after image generation because of a relative --record path;
+# build-failed-relative-record.log is retained and is not passing evidence
+# candidate image: 3299b40abb9716113363c50fb2ab399f605ca001b44f0393b86d410ec25c8e93
+# HEAD, reference pin, and staged inputs match the workspace receipt
+:100644 100644 96720d5284695a989e8a4a3ee0e69de1b922131d caca0bba2d2bcdd4b85dadbb0ee1fcf75c4ed046 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 35ff38159042e14cdd8d132bf6dfb17fce4219fc f102b8d773d08dc895e8fd2579f227afa8e5ea0b M	rust/net/core/src/netlink.rs
+:100644 100644 f5e058bf62be8821c1c11a15e08dea6c34ef15b3 82d536023db297f37150cee44cf664c64ac1b8a7 M	rust/net/core/src/uevent.rs
+:100644 100644 b78af9d4a3126b374012f1e6b49f5546c3388102 6f982656a0dc0fe4ba09c935cd0f3c4bf8590edf M	rust/net/core/tests/userspace_uevent.rs
