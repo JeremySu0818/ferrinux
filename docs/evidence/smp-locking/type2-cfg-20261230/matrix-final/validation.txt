@@ -1,0 +1,21 @@
+Final type-2 cfg matrix validation — 2026-12-30
+
+Job 3015029dbb86: passed, exit 0, snapshot live, HEAD
+5870b40709c25f0fe205aca73dc73dc929c9a94a.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh type2-cfg-final-20261230
+Runner log SHA-256: 242493cb1676200ddca6e8667d675ca05363515f3bf1d177611902acd8e8d3b2
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: abc3e4a8264ccdb492fc29f22f06146da06f0ea5e2f7eb1f29b69b4f37b208fd
+
+Results independently checked from raw files:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached FERRINUX-INIT: done, requesting orderly shutdown.
+- 8/8 raw boot logs contain neither FERRINUX-PANIC-MODEL nor Kernel panic.
+- 8/8 attempts records say attempts=1 final=reached-model.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+Complete raw comparisons, logs, metadata, and attempt receipts are in raw/.
+This is a regression gate for the candidate; it does not close the separate
+type-2 raw-NULL-dereference mismatch or the other active SMP obligations.

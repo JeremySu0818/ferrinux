@@ -743,6 +743,14 @@ status = "partial model — the tested 40-byte declared MPC extent and zero-IO-A
 evidence = ["docs/evidence/smp-locking/mpc-short-20261230/README.md", "docs/evidence/smp-locking/mpc-short-20261230/short-compare.txt", "docs/evidence/smp-locking/mpc-short-20261230/workspace-final11.log.gz", "docs/evidence/smp-locking/mpc-short-20261230/matrix11/"]
 
 [[unit]]
+id = "type2-irq-cfg"
+upstream = ["arch/x86/kernel/mpparse.c:255-323 (type-2 default IRQ construction skips IRQ0 and IRQ13)", "arch/x86/kernel/apic/io_apic.c:2049-2086 (check_timer obtains irq_data and irqd_cfg before reading cfg->vector)", "arch/x86/kernel/apic/vector.c:89-105 (irqd_cfg follows the vector-domain apic_chip_data parent)"]
+symbols = ["payload f7b_irq_cfg_vector reads the live vector-parent hw_cfg_vector and reports an explicit missing-cfg failure instead of synthesizing isa_irq_vector(0)"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial model — the live cfg read and missing-cfg failure ordering are implemented; final build db7dea67c99a, workspace 1a852f258300 (2,244 tests), and matrix 3015029dbb86 (20/20) passed with a normal control, but the pinned reference's raw NULL dereference and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/type2-cfg-20261230/README.md", "docs/evidence/smp-locking/type2-cfg-20261230/type2-compare-final.txt", "docs/evidence/smp-locking/type2-cfg-20261230/workspace-final.log.gz", "docs/evidence/smp-locking/type2-cfg-20261230/matrix-final/"]
+
+[[unit]]
 id = "repeated-lapic-warnings"
 upstream = ["include/asm-generic/bug.h:84-126 (WARN_ON_ONCE condition evaluation and per-call-site once flag)", "arch/x86/kernel/apic/apic.c:2086-2103 (apic_set_fixmap and register_lapic_address)", "arch/x86/kernel/cpu/topology.c:276-288 (topology_register_boot_apic)", "arch/x86/kernel/setup.c:1241-1247 (late ACPI, MPS, init_apic_mappings, and topology call order)"]
 symbols = ["printk::WarnOnce and WarnOnceResult preserve independent call-site once state and the macro condition result", "payload f16e_register_lapic_address, f16e_init_apic_mappings, and f16d3_topology_register_boot_apic perform repeated registration and stable warning rendering"]

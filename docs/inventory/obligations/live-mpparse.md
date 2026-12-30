@@ -80,6 +80,14 @@ and normal probes shut down, and matrix job `a74111bb86d9` passed 20/20.  This
 closes only the tested 40-byte declaration case, not general malformed-MPC
 parity.
 
+The type-2 IRQ cfg investigation in `docs/evidence/smp-locking/type2-cfg-20261230/`
+traces the pinned missing vector-parent state and reads the live cfg vector in
+the Rust timer path.  Final build `db7dea67c99a` produced image `abc3e4a8…`;
+workspace `1a852f258300` passed 2,244 tests, the normal control shut down, and
+matrix `3015029dbb86` passed 20/20.  The candidate now fails explicitly on
+missing cfg, but the pinned reference still has its raw NULL dereference, so
+the external type-2 mismatch remains open.
+
 The following remain open:
 
 1. Complete the late MPC state machine beyond the verified valid-entry,
@@ -101,10 +109,11 @@ The following remain open:
    and host-tested; their replacement full payload matrix passed with complete
    raw logs.
 3. Resolve the default type-2 mismatch (the pinned `setup_IO_APIC` NULL
-   dereference versus Rust `timer-no-pin`) and differential-test malformed MPC
+   dereference versus Rust `timer-no-cfg`) and differential-test malformed MPC
    extents and unknown entries beyond the verified final-entry and 40-byte
    short-header cases.  The current bounded errors are deliberate safe-boundary
-   behavior, not a claim of C out-of-bounds/read/dump parity.
+   behavior, not a claim of C out-of-bounds/read/dump parity or reproduction of
+   the reference's raw NULL dereference.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;
    no synthetic callback or host-only probe closes that gate.
 

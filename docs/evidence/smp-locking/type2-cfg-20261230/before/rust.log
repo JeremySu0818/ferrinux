@@ -1,0 +1,147 @@
+[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Wed Dec 30 15:03:52 CST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 nokaslr
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] DMI: SMBIOS 2.8 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3686.195 MHz processor
+[    0.000270] last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+[    0.001258] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.001784] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.002741] found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+[    0.003158] RAMDISK: [mem 0x7ffce000-0x7ffcffff]
+[    0.003927] ACPI: APIC ACPI table found in initrd [kernel/firmware/acpi/APIC][0x90]
+[    0.004260] ACPI: FACP ACPI table found in initrd [kernel/firmware/acpi/FACP][0xf4]
+[    0.004290] ACPI: SSDT ACPI table found in initrd [kernel/firmware/acpi/SSDT][0x24]
+[    0.004406] modified physical RAM map:
+[    0.004499] modified: [mem 0x0000000000000000-0x0000000000000fff]  device reserved
+[    0.004552] modified: [mem 0x0000000000001000-0x000000000009fbff]  System RAM
+[    0.004578] modified: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.004604] modified: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.004648] modified: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.004675] modified: [mem 0x0000000000100000-0x000000007ffddfff]  System RAM
+[    0.004700] modified: [mem 0x000000007ffde000-0x000000007ffde1a7]  ACPI NVS
+[    0.004729] modified: [mem 0x000000007ffde1a8-0x000000007ffdefff]  System RAM
+[    0.004754] modified: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.004781] modified: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.004803] modified: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.004829] modified: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.004851] modified: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.004877] modified: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.004899] modified: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.004926] modified: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.004947] modified: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.005321] ACPI: Early table checksum verification disabled
+[    0.005836] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+[    0.006143] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.006623] ACPI: Table Upgrade: override [FACP-BOCHS -BXPC    ]
+[    0.006733] ACPI: FACP 0x000000007FFE223C Physical table override, new table: 0x000000007FFDE090
+[    0.006768] ACPI: FACP 0x000000007FFDE090 0000F4 (v06 BOCHS  BXPC     00000002 BXPC 00000001)
+[    0.007452] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007555] ACPI: FACS 0x000000007FFE0000 000040
+[    0.007588] ACPI: Table Upgrade: override [APIC-BOCHS -BXPC    ]
+[    0.007610] ACPI: APIC 0x000000007FFE2330 Physical table override, new table: 0x000000007FFDE000
+[    0.007641] ACPI: APIC 0x000000007FFDE000 000090 (v03 BOCHS  BXPC     00000002 BXPC 00000001)
+[    0.007675] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007706] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007737] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007881] ACPI: Reserving FACP table memory at [mem 0x7ffde090-0x7ffde183]
+[    0.007923] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+[    0.007949] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+[    0.007974] ACPI: Reserving APIC table memory at [mem 0x7ffde000-0x7ffde08f]
+[    0.008000] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+[    0.008026] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+[    0.008051] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+[    0.008891] ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+[    0.008959] ACPI: SSDT 0x000000007FFDE184 000024 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.010415] No NUMA configuration found
+[    0.010511] Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+[    0.010754] NODE_DATA(0) allocated [mem 0x7ffda680-0x7ffddfff]
+[    0.011292] ACPI: PM-Timer IO Port: 0x608
+[    0.011527] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.011852] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.011874] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.012019] ACPI: No IOAPIC entries present
+[    0.012107] ACPI: Using ACPI for processor (LAPIC) configuration information
+[    0.012243] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.012586] Intel MultiProcessor Specification v1.4
+[    0.012922] Default MP configuration #2
+[    0.013402] Processor #0
+[    0.013515] Processor #1
+[    0.013725] Unknown bustype EISA   - ignoring
+[    0.013974] IOAPIC[0]: apic_id 2, version 32, address 0xfec00000, GSI 0-23
+[    0.014896] CPU topo: Max. logical packages:   1
+[    0.015048] CPU topo: Max. logical nodes:      1
+[    0.015265] CPU topo: Num. nodes per package:  1
+[    0.015437] CPU topo: Max. logical dies:       1
+[    0.015568] CPU topo: Max. dies per package:   1
+[    0.015747] CPU topo: Max. threads per core:   1
+[    0.016033] CPU topo: Num. cores per package:     4
+[    0.016203] CPU topo: Num. threads per package:   4
+[    0.016339] CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+[    0.016648] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.016820] PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+[    0.016851] PM: hibernation: Registered nosave memory: [mem 0x7ffde000-0x7ffdefff]
+[    0.016942] [gap 0xc0000000-0xfed1bfff] available for PCI devices
+[    0.017098] Booting paravirtualized kernel on bare hardware
+[    0.017913] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.018521] Zone ranges:
+[    0.018581]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.018800]   DMA32    [mem 0x0000000001000000-0x000000007ffdefff]
+[    0.018823]   Normal   empty
+[    0.018855] Movable zone start for each node
+[    0.018937] Early memory node ranges
+[    0.019031]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.019166]   node   0: [mem 0x0000000000100000-0x000000007ffdefff]
+[    0.019196] Initmem setup node 0 [mem 0x0000000000001000-0x000000007ffdefff]
+[    0.019722] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.019887] On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.019942] On node 0, zone DMA32: 33 pages in unavailable ranges
+[    0.044616] setup_percpu: NR_CPUS:64 nr_cpumask_bits:4 nr_cpu_ids:4 nr_node_ids:1
+[    0.045464] percpu: Embedded 10 pages/cpu s144 r8192 d32624 u524288
+[    0.045950] Kernel command line: console=ttyS0 panic=-1 nokaslr
+[    0.046072] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.046412] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.046835] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.047395] Fallback order for Node 0: 0 
+[    0.047509] Built 1 zonelists, mobility grouping on.  Total pages: 524157
+[    0.047786] Policy zone: DMA32
+[    0.047877] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.096050] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.096313] Dynamic Preempt: lazy
+[    0.096402] rcu: Preemptible hierarchical RCU implementation.
+[    0.096493] rcu: 	RCU event tracing is enabled.
+[    0.096580] rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+[    0.096944] 	Trampoline variant of Tasks RCU enabled.
+[    0.097036] 	Tracing variant of Tasks RCU enabled.
+[    0.097126] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.097427] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.097595] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.097820] NR_IRQS: 4352, nr_irqs: 456, preallocated irqs: 16
+[    0.098568] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.099110] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.102282] Console: colour VGA+ 80x25
+[    0.103796] printk: console [ttyS0] enabled
+[    0.104313] ACPI: Core revision 20260408
+[    0.104473] ACPI: setting ELCR to 0200 (from 0c00)
+[    0.105388] clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.106149] APIC: Switch to symmetric I/O mode setup
+[    0.107329] ExtINT not setup in hardware but reported by MP table
+[    0.108812] FERRINUX-PANIC-MODEL: irq substrate timer-no-pin out of model 0x0

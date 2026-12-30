@@ -1,0 +1,10 @@
+{
+  "mpf_verified": true,
+  "mpf_base": "0xf66c0",
+  "feature1": 2,
+  "modified_checksum": "0x59",
+  "mpc_base": "0xf66d0",
+  "mpc_length": 208,
+  "original_mpf": "5f4d505fd0660f0001045b0000000000",
+  "modified_mpf": "5f4d505fd0660f000104590200000000"
+}

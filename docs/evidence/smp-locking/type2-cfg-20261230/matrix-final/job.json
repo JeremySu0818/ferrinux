@@ -1,0 +1,23 @@
+{
+  "id": "3015029dbb86",
+  "state": "passed",
+  "started": 1798615217.5592854,
+  "head": "5870b40709c25f0fe205aca73dc73dc929c9a94a",
+  "snapshot": "live",
+  "why": "Run the final type-2 cfg QEMU matrix",
+  "work": "Inspect all 20 checks and preserve the remaining reference mismatch",
+  "resume": "Complete the partial type-2 unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh type2-cfg-final-20261230",
+  "log": "/tmp/opencode/type2-cfg-final-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3521410,
+  "exit": 0,
+  "ended": 1798615232.4081166,
+  "delivered_at": 1798615232.5623062
+}

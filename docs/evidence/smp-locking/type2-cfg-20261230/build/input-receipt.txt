@@ -1,0 +1,21 @@
+Type-2 IRQ cfg build job 4b3fd6a88032 input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 5870b40709c25f0fe205aca73dc73dc929c9a94a.
+Command: cargo run --locked -p xtask -- build --milestone type2-cfg-20261230 --record build-record-type2-cfg-20261230.json
+Raw log: job.log (219 lines, SHA-256 a6e39447058e119c116354fea0e813ed72c015edb46ea53c3142450683af316c).
+Build record: build-record.json (SHA-256 690f91fdc75d8fcfa98b20af0de5f9d519a22c24242907c9be3f7996fec96382).
+
+Staged input (no unstaged or untracked rust/tools/tests changes):
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  File SHA-256 07edcb3337c96b3ed03828831bddfbeb9e6df3dc29163bd265e1465e101b4e13
+  Git blob f4e9b168ff422bc8c3439cc5aa1b6d7532d50e29
+
+Artifacts:
+- dist/ferrinux-mb1-x86_64.bin
+  SHA-256 2844d90f19ae53d7796b026e89c372211ccb63305c9b4ddd24081e0e420236f8
+- rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+  SHA-256 4c8b8f5aabe68c9f73bccd8b29b31c82c83239e54317c677f4ec6c0afcf18cad
+
+The raw log records release compilation, payload objcopy, ABI checks, and a
+byte-exact image round-trip.  This is build evidence only, not a boot pass.

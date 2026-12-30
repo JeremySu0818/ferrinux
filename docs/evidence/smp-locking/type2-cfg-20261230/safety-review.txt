@@ -1,0 +1,19 @@
+Cfg helper safety review — 2026-12-30
+
+The new helper has one caller, `f7b_check_timer`, with the constant legacy
+index 0.  `F7B_DESCS` and `F7B_APICD` are static arrays with boot-lifetime
+storage; the payload's early boot thread is the sole writer, matching the
+existing F7B descriptor/vector ownership comments.  No allocation, pointer
+escape, or cross-CPU lifetime is introduced by the helper.
+
+The presence test uses `desc.chip_data` as the representation's allocation
+marker.  The only production assignment to that field is the pin-allocation
+path in `f7b_setup_io_apic`, which installs the vector parent and MP child
+together.  An absent child therefore means no vector parent was allocated;
+this is the representation collapse documented at `F7B_APICD`, not a new
+synthetic state.  The helper returns only the scalar `hw_cfg_vector`; it does
+not expose a reference beyond the boot operation.
+
+The exact C NULL dereference remains an external mismatch.  The Rust boundary
+uses the existing explicit model failure rather than performing an invalid
+memory access or inventing register/warning output.

@@ -1,0 +1,15 @@
+Final type-2 cfg workspace validation — 2026-12-30
+
+Job 1a852f258300: passed, exit 0, snapshot live, HEAD
+5870b40709c25f0fe205aca73dc73dc929c9a94a.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/type2-cfg-20261230/workspace-final.log.gz
+Job log SHA-256: 69e0c1a9bd6cf9429da06c0e76ef84d5d7b6428871a88eae180484509cdee37f
+Original compressed log SHA-256: e5b2acb308f193bd38065637d9daec75b98529576281baec8a0cd654cd57213a
+
+Raw log inspection:
+- Base and pin headers match the tested HEAD and pinned Linux revision.
+- The staged rust/tools/tests snapshot matches the current index exactly.
+- 384 test-result blocks parse to 2,244 passed, 0 failed, 0 ignored.
+- The raw log ends with Exit 0; no unstaged or untracked Rust/tools/tests inputs.
+
+This is the fresh workspace receipt for the final lint-corrected candidate.

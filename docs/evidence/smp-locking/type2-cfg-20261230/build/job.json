@@ -1,0 +1,23 @@
+{
+  "id": "4b3fd6a88032",
+  "state": "passed",
+  "started": 1798614951.2651386,
+  "head": "5870b40709c25f0fe205aca73dc73dc929c9a94a",
+  "snapshot": "live",
+  "why": "Build the type-2 IRQ cfg candidate",
+  "work": "Run type-2 and normal differentials, then full verification",
+  "resume": "Inspect the candidate and preserve the remaining reference mismatch",
+  "command": "cargo run --locked -p xtask -- build --milestone type2-cfg-20261230 --record build-record-type2-cfg-20261230.json",
+  "log": "/tmp/opencode/type2-cfg-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3508531,
+  "exit": 0,
+  "ended": 1798614966.2332077,
+  "delivered_at": 1798614966.392405
+}

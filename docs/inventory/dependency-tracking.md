@@ -138,6 +138,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   Type 2, other malformed extents, full warning traces, hot-add/RCU/uevent,
   and the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-short-20261230/`.
+- The type-2 IRQ cfg candidate reads the live vector-parent cfg in the timer
+  path and fails explicitly when IRQ0 has no allocated cfg.  Final build
+  `db7dea67c99a` produced image `abc3e4a8…`; workspace `1a852f258300` passed
+  2,244 tests, the normal control shut down, and matrix `3015029dbb86` passed
+  20/20.  The pinned reference still has its raw NULL dereference, so the
+  external type-2 mismatch and other SMP gates remain open; `smp` stays
+  `recheck`.  Evidence: `docs/evidence/smp-locking/type2-cfg-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

@@ -1,0 +1,23 @@
+{
+  "id": "3d8c1f928090",
+  "state": "passed",
+  "started": 1798615065.7495527,
+  "head": "5870b40709c25f0fe205aca73dc73dc929c9a94a",
+  "snapshot": "live",
+  "why": "Run the type-2 cfg workspace gate",
+  "work": "Inspect the fresh workspace log and run the candidate matrix",
+  "resume": "Preserve verification evidence and review the partial type-2 unit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/type2-cfg-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/type2-cfg-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3512718,
+  "exit": 0,
+  "ended": 1798615075.3272595,
+  "delivered_at": 1798615075.5062828
+}

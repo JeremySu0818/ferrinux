@@ -1,0 +1,150 @@
+    Blocking waiting for file lock on build directory
+    Checking kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:106:17
+    |
+106 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:29439:26
+      |
+29439 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36227:5
+      |
+36225 |     run_init();
+      |     ---------- any code following this expression is unreachable
+36226 |     // Unreachable: run_init diverges into user mode.
+36227 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+warning: unnecessary `unsafe` block
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36641:9
+      |
+36607 |     unsafe {
+      |     ------ because it's nested under this `unsafe` block
+...
+36641 |         unsafe { reload_cr3() };
+      |         ^^^^^^ unnecessary `unsafe` block
+      |
+      = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `get_gdtr` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36287:8
+      |
+36287 |     fn get_gdtr(out: *mut u8);
+      |        ^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `flush_tlb_one` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36289:8
+      |
+36289 |     fn flush_tlb_one(addr: u64);
+      |        ^^^^^^^^^^^^^
+
+warning: creating a shared reference to mutable static
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:3415:17
+     |
+3415 |         if *n < F7C_WHEEL_FIRED.len() {
+     |                 ^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+     |
+     = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+     = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+     = note: `#[warn(static_mut_refs)]` (part of `#[warn(rust_2024_compatibility)]`) on by default
+
+warning: creating a shared reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36573:56
+      |
+36573 |     let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
+      |                                                        ^^^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+      |
+      = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a mutable reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36621:32
+      |
+36621 |         core::ptr::write_bytes(USER_PD1.0.as_mut_ptr(), 0, 512);
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^ mutable reference to mutable static
+      |
+      = note: mutable references to mutable statics are dangerous; it's undefined behavior if any other pointer to the static is used or if any other reference is created for the static while the mutable reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a mutable reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36625:14
+      |
+36625 |             *USER_PD1.0.get_unchecked_mut(i as usize) = phys | flags;
+      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable reference to mutable static
+      |
+      = note: mutable references to mutable statics are dangerous; it's undefined behavior if any other pointer to the static is used or if any other reference is created for the static while the mutable reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a shared reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36627:22
+      |
+36627 |         *pd.add(1) = USER_PD1.0.as_ptr() as u64 | 0x7;
+      |                      ^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+      |
+      = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a mutable reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36629:32
+      |
+36629 |         core::ptr::write_bytes(USER_PD127.0.as_mut_ptr(), 0, 512);
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^^^ mutable reference to mutable static
+      |
+      = note: mutable references to mutable statics are dangerous; it's undefined behavior if any other pointer to the static is used or if any other reference is created for the static while the mutable reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a mutable reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36633:14
+      |
+36633 |             *USER_PD127.0.get_unchecked_mut(i as usize) = phys | flags;
+      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable reference to mutable static
+      |
+      = note: mutable references to mutable statics are dangerous; it's undefined behavior if any other pointer to the static is used or if any other reference is created for the static while the mutable reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: creating a shared reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36635:24
+      |
+36635 |         *pd.add(127) = USER_PD127.0.as_ptr() as u64 | 0x7;
+      |                        ^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+      |
+      = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: direct cast of function item into an integer
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:36665:38
+      |
+36665 |     wrmsr(0xc000_0082, syscall_entry as usize as u64);
+      |                                      ^^^^^^^^
+      |
+      = note: `#[warn(function_casts_as_integer)]` on by default
+help: first cast to a pointer `as *const ()`
+      |
+36665 |     wrmsr(0xc000_0082, syscall_entry as *const () as usize as u64);
+      |                                      ++++++++++++
+
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 15 warnings (run `cargo fix --bin "ferrinux-x86-64" -p kernel-x86-64` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.97s

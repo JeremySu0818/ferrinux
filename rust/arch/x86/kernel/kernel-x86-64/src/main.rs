@@ -2747,6 +2747,18 @@ fn f7b_end_local_apic_setup() {
     }
 }
 
+/// Read `cfg->vector` through the legacy descriptor's vector-domain parent.
+///
+/// The payload keeps the MP child in `desc.chip_data` and the vector parent
+/// in `F7B_APICD`; the pin allocation installs both.  If the child is absent,
+/// no vector parent was allocated and `irqd_cfg` is NULL.
+fn f7b_irq_cfg_vector(irq: usize) -> Option<usize> {
+    let descs = unsafe { &*core::ptr::addr_of!(F7B_DESCS) };
+    let _chip_data = descs[irq].chip_data.as_ref()?;
+    let apicd = unsafe { &*core::ptr::addr_of!(F7B_APICD) };
+    Some(apicd[irq].hw_cfg_vector)
+}
+
 /// `check_timer` (io_apic.c:2049-2085), the prologue through the
 /// ..TIMER inputs: the REAL `!global_clock_event` gate (F.7c: the
 /// clockevent object is live), the real `legacy_pic->mask(0)` +
@@ -2810,14 +2822,16 @@ fn f7b_check_timer() -> (i64, i64, i64, i64, u64) {
     let pin2 = tables.ioapic_i8259_pin;
     let apic2 = tables.ioapic_i8259_apic;
 
-    // cfg->vector for IRQ0: the legacy direct assignment
-    // ISA_IRQ_VECTOR(0) (init_IRQ's per_cpu(vector_irq) table +
-    // vector_configure_legacy — the full derivation with call cites
-    // in docs/design/interrupt-subsystem-notes.md §F.7b). Cross-
-    // gate: the matrix must ACTUALLY hold the allocation (the boot
-    // replay assigned it; word 0 of the cpu-0 alloc map, bit 0x30).
-    let vector = u64::from(apic::apicdef::isa_irq_vector(0));
+    // cfg->vector for IRQ0 comes from the vector-domain parent.  Type 2
+    // skips IRQ0, so that parent was never allocated; do not substitute
+    // the legacy vector or hide the missing cfg behind the later pin error.
+    let vector = match f7b_irq_cfg_vector(0) {
+        Some(vector) => vector as u64,
+        None => panic_model_irq_substrate(b"timer-no-cfg", 0),
+    };
     {
+        // Cross-gate the pinned legacy allocation (the boot replay assigned
+        // it; word 0 of the cpu-0 alloc map, bit 0x30).
         let m = unsafe { &*core::ptr::addr_of!(F7B_MATRIX) };
         if m.maps[0].alloc_map()[0] >> 48 & 1 != 1 {
             panic_model_irq_substrate(b"timer-vector-unalloc", vector);
