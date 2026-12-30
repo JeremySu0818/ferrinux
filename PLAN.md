@@ -23,15 +23,15 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-The scattered send/receive units cover validated multi-iovec kernel-port-0
-requests, default send-buffer checks, safe sink copies, and access_ok versus
-mapped-copy fault ordering. Send image `a2bce43f…` passed 2,337 tests and
-matrix `2b64e08d27d3` 20/20. Receive image `14180c09…` passed verify,
-workspace `04e9fa62bc1a` (2,341 tests), normal/overflow/copy-fault
-`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Group `9c674eff` passed
-2,349 tests and matrix `e7c76be79183` passed 20/20 (reg512 required one
-permitted PIT retry). Group review done. Next: large datagrams, randomized
-autobind collision fallback, general socket/sysfs, early removal, type-2,
+Scattered send/receive passed workspace 2,337/2,341 tests and matrices
+`2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
+matrix `e7c76be79183` 20/20 (one permitted PIT retry). The bounded autobind
+fallback retries unique negative IDs with safe wraparound; focused tests pass
+31/31. Normalized image `853d27db…` passes verify, workspace `8edcbd94ca62`
+passes 2,354 tests, and live autobind/unicast is `DIFF-PASS`; matrix
+`52bdd7b3213e` passes 20/20. Evidence:
+`docs/evidence/smp-locking/netlink-autobind-20261231/`.
+Randomized CRNG parity remains open. Next: large datagrams, general socket/sysfs, early removal, type-2,
 production RCU, MPC/MSI/proc, and other vendor/heterogeneous AP paths. `smp`
 recheck.
 

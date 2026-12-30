@@ -71,16 +71,20 @@ destinations. Image `9c674eff…` passes `xtask verify`; workspace job
 `cb88cf35274c` passes 2,349 tests, and group-2/combined-mask live comparisons
 are `DIFF-PASS`. Evidence is in `docs/evidence/smp-locking/netlink-groups-20261231/`;
 matrix job `e7c76be79183` passed 20/20 (reg512 required one permitted PIT
-retry). Larger user datagram storage and randomized autobind collision fallback
-remain open. Large datagrams also need an owned
+retry). The bounded autobind follow-up retries unique negative port IDs with
+safe wraparound and normalizes invalid public rover state; image `853d27db…`
+passes `xtask verify`, workspace job `8edcbd94ca62` passes 2,354 tests, and
+live autobind/unicast is `DIFF-PASS`; matrix job `52bdd7b3213e` passes 20/20.
+Larger user datagram storage and
+randomized autobind CRNG parity remain open. Large datagrams also need an owned
 allocation/lifetime design: `BootMem` exists, but `NetlinkSockets` has no
 allocator owner.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
-device-type variables, sysfs uevent show/store and synthetic events, connected
-and multicast destinations, general userspace netlink socket families/options
-and blocking waits, namespaces, listener teardown,
+device-type variables, sysfs uevent show/store and synthetic events, general
+destination and userspace netlink socket families/options, blocking waits,
+namespaces, listener teardown,
 allocation-failure injection, initcall-blacklist variants, and full
 RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
 probe found no auxiliary device or LNXVIDEO object; that does not close the

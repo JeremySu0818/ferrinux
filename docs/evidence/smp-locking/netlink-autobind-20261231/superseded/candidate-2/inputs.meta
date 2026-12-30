@@ -1,0 +1,18 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: 28619fbe507efc198803591d5d4f1a8f03296e73 (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: 979d514f94f8cfa5e9d67780df2ed9de1b3b717fa793ca15cef5fcaefd14e742
+# probe source sha256: 1e8207413f11d269477b68e14ad1e4036203875c9fa6b7c285c71d03f36ba5a9
+# probe initramfs: f66da48f4f405c4b0f2fdbb33b6e28739a22782be7e450b7d8805c50b69aad48
+# build job: f9e78eb294fb (exit 0)
+# workspace log compressed sha256: 39aa997856ac2b5fce6ade0e4c81ab95a41d997a4180603638004553bb38078b
+# workspace job: cbc83fb36efb (exit 0; 2353 passed, 0 failed, 0 ignored)
+# live comparison: DIFF-PASS; exact 49-byte unicast payload and both autobind success results
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after probe restart)
+# matrix logs archive sha256: 11b4ec32760a60699ee8e816b8b00f503ea3cdb9cafb28566250c7f08b2de6f5
+# matrix job: b0e1ff51916b (exit 0; 20/20 DIFF-PASS; one attempt per boot)
+# entropy probe: reference invalid-opcode trap (exit 0); Rust probe timeout (exit 124)

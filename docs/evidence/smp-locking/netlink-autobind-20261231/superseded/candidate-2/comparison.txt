@@ -1,0 +1,12 @@
+AUTOBIND_FIRST=0: reference=True rust=True
+AUTOBIND_SECOND=0: reference=True rust=True
+UNICAST_SEND=49: reference=True rust=True
+UNICAST_RECV=49: reference=True rust=True
+UNICAST_CLOSE=0: reference=True rust=True
+NETLINK-PROBE:done: reference=True rust=True
+forbidden AUTOBIND_SECOND=-98: reference=False rust=False
+forbidden Kernel panic: reference=False rust=False
+forbidden trap invalid opcode: reference=False rust=False
+raw_payload_match=True reference_len=49 rust_len=49
+reference_seqnum_absent=True rust_seqnum_absent=True
+DIFF-PASS

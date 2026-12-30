@@ -85,7 +85,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   matrix `6f132f4475bf` 20/20; the two-message live differential verifies the
   payload and +1 sequence transition after normalizing only the absolute offset.
   General socket families/destinations/connected-multicast/blocking waits,
-  randomized autobind collision fallback, general sysfs, listener/RCU lifecycle and the
+  randomized autobind CRNG parity, general sysfs, listener/RCU lifecycle and the
   other SMP gates remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-uevent-20261230/`.
 - The scattered-send follow-up validates up to 1,024 user iovecs with the
@@ -94,7 +94,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   the default send-buffer limit. Image `a2bce43f…` passes `xtask verify`;
   workspace job `a167d66d4f64` passes 2,337 tests, the enhanced live
   differential is `DIFF-PASS`, and matrix job `2b64e08d27d3` passes 20/20.
-  Connected sockets and randomized autobind collision fallback, general socket families/options, blocking
+  Connected sockets and randomized autobind CRNG parity, general socket families/options, blocking
   waits, full skb/congestion behavior and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-scatter-20261231/`.
@@ -103,7 +103,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   mapped-page faults at copy time. Image `14180c09…` passes `xtask verify`;
   workspace job `04e9fa62bc1a` passes 2,341 tests, normal/overflow/copy-fault
   differentials are `DIFF-PASS`, and matrix job `3ba714bf1de7` passes 20/20.
-  Connected sockets and randomized autobind collision fallback, general socket families/options, blocking
+  Connected sockets and randomized autobind CRNG parity, general socket families/options, blocking
   waits, full skb/congestion behavior and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-recv-20261231/`.
@@ -112,14 +112,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `d0ad8610…` passes `xtask verify`; workspace job `3966be292cdc` passes 2,343
   tests, the exact 49-byte live payload comparison is `DIFF-PASS`, and matrix
   job `01a810268fea` passes 20/20. Larger user datagram storage, connected
-  sockets, randomized autobind collision fallback and the other SMP gates remain open; `smp` stays
+  sockets, randomized autobind CRNG parity and the other SMP gates remain open; `smp` stays
   `recheck`. Evidence: `docs/evidence/smp-locking/netlink-unicast-20261231/`.
 - The group-1 multicast follow-up adds sender/destination exclusion and
   preserves the unicast or kernel-input leg with source group metadata. Image
   `60d65248…` passes `xtask verify`; workspace job `64c84a69230e` passes 2,344
   tests, both raw payload comparisons are `DIFF-PASS`, and matrix job
   `cc11dfcd6b9f` passes 20/20 with one permitted PIT retry. Larger user
-  datagram storage and randomized autobind collision fallback and the other SMP gates remain open;
+  datagram storage and randomized autobind CRNG parity and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-multicast-20261231/`.
 - The connected-socket follow-up adds saved destination state, syscall-42
@@ -127,17 +127,24 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   checks. Image `4e04cdeb…` passes `xtask verify`; workspace job `db292407d131`
   passes 2,346 tests, null-name/peer/disconnect differentials are `DIFF-PASS`,
   and matrix job `6e200fd9152b` passes 20/20. Larger user datagram storage,
-  randomized autobind collision fallback and the other SMP gates remain open; `smp` stays `recheck`.
+  randomized autobind CRNG parity and the other SMP gates remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/netlink-connect-20261231/`.
 - The group-mask follow-up clears unknown bind bits and preserves `ffs` and
   source group metadata for unicast, multicast, combined masks, and connected
   destinations. Image `9c674eff…` passes `xtask verify`; workspace job
   `cb88cf35274c` passes 2,349 tests, and group-2/combined-mask live comparisons
   are `DIFF-PASS`. Matrix job `e7c76be79183` passed 20/20 (reg512 required one
-  permitted PIT retry). Larger user datagram storage and randomized autobind
-  collision fallback and the other SMP gates remain open;
+  permitted PIT retry). Larger user datagram storage and randomized autobind CRNG
+  parity and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-groups-20261231/`.
+- The bounded autobind follow-up retries unique negative port IDs with safe
+  wraparound, normalizes invalid public rover state, and preserves explicit-port
+  `EADDRINUSE`. Image `853d27db…` passes `xtask verify`; workspace job
+  `8edcbd94ca62` passes 2,354 tests; live autobind and the 49-byte unicast control
+  are `DIFF-PASS`; matrix job `52bdd7b3213e` passes 20/20. This deterministic
+  model does not close randomized CRNG parity, general task/TGID behavior, or SMP
+  gates. Evidence: `docs/evidence/smp-locking/netlink-autobind-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

@@ -3,11 +3,11 @@
 //! The kobject crate constructs the raw `action@devpath\0` + environment
 //! payload. This module owns the netlink side of that operation: creation
 //! of the kernel socket, listener group subscriptions, and queued delivery.
-//! The bounded userspace path implements socket/bind/sendmsg/recvmsg/close
+//! The bounded userspace path implements socket/bind/connect/sendmsg/recvmsg/close
 //! for requests to the kernel uevent socket.  The send input accepts both a
 //! contiguous slice and a validated scattered message source.  General socket
-//! families, connected destinations, scattered receive buffers, and blocking
-//! waits remain separate runtime obligations.
+//! families, large datagram storage, and blocking waits remain separate runtime
+//! obligations.
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
@@ -20,6 +20,9 @@ use kobject::KobjectTable;
 
 pub const NETLINK_KOBJECT_UEVENT: u32 = 15;
 pub const UEVENT_GROUP: u32 = 1;
+/// First deterministic negative candidate; Linux's randomized range ends at
+/// -4097 and reserves -4096 as its rover sentinel.
+pub const AUTOBIND_ROVER_START: i32 = -4097;
 pub const MAX_UEVENT_LISTENERS: usize = 4;
 pub const UEVENT_QUEUE_LEN: usize = 4;
 /// 2048-byte environment + bounded kobject path + action/header headroom.
@@ -157,6 +160,44 @@ impl NetlinkSockets {
             .position(|slot| slot.is_some_and(|socket| socket.fd == fd))
     }
 
+    fn portid_in_use(&self, portid: u32) -> bool {
+        self.uevent_listeners
+            .iter()
+            .flatten()
+            .any(|listener| listener.portid == portid)
+            || self
+                .user_sockets
+                .iter()
+                .flatten()
+                .any(|socket| socket.bound && socket.portid == portid)
+    }
+
+    /// Deterministic bounded autobind: try TGID 1, then search unique negative
+    /// port IDs.  This models collision progress without claiming Linux CRNG
+    /// parity; the randomized entropy source remains an open obligation.
+    fn autobind_portid(&mut self) -> u32 {
+        if !self.portid_in_use(1) {
+            return 1;
+        }
+        loop {
+            // The field is public for the bounded model's callers.  Keep its
+            // representation from admitting the TGID/positive range.
+            let candidate = if self.autobind_rover > AUTOBIND_ROVER_START {
+                AUTOBIND_ROVER_START
+            } else {
+                self.autobind_rover
+            };
+            self.autobind_rover = if candidate == i32::MIN {
+                AUTOBIND_ROVER_START
+            } else {
+                candidate - 1
+            };
+            if !self.portid_in_use(candidate as u32) {
+                return candidate as u32;
+            }
+        }
+    }
+
     /// Resolve the descriptor before importing any user address or message.
     pub fn check_socket_fd(&self, fd: u32) -> Result<(), i32> {
         if fd < 3 {
@@ -206,9 +247,10 @@ impl NetlinkSockets {
     }
 
     /// Bind a userspace socket to a port ID and group mask.  The first
-    /// autobind uses the init task's TGID (1).  A collision on that autobind
-    /// is left as an explicit EADDRINUSE result; Linux's randomized negative
-    /// port-ID fallback is not invented here.
+    /// autobind uses the init task's TGID (1).  If that ID is occupied, the
+    /// bounded deterministic rover searches unused negative port IDs;
+    /// explicit-port collisions still return EADDRINUSE.  Linux's randomized
+    /// CRNG selection remains a separate obligation.
     pub fn user_bind(&mut self, fd: u32, address: SockAddrNl) -> Result<(), i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
@@ -230,7 +272,11 @@ impl NetlinkSockets {
             return Ok(());
         }
 
-        let portid = if address.pid == 0 { 1 } else { address.pid };
+        let portid = if address.pid == 0 {
+            self.autobind_portid()
+        } else {
+            address.pid
+        };
         let collision = self
             .uevent_listeners
             .iter()

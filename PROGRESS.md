@@ -10,21 +10,17 @@ Netlink/init (2,298), IDA/HID (2,302), 244 archived loose records, PCI/PIIX
 (2,319 + PC trace), SLUB delivery (2,322), SLUB/RCU/CPUHP/XArray/cpudev
 (2,328, f44c15b0) and ACPI AML Index/Package, _PRT overflow, serial8250
 autoconfig_irq restore and PRES write-guard fixes (2,332 workspace, 376 release,
-verify 9207dd23, 20/20 Q35) all passed. The scattered-send candidate adds
-validated multi-iovec kernel-port-0 requests and the default send-buffer
-limit; image `a2bce43f…` passes verify, workspace job `a167d66d4f64` passes
-2,337 tests, the enhanced live differential is `DIFF-PASS`, and matrix job
-`2b64e08d27d3` passes 20/20 (evidence `docs/evidence/smp-locking/netlink-scatter-20261231/`).
-The scattered-receive follow-up adds access_ok import ordering and scatter/gather
-copies; image `14180c09…` passes verify, workspace job `04e9fa62bc1a` passes
-2,341 tests, normal/overflow/copy-fault differentials are `DIFF-PASS`, and matrix
-job `3ba714bf1de7` passes 20/20 (evidence `docs/evidence/smp-locking/netlink-recv-20261231/`).
-Group `9c674eff` passed 2,349 tests and matrix `e7c76be79183` passed 20/20
-(reg512 required one permitted PIT retry). Group review done. Remaining open
-gates: large datagrams, randomized autobind collision fallback and general
-socket/sysfs, heterogeneous AP,
-full RCU/IRQ/online, missing MADT, type-2 IRQ0 cfg fault discrepancy, DMA/SCSI
-and the other SMP gates.
+verify 9207dd23, 20/20 Q35) all passed. Scattered send/receive passed workspace
+2,337/2,341 tests and matrices
+`2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
+matrix `e7c76be79183` 20/20 (one permitted PIT retry). The bounded autobind
+fallback retries unique negative IDs with safe wraparound; focused tests pass
+31/31. Normalized image `853d27db…` passes verify; workspace `8edcbd94ca62`
+passes 2,354 tests; live autobind/unicast is `DIFF-PASS`; matrix `52bdd7b3213e`
+passes 20/20.
+Randomized CRNG parity remains open. Remaining gates: large datagrams, general
+socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT, type-2 IRQ0
+cfg discrepancy, DMA/SCSI and other SMP gates.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395

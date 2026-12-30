@@ -273,7 +273,7 @@ fn control_and_malformed_messages_do_not_publish_and_receive_tracks_truncation()
 }
 
 #[test]
-fn rebinding_and_autobind_collision_have_distinct_results() {
+fn rebinding_and_explicit_collision_have_distinct_results() {
     let (mut netlinks, _kobj) = initialized();
     let first = netlinks
         .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
@@ -914,4 +914,157 @@ fn connect_uses_ffs_for_group_metadata() {
     assert_eq!(sockets.user_connected_destination(fd), Ok(address(100, 2)));
     assert_eq!(sockets.user_connect(fd, address(100, 3)), Ok(()));
     assert_eq!(sockets.user_connected_destination(fd), Ok(address(100, 1)));
+}
+
+#[test]
+fn autobind_collision_uses_unique_negative_portids_and_reuse() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let second = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(sockets.user_bind(first, address(0, 0)), Ok(()));
+    assert_eq!(sockets.user_bind(second, address(0, 0)), Ok(()));
+    let first_socket = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == first)
+        .unwrap();
+    let second_socket = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == second)
+        .unwrap();
+    assert_eq!(first_socket.portid, 1);
+    assert!((second_socket.portid as i32) < 0);
+    assert_ne!(first_socket.portid, second_socket.portid);
+    assert_eq!(sockets.user_close(first), Ok(()));
+    let third = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(sockets.user_bind(third, address(0, 0)), Ok(()));
+    assert_eq!(
+        sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .find(|socket| socket.fd == third)
+            .unwrap()
+            .portid,
+        1
+    );
+}
+
+#[test]
+fn autobind_retries_an_occupied_negative_rover() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let occupied = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let autobound = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(first, address(0, 0)).unwrap();
+    sockets
+        .user_bind(occupied, address((-5000i32) as u32, 0))
+        .unwrap();
+    sockets.autobind_rover = -5000;
+    sockets.user_bind(autobound, address(0, 0)).unwrap();
+    let portid = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == autobound)
+        .unwrap()
+        .portid;
+    assert_eq!(portid, (-5001i32) as u32);
+    assert_eq!(sockets.autobind_rover, -5002);
+}
+
+#[test]
+fn autobind_wraparound_skips_an_occupied_boundary_candidate() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let occupied = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let autobound = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(first, address(0, 0)).unwrap();
+    sockets
+        .user_bind(occupied, address(i32::MIN as u32, 0))
+        .unwrap();
+    sockets.autobind_rover = i32::MIN;
+    sockets.user_bind(autobound, address(0, 0)).unwrap();
+    let portid = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == autobound)
+        .unwrap()
+        .portid;
+    assert_eq!(portid, AUTOBIND_ROVER_START as u32);
+    assert_eq!(sockets.autobind_rover, AUTOBIND_ROVER_START - 1);
+}
+
+#[test]
+fn autobind_normalizes_non_negative_rover_state() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let autobound = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(first, address(0, 0)).unwrap();
+    sockets.autobind_rover = 0;
+    sockets.user_bind(autobound, address(0, 0)).unwrap();
+    let portid = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == autobound)
+        .unwrap()
+        .portid;
+    assert_eq!(portid, AUTOBIND_ROVER_START as u32);
+    assert_eq!(sockets.autobind_rover, AUTOBIND_ROVER_START - 1);
+}
+
+#[test]
+fn explicit_collision_remains_eaddr_inuse() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let second = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let third = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let fourth = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(first, address(0, 0)).unwrap();
+    sockets.user_bind(second, address(100, 0)).unwrap();
+    assert_eq!(sockets.user_bind(third, address(100, 0)), Err(EADDRINUSE));
+    assert_eq!(sockets.user_bind(fourth, address(0, 0)), Ok(()));
+    let fourth_socket = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == fourth)
+        .unwrap();
+    assert!((fourth_socket.portid as i32) < 0);
+    assert_ne!(fourth_socket.portid, 100);
 }

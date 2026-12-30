@@ -23,7 +23,7 @@
 use crate::genetlink::{GenlFamily, GenlRegistry};
 use crate::netlink::{UserNetlinkSocket, MAX_USER_SOCKETS};
 use crate::socket::{NetProtoFamily, SocketCore, PF_INET6, PF_PACKET};
-use crate::uevent::{UeventListener, MAX_UEVENT_LISTENERS};
+use crate::uevent::{UeventListener, AUTOBIND_ROVER_START, MAX_UEVENT_LISTENERS};
 
 pub const EINVAL: i32 = 22;
 pub const ENOMEM: i32 = 12;
@@ -118,6 +118,8 @@ pub struct NetlinkSockets {
     pub user_sockets: [Option<UserNetlinkSocket>; MAX_USER_SOCKETS],
     /// Deliveries dropped because a subscribed queue was full.
     pub uevent_dropped: usize,
+    /// Deterministic negative rover used by the bounded autobind model.
+    pub autobind_rover: i32,
 }
 
 impl Default for NetlinkSockets {
@@ -135,6 +137,7 @@ impl NetlinkSockets {
             uevent_listeners: [const { None }; MAX_UEVENT_LISTENERS],
             user_sockets: [const { None }; MAX_USER_SOCKETS],
             uevent_dropped: 0,
+            autobind_rover: AUTOBIND_ROVER_START,
         }
     }
 
