@@ -759,6 +759,14 @@ status = "partial model — strict normal parsing and bounded mapped final-entry
 evidence = ["docs/evidence/smp-locking/mpc-extents-20261230/README.md", "docs/evidence/smp-locking/mpc-extents-20261230/implementation-notes.md", "docs/evidence/smp-locking/mpc-extents-20261230/workspace-final2.log.gz", "docs/evidence/smp-locking/mpc-extents-20261230/matrix-final2/"]
 
 [[unit]]
+id = "up-fallback-virtual-wire"
+upstream = ["arch/x86/kernel/apic/apic.c:1252-1304 (__apic_intr_mode_select virtual-wire arms) + :1365-1394 (apic_intr_mode_init)", "arch/x86/kernel/cpu/topology.c:436-550 (restrict_to_up and topology_init_possible_cpus)", "arch/x86/kernel/apic/io_apic.c:1272-1280 (enable_IO_APIC disabled count clearing)"]
+symbols = ["payload f7b_virtual_wire distinguishes APIC_VIRTUAL_WIRE from APIC_VIRTUAL_WIRE_NO_CONFIG; f7b_enable_io_apic clears nr_ioapics on disable; f16d3 endstate derives clamped counts and live domain widths; acpi_topology returns the clamped UP topology before the MADT census"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial model — virtual-wire selection, disabled count clearing, and UP-clamped topology are implemented; final build 03a65c594987, workspace 010b148fb813 (2,246 tests), and matrix 98fb5105c19c (20/20) passed with four matching header-fault comparisons and a normal control; missing-MADT completeness, type-2 raw mismatch, physical-map cases, and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/mpc-up-fallback-20261230/README.md", "docs/evidence/smp-locking/mpc-up-fallback-20261230/compare-checksum.txt", "docs/evidence/smp-locking/mpc-up-fallback-20261230/workspace.log.gz", "docs/evidence/smp-locking/mpc-up-fallback-20261230/matrix-final/"]
+
+[[unit]]
 id = "repeated-lapic-warnings"
 upstream = ["include/asm-generic/bug.h:84-126 (WARN_ON_ONCE condition evaluation and per-call-site once flag)", "arch/x86/kernel/apic/apic.c:2086-2103 (apic_set_fixmap and register_lapic_address)", "arch/x86/kernel/cpu/topology.c:276-288 (topology_register_boot_apic)", "arch/x86/kernel/setup.c:1241-1247 (late ACPI, MPS, init_apic_mappings, and topology call order)"]
 symbols = ["printk::WarnOnce and WarnOnceResult preserve independent call-site once state and the macro condition result", "payload f16e_register_lapic_address, f16e_init_apic_mappings, and f16d3_topology_register_boot_apic perform repeated registration and stable warning rendering"]

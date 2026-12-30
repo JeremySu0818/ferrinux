@@ -1,0 +1,21 @@
+Virtual-wire UP fallback build job 03a65c594987 input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: c1baa169a5496f6095be70401f211476aa907520.
+Command: cargo run --locked -p xtask -- build --milestone mpc-up-fallback2-20261230 --record build-record-mpc-up-fallback2-20261230.json
+Raw log: job.log (219 lines, SHA-256 3ffc37391e5cb28962e6560063f67537f59e3e134774d04563f55f155c129c62).
+Build record: build-record.json (SHA-256 920d13f1f85e7466dbbca506377e7cf4e2649957fdefadf244b46510e49d6b21).
+
+Staged input (no unstaged or untracked rust/tools/tests changes):
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  File SHA-256 603a271395675045828b7b36df76eef82752b54eb3f7259636a8bbc1b6b47d6b
+  Git blob 0dcfb5c311a0a490f5a33615edf490a01750b9b4
+
+Artifacts:
+- dist/ferrinux-mb1-x86_64.bin
+  SHA-256 0859c9208a77e853ca8d54fd631fda424cbe573bde464a1217ba49afbc218f81
+- rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+  SHA-256 013504bc4fcfae4974866ce7355059d2a6de66fff0bf9dd00798fb3a583d8926
+
+The raw log records release compilation, payload objcopy, ABI checks, and a
+byte-exact image round-trip.  This is build evidence only, not a boot pass.

@@ -1,0 +1,23 @@
+{
+  "id": "03a65c594987",
+  "state": "passed",
+  "started": 1798616148.3538165,
+  "head": "c1baa169a5496f6095be70401f211476aa907520",
+  "snapshot": "live",
+  "why": "Build the virtual-wire UP fallback candidate",
+  "work": "Repeat malformed-header and normal differentials, then full verification",
+  "resume": "Inspect the candidate and preserve remaining UP/SMP gaps",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-up-fallback2-20261230 --record build-record-mpc-up-fallback2-20261230.json",
+  "log": "/tmp/opencode/mpc-up-fallback2-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3568672,
+  "exit": 0,
+  "ended": 1798616161.543088,
+  "delivered_at": 1798616161.7505398
+}

@@ -1147,6 +1147,15 @@ fn f7b_up_no_config() -> bool {
     }
 }
 
+/// The distinct `APIC_VIRTUAL_WIRE` arm of `__apic_intr_mode_select`:
+/// SMP configuration was disabled while ACPI supplied the LAPIC.
+fn f7b_virtual_wire() -> bool {
+    unsafe {
+        !(*core::ptr::addr_of!(F16E_STATE)).smp_found_config
+            && (*core::ptr::addr_of!(F15B_STATE)).acpi_lapic
+    }
+}
+
 /// The boot-CPU LAPIC enable: the MADT base decode, the REAL
 /// `setup_local_APIC()` (apic crate) and the readback state gates.
 fn f7a_setup_local_apic() {
@@ -2691,9 +2700,13 @@ fn f7b_init_irq() {
 /// consumers remain explicit out-of-model legs.
 fn f7b_enable_io_apic() {
     let tables = unsafe { &mut *core::ptr::addr_of_mut!(F7B_TABLES) };
-    // enable_IO_APIC returns before touching any RTE when no IOAPIC was
-    // registered or IO-APIC support was disabled (the UP/no-configuration path).
-    if unsafe { *core::ptr::addr_of!(F7B_IOAPIC_DISABLED) } || tables.nr_ioapics == 0 {
+    // enable_IO_APIC clears nr_ioapics when support is disabled, then returns
+    // before touching any RTE when no IOAPIC was registered.
+    if unsafe { *core::ptr::addr_of!(F7B_IOAPIC_DISABLED) } {
+        tables.nr_ioapics = 0;
+        return;
+    }
+    if tables.nr_ioapics == 0 {
         return;
     }
     let address = tables.ioapics[0].address as usize;
@@ -8562,9 +8575,10 @@ fn mb29_apic_hpet_window(zp: usize) {
     });
 
     let up_no_config = f7b_up_no_config();
-    if up_no_config {
-        // __apic_intr_mode_select disables IO-APIC support before returning
-        // APIC_VIRTUAL_WIRE_NO_CONFIG.
+    let virtual_wire = f7b_virtual_wire();
+    if up_no_config || virtual_wire {
+        // __apic_intr_mode_select disables IO-APIC support for both virtual
+        // wire arms before returning the selected mode.
         f7b_disable_ioapic_support();
     }
     if f15b_irq_model() == F15bIrqModel::Pic {
@@ -8860,13 +8874,18 @@ fn mb29_apic_hpet_window(zp: usize) {
         }
     }
 
-    // --- L120: apic_intr_mode_init.  The late MPS disable selects the
-    // no-configuration virtual-wire mode; the normal ACPI path retains
-    // symmetric I/O.
-    if up_no_config {
-        record(|co| {
-            co.bytes(b"APIC: Switch to virtual wire mode setup with no configuration");
-        });
+    // --- L120: apic_intr_mode_init.  The late MPS disable selects one of
+    // the two virtual-wire modes; the normal ACPI path retains symmetric I/O.
+    if up_no_config || virtual_wire {
+        if up_no_config {
+            record(|co| {
+                co.bytes(b"APIC: Switch to virtual wire mode setup with no configuration");
+            });
+        } else {
+            record(|co| {
+                co.bytes(b"APIC: Switch to virtual wire mode setup");
+            });
+        }
         // x86_64_probe_apic -> enable_IR_x2apic takes the skipped-IOAPIC
         // early return after the mode announcement.
         record(|co| {
@@ -13545,22 +13564,32 @@ fn f16d3_topology_init_possible_cpus_inner(zp: Option<usize>, domains_only: bool
     }
 
     // Validate the live enumeration rather than pinning the golden's
-    // four-CPU shape.  Possible CPUs include registered disabled entries;
-    // present CPUs are exactly the enabled registrations.  The identity
-    // BSP and single-thread/single-package fixture restrictions remain
-    // explicit, while the counts and masks must agree with the MADT walk.
-    let expected_total = expected_assigned + expected_disabled;
+    // four-CPU shape.  UP clamping changes the assigned/disabled counts but
+    // does not collapse the possible-CPU domain maps used for package widths.
+    let expected_assigned = if restrict_to_up {
+        core::cmp::min(allowed, expected_assigned)
+    } else {
+        expected_assigned
+    };
+    let expected_disabled = if restrict_to_up {
+        allowed - expected_assigned
+    } else {
+        expected_disabled
+    };
+    let expected_cores = f16d3_unit_count(st, firstid, F16D3_CORE, F16D3_PKG);
+    let expected_threads = f16d3_unit_count(st, firstid, F16D3_SMT, F16D3_PKG);
     if assigned != expected_assigned
         || disabled != expected_disabled
-        || allowed != expected_total
+        || st.nr_cpu_ids != allowed
+        || st.total_cpus != allowed
         || st.cpu_possible.count_ones() as usize != allowed
         || st.cpu_present.count_ones() as usize != assigned
         || st.boot_cpu_apic_id != 0
         || (!restrict_to_up && st.real_bsp_apic_id != 0)
         || st.dom_shifts[F16D3_CORE] != 2
         || st.max_threads_per_core != 1
-        || st.num_cores_per_package as usize != allowed
-        || st.num_threads_per_package as usize != allowed
+        || st.num_cores_per_package != expected_cores
+        || st.num_threads_per_package != expected_threads
         || st.max_logical_packages != 1
     {
         panic_model_f16(b"f16d3-endstate", assigned as u64);
@@ -16336,15 +16365,15 @@ fn acpi_find_table(root: &AcpiRoot, sig: &[u8; 4]) -> usize {
 
 fn acpi_topology() -> (usize, usize) {
     let root = acpi_root();
+    if unsafe { !(*core::ptr::addr_of!(F16E_STATE)).smp_found_config } {
+        // Late MPS disable clamps the possible CPU count before the MADT
+        // census; do not compare that clamp with all firmware entries.
+        return (1, 1);
+    }
     // --- Locate the MADT (required) + the SRAT (optional).
     let madt = acpi_find_table(&root, b"APIC");
     let srat = acpi_find_table(&root, b"SRAT");
     if madt == 0 {
-        if unsafe { !(*core::ptr::addr_of!(F16E_STATE)).smp_found_config } {
-            // Late MPS disable leaves the architectural UP topology: one
-            // possible CPU in the single firmware node.
-            return (1, 1);
-        }
         panic_model_smpbringup();
     }
 

@@ -1,0 +1,8 @@
+{
+  "extent_verified": true,
+  "fault": "bad_signature",
+  "mpc_base": "0xf66d0",
+  "original_length": 208,
+  "mpc_length": 208,
+  "declared_checksum": 0
+}

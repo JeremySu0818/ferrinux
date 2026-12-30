@@ -1,0 +1,23 @@
+{
+  "id": "611cc4780254",
+  "state": "passed",
+  "started": 1798616020.1601532,
+  "head": "c1baa169a5496f6095be70401f211476aa907520",
+  "snapshot": "live",
+  "why": "Build the UP fallback endstate candidate",
+  "work": "Run malformed-header and normal differentials, then full verification",
+  "resume": "Inspect the candidate and preserve remaining UP/SMP gaps",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-up-fallback-20261230 --record build-record-mpc-up-fallback-20261230.json",
+  "log": "/tmp/opencode/mpc-up-fallback-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3563676,
+  "exit": 0,
+  "ended": 1798616033.3042006,
+  "delivered_at": 1798616033.4423623
+}

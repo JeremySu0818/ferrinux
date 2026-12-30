@@ -1,0 +1,15 @@
+Virtual-wire UP fallback workspace validation — 2026-12-30
+
+Job 010b148fb813: passed, exit 0, snapshot live, HEAD
+c1baa169a5496f6095be70401f211476aa907520.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mpc-up-fallback-20261230/workspace.log.gz
+Job log SHA-256: 226e1141080935d7844371a981815ca86ed647c3f02a86883a88a0be294e1fa0
+Original compressed log SHA-256: 088f93f65957f8c26fb594463db7d0795e2642849c794a0347d5a41c4866d253
+
+Raw log inspection:
+- Base and pin headers match the tested HEAD and pinned Linux revision.
+- The staged rust/tools/tests snapshot matches the current index exactly.
+- 384 test-result blocks parse to 2,246 passed, 0 failed, 0 ignored.
+- The raw log ends with Exit 0; no unstaged or untracked Rust/tools/tests inputs.
+
+This is the fresh workspace receipt for the virtual-wire UP fallback candidate.

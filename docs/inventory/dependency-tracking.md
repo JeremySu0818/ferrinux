@@ -152,6 +152,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and normal controls match.  Physical page boundaries, non-Q35 mappings, and
   the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-extents-20261230/`.
+- The UP fallback candidate derives clamped counts and live domain widths,
+  distinguishes virtual-wire modes, clears `nr_ioapics` on disable, and returns
+  the clamped topology before the MADT census.  Final build `03a65c594987`
+  produced image `0859c920…`; workspace `010b148fb813` passed 2,246 tests,
+  matrix `98fb5105c19c` passed 20/20, and all four header-fault comparisons plus
+  the normal control match.  Missing-MADT completeness, the type-2 raw mismatch,
+  physical-map cases, and other SMP gates remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/mpc-up-fallback-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

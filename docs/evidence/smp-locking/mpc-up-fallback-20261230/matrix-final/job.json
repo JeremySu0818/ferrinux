@@ -1,0 +1,23 @@
+{
+  "id": "98fb5105c19c",
+  "state": "passed",
+  "started": 1798616204.8306444,
+  "head": "c1baa169a5496f6095be70401f211476aa907520",
+  "snapshot": "live",
+  "why": "Run the virtual-wire UP fallback QEMU matrix",
+  "work": "Inspect all 20 checks and preserve remaining UP/SMP gaps",
+  "resume": "Complete the UP fallback unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-up-fallback-final-20261230",
+  "log": "/tmp/opencode/mpc-up-fallback-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3571264,
+  "exit": 0,
+  "ended": 1798616220.5042033,
+  "delivered_at": 1798616220.7755373
+}

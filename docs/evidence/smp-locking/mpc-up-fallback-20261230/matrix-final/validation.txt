@@ -1,0 +1,21 @@
+Virtual-wire UP fallback matrix validation — 2026-12-30
+
+Job 98fb5105c19c: passed, exit 0, snapshot live, HEAD
+c1baa169a5496f6095be70401f211476aa907520.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-up-fallback-final-20261230
+Runner log SHA-256: 21b58aa577adb0e1641342e74fc31255e95c0390d7ba61ef92ab093102b60412
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 0859c9208a77e853ca8d54fd631fda424cbe573bde464a1217ba49afbc218f81
+
+Results independently checked from raw files:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached FERRINUX-INIT: done, requesting orderly shutdown.
+- 8/8 raw boot logs contain neither FERRINUX-PANIC-MODEL nor Kernel panic.
+- 8/8 attempts records say attempts=1 final=reached-model.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+Complete raw comparisons, logs, metadata, and attempt receipts are in raw/.
+This matrix does not close the type-2 raw NULL-dereference mismatch, missing-MADT
+completeness, physical page boundaries, non-Q35 mappings, or other SMP gates.
