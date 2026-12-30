@@ -1,0 +1,21 @@
+# tested HEAD before candidate: 06dbd67fe566178eb218f8a75d08a2eedb8672d1
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# baseline rust image: 954f61fede7fa3174b4548b1e4488028f6e32aff09a8b326ff766f352228207d
+# baseline comparison: intentional DIFF-FAIL; before/comparison.txt sha256 64f0aa602a1b134e5180aba4140a8583d8b145830ef3861a4a6c6b0fd357c71b
+# reference baseline log sha256: b5bb5fa55efb0cbc5a4db2825d7c82a4b58b0d094d0421811bd1c9edba88118b
+# rust baseline log sha256: e68a6b7484f7b02498e1a35adf2e1e6a2865708ae4b5b089c96edd8810411f9f
+# probe source sha256: 9988471e2e83e150df8c1d7b17e5bfd64e30678ddb37d92e6c49153064367d43
+# probe initramfs sha256: 88230179bbc12bd043d509327c4ad833dd3a1b6d00b1198c4ab25e1a7205028a
+# workspace exercise: exit 0; 2399 passed, 0 failed, 0 ignored
+# workspace log sha256: 34f30152cbd9564f6a4ec5da6e3b9d0c2d3fb5b1550a471fdaebb34214bf3bb4
+# candidate build: direct xtask invocation exit 0
+# candidate image sha256: fc4f89599c17e1caee61b46bb3b9141c29906709b56f4ca705dd570b3c21993b
+# xtask verify: PASS (verify.log)
+# final differential: DIFF-PASS; complete transcript 1207 bytes per side
+# reference after-log sha256: d6710089071c73ea4a7d0f6fce7588f55306e3c07983ea54db81e264330cd123
+# rust after-log sha256: 4f21ae102d090b3f6b5d20d211106b7dce4d1aad0ceb93331137f16ba33acba7
+# comparison sha256: 425714c89b39175b982a67ecae8651127e6032c504a173ca5c2d1c6d68a15d98
+# Q35 matrix: exit 0; 20/20 DIFF-PASS; no retries
+# matrix validation sha256: 3dc08702a3812a90d754bf1e160b3db06eeda35f75ea6417357186e1588c20d5
+# matrix logs archive sha256: 2d19ce2eee56f8865394962e111486d1febc5e652c5cc55fda7e19173a910d71
+# original failed expectation: counterexample-original.md; corrected design: counterexample.md

@@ -1183,6 +1183,59 @@ fn incoming_cpu_option_preserves_signed_state() {
 }
 
 #[test]
+fn unsupported_family_options_preserve_pinned_errors() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_ZEROCOPY),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_TXREHASH),
+        Err(EOPNOTSUPP)
+    );
+    for optname in [SO_ZEROCOPY, SO_TXREHASH] {
+        for value in [0, 1, -1, 2, i32::MIN, i32::MAX] {
+            assert_eq!(
+                sockets.user_set_socket_option(fd, SOL_SOCKET, optname, value),
+                Err(EOPNOTSUPP)
+            );
+        }
+        assert_eq!(
+            sockets.user_set_socket_option(fd, 999, optname, 1),
+            Err(ENOPROTOOPT)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, 999, optname),
+            Err(ENOPROTOOPT)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_ZEROCOPY)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [0; 8]);
+    assert_eq!(
+        sockets.user_socket_option_bytes(fd, SOL_SOCKET, SO_TXREHASH),
+        Err(EOPNOTSUPP)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_ZEROCOPY),
+        Ok(0)
+    );
+}
+
+#[test]
 fn peer_name_option_preserves_address_and_length_rules() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

@@ -1,0 +1,3 @@
+reg256 attempts=1 final=no-completion-sentinel
+flag256 attempts=1 final=no-completion-sentinel
+reg512 attempts=1 final=no-completion-sentinel

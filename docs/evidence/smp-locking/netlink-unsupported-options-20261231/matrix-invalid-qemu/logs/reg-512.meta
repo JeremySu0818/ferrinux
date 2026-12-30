@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.2.0
+# kernel: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-unsupported-options-20261231/candidate-image.bin (fc4f89599c17e1caee61b46bb3b9141c29906709b56f4ca705dd570b3c21993b)
+# initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+# machine=q35 cpu=qemu64 mem=512M smp=4
+# append: console=ttyS0 panic=-1
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=124 timeout=180s
+# date_utc: 2026-12-30T23:30:06+00:00

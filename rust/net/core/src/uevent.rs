@@ -1100,6 +1100,11 @@ impl NetlinkSockets {
                 Ok((socket.rcv_tstamp_ns && socket.tstamp_new) as i32)
             }
             crate::netlink::SO_INCOMING_CPU => Ok(socket.incoming_cpu),
+            // AF_NETLINK never enables SOCK_ZEROCOPY: its set branch rejects
+            // the family before publishing a value. TXREHASH requires TCP and
+            // returns before producing a value for this socket.
+            crate::netlink::SO_ZEROCOPY => Ok(0),
+            crate::netlink::SO_TXREHASH => Err(EOPNOTSUPP),
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1408,6 +1413,11 @@ impl NetlinkSockets {
                 set_timestamp_flags(&mut socket, true, true, value)
             }
             crate::netlink::SO_INCOMING_CPU => socket.incoming_cpu = value,
+            // Both families reject these options before changing socket state.
+            // The x86 adapter has already imported the common four-byte value.
+            crate::netlink::SO_ZEROCOPY | crate::netlink::SO_TXREHASH => {
+                return Err(EOPNOTSUPP);
+            }
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);

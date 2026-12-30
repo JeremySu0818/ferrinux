@@ -460,6 +460,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with no retries. LSM/security hooks, other socket families, and general
   socket behavior remain open, along with the other gates. Evidence:
   `docs/evidence/smp-locking/netlink-peername-20261231/`.
+- The bounded `SO_ZEROCOPY`/`SO_TXREHASH` follow-up adds the pinned
+  AF_NETLINK unsupported-family get/set results and common option-import
+  routing. Focused net-core tests pass 74/74 in debug and release; the
+  workspace exercise passed 2,399 tests with no failures or ignored cases.
+  Image `fc4f89599c17…` passes `xtask verify`; the complete live differential
+  is `DIFF-PASS` at 1,207 bytes per side, and the pinned-QEMU matrix passed
+  20/20 with no retries. The original incorrect `T_BAD_GET` expectation is
+  retained beside the corrected `-95` derivation. Real zerocopy, TCP
+  retransmit, other socket families, and the other gates remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-unsupported-options-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-unsupported-options-20261231/candidate-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux-ref/qemu-logs/mxb-netlink-unsupported-options-20261231-reg256-20261230T232105Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

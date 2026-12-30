@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/unsupported-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/unsupported-logs/unsupported-rust-after-20261230T232037Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

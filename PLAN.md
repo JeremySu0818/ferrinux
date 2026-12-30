@@ -18,27 +18,26 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket peer name option completion
+## Current milestone: bounded socket unsupported-family options evaluation
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `3d1e6246` completed SO_INCOMING_CPU. Its image `8d1c201e3997…` passes
-`xtask verify`; workspace `f2a57df3f18e` passed 2,397 tests; live DIFF-PASS is
-658 bytes per side; matrix `f6aee4098b02` passed 20/20 with no retries. The
-SO_PEERNAME candidate image `954f61fede7f…` passes `xtask verify`; workspace
-`1f6116e446a0` passed 2,398 tests; live DIFF-PASS is 648 bytes per side; matrix
-`56042293decb` passed 20/20 with no retries. Next evaluate another unblocked
-socket option without assuming credentials, allocator behavior, or scheduler
-support. LSM and general socket behavior, reuseport accounting and CPU selection,
-global timestamp enablement, timestamping records, PHC binding, ancillary
-delivery, error-queue selection/delivery (including EPOLLPRI), filter
-attachment/detachment, buffer-lock enforcement, other `sk_userlocks` producers,
-priority ancillary delivery, exact receive-memory accounting, general
-socket/sysfs, allocation failure, listener RCU, CRNG, and remaining SMP/RCU/IRQ/
-online gates stay open. `SO_PRIORITY` still needs live credentials.
+Commit `06dbd67f` completed SO_PEERNAME. The bounded SO_ZEROCOPY/SO_TXREHASH
+candidate image `fc4f89599c17…` passes `xtask verify`; its workspace exercise
+passed 2,399 tests; live DIFF-PASS is 1,207 bytes per side; the pinned-QEMU
+matrix passed 20/20 with no retries. Next review and commit this unit, then
+evaluate another unblocked socket option without assuming credentials,
+allocator behavior, or scheduler support. LSM and general socket behavior,
+reuseport accounting and CPU selection, global timestamp enablement,
+timestamping records, PHC binding, ancillary delivery, error-queue
+selection/delivery (including EPOLLPRI), filter attachment/detachment, buffer-lock
+enforcement, other `sk_userlocks` producers, priority ancillary delivery, exact
+receive-memory accounting, general socket/sysfs, allocation failure, listener
+RCU, CRNG, and remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY`
+still needs live credentials.
 
 ## Dependency closure
 

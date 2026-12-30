@@ -1,0 +1,15 @@
+comparisons=20 final_logs=8 reached_model=8
+attempts:
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+MATRIX-VALIDATE-FAIL
+cmp-flag-2048-check_zonemap.txt: missing DIFF-PASS verdict
+cmp-flag-256-check_zonemap.txt: missing DIFF-PASS verdict
+cmp-flag-4096-check_zonemap.txt: missing DIFF-PASS verdict
+cmp-flag-512-check_zonemap.txt: missing DIFF-PASS verdict

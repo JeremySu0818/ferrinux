@@ -401,6 +401,17 @@ no retries. LSM/security hooks, other socket families, and general socket
 behavior remain open, along with the other gates.
 Evidence: `docs/evidence/smp-locking/netlink-peername-20261231/`.
 
+The bounded `SO_ZEROCOPY`/`SO_TXREHASH` follow-up adds the pinned AF_NETLINK
+unsupported-family get/set results and common option-import routing. Focused
+net-core tests pass 74/74 in debug and release; the workspace exercise passed
+2,399 tests with no failures or ignored cases. Image `fc4f89599c17…` passes
+`xtask verify`; the complete live differential is `DIFF-PASS` at 1,207 bytes
+per side, and the pinned-QEMU matrix passed 20/20 with no retries. The
+original incorrect `T_BAD_GET` expectation is retained beside the corrected
+`-95` derivation. Real zerocopy, TCP retransmit, other socket families, and
+the other gates remain open.
+Evidence: `docs/evidence/smp-locking/netlink-unsupported-options-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

@@ -38412,6 +38412,8 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_PASSCRED
                     | net_core::netlink::SO_PASSPIDFD
                     | net_core::netlink::SO_PASSRIGHTS
+                    | net_core::netlink::SO_ZEROCOPY
+                    | net_core::netlink::SO_TXREHASH
                     | net_core::netlink::SO_BSDCOMPAT
             )
         {
