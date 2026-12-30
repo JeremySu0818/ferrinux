@@ -1,7 +1,7 @@
 # Default MPS type 2 and IRQ cfg — 2026-12-30
 
-Status: investigation and candidate verification in progress.  The pinned
-reference's raw NULL dereference is not claimed to be reproduced or closed.
+Status: partial unit committed as `ae87268d`.  The pinned reference's raw NULL
+dereference remains open and is not claimed to be reproduced or closed.
 
 ## Source-derived mismatch
 
@@ -37,5 +37,6 @@ model failure before `..TIMER`; the final normal control still prints
 `..TIMER: vector=0x30` and reaches orderly shutdown.  `after-final/`,
 `normal-control-final/`, and `type2-compare-final.txt` preserve those results.
 The pinned reference still has its raw NULL dereference, so the external
-type-2 mismatch remains open.  Fresh workspace and matrix verification are
-pending; no type-2 parity or fallback-completion claim is made.
+type-2 mismatch remains open.  Fresh workspace job `1a852f258300` passed 2,244
+tests and matrix job `3015029dbb86` passed 20/20; local commit `ae87268d`
+records the partial unit.  No type-2 parity or fallback-completion claim is made.

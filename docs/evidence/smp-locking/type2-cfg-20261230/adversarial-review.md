@@ -24,7 +24,7 @@ Wrong implementations considered:
 
 The pinned disassembly and raw log establish the earlier `cfg->vector` read.
 The pre-fix and final Rust probes, the normal control, host APIC/MPS tests,
-target Clippy, and the pending full workspace/matrix runs are separate evidence
-classes.  A matching Rust sentinel is not proof of external parity: the pinned
+target Clippy, completed workspace job `1a852f258300`, and completed matrix job
+`3015029dbb86` are separate evidence classes.  A matching Rust sentinel is not proof of external parity: the pinned
 reference still ends in its raw kernel NULL dereference.  That mismatch, other
 malformed MPC cases, and the remaining SMP gates stay open.

@@ -138,7 +138,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   Type 2, other malformed extents, full warning traces, hot-add/RCU/uevent,
   and the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-short-20261230/`.
-- The type-2 IRQ cfg candidate reads the live vector-parent cfg in the timer
+- Local commit `ae87268d` reads the live vector-parent cfg in the timer
   path and fails explicitly when IRQ0 has no allocated cfg.  Final build
   `db7dea67c99a` produced image `abc3e4a8…`; workspace `1a852f258300` passed
   2,244 tests, the normal control shut down, and matrix `3015029dbb86` passed
