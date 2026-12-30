@@ -61,3 +61,11 @@ the separate F21 mask is still cleared after `remove_cpu()` returns, netlink
 uevent and physical-node/ACPI online handling remain unimplemented, and the
 permanent RCU producer, early removal, and timing/interleaving gates stay open.
 Evidence: `docs/evidence/smp-locking/device-offline-20261230/`.
+
+The F21 follow-up on image `5acd5c0e…` clears the architecture online mask at
+the pinned `remove_cpu_from_maps` point, before the device-core commit; the
+pre-fix uevent counterexample and repaired success/failure regressions are in
+`docs/evidence/smp-locking/f21-online-order-20261230/`.  Its 2,251-test
+workspace and 20/20 Q35 matrix pass, and live remove/reinsert masks/messages
+match.  Full online/IRQ handoff, netlink uevent, permanent RCU production,
+early removal, and ACPI enable-fail remain open.

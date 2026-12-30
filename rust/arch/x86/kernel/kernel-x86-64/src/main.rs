@@ -29282,16 +29282,18 @@ fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13Notifica
                     .cast::<buddy::BuddyObjModel<'static>>()
             };
             let zonelist = unsafe { &*core::ptr::addr_of!(F13_ZONELIST) };
+            // The owner walk clears F21_ONLINE at remove_cpu_from_maps,
+            // before device_offline publishes its offline commit.
             hotplug.remove_cpu(
                 note.cpu,
                 note.cpu,
                 model,
                 tab,
+                &F21_ONLINE,
                 state,
                 buddy,
                 zonelist.as_slice(),
             )?;
-            F21_ONLINE.fetch_and(!(1u64 << note.cpu), core::sync::atomic::Ordering::SeqCst);
             // arch_cpuhp_cleanup_dead_cpu follows the successful AP dead
             // report and emits only in SYSTEM_RUNNING.  A boot-time GPE
             // notification must not acquire a synthetic offline message.

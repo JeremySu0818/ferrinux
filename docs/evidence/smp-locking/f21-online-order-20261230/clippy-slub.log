@@ -1,0 +1,4 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Checking slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s

@@ -17,9 +17,11 @@ use crate::devcore::DeviceInit;
 use crate::model::*;
 use crate::subsys::subsys_system_register;
 use buddy::BuddyObjModel;
+use core::sync::atomic::AtomicU64;
 use kobject::KobjectTable;
 use slub::cpuhp::{
-    cpuhp_offline_with_owner, RcuOfflineOwner, RcuOfflineProgress, CPUHP_OFFLINE, CPUHP_ONLINE,
+    cpuhp_offline_with_owner_and_mask, RcuOfflineOwner, RcuOfflineProgress, CPUHP_OFFLINE,
+    CPUHP_ONLINE,
 };
 use slub::sheaf::SlubState;
 use slub::slab::SlabError;
@@ -505,7 +507,9 @@ impl CpuHotplugState {
     /// `device_offline()` and the production RCU owner.  The device-core
     /// callback is the pinned `cpu_device_down` body; its successful return
     /// is what lets the device core publish `KOBJ_OFFLINE` and set the device
-    /// offline flag.  Callback-side partial effects remain owned by the walk.
+    /// offline flag.  `online_mask` is cleared at the architecture mask
+    /// transition inside the walk, before that device-core commit.
+    /// Callback-side partial effects remain owned by the walk.
     #[allow(clippy::too_many_arguments)] // the live owner/model/zonelist context
     pub fn remove_cpu(
         &mut self,
@@ -513,6 +517,7 @@ impl CpuHotplugState {
         task_id: usize,
         model: &mut DeviceModel,
         tab: &mut KobjectTable,
+        online_mask: &AtomicU64,
         state: &mut SlubState,
         buddy: &mut BuddyObjModel<'_>,
         zonelist: &[usize],
@@ -579,9 +584,16 @@ impl CpuHotplugState {
                 .unwrap_or_default();
             let before_state = state.cpuhp.cpu_state[cpu];
             let mut owner = RcuOfflineOwner::resume(task_id, progress)?;
-            let result =
-                cpuhp_offline_with_owner(state, buddy, zonelist, cpu, destination, &mut owner)
-                    .map_err(CpuHotplugError::from);
+            let result = cpuhp_offline_with_owner_and_mask(
+                state,
+                buddy,
+                zonelist,
+                cpu,
+                destination,
+                &mut owner,
+                online_mask,
+            )
+            .map_err(CpuHotplugError::from);
             let progress = owner.progress();
             drop(owner);
 

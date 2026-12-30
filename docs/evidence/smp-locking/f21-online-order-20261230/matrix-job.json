@@ -1,0 +1,23 @@
+{
+  "id": "0125d765043e",
+  "state": "passed",
+  "started": 1798621477.2541947,
+  "head": "41db3af753074fc7bcd2ac1293960ada4213793a",
+  "snapshot": "live",
+  "why": "Run the F21 online-order Q35 matrix",
+  "work": "Audit all 20 comparisons and eight complete boots on immutable image 5acd5c0e",
+  "resume": "Preserve matrix evidence and run the live remove/reinsert comparison without closing other SMP gates",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh f21-online-order-q35-20261230",
+  "log": "/tmp/opencode/f21-online-order-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3836713,
+  "exit": 0,
+  "ended": 1798621492.159724,
+  "delivered_at": 1798621492.4291663
+}

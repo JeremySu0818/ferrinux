@@ -15,12 +15,14 @@
 //! `native_cpu_disable` clears `cpu_online` before the control-CPU prepare
 //! callbacks run.  The raw `slub_cpu_dead` callback does not own that bit.
 //! A failed teardown rolls back the hotplug *state* using the registered
-//! startup callbacks, but does not restore the online mask here: that is a
-//! separate architecture/hotplug operation and remains an open integration
-//! gate.  Partial callback effects are retained, just as they are by the
+//! startup callbacks, but does not restore the online mask here: the optional
+//! architecture mask is cleared at entry and is not restored on failure.  The
+//! complete IRQ/full-online handoff remains an open integration gate.  Partial
+//! callback effects are retained, just as they are by the
 //! pinned callback; model-only failures are returned to the caller.
 
 use buddy::BuddyObjModel;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::sheaf::{SlubState, NR_POSSIBLE_CPUS};
 use crate::slab::SlabError;
@@ -540,7 +542,7 @@ pub fn cpuhp_offline(
         return Err(SlabError::CpuhpTransitionActive);
     }
     let guard = CpuhpTransitionGuard::new(state);
-    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, None)
+    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, None, None)
 }
 
 /// Run the offline walk with an explicit RCU owner. The destination must be a
@@ -554,6 +556,42 @@ pub fn cpuhp_offline_with_owner(
     destination: usize,
     owner: &mut dyn CpuhpRcuOwner,
 ) -> Result<(), SlabError> {
+    cpuhp_offline_with_owner_impl(state, model, zonelist, cpu, destination, owner, None)
+}
+
+/// Owner-driven offline walk with the architecture online mask cleared at
+/// the same `remove_cpu_from_maps` point as `state.cpu_online`.  The mask is
+/// updated before RCU reporting and before the caller's device-core commit;
+/// a later teardown error does not restore it.
+pub fn cpuhp_offline_with_owner_and_mask(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    destination: usize,
+    owner: &mut dyn CpuhpRcuOwner,
+    online_mask: &AtomicU64,
+) -> Result<(), SlabError> {
+    cpuhp_offline_with_owner_impl(
+        state,
+        model,
+        zonelist,
+        cpu,
+        destination,
+        owner,
+        Some(online_mask),
+    )
+}
+
+fn cpuhp_offline_with_owner_impl(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cpu: usize,
+    destination: usize,
+    owner: &mut dyn CpuhpRcuOwner,
+    online_mask: Option<&AtomicU64>,
+) -> Result<(), SlabError> {
     if cpu >= NR_POSSIBLE_CPUS {
         return Err(SlabError::CpuOutOfRange(cpu));
     }
@@ -561,7 +599,13 @@ pub fn cpuhp_offline_with_owner(
         return Err(SlabError::CpuhpTransitionActive);
     }
     if state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE {
-        return cpuhp_offline(state, model, zonelist, cpu);
+        let result = cpuhp_offline(state, model, zonelist, cpu);
+        if result.is_ok() {
+            if let Some(mask) = online_mask {
+                clear_online_mask(mask, cpu);
+            }
+        }
+        return result;
     }
     if state.cpuhp.callback(CPUHP_RCUTREE_PREP, true).is_some()
         || state.cpuhp.callback(CPUHP_RCUTREE_PREP, false).is_some()
@@ -577,7 +621,18 @@ pub fn cpuhp_offline_with_owner(
     owner.validate_at(cpu, destination, state.cpuhp.cpu_state[cpu])?;
     let guard = CpuhpTransitionGuard::new(state);
     let mut context = OfflineRcuContext { owner, destination };
-    cpuhp_offline_inner(&mut *guard.state, model, zonelist, cpu, Some(&mut context))
+    cpuhp_offline_inner(
+        &mut *guard.state,
+        model,
+        zonelist,
+        cpu,
+        Some(&mut context),
+        online_mask,
+    )
+}
+
+fn clear_online_mask(mask: &AtomicU64, cpu: usize) {
+    mask.fetch_and(!(1u64 << cpu), Ordering::SeqCst);
 }
 
 fn cpuhp_offline_inner(
@@ -586,6 +641,7 @@ fn cpuhp_offline_inner(
     zonelist: &[usize],
     cpu: usize,
     mut rcu: Option<&mut OfflineRcuContext>,
+    online_mask: Option<&AtomicU64>,
 ) -> Result<(), SlabError> {
     if cpu >= NR_POSSIBLE_CPUS {
         return Err(SlabError::CpuOutOfRange(cpu));
@@ -604,13 +660,16 @@ fn cpuhp_offline_inner(
     // x86 native_cpu_disable -> remove_cpu_from_maps runs before the
     // control-CPU CPUHP_SLUB_DEAD teardown (arch/x86/kernel/smpboot.c:1349-1372).
     state.cpu_online[cpu] = false;
+    if let Some(mask) = online_mask {
+        clear_online_mask(mask, cpu);
+    }
     if previous == CPUHP_OFFLINE {
         return Ok(());
     }
     if rcu.is_some() {
         // The outgoing CPU must not introduce a new reader after this point.
-        // The architecture's exact online-mask/IRQ handoff remains a separate
-        // integration boundary; the RCU report itself is deferred to the
+        // The optional architecture mask was cleared above; the IRQ handoff
+        // remains a separate integration boundary.  The RCU report itself is deferred to the
         // pinned idle-dead transition below.
         state.cpus[cpu].set_interrupts_enabled(false);
     }

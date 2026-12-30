@@ -1,0 +1,4 @@
+:100644 100644 c5e864e0 ce9a5c04 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 ab43a60f 8ac52f95 M	rust/drivers/base/src/cpudev.rs
+:100644 100644 d11f522a f590fc42 M	rust/drivers/base/tests/cpu_hotplug.rs
+:100644 100644 15874bfd 7f3a07f7 M	rust/mm/slub/src/cpuhp.rs

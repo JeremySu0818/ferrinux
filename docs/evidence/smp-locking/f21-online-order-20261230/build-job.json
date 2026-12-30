@@ -1,0 +1,23 @@
+{
+  "id": "4db9bf157398",
+  "state": "passed",
+  "started": 1798621439.9555829,
+  "head": "41db3af753074fc7bcd2ac1293960ada4213793a",
+  "snapshot": "live",
+  "why": "Build the F21 online-order candidate",
+  "work": "Build the x86 payload with the architecture mask cleared inside the offline walk",
+  "resume": "Run target Clippy, xtask verify, Q35 matrix, and the live remove/reinsert comparison",
+  "command": "cargo run --locked -p xtask -- build --milestone f21-online-order-20261230 --record build-record-f21-online-order-20261230.json",
+  "log": "/tmp/opencode/f21-online-order-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3834434,
+  "exit": 0,
+  "ended": 1798621454.8068118,
+  "delivered_at": 1798621454.9846346
+}

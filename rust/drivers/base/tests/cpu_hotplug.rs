@@ -16,14 +16,17 @@ use memblock::RegionList;
 use slub::cpuhp::{CPUHP_AP_IDLE_DEAD, CPUHP_OFFLINE};
 use slub::sheaf::SlubState;
 use slub::slab::SlabError;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 static UEVENT_FILTER_CALLS: AtomicUsize = AtomicUsize::new(0);
+static TEST_ONLINE_MASK: AtomicU64 = AtomicU64::new(0b11);
+static UEVENT_ONLINE_MASK: AtomicU64 = AtomicU64::new(0);
 
 fn counting_uevent_filter(_tab: &KobjectTable, _kid: kobject::Kid) -> bool {
     UEVENT_FILTER_CALLS.fetch_add(1, Ordering::SeqCst);
+    UEVENT_ONLINE_MASK.store(TEST_ONLINE_MASK.load(Ordering::SeqCst), Ordering::SeqCst);
     true
 }
 
@@ -144,6 +147,8 @@ fn device_world() -> Box<DeviceWorld> {
     // Observe the real kobject_uevent walk without adding upstream-only
     // offline/online state bits to the kobject model.
     world.tab.ksets[world.reg.devices_kset as usize].filter = Some(counting_uevent_filter);
+    TEST_ONLINE_MASK.store(0b11, Ordering::SeqCst);
+    UEVENT_ONLINE_MASK.store(0, Ordering::SeqCst);
     UEVENT_FILTER_CALLS.store(0, Ordering::SeqCst);
     world
 }
@@ -190,6 +195,7 @@ fn remove_offlines_cpu_through_production_owner() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[],
@@ -203,6 +209,7 @@ fn remove_offlines_cpu_through_production_owner() {
     assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
     assert!(!rcu::gp::rcu_data_cpus()[1].cpu_started);
     assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(UEVENT_ONLINE_MASK.load(Ordering::SeqCst), 0b01);
 
     // device_offline is idempotent after a complete offline transition; it
     // must not turn the remaining single-online-CPU state into -EBUSY.
@@ -212,6 +219,7 @@ fn remove_offlines_cpu_through_production_owner() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[],
@@ -268,6 +276,7 @@ fn remove_rejects_non_hotpluggable_cpu_before_mutation() {
             0,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[]
@@ -317,6 +326,7 @@ fn remove_retry_preserves_completed_owner_steps() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[]
@@ -329,6 +339,7 @@ fn remove_retry_preserves_completed_owner_steps() {
             0,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[]
@@ -339,6 +350,7 @@ fn remove_retry_preserves_completed_owner_steps() {
     assert!(!state.cpu_online[1]);
     assert!(hotplug.cpus[1].online);
     assert!(!world.model.devices[1].offline);
+    assert_eq!(TEST_ONLINE_MASK.load(Ordering::SeqCst), 0b01);
     assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
     hotplug
         .remove_cpu(
@@ -346,6 +358,7 @@ fn remove_retry_preserves_completed_owner_steps() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[],
@@ -378,6 +391,7 @@ fn remove_rejects_inconsistent_partial_state_before_mutation() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[]
@@ -527,6 +541,7 @@ fn remove_rejects_last_online_cpu() {
             1,
             &mut world.model,
             &mut world.tab,
+            &TEST_ONLINE_MASK,
             &mut state,
             &mut buddy,
             &[]

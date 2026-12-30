@@ -1,0 +1,34 @@
+F21 online-mask ordering comparison — 2026-12-30
+
+Pinned operation: remove_cpu_from_maps clears cpu_online before the
+control-CPU teardown and before device_offline emits KOBJ_OFFLINE and sets the
+device offline flag.
+
+Host counterexample (before.log):
+  offline uevent observed TEST_ONLINE_MASK=0b11
+  required pinned ordering: CPU1 cleared before publication => 0b01
+  result: FAILED (left 3, right 1)
+
+Repaired host regression:
+  offline uevent observed TEST_ONLINE_MASK=0b01
+  callback failure leaves TEST_ONLINE_MASK=0b01, device offline=false, and no
+  offline uevent; the later successful retry publishes once.
+  result: 10 focused tests passed; staged workspace 2251 passed.
+
+Live image and reference:
+  Rust image: 5acd5c0e833dbfaa1a91ee1fcc7ee90f2266822087bb67f62eb5104e9f7e74b3
+  Reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+  Both used q35/qemu64, 2048 MiB, -smp 3,maxcpus=4, and the same halt initramfs.
+
+  before:       possible=0x7 present=0x7 online=0x7
+  after delete: possible=0x7 present=0x5 online=0x5
+  after add:    possible=0x7 present=0x7 online=0x5
+  QMP OST:      remove source 3/status 132, then status 0;
+                add source 1/status 0
+  serial:       smpboot: CPU 1 is now offline
+                ACPI: CPU1 has been hot-added
+  QEMU exit:    0 after host quit
+
+The fixed-delay host QMP response/event interleaving is not a strict ordering
+claim.  The AP startup/online path, IRQ handoff, netlink uevent, permanent RCU
+producer, and the other documented SMP gates remain open.

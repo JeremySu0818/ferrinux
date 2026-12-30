@@ -39,6 +39,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The F21 follow-up clears the architecture online mask inside the owner walk,
+  before RCU reporting and the device-core offline commit; a later teardown
+  error leaves it cleared without publishing the device flag.  The pre-fix
+  uevent counterexample observed `0b11` instead of `0b01`.  Final workspace
+  passes 2,251 tests; build job `4db9bf157398` produced image `5acd5c0e…`, and
+  matrix job `0125d765043e` passes 20/20.  Running remove/reinsert masks and
+  messages match.  Full online/IRQ handoff, netlink uevent, permanent RCU
+  production, early removal, and ACPI enable-fail remain open; `smp` stays
+  `recheck`.  Evidence: `docs/evidence/smp-locking/f21-online-order-20261230/`.
 - The device-offline unit routes CPU removal through `device_offline()` and the
   production RCU owner, adds disabled/child checks and offline/online
   publication, and preserves device-core errnos.  Final workspace `RUN.log.gz`

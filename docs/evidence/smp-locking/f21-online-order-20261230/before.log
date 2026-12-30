@@ -1,0 +1,33 @@
+   Compiling drivers-base v0.0.0 (/home/jeremy/ferrinux/rust/drivers/base)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/cpu_hotplug.rs (target/debug/deps/cpu_hotplug-bf6e5c7ac78cc1b4)
+
+running 10 tests
+test error_classes_preserve_source_and_ost_status ... ok
+test pres_register_read_write_and_event_clear ... ok
+test device_offline_online_publish_and_failure_order ... ok
+test sync_read_does_not_grow_native_topology_for_firmware_slots ... ok
+test device_offline_rejects_online_child_before_callback ... ok
+test remove_rejects_inconsistent_partial_state_before_mutation ... ok
+test remove_rejects_non_hotpluggable_cpu_before_mutation ... ok
+test remove_rejects_last_online_cpu ... ok
+test remove_offlines_cpu_through_production_owner ... FAILED
+test remove_retry_preserves_completed_owner_steps ... ok
+
+failures:
+
+---- remove_offlines_cpu_through_production_owner stdout ----
+
+thread 'remove_offlines_cpu_through_production_owner' (3813905) panicked at drivers/base/tests/cpu_hotplug.rs:211:5:
+assertion `left == right` failed
+  left: 3
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    remove_offlines_cpu_through_production_owner
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p drivers-base --test cpu_hotplug`
