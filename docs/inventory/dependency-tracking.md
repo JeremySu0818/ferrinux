@@ -216,6 +216,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   enum, production outgoing-CPU RCU/uevent, and other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/offline-log-20261230/`.
+- The restored type-2 probe on image `2a554534…` confirms the pinned raw
+  idle-task panic before `..TIMER` versus Rust `timer-no-cfg`; the type-1
+  control matches `..TIMER` and orderly shutdown.  The mismatch and complete
+  C warning/register traces remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/type2-cfg-20261230/restored/`.
 - Local commit `8795dbdf` adds the XArray-backed IDA with real per-HID
   allocation and pinned range/lifecycle regressions.  Its final workspace
   exercise passes 2,195

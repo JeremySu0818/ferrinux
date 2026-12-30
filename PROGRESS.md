@@ -35,10 +35,10 @@ matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/no-IRQ/normal controls match;
 type 2 mismatch and other SMP gates stay open.  Evidence:
 `docs/evidence/smp-locking/mpc-default-20261230/`.
 
-Committed `a87bf5bb`: offline logging passed build `457fde67a030`, workspace
+Commit `a87bf5bb`: offline logging passed build `457fde67a030`, workspace
 `f77f390edc45` (2,248 tests), matrix `4de08ff55d06` (20/20), image `2a554534…`;
 masks/QMP/messages match. Early removal mismatches (reference keeps CPU1; Rust
-removes and panics). Other SMP gates open. Evidence:
+removes/panics). Type-2/other SMP gates open. Evidence:
 `docs/evidence/smp-locking/offline-log-20261230/`.
 
 ```sh

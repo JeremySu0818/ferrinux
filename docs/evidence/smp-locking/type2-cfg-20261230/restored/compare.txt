@@ -1,0 +1,27 @@
+Restored-image MPS default differential — 2026-12-30
+
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Rust image SHA-256: 2a554534477fbe19744e6cb5c66ad0d6c7999a290256a392f10a019a51b762b0
+Rust ELF SHA-256: efaa9a61981cfa9321fb9d57d5f5a914a559a4e01bfdfb2f039c1d270e3082ac
+Initrd: docs/evidence/smp-locking/late-mpc-20261230/noioapic-all-enabled.cpio
+Both probes used q35/qemu64, 2048 MiB, four CPUs, and live GDB MPF injection.
+
+Type 1 (neighboring control)
+  feature1=1, modified checksum=0x5a, MPC base=0xf66d0, length=208.
+  Reference and Rust both print Default MP configuration #1 and
+  ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=0 pin2=0, reach
+  FERRINUX-INIT: done, requesting orderly shutdown, and report no panic.
+  Both QEMU runs exited 99 through the init's debug-exit path.
+
+Type 2 (known unresolved mismatch)
+  feature1=2, modified checksum=0x59, MPC base=0xf66d0, length=208.
+  Reference prints Default MP configuration #2 and ExtINT, then reaches
+  Kernel panic - not syncing: Attempted to kill the idle task! before ..TIMER.
+  Rust prints the same default/ExtINT prefix, then stops at
+  FERRINUX-PANIC-MODEL: irq substrate timer-no-cfg out of model 0x0 before
+  ..TIMER.  Both probe receipts have completion_seen=false and panic_seen=true;
+  the reference receipt has qemu_exit=0 and the Rust receipt has qemu_exit=0.
+
+SEQUENCE_MATCH False for type 2.  The raw reference NULL dereference is not
+reproduced or replaced with a synthetic register/warning dump.  The mismatch
+remains open; the type-1 control and the restored Q35 matrix do not close it.

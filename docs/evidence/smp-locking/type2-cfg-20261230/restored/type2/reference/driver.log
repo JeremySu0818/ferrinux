@@ -1,0 +1,37 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffff835e98e0
+
+Thread 1 hit Breakpoint 1, 0xffffffff835e98e0 in mpparse_get_smp_config ()
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+MPF_INJECTION_VERIFIED {"mpf_verified": true, "mpf_base": "0xf66c0", "feature1": 2, "modified_checksum": "0x59", "mpc_base": "0xf66d0", "mpc_length": 208, "original_mpf": "5f4d505fd0660f0001045b0000000000", "modified_mpf": "5f4d505fd0660f000104590200000000"}
+[Inferior 1 (process 1) detached]
+
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd": "/home/jeremy/ferrinux/docs/evidence/smp-locking/late-mpc-20261230/noioapic-all-enabled.cpio",
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "smp": 4,
+  "breakpoint": "0xffffffff835e98e0",
+  "physical_mode_verified": true,
+  "gdb_dump_verified": true,
+  "mpf_verified": true,
+  "mpf_base": "0xf66c0",
+  "feature1": 2,
+  "modified_checksum": "0x59",
+  "mpc_base": "0xf66d0",
+  "mpc_length": 208,
+  "original_mpf": "5f4d505fd0660f0001045b0000000000",
+  "modified_mpf": "5f4d505fd0660f000104590200000000",
+  "default_line_seen": true,
+  "completion_seen": false,
+  "panic_seen": true,
+  "log": "/tmp/opencode/type2-restored-reference2/reference.log"
+}
