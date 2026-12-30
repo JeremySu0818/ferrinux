@@ -38318,7 +38318,14 @@ impl InitSyscallSink {
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
-        if level == net_core::netlink::SOL_SOCKET && optname == net_core::netlink::SO_OOBINLINE {
+        if level == net_core::netlink::SOL_SOCKET
+            && matches!(
+                optname,
+                net_core::netlink::SO_OOBINLINE
+                    | net_core::netlink::SO_REUSEADDR
+                    | net_core::netlink::SO_REUSEPORT
+            )
+        {
             if optlen < 4 {
                 return i64::from(net_core::uevent::EINVAL);
             }

@@ -206,6 +206,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   socket options, sysfs, allocation-failure injection, randomized CRNG parity,
   listener RCU lifecycle, and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-oob-20261231/`.
+- The reuse-option follow-up adds per-socket `SO_REUSEADDR` boolean state and
+  pinned non-INET `SO_REUSEPORT` rejection, with a netlink collision control.
+  Image `e9a1bcbf…` passes `xtask verify`; workspace job `cecec6e0a600` passes
+  2,364 tests with no failures or ignored cases; the combined normalized live
+  differential is `DIFF-PASS`; matrix job `fff59ded782b` passes 20/20. Other
+  socket options, sysfs, allocation-failure injection, randomized CRNG parity,
+  listener RCU lifecycle, and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-reuse-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

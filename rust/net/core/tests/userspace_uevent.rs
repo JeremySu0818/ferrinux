@@ -474,6 +474,77 @@ fn oob_inline_option_tracks_boolean_state() {
 }
 
 #[test]
+fn reuse_options_follow_netlink_sockopt_rules() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_REUSEADDR),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_REUSEPORT),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (0, 0), (2, 1), (-1, 1)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_REUSEADDR, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_REUSEADDR),
+            Ok(expected)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_REUSEPORT, 1),
+        Err(EOPNOTSUPP)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_REUSEPORT),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_REUSEPORT, -1),
+        Err(EOPNOTSUPP)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_REUSEPORT, 0),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_REUSEPORT),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_REUSEADDR, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
+fn reuseaddr_does_not_change_netlink_portid_collision() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let second = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_set_socket_option(first, SOL_SOCKET, SO_REUSEADDR, 1),
+        Ok(())
+    );
+    sockets.user_bind(first, address(100, 0)).unwrap();
+    assert_eq!(sockets.user_bind(second, address(100, 0)), Err(EADDRINUSE));
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

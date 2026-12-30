@@ -315,6 +315,8 @@ impl NetlinkSockets {
             kind: base_kind,
             nonblocking: kind & SOCK_NONBLOCK != 0,
             oob_inline: false,
+            reuseaddr: false,
+            reuseport: false,
             bound: false,
             portid: 0,
             groups: 0,
@@ -779,6 +781,8 @@ impl NetlinkSockets {
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
+            crate::netlink::SO_REUSEADDR => Ok(socket.reuseaddr as i32),
+            crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
             _ => Err(ENOPROTOOPT),
         }
@@ -863,9 +867,11 @@ impl NetlinkSockets {
         Ok(result)
     }
 
-    /// Set one of the bounded generic socket options.  `SO_OOBINLINE` stores
-    /// the C boolean normalization (`value != 0`) without changing netlink's
-    /// existing `MSG_OOB` rejection path.
+    /// Set one of the bounded generic socket options.  `SO_OOBINLINE` and
+    /// `SO_REUSEADDR` store the C boolean normalization (`value != 0`) without
+    /// changing netlink's existing `MSG_OOB` rejection or port-ID collision
+    /// rules.  This model has no INET socket producer, so enabling
+    /// `SO_REUSEPORT` returns `EOPNOTSUPP`; zero remains accepted.
     pub fn user_set_socket_option(
         &mut self,
         fd: u32,
@@ -874,12 +880,22 @@ impl NetlinkSockets {
         value: i32,
     ) -> Result<(), i32> {
         self.check_socket_fd(fd)?;
-        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_OOBINLINE {
+        if level != crate::netlink::SOL_SOCKET {
             return Err(ENOPROTOOPT);
         }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
-        socket.oob_inline = value != 0;
+        match optname {
+            crate::netlink::SO_OOBINLINE => socket.oob_inline = value != 0,
+            crate::netlink::SO_REUSEADDR => socket.reuseaddr = value != 0,
+            crate::netlink::SO_REUSEPORT => {
+                if value != 0 {
+                    return Err(EOPNOTSUPP);
+                }
+                socket.reuseport = false;
+            }
+            _ => return Err(ENOPROTOOPT),
+        }
         self.user_sockets[index] = Some(socket);
         Ok(())
     }

@@ -144,6 +144,16 @@ Evidence is in
 `docs/evidence/smp-locking/netlink-oob-20261231/`. Other socket options, sysfs,
 allocation-failure injection, and listener RCU lifecycle remain open.
 
+The reuse-option follow-up adds per-socket `SO_REUSEADDR` state and the pinned
+non-INET `SO_REUSEPORT` rejection, with a collision control showing that
+`SO_REUSEADDR` does not change netlink port-ID insertion. Image `e9a1bcbf…`
+passes `xtask verify`; workspace job `cecec6e0a600` passes 2,364 tests with no
+failures or ignored cases; the combined normalized live differential is
+`DIFF-PASS`; matrix job `fff59ded782b` passed 20/20 with one attempt per boot.
+Evidence is in `docs/evidence/smp-locking/netlink-reuse-20261231/`. Other socket
+options, sysfs, allocation-failure injection, and listener RCU lifecycle remain
+open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

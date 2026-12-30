@@ -11,9 +11,11 @@ pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
 /// `SOL_SOCKET` and the bounded generic socket options from the pinned UAPI.
 pub const SOL_SOCKET: u32 = 1;
+pub const SO_REUSEADDR: u32 = 2;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
 pub const SO_OOBINLINE: u32 = 10;
+pub const SO_REUSEPORT: u32 = 15;
 pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
@@ -182,6 +184,8 @@ pub struct UserNetlinkSocket {
     pub kind: u32,
     pub nonblocking: bool,
     pub oob_inline: bool,
+    pub reuseaddr: bool,
+    pub reuseport: bool,
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,
