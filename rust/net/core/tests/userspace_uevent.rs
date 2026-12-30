@@ -219,7 +219,7 @@ fn invalid_socket_bind_and_destination_inputs_are_not_success() {
     );
     let packet = request_packet(b"x");
     assert_eq!(
-        netlinks.user_sendmsg(fd, address(1, 1), &packet, &mut kobj),
+        netlinks.user_sendmsg(fd, address(1, 2), &packet, &mut kobj),
         Err(EOPNOTSUPP)
     );
 }
@@ -720,4 +720,42 @@ fn explicit_unicast_missing_peer_and_large_storage_are_not_success() {
         Err(ENOMEM)
     );
     assert_eq!(table.uevent_seqnum(), 0);
+}
+
+#[test]
+fn explicit_multicast_excludes_sender_and_destination_with_group_metadata() {
+    let (mut sockets, mut table) = initialized();
+    let destination = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let observer = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(destination, address(100, 1)).unwrap();
+    sockets.user_bind(observer, address(101, 1)).unwrap();
+    sockets.user_bind(sender, address(200, 1)).unwrap();
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 1), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
+    assert_eq!(sockets.uevent_queued(100), 1);
+    assert_eq!(sockets.uevent_queued(101), 1);
+    assert_eq!(sockets.uevent_queued(200), 0);
+    assert_eq!(sockets.uevent_message(100, 0), Some(&packet[..]));
+    assert_eq!(sockets.uevent_message(101, 0), Some(&packet[..]));
+    let first = sockets
+        .user_recvmsg(destination, 512, MSG_DONTWAIT)
+        .unwrap();
+    let second = sockets.user_recvmsg(observer, 512, MSG_DONTWAIT).unwrap();
+    assert_eq!(first.message.portid, 200);
+    assert_eq!(first.message.groups, 1);
+    assert_eq!(second.message.portid, 200);
+    assert_eq!(second.message.groups, 1);
+    assert_eq!(first.message.as_bytes(), &packet[..]);
+    assert_eq!(second.message.as_bytes(), &packet[..]);
 }

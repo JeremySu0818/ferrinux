@@ -94,7 +94,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   the default send-buffer limit. Image `a2bce43f…` passes `xtask verify`;
   workspace job `a167d66d4f64` passes 2,337 tests, the enhanced live
   differential is `DIFF-PASS`, and matrix job `2b64e08d27d3` passes 20/20.
-  Connected/multicast destinations, general socket families/options, blocking
+  Connected sockets and other group masks, general socket families/options, blocking
   waits, full skb/congestion behavior and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-scatter-20261231/`.
@@ -103,7 +103,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   mapped-page faults at copy time. Image `14180c09…` passes `xtask verify`;
   workspace job `04e9fa62bc1a` passes 2,341 tests, normal/overflow/copy-fault
   differentials are `DIFF-PASS`, and matrix job `3ba714bf1de7` passes 20/20.
-  Connected/multicast destinations, general socket families/options, blocking
+  Connected sockets and other group masks, general socket families/options, blocking
   waits, full skb/congestion behavior and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-recv-20261231/`.
@@ -112,8 +112,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `d0ad8610…` passes `xtask verify`; workspace job `3966be292cdc` passes 2,343
   tests, the exact 49-byte live payload comparison is `DIFF-PASS`, and matrix
   job `01a810268fea` passes 20/20. Larger user datagram storage, connected
-  sockets, multicast and the other SMP gates remain open; `smp` stays
+  sockets, other group masks and the other SMP gates remain open; `smp` stays
   `recheck`. Evidence: `docs/evidence/smp-locking/netlink-unicast-20261231/`.
+- The group-1 multicast follow-up adds sender/destination exclusion and
+  preserves the unicast or kernel-input leg with source group metadata. Image
+  `60d65248…` passes `xtask verify`; workspace job `64c84a69230e` passes 2,344
+  tests, both raw payload comparisons are `DIFF-PASS`, and matrix job
+  `cc11dfcd6b9f` passes 20/20 with one permitted PIT retry. Larger user
+  datagram storage, connected sockets, other group masks and the other SMP
+  gates remain open; `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/netlink-multicast-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

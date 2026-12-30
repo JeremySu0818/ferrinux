@@ -1,0 +1,15 @@
+SOCKET2=4: reference=True rust=True
+SOCKET3=5: reference=True rust=True
+BIND2=0: reference=True rust=True
+BIND3=0: reference=True rust=True
+UNICAST_SEND=49: reference=True rust=True
+UNICAST_RECV=49: reference=True rust=True
+MULTICAST_RECV_B=49: reference=True rust=True
+MULTICAST_CLOSE=0: reference=True rust=True
+UNICAST_CLOSE=0: reference=True rust=True
+NETLINK-PROBE:done: reference=True rust=True
+UNICAST_DATA_BEGIN: raw_payload_match=True reference_len=49 rust_len=49
+  seqnum_absent reference=True rust=True
+MULTICAST_DATA_B_BEGIN: raw_payload_match=True reference_len=49 rust_len=49
+  seqnum_absent reference=True rust=True
+DIFF-PASS

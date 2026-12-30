@@ -294,9 +294,9 @@ impl NetlinkSockets {
         if destination.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
-        // Multicast and connected-socket destinations remain a separate
-        // runtime unit.  A nonzero port ID with no group is explicit unicast.
-        if destination.groups != 0 {
+        // Only the registered uevent group is currently supported for
+        // multicast.  Other masks and connected-socket state remain open.
+        if destination.groups != 0 && destination.groups != UEVENT_GROUP {
             return Err(EOPNOTSUPP);
         }
         if !socket.bound {
@@ -307,8 +307,18 @@ impl NetlinkSockets {
         if packet_len > NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE {
             return Err(EMSGSIZE);
         }
-        if destination.pid != 0 {
-            return self.user_unicast_scattered(fd, destination.pid, packet);
+        if destination.groups != 0 {
+            self.user_multicast_scattered(fd, destination.pid, packet)?;
+            if destination.pid != 0 {
+                return self.user_unicast_scattered(
+                    fd,
+                    destination.pid,
+                    destination.groups,
+                    packet,
+                );
+            }
+        } else if destination.pid != 0 {
+            return self.user_unicast_scattered(fd, destination.pid, destination.groups, packet);
         }
 
         let mut offset = 0usize;
@@ -367,6 +377,59 @@ impl NetlinkSockets {
         Ok(packet_len)
     }
 
+    /// Deliver a raw group-1 multicast before the destination's unicast or
+    /// kernel-input leg.  The broadcast result is intentionally ignored, as in
+    /// netlink_sendmsg; per-listener overflow state remains observable.
+    fn user_multicast_scattered(
+        &mut self,
+        fd: u32,
+        destination_portid: u32,
+        packet: &dyn MessageSource,
+    ) -> Result<(), i32> {
+        let packet_len = packet.len();
+        if packet_len > UEVENT_MESSAGE_SIZE {
+            return Err(ENOMEM);
+        }
+        let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
+        packet.copy_to(0, &mut bytes[..packet_len])?;
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let sender_portid = self.user_sockets[index]
+            .expect("socket slot checked")
+            .portid;
+        let message = UeventMessage::new_from(sender_portid, UEVENT_GROUP, &bytes[..packet_len])?;
+        self.user_broadcast(message, destination_portid, sender_portid);
+        Ok(())
+    }
+
+    fn user_broadcast(
+        &mut self,
+        message: UeventMessage,
+        destination_portid: u32,
+        sender_portid: u32,
+    ) {
+        let mut dropped = 0usize;
+        for slot in &mut self.uevent_listeners {
+            let Some(listener) = slot else {
+                continue;
+            };
+            if listener.groups & UEVENT_GROUP == 0
+                || listener.portid == sender_portid
+                || listener.portid == destination_portid
+            {
+                continue;
+            }
+            if listener.len == UEVENT_QUEUE_LEN {
+                listener.pending_error = Some(ENOBUFS);
+                dropped += 1;
+                continue;
+            }
+            let tail = (listener.head + listener.len) % UEVENT_QUEUE_LEN;
+            listener.queue[tail] = message;
+            listener.len += 1;
+        }
+        self.uevent_dropped += dropped;
+    }
+
     /// Route one explicit user-to-user unicast datagram.  The existing inline
     /// queue owns raw messages up to UEVENT_MESSAGE_SIZE; larger user datagram
     /// storage remains an open obligation and returns ENOMEM rather than a
@@ -375,6 +438,7 @@ impl NetlinkSockets {
         &mut self,
         fd: u32,
         portid: u32,
+        groups: u32,
         packet: &dyn MessageSource,
     ) -> Result<usize, i32> {
         let packet_len = packet.len();
@@ -387,7 +451,7 @@ impl NetlinkSockets {
         let sender_portid = self.user_sockets[index]
             .expect("socket slot checked")
             .portid;
-        let message = UeventMessage::new_from(sender_portid, 0, &bytes[..packet_len])?;
+        let message = UeventMessage::new_from(sender_portid, groups, &bytes[..packet_len])?;
         self.uevent_unicast(portid, message)
     }
 

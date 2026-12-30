@@ -28,9 +28,10 @@ requests, default send-buffer checks, safe sink copies, and access_ok versus
 mapped-copy fault ordering. Send image `a2bce43f…` passed 2,337 tests and
 matrix `2b64e08d27d3` 20/20. Receive image `14180c09…` passed verify,
 workspace `04e9fa62bc1a` (2,341 tests), normal/overflow/copy-fault
-`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Explicit unicast image
-`d0ad8610…` passed 2,343 tests and matrix `01a81026` 20/20; final staged review and check
-passed. Next: connected/multicast destinations, general socket/sysfs, early
+`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Unicast `d0ad8610…` passed
+2,343 tests and multicast `60d65248…` passed 2,344 tests; multicast matrix `cc11dfcd6b9f`
+passed 20/20. Final staged review passed. Next: connected sockets, large datagrams,
+general socket/sysfs, early
 removal, type-2, production RCU, MPC/MSI/proc, and other vendor/heterogeneous
 AP paths. `smp` recheck.
 

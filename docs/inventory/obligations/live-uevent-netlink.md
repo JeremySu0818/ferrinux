@@ -53,8 +53,14 @@ The explicit-unicast follow-up preserves raw user datagrams and sender port IDs
 within the bounded inline queue. Image `d0ad8610…` passes `xtask verify`;
 workspace job `3966be292cdc` passes 2,343 tests, the exact 49-byte live
 payload comparison is `DIFF-PASS`, and matrix job `01a810268fea` passes 20/20.
-Evidence is in `docs/evidence/smp-locking/netlink-unicast-20261231/`. Larger
-user datagram storage, connected sockets and multicast remain open.
+Evidence is in `docs/evidence/smp-locking/netlink-unicast-20261231/`.
+
+The group-1 multicast follow-up adds sender/destination exclusion and preserves
+the unicast or kernel-input leg. Image `60d65248…` passes `xtask verify`;
+workspace job `64c84a69230e` passes 2,344 tests, both raw payload comparisons
+are `DIFF-PASS`, and matrix job `cc11dfcd6b9f` passes 20/20 with one permitted
+PIT retry. Evidence is in `docs/evidence/smp-locking/netlink-multicast-20261231/`.
+Larger user datagram storage, connected sockets and other group masks remain open.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and

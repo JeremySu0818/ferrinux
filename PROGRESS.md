@@ -19,10 +19,10 @@ The scattered-receive follow-up adds access_ok import ordering and scatter/gathe
 copies; image `14180c09…` passes verify, workspace job `04e9fa62bc1a` passes
 2,341 tests, normal/overflow/copy-fault differentials are `DIFF-PASS`, and matrix
 job `3ba714bf1de7` passes 20/20 (evidence `docs/evidence/smp-locking/netlink-recv-20261231/`).
-Final staged review and check passed. Explicit unicast image `d0ad8610…`
-passed 2,343 tests and matrix `01a81026` 20/20; final staged review and check passed.
-Remaining open gates:
-connected/multicast destinations and general socket/sysfs, heterogeneous AP,
+Unicast `d0ad8610…` passed 2,343 tests and multicast `60d65248…` passed
+2,344 tests; multicast matrix `cc11dfcd6b9f` passed 20/20. Final staged review passed.
+Remaining open gates: connected sockets, large datagrams and general
+socket/sysfs, heterogeneous AP,
 full RCU/IRQ/online, missing MADT, type-2 IRQ0 cfg fault discrepancy, DMA/SCSI
 and the other SMP gates.
 
