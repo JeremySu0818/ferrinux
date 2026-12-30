@@ -61,6 +61,7 @@ members = [
     "arch/x86/kernel/tsc",
     "arch/x86/kernel/signal",
     "arch/x86/kernel/apic",
+    "arch/x86/kernel/cpuid",
     "arch/x86/kernel/mpparse",
     "arch/x86/kernel/idt",
     "arch/x86/kernel/i8259",

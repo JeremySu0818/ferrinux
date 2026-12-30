@@ -5,8 +5,8 @@ use buddy::{
     PAGES_PER_SECTION, SECTION_MAP_SIZE,
 };
 use drivers_base::cpudev::{
-    register_cpu, CpuHotplugError, CpuHotplugState, CPU_CMD_DATA_OFFSET_RW, CPU_CMD_OFFSET_WR,
-    CPU_FLAGS_OFFSET_RW, CPU_SELECTOR_OFFSET_WR, CPU_SUBSYS,
+    register_cpu, CpuHotplugError, CpuHotplugState, CpuUeventData, CPU_CMD_DATA_OFFSET_RW,
+    CPU_CMD_OFFSET_WR, CPU_FLAGS_OFFSET_RW, CPU_SELECTOR_OFFSET_WR, CPU_SUBSYS,
 };
 use drivers_base::devcore::DeviceInit;
 use drivers_base::model::{DeviceModel, EBUSY};
@@ -141,7 +141,15 @@ fn device_world() -> Box<DeviceWorld> {
         0
     );
     for (cpu, hotpluggable) in [(0, false), (1, true)] {
-        let (_, ret) = register_cpu(&mut world.model, &mut world.tab, cpu, hotpluggable, true, 0);
+        let (_, ret) = register_cpu(
+            &mut world.model,
+            &mut world.tab,
+            cpu,
+            hotpluggable,
+            true,
+            0,
+            CpuUeventData::ZERO,
+        );
         assert_eq!(ret, 0);
     }
     // Observe the real kobject_uevent walk without adding upstream-only

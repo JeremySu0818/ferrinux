@@ -11,27 +11,25 @@ BIND and UNBIND callers. NETLINK_KOBJECT_UEVENT socket state, group-1
 listener queues, and the fourth postcore `kobject_uevent_init` cell are
 present; PF_NETLINK registration uses the real SocketCore producer.
 
-Final image `ed25dcae…` passes `xtask verify`, a metadata-complete
-2048 MiB `DIFF-PASS`, workspace `RUN-final2.log.gz` (2,275 tests), and final
-Q35 matrix job `08788e927025` (20/20). Normalized Clippy diagnostics match
-the isolated HEAD baseline. Evidence:
-`docs/evidence/smp-locking/uevent-netlink-20261230/README.md` and its raw
-workspace, boot, matrix, build and lint records.
+The earlier platform/PCI unit remains verified on image `ed25dcae…` (workspace
+2,275 tests and matrix `08788e927025` 20/20); its evidence is under
+`docs/evidence/smp-locking/uevent-netlink-20261230/`.
 
-Still open: CPU/PCI/auxiliary MODALIAS, multi-ID ACPI/OF aliases,
-devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
-synthetic events, general userspace netlink socket syscalls, namespaces,
-listener teardown, allocation-failure injection, initcall-blacklist
-variants, and full RCU/IRQ/online/early-timing/type-2 and other SMP gates.
-This unit does not claim complete userspace netlink or system-wide MODALIAS
-parity.
+The current CPU candidate adds a reusable `x86-cpuid` producer: raw CPUID
+words, scattered and speculation features, dependency clearing, forced masks,
+AMD family-0x0f canonicalization, and SMP common-mask reduction. Other
+vendor/family `c_init` paths return `Unsupported` rather than emitting a
+partial bitmap. Image `81eb4fac…` passes `xtask verify`; `RUN-final.log`
+passes 2,286 tests and final Q35 matrix `7a43df6fd1d3` passes 20/20. Six
+final-image production `cpu_uevent` callbacks (three ADD and three BIND) match
+the reference MODALIAS bytes; the BINDs also contain `DRIVER=processor`. Raw
+callback dumps and the comparison are in
+`docs/evidence/smp-locking/cpu-capability-20261230/uevent/final3/`.
 
-## CPU MODALIAS producer blocker
-
-The payload has CPUID leaf readers, but no complete `x86_capability` array or
-canonicalization path. A correct CPU MODALIAS producer must cover the direct
-CPUID leaves, scattered and speculation features, vendor `c_init`, dependency
-filtering, forced capabilities, and the SMP common-mask reduction. Do not
-hard-code a QEMU string or emit a raw partial bitmap. The next required input
-is a reviewed capability producer and canonicalization path, followed by a
-reference MODALIAS differential through the live CPU uevent caller.
+Still open: other vendor/family canonicalization, heterogeneous AP CPUID
+observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
+device-type variables, sysfs uevent show/store and synthetic events, general
+userspace netlink socket syscalls, namespaces, listener teardown,
+allocation-failure injection, initcall-blacklist variants, and full
+RCU/IRQ/online/early-timing/type-2 and other SMP gates.  The gdb callback
+observation does not claim general userspace sysfs/netlink parity.

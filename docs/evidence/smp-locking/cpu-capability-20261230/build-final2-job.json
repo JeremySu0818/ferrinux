@@ -1,0 +1,23 @@
+{
+  "id": "34e83832eaa8",
+  "state": "passed",
+  "started": 1798634958.6302986,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "Rebuild final CPU MODALIAS image after formatting-only cleanup",
+  "work": "Run the final immutable verification matrix and callback comparison",
+  "resume": "Inspect final artifact and make the local commit",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask --release -- build --milestone cpu-capability-final2-20261230 --record build-record-cpu-capability-final2-20261230.json",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-final2-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4178081,
+  "exit": 0,
+  "ended": 1798634970.7432435,
+  "delivered_at": 1798634970.9159594
+}

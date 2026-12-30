@@ -290,7 +290,8 @@ fn cpu_under_node_link_pair() {
             1,
             |i| i < 1,
             |_i| true,
-            |_i| 0
+            |_i| 0,
+            CpuUeventData::ZERO
         ),
         0
     );
@@ -441,7 +442,8 @@ fn f8c_cpu_devices_hotplug_and_vuln_balance() {
             4,
             |i| i < 4,
             |_i| true,
-            |_i| 0
+            |_i| 0,
+            CpuUeventData::ZERO
         ),
         0
     );

@@ -1,0 +1,9 @@
+[package]
+name = "x86-cpuid"
+version = "0.0.0"
+edition = "2021"
+description = "Pinned x86 CPUID capability collection and canonicalization"
+publish = false
+
+[lib]
+path = "src/lib.rs"

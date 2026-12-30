@@ -65,13 +65,18 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/rcu-offline-bridge-20261230/`.
 - The uevent/MODALIAS unit connects raw kobject environments and platform/
   single-HID aliases to NETLINK_KOBJECT_UEVENT group-1 queues, with the
-  pinned fourth postcore initcall and real PF_NETLINK registration. Final
-  image `ed25dcae…` passes workspace 2,275 tests and matrix `08788e927025`
-  20/20. CPU/PCI/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/
-  sysfs, listener lifecycle and full RCU/IRQ/online gates remain open.  CPU
-  MODALIAS is blocked pending a complete x86_capability producer and
-  canonicalization; do not substitute a hard-coded or raw partial bitmap.
-  `smp` stays `recheck`. Evidence:
+  pinned fourth postcore initcall and real PF_NETLINK registration. The
+  earlier image `ed25dcae…` remains verified at workspace 2,275 and matrix
+  `08788e927025` 20/20. The current AMD family-0x0f x86_capability candidate
+  adds raw/scattered/speculation collection, dependency and forced-mask
+  handling, SMP common-mask reduction, and live production-callback MODALIAS
+  evidence on image `81eb4fac…` (2,286 tests; final Q35 matrix `7a43df6fd1d3`
+  20/20). Other vendor/family and
+  heterogeneous AP canonicalization, auxiliary and multi-ID ACPI/OF MODALIAS,
+  general socket/sysfs, listener lifecycle and full RCU/IRQ/online gates
+  remain open; do not substitute a hard-coded or raw partial bitmap. `smp`
+  stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/cpu-capability-20261230/` and
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/

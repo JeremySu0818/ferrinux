@@ -43,6 +43,17 @@ evidence = ["docs/evidence/", "dist/build-record-mb*.json", "tests/golden/"]
 windows_ref = ["docs/design/boot-mid-window-slice.md", "docs/inventory/07-implementation-classification.md"]
 
 [[unit]]
+id = "crate-x86-cpuid"
+desc = "x86 CPUID capability collection, canonicalization and CPU MODALIAS production"
+upstream = ["arch/x86/kernel/cpu/common.c", "arch/x86/kernel/cpu/amd.c", "arch/x86/kernel/cpu/scattered.c", "arch/x86/kernel/cpu/cpuid-deps.c", "arch/x86/include/asm/cpufeatures.h", "arch/x86/include/asm/cpufeature.h", "drivers/base/cpu.c", "drivers/acpi/processor_driver.c"]
+symbols = ["get_cpu_cap", "init_scattered_cpuid_features", "init_speculation_control", "filter_cpuid_features", "check_cpufeature_deps", "apply_forced_caps", "early_init_amd", "init_amd", "reduce_common", "print_cpu_modalias", "cpu_uevent", "acpi_processor_driver_init"]
+rust = ["rust/arch/x86/kernel/cpuid/src/", "rust/arch/x86/kernel/cpuid/tests/producer.rs", "rust/drivers/base/src/cpudev.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (PayloadPlatform and CPU registration/hot-add wiring)"]
+status = "partial-model"
+deviations = ["high-level canonicalization currently admits only AMD family 0x0f; other vendor/family c_init returns Unsupported", "secondary identification currently reads CPUID in the BSP context; heterogeneous AP observation remains open", "live differential observes production cpu_uevent callbacks through gdb; general userspace sysfs/netlink remains open"]
+kconfig = ["CONFIG_X86_64", "CONFIG_SMP", "CONFIG_GENERIC_CPU_AUTOPROBE", "CONFIG_ACPI", "CONFIG_HOTPLUG_CPU"]
+evidence = ["docs/evidence/smp-locking/cpu-capability-20261230/"]
+
+[[unit]]
 id = "crate-xtask"
 desc = "build orchestration + image assembly + verifier (host tooling; no upstream code equivalent — replaces kbuild/Makefile portions, exception inventory)"
 upstream = ["arch/x86/boot/Makefile", "rust/arch/x86/boot/compressed/Makefile", "arch/x86/tools/relocs.c", "scripts/piggy"]

@@ -1,0 +1,23 @@
+{
+  "id": "8a472a02d931",
+  "state": "passed",
+  "started": 1798634826.6154985,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "Final Q35 matrix for explicit-subleaf CPU MODALIAS candidate",
+  "work": "Review lint and commit-message requirements while the immutable image runs the 20-check matrix",
+  "resume": "Inspect all 20 matrix results and raw logs, then make the local verified commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh cpu-capability-subleaf-matrix-20261230",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-subleaf-matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4168499,
+  "exit": 0,
+  "ended": 1798634841.6794767,
+  "delivered_at": 1798634841.8473685
+}

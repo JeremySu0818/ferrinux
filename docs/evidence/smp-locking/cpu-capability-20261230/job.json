@@ -1,0 +1,23 @@
+{
+  "id": "77c1e681433d",
+  "state": "passed",
+  "started": 1798633895.5332584,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "CPU capability producer and MODALIAS workspace verification",
+  "work": "Review raw CPUID canonicalization, CPU uevent publication, and processor binding while the full workspace runs",
+  "resume": "Inspect the workspace log and input identity, then build and run the live CPU differential",
+  "command": "env CARGO_BUILD_JOBS=24 cargo test --workspace --locked --manifest-path rust/Cargo.toml",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-workspace.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4146107,
+  "exit": 0,
+  "ended": 1798633906.7593095,
+  "delivered_at": 1798633906.888624
+}

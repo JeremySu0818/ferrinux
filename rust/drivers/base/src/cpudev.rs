@@ -26,6 +26,136 @@ use slub::cpuhp::{
 use slub::sheaf::SlubState;
 use slub::slab::SlabError;
 
+/// The x86 MODALIAS capability layout (`NCAPINTS` in the pinned
+/// `cpufeatures.h`).  Bug words are deliberately not part of this record:
+/// `print_cpu_modalias` iterates only the capability words.
+pub const CPU_MODALIAS_WORDS: usize = 22;
+
+/// Canonical boot-CPU data consumed by `cpu_uevent`.  Registration requires
+/// this value so a CPU device cannot be published with a missing producer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CpuUeventData {
+    pub vendor: u8,
+    pub family: u8,
+    pub model: u8,
+    pub capabilities: [u32; CPU_MODALIAS_WORDS],
+}
+
+impl CpuUeventData {
+    pub const ZERO: Self = Self {
+        vendor: 0,
+        family: 0,
+        model: 0,
+        capabilities: [0; CPU_MODALIAS_WORDS],
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CpuModaliasError {
+    Overflow,
+}
+
+fn put_modalias_bytes(
+    out: &mut [u8],
+    len: &mut usize,
+    bytes: &[u8],
+) -> Result<(), CpuModaliasError> {
+    if bytes.len() > out.len().saturating_sub(*len) {
+        return Err(CpuModaliasError::Overflow);
+    }
+    out[*len..*len + bytes.len()].copy_from_slice(bytes);
+    *len += bytes.len();
+    Ok(())
+}
+
+fn put_modalias_hex(
+    out: &mut [u8],
+    len: &mut usize,
+    value: u32,
+    width: usize,
+) -> Result<(), CpuModaliasError> {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    if width > out.len().saturating_sub(*len) {
+        return Err(CpuModaliasError::Overflow);
+    }
+    for shift in (0..width).rev() {
+        out[*len] = HEX[((value >> (shift * 4)) & 0xf) as usize];
+        *len += 1;
+    }
+    Ok(())
+}
+
+/// `print_cpu_modalias` over the canonical boot-CPU record.  The final
+/// newline is part of the string passed to `add_uevent_var`.
+pub fn format_cpu_modalias(
+    data: &CpuUeventData,
+    out: &mut [u8],
+) -> Result<usize, CpuModaliasError> {
+    let mut len = 0usize;
+    put_modalias_bytes(out, &mut len, b"cpu:type:x86,ven")?;
+    put_modalias_hex(out, &mut len, data.vendor as u32, 4)?;
+    put_modalias_bytes(out, &mut len, b"fam")?;
+    put_modalias_hex(out, &mut len, data.family as u32, 4)?;
+    put_modalias_bytes(out, &mut len, b"mod")?;
+    put_modalias_hex(out, &mut len, data.model as u32, 4)?;
+    put_modalias_bytes(out, &mut len, b":feature:")?;
+    for index in 0..CPU_MODALIAS_WORDS * 32 {
+        if data.capabilities[index / 32] & (1u32 << (index % 32)) == 0 {
+            continue;
+        }
+        if len + 7 >= out.len() {
+            return Err(CpuModaliasError::Overflow);
+        }
+        put_modalias_bytes(out, &mut len, b",")?;
+        put_modalias_hex(out, &mut len, index as u32, 4)?;
+    }
+    put_modalias_bytes(out, &mut len, b"\n")?;
+    Ok(len)
+}
+
+/// `cpu_subsys_match`: ACPI style match is the only successful leg.
+fn cpu_match(model: &DeviceModel, did: Did, vid: Vid) -> i32 {
+    let Some(device) = model.dev(did) else {
+        return 0;
+    };
+    let Some(driver) = model.drv(vid).and_then(|driver| driver.ty) else {
+        return 0;
+    };
+    let Some(ids) = driver.acpi_ids else {
+        return 0; // CONFIG_OF is unset; there is no OF fallback.
+    };
+    if !device.acpi_companion || device.acpi_hid_len == 0 {
+        return 0;
+    }
+    let hid = &device.acpi_hid[..device.acpi_hid_len as usize];
+    if ids.iter().any(|id| !id.is_empty() && name_eq(id, hid)) {
+        1
+    } else {
+        0
+    }
+}
+
+/// `cpu_uevent`: format the canonical boot record and append it as one
+/// NUL-terminated MODALIAS variable.  The newline before that NUL is
+/// observable in the raw netlink environment.
+fn cpu_uevent(
+    model: &DeviceModel,
+    _tab: &KobjectTable,
+    did: Did,
+    env: &mut kobject::UeventEnv,
+) -> i32 {
+    let Some(data) = model.dev(did).and_then(|device| device.cpu_uevent) else {
+        return ENODEV;
+    };
+    let mut buf = [0u8; 4096];
+    let Ok(len) = format_cpu_modalias(&data, &mut buf) else {
+        return ENOMEM;
+    };
+    // The upstream callback ignores add_uevent_var's return value.
+    let _ = env.add_parts(&[b"MODALIAS=", &buf[..len]]);
+    0
+}
+
 /// ≙ `const struct bus_type cpu_subsys` (cpu.c:394-402).
 /// .match = cpu_subsys_match — acpi_driver_match_device ONLY
 /// (:29-37; the ACPI leg is the recorded F.10 obligation — no cpu
@@ -33,14 +163,13 @@ use slub::slab::SlabError;
 pub static CPU_SUBSYS: BusType = BusType {
     name: b"cpu",
     dev_name: Some(b"cpu"),
-    match_fn: None, // ≙ the acpi-only match, modeled inert (recorded)
+    match_fn: Some(cpu_match),
     probe: None,
     remove: None,
     driver_override: false,
     offline_fn: true,
     online_fn: true,
-    // cpu_uevent's CPUID-derived MODALIAS remains an open unit.
-    uevent: None,
+    uevent: Some(cpu_uevent),
 };
 
 /// ≙ `struct cpu` (include/linux/cpu.h) — modeled fields (syscore,
@@ -75,10 +204,11 @@ pub fn register_cpu(
     hotpluggable: bool,
     online: bool,
     node_id: i32,
+    modalias: CpuUeventData,
 ) -> (Did, i32) {
     // :420-430 node_id, dev.id/bus/release, offline_disabled =
     // !hotpluggable, offline = !cpu_online.
-    let (did, e) = model.device_register(
+    let (did, e) = model.device_register_cpu(
         tab,
         &DeviceInit {
             name: None, // "cpu<num>" via bus->dev_name enumeration
@@ -92,6 +222,7 @@ pub fn register_cpu(
             offline: !online,
             offline_disabled: !hotpluggable,
         },
+        modalias,
     );
     if e != 0 {
         return (NONE, e); // :432-435 put_device already done
@@ -123,13 +254,22 @@ pub fn cpu_dev_register_generic(
     is_present: impl Fn(u32) -> bool,
     is_online: impl Fn(u32) -> bool,
     cpu_to_node: impl Fn(u32) -> i32,
+    modalias: CpuUeventData,
 ) -> i32 {
     for i in 0..nr_cpus {
         if !is_present(i) {
             continue;
         }
         let hotplug = i > 0; // ≙ arch_cpu_is_hotpluggable
-        let (_d, ret) = register_cpu(model, tab, i, hotplug, is_online(i), cpu_to_node(i));
+        let (_d, ret) = register_cpu(
+            model,
+            tab,
+            i,
+            hotplug,
+            is_online(i),
+            cpu_to_node(i),
+            modalias,
+        );
         // :587-589 pr_warn "register_cpu %d failed (%d)\n" unless
         // -EPROBE_DEFER (no defer source here).
         if ret != 0 && ret != -EPROBE_DEFER {
@@ -166,6 +306,7 @@ pub fn cpu_register_vulnerabilities(model: &mut DeviceModel, tab: &mut KobjectTa
 
 /// ≙ `cpu_dev_init()` (cpu.c:689-697). The subsys-system panic is
 /// a print record + nonzero return (payload halts).
+#[allow(clippy::too_many_arguments)] // the pinned init signature plus its required producer record
 pub fn cpu_dev_init(
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
@@ -174,13 +315,22 @@ pub fn cpu_dev_init(
     is_present: impl Fn(u32) -> bool,
     is_online: impl Fn(u32) -> bool,
     cpu_to_node: impl Fn(u32) -> i32,
+    modalias: CpuUeventData,
 ) -> i32 {
     let (root, e) = subsys_system_register(model, tab, &CPU_SUBSYS, system_kobj);
     if e != 0 || root == NONE {
         model.record_print(PRINT_CPU_PANIC_SUBSYS, b"cpu", b"", 0);
         return e;
     }
-    let e = cpu_dev_register_generic(model, tab, nr_cpus, is_present, is_online, cpu_to_node);
+    let e = cpu_dev_register_generic(
+        model,
+        tab,
+        nr_cpus,
+        is_present,
+        is_online,
+        cpu_to_node,
+        modalias,
+    );
     if e != 0 {
         return e;
     }

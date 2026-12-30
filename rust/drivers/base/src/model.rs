@@ -234,6 +234,9 @@ pub struct DeviceRec {
     pub platform: bool,
     /// ≙ the normal-header `pci_dev` fields consumed by `pci_uevent`.
     pub pci_uevent: Option<PciUeventData>,
+    /// Canonical x86 boot-CPU data consumed by `cpu_uevent`.  It is attached
+    /// before `device_add`, so the ADD event can observe it.
+    pub cpu_uevent: Option<crate::cpudev::CpuUeventData>,
     pub pname: [u8; kobject::NAME_MAX],
     pub pname_len: u8,
     /// ≙ `dev->driver_override.name` ("" = unset; device_match_driver_override).
@@ -466,6 +469,7 @@ const ZERO_DEV: DeviceRec = DeviceRec {
     offline_disabled: false,
     platform: false,
     pci_uevent: None,
+    cpu_uevent: None,
     pname: [0; kobject::NAME_MAX],
     pname_len: 0,
     override_len: 0,

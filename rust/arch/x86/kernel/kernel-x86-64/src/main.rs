@@ -14145,6 +14145,38 @@ fn cpuid_subleaf(index: u32, subleaf: u32) -> (u32, u32, u32, u32) {
     (a, b64 as u32, c, d)
 }
 
+/// Architectural operations used by the reusable x86 capability producer.
+/// Required MSR accesses remain raw: an unsupported access raises the same
+/// honest platform failure instead of becoming a zero capability value.
+struct PayloadPlatform;
+
+impl x86_cpuid::Platform for PayloadPlatform {
+    fn cpuid(&self, leaf: u32, subleaf: u32) -> [u32; 4] {
+        // Even subleaf 0 must be explicit: leaves such as 0x0b use ECX to
+        // select the subleaf, and cpuid_leaf deliberately leaves ECX
+        // undefined for ECX-invariant leaves.
+        let (a, b, c, d) = cpuid_subleaf(leaf, subleaf);
+        [a, b, c, d]
+    }
+
+    fn read_msr(&self, msr: u32) -> Result<u64, x86_cpuid::PlatformError> {
+        // The producer calls this only behind the pinned CPUID/vendor gates.
+        // A #GP is a loud platform failure, not an optional zero.
+        Ok(unsafe { rdmsr_leg(msr) })
+    }
+
+    fn write_msr(&self, msr: u32, value: u64) -> Result<(), x86_cpuid::PlatformError> {
+        wrmsr(msr, value);
+        Ok(())
+    }
+
+    fn read_pci_config(&self, bus: u8, slot: u8, func: u8, reg: u8) -> u32 {
+        // PCI device numbers are 0..31; devfn is (slot << 3) | function.
+        let devfn = slot.wrapping_shl(3) | func;
+        unsafe { cfg_l(bus, devfn, reg) }
+    }
+}
+
 /// `rdtsc` (asm/tsc.h) — the raw time-counter read of the quick PIT
 /// calibration and the tsc clocksource. No `nomem`: the conservative
 /// memory-clobber model keeps it ordered against the port-I/O asm
@@ -16147,6 +16179,30 @@ fn mb32_mitigations_fpu_window(zp: usize) {
     // unexpected EIBRS selection).
     if family != 0xf || !feat_fpu || !feat_fxsr || feat_xsave || feat_eibrs {
         panic_model_mitigations_fpu();
+    }
+
+    // AMD family 0x0f--0x12 whitelist rows clear NO_MELTDOWN and NO_SWAPGS;
+    // the existing window has already established that no PTI or XSAVE
+    // late-state leg is reachable on this pinned configuration.  Pass the
+    // validated bug/mode state, not a precomputed capability bitmap.
+    let late = x86_cpuid::LateBoot {
+        spectre_v1_bug: bug_spectre_v1,
+        spectre_v2_bug: bug_spectre_v2,
+        swapgs_bug: false,
+        meltdown_bug: false,
+        spectre_v1_auto: true,
+        spectre_v2_mode: if v2_eibrs {
+            x86_cpuid::SpectreV2Mode::Eibrs
+        } else {
+            x86_cpuid::SpectreV2Mode::Retpoline
+        },
+        pti_selected: false,
+        osxsave_enabled: false,
+        xcompacted_enabled: false,
+    };
+    unsafe {
+        core::ptr::addr_of_mut!(F_CPU_LATE_BOOT).write(late);
+        core::ptr::addr_of_mut!(F_CPU_PRODUCER_READY).write(true);
     }
 }
 
@@ -23220,6 +23276,25 @@ static mut F8B_REGISTRY: base::BaseRegistry = base::BaseRegistry::NEW;
 /// those ktypes exists, and this static outlives every consumer).
 static mut F8B_MODEL: base::model::DeviceModel = base::model::DeviceModel::NEW;
 
+/// Late state validated by the existing mitigation/FPU window.  The
+/// capability producer runs at CPU-device registration, after that window.
+static mut F_CPU_LATE_BOOT: x86_cpuid::LateBoot = x86_cpuid::LateBoot::none();
+static mut F_CPU_PRODUCER_READY: bool = false;
+static mut F_CPU_INFO: x86_cpuid::CpuInfo = x86_cpuid::CpuInfo::new();
+static mut F_CPU_FORCED: x86_cpuid::ForcedCaps = x86_cpuid::ForcedCaps::new();
+static mut F_CPU_MODALIAS: base::cpudev::CpuUeventData = base::cpudev::CpuUeventData::ZERO;
+
+fn f_cpu_uevent_data(info: &x86_cpuid::CpuInfo) -> base::cpudev::CpuUeventData {
+    let mut capabilities = [0u32; base::cpudev::CPU_MODALIAS_WORDS];
+    capabilities.copy_from_slice(&info.capability[..base::cpudev::CPU_MODALIAS_WORDS]);
+    base::cpudev::CpuUeventData {
+        vendor: info.vendor.id(),
+        family: info.family,
+        model: info.model,
+        capabilities,
+    }
+}
+
 /// F.9b-1: the PCI access-layer table (`pci_mmcfg_list`, the
 /// `raw_pci_ops`/`raw_pci_ext_ops` selectors, `pcibios_last_bus`,
 /// the print ring) — rust/drivers/pci over the LIVE conf1 ports and
@@ -23575,6 +23650,40 @@ fn f8b_driver_init() {
     if ncpus != possible.count_ones() as usize {
         panic_f8b_gate(b"possible-topology-drift");
     }
+    let late = unsafe {
+        if !core::ptr::addr_of!(F_CPU_PRODUCER_READY).read() {
+            panic_f8b_gate(b"cpu-capability-producer-not-run");
+        }
+        *core::ptr::addr_of!(F_CPU_LATE_BOOT)
+    };
+    let options = x86_cpuid::ProducerOptions::unknown();
+    let mut forced = x86_cpuid::ForcedCaps::new();
+    let mut boot_info =
+        match x86_cpuid::produce_with_forced(&PayloadPlatform, &options, late, &mut forced) {
+            Ok(info) => info,
+            Err(_) => panic_f8b_gate(b"cpu-capability-boot-production"),
+        };
+    // identify_secondary_cpu reduces each new CPU into boot_cpu_data.  The
+    // payload currently reads CPUID in the BSP context; heterogeneous AP
+    // identification remains an explicit open SMP gate, not a hidden claim.
+    for cpu in 0..base::model::NCPUS {
+        if cpu == 0 || (present >> cpu) & 1 == 0 {
+            continue;
+        }
+        let mut secondary =
+            match x86_cpuid::produce_with_forced(&PayloadPlatform, &options, late, &mut forced) {
+                Ok(info) => info,
+                Err(_) => panic_f8b_gate(b"cpu-capability-secondary-production"),
+            };
+        forced.apply(&mut boot_info);
+        x86_cpuid::reduce_common(&mut boot_info, &mut secondary);
+    }
+    let modalias = f_cpu_uevent_data(&boot_info);
+    unsafe {
+        core::ptr::addr_of_mut!(F_CPU_INFO).write(boot_info);
+        core::ptr::addr_of_mut!(F_CPU_FORCED).write(forced);
+        core::ptr::addr_of_mut!(F_CPU_MODALIAS).write(modalias);
+    }
     if base::cpudev::cpu_dev_init(
         model,
         tab,
@@ -23583,6 +23692,7 @@ fn f8b_driver_init() {
         |i| (present >> i) & 1 != 0,
         |i| (online >> i) & 1 != 0,
         |_i| 0,
+        modalias,
     ) != 0
     {
         panic_f8b_gate(b"cpu_dev_init leg");
@@ -28507,6 +28617,19 @@ static mut F13_HOTPLUG: base::cpudev::CpuHotplugState = base::cpudev::CpuHotplug
 /// across an AML evaluation or device-model callback.
 static mut F13_PROCESSOR_REG: acpi_parse::processor_add::ProcessorRegistry =
     acpi_parse::processor_add::ProcessorRegistry::new();
+static F13_PROCESSOR_ACPI_IDS: &[&[u8]] = &[b"LNXCPU", b"ACPI0007"];
+static F13_PROCESSOR_DRIVER: base::model::DriverType = base::model::DriverType {
+    name: b"processor",
+    bus: &base::cpudev::CPU_SUBSYS,
+    dd_probe: None,
+    dd_remove: None,
+    probe: None,
+    remove: None,
+    ids: &[],
+    acpi_ids: Some(F13_PROCESSOR_ACPI_IDS),
+    suppress_bind_attrs: false,
+};
+static mut F13_PROCESSOR_DRV_VID: base::model::Vid = base::model::NONE;
 static mut F13_PDC_FALLBACK: bool = false;
 static mut F13_ZONELIST: Mb9Zonelist = Mb9Zonelist {
     entries: [0; MB9_MAX_NR_ZONES],
@@ -29615,17 +29738,58 @@ fn f13_arch_register_cpu(cpu: usize) -> i32 {
     if cpu >= base::model::NCPUS {
         return -22;
     }
+    let late = unsafe {
+        if !core::ptr::addr_of!(F_CPU_PRODUCER_READY).read() {
+            return -19;
+        }
+        *core::ptr::addr_of!(F_CPU_LATE_BOOT)
+    };
+    let options = x86_cpuid::ProducerOptions::unknown();
+    let mut forced = unsafe { *core::ptr::addr_of!(F_CPU_FORCED) };
+    let mut boot_info = unsafe { *core::ptr::addr_of!(F_CPU_INFO) };
+    let mut secondary =
+        match x86_cpuid::produce_with_forced(&PayloadPlatform, &options, late, &mut forced) {
+            Ok(info) => info,
+            Err(_) => return -19,
+        };
+    forced.apply(&mut boot_info);
+    x86_cpuid::reduce_common(&mut boot_info, &mut secondary);
+    let modalias = f_cpu_uevent_data(&boot_info);
     let (_did, ret) = {
         let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
         let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        base::cpudev::register_cpu(model, tab, cpu as u32, cpu > 0, false, 0)
+        base::cpudev::register_cpu(model, tab, cpu as u32, cpu > 0, false, 0, modalias)
     };
     if ret != 0 {
         return ret;
     }
+    // Commit the reduced producer state only after the device registration
+    // succeeds; a failed hot-add must leave the prior common record intact.
+    unsafe {
+        core::ptr::addr_of_mut!(F_CPU_INFO).write(boot_info);
+        core::ptr::addr_of_mut!(F_CPU_FORCED).write(forced);
+        core::ptr::addr_of_mut!(F_CPU_MODALIAS).write(modalias);
+    }
     let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
     let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
     let _ = base::nodedev::register_cpu_under_node(model, tab, cpu as u32, 0, true);
+    0
+}
+
+/// `acpi_processor_driver_init`'s driver-registration leg.  The idle/cpufreq
+/// and CPUHP setup legs remain separate obligations; this function performs
+/// the real driver core registration and its automatic attach walk.
+fn f13_processor_driver_init() -> i32 {
+    if f13_acpi_disabled() {
+        return 0;
+    }
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+    let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+    let (vid, error) = base::drv::driver_register(model, tab, &F13_PROCESSOR_DRIVER);
+    if error != 0 || vid == base::model::NONE {
+        return if error != 0 { error } else { -12 };
+    }
+    unsafe { core::ptr::addr_of_mut!(F13_PROCESSOR_DRV_VID).write(vid) };
     0
 }
 
@@ -29823,11 +29987,25 @@ fn f13_publish_cpu_acpi_devices() {
 /// the real hot-add path instead of being silently omitted.
 fn f13_scan_processor_devices() {
     for cpu in 0..base::model::NCPUS {
-        if f13_cpu_entry(cpu, b"").is_err() {
-            continue;
-        }
+        let entry = match f13_cpu_entry(cpu, b"") {
+            Ok(entry) => entry,
+            Err(_) => continue,
+        };
         if f13_device_check(cpu).is_err() {
             panic_model_f13_acpi_events(b"initial-processor-scan", cpu as u64);
+        }
+        let used = unsafe {
+            let model = &*core::ptr::addr_of!(F8B_MODEL);
+            model.cpus.get(cpu).is_some_and(|rec| rec.used)
+        };
+        if used && !f13_processor_attached(cpu) {
+            // acpi_processor_add binds the companion even when the processor
+            // driver has not registered yet.  The later driver_register's
+            // automatic attach walk performs the actual BIND transition.
+            let device_declaration = matches!(entry.kind, aml::Kind::Device);
+            if f13_bind_cpu(cpu, device_declaration) < 0 {
+                panic_model_f13_acpi_events(b"initial-processor-companion", cpu as u64);
+            }
         }
     }
 }
@@ -32621,6 +32799,38 @@ fn mb46f_level6_device_run(zp: usize) {
             if &dv.pname[..dv.pname_len as usize] != b"LNXPWRBN:00"
                 || &dv.acpi_hid[..dv.acpi_hid_len as usize] != b"LNXPWRBN"
             {
+                panic_model_level6_device_run();
+            }
+        }
+    }
+
+    // ---- acpi_processor_driver_init6: registered after the button and
+    // before serial8250 in the pinned level-6 table.  Registration performs
+    // the real automatic attach walk over the companions published by the
+    // initial processor scan.
+    if !f13_acpi_disabled() {
+        if f13_processor_driver_init() != 0 {
+            panic_model_level6_device_run();
+        }
+        // Do not confuse successful registration with successful binding:
+        // every present CPU with a processor companion must name the real
+        // processor driver in its device record.
+        let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
+        for cpu in model.cpus.iter().filter(|rec| rec.used) {
+            let Some(device) = model.dev(cpu.dev) else {
+                panic_model_level6_device_run();
+            };
+            if !device.acpi_companion || device.acpi_hid_len == 0 {
+                continue;
+            }
+            let hid = &device.acpi_hid[..device.acpi_hid_len as usize];
+            if hid != b"LNXCPU" && hid != b"ACPI0007" {
+                continue;
+            }
+            let bound = model
+                .drv(device.driver)
+                .is_some_and(|driver| driver.name[..driver.name_len as usize] == b"processor"[..]);
+            if !bound {
                 panic_model_level6_device_run();
             }
         }

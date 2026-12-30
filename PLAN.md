@@ -24,8 +24,11 @@ Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
 ACPI and partial platform/PCI uevent verified; full RCU/uevent/online open.
-Next: CPU capability producer/canonicalization, auxiliary MODALIAS, socket,
-early removal, type-2, production RCU, MPC/MSI/proc. `smp` recheck.
+The AMD family-0x0f capability producer and live production-callback
+MODALIAS differential are implemented in the current candidate; other
+vendor/family and heterogeneous AP paths remain explicit open work.  Next:
+review/commit this candidate and run its Q35 matrix, then auxiliary MODALIAS,
+socket/sysfs, early removal, type-2, production RCU, MPC/MSI/proc. `smp` recheck.
 
 ## Dependency closure
 

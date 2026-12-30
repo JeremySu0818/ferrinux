@@ -1,0 +1,27 @@
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1100460
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL0 did=22 env=0x147b9d8
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL1 did=23 env=0x147b9d8
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL2 did=24 env=0x147b9d8
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL3 did=22 env=0x147cd88
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL4 did=23 env=0x147cd88
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+
+Thread 1 hit Breakpoint 1, 0x0000000001100460 in drivers_base::cpudev::cpu_uevent ()
+CALL5 did=24 env=0x147cd88
+0x00000000010fc73a in drivers_base::model::dev_uevent ()
+[Inferior 1 (process 1) detached]

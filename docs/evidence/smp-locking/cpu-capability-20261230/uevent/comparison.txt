@@ -1,0 +1,7 @@
+callback 0: MODALIAS exact; trailing newline+NUL; DRIVER=processor=False
+callback 1: MODALIAS exact; trailing newline+NUL; DRIVER=processor=False
+callback 2: MODALIAS exact; trailing newline+NUL; DRIVER=processor=False
+callback 3: MODALIAS exact; trailing newline+NUL; DRIVER=processor=True
+callback 4: MODALIAS exact; trailing newline+NUL; DRIVER=processor=True
+callback 5: MODALIAS exact; trailing newline+NUL; DRIVER=processor=True
+PASS: all six production uevent environments match the reference MODALIAS bytes

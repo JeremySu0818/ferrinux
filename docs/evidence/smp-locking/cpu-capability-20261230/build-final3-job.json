@@ -1,0 +1,23 @@
+{
+  "id": "2f45ad88ac03",
+  "state": "passed",
+  "started": 1798635016.4851303,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "Build frozen CPU MODALIAS candidate",
+  "work": "Run final image verification, matrix, and production callback comparison",
+  "resume": "Inspect final evidence and make the local commit",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask --release -- build --milestone cpu-capability-final3-20261230 --record build-record-cpu-capability-final3-20261230.json",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-final3-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4186208,
+  "exit": 0,
+  "ended": 1798635028.5502174,
+  "delivered_at": 1798635028.6590745
+}

@@ -4,6 +4,7 @@
 use drivers_base::auxiliary::auxiliary_bus_init;
 use drivers_base::bus::{bus_register, bus_unregister};
 use drivers_base::class::{class_register, class_unregister};
+use drivers_base::cpudev::{format_cpu_modalias, register_cpu, CpuUeventData, CPU_SUBSYS};
 use drivers_base::devcore::DeviceInit;
 use drivers_base::drv::{driver_register, driver_unregister};
 use drivers_base::faux::{faux_bus_init, faux_device_create, faux_device_destroy, FauxHooks};
@@ -1154,4 +1155,67 @@ fn platform_uevent_modalias_driver_and_unbind_follow_live_devices() {
         .unwrap();
     assert!(contains_bytes(unbind, b"DRIVER=uevent-drv\0"));
     assert!(!contains_bytes(unbind, b"MODALIAS="));
+}
+
+#[test]
+fn cpu_modalias_and_processor_bind_are_live_uevent_variables() {
+    static PROCESSOR_IDS: &[&[u8]] = &[b"LNXCPU"];
+    static PROCESSOR_DRIVER: DriverType = DriverType {
+        name: b"processor",
+        bus: &CPU_SUBSYS,
+        dd_probe: None,
+        dd_remove: None,
+        probe: Some(probe_ok),
+        remove: None,
+        ids: &[],
+        acpi_ids: Some(PROCESSOR_IDS),
+        suppress_bind_attrs: false,
+    };
+
+    let mut w = World::new();
+    let mut capture = UeventCapture::default();
+    // SAFETY: capture remains alive and is not concurrently accessed for the
+    // synchronous registration/bind operations in this test.
+    unsafe { w.tab.set_uevent_broadcast(&mut capture, capture_uevent) };
+    assert_eq!(bus_register(&mut w.model, &mut w.tab, &CPU_SUBSYS), 0);
+
+    let mut capabilities = [0u32; 22];
+    capabilities[0] = 0x178b_fbfd;
+    capabilities[3] = (1 << 4) | (1 << 20) | (1 << 21) | (1 << 25);
+    let data = CpuUeventData {
+        vendor: 2,
+        family: 0x0f,
+        model: 0x6b,
+        capabilities,
+    };
+    let (did, error) = register_cpu(&mut w.model, &mut w.tab, 0, false, true, 0, data);
+    assert_eq!(error, 0);
+    let mut expected = [0u8; 4096];
+    let expected_len = format_cpu_modalias(&data, &mut expected).unwrap();
+    let add = capture
+        .messages
+        .iter()
+        .find(|message| {
+            contains_bytes(message, b"ACTION=add\0") && contains_bytes(message, b"SUBSYSTEM=cpu\0")
+        })
+        .unwrap();
+    let mut modalias = b"MODALIAS=".to_vec();
+    modalias.extend_from_slice(&expected[..expected_len]);
+    modalias.push(0);
+    assert!(contains_bytes(add, &modalias));
+    assert!(contains_bytes(add, b"\n\0"));
+
+    w.model.set_acpi_companion(did, b"LNXCPU");
+    let (vid, error) = driver_register(&mut w.model, &mut w.tab, &PROCESSOR_DRIVER);
+    assert_eq!(error, 0);
+    assert_eq!(w.model.dev(did).unwrap().driver, vid);
+    let bind = capture
+        .messages
+        .iter()
+        .find(|message| {
+            contains_bytes(message, b"ACTION=bind\0") && contains_bytes(message, b"SUBSYSTEM=cpu\0")
+        })
+        .unwrap();
+    assert!(contains_bytes(bind, b"DRIVER=processor\0"));
+    assert!(contains_bytes(bind, &modalias));
 }

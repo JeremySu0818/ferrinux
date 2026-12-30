@@ -1,0 +1,23 @@
+{
+  "id": "7a43df6fd1d3",
+  "state": "passed",
+  "started": 1798635046.1102927,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "Final frozen-image Q35 matrix",
+  "work": "Verify all 20 boot comparisons and preserve raw logs before commit",
+  "resume": "Inspect final matrix and production callback evidence, then commit locally",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh cpu-capability-final3-matrix-20261230",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-final3-matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4187505,
+  "exit": 0,
+  "ended": 1798635061.3005512,
+  "delivered_at": 1798635061.4542015
+}

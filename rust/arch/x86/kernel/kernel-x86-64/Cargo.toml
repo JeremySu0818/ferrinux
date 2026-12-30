@@ -63,6 +63,7 @@ tsc = { path = "../tsc" }
 # F.7b adds the ioapic module (apic::ioapic), the 8259A PIC legs
 # (arch/x86/kernel/i8259) and the vector allocator (kernel/irq/matrix).
 apic = { path = "../apic" }
+x86-cpuid = { path = "../cpuid" }
 mpparse = { path = "../mpparse" }
 idt = { path = "../idt" }
 i8259 = { path = "../i8259" }

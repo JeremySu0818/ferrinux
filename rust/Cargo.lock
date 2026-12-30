@@ -330,6 +330,7 @@ dependencies = [
  "tsc",
  "vmalloc",
  "workqueue",
+ "x86-cpuid",
  "x86-hpet",
  "x86-irq",
  "x86-signal",
@@ -521,6 +522,10 @@ version = "0.0.0"
 dependencies = [
  "list",
 ]
+
+[[package]]
+name = "x86-cpuid"
+version = "0.0.0"
 
 [[package]]
 name = "x86-hpet"

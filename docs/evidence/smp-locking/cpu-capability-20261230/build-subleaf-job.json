@@ -1,0 +1,23 @@
+{
+  "id": "9cef8447d6f9",
+  "state": "passed",
+  "started": 1798634569.3262587,
+  "head": "5841301cbf9e4c4b456cdfd7c05c04d79beaa57c",
+  "snapshot": "live",
+  "why": "Rebuild CPU producer with explicit CPUID subleaf selection",
+  "work": "Verify that topology leaf 0x0b now produces XTOPOLOGY in the live guest",
+  "resume": "Repeat the gdb live-record comparison and then run the full workspace gate",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask --release -- build --milestone cpu-capability-subleaf-20261230 --record build-record-cpu-capability-subleaf-20261230.json",
+  "log": "/tmp/opencode/ferrinux-cpu-capability-subleaf-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4161540,
+  "exit": 0,
+  "ended": 1798634582.5914037,
+  "delivered_at": 1798634582.697414
+}

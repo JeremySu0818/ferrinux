@@ -114,6 +114,29 @@ impl DeviceModel {
         self.devices[did as usize].pci_uevent = Some(data);
     }
 
+    /// Attach the canonical CPU record before `device_add` publishes the
+    /// kobject and emits its ADD uevent.
+    pub fn set_cpu_uevent(&mut self, did: Did, data: crate::cpudev::CpuUeventData) {
+        self.devices[did as usize].cpu_uevent = Some(data);
+    }
+
+    /// CPU registration's `device_register` variant with the pre-publication
+    /// uevent record attached.  Other device types retain `device_register`.
+    pub fn device_register_cpu(
+        &mut self,
+        tab: &mut KobjectTable,
+        init: &DeviceInit,
+        data: crate::cpudev::CpuUeventData,
+    ) -> (Did, i32) {
+        let did = self.device_initialize(tab, init);
+        if did == NONE {
+            return (NONE, ENOMEM);
+        }
+        self.set_cpu_uevent(did, data);
+        let error = self.device_add(tab, did);
+        (did, error)
+    }
+
     /// Clear `ACPI_COMPANION(dev)` during `acpi_unbind_one` rollback.
     pub fn clear_acpi_companion(&mut self, did: Did) {
         let d = &mut self.devices[did as usize];
