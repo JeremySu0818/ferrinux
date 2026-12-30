@@ -34,6 +34,11 @@ pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
 pub const SO_OOBINLINE: u32 = 10;
 pub const SO_NO_CHECK: u32 = 11;
+/// Old and new receive-timestamp option numbers from the pinned UAPI.
+pub const SO_TIMESTAMP_OLD: u32 = 29;
+pub const SO_TIMESTAMPNS_OLD: u32 = 35;
+pub const SO_TIMESTAMP_NEW: u32 = 63;
+pub const SO_TIMESTAMPNS_NEW: u32 = 64;
 pub const SO_LINGER: u32 = 13;
 pub const SO_BSDCOMPAT: u32 = 14;
 pub const SO_REUSEPORT: u32 = 15;
@@ -274,6 +279,14 @@ pub struct UserNetlinkSocket {
     pub filter_locked: bool,
     /// `SOCK_SELECT_ERR_QUEUE`, controlled by `SO_SELECT_ERR_QUEUE`.
     pub select_err_queue: bool,
+    /// `SOCK_RCVTSTAMP`, controlled by the old/new `SO_TIMESTAMP` options.
+    pub rcv_tstamp: bool,
+    /// `SOCK_RCVTSTAMPNS`, controlled by the old/new `SO_TIMESTAMPNS` options.
+    pub rcv_tstamp_ns: bool,
+    /// `SOCK_TSTAMP_NEW`, retained when a timestamp option is disabled.
+    pub tstamp_new: bool,
+    /// `SOCK_TIMESTAMP`; global net timestamp enablement remains open.
+    pub timestamp: bool,
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,

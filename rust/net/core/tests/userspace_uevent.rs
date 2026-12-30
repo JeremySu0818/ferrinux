@@ -1056,6 +1056,87 @@ fn select_err_queue_option_tracks_valbool_state() {
 }
 
 #[test]
+fn timestamp_options_follow_pinned_flag_transitions() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let gets = |sockets: &mut NetlinkSockets, fd: u32| {
+        [
+            sockets
+                .user_socket_option(fd, SOL_SOCKET, SO_TIMESTAMP_OLD)
+                .unwrap(),
+            sockets
+                .user_socket_option(fd, SOL_SOCKET, SO_TIMESTAMPNS_OLD)
+                .unwrap(),
+            sockets
+                .user_socket_option(fd, SOL_SOCKET, SO_TIMESTAMP_NEW)
+                .unwrap(),
+            sockets
+                .user_socket_option(fd, SOL_SOCKET, SO_TIMESTAMPNS_NEW)
+                .unwrap(),
+        ]
+    };
+    assert_eq!(gets(&mut sockets, fd), [0; 4]);
+    for (opt, value, expected) in [
+        (SO_TIMESTAMP_OLD, 1, [1, 0, 0, 0]),
+        (SO_TIMESTAMP_NEW, 1, [0, 0, 1, 0]),
+        (SO_TIMESTAMPNS_OLD, 1, [0, 1, 0, 0]),
+        (SO_TIMESTAMPNS_NEW, 1, [0, 0, 1, 1]),
+        (SO_TIMESTAMP_OLD, 0, [0, 0, 0, 0]),
+        (SO_TIMESTAMP_NEW, 1, [0, 0, 1, 0]),
+        (SO_TIMESTAMP_OLD, 1, [1, 0, 0, 0]),
+        (SO_TIMESTAMPNS_NEW, 1, [0, 0, 1, 1]),
+        (SO_TIMESTAMPNS_NEW, 0, [0, 0, 0, 0]),
+        (SO_TIMESTAMPNS_OLD, 2, [0, 1, 0, 0]),
+        (SO_TIMESTAMP_NEW, -1, [0, 0, 1, 0]),
+    ] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, opt, value),
+            Ok(())
+        );
+        assert_eq!(gets(&mut sockets, fd), expected);
+    }
+    let socket = sockets.user_sockets[(fd - 3) as usize].unwrap();
+    assert!(socket.rcv_tstamp);
+    assert!(!socket.rcv_tstamp_ns);
+    assert!(socket.tstamp_new);
+    assert!(socket.timestamp);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_TIMESTAMP_OLD, 0),
+        Ok(())
+    );
+    let socket = sockets.user_sockets[(fd - 3) as usize].unwrap();
+    assert!(!socket.rcv_tstamp);
+    assert!(!socket.rcv_tstamp_ns);
+    assert!(socket.tstamp_new);
+    assert!(socket.timestamp);
+    assert_eq!(gets(&mut sockets, fd), [0; 4]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_TIMESTAMPNS_OLD, 2),
+        Ok(())
+    );
+    assert_eq!(gets(&mut sockets, fd), [0, 1, 0, 0]);
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_TIMESTAMPNS_OLD)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [1, 0, 0, 0, 0, 0, 0, 0]);
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(gets(&mut sockets, other), [0; 4]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_TIMESTAMP_OLD, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

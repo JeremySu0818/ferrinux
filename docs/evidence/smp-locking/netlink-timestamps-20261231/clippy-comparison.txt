@@ -1,0 +1,3 @@
+baseline_diagnostics= 43 candidate_diagnostics= 43
+baseline_only= 0 candidate_only= 0
+CLIPPY-BASELINE-PASS: target diagnostic multiset unchanged; no errors

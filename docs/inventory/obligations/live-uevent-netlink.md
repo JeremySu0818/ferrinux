@@ -367,6 +367,18 @@ no retries. Error-queue selection, delivery, and `EPOLLPRI` behavior remain open
 along with the other gates.
 Evidence: `docs/evidence/smp-locking/netlink-selecterr-20261231/`.
 
+The bounded `SO_TIMESTAMP`/`SO_TIMESTAMPNS` follow-up adds four old/new
+per-socket flag states and generic set/get routing with the pinned helper and
+get predicates, short-length, and fault behavior. Focused net-core tests pass
+71/71 in debug and release; workspace job `cf895a73034c` passed 2,396 tests with
+no failures or ignored cases. The preserved pre-change differential is
+intentionally `DIFF-FAIL`. Image `644de867ac90…` passes `xtask verify`; the
+complete live differential is `DIFF-PASS` at 4,281 bytes per side. Matrix job
+`ac64910687cc` passed 20/20 with no retries. Global timestamp enablement,
+`SO_TIMESTAMPING` records and PHC binding, timestamp generation, and ancillary
+delivery remain open, along with the other gates.
+Evidence: `docs/evidence/smp-locking/netlink-timestamps-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

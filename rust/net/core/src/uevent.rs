@@ -264,6 +264,20 @@ fn normalize_sndbuf(value: i32) -> i32 {
     (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
 }
 
+/// Apply the pinned `__sock_set_timestamps` transition for one old/new
+/// receive-timestamp option.  Disabling clears the receive flags but retains
+/// the format and `SOCK_TIMESTAMP` flags; global timestamp enablement is a
+/// separate, still-open operation.
+fn set_timestamp_flags(socket: &mut UserNetlinkSocket, new: bool, ns: bool, value: i32) {
+    let enabled = value != 0;
+    socket.rcv_tstamp = enabled;
+    socket.rcv_tstamp_ns = enabled && ns;
+    if enabled {
+        socket.tstamp_new = new;
+        socket.timestamp = true;
+    }
+}
+
 /// `netlink_realloc_groups` publishes the protocol's group count before a
 /// caller can observe a later validation or bind failure.  The bounded uevent
 /// protocol has 32 slots; the existing inline mask is their storage.
@@ -400,6 +414,10 @@ impl NetlinkSockets {
             rcvpriority: false,
             filter_locked: false,
             select_err_queue: false,
+            rcv_tstamp: false,
+            rcv_tstamp_ns: false,
+            tstamp_new: false,
+            timestamp: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -1050,6 +1068,16 @@ impl NetlinkSockets {
             crate::netlink::SO_RCVPRIORITY => Ok(socket.rcvpriority as i32),
             crate::netlink::SO_LOCK_FILTER => Ok(socket.filter_locked as i32),
             crate::netlink::SO_SELECT_ERR_QUEUE => Ok(socket.select_err_queue as i32),
+            crate::netlink::SO_TIMESTAMP_OLD => {
+                Ok((socket.rcv_tstamp && !socket.tstamp_new && !socket.rcv_tstamp_ns) as i32)
+            }
+            crate::netlink::SO_TIMESTAMPNS_OLD => {
+                Ok((socket.rcv_tstamp_ns && !socket.tstamp_new) as i32)
+            }
+            crate::netlink::SO_TIMESTAMP_NEW => Ok((socket.rcv_tstamp && socket.tstamp_new) as i32),
+            crate::netlink::SO_TIMESTAMPNS_NEW => {
+                Ok((socket.rcv_tstamp_ns && socket.tstamp_new) as i32)
+            }
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1345,6 +1373,18 @@ impl NetlinkSockets {
                 socket.filter_locked = value != 0;
             }
             crate::netlink::SO_SELECT_ERR_QUEUE => socket.select_err_queue = value != 0,
+            crate::netlink::SO_TIMESTAMP_OLD => {
+                set_timestamp_flags(&mut socket, false, false, value)
+            }
+            crate::netlink::SO_TIMESTAMP_NEW => {
+                set_timestamp_flags(&mut socket, true, false, value)
+            }
+            crate::netlink::SO_TIMESTAMPNS_OLD => {
+                set_timestamp_flags(&mut socket, false, true, value)
+            }
+            crate::netlink::SO_TIMESTAMPNS_NEW => {
+                set_timestamp_flags(&mut socket, true, true, value)
+            }
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);
