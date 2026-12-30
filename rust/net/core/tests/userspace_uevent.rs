@@ -705,6 +705,46 @@ fn broadcast_and_keepalive_options_track_boolean_state() {
 }
 
 #[test]
+fn lowat_options_follow_pinned_normalization_and_errors() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_RCVLOWAT),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_SNDLOWAT),
+        Ok(1)
+    );
+    for (value, expected) in [(0, 1), (7, 7), (-1, i32::MAX), (2, 2)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_RCVLOWAT, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_RCVLOWAT),
+            Ok(expected)
+        );
+    }
+    for value in [1, 0, -1] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_SNDLOWAT, value),
+            Err(ENOPROTOOPT)
+        );
+    }
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_SNDLOWAT),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_RCVLOWAT, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

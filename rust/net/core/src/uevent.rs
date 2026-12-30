@@ -321,6 +321,7 @@ impl NetlinkSockets {
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
+            rcvlowat: 1,
             linger_on: false,
             linger_time: 0,
             bound: false,
@@ -791,6 +792,8 @@ impl NetlinkSockets {
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
             crate::netlink::SO_REUSEADDR => Ok(socket.reuseaddr as i32),
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
+            crate::netlink::SO_RCVLOWAT => Ok(socket.rcvlowat),
+            crate::netlink::SO_SNDLOWAT => Ok(1),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
             _ => Err(ENOPROTOOPT),
         }
@@ -902,11 +905,13 @@ impl NetlinkSockets {
         Ok(result)
     }
 
-    /// Set one of the bounded generic socket options.  The boolean options
-    /// store the C normalization (`value != 0`) without changing netlink's
-    /// existing `MSG_OOB` rejection, port-ID collision, broadcast-delivery, or
-    /// keepalive-timer rules.  This model has no INET socket producer, so
-    /// enabling `SO_REUSEPORT` returns `EOPNOTSUPP`; zero remains accepted.
+    /// Set one of the bounded generic socket options.  Boolean options use the
+    /// C `valbool` normalization.  `SO_RCVLOWAT` maps negative values to
+    /// `INT_MAX` and zero to `1`; `SO_SNDLOWAT` is read-only and returns
+    /// `ENOPROTOOPT`.  The other bounded options preserve netlink's existing
+    /// rejection, collision, broadcast-delivery, and keepalive-timer rules.
+    /// Enabling `SO_REUSEPORT` returns `EOPNOTSUPP` for this non-INET model;
+    /// zero remains accepted.
     pub fn user_set_socket_option(
         &mut self,
         fd: u32,
@@ -931,6 +936,16 @@ impl NetlinkSockets {
                 }
                 socket.reuseport = false;
             }
+            crate::netlink::SO_RCVLOWAT => {
+                socket.rcvlowat = if value < 0 {
+                    i32::MAX
+                } else if value == 0 {
+                    1
+                } else {
+                    value
+                };
+            }
+            crate::netlink::SO_SNDLOWAT => return Err(ENOPROTOOPT),
             _ => return Err(ENOPROTOOPT),
         }
         self.user_sockets[index] = Some(socket);

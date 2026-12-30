@@ -173,6 +173,15 @@ live differential is `DIFF-PASS` at 4,578 bytes per side. Matrix job
 claims: netlink broadcast
 delivery and keepalive timer behavior remain open.
 
+The low-water-mark follow-up adds `SO_RCVLOWAT` state with the pinned negative
+to `INT_MAX` and zero to `1` normalization, plus constant `SO_SNDLOWAT` reads
+and `ENOPROTOOPT` set rejection. Image `8b11561b…` passes `xtask verify`; the
+complete normalized live differential is `DIFF-PASS` at 5,413 bytes per side.
+Workspace job `a539dc2b28cd` passed 2,369 tests with no failures or ignored
+cases. Matrix job `212266cf25e7` passed 20/20 with one attempt per boot.
+Receive-queue
+capacity and send-queue behavior remain outside this bounded claim.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

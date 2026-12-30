@@ -242,6 +242,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   allocation-failure injection, randomized CRNG parity, listener RCU lifecycle,
   and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-flags-20261231/`.
+- The low-water-mark follow-up adds `SO_RCVLOWAT` state with pinned negative to
+  `INT_MAX` and zero to `1` normalization, plus constant `SO_SNDLOWAT` reads and
+  `ENOPROTOOPT` set rejection. Image `8b11561b…` passes `xtask verify`; workspace
+  job `a539dc2b28cd` passes 2,369 tests with no failures or ignored cases; the
+  complete normalized differential is `DIFF-PASS` at 5,413 bytes per side.
+  Matrix job `212266cf25e7` passed 20/20 with one attempt per boot. Receive-queue
+  capacity, send-queue
+  behavior, other socket options, sysfs, allocation-failure injection,
+  randomized CRNG parity, listener RCU lifecycle, and other SMP gates remain
+  open. Evidence: `docs/evidence/smp-locking/netlink-lowat-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

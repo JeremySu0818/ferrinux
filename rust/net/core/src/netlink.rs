@@ -19,6 +19,8 @@ pub const SO_KEEPALIVE: u32 = 9;
 pub const SO_OOBINLINE: u32 = 10;
 pub const SO_LINGER: u32 = 13;
 pub const SO_REUSEPORT: u32 = 15;
+pub const SO_RCVLOWAT: u32 = 18;
+pub const SO_SNDLOWAT: u32 = 19;
 pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
 /// `CONFIG_HZ` from the pinned reference configuration, used by `SO_LINGER`.
@@ -209,6 +211,7 @@ pub struct UserNetlinkSocket {
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,
+    pub rcvlowat: i32,
     pub linger_on: bool,
     /// `sk_lingertime` in jiffies; disabling linger does not clear it.
     pub linger_time: u64,

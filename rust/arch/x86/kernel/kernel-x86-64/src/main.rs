@@ -38355,6 +38355,8 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_OOBINLINE
                     | net_core::netlink::SO_REUSEADDR
                     | net_core::netlink::SO_REUSEPORT
+                    | net_core::netlink::SO_RCVLOWAT
+                    | net_core::netlink::SO_SNDLOWAT
             )
         {
             if optlen < 4 {
