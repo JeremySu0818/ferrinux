@@ -1,0 +1,32 @@
+boot logs 8
+flag-2048.log bytes 26833 lines 391 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+flag-256.log bytes 26879 lines 392 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+flag-4096.log bytes 27395 lines 398 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+flag-512.log bytes 26731 lines 390 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+reg-2048.log bytes 26799 lines 391 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+reg-256.log bytes 26677 lines 390 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+reg-4096.log bytes 27445 lines 399 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+reg-512.log bytes 26697 lines 390 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2 exit 99 sentinels 0
+comparison files 20
+cmp-flag-2048-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-2048.log]) fail_lines 0
+cmp-flag-2048-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-2048-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-2048.log]) fail_lines 0
+cmp-flag-2048-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-256-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-256.log]) fail_lines 0
+cmp-flag-256-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-256-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-256.log]) fail_lines 0
+cmp-flag-256-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-4096-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-4096.log]) fail_lines 0
+cmp-flag-4096-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-4096-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-4096.log]) fail_lines 0
+cmp-flag-4096-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-512-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-512.log]) fail_lines 0
+cmp-flag-512-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-512-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-acpi-enable-disable-q35-20261230/logs/flag-512.log]) fail_lines 0
+cmp-flag-512-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-reg-2048.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-256.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-4096.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-512.txt VERDICT: DIFF-PASS fail_lines 0
+image sha256 b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2
+ERRORS 0

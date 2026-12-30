@@ -23,8 +23,8 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-F21 fixed; full RCU/uevent/online open. Next: ACPI enable-fail, early
-removal, type-2, production RCU/uevent, MPC/MSI/proc. `smp` recheck.
+ACPI bounded lineage verified; disabled PCI/full RCU/uevent/online open. Next:
+early removal, type-2, production RCU/uevent, MPC/MSI/proc. `smp` recheck.
 
 ## Dependency closure
 

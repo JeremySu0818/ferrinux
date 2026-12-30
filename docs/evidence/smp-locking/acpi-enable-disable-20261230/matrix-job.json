@@ -1,0 +1,23 @@
+{
+  "id": "f97e30e0612b",
+  "state": "passed",
+  "started": 1798621687.7878895,
+  "head": "373fcf232f54c6ae52780d531a153406cf9658d4",
+  "snapshot": "live",
+  "why": "Run the ACPI enable-disable Q35 matrix",
+  "work": "Audit all 20 comparisons and eight complete boots on immutable image b1179b49",
+  "resume": "Preserve matrix evidence and the bounded no-MCFG disabled-lineage result without claiming full pc parity",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh acpi-enable-disable-q35-20261230",
+  "log": "/tmp/opencode/acpi-enable-disable-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3848773,
+  "exit": 0,
+  "ended": 1798621702.6850705,
+  "delivered_at": 1798621702.8475635
+}

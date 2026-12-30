@@ -1,0 +1,23 @@
+{
+  "id": "a1c5a7d49bd7",
+  "state": "passed",
+  "started": 1798621624.6282067,
+  "head": "373fcf232f54c6ae52780d531a153406cf9658d4",
+  "snapshot": "live",
+  "why": "Build the ACPI enable-disable candidate",
+  "work": "Build the x86 payload with pinned subsystem-init placement and the bounded disable lineage",
+  "resume": "Run target Clippy, xtask verify, Q35 matrix, and the no-MCFG pc differential",
+  "command": "cargo run --locked -p xtask -- build --milestone acpi-enable-disable-20261230 --record build-record-acpi-enable-disable-20261230.json",
+  "log": "/tmp/opencode/acpi-enable-disable-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3846253,
+  "exit": 0,
+  "ended": 1798621634.5562522,
+  "delivered_at": 1798621634.781746
+}

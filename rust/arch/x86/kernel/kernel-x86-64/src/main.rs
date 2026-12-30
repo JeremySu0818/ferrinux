@@ -18485,7 +18485,9 @@ fn mb35_device_probe_window(zp: usize) {
     // other ring shape is drift (fail loud, B-35-1).
     let root = acpi_root();
     let mcfg = acpi_find_table(&root, b"MCFG");
-    let mcfg_present = mcfg != 0;
+    // disable_acpi also sets acpi_pci_disabled; MCFG/ECAM is not registered
+    // in that state, while the independent conf1 probe still runs.
+    let mcfg_present = mcfg != 0 && !f13_acpi_pci_disabled();
     let mut nent = 0usize;
     let mut mcfg_entries = [pci::McfgEntry {
         address: 0,
@@ -18786,15 +18788,17 @@ All kprobes are optimized if possible.",
     // 46: the three static entries, all enable=true) → the
     // acpi_install_interface loop (:195-216, pr_fmt "ACPI: ")
     // prints each in table order.
-    record(|co| {
-        co.bytes(b"ACPI: Added _OSI(Module Device)");
-    });
-    record(|co| {
-        co.bytes(b"ACPI: Added _OSI(Processor Device)");
-    });
-    record(|co| {
-        co.bytes(b"ACPI: Added _OSI(Processor Aggregator Device)");
-    });
+    if !f13_acpi_disabled() {
+        record(|co| {
+            co.bytes(b"ACPI: Added _OSI(Module Device)");
+        });
+        record(|co| {
+            co.bytes(b"ACPI: Added _OSI(Processor Device)");
+        });
+        record(|co| {
+            co.bytes(b"ACPI: Added _OSI(Processor Aggregator Device)");
+        });
+    }
 
     // Boot verification pass (silent on success): the composed
     // firmware state vs the pinned VM golden (§16; drift = fail
@@ -27991,6 +27995,28 @@ static mut F13_NOTIFY_LAST_OST_ERROR: Option<AcpiErr> = None;
 static F13_SYSTEM_RUNNING: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
+// x86 `disable_acpi()` (arch/x86/include/asm/acpi.h:50-55).  These are the
+// three independent flags, not a synthetic ACPI-disabled boot output.
+static F13_ACPI_DISABLED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+static F13_ACPI_PCI_DISABLED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+static F13_ACPI_NOIRQ: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+fn f13_acpi_disabled() -> bool {
+    F13_ACPI_DISABLED.load(core::sync::atomic::Ordering::SeqCst)
+}
+
+fn f13_acpi_pci_disabled() -> bool {
+    F13_ACPI_PCI_DISABLED.load(core::sync::atomic::Ordering::SeqCst)
+}
+
+fn f13_disable_acpi() {
+    F13_ACPI_DISABLED.store(true, core::sync::atomic::Ordering::SeqCst);
+    F13_ACPI_PCI_DISABLED.store(true, core::sync::atomic::Ordering::SeqCst);
+    F13_ACPI_NOIRQ.store(true, core::sync::atomic::Ordering::SeqCst);
+}
+
 /// `acpi_sci_irq` + `acpi_irq_handler`/`acpi_irq_context`
 /// (osl.c:72/:92-93).
 static mut F13_OSL: acpi_acpica::osl::OslSciState = acpi_acpica::osl::OslSciState {
@@ -29687,10 +29713,14 @@ fn f13_sci_setup_irq(irq: u32) -> i32 {
 /// path: the LIVE SCI_EN seed is 0 (probe CNT=0000) so the
 /// transition leg runs (SMI write + the sanity loop confirming at
 /// retry 0 — any slower and C's "Platform took…" WARNING would
-/// enter the stream); every other outcome is fail-loud.
-fn f13a_acpi_subsystem_init() {
+/// enter the stream).  `NoHwResponse` follows the pinned disable_acpi
+/// lineage; every other outcome remains fail-loud.
+fn f13a_acpi_subsystem_init() -> bool {
     use acpi_acpica::hw;
 
+    if f13_acpi_disabled() {
+        return false;
+    }
     let root = acpi_root();
     let fadt_addr = acpi_find_table(&root, b"FACP");
     if fadt_addr == 0 {
@@ -29751,12 +29781,27 @@ fn f13a_acpi_subsystem_init() {
             // WARNING is not in the golden.
             panic_model_f13_acpi_events(b"enable-slow", u64::from(retry));
         }
+        Err(acpi_acpica::AStatus::NoHwResponse) => {
+            // ACPICA's sanity-loop failure is logged before bus.c prints its
+            // own error and calls disable_acpi().  Do not turn this into a
+            // synthetic successful ACPI enable or invent later ACPI output.
+            record_err(|co| {
+                co.bytes(b"ACPI Error: Hardware did not enter ACPI mode (20260408/evxfevnt-79)");
+            });
+            record_warn(|co| {
+                co.bytes(b"ACPI Warning: AcpiEnable failed (20260408/utxfinit-147)");
+            });
+            record_err(|co| co.bytes(b"ACPI: Unable to enable ACPI"));
+            f13_disable_acpi();
+            return false;
+        }
         Err(status) => panic_model_f13_acpi_events(b"enable-fail", status as u64),
     }
     // The §5 endstate: SCI_EN reads back set.
     if hw::hw_get_mode(&mut F13Ports, &pm1, fadt.smi_command) != hw::SysMode::Acpi {
         panic_model_f13_acpi_events(b"sci-en-readback", 0);
     }
+    true
 }
 
 /// The chip access seam (design §4): the REAL controller legs.
@@ -34210,6 +34255,10 @@ fn mb5c_memory_accounting(zp: usize) {
         // order). Sizing reuses the mb14 statics (threaded above).
         mb26_pid_security_vfs_window(hash_nr_kernel_pages, hash_nr_all_pages, zp);
 
+        // init/main.c:1198: acpi_subsystem_init precedes rest_init and the
+        // CPU0/SMP bring-up.  Keep its result for the later acpi_init window.
+        let acpi_enabled = f13a_acpi_subsystem_init();
+
         // --- M-B.31: the smpboot CPU0 announce (golden L138 — the
         // runtime CPUID brand via the get_model_name mirror + the
         // signature decode; design boot-mid-window-slice.md §12).
@@ -34386,17 +34435,6 @@ fn mb5c_memory_accounting(zp: usize) {
         // quintet is the B-35-2 cross-CPU-MSR deferral).
         mb35_device_probe_window(zp);
 
-        // --- F.13a phase 1 (silent, BEFORE the acpi_init window):
-        // `acpi_subsystem_init`'s `acpi_enable_subsystem(~
-        // ACPI_NO_ACPI_ENABLE)` — the ONLY leg is `acpi_enable()`
-        // (the design §1 position; upstream reaches it from the
-        // start_kernel era, necessarily before subsys_initcall
-        // acpi_init = the window below). The LIVE transition writes
-        // SMI_CMD(0xB2)=FADT.acpi_enable(0x02); QEMU piix4 sets
-        // SCI_EN, confirmed at sanity-retry 0 (silent — the golden
-        // has no "Platform took…" WARNING).
-        f13a_acpi_subsystem_init();
-
         // --- M-B.36-F: the ACPI table-load / namespace / PCI-root
         // window (golden L176, L178-L184, L188-L195 — the FUNCTIONAL
         // acpi-parse production of the AML table count, sleep-state
@@ -34407,7 +34445,13 @@ fn mb5c_memory_accounting(zp: usize) {
         // deferral; since F.13a/b the window additionally runs the
         // enable_subsystem phase-2 + scan-era GPE-enable legs, docs/
         // design/f13-acpi-sci-pm1-gpe.md).
-        mb36f_acpi_window(zp);
+        if acpi_enabled {
+            mb36f_acpi_window(zp);
+        } else {
+            // acpi_init's disabled branch.  The disabled PCI enumeration path
+            // is not implemented; mb37f below retains its explicit gate.
+            record(|co| co.bytes(b"ACPI: Interpreter disabled."));
+        }
 
         // --- M-B.37-F: the functional PCI host-bridge / bus-0
         // enumeration window (golden L197-L216 — the six device
@@ -34431,11 +34475,13 @@ fn mb5c_memory_accounting(zp: usize) {
         // buffers, and the _DIS BitOr(0x80) PIRQRC writes executed
         // exactly as acpi_pci_link_add does; design
         // boot-mid-window-slice.md §19 + f9-pci-notes.md §11).
-        mb38f_interrupt_link_window();
-        // acpi_scan_init registers the processor handler after the link
-        // handler and then walks the namespace.  Attach only entries that
-        // do not already have a present CPU device.
-        f13_scan_processor_devices();
+        if acpi_enabled {
+            mb38f_interrupt_link_window();
+            // acpi_scan_init registers the processor handler after the link
+            // handler and then walks the namespace.  Attach only entries that
+            // do not already have a present CPU device.
+            f13_scan_processor_devices();
+        }
 
         // --- M-B.39-F: the level-4 initcall window (golden L233-L250
         // — the iommu/SCSI/USB/pps/ptp/ALSA/NetLabel cluster plus the

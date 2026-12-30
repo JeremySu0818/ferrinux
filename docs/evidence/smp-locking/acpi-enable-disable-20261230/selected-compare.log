@@ -1,0 +1,18 @@
+reference-control
+ACPI Error: Hardware did not enter ACPI mode (20260408/evxfevnt-79)
+ACPI Warning: AcpiEnable failed (20260408/utxfinit-147)
+ACPI: Unable to enable ACPI
+smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+PCI: Using configuration type 1 for base access
+ACPI: Interpreter disabled.
+rust
+ACPI Error: Hardware did not enter ACPI mode (20260408/evxfevnt-79)
+ACPI Warning: AcpiEnable failed (20260408/utxfinit-147)
+ACPI: Unable to enable ACPI
+smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+PCI: Using configuration type 1 for base access
+ACPI: Interpreter disabled.
+selected_sequences_equal True
+reference_control_completion True
+rust_model_panic True
+fresh_reference_capture_note Fresh reference retries were truncated at FERRINUX-INIT: uname ... releas; see reference-truncated*.log

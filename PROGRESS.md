@@ -40,9 +40,9 @@ Commit `128ce13b`: no-MCFG build `2ef604434591`, workspace `b9b285d86524`
 matches. Early removal and ACPI enable-fail mismatches remain. Type-2/other
 SMP gates open. Evidence: `docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/`.
 
-F21: 2,251 tests; build `4db9bf157398`, matrix `0125d765043e`
-20/20. F21 ordering fixed; RCU/uevent/online and ACPI enable-fail open.
-`docs/evidence/smp-locking/f21-online-order-20261230/`.
+ACPI: 2,251 tests; build `a1c5a7d49bd7`, matrix `f97e30e0612b` 20/20.
+Disabled PCI/RCU/uevent/online and early removal open.
+`docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296

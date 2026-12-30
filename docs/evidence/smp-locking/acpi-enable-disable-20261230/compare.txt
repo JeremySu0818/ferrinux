@@ -1,0 +1,27 @@
+Non-Q35 no-MCFG ACPI enable-failure comparison — 2026-12-30
+
+Rust image: b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2
+Reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Both probes used machine pc, qemu64, 2048 MiB, four CPUs, the same initramfs,
+and the verified relocated 208-byte MPC table crossing 0xf7000.
+
+Selected observations matching in order:
+  ACPI Error: Hardware did not enter ACPI mode (20260408/evxfevnt-79)
+  ACPI Warning: AcpiEnable failed (20260408/utxfinit-147)
+  ACPI: Unable to enable ACPI
+  smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ ...
+  PCI: Using configuration type 1 for base access
+  ACPI: Interpreter disabled.
+
+The earlier complete reference control from the identical no-MCFG probe
+continues through PCI enumeration and reaches FERRINUX-INIT: done, requesting
+orderly shutdown.  Fresh reference retries were truncated at
+`FERRINUX-INIT: uname ... releas`; those captures are retained but are not used
+as completion evidence.  Rust then stops at the existing
+`FERRINUX-PANIC-MODEL: pci-enumeration window out of model` gate.  No disabled
+PCI enumeration, later ACPI output, or orderly completion was fabricated.
+
+This is a bounded partial result, not full pc parity.  Existing independent
+differences such as the NVS registration line, calibration/audit deferrals,
+memory figures, and the remaining disabled PCI path stay open.  Raw logs and
+probe receipts are in this directory; the Q35 matrix receipt is separate.
