@@ -39,7 +39,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
-- The initrd-scan revision implements copied-blob override consumption and
+- Local commit `0e9ba1d0` implements copied-blob override consumption and
   physical installation before `initmem_init`, including the equal/older
   revision bit transition.  Its revised workspace exercise passes 2,199 tests
   with zero failures or ignored cases, and fresh standard/equal-revision

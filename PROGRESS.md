@@ -4,7 +4,7 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-The initrd-scan revision implements copied-blob override/scan transitions,
+Local commit `0e9ba1d0` implements copied-blob override/scan transitions,
 including consumption before equal/older revision rejection and the
 pre-`initmem_init` install position.  Its workspace exercise passed 2,199 tests
 with no failures or ignored cases; fresh standard/equal-revision pinned

@@ -20,9 +20,9 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after the initrd-scan revision
+## Current milestone after 0e9ba1d0
 
-Keep `smp` active/`recheck`.  The revised scan has 2,199 workspace tests,
+Keep `smp` active/`recheck`.  Commit `0e9ba1d0` has 2,199 workspace tests,
 fresh pinned differentials, and build/verify on image `a107e845…`.
 Matrix `18405dbe2813` failed 18/20 on a truncated capture; two independent
 retries passed the affected checks.  Fresh matrix `29f182ec8959` passed 20/20
