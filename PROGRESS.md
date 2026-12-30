@@ -23,15 +23,16 @@ final2 capture and successful diagnostic are preserved separately.  Workspace
 `workspace-final2-20261230.log.gz` passed 2,228 tests.  The missing-MADT
 control remains partial.
 
-The late-MPC candidate connects valid entries through the real late
-caller and handles the no-IO-APIC MPS path.  Build `0423bd060dbc` verified image
+Committed unit `a9fd8023` connects valid entries through the real late caller
+and handles the no-IO-APIC MPS path.  Build `0423bd060dbc` verified image
 `e147c9e1…`; workspace `2c0138d6fc7c` passed 2,232 tests; matrix `f6a86c918480`
 passed 20/20 (eight boots, attempt 1).  Both controls shut down; disabled CPU3
 hot-add remains open.  Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`.
 
-Open: MPC dump/default/malformed paths, repeated warnings, hot-add/RCU/uevent,
-MSI/proc verification, and the other SMP gates listed in the evidence README.
-Never substitute a synthetic producer or claim fallback completion.
+Open: repeated LAPIC/topology warnings, MPC dump/default/malformed paths,
+hot-add/RCU/uevent, MSI/proc verification, and the other SMP gates listed in
+the evidence README.  Never substitute a synthetic producer or claim fallback
+completion.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:189-243 rust/arch/x86/kernel/mpparse/src/lib.rs:335-380 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9758-9850

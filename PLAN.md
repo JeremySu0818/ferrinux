@@ -18,18 +18,18 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: late MPC and UP fallback
+## Current milestone: repeated LAPIC/topology warnings
 
-Keep `smp` active/`recheck`.  `f6a58168` commits the PIC/UP IRQ and live
-`_PIC`/`_PRT` work.  The late-MPC candidate connects valid entries
-through the real late caller and handles the no-IO-APIC MPS path.  Build
-`0423bd060dbc` verified image `e147c9e1…`; workspace `2c0138d6fc7c` passed
-2,232 tests; matrix `f6a86c918480` passed 20/20 (eight boots, attempt 1).
-Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`; earlier final3 and
-truncated final2 evidence remain separate.
+Keep `smp` active/`recheck`.  Committed unit `a9fd8023` connects valid MPC
+entries through the real late caller and handles the no-IO-APIC MPS path.
+Build `0423bd060dbc` verified image `e147c9e1…`; workspace `2c0138d6fc7c`
+passed 2,232 tests; matrix `f6a86c918480` passed 20/20 (eight boots, attempt
+1).  Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`; earlier final3
+and truncated final2 evidence remain separate.
 
-Next complete MPC dump/default/malformed paths, repeated warnings,
-hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
+Next implement repeated `register_lapic_address` and topology warnings with
+their pinned once-only behavior, then complete MPC dump/default/malformed
+paths, hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
 disabled-CPU hot-add remain partial; never claim fallback completion.
 
 ## Dependency closure
