@@ -430,6 +430,30 @@ fn success_ack_follows_broadcast_and_overrun_precedes_data() {
 }
 
 #[test]
+fn socket_error_is_positive_cleared_and_precedes_queued_receive() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"pending"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"dropped"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(
+        sockets
+            .user_recvmsg(fd, 128, MSG_DONTWAIT)
+            .unwrap()
+            .message
+            .as_bytes(),
+        b"pending"
+    );
+}
+
+#[test]
 fn scattered_send_matches_contiguous_when_header_is_split() {
     let packet = request_packet(b"scattered\0");
     let parts: [&[u8]; 3] = [&packet[..7], &packet[7..16], &packet[16..]];

@@ -38340,6 +38340,60 @@ impl InitSyscallSink {
         }
     }
 
+    /// `sk_getsockopt` for the bounded `SO_ERROR` operation.  The option length
+    /// is imported first; the pending error is then taken before the value copy,
+    /// so a value-copy fault still clears the error but does not write `optlen`.
+    fn get_socket_option(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *mut u8,
+        optlen: *mut i32,
+    ) -> i64 {
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        if !init_user_range(optlen as usize, 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: the four-byte length was checked above; the init task is the
+        // only active task and the pointer may be unaligned.
+        let len = unsafe { optlen.read_unaligned() };
+        if len < 0 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        if level != net_core::netlink::SOL_SOCKET || optname != net_core::netlink::SO_ERROR {
+            return i64::from(net_core::uevent::ENOPROTOOPT);
+        }
+        // SAFETY: the sole BSP init syscall owner; taking the error does not
+        // reenter a callback or retain a borrow across the user copy.
+        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+        let error = match netlinks.user_socket_error(fd) {
+            Ok(error) => error,
+            Err(error) => return i64::from(error),
+        };
+        let copied = (len as usize).min(core::mem::size_of::<i32>());
+        if copied != 0 {
+            if !init_user_range(optval as usize, copied) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            let bytes = error.to_le_bytes();
+            // SAFETY: `bytes` is initialized for four bytes and the destination
+            // extent was checked immediately before this copy.
+            unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), optval, copied) };
+        }
+        let out_len = copied as i32;
+        if !init_user_range(optlen as usize, 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: the length field was checked again immediately before this
+        // unaligned write, after the value copy as in `sk_getsockopt`.
+        unsafe { optlen.write_unaligned(out_len) };
+        0
+    }
+
     /// `__sys_sendto` for a single user buffer.  The iterator is imported
     /// before fd lookup; a null or zero-length address uses the connected
     /// destination, while a nonnull address is copied before its length is
@@ -38512,6 +38566,17 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         optlen: i32,
     ) -> i64 {
         self.set_socket_option(fd, level, optname, optval, optlen)
+    }
+
+    fn getsockopt(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *mut u8,
+        optlen: *mut i32,
+    ) -> i64 {
+        self.get_socket_option(fd, level, optname, optval, optlen)
     }
 
     fn connect(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {

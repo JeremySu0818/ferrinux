@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+import difflib
+import gzip
+import re
+import sys
+from pathlib import Path
+
+START = b"NETLINK-LARGE:start"
+DONE = b"NETLINK-LARGE:done"
+LOG_RECORD = re.compile(rb"\[\s*\d+\.\d+\]\s+[^\r\n]*(?:\r\n|\n|\r)")
+
+
+def read_bytes(path):
+    path = Path(path)
+    if path.suffix == ".gz":
+        with gzip.open(path, "rb") as stream:
+            return stream.read()
+    return path.read_bytes()
+
+
+def transcript(data):
+    start = data.index(START)
+    end = data.index(DONE, start) + len(DONE)
+    section = LOG_RECORD.sub(b"", data[start:end])
+    return section.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def main(reference_path, rust_path):
+    reference = transcript(read_bytes(reference_path))
+    rust = transcript(read_bytes(rust_path))
+    required = (
+        b"LARGE_SEND=4096",
+        b"LARGE_RECV=4096",
+        b"LARGE_MATCH=1",
+        b"SO_ERROR_RC=0",
+        b"SO_ERROR_VALUE=0",
+        b"SO_ERROR_LEN=4",
+        b"SO_ERROR_NEGATIVE_RC=-22",
+        b"SO_ERROR_NEGATIVE_LEN=-1",
+        b"SO_ERROR_BAD_LEN_RC=-14",
+        b"SO_ERROR_OVERFLOW_RC=0",
+        b"SO_ERROR_OVERFLOW_VALUE=105",
+        b"SO_ERROR_OVERFLOW_LEN=4",
+        b"SO_ERROR_CLEARED_RC=0",
+        b"SO_ERROR_CLEARED_VALUE=0",
+        b"SO_ERROR_CLEARED_LEN=4",
+        b"DRAIN_AFTER_CLEAR=1",
+        b"SO_ERROR_SHORT_RC=0",
+        b"SO_ERROR_SHORT_VALUE=168427625",
+        b"SO_ERROR_SHORT_LEN=2",
+        b"SO_ERROR_BAD_VALUE_RC=-14",
+        b"SO_ERROR_BAD_VALUE_LEN=4",
+        b"SO_ERROR_AFTER_FAULT_RC=0",
+        b"SO_ERROR_AFTER_FAULT_VALUE=0",
+        b"SO_ERROR_AFTER_FAULT_LEN=4",
+        DONE,
+    )
+    ok = True
+    for needle in required:
+        present = needle in reference and needle in rust
+        print(f"{needle.decode()}: {present}")
+        ok &= present
+    same = reference == rust
+    print(f"so_error_transcript_match={same} reference_len={len(reference)} rust_len={len(rust)}")
+    if not same:
+        diff = difflib.unified_diff(
+            reference.decode("utf-8", "replace").splitlines(),
+            rust.decode("utf-8", "replace").splitlines(),
+            fromfile="reference",
+            tofile="rust",
+            lineterm="",
+        )
+        print("\n".join(diff))
+    ok &= same
+    print("DIFF-PASS" if ok else "DIFF-FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: compare_so_error.py REFERENCE_LOG RUST_LOG")
+    raise SystemExit(main(sys.argv[1], sys.argv[2]))

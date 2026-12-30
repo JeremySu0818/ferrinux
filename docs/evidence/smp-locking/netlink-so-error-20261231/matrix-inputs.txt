@@ -1,0 +1,7 @@
+# matrix job: bffc70f3cc82 (exit 0; 20/20 DIFF-PASS; one attempt per boot)
+# image: 98483bb2b0f5f86da01a004668d74b2dd30b79ebe0267daf37beefc7255a8f58
+# launch inputs: build-inputs.txt (six staged Rust inputs at build/matrix launch)
+# later change: rustfmt only in rust/kernel/syscall/tests/syscall_cells.rs;
+# no payload source or image changed. A fresh workspace run is required for the
+# final test snapshot; the boot-image matrix remains applicable to this image.
+# matrix logs archive sha256: cc39f095ba6abc97bed4d59519ab668075ae7b808a4c90c92eb4fdc07158e210

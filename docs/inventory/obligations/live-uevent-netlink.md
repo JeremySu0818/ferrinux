@@ -118,6 +118,14 @@ job `c69009b5ee06` passes 20/20 with one attempt per boot. Evidence is in
 allocation-failure injection, vmalloc fallback, full skb/congestion behavior, or
 listener RCU lifecycle.
 
+The `SO_ERROR` follow-up adds syscall 55 and takes/clears the listener's pending
+error with pinned length and copy-fault ordering. Image `98483bb2…` passes
+`xtask verify`; final workspace job `69e7e6f55ce5` passes 2,360 tests with no
+failures or ignored cases; the normalized live differential is `DIFF-PASS`;
+matrix job `bffc70f3cc82` passes 20/20. Evidence is in
+`docs/evidence/smp-locking/netlink-so-error-20261231/`. Other socket options,
+sysfs, allocation-failure injection, and listener RCU lifecycle remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

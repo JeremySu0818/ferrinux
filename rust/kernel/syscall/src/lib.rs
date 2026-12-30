@@ -6,8 +6,8 @@
 //!   the sink; other fds → -EBADF.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
-//!   `setsockopt` (54): route to the sink's bounded netlink runtime; unimplemented
-//!   sinks retain -ENOSYS.
+//!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
+//!   runtime; unimplemented sinks retain -ENOSYS.
 //! - `uname` (63): fills the `struct utsname` (6 × 65
 //!   bytes) from the pinned release identity.
 //! - `getpid` (39): the init task's pid is 1.
@@ -44,6 +44,7 @@ pub const SYS_BIND: u64 = 49;
 pub const SYS_GETSOCKNAME: u64 = 51;
 pub const SYS_GETPEERNAME: u64 = 52;
 pub const SYS_SETSOCKOPT: u64 = 54;
+pub const SYS_GETSOCKOPT: u64 = 55;
 pub const SYS_UNAME: u64 = 63;
 pub const SYS_REBOOT: u64 = 169;
 pub const SYS_GETPID: u64 = 39;
@@ -113,6 +114,17 @@ pub trait SyscallSink {
         _optname: u32,
         _optval: *const u32,
         _optlen: i32,
+    ) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Read a socket option into a user value buffer and update its length.
+    fn getsockopt(
+        &mut self,
+        _fd: u64,
+        _level: u32,
+        _optname: u32,
+        _optval: *mut u8,
+        _optlen: *mut i32,
     ) -> i64 {
         -(ENOSYS as i64)
     }
@@ -215,6 +227,13 @@ pub fn dispatch(
             args[2] as u32,
             args[3] as *const u32,
             args[4] as i32,
+        ),
+        SYS_GETSOCKOPT => sink.getsockopt(
+            args[0],
+            args[1] as u32,
+            args[2] as u32,
+            args[3] as *mut u8,
+            args[4] as *mut i32,
         ),
         SYS_CONNECT => sink.connect(args[0], args[1] as *const u8, args[2]),
         SYS_UNAME => {

@@ -9,6 +9,9 @@
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
+/// `SOL_SOCKET` and `SO_ERROR` from the pinned generic socket UAPI.
+pub const SOL_SOCKET: u32 = 1;
+pub const SO_ERROR: u32 = 4;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
 pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;

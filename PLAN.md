@@ -29,12 +29,11 @@ matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/
 Images `1972f48b…`/`9514a3e1…`/`87c0f74f…` pass verify;
 workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f` pass 2,357 tests;
 live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`/`f53b594e939f`
-pass 20/20. Membership repair preserves all 32 group bits. Large datagrams:
-image `2c624772…`, workspace `059ba5188b8e` (2,359), 4 KiB DIFF-PASS,
-matrix `c69009b5ee06` (20/20); evidence `docs/evidence/smp-locking/netlink-large-20261231/`.
-Open: CRNG, allocation fallback/failure injection, listener RCU. Next: socket/sysfs,
-early removal, type-2, production RCU, MPC/MSI/proc and vendor/heterogeneous AP
-paths. `smp` recheck.
+pass 20/20. Membership repair preserves all 32 group bits. Large datagrams/SO_ERROR
+images `2c624772…`/`98483bb2…` pass workspaces (2,359/2,360) and matrices (20/20);
+evidence `docs/evidence/smp-locking/`. Open: CRNG, allocation fallback/failure
+injection, listener RCU. Next: socket/sysfs, early removal, type-2, production RCU,
+MPC/MSI/proc and vendor/heterogeneous AP paths. `smp` recheck.
 
 ## Dependency closure
 

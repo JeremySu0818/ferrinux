@@ -60,7 +60,13 @@ fn exit_panics_for_init() {
         out: Vec::new(),
         fds: Vec::new(),
     };
-    dispatch(SYS_EXIT, [42, 0, 0, 0, 0, 0], &mut sink, &mut |_, _| {}, &mut iopl_out);
+    dispatch(
+        SYS_EXIT,
+        [42, 0, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
 }
 
 #[test]
@@ -112,7 +118,13 @@ fn uname_fills_identity() {
     assert_eq!(&buf[2 * 65..2 * 65 + 5], b"7.3.9");
     assert_eq!(&buf[4 * 65..4 * 65 + 6], b"x86_64");
     assert_eq!(
-        dispatch(SYS_UNAME, [0, 0, 0, 0, 0, 0], &mut sink, &mut |_, _| {}, &mut iopl_out),
+        dispatch(
+            SYS_UNAME,
+            [0, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
         -22
     );
 }
@@ -157,11 +169,23 @@ fn getpid_and_unknown() {
         fds: Vec::new(),
     };
     assert_eq!(
-        dispatch(SYS_GETPID, [0, 0, 0, 0, 0, 0], &mut sink, &mut |_, _| {}, &mut iopl_out),
+        dispatch(
+            SYS_GETPID,
+            [0, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
         1
     );
     assert_eq!(
-        dispatch(999, [0, 0, 0, 0, 0, 0], &mut sink, &mut |_, _| {}, &mut iopl_out),
+        dispatch(
+            999,
+            [0, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
         -38
     );
     assert_eq!(
@@ -258,6 +282,20 @@ impl SyscallSink for SocketSink {
         assert_eq!((level, optname, optlen), (270, 1, 4));
         assert!(!optval.is_null());
         54
+    }
+    fn getsockopt(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *mut u8,
+        optlen: *mut i32,
+    ) -> i64 {
+        assert_eq!(fd, 3);
+        assert_eq!((level, optname), (1, 4));
+        assert!(!optval.is_null());
+        assert!(!optlen.is_null());
+        55
     }
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
         assert_eq!((fd, flags), (3, 0));
@@ -376,6 +414,23 @@ fn socket_syscalls_route_to_the_runtime_sink() {
             &mut iopl_out
         ),
         54
+    );
+    assert_eq!(
+        dispatch(
+            SYS_GETSOCKOPT,
+            [
+                3,
+                1,
+                4,
+                &byte as *const u8 as u64,
+                &mut address_len as *mut i32 as u64,
+                0,
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        55
     );
     assert_eq!(
         dispatch(

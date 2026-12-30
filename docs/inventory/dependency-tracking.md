@@ -182,6 +182,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   General socket/sysfs, large-allocation fallback/allocation-failure injection,
   randomized CRNG parity, listener RCU lifecycle, and other SMP gates remain open.
   Evidence: `docs/evidence/smp-locking/netlink-large-20261231/`.
+- The `SO_ERROR` follow-up adds syscall 55 and positive, clear-on-read socket
+  error reporting with pinned short-length and copy-fault ordering. Image
+  `98483bb2…` passes `xtask verify`; final workspace job `69e7e6f55ce5` passes
+  2,360 tests with no failures or ignored cases; the normalized live differential
+  is `DIFF-PASS`; matrix job `bffc70f3cc82` passes 20/20. Other socket options,
+  sysfs, allocation-failure injection, randomized CRNG parity, listener RCU
+  lifecycle, and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-so-error-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

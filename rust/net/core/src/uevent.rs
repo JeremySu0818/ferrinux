@@ -763,6 +763,27 @@ impl NetlinkSockets {
         Ok(())
     }
 
+    /// Return and clear the pending socket error for `SO_ERROR`. Linux reports
+    /// the positive errno and atomically clears `sk_err`; an unbound socket or
+    /// one without a pending error returns zero.
+    pub fn user_socket_error(&mut self, fd: u32) -> Result<i32, i32> {
+        self.check_socket_fd(fd)?;
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if !socket.bound {
+            return Ok(0);
+        }
+        let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|listener| listener.portid == socket.portid)
+        else {
+            return Ok(0);
+        };
+        Ok(listener.pending_error.take().map_or(0, |error| -error))
+    }
+
     /// Peek or remove the oldest message for a bound user socket, preserving the
     /// distinction between copied bytes, truncation, and the return value.
     pub fn user_recvmsg(&mut self, fd: u32, capacity: usize, flags: i32) -> Result<UserRecv, i32> {
