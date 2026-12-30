@@ -33,6 +33,7 @@ pub const SO_MAX_PACING_RATE: u32 = 47;
 pub const SO_INCOMING_CPU: u32 = 49;
 pub const SO_ZEROCOPY: u32 = 60;
 pub const SO_TXREHASH: u32 = 74;
+pub const SO_RESERVE_MEM: u32 = 73;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -52,6 +53,8 @@ pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
 /// `CONFIG_HZ` from the pinned reference configuration, used by `SO_LINGER`.
 pub const LINGER_HZ: u64 = 1000;
+/// `SZ_1G` from `include/linux/sizes.h`, the `SO_RESERVE_MEM` set upper bound.
+pub const SZ_1G: i32 = 0x4000_0000;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
 pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;

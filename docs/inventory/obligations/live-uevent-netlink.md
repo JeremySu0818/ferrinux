@@ -412,6 +412,23 @@ original incorrect `T_BAD_GET` expectation is retained beside the corrected
 the other gates remain open.
 Evidence: `docs/evidence/smp-locking/netlink-unsupported-options-20261231/`.
 
+The bounded `SO_RESERVE_MEM` follow-up adds the pinned AF_NETLINK
+unsupported-family get/set results and common option-import routing. Focused
+net-core tests pass 75/75 in debug and release; the workspace exercise passed
+2,400 tests with no failures or ignored cases. Image `0357d5024905…` passes
+`xtask verify`; the complete live differential is `DIFF-PASS` at 841 bytes
+per side, and the pinned-QEMU matrix passed 20/20 with no retries. Real
+reserved-memory accounting, memcg charging, page rounding, and TCP behavior
+remain open.
+Evidence: `docs/evidence/smp-locking/netlink-reserve-mem-20261231/`.
+
+`SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Their native 16-byte
+conversion helpers also require the negative-second zero transition and a
+rate-limited `pr_info` containing `current->comm` and `task_pid_nr(current)`.
+The current task model has no live comm/PID and rate-limit producer, so no
+hard-coded log or state-only success was substituted. This remains a
+task/dispatch prerequisite.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

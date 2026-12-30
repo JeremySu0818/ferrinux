@@ -470,6 +470,20 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   retained beside the corrected `-95` derivation. Real zerocopy, TCP
   retransmit, other socket families, and the other gates remain open.
   Evidence: `docs/evidence/smp-locking/netlink-unsupported-options-20261231/`.
+- The bounded `SO_RESERVE_MEM` follow-up adds the pinned AF_NETLINK
+  unsupported-family get/set results and common option-import routing.
+  Focused net-core tests pass 75/75 in debug and release; the workspace
+  exercise passed 2,400 tests with no failures or ignored cases. Image
+  `0357d5024905…` passes `xtask verify`; the complete live differential is
+  `DIFF-PASS` at 841 bytes per side, and the pinned-QEMU matrix passed 20/20
+  with no retries. Real reserved-memory accounting, memcg charging, page
+  rounding, and TCP behavior remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-reserve-mem-20261231/`.
+- `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Negative seconds require
+  a zero transition and a rate-limited `pr_info` containing the current
+  task's comm and PID. The current task model lacks that live producer and
+  the rate-limit state, so no hard-coded log or state-only success was
+  substituted. This remains a task/dispatch prerequisite.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

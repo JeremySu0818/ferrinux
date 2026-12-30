@@ -1105,6 +1105,9 @@ impl NetlinkSockets {
             // returns before producing a value for this socket.
             crate::netlink::SO_ZEROCOPY => Ok(0),
             crate::netlink::SO_TXREHASH => Err(EOPNOTSUPP),
+            // No reserved-memory producer exists for AF_NETLINK, and every
+            // in-range set is rejected by the non-TCP helper below.
+            crate::netlink::SO_RESERVE_MEM => Ok(0),
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1416,6 +1419,14 @@ impl NetlinkSockets {
             // Both families reject these options before changing socket state.
             // The x86 adapter has already imported the common four-byte value.
             crate::netlink::SO_ZEROCOPY | crate::netlink::SO_TXREHASH => {
+                return Err(EOPNOTSUPP);
+            }
+            crate::netlink::SO_RESERVE_MEM => {
+                // The range check precedes sock_reserve_memory. Its non-TCP
+                // guard then rejects every in-range delta, including zero.
+                if !(0..=crate::netlink::SZ_1G).contains(&value) {
+                    return Err(EINVAL);
+                }
                 return Err(EOPNOTSUPP);
             }
             crate::netlink::SO_BUF_LOCK => {

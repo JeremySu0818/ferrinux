@@ -1,0 +1,10 @@
+# matrix: exit 0; 20/20 DIFF-PASS; all eight boots reached model on attempt 1; no retries
+# image: 0357d502490571a906a69f1b8449c4a9e43fd8cef2204e454764b75caa06b188
+# environment: FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64; TMPDIR=/tmp/opencode; q35 qemu64 smp=4
+# launch inputs: build-inputs.txt and workspace-inputs.txt (four changed Rust inputs)
+# raw boots: 8 final logs; comparisons: 20; validator: MATRIX-VALIDATE-PASS
+4f6ec821f16e4a846f5ca7cdd938ea7e859b4d3a894d0c19d022b6c6d8ab7e32  docs/evidence/smp-locking/netlink-reserve-mem-20261231/matrix-logs.tar.gz
+:100644 100644 7a2c6476d99f9a49167ee85bcf56c27debb3b99a d857b1384c56d19883df69807f16cf7a6eb8a4cc M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 2a2e51d5c6e9b557aa27b64a832c38aa22f2f7b7 3fd8566b9257627c4cdee89ad9b2d3c621365128 M	rust/net/core/src/netlink.rs
+:100644 100644 0c1ee89fcc2613bd6217e520423ef3d52375b59b 8c5de09e621361ded3c7201656951da33a5139c3 M	rust/net/core/src/uevent.rs
+:100644 100644 497278ab5f5a7bdd762fbce192b4aba84e95c7ec 744e231e5d5160804871dff514a5c64a67400fac M	rust/net/core/tests/userspace_uevent.rs
