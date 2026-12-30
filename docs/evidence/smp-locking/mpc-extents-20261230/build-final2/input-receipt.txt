@@ -1,0 +1,27 @@
+Lint-corrected mapped final-entry MPC build job ef2e4b44cfd3 input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: d139edac34c1a4d5fb80721837ea74e6fbb8ec5c.
+Command: cargo run --locked -p xtask -- build --milestone mpc-extents-final2-20261230 --record build-record-mpc-extents-final2-20261230.json
+Raw log: job.log (219 lines, SHA-256 641248bc9e0fae39565e7719d680c3d8f801b60c2219fdf86d312c99c4b0446c).
+Build record: build-record.json (SHA-256 26f4985cf73cdee7ce9983551b027ec0bea95b99f5d7d9cc8bff4fe1e6a1925b).
+
+Staged inputs (no unstaged or untracked rust/tools/tests changes):
+- rust/arch/x86/kernel/mpparse/src/lib.rs
+  File SHA-256 2a51df23be72db25b3504ab91c8ca1f9760a84fc0c69b88b97c642ada738b773
+  Git blob aa91347d8b3a4f87e00755a45a555576e1593181
+- rust/arch/x86/kernel/mpparse/tests/mps.rs
+  File SHA-256 278db872ea72916b5371e0e36c0ba4f1187bdd9eb32b84953da6792d9ba44541
+  Git blob d4b8041a48c6b82f7607d676ef2a09516508e49a
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  File SHA-256 38282a809814914ec4d895391d1818ceff0216363c35fc289f72e6989675487e
+  Git blob 0c0db44c8258370f304640851981ddf80c46b727
+
+Artifacts:
+- dist/ferrinux-mb1-x86_64.bin
+  SHA-256 2aa7e4f93cc7b8f51f66d4af9800982827b549ebcf495ee511056bf5553267c4
+- rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+  SHA-256 21e87634aaa79a1e4a92e8059bc2f96147e9b90b0eb0253f2191be0d5335bb8d
+
+The raw log records release compilation, payload objcopy, ABI checks, and a
+byte-exact image round-trip.  This is build evidence only, not a boot pass.

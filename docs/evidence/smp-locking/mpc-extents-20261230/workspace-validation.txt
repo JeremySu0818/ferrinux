@@ -1,0 +1,17 @@
+Mapped final-entry MPC workspace validation — 2026-12-30
+
+Job 6a5fd759633e: passed, exit 0, snapshot live, HEAD
+d139edac34c1a4d5fb80721837ea74e6fbb8ec5c.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mpc-extents-20261230/workspace.log.gz
+Job log SHA-256: 2bc46eaf2660d897f351b2657be948353038f8490dd3bfe65594048e3b824386
+Original compressed log SHA-256: 24a6a47335b19eccb6e6d5623337ac010af15020c8c5d22ba0863ef9b2362fcb
+
+Raw log inspection:
+- Base and pin headers match the tested HEAD and pinned Linux revision.
+- The staged rust/tools/tests snapshot matches the current index exactly.
+- 384 test-result blocks parse to 2,246 passed, 0 failed, 0 ignored.
+- Both new C-mapped regressions are present and pass; raw log ends with Exit 0.
+- No unstaged or untracked Rust/tools/tests inputs were present.
+
+This receipt applies to the pre-type-alias candidate.  A fresh workspace run is
+required after the lint-only type-alias correction.

@@ -9644,6 +9644,46 @@ fn f16e_print_mpc_header(table: &mpparse::MpcTable<'_>) {
     });
 }
 
+/// Parse an MPC table through the live physical mapping.
+///
+/// Strict entries retain their existing path.  If a side-effect-free preflight
+/// finds a truncated final entry, map enough initialized bytes for the largest
+/// entry and use the C-mapped iterator; the returned byte slice is the declared
+/// extent used by late dump callbacks.
+type F16eMpcTableResult =
+    Result<(mpparse::MpcTable<'static>, &'static [u8]), (mpparse::MpcError, &'static [u8])>;
+
+fn f16e_parse_mpc_table(physptr: u32) -> F16eMpcTableResult {
+    let header = f16e_physical_bytes(u64::from(physptr), 6);
+    let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
+    if mpc_len < mpparse::MPC_HEADER_LEN {
+        let bytes = f16e_physical_bytes(u64::from(physptr), mpparse::MPC_HEADER_LEN);
+        return match mpparse::MpcTable::parse_mapped(bytes) {
+            Ok(table) => Ok((table, &bytes[..mpc_len])),
+            Err(error) => Err((error, bytes)),
+        };
+    }
+
+    let bytes = f16e_physical_bytes(u64::from(physptr), mpc_len);
+    let table = match mpparse::MpcTable::parse(bytes) {
+        Ok(table) => table,
+        Err(error) => return Err((error, bytes)),
+    };
+    if !table.has_truncated_entry() {
+        return Ok((table, bytes));
+    }
+
+    let mapped_len = match mpc_len.checked_add(mpparse::MPC_MAX_ENTRY_LEN) {
+        Some(length) => length,
+        None => return Err((mpparse::MpcError::Truncated, bytes)),
+    };
+    let mapped = f16e_physical_bytes(u64::from(physptr), mapped_len);
+    match mpparse::MpcTable::parse_c_mapped(mapped) {
+        Ok(table) => Ok((table, &mapped[..mpc_len])),
+        Err(error) => Err((error, mapped)),
+    }
+}
+
 /// `mpparse_parse_early_smp_config` (setup.c:1199), after the early ACPI MADT
 /// transition.  The early `acpi_lapic` guard suppresses MPS on the normal
 /// selected-MADT path.  The late MPC caller runs at setup.c:1242 and owns the
@@ -9678,21 +9718,9 @@ fn f16e_parse_early_smp_config() {
     if mpf.physptr == 0 {
         panic_model_f16(b"mps-null-physptr", 0);
     }
-    let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
-    let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
-    let bytes = if mpc_len < mpparse::MPC_HEADER_LEN {
-        f16e_physical_bytes(u64::from(mpf.physptr), mpparse::MPC_HEADER_LEN)
-    } else {
-        f16e_physical_bytes(u64::from(mpf.physptr), mpc_len)
-    };
-    let table_result = if mpc_len < mpparse::MPC_HEADER_LEN {
-        mpparse::MpcTable::parse_mapped(bytes)
-    } else {
-        mpparse::MpcTable::parse(bytes)
-    };
-    let table = match table_result {
+    let (table, _) = match f16e_parse_mpc_table(mpf.physptr) {
         Ok(value) => value,
-        Err(error) => {
+        Err((error, bytes)) => {
             f16e_mpc_error(error, bytes);
             return;
         }
@@ -9990,21 +10018,9 @@ fn f16e_parse_late_smp_config() {
         if mpf.physptr == 0 {
             panic_model_f16(b"mps-null-physptr", 0);
         }
-        let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
-        let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
-        let bytes = if mpc_len < mpparse::MPC_HEADER_LEN {
-            f16e_physical_bytes(u64::from(mpf.physptr), mpparse::MPC_HEADER_LEN)
-        } else {
-            f16e_physical_bytes(u64::from(mpf.physptr), mpc_len)
-        };
-        let table_result = if mpc_len < mpparse::MPC_HEADER_LEN {
-            mpparse::MpcTable::parse_mapped(bytes)
-        } else {
-            mpparse::MpcTable::parse(bytes)
-        };
-        let table = match table_result {
+        let (table, bytes) = match f16e_parse_mpc_table(mpf.physptr) {
             Ok(value) => value,
-            Err(error) => {
+            Err((error, bytes)) => {
                 f16e_mpc_error(error, bytes);
                 return;
             }

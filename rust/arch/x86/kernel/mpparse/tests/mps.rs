@@ -300,6 +300,68 @@ fn mapped_short_header_requires_initialized_header_bytes() {
 }
 
 #[test]
+fn c_mapped_reads_complete_final_entries_from_mapped_bytes() {
+    let original = include_bytes!("fixtures/q35-mpc.bin");
+    let first = MpcTable::parse(original)
+        .unwrap()
+        .entries()
+        .next()
+        .unwrap()
+        .unwrap();
+
+    let mut short = original.to_vec();
+    short[4..6].copy_from_slice(&45u16.to_le_bytes());
+    fix_mpc_checksum(&mut short, 45);
+    let strict = MpcTable::parse(&short[..45]).unwrap();
+    assert!(strict.has_truncated_entry());
+    let mapped = MpcTable::parse_c_mapped(&short).unwrap();
+    let entries = mapped.entries().collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(entries, vec![first]);
+    assert!(!mapped.has_truncated_entry());
+
+    let mut longer = original.to_vec();
+    longer[4..6].copy_from_slice(&65u16.to_le_bytes());
+    fix_mpc_checksum(&mut longer, 65);
+    let strict = MpcTable::parse(&longer[..65]).unwrap();
+    assert!(strict.has_truncated_entry());
+    let mapped = MpcTable::parse_c_mapped(&longer).unwrap();
+    let entries = mapped.entries().collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(matches!(entries[1], MpcEntry::Bus(_)));
+}
+
+#[test]
+fn c_mapped_preserves_truncation_and_unknown_entry_errors() {
+    let original = include_bytes!("fixtures/q35-mpc.bin");
+    let mut short = original[..45].to_vec();
+    short[4..6].copy_from_slice(&45u16.to_le_bytes());
+    fix_mpc_checksum(&mut short, 45);
+    let table = MpcTable::parse_c_mapped(&short).unwrap();
+    assert!(matches!(
+        table.entries().next(),
+        Some(Err(MpcError::TruncatedEntry {
+            offset: 44,
+            needed: 20,
+            remaining: 1
+        }))
+    ));
+
+    let mut unknown = original.to_vec();
+    unknown[44] = 0xff;
+    unknown[4..6].copy_from_slice(&45u16.to_le_bytes());
+    fix_mpc_checksum(&mut unknown, 45);
+    let table = MpcTable::parse_c_mapped(&unknown).unwrap();
+    assert!(!table.has_truncated_entry());
+    assert!(matches!(
+        table.entries().next(),
+        Some(Err(MpcError::UnknownEntry {
+            offset: 44,
+            entry_type: 0xff
+        }))
+    ));
+}
+
+#[test]
 fn entry_walk_is_bounded_and_reports_unknown_entries() {
     let original = include_bytes!("fixtures/q35-mpc.bin");
     let mut unknown = original.to_vec();

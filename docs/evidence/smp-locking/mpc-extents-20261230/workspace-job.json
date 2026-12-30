@@ -1,0 +1,23 @@
+{
+  "id": "6a5fd759633e",
+  "state": "passed",
+  "started": 1798615652.5004525,
+  "head": "d139edac34c1a4d5fb80721837ea74e6fbb8ec5c",
+  "snapshot": "live",
+  "why": "Run the mapped final-entry MPC workspace gate",
+  "work": "Inspect the fresh workspace log and final matrix",
+  "resume": "Preserve verification evidence and review the malformed-extent unit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mpc-extents-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/mpc-extents-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3541923,
+  "exit": 0,
+  "ended": 1798615663.1561012,
+  "delivered_at": 1798615663.3943553
+}

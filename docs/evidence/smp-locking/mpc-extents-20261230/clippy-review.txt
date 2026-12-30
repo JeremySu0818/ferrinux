@@ -1,0 +1,16 @@
+Kernel Clippy review — 2026-12-30
+
+Command: cargo clippy --locked -p kernel-x86-64 --all-targets --target x86_64-unknown-none
+Result: exit 0, but 35 kernel warnings versus 34 in the prior baseline.
+The normalized comparison found one added warning:
+  warning: very complex type used. Consider factoring parts into `type` definitions
+
+The nested `Result<(MpcTable, &[u8]), (MpcError, &[u8])>` return type in
+`f16e_parse_mpc_table` was the source.  The lint-only private type alias is now
+applied; `clippy-kernel-target-final.log` records exit 0 with 34 kernel warnings,
+and the normalized warning multiset matches the prior baseline exactly.  Rust
+edits were held until workspace job `6a5fd759633e` and matrix job
+`ef27cb2c52aa` completed.  Final build job `ef2e4b44cfd3` is pending; the
+affected build, workspace, extent, normal-control, and matrix gates must be
+repeated on its image.  The earlier diagnostic remains preserved in
+clippy-kernel-target.log.

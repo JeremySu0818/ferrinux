@@ -1,0 +1,21 @@
+Final lint-corrected MPC matrix validation — 2026-12-30
+
+Job 56ce9e17e48c: passed, exit 0, snapshot live, HEAD
+d139edac34c1a4d5fb80721837ea74e6fbb8ec5c.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-extents-final2-20261230
+Runner log SHA-256: 4829d88631464d109cb93915219a2391587dbe9195dfefb7b9e8bae04a821d51
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 2aa7e4f93cc7b8f51f66d4af9800982827b549ebcf495ee511056bf5553267c4
+
+Results independently checked from raw files:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached FERRINUX-INIT: done, requesting orderly shutdown.
+- 8/8 raw boot logs contain neither FERRINUX-PANIC-MODEL nor Kernel panic.
+- 8/8 attempts records say attempts=1 final=reached-model.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+Complete raw comparisons, logs, metadata, and attempt receipts are in raw/.
+The earlier truncated flag-512 capture is preserved separately in matrix-failed/.
+This matrix does not close physical page-boundary or non-Q35 mapping gates.

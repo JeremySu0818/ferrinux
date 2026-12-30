@@ -1,0 +1,23 @@
+{
+  "id": "94161f0c59d2",
+  "state": "passed",
+  "started": 1798615590.3402119,
+  "head": "d139edac34c1a4d5fb80721837ea74e6fbb8ec5c",
+  "snapshot": "live",
+  "why": "Build the mapped final-entry MPC candidate",
+  "work": "Run 45/65-byte and normal differentials, then full verification",
+  "resume": "Inspect the candidate and preserve any remaining malformed-extent gaps",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-extents-20261230 --record build-record-mpc-extents-20261230.json",
+  "log": "/tmp/opencode/mpc-extents-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3538646,
+  "exit": 0,
+  "ended": 1798615604.7962081,
+  "delivered_at": 1798615604.9186091
+}

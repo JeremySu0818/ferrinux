@@ -1,0 +1,88 @@
+[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Wed Dec 30 15:18:33 CST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 nokaslr
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] DMI: SMBIOS 2.8 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3686.273 MHz processor
+[    0.000267] last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+[    0.001249] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.001763] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.002414] found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+[    0.002822] RAMDISK: [mem 0x7ffce000-0x7ffcffff]
+[    0.003588] ACPI: APIC ACPI table found in initrd [kernel/firmware/acpi/APIC][0x90]
+[    0.003913] ACPI: FACP ACPI table found in initrd [kernel/firmware/acpi/FACP][0xf4]
+[    0.003944] ACPI: SSDT ACPI table found in initrd [kernel/firmware/acpi/SSDT][0x24]
+[    0.004058] modified physical RAM map:
+[    0.004150] modified: [mem 0x0000000000000000-0x0000000000000fff]  device reserved
+[    0.004203] modified: [mem 0x0000000000001000-0x000000000009fbff]  System RAM
+[    0.004228] modified: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.004255] modified: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.004300] modified: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.004327] modified: [mem 0x0000000000100000-0x000000007ffddfff]  System RAM
+[    0.004352] modified: [mem 0x000000007ffde000-0x000000007ffde1a7]  ACPI NVS
+[    0.004380] modified: [mem 0x000000007ffde1a8-0x000000007ffdefff]  System RAM
+[    0.004404] modified: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.004431] modified: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.004453] modified: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.004480] modified: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.004502] modified: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.004529] modified: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.004558] modified: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.004584] modified: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.004606] modified: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.004970] ACPI: Early table checksum verification disabled
+[    0.005478] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+[    0.005780] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.006249] ACPI: Table Upgrade: override [FACP-BOCHS -BXPC    ]
+[    0.006357] ACPI: FACP 0x000000007FFE223C Physical table override, new table: 0x000000007FFDE090
+[    0.006393] ACPI: FACP 0x000000007FFDE090 0000F4 (v06 BOCHS  BXPC     00000002 BXPC 00000001)
+[    0.007070] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007170] ACPI: FACS 0x000000007FFE0000 000040
+[    0.007202] ACPI: Table Upgrade: override [APIC-BOCHS -BXPC    ]
+[    0.007224] ACPI: APIC 0x000000007FFE2330 Physical table override, new table: 0x000000007FFDE000
+[    0.007254] ACPI: APIC 0x000000007FFDE000 000090 (v03 BOCHS  BXPC     00000002 BXPC 00000001)
+[    0.007287] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007318] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007348] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.007492] ACPI: Reserving FACP table memory at [mem 0x7ffde090-0x7ffde183]
+[    0.007533] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+[    0.007561] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+[    0.007587] ACPI: Reserving APIC table memory at [mem 0x7ffde000-0x7ffde08f]
+[    0.007613] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+[    0.007639] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+[    0.007665] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+[    0.008492] ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+[    0.008560] ACPI: SSDT 0x000000007FFDE184 000024 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.009968] No NUMA configuration found
+[    0.010069] Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+[    0.010320] NODE_DATA(0) allocated [mem 0x7ffda680-0x7ffddfff]
+[    0.010839] ACPI: PM-Timer IO Port: 0x608
+[    0.011069] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.011397] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.011419] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.011567] ACPI: No IOAPIC entries present
+[    0.011655] ACPI: Using ACPI for processor (LAPIC) configuration information
+[    0.011794] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.012140] Intel MultiProcessor Specification v1.4
+[    0.012685] MPTABLE: OEM ID: BOCHSCPU
+[    0.012821] MPTABLE: Product ID: 0.1         
+[    0.013031] MPTABLE: APIC at: 0xFEE00000
+[    0.013872] FERRINUX-PANIC-MODEL: f16 mpc-extent out of model 0x41

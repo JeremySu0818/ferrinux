@@ -1,0 +1,21 @@
+Final matrix job 56ce9e17e48c input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: d139edac34c1a4d5fb80721837ea74e6fbb8ec5c.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-extents-final2-20261230
+Raw runner log: job.log (9 lines, SHA-256 4829d88631464d109cb93915219a2391587dbe9195dfefb7b9e8bae04a821d51).
+Job metadata: job.json.  Validation: validation.txt.  Complete raw output: raw/.
+
+Staged Rust inputs used by the candidate:
+- rust/arch/x86/kernel/mpparse/src/lib.rs
+  File SHA-256 2a51df23be72db25b3504ab91c8ca1f9760a84fc0c69b88b97c642ada738b773
+  Git blob aa91347d8b3a4f87e00755a45a555576e1593181
+- rust/arch/x86/kernel/mpparse/tests/mps.rs
+  File SHA-256 278db872ea72916b5371e0e36c0ba4f1187bdd9eb32b84953da6792d9ba44541
+  Git blob d4b8041a48c6b82f7607d676ef2a09516508e49a
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  File SHA-256 38282a809814914ec4d895391d1818ceff0216363c35fc289f72e6989675487e
+  Git blob 0c0db44c8258370f304640851981ddf80c46b727
+
+The image remained unchanged during the matrix:
+SHA-256 2aa7e4f93cc7b8f51f66d4af9800982827b549ebcf495ee511056bf5553267c4.

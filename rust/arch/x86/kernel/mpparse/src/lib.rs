@@ -5,14 +5,18 @@
 //! `arch/x86/include/asm/mpspec_def.h` at the pinned Linux revision.
 //!
 //! The parser is deliberately allocation-free.  A [`MpcTable`] borrows the
-//! caller's stable physical-memory slice; its entry iterator never reads past
-//! the declared table extent.  Malformed extents are reported instead of being
-//! turned into a successful configuration.
+//! caller's stable physical-memory slice.  The strict entry iterator never
+//! reads past the declared table extent; a separate C-mapped mode can read a
+//! complete final entry only within the caller-supplied mapped bytes, matching
+//! the pinned mapped over-read without exceeding that slice.
 
 /// The 16-byte `mpf_intel` floating pointer.
 pub const MPF_LEN: usize = 16;
 /// The fixed `mpc_table` header, before configuration entries.
 pub const MPC_HEADER_LEN: usize = 44;
+/// Largest configuration entry (`struct mpc_cpu`), used to bound a mapped
+/// final-entry read.
+pub const MPC_MAX_ENTRY_LEN: usize = 20;
 
 /// The 8-bit sum used by `mpf_checksum` and the MPC checksum.
 pub fn checksum(bytes: &[u8]) -> u8 {
@@ -233,6 +237,7 @@ pub enum MpcEntry {
 pub struct MpcTable<'a> {
     bytes: &'a [u8],
     declared_length: usize,
+    c_mapped: bool,
 }
 
 impl<'a> MpcTable<'a> {
@@ -270,6 +275,7 @@ impl<'a> MpcTable<'a> {
         Ok(Self {
             bytes: &bytes[..length],
             declared_length: length,
+            c_mapped: false,
         })
     }
 
@@ -282,6 +288,21 @@ impl<'a> MpcTable<'a> {
     /// checksum coverage and the entry walk.  Longer declared extents are
     /// rejected when they exceed the supplied mapped bytes.
     pub fn parse_mapped(bytes: &'a [u8]) -> Result<Self, MpcError> {
+        Self::parse_mapped_impl(bytes, false)
+    }
+
+    /// Parse a table with the pinned C mapped-entry behavior.
+    ///
+    /// The declared length controls checksum coverage and the loop condition,
+    /// but a known entry is decoded from the complete caller-supplied mapped
+    /// bytes even when its end crosses that declared length.  The slice must
+    /// contain every byte needed by the final entry; otherwise the iterator
+    /// reports `TruncatedEntry` instead of reading out of bounds.
+    pub fn parse_c_mapped(bytes: &'a [u8]) -> Result<Self, MpcError> {
+        Self::parse_mapped_impl(bytes, true)
+    }
+
+    fn parse_mapped_impl(bytes: &'a [u8], c_mapped: bool) -> Result<Self, MpcError> {
         if bytes.len() < MPC_HEADER_LEN {
             return Err(MpcError::Truncated);
         }
@@ -304,6 +325,7 @@ impl<'a> MpcTable<'a> {
         Ok(Self {
             bytes,
             declared_length: length,
+            c_mapped,
         })
     }
 
@@ -334,17 +356,26 @@ impl<'a> MpcTable<'a> {
 
     /// Iterate configuration entries in their original order.
     ///
-    /// Unknown types and entries extending beyond the declared extent are
-    /// errors and terminate the walk.  This makes the C parser's
-    /// `smp_dump_mptable`/short-read boundary explicit instead of silently
-    /// accepting a partial configuration.
+    /// Unknown types terminate the walk through `smp_dump_mptable`.  Strict
+    /// entries extending beyond the declared extent are errors; C-mapped
+    /// entries may cross that extent only within the supplied mapped slice.
     pub fn entries(&self) -> MpcEntries<'a> {
         MpcEntries {
             bytes: self.bytes,
             offset: MPC_HEADER_LEN,
             end: self.declared_length,
+            c_mapped: self.c_mapped,
             done: false,
         }
+    }
+
+    /// Preflight whether the strict entry walk would truncate an entry.
+    ///
+    /// This only decodes the iterator and invokes no architecture callbacks.
+    /// An unknown entry stops the walk and is not a truncation fallback trigger.
+    pub fn has_truncated_entry(&self) -> bool {
+        self.entries()
+            .any(|entry| matches!(entry, Err(MpcError::TruncatedEntry { .. })))
     }
 }
 
@@ -353,6 +384,7 @@ pub struct MpcEntries<'a> {
     bytes: &'a [u8],
     offset: usize,
     end: usize,
+    c_mapped: bool,
     done: bool,
 }
 
@@ -373,7 +405,11 @@ impl<'a> Iterator for MpcEntries<'a> {
                 return Some(Err(MpcError::UnknownEntry { offset, entry_type }));
             }
         };
-        let remaining = self.end - offset;
+        let remaining = if self.c_mapped {
+            self.bytes.len() - offset
+        } else {
+            self.end - offset
+        };
         if remaining < size {
             self.done = true;
             return Some(Err(MpcError::TruncatedEntry {

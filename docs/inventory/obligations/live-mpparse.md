@@ -88,6 +88,13 @@ matrix `3015029dbb86` passed 20/20.  The candidate now fails explicitly on
 missing cfg, but the pinned reference still has its raw NULL dereference, so
 the external type-2 mismatch remains open.
 
+The mapped final-entry MPC unit in `docs/evidence/smp-locking/mpc-extents-20261230/`
+uses a side-effect-free strict preflight before a bounded C-mapped fallback for
+truncated known entries.  Final build `ef2e4b44cfd3` produced image `2aa7e4f9…`;
+workspace `35d5fddea457` passed 2,246 tests, matrix `56ce9e17e48c` passed 20/20,
+and the 40-byte, 43/44/45/46/64/65-byte and normal controls match the reference.
+Physical page-boundary and non-Q35 mapping cases remain open.
+
 The following remain open:
 
 1. Complete the late MPC state machine beyond the verified valid-entry,
@@ -110,10 +117,11 @@ The following remain open:
    raw logs.
 3. Resolve the default type-2 mismatch (the pinned `setup_IO_APIC` NULL
    dereference versus Rust `timer-no-cfg`) and differential-test malformed MPC
-   extents and unknown entries beyond the verified final-entry and 40-byte
-   short-header cases.  The current bounded errors are deliberate safe-boundary
-   behavior, not a claim of C out-of-bounds/read/dump parity or reproduction of
-   the reference's raw NULL dereference.
+   extents and unknown entries beyond the verified final-entry, 40-byte
+   short-header, and 43/44/45/46/64/65-byte cases.  Physical page-boundary and
+   non-Q35 mapping cases also remain open.  The current bounded errors are
+   deliberate safe-boundary behavior, not a claim of C out-of-bounds/read/dump
+   parity or reproduction of the reference's raw NULL dereference.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;
    no synthetic callback or host-only probe closes that gate.
 

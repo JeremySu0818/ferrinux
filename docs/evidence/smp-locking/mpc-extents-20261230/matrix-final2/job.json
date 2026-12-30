@@ -1,0 +1,23 @@
+{
+  "id": "56ce9e17e48c",
+  "state": "passed",
+  "started": 1798615765.4063613,
+  "head": "d139edac34c1a4d5fb80721837ea74e6fbb8ec5c",
+  "snapshot": "live",
+  "why": "Run the final lint-corrected MPC QEMU matrix",
+  "work": "Inspect all 20 checks and preserve remaining mapping gaps",
+  "resume": "Complete the malformed-extent unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-extents-final2-20261230",
+  "log": "/tmp/opencode/mpc-extents-final2-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3550792,
+  "exit": 0,
+  "ended": 1798615781.1304018,
+  "delivered_at": 1798615781.3009472
+}

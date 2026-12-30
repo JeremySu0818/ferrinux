@@ -1,0 +1,16 @@
+Final lint-corrected MPC workspace validation — 2026-12-30
+
+Job 35d5fddea457: passed, exit 0, snapshot live, HEAD
+d139edac34c1a4d5fb80721837ea74e6fbb8ec5c.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mpc-extents-20261230/workspace-final2.log.gz
+Job log SHA-256: 4afed4adf167338d18b77fb3b6919b51d9eb89cafe2b69e7c06b4c1c010c67eb
+Original compressed log SHA-256: f315bbd23e6791bc56f9a1a11905dc113986ee1960dceaaef06a4542c0b69000
+
+Raw log inspection:
+- Base and pin headers match the tested HEAD and pinned Linux revision.
+- The staged rust/tools/tests snapshot matches the current index exactly.
+- 384 test-result blocks parse to 2,246 passed, 0 failed, 0 ignored.
+- Both new C-mapped regressions are present and pass; raw log ends with Exit 0.
+- No unstaged or untracked Rust/tools/tests inputs were present.
+
+This is the fresh workspace receipt for the final lint-corrected candidate.
