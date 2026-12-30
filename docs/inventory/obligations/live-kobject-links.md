@@ -29,4 +29,12 @@ integration, and dynamic kernfs name storage remain separate obligations.
   with no failures or ignored cases. Matrix job `4546b4077d19` passed **20/20**
   with one attempt per boot.
 
+## Remaining lifetime gap
+
+`kernfs_create_link` acquires a target kernfs-node reference and `kernfs_put`
+releases it during link destruction. `LinkRec` does not yet model that separate
+kernfs lifetime. A direct `kobject_get`/`kobject_put` substitution would conflate
+kobject and kernfs teardown, so target lifetime and final link cleanup remain
+open.
+
 Evidence: `docs/evidence/smp-locking/kobject-link-20261231/`.

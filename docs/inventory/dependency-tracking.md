@@ -85,8 +85,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   driver-base tests pass. Image `00220dc5…` passes `xtask verify` and a standard
   Q35 boot; workspace job `2d7d127d3d5c` passes 2,367 tests with no failures or
   ignored cases; matrix job `4546b4077d19` passes 20/20. General sysfs/VFS and
-  arbitrary-length kernfs name storage remain open. Evidence:
-  `docs/evidence/smp-locking/kobject-link-20261231/`.
+  arbitrary-length kernfs name storage and the separate kernfs target lifetime
+  remain open; do not substitute a kobject refcount for that ownership model.
+  Evidence: `docs/evidence/smp-locking/kobject-link-20261231/`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1
