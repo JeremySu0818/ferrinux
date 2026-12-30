@@ -1,0 +1,8 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# kernel sha256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# initramfs sha256: 1bb88b5e33869ec205f361f44ad166ccc20bc4ae4b353b1c2bd113f82918fc40
+# qemu sha256: 30e4df64e659597827b767a67e6442fbab6f76e20040484027c6917b71f8eb08
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# qemu_exit=0
+# observation=AUXPROBE:done; auxiliary device list empty; no LNXVIDEO ACPI entry

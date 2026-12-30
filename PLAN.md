@@ -26,9 +26,11 @@ are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 ACPI and partial platform/PCI uevent verified; full RCU/uevent/online open.
 The AMD family-0x0f capability producer and live production-callback
 MODALIAS differential are committed as `b453117e`; its Q35 matrix passed
-20/20. Other vendor/family and heterogeneous AP paths remain explicit open
-work. Next: auxiliary MODALIAS, socket/sysfs, early removal, type-2,
-production RCU, MPC/MSI/proc. `smp` recheck.
+20/20. A pinned-reference Q35 probe found no auxiliary device or LNXVIDEO
+object; auxiliary production remains open pending a real reachable producer,
+not a synthetic fixture. Other vendor/family and heterogeneous AP paths remain
+explicit open work. Next: socket/sysfs, early removal, type-2, production RCU,
+MPC/MSI/proc. `smp` recheck.
 
 ## Dependency closure
 

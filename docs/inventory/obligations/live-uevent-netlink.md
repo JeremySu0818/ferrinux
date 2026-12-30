@@ -31,5 +31,7 @@ observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general
 userspace netlink socket syscalls, namespaces, listener teardown,
 allocation-failure injection, initcall-blacklist variants, and full
-RCU/IRQ/online/early-timing/type-2 and other SMP gates.  The gdb callback
+RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
+probe found no auxiliary device or LNXVIDEO object; that does not close the
+auxiliary gate for other configurations or hot-add paths. The gdb callback
 observation does not claim general userspace sysfs/netlink parity.
