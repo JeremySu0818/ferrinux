@@ -1,0 +1,16 @@
+Failed firmware-descriptor build receipt — 2026-12-30
+
+Job f11dabb27a94: failed, exit 1, snapshot live, HEAD
+2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: cargo run --locked -p xtask -- build --milestone firmware-desc-pc-work --record build-record-firmware-desc-pc-work-20261230.json
+Raw log: job.log (SHA-256
+20d830c981ffcf8698dacb3ba257346db654e11ae68be59de793a630eba1f967).
+Metadata: job.json.
+
+The raw compiler output reports E0308 at main.rs:33447: the new match arms
+return byte arrays of lengths 10 and 13 without a common slice type.  The build
+stops with `payload build FAILED`; it does not produce a candidate image or a
+passing build record.  The existing image remains
+68a6722b82263584ba875fef08ccc5c4ce92b37c292bc008b128899258aacbe8 and is not
+evidence for the corrected source.  The failure is preserved for review and is
+not acknowledged as a successful build.

@@ -1,0 +1,5866 @@
+    Checking acpi-acpica v0.0.0 (/home/jeremy/ferrinux/rust/drivers/acpi/acpica)
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `hwxface_cells` because it does not declare `#![no_std]`
+
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `gpe_cells` because it does not declare `#![no_std]`
+
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `tbregistry_cells` because it does not declare `#![no_std]`
+
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `event_core_cells` because it does not declare `#![no_std]`
+
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `emu` because it does not declare `#![no_std]`
+
+error[E0463]: can't find crate for `std`
+  |
+  = note: the `x86_64-unknown-none` target may not support the standard library
+  = note: `std` is required by `tbtables_cells` because it does not declare `#![no_std]`
+
+error: cannot resolve a prelude import
+
+error[E0463]: can't find crate for `test`
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:203:13
+    |
+203 |             panic!("emulator: unexpected byte write port {port:#x}");
+    |             ^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::panic;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:194:3
+    |
+194 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  7 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:801:3
+    |
+801 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:636:3
+    |
+636 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:527:3
+    |
+527 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:150:3
+    |
+150 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  9 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:185:22
+    |
+185 |                 _ => panic!("emulator: unexpected PM1 write port {port:#x}"),
+    |                      ^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::panic;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:200:5
+    |
+200 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:806:5
+    |
+806 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:533:5
+    |
+533 |     assert_eq!(d.ledger, vec![w16(emu::PM1A_STS, 0x0100)]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:158:5
+    |
+158 |     assert_eq!(get_sleep_type_data(5, &ns, 2), Ok((0, 0)));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  9 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:657:5
+    |
+657 |     assert_eq!(out.gpe_enabled_count, 0, "CAN_WAKE ⇒ not auto-enabled");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:204:5
+    |
+204 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:176:9
+    |
+176 |         assert!(width == 8 || width == 16, "emulated widths");
+    |         ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:658:5
+    |
+658 |     assert!(!out.is_polling_needed);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:812:5
+    |
+812 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:536:5
+    |
+536 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:112:3
+    |
+112 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  9 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:659:5
+    |
+659 |     assert!(d.ledger.is_empty(), "no hardware legs");
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:818:5
+    |
+818 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:208:5
+    |
+208 |     assert_eq!(list.current_table_count, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:169:9
+    |
+169 |         assert_eq!(
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:507:3
+    |
+507 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:120:5
+    |
+120 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  9 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:660:5
+    |
+660 |     assert_eq!(st.blocks[0].events[1].runtime_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:156:22
+    |
+156 |                 _ => panic!("emulator: unexpected byte read port {port:#x}"),
+    |                      ^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::panic;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:154:3
+    |
+154 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  7 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:775:3
+    |
+775 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:510:5
+    |
+510 |     assert!(hw::validate_io_block(0x620, 8, 8, false).is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:132:5
+    |
+132 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  9 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:661:5
+    |
+661 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:781:5
+    |
+781 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:146:22
+    |
+146 |                 _ => panic!("emulator: unexpected PM1 read port {port:#x}"),
+    |                      ^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::panic;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:159:5
+    |
+159 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:145:5
+    |
+145 |     assert_eq!(get_sleep_type_data(3, &ns, 2), Ok((1, 7)));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  9 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:512:5
+    |
+512 |     assert!(hw::validate_io_block(0x00A0, 8, 1, false).is_err());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:130:9
+    |
+130 |         assert!(width == 8 || width == 16, "emulated widths");
+    |         ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:163:5
+    |
+163 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:578:3
+    |
+578 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:788:5
+    |
+788 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:514:5
+    |
+514 |     assert!(hw::validate_io_block(0x0070, 8, 1, false).is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:100:3
+    |
+100 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  9 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:595:5
+    |
+595 |     assert!(matches!(r, Err(acpi_acpica::AStatus::NoMemory)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:795:5
+    |
+795 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:123:9
+    |
+123 |         assert_eq!(
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 13 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:167:5
+    |
+167 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/hwxface_cells.rs:106:5
+    |
+106 |     assert_eq!(get_sleep_type_data(2, &ns, 2), Err(AStatus::OperandType));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  9 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:515:5
+    |
+515 |     assert!(hw::validate_io_block(0x0070, 8, 1, true).is_err());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:596:5
+    |
+596 |     assert!(d.ledger.is_empty(), "no partial hardware writes");
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:706:3
+    |
+706 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:176:5
+    |
+176 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find attribute `derive` in this scope
+  --> drivers/acpi/acpica/tests/emu.rs:15:3
+   |
+15 | #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+   |   ^^^^^^
+   |
+help: consider importing this attribute macro
+   |
+13 + use core::derive;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:517:5
+    |
+517 |     assert!(hw::validate_io_block(0xFFFF, 16, 1, false).is_err());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:612:5
+    |
+612 |     assert!(matches!(r, Err(acpi_acpica::AStatus::Support)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:89:3
+   |
+89 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 9 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:183:5
+    |
+183 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:716:13
+    |
+716 |             panic!("physical install must not perform the initial-table override lookup")
+    |             ^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::panic;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:629:5
+    |
+629 |     assert!(r.is_none());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:95:5
+   |
+95 |     assert_eq!(get_sleep_type_data(2, &ns, 2), Err(AStatus::Limit));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:738:5
+    |
+738 |     assert_eq!(list.tables[0].address, 0x1000);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:519:5
+    |
+519 |     assert!(hw::validate_io_block(0x620, 24, 1, false).is_err());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:187:5
+    |
+187 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:521:5
+    |
+521 |     assert!(hw::validate_io_block(0x6E, 8, 4, false).is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:630:5
+    |
+630 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:742:5
+    |
+742 |     assert!(sink
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:77:3
+   |
+77 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 9 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:191:5
+    |
+191 |     assert_eq!(desc.flags & TABLE_IS_VERIFIED, TABLE_IS_VERIFIED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:522:5
+    |
+522 |     assert!(hw::validate_io_block(0x6E, 8, 4, true).is_err());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:85:5
+   |
+85 |     assert_eq!(get_sleep_type_data(1, &ns, 2), Ok((0x02, 0x01)));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:696:3
+    |
+696 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:554:3
+    |
+554 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:125:3
+    |
+125 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  7 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:570:5
+    |
+570 |     assert!(out.gpe1_overlap_error);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:65:3
+   |
+65 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 9 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:698:17
+    |
+698 |     let mut t = vec![1u8, 2, 3, 0];
+    |                 ^^^
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:447:3
+    |
+447 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:135:5
+    |
+135 |     assert_eq!(tb::get_table(&list, b"SSDT", 0), Some(a));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:701:5
+    |
+701 |     assert_eq!(tbtables::ut_verify_checksum(&t), Ok(()));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:571:5
+    |
+571 |     assert!(out.created[0].is_some() && out.created[1].is_none());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:68:5
+   |
+68 |     assert_eq!(get_sleep_type_data(6, &ns, 2), Err(AStatus::BadParameter));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:450:5
+    |
+450 |     assert_eq!(st.acpi_sci_irq, osl::INVALID_ACPI_IRQ);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:136:5
+    |
+136 |     assert_eq!(tb::get_table(&list, b"SSDT", 1), Some(b));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:703:5
+    |
+703 |     assert_eq!(tbtables::ut_verify_checksum(&t), Err(AStatus::BadChecksum));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:572:5
+    |
+572 |     assert_eq!(out.register_count[1], 0, "Ignoring GPE1");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:69:5
+   |
+69 |     assert_eq!(
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:456:20
+    |
+456 |         requested: vec![],
+    |                    ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:139:5
+    |
+139 |     assert_eq!(list.tables[a as usize], TableDesc::new());
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:505:3
+    |
+505 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:660:3
+    |
+660 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:457:16
+    |
+457 |         freed: vec![],
+    |                ^^^
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:37:3
+   |
+37 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 9 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:140:5
+    |
+140 |     assert_eq!(list.current_table_count, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:541:5
+    |
+541 |     assert!(out.created[0].is_some() && out.created[1].is_some());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:670:5
+    |
+670 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:460:5
+    |
+460 |     assert!(matches!(r, Err(acpi_acpica::AStatus::BadParameter)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:42:9
+   |
+42 |         assert_eq!(
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:141:5
+    |
+141 |     assert_eq!(tb::get_table(&list, b"SSDT", 0), Some(b));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:542:5
+    |
+542 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:671:5
+    |
+671 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:466:20
+    |
+466 |         requested: vec![],
+    |                    ^^^
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:47:9
+   |
+47 |         assert_eq!(
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:143:5
+    |
+143 |     assert_eq!(tb::unload_table(&mut list, 1), Err(AStatus::Type));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:547:5
+    |
+547 |     assert_eq!(st.blocks[out.created[1].unwrap()].block_base_number, 64);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:680:5
+    |
+680 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:467:16
+    |
+467 |         freed: vec![],
+    |                ^^^
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:52:9
+   |
+52 |         assert_eq!(
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:144:5
+    |
+144 |     assert_eq!(tb::unload_table(&mut list, 999), Err(AStatus::NotExist));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:548:5
+    |
+548 |     assert_eq!(st.current_gpe_count, 64 + 16);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:684:5
+    |
+684 |     assert_eq!(reserves, [(0x0200_0000, 0x40)]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:470:5
+    |
+470 |     assert_eq!(r, osl::InstallSciOutcome::GsiNotRegistered);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:150:5
+    |
+150 |     assert_eq!(tb::unload_table(&mut list, c), Ok(()));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:57:9
+   |
+57 |         assert_eq!(get_sleep_type_data(3, &ns, 2), Ok((1, 1)), "mib {mib}: S3");
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:549:5
+    |
+549 |     assert_eq!(st.blocks[out.created[1].unwrap()].events[1].gpe_number, 65);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:643:3
+    |
+643 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:471:5
+    |
+471 |     assert!(!st.handler_installed);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:151:5
+    |
+151 |     assert_eq!(list.tables[c as usize], TableDesc::new());
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:58:9
+   |
+58 |         assert_eq!(get_sleep_type_data(4, &ns, 2), Ok((2, 2)), "mib {mib}: S4");
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:653:5
+    |
+653 |     assert!(st.is_ok()); // the RSDT loop ignores per-table failures
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:433:3
+    |
+433 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:472:5
+    |
+472 |     assert_eq!(st.acpi_sci_irq, osl::INVALID_ACPI_IRQ);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:59:9
+   |
+59 |         assert_eq!(get_sleep_type_data(5, &ns, 2), Ok((0, 0)), "mib {mib}: S5");
+   |         ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert_eq;
+   |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:104:3
+    |
+104 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+  7 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:654:5
+    |
+654 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:459:5
+    |
+459 |     assert_eq!(m!(b"_E1a"), MatchOutcome::Registered);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:476:5
+    |
+476 |     assert_eq!(r, osl::InstallSciOutcome::Installed(9));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:657:5
+    |
+657 |     assert_eq!(lines.len(), 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:25:5
+   |
+25 |     assert!(aml::parse_namespace(body, t[8], &mut ns).is_ok());
+   |     ^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:460:5
+    |
+460 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:115:5
+    |
+115 |     assert_eq!(again, i);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:477:5
+    |
+477 |     assert_eq!(ops.requested, vec![9]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:467:5
+    |
+467 |     assert_eq!(m!(b"S3__"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:22:5
+   |
+22 |     assert!(acpi_parse::checksum_ok(&t));
+   |     ^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::assert;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:116:5
+    |
+116 |     assert_eq!(list.current_table_count, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:610:3
+    |
+610 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:478:5
+    |
+478 |     assert_eq!(st.acpi_sci_irq, 9);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:468:5
+    |
+468 |     assert_eq!(m!(b"_HID"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `format` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:21:27
+   |
+21 |     let t = std::fs::read(format!("{FIX}dsdt-{mib}.aml")).expect("fixture present");
+   |                           ^^^^^^
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:632:5
+    |
+632 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:119:5
+    |
+119 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:482:5
+    |
+482 |     assert!(matches!(r, Err(acpi_acpica::AStatus::Already)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:469:5
+    |
+469 |     assert_eq!(m!(b"_Ezz"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:635:5
+    |
+635 |     assert_eq!(list.current_table_count, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `concat` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:13:19
+   |
+13 | const FIX: &str = concat!(
+   |                   ^^^^^^
+   |
+help: consider importing this macro
+   |
+ 9 + use core::concat;
+   |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:89:3
+   |
+89 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 7 + use core::prelude::rust_2024::test;
+   |
+
+error[E0463]: can't find crate for `std`
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:21:13
+   |
+21 |     let t = std::fs::read(format!("{FIX}dsdt-{mib}.aml")).expect("fixture present");
+   |             ^^^ can't find crate
+   |
+   = note: the `x86_64-unknown-none` target may not support the standard library
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:489:20
+    |
+489 |         requested: vec![],
+    |                    ^^^
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:470:5
+    |
+470 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:636:5
+    |
+636 |     assert_eq!(list.tables[0].signature, *b"DUPP");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:96:5
+   |
+96 |     assert_eq!(
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:490:16
+    |
+490 |         freed: vec![],
+    |                ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:474:5
+    |
+474 |     assert_eq!(m!(b"_E7F"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:637:5
+    |
+637 |     assert_eq!(list.tables[0].flags, ORIGIN_PHYSICAL | TABLE_IS_VERIFIED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:100:5
+    |
+100 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:493:5
+    |
+493 |     assert!(matches!(r, Err(acpi_acpica::AStatus::NotAcquired)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:475:5
+    |
+475 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:638:5
+    |
+638 |     assert_eq!(list.tables[1].signature, *b"OTHR");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbregistry_cells.rs:101:5
+    |
+101 |     assert_eq!(list.tables[0], TableDesc::new());
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+  7 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:639:5
+    |
+639 |     assert_eq!(list.tables[1].flags, ORIGIN_PHYSICAL | TABLE_IS_VERIFIED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:481:5
+    |
+481 |     assert_eq!(m!(b"_L02"), MatchOutcome::Registered);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:494:5
+    |
+494 |     assert!(!st2.handler_installed && st2.acpi_sci_irq == osl::INVALID_ACPI_IRQ);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:64:3
+   |
+64 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+ 7 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:640:5
+    |
+640 |     assert_eq!(lines.len(), 2 + 2); // RSDP RSDT DUPP OTHR
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:482:5
+    |
+482 |     assert_eq!(m!(b"_L02"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:498:5
+    |
+498 |     assert_eq!(ops.freed, vec![9]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+warning: unused import: `acpi_acpica::hwxface::get_sleep_type_data`
+ --> drivers/acpi/acpica/tests/hwxface_cells.rs:9:5
+  |
+9 | use acpi_acpica::hwxface::get_sleep_type_data;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `acpi_acpica::AStatus`
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:10:5
+   |
+10 | use acpi_acpica::AStatus;
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:74:5
+   |
+74 |     assert_eq!((i, j), (0, 1));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:483:5
+    |
+483 |     assert_eq!(m!(b"_E02"), MatchOutcome::TypeMismatchError);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:578:3
+    |
+578 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:499:5
+    |
+499 |     assert_eq!(st.acpi_sci_irq, osl::INVALID_ACPI_IRQ);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: `#[panic_handler]` function required, but not found
+
+error[E0425]: cannot find type `Option` in this scope
+  --> drivers/acpi/acpica/tests/emu.rs:46:24
+   |
+46 |     pub pm1b_evt_port: Option<u16>,
+   |                        ^^^^^^ not found in this scope
+   |
+help: consider importing this enum
+   |
+13 + use core::option::Option;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/emu.rs:49:17
+   |
+49 |     pub ledger: Vec<Op>,
+   |                 ^^^ not found in this scope
+
+error[E0425]: cannot find value `None` in this scope
+  --> drivers/acpi/acpica/tests/emu.rs:67:24
+   |
+67 |         pm1b_evt_port: None,
+   |                        ^^^^ not found in this scope
+   |
+help: consider importing this unit variant
+   |
+13 + use core::option::Option::None;
+   |
+
+error[E0425]: cannot find type `Option` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:111:51
+    |
+111 |     fn gpe_idx(&self, port: u16, enable: bool) -> Option<usize> {
+    |                                                   ^^^^^^ not found in this scope
+    |
+help: consider importing this enum
+    |
+ 13 + use core::option::Option;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:114:13
+    |
+114 |             Some((port - base) as usize)
+    |             ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find value `None` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:116:13
+    |
+116 |             None
+    |             ^^^^ not found in this scope
+    |
+help: consider importing this unit variant
+    |
+ 13 + use core::option::Option::None;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:75:5
+   |
+75 |     assert_eq!(list.current_table_count, 2);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:484:5
+    |
+484 |     assert_eq!(m!(b"_E1A"), MatchOutcome::Ignored);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:144:44
+    |
+144 |                 p if self.pm1b_evt_port == Some(p) => self.pm1b_sts as u64,
+    |                                            ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:581:20
+    |
+581 |     let mut good = vec![0u8; 36];
+    |                    ^^^
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:145:44
+    |
+145 |                 p if self.pm1b_evt_port == Some(p.wrapping_sub(2)) => self.pm1b_en as u64,
+    |                                            ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:183:44
+    |
+183 |                 p if self.pm1b_evt_port == Some(p) => self.pm1b_sts &= !(v as u16),
+    |                                            ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:184:44
+    |
+184 |                 p if self.pm1b_evt_port == Some(p.wrapping_sub(2)) => self.pm1b_en = v as u16,
+    |                                            ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:502:5
+    |
+502 |     assert!(matches!(r, Err(acpi_acpica::AStatus::BadParameter)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error[E0531]: cannot find tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:198:23
+    |
+198 |         } else if let Some(i) = self.gpe_idx(port, false) {
+    |                       ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error[E0531]: cannot find tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/emu.rs:200:23
+    |
+200 |         } else if let Some(i) = self.gpe_idx(port, true) {
+    |                       ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 13 + use core::option::Option::Some;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:490:5
+    |
+490 |     assert_eq!(m!(b"_E06"), MatchOutcome::HandlerInstalled);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:587:5
+    |
+587 |     assert!(tbtables::validate_rsdp(a36(&good)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:76:5
+   |
+76 |     assert_eq!(list.tables[0].signature, *b"SSDT");
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:378:3
+    |
+378 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:491:5
+    |
+491 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:591:5
+    |
+591 |     assert!(!tbtables::validate_rsdp(a36(&b0)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:77:5
+   |
+77 |     assert_eq!(list.tables[0].flags & TABLE_IS_VERIFIED, TABLE_IS_VERIFIED);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:412:5
+    |
+412 |     assert_eq!(v, 0x0001 | 0x0100, "OR of A and B");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:596:5
+    |
+596 |     assert!(!tbtables::validate_rsdp(a36(&b2)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:494:5
+    |
+494 |     assert_eq!(m!(b"_L07"), MatchOutcome::Registered);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:78:5
+   |
+78 |     assert_eq!(list.tables[1].length, 36 + 32);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:414:5
+    |
+414 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:598:19
+    |
+598 |     let mut ok2 = vec![0u8; 36];
+    |                   ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:495:5
+    |
+495 |     assert_eq!(d.ledger, vec![emu::r8(0x628, 0x00), w8(0x628, 0x00)]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:79:5
+   |
+79 |     assert_eq!(tb::get_table(&list, b"HPET", 0), Some(1));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:419:5
+    |
+419 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:603:5
+    |
+603 |     assert!(tbtables::validate_rsdp(a36(&ok2)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:496:5
+    |
+496 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:80:5
+   |
+80 |     assert_eq!(tb::get_table(&list, b"SSDT", 1), None);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:607:5
+    |
+607 |     assert!(!tbtables::validate_rsdp(a36(&w)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:305:3
+    |
+305 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:395:3
+    |
+395 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:81:5
+   |
+81 |     assert_eq!(tb::get_table_with_length(&list, b"SSDT", 0, 100), Ok(0));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:544:3
+    |
+544 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:315:9
+    |
+315 |         panic!("no dispatch at boot")
+    |         ^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::panic;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:417:5
+    |
+417 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:82:5
+   |
+82 |     assert_eq!(
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:550:5
+    |
+550 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:317:5
+    |
+317 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_NOT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:424:5
+    |
+424 |     assert_eq!(st.blocks[0].registers[0].enable_for_run, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:86:5
+   |
+86 |     assert_eq!(tb::get_table_with_length(&list, b"XXXX", 0, 100), Err(AStatus::NotExist));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+ 7 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:563:5
+    |
+563 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error[E0433]: cannot find type `Box` in this scope
+  --> drivers/acpi/acpica/tests/hwxface_cells.rs:23:31
+   |
+23 |     let body: &'static [u8] = Box::leak(t[36..].to_vec().into_boxed_slice());
+   |                               ^^^ use of undeclared type `Box`
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:426:5
+    |
+426 |     assert!(matches!(
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:318:5
+    |
+318 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:40:17
+   |
+40 |     let mut t = vec![0u8; len as usize];
+   |                 ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:571:5
+    |
+571 |     assert_eq!(tbtables::find_root_pointer(&mut img), None);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:325:5
+    |
+325 |     assert_eq!(counters.counts, [0; 5]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:355:3
+    |
+355 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:526:3
+    |
+526 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:341:5
+    |
+341 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:382:5
+    |
+382 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:537:5
+    |
+537 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:342:5
+    |
+342 |     assert_eq!(seen, vec![2]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:383:5
+    |
+383 |     assert!(exec.execs.is_empty(), "no method ran");
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:538:5
+    |
+538 |     assert_eq!(list.current_table_count, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:384:5
+    |
+384 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:343:5
+    |
+343 |     assert_eq!(counters.counts[2], 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:539:5
+    |
+539 |     assert_eq!(list.tables[0].signature, *b"BOOT");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:390:5
+    |
+390 |     assert_eq!(d.gpe_en[0], 0x00);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:344:5
+    |
+344 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:540:5
+    |
+540 |     assert_eq!(list.tables[1].signature, *b"WAET");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:391:5
+    |
+391 |     assert!(st.blocks[0].events[1].disable_for_dispatch);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `panic` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:360:9
+    |
+360 |         panic!("no handler installed")
+    |         ^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::panic;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:541:5
+    |
+541 |     assert_eq!(lines.len(), 4); // RSDP RSDT BOOT WAET
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:299:3
+    |
+299 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:362:5
+    |
+362 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_NOT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:485:3
+    |
+485 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/emu.rs:70:17
+   |
+70 |         ledger: Vec::new(),
+   |                 ^^^ use of undeclared type `Vec`
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:325:5
+    |
+325 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:363:5
+    |
+363 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:491:17
+    |
+491 |     let mut r = vec![0u8; 36];
+    |                 ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:326:5
+    |
+326 |     assert_eq!(exec.execs, vec![(0, 5)]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:373:5
+    |
+373 |     assert_eq!(d.pm1_en, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+Some errors have detailed explanations: E0433, E0463.
+For more information about an error, try `rustc --explain E0433`.
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:510:5
+    |
+510 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:345:5
+    |
+345 |     assert_eq!(d.ledger, want);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:265:3
+    |
+265 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:511:5
+    |
+511 |     assert!(
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:346:5
+    |
+346 |     assert_eq!(d.gpe_en[0], 0x20);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:291:5
+    |
+291 |     assert!(matches!(r, Err(acpi_acpica::AStatus::NoHwResponse)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:515:5
+    |
+515 |     assert!(
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:12:13
+   |
+12 |     ranges: Vec<(u64, Vec<u8>)>,
+   |             ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:12:23
+   |
+12 |     ranges: Vec<(u64, Vec<u8>)>,
+   |                       ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:19:41
+   |
+19 |     fn put(&mut self, base: u64, bytes: Vec<u8>) {
+   |                                         ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:38:62
+   |
+38 | fn make_table(sig: &[u8; 4], body_len: u32, revision: u8) -> Vec<u8> {
+   |                                                              ^^^ not found in this scope
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:347:5
+    |
+347 |     assert_eq!(d.gpe_sts[0], 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:292:5
+    |
+292 |     assert!(!table.slots[2].installed, "slot rolled back");
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:519:5
+    |
+519 |     assert_eq!(list.current_table_count, 4); // FACP DSDT FACS SRAT
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+warning: unused imports: `TABLE_IS_VERIFIED` and `TableDesc`
+ --> drivers/acpi/acpica/tests/tbregistry_cells.rs:8:50
+  |
+8 | use acpi_acpica::tbtables::{self, RootTableList, TableDesc, ACPI_MAX_TABLES, TABLE_IS_VERIFIED};
+  |                                                  ^^^^^^^^^                   ^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `acpi_acpica::AStatus`
+ --> drivers/acpi/acpica/tests/tbregistry_cells.rs:9:5
+  |
+9 | use acpi_acpica::AStatus;
+  |     ^^^^^^^^^^^^^^^^^^^^
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:232:3
+    |
+232 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:299:5
+    |
+299 |     assert!(!gl.present);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:520:5
+    |
+520 |     assert_eq!(list.tables[3].signature, *b"SRAT");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:260:5
+    |
+260 |     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_HANDLED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:521:5
+    |
+521 |     assert_eq!(globals.dsdt_index, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:244:3
+    |
+244 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:261:5
+    |
+261 |     assert_eq!(exec.execs, vec![(0, 3)], "one method EXEC, the active GPE");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:522:5
+    |
+522 |     assert_eq!(globals.facs_index, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:253:5
+    |
+253 |     assert!(matches!(again, Err(acpi_acpica::AStatus::Already)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:262:5
+    |
+262 |     assert!(exec.not_modeled.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:254:5
+    |
+254 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:523:5
+    |
+523 |     assert_eq!(globals.xfacs_index, INVALID_TABLE_INDEX);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:263:5
+    |
+263 |     assert_eq!(st.gpe_signal_count, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+Some errors have detailed explanations: E0425, E0433, E0463, E0531.
+For more information about an error, try `rustc --explain E0425`.
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:440:3
+    |
+440 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:283:5
+    |
+283 |     assert_eq!(d.ledger, want);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:256:5
+    |
+256 |     assert!(matches!(
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbregistry_cells.rs:17:24
+   |
+17 |         Self { ranges: Vec::new() }
+   |                        ^^^ use of undeclared type `Vec`
+
+warning: `acpi-acpica` (test "hwxface_cells") generated 2 warnings
+error: could not compile `acpi-acpica` (test "hwxface_cells") due to 32 previous errors; 2 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:289:5
+    |
+289 |     assert_eq!(d.gpe_en[0], 0x1F);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:468:5
+    |
+468 |     assert!(st.is_ok()); // parse completes: installs beyond 128 fail silently
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:205:3
+    |
+205 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:290:5
+    |
+290 |     assert_eq!(d.gpe_sts[0], 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:207:5
+    |
+207 |     assert_eq!(acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:469:5
+    |
+469 |     assert_eq!(list.current_table_count, 128);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:291:5
+    |
+291 |     assert!(!st.blocks[0].events[3].disable_for_dispatch);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:208:5
+    |
+208 |     assert_eq!(acpi_parse::fixed_events::ACPI_EVENT_SLEEP_BUTTON, 3);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:472:5
+    |
+472 |     assert_eq!(list.tables[1].signature, *b"DSDT");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:292:5
+    |
+292 |     assert_eq!(st.blocks[0].registers[0].enable_for_run, 0x1F);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:209:5
+    |
+209 |     assert_eq!(bitregs::ACPI_EVENT_POWER_BUTTON, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:473:5
+    |
+473 |     assert_eq!(list.tables[126].address, base + 125 * 0x100);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:293:5
+    |
+293 |     assert_eq!(st.blocks[0].events[3].runtime_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:218:5
+    |
+218 |     assert_eq!(d.pm1_en, 0x0020);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:474:5
+    |
+474 |     assert_eq!(list.tables[127].address, base + 126 * 0x100);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:149:3
+    |
+149 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:229:5
+    |
+229 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:478:5
+    |
+478 |     assert_eq!(lines.len(), 2 + 128);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:238:5
+    |
+238 |     assert_eq!(d.pm1_en, 0x0120);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:172:5
+    |
+172 |     assert!(!res.skipped_latch);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: could not compile `acpi-acpica` (test "emu") due to 26 previous errors
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:481:5
+    |
+481 |     assert_eq!(globals.dsdt_index, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:239:5
+    |
+239 |     assert_eq!(d.pm1_sts, 0x0001, "bit8 W1C does not disturb the bit0 seed");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:173:5
+    |
+173 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:482:5
+    |
+482 |     assert_eq!(globals.fadt_index, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:178:5
+    |
+178 |     assert_eq!(res.block_outcomes[1], (0, false), "no block 1");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:240:5
+    |
+240 |     assert!(table.slots[2].installed && table.slots[2].enabled);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:425:3
+    |
+425 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:179:5
+    |
+179 |     assert!(res.detect_polled);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:174:3
+    |
+174 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:435:5
+    |
+435 |     assert_eq!(st, Err(AStatus::InvalidTableLength));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:181:20
+    |
+181 |     let mut want = vec![
+    |                    ^^^
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:436:5
+    |
+436 |     assert_eq!(lines.len(), 2); // printed before the length gate
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:184:5
+    |
+184 |     assert!(gl.present && gl.initialized);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:437:5
+    |
+437 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:191:5
+    |
+191 |     assert_eq!(d.ledger, want);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:185:5
+    |
+185 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:410:3
+    |
+410 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:194:5
+    |
+194 |     assert_eq!(d.gpe_en[0], 0x06);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:195:5
+    |
+195 |     assert_eq!(d.pm1_sts, 0x0001);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:419:5
+    |
+419 |     assert_eq!(st, Err(AStatus::BadChecksum));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:195:5
+    |
+195 |     assert!(d.gpe_en[1..].iter().all(|&v| v == 0));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:197:5
+    |
+197 |     assert!(slot.installed && slot.enabled);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:420:5
+    |
+420 |     assert_eq!(lines.len(), 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:196:5
+    |
+196 |     assert!(d.gpe_sts.iter().all(|&v| v == 0));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:198:5
+    |
+198 |     assert_eq!(slot.handler_id, evevent::GLOBAL_LOCK_HANDLER_ID);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:421:5
+    |
+421 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:422:5
+    |
+422 |     assert_eq!(globals.fadt_index, INVALID_TABLE_INDEX);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:197:5
+    |
+197 |     assert!(st.blocks[0].initialized);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:151:3
+    |
+151 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:400:3
+    |
+400 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+Some errors have detailed explanations: E0425, E0433, E0463.
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:198:5
+    |
+198 |     assert!(st.all_gpes_initialized);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:165:5
+    |
+165 |     assert_eq!(d.ledger, want);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:404:5
+    |
+404 |     assert_eq!(st, Err(AStatus::NotExist));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_ne` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:201:9
+    |
+201 |         assert_ne!(
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_ne;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:166:5
+    |
+166 |     assert_eq!(d.pm1_en, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:405:5
+    |
+405 |     assert_eq!(lines.len(), 0); // tbxface bails before printing
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:206:9
+    |
+206 |         assert_eq!(e.runtime_count, if i == 1 || i == 2 { 1 } else { 0 });
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:406:5
+    |
+406 |     assert_eq!(list.current_table_count, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:137:3
+    |
+137 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:407:5
+    |
+407 |     assert_eq!(globals.fadt_index, INVALID_TABLE_INDEX);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_ne` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:208:13
+    |
+208 |             assert_ne!(e.flags & evgpe::ACPI_GPE_AUTO_ENABLED, 0);
+    |             ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_ne;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:143:5
+    |
+143 |     assert!(matches!(out, Err(acpi_acpica::AStatus::NoHwResponse)));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:362:3
+    |
+362 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:210:13
+    |
+210 |             assert_eq!(
+    |             ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:145:5
+    |
+145 |     assert_eq!(d.ledger.len(), 30001);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:366:5
+    |
+366 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:216:5
+    |
+216 |     assert_eq!(st.blocks[0].registers[0].enable_for_run, 0x06);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:146:5
+    |
+146 |     assert!(!d.ledger.iter().any(|o| o.port == 0xB2));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:367:5
+    |
+367 |     assert_eq!(list.current_table_count, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:217:5
+    |
+217 |     assert_eq!(st.blocks[0].registers[0].enable_mask, 0x06);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:368:5
+    |
+368 |     assert_eq!(list.tables[0].address, 0x0200_0000);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:116:3
+    |
+116 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 10 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:369:5
+    |
+369 |     assert_eq!(list.tables[0].flags, ORIGIN_PHYSICAL | TABLE_IS_VERIFIED);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+warning: `acpi-acpica` (test "tbregistry_cells") generated 2 warnings
+error: could not compile `acpi-acpica` (test "tbregistry_cells") due to 51 previous errors; 2 warnings emitted
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:222:5
+    |
+222 |     assert!(res2.skipped_latch);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:131:5
+    |
+131 |     assert_eq!(out, hw::AcpiEnableOutcome::TransitionedSlow(2));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:370:5
+    |
+370 |     assert!(lines.iter().all(|line| !line.contains("table override")));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:223:5
+    |
+223 |     assert!(d.ledger.is_empty());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:339:3
+    |
+339 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:95:3
+   |
+95 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:83:3
+   |
+83 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:343:5
+    |
+343 |     assert!(st.is_ok());
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:110:5
+    |
+110 |     assert_eq!(out, hw::AcpiEnableOutcome::Already);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:344:5
+    |
+344 |     assert_eq!(list.current_table_count, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:90:5
+   |
+90 |     assert_eq!(created.matched[0], 2);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:111:5
+    |
+111 |     assert_eq!(d.ledger, vec![emu::r16(emu::PM1A_CNT, 0x0001)]);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:345:5
+    |
+345 |     assert_eq!(list.tables[0].address, 0x0400_0000);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:107:5
+    |
+107 |     assert_eq!(d.ledger, expect);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:346:5
+    |
+346 |     assert_eq!(list.tables[0].signature, *b"FACP");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:66:3
+   |
+66 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:111:5
+    |
+111 |     assert!(b.in_use && !b.initialized);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:347:5
+    |
+347 |     assert_eq!(list.tables[1].address, 0x0300_0000);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:81:5
+   |
+81 |     assert_eq!(out, hw::AcpiEnableOutcome::Transitioned);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:112:5
+    |
+112 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:348:5
+    |
+348 |     assert_eq!(globals.fadt_index, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:82:5
+   |
+82 |     assert_eq!(stalls, 0, "retry-0 success — no stalls");
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:349:5
+    |
+349 |     assert_eq!(globals.dsdt_index, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:121:5
+    |
+121 |     assert_eq!(b.interrupt_number, 9);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:350:5
+    |
+350 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:83:5
+   |
+83 |     assert_eq!(
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:123:9
+    |
+123 |         assert_eq!(r.base_gpe_number, (i * 8) as u16);
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:354:5
+    |
+354 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:91:5
+   |
+91 |     assert_eq!(d.pm1_cnt & 1, 1, "SCI_EN live");
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:358:5
+    |
+358 |     assert!(lines[4].starts_with("ACPI: FACP 0x0000000004000000 0000F4 (v06 "));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:124:9
+    |
+124 |         assert_eq!(r.status_address.address, 0x620 + i as u64);
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:359:5
+    |
+359 |     assert!(lines[4].contains("00000002 BXPC 00000001"));
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:53:3
+   |
+53 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:125:9
+    |
+125 |         assert_eq!(r.enable_address.address, 0x628 + i as u64);
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:248:3
+    |
+248 | #[test]
+    |   ^^^^
+    |
+help: consider importing this attribute macro
+    |
+ 12 + use core::prelude::rust_2024::test;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:59:5
+   |
+59 |     assert_eq!(p.pm1a_evt_bit_width, 32, "replaced by the default");
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:127:5
+    |
+127 |     assert_eq!(st.current_gpe_count, 64);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:269:31
+    |
+269 |     let expect: Vec<String> = vec![
+    |                               ^^^
+
+error: cannot find macro `assert` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:60:5
+   |
+60 |     assert!(p.pm_width_fixed_up);
+   |     ^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:288:5
+    |
+288 |     assert_eq!(sink.lines, expect, "rendered lifecycle lines");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:128:5
+    |
+128 |     assert!(!st.all_gpes_initialized);
+    |     ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:292:5
+    |
+292 |     assert_eq!(list.current_table_count, 7);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `test` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:26:3
+   |
+26 | #[test]
+   |   ^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::prelude::rust_2024::test;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:132:9
+    |
+132 |         assert_eq!(
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:293:5
+    |
+293 |     assert_eq!(list.max_table_count, ACPI_MAX_TABLES as u32);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:29:5
+   |
+29 |     assert_eq!(f.pm1a_evt_bit_width, 32);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:136:9
+    |
+136 |         assert_eq!(
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:305:9
+    |
+305 |         assert_eq!(d.signature, *sig, "descriptor {i} signature");
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:30:5
+   |
+30 |     assert_eq!(f.pm1a_cnt_bit_width, 16);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:140:9
+    |
+140 |         assert_eq!(&e.method_name, name);
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:306:9
+    |
+306 |         assert_eq!(d.address, addr, "descriptor {i} address");
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:141:9
+    |
+141 |         assert!(e.has_method);
+    |         ^^^^^^
+    |
+help: consider importing this macro
+    |
+ 10 + use core::assert;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:31:5
+   |
+31 |     assert_eq!(f.sci_interrupt, 9);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:307:9
+    |
+307 |         assert_eq!(d.length, len, "descriptor {i} length");
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `panic` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:77:9
+   |
+77 |         panic!("dispatch type {kind:02x} for GPE {gpe_number} unreachable on this family")
+   |         ^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::panic;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:32:5
+   |
+32 |     assert_eq!(f.smi_command, 0xB2);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:310:9
+    |
+310 |         assert_eq!(d.flags, ORIGIN_PHYSICAL, "descriptor {i} flags");
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `panic` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:74:9
+   |
+74 |         panic!("dispatch seam unreachable: GPE status is 0 (probe-captured); got evt {evt}")
+   |         ^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::panic;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:311:9
+    |
+311 |         assert_eq!(d.validation_count, 0);
+    |         ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:33:5
+   |
+33 |     assert_eq!(f.acpi_enable, 0x02);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:313:5
+    |
+313 |     assert_eq!(list.tables[7], Default::default(), "slot 7 free");
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find attribute `derive` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:43:3
+   |
+43 | #[derive(Default)]
+   |   ^^^^^^
+   |
+help: consider importing this attribute macro
+   |
+10 + use core::derive;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:34:5
+   |
+34 |     assert_eq!(f.acpi_disable, 0x03);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:316:5
+    |
+316 |     assert_eq!(globals.fadt_index, 0);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `include_bytes` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:16:17
+   |
+16 |     let bytes = include_bytes!(concat!(
+   |                 ^^^^^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::include_bytes;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:35:5
+   |
+35 |     assert_eq!(f.gpe0_blk, 0x620);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:317:5
+    |
+317 |     assert_eq!(globals.dsdt_index, 1);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:318:5
+    |
+318 |     assert_eq!(globals.facs_index, 2);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:36:5
+   |
+36 |     assert_eq!(f.gpe0_blk_len, 16);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:319:5
+    |
+319 |     assert_eq!(
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:37:5
+   |
+37 |     assert_eq!(f.gpe0_space_id, 1);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:324:5
+    |
+324 |     assert_eq!(globals.dsdt_revision, Some(1));
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:38:5
+   |
+38 |     assert_eq!(f.pm1b_evt_blk, 0);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:336:5
+    |
+336 |     assert_eq!(reserves, expect_res);
+    |     ^^^^^^^^^
+    |
+help: consider importing this macro
+    |
+ 12 + use core::assert_eq;
+    |
+
+error: cannot find macro `assert` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:39:5
+   |
+39 |     assert!(!f.pm_width_fixed_up);
+   |     ^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert;
+   |
+
+error: cannot find macro `vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:169:17
+    |
+169 |     let mut r = vec![0u8; 36];
+    |                 ^^^
+
+error: cannot find macro `vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:98:17
+   |
+98 |     let mut h = vec![0u8; 36];
+   |                 ^^^
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:41:5
+   |
+41 |     assert_eq!((pm1.sts_a.address, pm1.sts_a.bit_width), (0x600, 16));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:42:5
+   |
+42 |     assert_eq!((pm1.en_a.address, pm1.en_a.bit_width), (0x602, 16));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:43:5
+   |
+43 |     assert_eq!((pm1.cnt_a.address, pm1.cnt_a.bit_width), (0x604, 16));
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:44:5
+   |
+44 |     assert_eq!(pm1.sts_b.address, 0);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:45:5
+   |
+45 |     assert_eq!(pm1.en_b.address, 0);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `assert_eq` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:46:5
+   |
+46 |     assert_eq!(pm1.cnt_b.address, 0);
+   |     ^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::assert_eq;
+   |
+
+error: cannot find macro `include_bytes` in this scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:17:5
+   |
+17 |     include_bytes!(concat!(
+   |     ^^^^^^^^^^^^^
+   |
+help: consider importing this macro
+   |
+10 + use core::include_bytes;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:45:12
+   |
+45 |     execs: Vec<(usize, usize)>,
+   |            ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:46:18
+   |
+46 |     not_modeled: Vec<(u8, u32)>,
+   |                  ^^^ not found in this scope
+
+error[E0425]: cannot find type `Result` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:55:10
+   |
+55 |     ) -> Result<(), acpi_acpica::AStatus> {
+   |          ^^^^^^ not found in this scope
+   |
+help: consider importing one of these items
+   |
+10 + use core::fmt::Result;
+   |
+10 + use core::result::Result;
+   |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Ok` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:57:9
+   |
+57 |         Ok(())
+   |         ^^ not found in this scope
+   |
+help: consider importing this tuple variant
+   |
+10 + use core::result::Result::Ok;
+   |
+
+error[E0425]: cannot find type `Result` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:73:10
+   |
+73 |     ) -> Result<(), acpi_acpica::AStatus> {
+   |          ^^^^^^ not found in this scope
+   |
+help: consider importing one of these items
+   |
+10 + use core::fmt::Result;
+   |
+10 + use core::result::Result;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:91:15
+   |
+91 |     let want: Vec<_> = (0..8)
+   |               ^^^ not found in this scope
+
+warning: unused import: `MatchOutcome`
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:11:36
+   |
+11 | use acpi_acpica::evgpeinit::{self, MatchOutcome};
+   |                                    ^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused macro definition: `m`
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:452:18
+    |
+452 |     macro_rules! m {
+    |                  ^
+    |
+    = note: `#[warn(unused_macros)]` (part of `#[warn(unused)]`) on by default
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:381:23
+    |
+381 |     d.pm1b_evt_port = Some(0x0700);
+    |                       ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 10 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find type `Option` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:429:13
+    |
+429 |     mapped: Option<u32>,
+    |             ^^^^^^ not found in this scope
+    |
+help: consider importing this enum
+    |
+ 10 + use core::option::Option;
+    |
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:430:16
+    |
+430 |     requested: Vec<u32>,
+    |                ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:431:12
+    |
+431 |     freed: Vec<u32>,
+    |            ^^^ not found in this scope
+
+error[E0425]: cannot find type `Option` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:435:49
+    |
+435 |     fn acpi_gsi_to_irq(&mut self, _gsi: u32) -> Option<u32> {
+    |                                                 ^^^^^^ not found in this scope
+    |
+help: consider importing this enum
+    |
+ 10 + use core::option::Option;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:455:17
+    |
+455 |         mapped: Some(9),
+    |                 ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 10 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find value `None` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:465:17
+    |
+465 |         mapped: None,
+    |                 ^^^^ not found in this scope
+    |
+help: consider importing this unit variant
+    |
+ 10 + use core::option::Option::None;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:488:17
+    |
+488 |         mapped: Some(9),
+    |                 ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 10 + use core::option::Option::Some;
+    |
+
+warning: unused import: `w8`
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:14:30
+   |
+14 | use emu::{live_fixture, w16, w8, Op};
+   |                              ^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+  --> drivers/acpi/acpica/tests/gpe_cells.rs:86:28
+   |
+86 |     let mut st = GpeState::default();
+   |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+   |
+   = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+   |
+ 7 + use core::default::Default;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:21:13
+   |
+21 |     ranges: Vec<(u64, Vec<u8>)>,
+   |             ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:21:23
+   |
+21 |     ranges: Vec<(u64, Vec<u8>)>,
+   |                       ^^^ not found in this scope
+
+error[E0425]: cannot find type `Option` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:22:23
+   |
+22 |     override_address: Option<u64>,
+   |                       ^^^^^^ not found in this scope
+   |
+help: consider importing this enum
+   |
+12 + use core::option::Option;
+   |
+
+error[E0425]: cannot find value `None` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:29:31
+   |
+29 |             override_address: None,
+   |                               ^^^^ not found in this scope
+   |
+help: consider importing this unit variant
+   |
+12 + use core::option::Option::None;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:32:41
+   |
+32 |     fn put(&mut self, base: u64, bytes: Vec<u8>) {
+   |                                         ^^^ not found in this scope
+
+error[E0425]: cannot find type `Option` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:49:56
+   |
+49 |     fn override_address(&mut self, existing: &[u8]) -> Option<u64> {
+   |                                                        ^^^^^^ not found in this scope
+   |
+help: consider importing this enum
+   |
+12 + use core::option::Option;
+   |
+
+error[E0425]: cannot find value `None` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:53:20
+   |
+53 |             return None;
+   |                    ^^^^ not found in this scope
+   |
+help: consider importing this unit variant
+   |
+12 + use core::option::Option::None;
+   |
+
+error[E0425]: cannot find value `None` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:59:20
+   |
+59 |             return None;
+   |                    ^^^^ not found in this scope
+   |
+help: consider importing this unit variant
+   |
+12 + use core::option::Option::None;
+   |
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:74:12
+   |
+74 |     lines: Vec<String>,
+   |            ^^^ not found in this scope
+
+error[E0425]: cannot find type `String` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:74:16
+   |
+74 |     lines: Vec<String>,
+   |                ^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+73 | struct Sink<String> {
+   |            ++++++++
+
+error[E0425]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:97:56
+   |
+97 | fn header(sig: &[u8; 4], length: u32, revision: u8) -> Vec<u8> {
+   |                                                        ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:116:59
+    |
+116 | fn std_table(sig: &[u8; 4], length: u32, revision: u8) -> Vec<u8> {
+    |                                                           ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:125:51
+    |
+125 | fn std_table_dirty(sig: &[u8; 4], length: u32) -> Vec<u8> {
+    |                                                   ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:136:58
+    |
+136 | fn facp(dsdt: u32, facs: u32, xdsdt: u64, xfacs: u64) -> Vec<u8> {
+    |                                                          ^^^ not found in this scope
+
+error[E0425]: cannot find type `Option` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:150:79
+    |
+150 | fn hook<S: tbtables::TableSource>(_src: &mut S, win: &[u8], desc_len: u32) -> Option<FadtAddrs> {
+    |                                                                               ^^^^^^ not found in this scope
+    |
+help: consider importing this enum
+    |
+ 12 + use core::option::Option;
+    |
+
+error[E0425]: cannot find value `None` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:153:16
+    |
+153 |         return None;
+    |                ^^^^ not found in this scope
+    |
+help: consider importing this unit variant
+    |
+ 12 + use core::option::Option::None;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:163:5
+    |
+163 |     Some(FadtAddrs { dsdt, facs, xfacs })
+    |     ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:168:26
+    |
+168 | fn rsdp_v0(rsdt: u32) -> Vec<u8> {
+    |                          ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:179:65
+    |
+179 | fn root_table(sig: &[u8; 4], entries: &[u64], is_xsdt: bool) -> Vec<u8> {
+    |                                                                 ^^^ not found in this scope
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:244:28
+    |
+244 |     img.override_address = Some(0x0400_0000);
+    |                            ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:254:23
+    |
+254 |     let mut reserves: Vec<(u64, u64)> = Vec::new();
+    |                       ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:269:17
+    |
+269 |     let expect: Vec<String> = vec![
+    |                 ^^^ not found in this scope
+
+error[E0425]: cannot find type `String` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:269:21
+    |
+269 |     let expect: Vec<String> = vec![
+    |                     ^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+249 | fn golden_early_lifecycle_17_lines_byte_exact<String>() {
+    |                                              ++++++++
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:381:5
+    |
+381 |     Vec<String>,
+    |     ^^^ not found in this scope
+
+error[E0425]: cannot find type `String` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:381:9
+    |
+381 |     Vec<String>,
+    |         ^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+374 | fn init_with<String>(
+    |             ++++++++
+
+error[E0425]: cannot find type `Result` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:382:5
+    |
+382 |     Result<(), AStatus>,
+    |     ^^^^^^ not found in this scope
+    |
+help: consider importing one of these items
+    |
+ 12 + use core::fmt::Result;
+    |
+ 12 + use core::result::Result;
+    |
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:447:22
+    |
+447 |     let mut entries: Vec<u64> = Vec::new();
+    |                      ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:688:33
+    |
+688 | struct SinkRecorder<'a>(&'a mut Vec<String>);
+    |                                 ^^^ not found in this scope
+
+error[E0425]: cannot find type `String` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:688:37
+    |
+688 | struct SinkRecorder<'a>(&'a mut Vec<String>);
+    |                                     ^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+688 | struct SinkRecorder<'a, String>(&'a mut Vec<String>);
+    |                       ++++++++
+
+error[E0425]: cannot find type `Option` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:715:61
+    |
+715 |         fn override_address(&mut self, _existing: &[u8]) -> Option<u64> {
+    |                                                             ^^^^^^ not found in this scope
+    |
+help: consider importing this enum
+    |
+ 12 + use core::option::Option;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:723:30
+    |
+723 |     image.override_address = Some(0x2000);
+    |                              ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:771:29
+    |
+771 |     globals.dsdt_revision = Some(1);
+    |                             ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:805:29
+    |
+805 |     globals.dsdt_revision = Some(2);
+    |                             ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0425]: cannot find function, tuple struct or tuple variant `Some` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:810:29
+    |
+810 |     globals.dsdt_revision = Some(1);
+    |                             ^^^^ not found in this scope
+    |
+help: consider importing this tuple variant
+    |
+ 12 + use core::option::Option::Some;
+    |
+
+error[E0599]: no method named `flat_map` found for struct `core::ops::range::Range<Idx>` in the current scope
+    --> drivers/acpi/acpica/tests/gpe_cells.rs:92:10
+     |
+  91 |       let want: Vec<_> = (0..8)
+     |  ________________________-
+  92 | |         .flat_map(|i| {
+     | |         -^^^^^^^^ method not found in `core::ops::range::Range<{integer}>`
+     | |_________|
+     |
+     |
+    ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:1533:8
+     |
+1533 |       fn flat_map<U, F>(self, f: F) -> FlatMap<Self, U, F>
+     |          -------- the method is available for `core::ops::range::Range<{integer}>` here
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: trait `Iterator` which provides `flat_map` is implemented but not in scope; perhaps you want to import it
+     |
+   7 + use core::iter::traits::iterator::Iterator;
+     |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:153:28
+    |
+153 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:28:21
+   |
+28 |             ranges: Vec::new(),
+   |                     ^^^ use of undeclared type `Vec`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evevent::GlobalLock` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:166:52
+    |
+166 |     let mut gl = acpi_acpica::evevent::GlobalLock::default();
+    |                                                    ^^^^^^^ associated function or constant not found in `acpi_acpica::evevent::GlobalLock`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:235:28
+    |
+235 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `RecExec` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:258:29
+    |
+ 44 | struct RecExec {
+    | -------------- associated function or constant `default` not found for this struct
+...
+258 |     let mut exec = RecExec::default();
+    |                             ^^^^^^^ associated function or constant not found in `RecExec`
+    |
+    = help: items from traits can only be used if the trait is implemented and in scope
+    = note: the following trait defines an item `default`, perhaps you need to implement it:
+            candidate #1: `core::default::Default`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:267:20
+    |
+267 |     let mut want = Vec::new();
+    |                    ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `Vec` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:79:23
+   |
+79 |         Self { lines: Vec::new() }
+   |                       ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `String` in this scope
+  --> drivers/acpi/acpica/tests/tbtables_cells.rs:85:25
+   |
+85 |         self.lines.push(String::from_utf8_lossy(text).into_owned());
+   |                         ^^^^^^ use of undeclared type `String`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:302:28
+    |
+302 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `RecExec` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:323:29
+    |
+ 44 | struct RecExec {
+    | -------------- associated function or constant `default` not found for this struct
+...
+323 |     let mut exec = RecExec::default();
+    |                             ^^^^^^^ associated function or constant not found in `RecExec`
+    |
+    = help: items from traits can only be used if the trait is implemented and in scope
+    = note: the following trait defines an item `default`, perhaps you need to implement it:
+            candidate #1: `core::default::Default`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:329:20
+    |
+329 |     let mut want = Vec::new();
+    |                    ^^^ use of undeclared type `Vec`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:358:28
+    |
+358 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `RecExec` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:380:29
+    |
+ 44 | struct RecExec {
+    | -------------- associated function or constant `default` not found for this struct
+...
+380 |     let mut exec = RecExec::default();
+    |                             ^^^^^^^ associated function or constant not found in `RecExec`
+    |
+    = help: items from traits can only be used if the trait is implemented and in scope
+    = note: the following trait defines an item `default`, perhaps you need to implement it:
+            candidate #1: `core::default::Default`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:398:28
+    |
+398 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:436:28
+    |
+436 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no method named `to_vec` found for reference `&'static [u8]` in the current scope
+  --> drivers/acpi/acpica/tests/event_core_cells.rs:55:32
+   |
+55 |     let mut f = fixture_fadt().to_vec();
+   |                                ^^^^^^ method not found in `&'static [u8]`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:527:28
+    |
+527 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no method named `fold` found for struct `core::slice::iter::Iter<'a, T>` in the current scope
+    --> drivers/acpi/acpica/tests/tbtables_cells.rs:92:29
+     |
+  92 |     let s = t[..len].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+     |                             ^^^^
+     |
+    ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2660:8
+     |
+2660 |     fn fold<B, F>(mut self, init: B, mut f: F) -> B
+     |        ---- the method is available for `core::slice::iter::Iter<'_, u8>` here
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: trait `Iterator` which provides `fold` is implemented but not in scope; perhaps you want to import it
+     |
+  12 + use core::iter::traits::iterator::Iterator;
+     |
+help: there is a method `rfold` with a similar name
+     |
+  92 |     let s = t[..len].iter().rfold(0u8, |a, b| a.wrapping_add(*b));
+     |                             +
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:158:20
+    |
+158 |     let mut want = Vec::new();
+    |                    ^^^ use of undeclared type `Vec`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:556:28
+    |
+556 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:580:28
+    |
+580 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evgpe::GpeState` in the current scope
+   --> drivers/acpi/acpica/tests/gpe_cells.rs:638:28
+    |
+638 |     let mut st = GpeState::default();
+    |                            ^^^^^^^ associated function or constant not found in `acpi_acpica::evgpe::GpeState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evevent::GlobalLock` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:182:39
+    |
+182 |     let mut gl = evevent::GlobalLock::default();
+    |                                       ^^^^^^^ associated function or constant not found in `acpi_acpica::evevent::GlobalLock`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evevent::GlobalLock` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:216:39
+    |
+216 |     let mut gl = evevent::GlobalLock::default();
+    |                                       ^^^^^^^ associated function or constant not found in `acpi_acpica::evevent::GlobalLock`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evevent::GlobalLock` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:297:39
+    |
+297 |     let mut gl = evevent::GlobalLock::default();
+    |                                       ^^^^^^^ associated function or constant not found in `acpi_acpica::evevent::GlobalLock`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::evevent::FixedEventCounters` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:311:53
+    |
+311 |     let mut counters = evevent::FixedEventCounters::default();
+    |                                                     ^^^^^^^ associated function or constant not found in `acpi_acpica::evevent::FixedEventCounters`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+Some errors have detailed explanations: E0425, E0433, E0463, E0531, E0599.
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:336:20
+    |
+336 |     let mut seen = Vec::new();
+    |                    ^^^ use of undeclared type `Vec`
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::hw::Gas` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:408:25
+    |
+408 |         cnt_b: hw::Gas::default(), // addr 0 ⇒ skipped by the pairing
+    |                         ^^^^^^^ associated function or constant not found in `acpi_acpica::hw::Gas`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::osl::OslSciState` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:449:36
+    |
+449 |     let mut st = osl::OslSciState::default();
+    |                                    ^^^^^^^ associated function or constant not found in `acpi_acpica::osl::OslSciState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no method named `try_into` found for slice `[u8]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:155:51
+    |
+155 |     let facs = u32::from_le_bytes(win[0x24..0x28].try_into().unwrap()) as u64;
+    |                                                   ^^^^^^^^
+    |
+   ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/convert/mod.rs:625:8
+    |
+625 |     fn try_into(self) -> Result<T, Self::Error>;
+    |        -------- the method is available for `[u8]` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+    = note: 'core::convert::TryInto' is included in the prelude starting in Edition 2021
+help: trait `TryInto` which provides `try_into` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::convert::TryInto;
+    |
+help: there is a method `into` with a similar name
+    |
+155 -     let facs = u32::from_le_bytes(win[0x24..0x28].try_into().unwrap()) as u64;
+155 +     let facs = u32::from_le_bytes(win[0x24..0x28].into().unwrap()) as u64;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::osl::OslSciState` in the current scope
+   --> drivers/acpi/acpica/tests/event_core_cells.rs:485:37
+    |
+485 |     let mut st2 = osl::OslSciState::default();
+    |                                     ^^^^^^^ associated function or constant not found in `acpi_acpica::osl::OslSciState`
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+  7 + use core::default::Default;
+    |
+
+error[E0599]: no method named `try_into` found for slice `[u8]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:156:58
+    |
+156 |     let dsdt_legacy = u32::from_le_bytes(win[0x28..0x2C].try_into().unwrap()) as u64;
+    |                                                          ^^^^^^^^
+    |
+   ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/convert/mod.rs:625:8
+    |
+625 |     fn try_into(self) -> Result<T, Self::Error>;
+    |        -------- the method is available for `[u8]` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+    = note: 'core::convert::TryInto' is included in the prelude starting in Edition 2021
+help: trait `TryInto` which provides `try_into` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::convert::TryInto;
+    |
+help: there is a method `into` with a similar name
+    |
+156 -     let dsdt_legacy = u32::from_le_bytes(win[0x28..0x2C].try_into().unwrap()) as u64;
+156 +     let dsdt_legacy = u32::from_le_bytes(win[0x28..0x2C].into().unwrap()) as u64;
+    |
+
+error[E0599]: no method named `try_into` found for slice `[u8]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:159:52
+    |
+159 |         xdsdt = u64::from_le_bytes(win[0x8C..0x94].try_into().unwrap());
+    |                                                    ^^^^^^^^
+    |
+   ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/convert/mod.rs:625:8
+    |
+625 |     fn try_into(self) -> Result<T, Self::Error>;
+    |        -------- the method is available for `[u8]` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+    = note: 'core::convert::TryInto' is included in the prelude starting in Edition 2021
+help: trait `TryInto` which provides `try_into` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::convert::TryInto;
+    |
+help: there is a method `into` with a similar name
+    |
+159 -         xdsdt = u64::from_le_bytes(win[0x8C..0x94].try_into().unwrap());
+159 +         xdsdt = u64::from_le_bytes(win[0x8C..0x94].into().unwrap());
+    |
+
+error[E0599]: no method named `try_into` found for slice `[u8]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:160:52
+    |
+160 |         xfacs = u64::from_le_bytes(win[0x84..0x8C].try_into().unwrap());
+    |                                                    ^^^^^^^^
+    |
+   ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/convert/mod.rs:625:8
+    |
+625 |     fn try_into(self) -> Result<T, Self::Error>;
+    |        -------- the method is available for `[u8]` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+    = note: 'core::convert::TryInto' is included in the prelude starting in Edition 2021
+help: trait `TryInto` which provides `try_into` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::convert::TryInto;
+    |
+help: there is a method `into` with a similar name
+    |
+160 -         xfacs = u64::from_le_bytes(win[0x84..0x8C].try_into().unwrap());
+160 +         xfacs = u64::from_le_bytes(win[0x84..0x8C].into().unwrap());
+    |
+
+warning: `acpi-acpica` (test "gpe_cells") generated 2 warnings
+error: could not compile `acpi-acpica` (test "gpe_cells") due to 156 previous errors; 2 warnings emitted
+error[E0599]: no method named `enumerate` found for struct `core::slice::iter::Iter<'a, T>` in the current scope
+    --> drivers/acpi/acpica/tests/tbtables_cells.rs:184:34
+     |
+ 184 |     for (i, e) in entries.iter().enumerate() {
+     |                                  ^^^^^^^^^ method not found in `core::slice::iter::Iter<'_, u64>`
+     |
+    ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:1044:8
+     |
+1044 |     fn enumerate(self) -> Enumerate<Self>
+     |        --------- the method is available for `core::slice::iter::Iter<'_, u64>` here
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: trait `Iterator` which provides `enumerate` is implemented but not in scope; perhaps you want to import it
+     |
+  12 + use core::iter::traits::iterator::Iterator;
+     |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::tbtables::RootTableList` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:250:45
+    |
+250 |     let mut list = tbtables::RootTableList::default();
+    |                                             ^^^^^^^ associated function or constant not found in `acpi_acpica::tbtables::RootTableList`
+    |
+note: if you're trying to build a new `acpi_acpica::tbtables::RootTableList`, consider using `acpi_acpica::tbtables::RootTableList::new` which returns `acpi_acpica::tbtables::RootTableList`
+   --> drivers/acpi/acpica/src/tbtables.rs:168:5
+    |
+168 |     pub const fn new() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::tbtables::TbGlobals` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:251:44
+    |
+251 |     let mut globals = tbtables::TbGlobals::default();
+    |                                            ^^^^^^^ associated function or constant not found in `acpi_acpica::tbtables::TbGlobals`
+    |
+note: if you're trying to build a new `acpi_acpica::tbtables::TbGlobals`, consider using `acpi_acpica::tbtables::TbGlobals::new` which returns `acpi_acpica::tbtables::TbGlobals`
+   --> drivers/acpi/acpica/src/tbtables.rs:214:5
+    |
+214 |     pub const fn new() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::default::Default;
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:254:41
+    |
+254 |     let mut reserves: Vec<(u64, u64)> = Vec::new();
+    |                                         ^^^ use of undeclared type `Vec`
+
+warning: `acpi-acpica` (test "event_core_cells") generated 1 warning
+error: could not compile `acpi-acpica` (test "event_core_cells") due to 156 previous errors; 1 warning emitted
+error[E0599]: no method named `into_iter` found for array `[(&[u8; 4], u64, u32); 7]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:303:46
+    |
+303 |     for (i, (sig, addr, len)) in expect_desc.into_iter().enumerate() {
+    |                                              ^^^^^^^^^ method not found in `[(&[u8; 4], u64, u32); 7]`
+    |
+   ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/collect.rs:312:8
+    |
+312 |     fn into_iter(self) -> Self::IntoIter;
+    |        --------- the method is available for `[(&[u8; 4], u64, u32); 7]` here
+    |
+    = help: items from traits can only be used if the trait is in scope
+help: trait `IntoIterator` which provides `into_iter` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::iter::traits::collect::IntoIterator;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::tbtables::RootTableList` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:384:45
+    |
+384 |     let mut list = tbtables::RootTableList::default();
+    |                                             ^^^^^^^ associated function or constant not found in `acpi_acpica::tbtables::RootTableList`
+    |
+note: if you're trying to build a new `acpi_acpica::tbtables::RootTableList`, consider using `acpi_acpica::tbtables::RootTableList::new` which returns `acpi_acpica::tbtables::RootTableList`
+   --> drivers/acpi/acpica/src/tbtables.rs:168:5
+    |
+168 |     pub const fn new() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::default::Default;
+    |
+
+error[E0599]: no associated function or constant named `default` found for struct `acpi_acpica::tbtables::TbGlobals` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:385:44
+    |
+385 |     let mut globals = tbtables::TbGlobals::default();
+    |                                            ^^^^^^^ associated function or constant not found in `acpi_acpica::tbtables::TbGlobals`
+    |
+note: if you're trying to build a new `acpi_acpica::tbtables::TbGlobals`, consider using `acpi_acpica::tbtables::TbGlobals::new` which returns `acpi_acpica::tbtables::TbGlobals`
+   --> drivers/acpi/acpica/src/tbtables.rs:214:5
+    |
+214 |     pub const fn new() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: trait `Default` which provides `default` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::default::Default;
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:447:33
+    |
+447 |     let mut entries: Vec<u64> = Vec::new();
+    |                                 ^^^ use of undeclared type `Vec`
+
+error[E0599]: no method named `to_vec` found for array `[u8; 2]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:548:52
+    |
+548 |     img.put(0x0000_040E, (0x09FCu16).to_le_bytes().to_vec()); // ⇒ 0x9FC0
+    |                                                    ^^^^^^ method not found in `[u8; 2]`
+
+error[E0599]: no method named `to_vec` found for array `[u8; 2]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:558:52
+    |
+558 |     img.put(0x0000_040E, (0x003Fu16).to_le_bytes().to_vec()); // ⇒ 0x3F0 < 0x400
+    |                                                    ^^^^^^ method not found in `[u8; 2]`
+
+error[E0599]: no method named `to_vec` found for array `[u8; 2]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:570:47
+    |
+570 |     img.put(0x0000_040E, (0u16).to_le_bytes().to_vec());
+    |                                               ^^^^^^ method not found in `[u8; 2]`
+
+error[E0599]: no method named `try_into` found for reference `&[u8]` in the current scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:575:7
+    |
+575 |     v.try_into().unwrap()
+    |       ^^^^^^^^
+    |
+    = help: items from traits can only be used if the trait is in scope
+    = note: 'core::convert::TryInto' is included in the prelude starting in Edition 2021
+help: trait `TryInto` which provides `try_into` is implemented but not in scope; perhaps you want to import it
+    |
+ 12 + use core::convert::TryInto;
+    |
+help: there is a method `into` with a similar name
+    |
+575 -     v.try_into().unwrap()
+575 +     v.into().unwrap()
+    |
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:675:24
+    |
+675 |     let mut reserves = Vec::new();
+    |                        ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `String` in this scope
+   --> drivers/acpi/acpica/tests/tbtables_cells.rs:692:21
+    |
+692 |         self.0.push(String::from_utf8_lossy(text).into_owned());
+    |                     ^^^^^^ use of undeclared type `String`
+
+error[E0599]: no method named `enumerate` found for struct `core::slice::iter::Iter<'a, T>` in the current scope
+    --> drivers/acpi/acpica/tests/tbtables_cells.rs:753:49
+     |
+ 753 |     for (index, signature) in signatures.iter().enumerate() {
+     |                                                 ^^^^^^^^^ method not found in `core::slice::iter::Iter<'_, &[u8; 4]>`
+     |
+    ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:1044:8
+     |
+1044 |     fn enumerate(self) -> Enumerate<Self>
+     |        --------- the method is available for `core::slice::iter::Iter<'_, &[u8; 4]>` here
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: trait `Iterator` which provides `enumerate` is implemented but not in scope; perhaps you want to import it
+     |
+  12 + use core::iter::traits::iterator::Iterator;
+     |
+
+error[E0599]: no method named `position` found for struct `core::slice::iter::Iter<'a, T>` in the current scope
+    --> drivers/acpi/acpica/tests/tbtables_cells.rs:768:10
+     |
+ 766 |       globals.facs_index = signatures
+     |  __________________________-
+ 767 | |         .iter()
+ 768 | |         .position(|signature| *signature == b"FACS")
+     | |_________-^^^^^^^^
+     |
+    ::: /home/jeremy/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:3130:8
+     |
+3130 |       fn position<P>(&mut self, predicate: P) -> Option<usize>
+     |          -------- the method is available for `core::slice::iter::Iter<'_, &[u8; 4]>` here
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: trait `Iterator` which provides `position` is implemented but not in scope; perhaps you want to import it
+     |
+  12 + use core::iter::traits::iterator::Iterator;
+     |
+help: there is a method `rposition` with a similar name
+     |
+ 768 |         .rposition(|signature| *signature == b"FACS")
+     |          +
+
+Some errors have detailed explanations: E0425, E0433, E0463, E0599.
+error: could not compile `acpi-acpica` (test "tbtables_cells") due to 183 previous errors

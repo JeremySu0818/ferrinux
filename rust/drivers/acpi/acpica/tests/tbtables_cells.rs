@@ -743,3 +743,80 @@ fn physical_install_skips_override_and_prints_initrd_install_line() {
         .lines
         .contains(&"ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]".to_string()));
 }
+
+fn initial_state_fixture(
+    signatures: &[&[u8; 4]],
+    verify: bool,
+) -> (tbtables::RootTableList, tbtables::TbGlobals) {
+    let mut list = tbtables::RootTableList::new();
+    list.max_table_count = ACPI_MAX_TABLES as u32;
+    for (index, signature) in signatures.iter().enumerate() {
+        list.tables[index] = tbtables::TableDesc {
+            address: 0x1000 + index as u64 * 0x100,
+            length: 36,
+            signature: **signature,
+            flags: ORIGIN_PHYSICAL | if verify { TABLE_IS_VERIFIED } else { 0 },
+            validation_count: 0,
+        };
+    }
+    list.current_table_count = signatures.len() as u32;
+    let mut globals = tbtables::TbGlobals::new();
+    globals.fadt_index = 0;
+    globals.dsdt_index = 1;
+    globals.facs_index = signatures
+        .iter()
+        .position(|signature| *signature == b"FACS")
+        .map(|index| index as u32)
+        .unwrap_or(INVALID_TABLE_INDEX);
+    globals.dsdt_revision = Some(1);
+    (list, globals)
+}
+
+#[test]
+fn initial_state_validation_accepts_firmware_specific_table_sets() {
+    let q35 = [
+        b"FACP", b"DSDT", b"FACS", b"APIC", b"HPET", b"MCFG", b"WAET",
+    ];
+    let (list, globals) = initial_state_fixture(&q35, false);
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, false, 1),
+        Ok(())
+    );
+
+    let pc = [b"FACP", b"DSDT", b"FACS", b"APIC", b"HPET", b"WAET"];
+    let (list, globals) = initial_state_fixture(&pc, false);
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, false, 1),
+        Ok(())
+    );
+
+    let verified = [b"FACP", b"DSDT", b"APIC", b"HPET", b"MCFG", b"WAET"];
+    let (list, globals) = initial_state_fixture(&verified, true);
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, true, 1),
+        Ok(())
+    );
+}
+
+#[test]
+fn initial_state_validation_rejects_bad_indices_revision_and_flags() {
+    let pc = [b"FACP", b"DSDT", b"FACS", b"APIC", b"HPET", b"WAET"];
+    let (mut list, mut globals) = initial_state_fixture(&pc, false);
+    globals.dsdt_revision = Some(2);
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, false, 1),
+        Err(tbtables::InitialTableStateError::DsdtRevision)
+    );
+    globals.dsdt_revision = Some(1);
+    list.tables[1].signature = *b"XXXX";
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, false, 1),
+        Err(tbtables::InitialTableStateError::DsdtIndex)
+    );
+    list.tables[1].signature = *b"DSDT";
+    list.tables[0].flags = 0;
+    assert_eq!(
+        tbtables::validate_initial_table_state(&list, &globals, false, 1),
+        Err(tbtables::InitialTableStateError::Flags)
+    );
+}

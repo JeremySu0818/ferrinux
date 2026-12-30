@@ -1,0 +1,21 @@
+Corrected firmware-descriptor build validation — 2026-12-30
+
+Job d906a9e7e2a6: passed, exit 0, snapshot live, HEAD
+2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: cargo run --locked -p xtask -- build --milestone firmware-desc-pc2-work --record build-record-firmware-desc-pc2-work-20261230.json
+Raw log: job.log (SHA-256
+986fba86fbc2502ac5aab6d9162e259874661f567f58b1b6f57206bb13cdaf2d).
+Build record: build-record.json (SHA-256
+017a31596f7bed07f3b84b30c3e0e4ff71e41b306dbafe05fc0f1af5a23b69b6).
+Metadata: job.json.
+
+The complete raw log was inspected.  It reports the existing warning baseline,
+a byte-exact decompression round trip, and no build error.  Artifact identity:
+- image: 12db72b52f1c51991747580ae3a60103a6090fb7ec940fa5695d978fb422d940
+- payload: 8b379239d748e6d44e594a298c0fda67306c18855f27270c938df7995ccb4e93
+- ELF: 5589a810fd89537a13b42586ccc6bd9d3142175d9e5300a2419bd13a33d7c9ba
+
+The tested staged inputs are main.rs blob cd0eaaf807258c99b3bf23e11b3fe05f2a13df2f,
+tbtables.rs blob 22c5c75ddfdb6bcf8282e72367e807231172b341, and
+tbtables_cells.rs blob 9c6b17800aa2c272ccc84d55e976823e5a7affdf.
+Boot differential and the full QEMU matrix remain pending.

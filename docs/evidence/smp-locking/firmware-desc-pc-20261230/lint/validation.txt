@@ -1,0 +1,25 @@
+Firmware-descriptor lint and image verification — 2026-12-30
+
+Passing checks:
+- cargo clippy --locked -p acpi-acpica --lib --target x86_64-unknown-none
+  (lint/acpica-lib.log, SHA-256
+  89fba6ca1d1e0e58201f8a3c087b6b2517f3003531b4026a50e539dd99d92a8b)
+- cargo clippy --locked -p acpi-acpica --tests
+  (lint/acpica-tests.log, SHA-256
+  9376efb3d6f92ae3a1118bb152774baa680fd7bcd6fdb5d8336cfa4668a593d5)
+- cargo clippy --locked -p kernel-x86-64 --target x86_64-unknown-none --all-targets
+  (lint/kernel.log, SHA-256
+  df151ede8e6a09f6e38282ad6e8f9049267d753cd6f120abb69f0d143cd201ae)
+
+The kernel log has the same 34-warning multiset as the prior UP-fallback target
+baseline after sorting; parallel Cargo output changed only warning order.
+An earlier invocation incorrectly combined ACPICA host tests with the no-std
+target and failed on std/test imports.  Its complete log is preserved as
+`acpica-target-all-attempt.log` (SHA-256
+6edafb91aac6b8aeed0ddcdc848688da527463b134a12dcd80ed7c2f55175aee); it is not
+counted as a passing gate.
+
+`cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin` passed on
+image 12db72b52f1c51991747580ae3a60103a6090fb7ec940fa5695d978fb422d940.
+Raw output: ../verify.log (SHA-256
+31f331f2888fc67e7b8885d732b0c4e39642577d51708d2f2c40886e30e2e990).

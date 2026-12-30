@@ -1,0 +1,23 @@
+{
+  "id": "f11dabb27a94",
+  "state": "failed",
+  "started": 1798617435.462868,
+  "head": "2ec8b712f63f008d0ce222a2f504bef892a23445",
+  "snapshot": "live",
+  "why": "Build the firmware-derived ACPI descriptor candidate",
+  "work": "Inspect the build and rerun the non-Q35 differential probe",
+  "resume": "Preserve the candidate evidence and address the next live mismatch",
+  "command": "cargo run --locked -p xtask -- build --milestone firmware-desc-pc-work --record build-record-firmware-desc-pc-work-20261230.json",
+  "log": "/tmp/opencode/firmware-desc-pc-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3624944,
+  "exit": 1,
+  "ended": 1798617437.3966951,
+  "delivered_at": 1798617437.5968928
+}

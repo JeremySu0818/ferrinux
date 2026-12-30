@@ -1,0 +1,23 @@
+{
+  "id": "51b99f99fae1",
+  "state": "passed",
+  "started": 1798617572.3267415,
+  "head": "2ec8b712f63f008d0ce222a2f504bef892a23445",
+  "snapshot": "live",
+  "why": "Run the firmware-descriptor QEMU matrix",
+  "work": "Inspect all 20 comparisons and preserve the non-Q35 device-probe blocker",
+  "resume": "Complete the partial descriptor unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh firmware-desc-pc-final-20261230",
+  "log": "/tmp/opencode/firmware-desc-pc-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3637292,
+  "exit": 0,
+  "ended": 1798617587.2204447,
+  "delivered_at": 1798617587.4330642
+}

@@ -1,0 +1,19 @@
+Firmware-descriptor matrix input receipt — 2026-12-30
+
+Job 51b99f99fae1: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh firmware-desc-pc-final-20261230
+Raw runner log: job.log (9 lines, SHA-256
+cc51f72c5386bfe4f1b90eaece1708be949617a4c334c4b8adfad52478a6685a).
+Metadata: job.json. Validation: validation.txt. Raw output: raw/.
+
+Staged Rust inputs:
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  blob cd0eaaf807258c99b3bf23e11b3fe05f2a13df2f
+- rust/drivers/acpi/acpica/src/tbtables.rs
+  blob 22c5c75ddfdb6bcf8282e72367e807231172b341
+- rust/drivers/acpi/acpica/tests/tbtables_cells.rs
+  blob 9c6b17800aa2c272ccc84d55e976823e5a7affdf
+
+Image SHA-256 12db72b52f1c51991747580ae3a60103a6090fb7ec940fa5695d978fb422d940.
+ELF SHA-256 5589a810fd89537a13b42586ccc6bd9d3142175d9e5300a2419bd13a33d7c9ba.

@@ -33424,56 +33424,29 @@ fn f15a_acpi_boot_table_init(zp: usize, reserved: &mut memblock::RegionList) {
 
     // ---- functional gates (state inspection, design f15 §5 — never
     // a print match):
-    // g1 descriptor endstate: the fixture-family firmware set (ALL
-    // FOUR golden configs show the identical 7-table RSDT set and a
-    // rev-0 RSDP) + the install-time index globals. A different
-    // firmware shape fails HERE, loudly, not as a muted golden-window
-    // diff.
-    // g1 descriptor endstate: the fixture-family firmware set + the
-    // install-time index globals. TWO fixture families: verification
-    // DISABLED (the golden boots) installs all 7; verification
-    // ENABLED (acpi_force_table_verification — the wired non-golden
-    // config) additionally validates each install (tbdata.c
-    // acpi_tb_verify_temp_table), and the fixture's FACS has a bad
-    // 8-bit checksum (SeaBIOS never computes one — upstream
-    // firmware fact), so its tbfadt.c install leg fails and is
-    // IGNORED by C (the return is unused) ⇒ 6 descriptors,
-    // facs_index stays INVALID. A different firmware shape fails
-    // HERE, loudly, not as a muted golden-window diff.
-    let fam: &[&[u8; 4]] = if verify {
-        &[b"FACP", b"DSDT", b"APIC", b"HPET", b"MCFG", b"WAET"]
-    } else {
-        &[
-            b"FACP", b"DSDT", b"FACS", b"APIC", b"HPET", b"MCFG", b"WAET",
-        ]
-    };
-    if list.current_table_count as usize != fam.len()
-        || globals.fadt_index != 0
-        || globals.dsdt_index != 1
-        || globals.facs_index
-            != if verify {
-                acpi_acpica::tbtables::INVALID_TABLE_INDEX
-            } else {
-                2
-            }
-        || globals.xfacs_index != acpi_acpica::tbtables::INVALID_TABLE_INDEX
-        || globals.dsdt_revision != Some(1)
+    // g1 descriptor endstate: validate the installed list against its
+    // live index globals and the DSDT header, not a fixture's table
+    // count or signature order.  Root installation and initrd overrides
+    // determine the actual set; malformed states still fail loudly.
+    let dsdt_revision = if globals.dsdt_index < list.current_table_count
+        && list.tables[globals.dsdt_index as usize].address != 0
+        && list.tables[globals.dsdt_index as usize].length >= 9
     {
-        panic_model_f15_tables(b"desc-endstate", u64::from(list.current_table_count));
-    }
-    let expected_flags = acpi_acpica::tbtables::ORIGIN_PHYSICAL
-        | if verify {
-            acpi_acpica::tbtables::TABLE_IS_VERIFIED
-        } else {
-            0
+        // SAFETY: the DSDT descriptor's initialized header is inside the
+        // same identity-mapped physical window as the other table reads.
+        unsafe { rd8(list.tables[globals.dsdt_index as usize].address as usize + 8) }
+    } else {
+        0
+    };
+    if let Err(error) =
+        acpi_acpica::tbtables::validate_initial_table_state(list, globals, verify, dsdt_revision)
+    {
+        let what: &[u8] = match error {
+            acpi_acpica::tbtables::InitialTableStateError::Flags => b"desc-flags",
+            acpi_acpica::tbtables::InitialTableStateError::Descriptor => b"desc-order",
+            _ => b"desc-endstate",
         };
-    for (i, s) in fam.iter().enumerate() {
-        if list.tables[i].signature != **s {
-            panic_model_f15_tables(b"desc-order", i as u64);
-        }
-        if list.tables[i].flags != expected_flags {
-            panic_model_f15_tables(b"desc-flags", i as u64);
-        }
+        panic_model_f15_tables(what, u64::from(list.current_table_count));
     }
     // g2 memblock endstate: every installed table span is COVERED by
     // a reserved region after the loop (merging may have joined them

@@ -1,0 +1,23 @@
+{
+  "id": "98c371eb61b7",
+  "state": "passed",
+  "started": 1798617435.462864,
+  "head": "2ec8b712f63f008d0ce222a2f504bef892a23445",
+  "snapshot": "live",
+  "why": "Run the firmware-descriptor workspace gate",
+  "work": "Inspect all test counts and exact staged inputs",
+  "resume": "Preserve the workspace receipt and complete the non-Q35 review",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/firmware-desc-pc-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/firmware-desc-pc-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3624940,
+  "exit": 0,
+  "ended": 1798617446.1390386,
+  "delivered_at": 1798617446.332102
+}

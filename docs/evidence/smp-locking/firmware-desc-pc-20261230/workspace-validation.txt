@@ -1,0 +1,22 @@
+Firmware-descriptor workspace validation — 2026-12-30
+
+Job 98c371eb61b7: passed, exit 0, snapshot live, HEAD
+2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/firmware-desc-pc-20261230/workspace.log.gz
+Job log: workspace-job.log (SHA-256
+22b2f179e65866e745600fe2427d9531549048dad5f38c48b1fac70a3978b363).
+Original compressed log: workspace.log.gz (SHA-256
+2e452f9aacd71303eecc87589d8a01d86d18d0b3a7205507b53bcc955b0d023c).
+
+Raw log inspection:
+- Base HEAD and pinned Linux revision match the job and checkout.
+- The staged snapshot contains main.rs blob aa292121c29850f744a216c6965bedc836d3f658,
+  tbtables.rs blob 22c5c75ddfdb6bcf8282e72367e807231172b341, and
+  tbtables_cells.rs blob 9c6b17800aa2c272ccc84d55e976823e5a7affdf.
+- The log's staged snapshot matches the index at inspection; there were no
+  unstaged or untracked Rust/tools/tests inputs.
+- 384 test-result blocks parse to 2,248 passed, 0 failed, 0 ignored; raw log
+  ends with Exit 0.
+
+This receipt predates the build-error annotation fix.  A fresh workspace run is
+required for the corrected source and is not replaced by this historical pass.

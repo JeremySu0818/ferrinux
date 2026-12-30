@@ -47,6 +47,12 @@ The following remain open and must not be inferred from that result:
    [live-mpparse.md](live-mpparse.md); their presence does not close this
    fallback or the malformed-MPC parity gap.
 
+6. Non-Q35 initial descriptor and device-probe paths.  The firmware-derived
+   descriptor check accepts the six-table `pc` shape and its MPS/APIC prefix
+   matches 18 observations, but the later `device-probe window out of model`
+   failure remains open; full non-Q35 parity is not claimed.  Evidence:
+   `docs/evidence/smp-locking/firmware-desc-pc-20261230/`.
+
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not
 close any of the items above.

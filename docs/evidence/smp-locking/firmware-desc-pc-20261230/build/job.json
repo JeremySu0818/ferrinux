@@ -1,0 +1,23 @@
+{
+  "id": "d906a9e7e2a6",
+  "state": "passed",
+  "started": 1798617473.9590786,
+  "head": "2ec8b712f63f008d0ce222a2f504bef892a23445",
+  "snapshot": "live",
+  "why": "Rebuild the annotated firmware-descriptor candidate",
+  "work": "Inspect the build and rerun the non-Q35 differential probe",
+  "resume": "Preserve the corrected candidate evidence",
+  "command": "cargo run --locked -p xtask -- build --milestone firmware-desc-pc2-work --record build-record-firmware-desc-pc2-work-20261230.json",
+  "log": "/tmp/opencode/firmware-desc-pc2-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3630479,
+  "exit": 0,
+  "ended": 1798617489.6279662,
+  "delivered_at": 1798617489.8097942
+}

@@ -222,6 +222,77 @@ impl TbGlobals {
     }
 }
 
+/// Errors from the firmware-independent initial-table state checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InitialTableStateError {
+    Count,
+    FadtIndex,
+    DsdtIndex,
+    FacsIndex,
+    XfacsIndex,
+    DsdtRevision,
+    Descriptor,
+    Flags,
+}
+
+fn initial_table_index(index: u32, count: usize) -> Option<usize> {
+    let index = usize::try_from(index).ok()?;
+    (index < count).then_some(index)
+}
+
+/// Validate the installed initial-table list without assuming a firmware's
+/// table count or signature order.  The root installer and initrd overrides
+/// determine the actual set; the FADT/DSDT/FACS indices and the live DSDT
+/// revision must still agree with it.
+pub fn validate_initial_table_state(
+    list: &RootTableList,
+    globals: &TbGlobals,
+    verify: bool,
+    dsdt_revision: u8,
+) -> Result<(), InitialTableStateError> {
+    let count = list.current_table_count as usize;
+    if count == 0 || count > list.tables.len() || count > list.max_table_count as usize {
+        return Err(InitialTableStateError::Count);
+    }
+    let fadt =
+        initial_table_index(globals.fadt_index, count).ok_or(InitialTableStateError::FadtIndex)?;
+    if list.tables[fadt].signature != *b"FACP" {
+        return Err(InitialTableStateError::FadtIndex);
+    }
+    let dsdt =
+        initial_table_index(globals.dsdt_index, count).ok_or(InitialTableStateError::DsdtIndex)?;
+    if list.tables[dsdt].signature != *b"DSDT" {
+        return Err(InitialTableStateError::DsdtIndex);
+    }
+    if globals.dsdt_revision != Some(dsdt_revision) {
+        return Err(InitialTableStateError::DsdtRevision);
+    }
+    for (index, error) in [
+        (globals.facs_index, InitialTableStateError::FacsIndex),
+        (globals.xfacs_index, InitialTableStateError::XfacsIndex),
+    ] {
+        if index != INVALID_TABLE_INDEX {
+            let index = initial_table_index(index, count).ok_or(error)?;
+            if list.tables[index].signature != *b"FACS" {
+                return Err(error);
+            }
+        }
+    }
+    let expected_flags = ORIGIN_PHYSICAL | if verify { TABLE_IS_VERIFIED } else { 0 };
+    for descriptor in &list.tables[..count] {
+        if descriptor.address == 0
+            || descriptor.length < ACPI_HDR_LEN as u32
+            || descriptor.signature == [0; 4]
+        {
+            return Err(InitialTableStateError::Descriptor);
+        }
+        if descriptor.flags != expected_flags {
+            return Err(InitialTableStateError::Flags);
+        }
+    }
+    Ok(())
+}
+
 /// The physical read seam (`acpi_os_map_memory` early stage + the
 /// direct derefs): the payload identity-maps and range-checks;
 /// `false` models the map failure (every `AE_NO_MEMORY` leg).

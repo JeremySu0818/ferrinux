@@ -1,0 +1,23 @@
+Firmware-descriptor Q35 matrix validation — 2026-12-30
+
+Job 51b99f99fae1: passed, exit 0, snapshot live, HEAD
+2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh firmware-desc-pc-final-20261230
+Runner log: job.log (SHA-256
+cc51f72c5386bfe4f1b90eaece1708be949617a4c334c4b8adfad52478a6685a).
+Metadata: job.json. Complete raw output: raw/.
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 12db72b52f1c51991747580ae3a60103a6090fb7ec940fa5695d978fb422d940
+
+Independent raw-file checks:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached `FERRINUX-INIT: done, requesting orderly shutdown`.
+- 8/8 raw boot logs contain neither `FERRINUX-PANIC-MODEL` nor `Kernel panic`.
+- 8/8 attempts records say `attempts=1 final=reached-model`.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+This is the normal Q35 matrix.  The separate `pc` probe still stops at the
+`device-probe window out of model` gate after its matching MPS/APIC prefix;
+non-Q35 parity is not claimed.

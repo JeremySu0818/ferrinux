@@ -1,0 +1,22 @@
+Corrected firmware-descriptor workspace validation — 2026-12-30
+
+Job 06474b72b636: passed, exit 0, snapshot live, HEAD
+2ec8b712f63f008d0ce222a2f504bef892a23445.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/firmware-desc-pc-20261230/workspace2.log.gz
+Job log: workspace2-job.log (SHA-256
+9eadbab719d319293a7072db94111eba3ad1caa950f115ab531e6f8caee4183a).
+Original compressed log: workspace2.log.gz (SHA-256
+ad62bb0ae89367338c317ca2c824564acdd09b6fb98bb470395b6ce554ac5917).
+
+Raw log inspection:
+- Base HEAD and pinned Linux revision match the job and checkout.
+- The staged snapshot matches the current index exactly: main.rs blob
+  cd0eaaf807258c99b3bf23e11b3fe05f2a13df2f, tbtables.rs blob
+  22c5c75ddfdb6bcf8282e72367e807231172b341, and tbtables_cells.rs blob
+  9c6b17800aa2c272ccc84d55e976823e5a7affdf.
+- 384 test-result blocks parse to 2,248 passed, 0 failed, 0 ignored.
+- The raw log ends with Exit 0; no unstaged or untracked Rust/tools/tests
+  inputs were present at inspection.
+
+The original log is staged for review.  This is the fresh corrected-source
+workspace receipt, distinct from the earlier pre-annotation run.

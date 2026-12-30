@@ -190,6 +190,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and other SMP gates stay open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/initrd-scan-20261230/final/` and
   `matrix-consumed-retry/`.
+- The firmware-descriptor unit replaces the Q35-only count/order assertion with
+  live index, signature, revision, and flag validation.  Build `d906a9e7e2a6`
+  produced image `12db72b5…`; workspace `06474b72b636` passed 2,248 tests and
+  matrix `51b99f99fae1` passed 20/20.  The `pc` prefix matches 18 observations,
+  but the later `device-probe window out of model` failure remains open;
+  `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/firmware-desc-pc-20261230/`.
 - Local commit `8795dbdf` adds the XArray-backed IDA with real per-HID
   allocation and pinned range/lifecycle regressions.  Its final workspace
   exercise passes 2,195
