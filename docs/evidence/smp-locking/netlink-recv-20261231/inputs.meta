@@ -1,0 +1,22 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: 3ec769755c0f52543cd731e84ff9a1d7f4616e85 (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: 14180c09a859e4e547f20d35d8d93bc179a3c2cd668d8215c510283fbef39412
+# normal probe source sha256: e070226824bbccf9beafb0bc52451c37b592566a5967163605b192074ed47c62
+# normal probe initramfs: f40eca389db97a2c298cdd36cfc3cbbf31be43a1300196bbe62ab7e625fd8e8b
+# overflow probe source sha256: 066487431f43ea9cb2779993ea8e21eede7fa19a31481a4b0f250ede82b24076
+# overflow probe initramfs: 1c96d28f8d5aba3defe7182783b1ffaa0d1f30920e56ac368fa6dee805c1f467
+# copy-fault probe source sha256: 90766b0fd06cd57848be15be4dfca843c700f814b2ff522ca7b027412dcc15e0
+# copy-fault probe initramfs: 17a7b66f74645a1600a52066256e16114d7311e7b3e568801549859368894377
+# workspace log compressed sha256: ab0c8ad63586614e66b4c583c347209bbc5a2b154cd3cc73a8dd8c9edfe74215
+# matrix logs archive sha256: 6637332e48b6c9bb595192ca54e914b6d383a3d403d0ddcd81ea3f04f7fb9f71
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after probe restart)
+# build job: cae62a3b3ecc (exit 0)
+# workspace job: 04e9fa62bc1a (exit 0; 2341 passed, 0 failed, 0 ignored)
+# matrix job: 3ba714bf1de7 (exit 0; 20/20 DIFF-PASS, one attempt per boot)
+# normal, overflow and copy-fault comparisons: DIFF-PASS; only absolute SEQNUM values normalized
+# access_ok limit for this qemu64 configuration: 0x00007ffffffff000 (LA57 clear)

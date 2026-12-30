@@ -18,27 +18,20 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: remaining MPS fallback and warning traces
+## Current milestone: scattered socket I/O and remaining MPS fallback
 
-Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
-are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
+Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
+`PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-ACPI and partial platform/PCI uevent verified; full RCU/uevent/online open.
-The AMD family-0x0f capability producer and live production-callback
-MODALIAS differential are committed as `b453117e`; its Q35 matrix passed
-20/20. A pinned-reference Q35 probe found no auxiliary device or LNXVIDEO
-object; auxiliary production remains open pending a real reachable producer,
-not a synthetic fixture. The bounded userspace uevent netlink subset passed
-2,292 workspace tests, image verification, a 20/20 Q35 matrix, and a live
-two-message differential. The 2026-12-31 scattered-send follow-up adds
-validated multi-iovec kernel-port-0 requests and the default send-buffer
-limit; image `a2bce43f…` passes verify, workspace job `a167d66d4f64` passes
-2,337 tests, its enhanced live differential is `DIFF-PASS`, and matrix job
-`2b64e08d27d3` passes 20/20. Final staged review and check passed; scattered
-receive and general socket/sysfs remain open. Other vendor/family and
-heterogeneous AP paths remain explicit open work. Next: general socket/sysfs,
-early removal, type-2, production RCU, MPC/MSI/proc.
-`smp` recheck.
+The scattered send/receive units cover validated multi-iovec kernel-port-0
+requests, default send-buffer checks, safe sink copies, and access_ok versus
+mapped-copy fault ordering. Send image `a2bce43f…` passed 2,337 tests and
+matrix `2b64e08d27d3` 20/20. Receive image `14180c09…` passed verify,
+workspace `04e9fa62bc1a` (2,341 tests), normal/overflow/copy-fault
+`DIFF-PASS`, and matrix `3ba714bf1de7` 20/20. Final staged review and check
+passed. Next: connected/multicast destinations, general socket/sysfs, early
+removal, type-2, production RCU, MPC/MSI/proc, and other vendor/heterogeneous
+AP paths. `smp` recheck.
 
 ## Dependency closure
 

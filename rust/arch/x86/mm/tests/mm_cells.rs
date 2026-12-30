@@ -170,3 +170,16 @@ fn init_user_copy_stays_inside_one_mapped_pmd() {
     assert!(init_user_range(0, 0));
     assert!(!init_user_range(usize::MAX, 2));
 }
+
+#[test]
+fn access_ok_checks_user_limit_and_overflow_without_mapping() {
+    assert!(access_ok(1, 16));
+    assert!(access_ok(0, 0));
+    assert!(access_ok(USER_PTR_MAX, 0));
+    assert!(access_ok(USER_PTR_MAX - 16, 16));
+    assert!(!access_ok(USER_PTR_MAX - 15, 16));
+    assert!(!access_ok(USER_PTR_MAX, 1));
+    assert!(!access_ok(USER_PTR_MAX - 15, 17));
+    assert!(!access_ok(usize::MAX - 15, 16));
+    assert!(!access_ok(usize::MAX, 0));
+}

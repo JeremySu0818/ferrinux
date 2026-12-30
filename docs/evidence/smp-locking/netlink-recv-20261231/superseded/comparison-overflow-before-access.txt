@@ -1,0 +1,11 @@
+reference QUEUE_SEND=49/49: True
+reference BAD_RECV_ADDR=-14: True
+reference NETLINK-PROBE:done: True
+reference: sequences=[1015, 1016, 1017] mode=overflow retry_identity=True
+reference: retry_payload_shape=True
+rust QUEUE_SEND=49/49: True
+rust BAD_RECV_ADDR=-14: True
+rust NETLINK-PROBE:done: True
+rust: sequences=[89, 90, 92] mode=overflow retry_identity=False
+rust: retry_payload_shape=True
+DIFF-FAIL

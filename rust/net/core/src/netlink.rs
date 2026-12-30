@@ -118,6 +118,20 @@ impl MessageSource for SliceMessage<'_> {
     }
 }
 
+/// A safe scatter/gather destination for a received datagram.
+///
+/// `write` is called only after the queue's normal remove/peek transition.
+/// Implementations validate each destination extent at that point, preserving
+/// the existing partial-copy and peek behavior at the syscall boundary.
+pub trait MessageSink {
+    /// Total receive capacity after the pinned MAX_RW_COUNT truncation.
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    fn write(&mut self, bytes: &[u8]) -> Result<(), i32>;
+}
+
 pub const NLMSG_HDRLEN: usize = 16;
 pub const NLM_F_ACK: u16 = 4;
 pub const NLM_F_CAPPED: u16 = 0x100;

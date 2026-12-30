@@ -11,9 +11,10 @@
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
-    MessageSource, SliceMessage, SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_OOB,
-    MSG_PEEK, MSG_TRUNC, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED,
-    NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
+    MessageSink, MessageSource, SliceMessage, SockAddrNl, UserNetlinkSocket, AF_NETLINK,
+    MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE,
+    NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
+    SOCK_RAW, SOCK_TYPE_MASK,
 };
 use kobject::KobjectTable;
 
@@ -440,6 +441,24 @@ impl NetlinkSockets {
             return_len,
             truncated,
         })
+    }
+
+    /// Receive into a validated scatter/gather sink.  Queue removal or peek
+    /// happens before the sink write, exactly as in the existing syscall path;
+    /// a write fault therefore leaves a peeked datagram queued but consumes a
+    /// normal datagram.
+    pub fn user_recvmsg_into(
+        &mut self,
+        fd: u32,
+        sink: &mut dyn MessageSink,
+        flags: i32,
+    ) -> Result<UserRecv, i32> {
+        self.check_socket_fd(fd)?;
+        let result = self.user_recvmsg(fd, sink.len(), flags)?;
+        if result.copied != 0 {
+            sink.write(&result.message.as_bytes()[..result.copied])?;
+        }
+        Ok(result)
     }
 
     /// Model a group subscription for a userspace netlink socket. The

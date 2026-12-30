@@ -37849,28 +37849,30 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
 /// normal printk record path; reboot exits QEMU.
 struct InitSyscallSink;
 
-use arch_x86_mm::{init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
+use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
 use net_core::netlink::{Iovec, MsgHdr, SockAddrNl};
 
-/// Send-side user iovec iterator.  The records remain in the init task's
-/// identity-mapped user PMDs; net-core sees only the safe MessageSource API.
-struct ImportedSendMessage {
+/// User iovec iterator.  The records remain in the init task's identity-mapped
+/// user PMDs; net-core sees only the safe MessageSource/MessageSink APIs.
+struct ImportedMessage {
     iov: *const Iovec,
     iovlen: usize,
     len: usize,
 }
 
-impl ImportedSendMessage {
+impl ImportedMessage {
     fn read_iov(&self, index: usize) -> Iovec {
-        // SAFETY: every caller first runs inspect(), which validates the
-        // complete iovec array and its extent.  The init task is stopped in
-        // this syscall, so the records cannot be replaced during the call.
+        // SAFETY: every caller first runs inspect_metadata(), which validates
+        // the complete iovec array and access_ok extents.  The init task is
+        // stopped in this syscall, so the records cannot be replaced during
+        // the call.
         unsafe { self.iov.add(index).read_unaligned() }
     }
 
-    /// import_iovec's two passes: copy/check every length first, then validate
-    /// each source extent and apply the per-call MAX_RW_COUNT truncation.
-    fn inspect(&self) -> Result<usize, i32> {
+    /// Import the iovec array, validate access_ok extents, and compute the
+    /// truncated iterator length.  Mapped-page faults remain at the actual
+    /// copy through init_user_range.
+    fn inspect_metadata(&self) -> Result<usize, i32> {
         if self.iovlen == 0 {
             return Ok(0);
         }
@@ -37902,7 +37904,7 @@ impl ImportedSendMessage {
             } else {
                 iov.len
             };
-            if !init_user_range(iov.base as usize, validation_len) {
+            if !access_ok(iov.base as usize, validation_len) {
                 return Err(net_core::netlink::EFAULT);
             }
             let remaining = net_core::netlink::MAX_RW_COUNT - total;
@@ -37912,20 +37914,20 @@ impl ImportedSendMessage {
     }
 }
 
-impl net_core::netlink::MessageSource for ImportedSendMessage {
+impl net_core::netlink::MessageSource for ImportedMessage {
     fn len(&self) -> usize {
         self.len
     }
 
     fn validate(&self) -> Result<(), i32> {
-        if self.inspect()? != self.len {
+        if self.inspect_metadata()? != self.len {
             return Err(net_core::netlink::EFAULT);
         }
         Ok(())
     }
 
     fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
-        let total = self.inspect()?;
+        let total = self.inspect_metadata()?;
         if total != self.len || offset > total || out.len() > total - offset {
             return Err(net_core::netlink::EFAULT);
         }
@@ -37951,9 +37953,10 @@ impl net_core::netlink::MessageSource for ImportedSendMessage {
             if !init_user_range(source, take) {
                 return Err(net_core::netlink::EFAULT);
             }
-            // SAFETY: inspect() validated the complete source extent and the
-            // init user PMDs are disjoint from the kernel destination.  The
-            // single stopped task keeps both extents stable for this copy.
+            // SAFETY: inspect_metadata() validated access_ok extents and
+            // init_user_range checks this copied extent below.  The init user
+            // PMDs are disjoint from the kernel destination, and the single
+            // stopped task keeps both extents stable for this copy.
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     iov.base.wrapping_add(skip),
@@ -37972,6 +37975,53 @@ impl net_core::netlink::MessageSource for ImportedSendMessage {
     }
 }
 
+impl net_core::netlink::MessageSink for ImportedMessage {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<(), i32> {
+        let total = self.inspect_metadata()?;
+        if total != self.len || bytes.len() > total {
+            return Err(net_core::netlink::EFAULT);
+        }
+        if bytes.is_empty() {
+            return Ok(());
+        }
+
+        let mut written = 0usize;
+        let mut total_before = 0usize;
+        for index in 0..self.iovlen {
+            let iov = self.read_iov(index);
+            let effective = iov.len.min(net_core::netlink::MAX_RW_COUNT - total_before);
+            if effective == 0 {
+                continue;
+            }
+            let take = core::cmp::min(bytes.len() - written, effective);
+            if !init_user_range(iov.base as usize, take) {
+                return Err(net_core::netlink::EFAULT);
+            }
+            // SAFETY: inspect_metadata() validated the iovec array.  Each
+            // destination extent is checked immediately before this copy; the
+            // source is a live kernel slice and the init user PMD is disjoint
+            // from it.  The single stopped task keeps both extents stable.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    bytes.as_ptr().wrapping_add(written),
+                    iov.base,
+                    take,
+                );
+            }
+            written += take;
+            total_before += effective;
+            if written == bytes.len() {
+                return Ok(());
+            }
+        }
+        Err(net_core::netlink::EFAULT)
+    }
+}
+
 impl InitSyscallSink {
     fn socket_fd(fd: u64) -> Result<u32, i64> {
         // SAFETY: single init task, no callback during descriptor lookup.
@@ -37980,59 +38030,41 @@ impl InitSyscallSink {
         Ok(fd as u32)
     }
 
-    fn import_send_message(message: *const u8) -> Result<(MsgHdr, ImportedSendMessage), i64> {
-        let fault = -i64::from(kernel_syscall::EFAULT);
-        if !init_user_range(message as usize, core::mem::size_of::<MsgHdr>()) {
-            return Err(fault);
-        }
-        // SAFETY: the complete msghdr is in the mapped init user PMD.  Snapshot
-        // the integer and pointer fields before importing any iovec records.
-        let hdr = unsafe { message.cast::<MsgHdr>().read_unaligned() };
-        if !hdr.name.is_null() && (hdr.namelen as i32) < 0 {
-            return Err(i64::from(net_core::uevent::EINVAL));
-        }
-        let mut imported = ImportedSendMessage {
-            iov: hdr.iov as *const Iovec,
-            iovlen: hdr.iovlen,
-            len: 0,
-        };
-        imported.len = imported.inspect().map_err(i64::from)?;
-        Ok((hdr, imported))
-    }
-
-    fn import_message(message: *const u8) -> Result<(MsgHdr, Iovec), i64> {
+    fn import_header(message: *const u8) -> Result<MsgHdr, i64> {
         let fault = -i64::from(kernel_syscall::EFAULT);
         if !init_user_range(message as usize, core::mem::size_of::<MsgHdr>()) {
             return Err(fault);
         }
         // SAFETY: run_init maps both user PMDs RW. The only user task is
-        // stopped in this syscall. Integer and raw pointer fields accept
-        // all bit patterns. Snapshot records before any aliasing output.
+        // stopped in this syscall. Integer and raw pointer fields accept all
+        // bit patterns. Snapshot records before any aliasing output.
         let hdr = unsafe { message.cast::<MsgHdr>().read_unaligned() };
         if !hdr.name.is_null() && (hdr.namelen as i32) < 0 {
             return Err(i64::from(net_core::uevent::EINVAL));
         }
-        if hdr.iovlen == 0 {
-            return Ok((
-                hdr,
-                Iovec {
-                    base: core::ptr::null_mut(),
-                    len: 0,
-                },
-            ));
-        }
-        if hdr.iovlen != 1 {
-            return Err(i64::from(net_core::uevent::EOPNOTSUPP));
-        }
-        if !init_user_range(hdr.iov as usize, core::mem::size_of::<Iovec>()) {
-            return Err(fault);
-        }
-        // SAFETY: same mapped, stable record and layout as above.
-        let iov = unsafe { hdr.iov.read_unaligned() };
-        if iov.len > isize::MAX as usize {
-            return Err(i64::from(net_core::uevent::EINVAL));
-        }
-        Ok((hdr, iov))
+        Ok(hdr)
+    }
+
+    fn import_send_message(message: *const u8) -> Result<(MsgHdr, ImportedMessage), i64> {
+        let hdr = Self::import_header(message)?;
+        let mut imported = ImportedMessage {
+            iov: hdr.iov as *const Iovec,
+            iovlen: hdr.iovlen,
+            len: 0,
+        };
+        imported.len = imported.inspect_metadata().map_err(i64::from)?;
+        Ok((hdr, imported))
+    }
+
+    fn import_receive_message(message: *const u8) -> Result<(MsgHdr, ImportedMessage), i64> {
+        let hdr = Self::import_header(message)?;
+        let mut imported = ImportedMessage {
+            iov: hdr.iov as *const Iovec,
+            iovlen: hdr.iovlen,
+            len: 0,
+        };
+        imported.len = imported.inspect_metadata().map_err(i64::from)?;
+        Ok((hdr, imported))
     }
 }
 
@@ -38129,31 +38161,16 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(fd) => fd,
             Err(e) => return e,
         };
-        let (hdr, iov) = match Self::import_message(message) {
+        let (hdr, mut packet) = match Self::import_receive_message(message) {
             Ok(pair) => pair,
             Err(e) => return e,
         };
         // SAFETY: exclusive boot netlink owner at the init syscall boundary.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let result = match netlinks.user_recvmsg(fd, iov.len, flags as i32) {
+        let result = match netlinks.user_recvmsg_into(fd, &mut packet, flags as i32) {
             Ok(result) => result,
             Err(error) => return i64::from(error),
         };
-        // skb_recv_datagram precedes the copy. A fault consumes a normal
-        // datagram but leaves a peeked datagram on the queue.
-        if result.copied != 0 {
-            if !init_user_range(iov.base as usize, result.copied) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // SAFETY: mapped user destination disjoint from the kernel copy.
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    result.message.as_bytes().as_ptr(),
-                    iov.base,
-                    result.copied,
-                )
-            };
-        }
         let out = message.cast::<MsgHdr>().cast_mut();
         if !hdr.name.is_null() {
             let source = SockAddrNl {

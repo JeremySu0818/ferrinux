@@ -42,11 +42,18 @@ enhanced live differential matches normalized payloads, importer errors and
 both threshold outcomes, and matrix job `2b64e08d27d3` passes 20/20. Evidence
 is in `docs/evidence/smp-locking/netlink-scatter-20261231/`.
 
+The scattered-receive follow-up shares the importer, adds safe sink copies and
+preserves access_ok versus mapped-copy fault ordering. Image `14180c09…`
+passes `xtask verify`; workspace job `04e9fa62bc1a` passes 2,341 tests, normal,
+overflow and copy-fault differentials are `DIFF-PASS`, and matrix job
+`3ba714bf1de7` passes 20/20. Evidence is in
+`docs/evidence/smp-locking/netlink-recv-20261231/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
-device-type variables, sysfs uevent show/store and synthetic events, general
-userspace netlink socket families/destinations, scattered receive buffers and
-blocking waits, namespaces, listener teardown,
+device-type variables, sysfs uevent show/store and synthetic events, connected
+and multicast destinations, general userspace netlink socket families/options
+and blocking waits, namespaces, listener teardown,
 allocation-failure injection, initcall-blacklist variants, and full
 RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
 probe found no auxiliary device or LNXVIDEO object; that does not close the

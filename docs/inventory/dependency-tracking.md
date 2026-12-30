@@ -84,7 +84,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   delivery. Image `e9b2d995…` passes 2,292 workspace tests, `xtask verify`, and
   matrix `6f132f4475bf` 20/20; the two-message live differential verifies the
   payload and +1 sequence transition after normalizing only the absolute offset.
-  General socket families/destinations/scattered receive/blocking waits,
+  General socket families/destinations/connected-multicast/blocking waits,
   randomized autobind collision fallback, general sysfs, listener/RCU lifecycle and the
   other SMP gates remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-uevent-20261230/`.
@@ -94,10 +94,19 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   the default send-buffer limit. Image `a2bce43f…` passes `xtask verify`;
   workspace job `a167d66d4f64` passes 2,337 tests, the enhanced live
   differential is `DIFF-PASS`, and matrix job `2b64e08d27d3` passes 20/20.
-  Scattered receive, connected/multicast destinations, general socket
-  families/options, blocking waits, full skb/congestion behavior and the other
-  SMP gates remain open; `smp` stays `recheck`. Evidence:
+  Connected/multicast destinations, general socket families/options, blocking
+  waits, full skb/congestion behavior and the other SMP gates remain open;
+  `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-scatter-20261231/`.
+- The scattered-receive follow-up shares the importer, adds safe sink copies,
+  and performs access_ok validation before queue removal while retaining
+  mapped-page faults at copy time. Image `14180c09…` passes `xtask verify`;
+  workspace job `04e9fa62bc1a` passes 2,341 tests, normal/overflow/copy-fault
+  differentials are `DIFF-PASS`, and matrix job `3ba714bf1de7` passes 20/20.
+  Connected/multicast destinations, general socket families/options, blocking
+  waits, full skb/congestion behavior and the other SMP gates remain open;
+  `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/netlink-recv-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

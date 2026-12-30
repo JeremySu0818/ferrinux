@@ -224,6 +224,18 @@ pub fn check_w_x(pd: &[u64; 512], pd_tables: &[Option<&[u64; 512]>; 512]) -> u64
     count
 }
 
+/// `USER_PTR_MAX` for the pinned qemu64 configuration (LA57 clear):
+/// `TASK_SIZE_MAX = (1 << 47) - PAGE_SIZE`.
+pub const USER_PTR_MAX: usize = (1 << 47) - PAGE_SIZE as usize;
+
+/// x86-64 `__access_ok` for a runtime iovec length.  The sum must remain in
+/// the user range and must not wrap; mapped-page faults are handled separately
+/// by `init_user_range` at the actual copy.
+pub fn access_ok(addr: usize, len: usize) -> bool {
+    let sum = addr.wrapping_add(len);
+    sum <= USER_PTR_MAX && sum >= addr
+}
+
 /// Identity mapped user PMDs installed by run_init for the ELF and stack.
 /// This checks mapped storage for the single init task, not general VMAs.
 pub const INIT_ELF_PMD: usize = 1;

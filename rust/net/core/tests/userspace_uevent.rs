@@ -63,6 +63,51 @@ impl MessageSource for SegmentedMessage<'_> {
     }
 }
 
+struct SegmentedSink<'a> {
+    parts: &'a mut [&'a mut [u8]],
+}
+
+impl MessageSink for SegmentedSink<'_> {
+    fn len(&self) -> usize {
+        self.parts.iter().map(|part| part.len()).sum()
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<(), i32> {
+        if bytes.len() > self.len() {
+            return Err(EFAULT);
+        }
+        let mut written = 0;
+        for part in self.parts.iter_mut() {
+            let take = core::cmp::min(part.len(), bytes.len() - written);
+            if take == 0 {
+                continue;
+            }
+            part[..take].copy_from_slice(&bytes[written..written + take]);
+            written += take;
+            if written == bytes.len() {
+                return Ok(());
+            }
+        }
+        if written == bytes.len() {
+            Ok(())
+        } else {
+            Err(EFAULT)
+        }
+    }
+}
+
+struct FailingSink;
+
+impl MessageSink for FailingSink {
+    fn len(&self) -> usize {
+        32
+    }
+
+    fn write(&mut self, _bytes: &[u8]) -> Result<(), i32> {
+        Err(EFAULT)
+    }
+}
+
 struct InvalidMessage;
 
 impl MessageSource for InvalidMessage {
@@ -539,4 +584,94 @@ fn send_buffer_limit_follows_autobind_and_precedes_parsing() {
     );
     assert_eq!(table.uevent_seqnum(), 0);
     assert_eq!(sockets.uevent_dropped(), 0);
+}
+
+#[test]
+fn scattered_receive_copies_every_split_and_preserves_peek() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, UEVENT_GROUP)).unwrap();
+    let message = b"scatter-receive";
+    assert_eq!(sockets.uevent_broadcast(message), 0);
+
+    for split in 0..=message.len() {
+        let mut left = vec![0u8; split];
+        let mut right = vec![0u8; message.len() - split];
+        let mut parts: [&mut [u8]; 2] = [&mut left, &mut right];
+        let mut sink = SegmentedSink { parts: &mut parts };
+        let result = sockets
+            .user_recvmsg_into(fd, &mut sink, MSG_PEEK | MSG_DONTWAIT)
+            .unwrap();
+        assert_eq!(result.copied, message.len(), "split {split}");
+        assert_eq!(&left[..], &message[..split], "split {split}");
+        assert_eq!(&right[..], &message[split..], "split {split}");
+        assert_eq!(sockets.uevent_queued(100), 1, "split {split}");
+    }
+
+    let mut output = [0u8; 32];
+    let mut parts: [&mut [u8]; 1] = [&mut output];
+    let mut sink = SegmentedSink { parts: &mut parts };
+    let result = sockets
+        .user_recvmsg_into(fd, &mut sink, MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!(result.copied, message.len());
+    assert_eq!(&output[..message.len()], message);
+    assert_eq!(sockets.uevent_queued(100), 0);
+}
+
+#[test]
+fn scattered_receive_write_fault_preserves_only_peeked_datagram() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, UEVENT_GROUP)).unwrap();
+    assert_eq!(sockets.uevent_broadcast(b"first"), 0);
+    assert!(matches!(
+        sockets.user_recvmsg_into(fd, &mut FailingSink, MSG_DONTWAIT),
+        Err(EFAULT)
+    ));
+    assert_eq!(sockets.uevent_queued(100), 0);
+
+    assert_eq!(sockets.uevent_broadcast(b"second"), 0);
+    assert!(matches!(
+        sockets.user_recvmsg_into(fd, &mut FailingSink, MSG_PEEK | MSG_DONTWAIT),
+        Err(EFAULT)
+    ));
+    assert_eq!(sockets.uevent_queued(100), 1);
+}
+
+#[test]
+fn scattered_receive_truncates_and_handles_zero_capacity() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, UEVENT_GROUP)).unwrap();
+    assert_eq!(sockets.uevent_broadcast(b"abcdef"), 0);
+    let mut left = [0u8; 2];
+    let mut right = [0u8; 2];
+    let mut parts: [&mut [u8]; 2] = [&mut left, &mut right];
+    let mut sink = SegmentedSink { parts: &mut parts };
+    let result = sockets
+        .user_recvmsg_into(fd, &mut sink, MSG_TRUNC | MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!((result.copied, result.return_len), (4, 6));
+    assert!(result.truncated);
+    assert_eq!(&left, b"ab");
+    assert_eq!(&right, b"cd");
+    assert_eq!(sockets.uevent_queued(100), 0);
+
+    assert_eq!(sockets.uevent_broadcast(b"xyz"), 0);
+    let mut empty = [0u8; 0];
+    let mut parts: [&mut [u8]; 1] = [&mut empty];
+    let mut sink = SegmentedSink { parts: &mut parts };
+    let result = sockets
+        .user_recvmsg_into(fd, &mut sink, MSG_TRUNC | MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!((result.copied, result.return_len), (0, 3));
+    assert!(result.truncated);
+    assert_eq!(sockets.uevent_queued(100), 0);
 }
