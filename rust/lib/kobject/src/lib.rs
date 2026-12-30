@@ -80,8 +80,9 @@ const NSLOT: usize = 256;
 /// Kset slot capacity (recorded capacity).
 const NKSET: usize = 64;
 
-// errno (asm-generic/errno.h): ENOENT 2, ENOMEM 12, EEXIST 17, EINVAL 22.
+// errno (asm-generic/errno.h): ENOENT 2, ENOMEM 12, EEXIST 17, EFAULT 14, EINVAL 22.
 const ENOENT: i32 = -2;
+const EFAULT: i32 = -14;
 const ENOMEM: i32 = -12;
 const EEXIST: i32 = -17;
 const EINVAL: i32 = -22;
@@ -378,6 +379,16 @@ impl LinkRec {
     };
     pub fn name_bytes(&self) -> &[u8] {
         &self.name[..self.name_len as usize]
+    }
+}
+
+/// C string view of a link name, stopping at the first NUL like the pinned
+/// `const char *` API.  The fixed registry reports names beyond its recorded
+/// capacity instead of truncating them into a different link identity.
+fn link_name(name: &[u8]) -> &[u8] {
+    match name.iter().position(|&c| c == 0) {
+        Some(end) => &name[..end],
+        None => name,
     }
 }
 
@@ -913,6 +924,19 @@ impl KobjectTable {
     /// `to`. `-EEXIST` on a duplicate (from, name) pair,
     /// `-ENOMEM` at capacity.
     pub fn sysfs_create_link(&mut self, from: Kid, to: Kid, name: &[u8]) -> i32 {
+        let name = link_name(name);
+        // `sysfs_do_create_link` resolves the parent before the target.  NIL
+        // denotes the sysfs root; every other parent and the target need a
+        // live sysfs directory in the model's state_in_sysfs substitute.
+        if from != NIL && !self.slot(from).is_some_and(|slot| slot.state_in_sysfs) {
+            return EFAULT;
+        }
+        if !self.slot(to).is_some_and(|slot| slot.state_in_sysfs) {
+            return ENOENT;
+        }
+        if name.len() > NAME_MAX {
+            return ENOMEM;
+        }
         if self.links_of(from).any(|l| l.name_bytes() == name) {
             return -17; // -EEXIST
         }
@@ -922,7 +946,7 @@ impl KobjectTable {
         let mut rec = LinkRec::ZERO;
         rec.from = from;
         rec.to = to;
-        let n = name.len().min(NAME_MAX);
+        let n = name.len();
         rec.name[..n].copy_from_slice(&name[..n]);
         rec.name_len = n as u8;
         self.links[self.nlinks] = rec;
@@ -943,6 +967,7 @@ impl KobjectTable {
 
     /// `sysfs_remove_link()` (fs/sysfs/link.c).
     pub fn sysfs_remove_link(&mut self, from: Kid, name: &[u8]) {
+        let name = link_name(name);
         if let Some(i) = self
             .links
             .iter()

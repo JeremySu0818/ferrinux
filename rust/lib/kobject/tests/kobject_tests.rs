@@ -524,3 +524,35 @@ fn uevent_broadcast_errors_and_environment_capacity_are_observable() {
     assert_eq!(env.raw(), b"A=1\0B=2\0C=3\0");
     assert_eq!(env.envp_idx, 3);
 }
+
+#[test]
+fn sysfs_link_requires_live_parent_and_target() {
+    let mut t = table();
+    let parent = t.kobject_create_and_add(b"parent", NIL);
+    let target = t.kobject_create_and_add(b"target", NIL);
+    let unadded_parent = t.kobject_create();
+    let unadded_target = t.kobject_create();
+    assert_eq!(t.sysfs_create_link(NIL, target, b"root"), 0);
+    let parent_rc = t.sysfs_create_link(unadded_parent, target, b"bad-parent");
+    let target_rc = t.sysfs_create_link(parent, unadded_target, b"bad-target");
+    assert_eq!((parent_rc, target_rc, t.nlinks), (-14, -2, 1));
+}
+
+#[test]
+fn sysfs_link_names_use_c_strings_and_capacity_errors() {
+    let mut t = table();
+    let parent = t.kobject_create_and_add(b"parent", NIL);
+    let target = t.kobject_create_and_add(b"target", NIL);
+    let long = [b'x'; NAME_MAX + 1];
+    // The fixed registry uses its recorded NAME_MAX capacity leg.  Arbitrary
+    // length kernfs name storage is a separate, still-open model gap.
+    assert_eq!(t.sysfs_create_link(parent, target, &long), -12);
+    assert_eq!(t.nlinks, 0);
+
+    let mut with_nul = [b'a'; NAME_MAX + 1];
+    with_nul[2] = 0;
+    assert_eq!(t.sysfs_create_link(parent, target, &with_nul), 0);
+    assert_eq!(t.links_of(parent).next().unwrap().name_bytes(), b"aa");
+    t.sysfs_remove_link(parent, &with_nul);
+    assert_eq!(t.nlinks, 0);
+}

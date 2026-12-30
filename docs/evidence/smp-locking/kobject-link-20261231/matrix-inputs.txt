@@ -1,0 +1,6 @@
+# matrix job: 4546b4077d19 (exit 0; 20/20 DIFF-PASS; one attempt per boot)
+# image: 00220dc5cc79c11fed5b4ae0eaeb2ac841c5f897de0483fe864e7c3611f9f22c
+# launch inputs: build-inputs.txt (two changed Rust inputs at build/matrix launch)
+# no Rust input changed after matrix launch; subsequent edits are evidence-only.
+# raw boots: 8; comparisons: 20; all raw logs reached completion without a model panic.
+# matrix logs archive sha256: 60413e234d3c464d2e04703f1d78ae5b2b5b6e4859f74dc38934f19c401f4e58

@@ -1,0 +1,2 @@
+:100644 100644 3593b47f1b95bae743b3e724690a31e07d23037e aecec7274b3e4ecd92f3aa8325ba9d11930737d8 M	rust/lib/kobject/src/lib.rs
+:100644 100644 31db360ff6af1fffb738fe211da64ede43b65dd1 105b28921d660c2706aeb4de59253d842a615ab4 M	rust/lib/kobject/tests/kobject_tests.rs

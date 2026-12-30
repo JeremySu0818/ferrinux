@@ -78,6 +78,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   stays `recheck`. Evidence:
   `docs/evidence/smp-locking/cpu-capability-20261230/` and
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
+- The kobject sysfs-link follow-up validates live parent/target state, preserves
+  the root `NIL` control, normalizes C-string names, and reports the recorded
+  `NAME_MAX` capacity error instead of truncating. Its isolated baseline fails
+  19/2 tests; the fixed kobject tests pass 21/21 in debug and release, and all
+  driver-base tests pass. Image `00220dc5…` passes `xtask verify` and a standard
+  Q35 boot; workspace job `2d7d127d3d5c` passes 2,367 tests with no failures or
+  ignored cases; matrix job `4546b4077d19` passes 20/20. General sysfs/VFS and
+  arbitrary-length kernfs name storage remain open. Evidence:
+  `docs/evidence/smp-locking/kobject-link-20261231/`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

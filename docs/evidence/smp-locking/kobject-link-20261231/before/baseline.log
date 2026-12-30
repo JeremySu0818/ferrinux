@@ -1,0 +1,52 @@
+   Compiling kobject v0.0.0 (/tmp/opencode/kobject-link-baseline-20261231)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/kobject_tests.rs (/tmp/opencode/kobject-link-baseline-target/debug/deps/kobject_tests-d2102603d5b4d2fc)
+
+running 21 tests
+test add_collision_is_the_recorded_sysfs_eexist_substitute ... ok
+test cleanup_calls_release_and_frees_name ... ok
+test cleanup_skips_parent_put_when_never_added ... ok
+test add_parent_reference_transfer_and_endstate ... ok
+test add_uninitialized_and_empty_name_error_legs ... ok
+test collision_error_path_leaves_kset_membership_clean ... ok
+test get_unless_zero_and_uninit_legs_and_underflow ... ok
+test init_reinit_raises_pr_err_leg ... ok
+test get_path_builds_the_anchored_path ... ok
+test kset_register_without_ktype_takes_pr_err_leg ... ok
+test kset_join_list_order_find_and_leave ... ok
+test kobject_init_internal_legs ... ok
+test set_name_slash_replacement_and_keep_legs ... ok
+test set_name_toolong_takes_enomem ... ok
+test no_release_ktype_raises_debug_leg_event ... ok
+test auto_del_branch_and_uevent_state_flags ... ok
+test sysfs_link_names_use_c_strings_and_capacity_errors ... FAILED
+test sysfs_link_requires_live_parent_and_target ... FAILED
+test uevent_broadcast_errors_and_environment_capacity_are_observable ... ok
+test uevent_env_builds_raw_payload_and_unbind_zaps_modalias ... ok
+test slot_capacity_exhaustion_is_nil_not_panic ... ok
+
+failures:
+
+---- sysfs_link_names_use_c_strings_and_capacity_errors stdout ----
+
+thread 'sysfs_link_names_use_c_strings_and_capacity_errors' (133700) panicked at tests/kobject_tests.rs:549:5:
+assertion `left == right` failed
+  left: 0
+ right: -12
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- sysfs_link_requires_live_parent_and_target stdout ----
+
+thread 'sysfs_link_requires_live_parent_and_target' (133701) panicked at tests/kobject_tests.rs:538:5:
+assertion `left == right` failed
+  left: (0, 0, 3)
+ right: (-14, -2, 1)
+
+
+failures:
+    sysfs_link_names_use_c_strings_and_capacity_errors
+    sysfs_link_requires_live_parent_and_target
+
+test result: FAILED. 19 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test kobject_tests`

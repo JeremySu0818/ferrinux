@@ -27,6 +27,7 @@ separately. A matching message alone never closes an obligation.
 - [f07ab-interrupts](obligations/0627-f07ab-interrupts.md) · 627–720
 - [f07c-clockevents](obligations/0721-f07c-clockevents.md) · 721–770
 - [f08-devices](obligations/0771-f08-devices.md) · 771–823
+- [kobject-links](obligations/live-kobject-links.md) · bounded parent/target and link-name handling verified on image `00220dc5…` (workspace job `2d7d127d3d5c`, 2,367 tests; matrix job `4546b4077d19`, 20/20); general sysfs/VFS and arbitrary-length kernfs name storage remain open
 - [f09-resources-pci](obligations/0824-f09-resources-pci.md) · 824–940
 - [f10ab-acpi-scan](obligations/0941-f10ab-acpi-scan.md) · 941–1012
 - [f10c-resources](obligations/1013-f10c-resources.md) · 1013–1066
