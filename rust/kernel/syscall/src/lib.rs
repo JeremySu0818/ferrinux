@@ -4,7 +4,7 @@
 //!
 //! - `write` (1): fds 1/2 go to the serial console via
 //!   the sink; other fds → -EBADF.
-//! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `sendmsg` (46), `recvmsg`
+//! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54): route to the sink's bounded netlink runtime; unimplemented
 //!   sinks retain -ENOSYS.
@@ -37,6 +37,7 @@ pub const SYS_CLOSE: u64 = 3;
 pub const SYS_SOCKET: u64 = 41;
 pub const SYS_CONNECT: u64 = 42;
 pub const SYS_SENDTO: u64 = 44;
+pub const SYS_RECVFROM: u64 = 45;
 pub const SYS_SENDMSG: u64 = 46;
 pub const SYS_RECVMSG: u64 = 47;
 pub const SYS_BIND: u64 = 49;
@@ -135,6 +136,18 @@ pub trait SyscallSink {
     ) -> i64 {
         -(ENOSYS as i64)
     }
+    /// Receive one user buffer and an optional source address.
+    fn recvfrom(
+        &mut self,
+        _fd: u64,
+        _buff: *mut u8,
+        _len: usize,
+        _flags: u64,
+        _addr: *mut u8,
+        _addr_len: *mut i32,
+    ) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Receive a user `msghdr` buffer.
     fn recvmsg(&mut self, _fd: u64, _message: *const u8, _flags: u64) -> i64 {
         -(ENOSYS as i64)
@@ -182,6 +195,14 @@ pub fn dispatch(
             args[3],
             args[4] as *const u8,
             args[5] as i32,
+        ),
+        SYS_RECVFROM => sink.recvfrom(
+            args[0],
+            args[1] as *mut u8,
+            args[2] as usize,
+            args[3],
+            args[4] as *mut u8,
+            args[5] as *mut i32,
         ),
         SYS_SENDMSG => sink.sendmsg(args[0], args[1] as *const u8, args[2]),
         SYS_RECVMSG => sink.recvmsg(args[0], args[1] as *const u8, args[2]),

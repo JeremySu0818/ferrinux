@@ -1,0 +1,3 @@
+:100644 100644 ba11903e479a6c648bb860d28c191b39937adb2c 1d298ac538030595cf6f674de989f8ab4a11a81b M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 b0fed4969cd8569b144fc87d8ff0331252e2459c 54f3c45bf12e93abf1ce2bcebfd7e6cb500a090e M	rust/kernel/syscall/src/lib.rs
+:100644 100644 37d7865a88f30848de8e0e0e866009f1fedf373b ca202cd6dffd373b06558a3118f4a2a54e3d30c8 M	rust/kernel/syscall/tests/syscall_cells.rs

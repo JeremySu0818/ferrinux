@@ -190,6 +190,16 @@ fn getpid_and_unknown() {
     );
     assert_eq!(
         dispatch(
+            SYS_RECVFROM,
+            [0; 6],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        -38
+    );
+    assert_eq!(
+        dispatch(
             SYS_REBOOT,
             [0xdead, 0xbeef, LINUX_REBOOT_CMD_RESTART, 0, 0, 0],
             &mut sink,
@@ -268,6 +278,22 @@ impl SyscallSink for SocketSink {
         assert_eq!((len, flags, addr_len), (1, 0, 0));
         assert!(addr.is_null());
         44
+    }
+    fn recvfrom(
+        &mut self,
+        fd: u64,
+        buff: *mut u8,
+        len: usize,
+        flags: u64,
+        addr: *mut u8,
+        addr_len: *mut i32,
+    ) -> i64 {
+        assert_eq!(fd, 3);
+        assert!(!buff.is_null());
+        assert_eq!((len, flags), (1, 0x40));
+        assert!(!addr_len.is_null());
+        assert!(!addr.is_null());
+        45
     }
     fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
         assert_eq!((fd, flags), (3, 0x40));
@@ -360,6 +386,23 @@ fn socket_syscalls_route_to_the_runtime_sink() {
             &mut iopl_out
         ),
         44
+    );
+    assert_eq!(
+        dispatch(
+            SYS_RECVFROM,
+            [
+                3,
+                &byte as *const u8 as u64,
+                1,
+                0x40,
+                &byte as *const u8 as u64,
+                &mut address_len as *mut i32 as u64
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        45
     );
     assert_eq!(
         dispatch(

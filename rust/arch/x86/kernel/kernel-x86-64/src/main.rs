@@ -37914,6 +37914,33 @@ impl net_core::netlink::MessageSource for SingleBufferMessage {
     }
 }
 
+impl net_core::netlink::MessageSink for SingleBufferMessage {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<(), i32> {
+        let total = self.inspect_metadata()?;
+        if total != self.len || bytes.len() > total {
+            return Err(net_core::netlink::EFAULT);
+        }
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        if !init_user_range(self.base as usize, bytes.len()) {
+            return Err(net_core::netlink::EFAULT);
+        }
+        // SAFETY: `bytes` is an initialized kernel slice and the destination
+        // extent was checked immediately before this copy.  The init user PMD
+        // is disjoint from that slice, and the single stopped task keeps both
+        // extents stable.
+        unsafe {
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), self.base as *mut u8, bytes.len());
+        }
+        Ok(())
+    }
+}
+
 /// User iovec iterator.  The records remain in the init task's identity-mapped
 /// user PMDs; net-core sees only the safe MessageSource/MessageSink APIs.
 struct ImportedMessage {
@@ -38129,21 +38156,9 @@ impl InitSyscallSink {
         Ok((hdr, imported))
     }
 
-    /// `do_getsockname`/`move_addr_to_user` for the bounded netlink name
-    /// operation.  The length field is updated before the clamped copy, including
-    /// when that copy subsequently faults.
-    fn getname(&mut self, fd: u64, address: *mut u8, address_len: *mut i32, peer: bool) -> i64 {
-        let fd = match Self::socket_fd(fd) {
-            Ok(fd) => fd,
-            Err(error) => return error,
-        };
-        // SAFETY: the sole BSP init syscall owner; getname only reads socket
-        // state and does not reenter a callback.
-        let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
-        let name = match netlinks.user_getname(fd, peer) {
-            Ok(name) => name,
-            Err(error) => return i64::from(error),
-        };
+    /// `move_addr_to_user` for a netlink address.  The length field is updated
+    /// before the clamped copy, including when that copy subsequently faults.
+    fn move_addr_to_user(&self, name: &SockAddrNl, address: *mut u8, address_len: *mut i32) -> i64 {
         if !init_user_range(address_len as usize, 4) {
             return -i64::from(kernel_syscall::EFAULT);
         }
@@ -38164,18 +38179,34 @@ impl InitSyscallSink {
             if !init_user_range(address as usize, copied) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
-            // SAFETY: `name` is an initialized 12-byte C record on the kernel
-            // stack, `copied` is at most its size, the user extent was checked,
-            // and the user mapping is disjoint from the kernel stack.
+            // SAFETY: `name` is an initialized 12-byte C record, `copied` is at
+            // most its size, the user extent was checked, and the user mapping
+            // is disjoint from the kernel stack.
             unsafe {
                 core::ptr::copy_nonoverlapping(
-                    (&name as *const SockAddrNl).cast::<u8>(),
+                    (name as *const SockAddrNl).cast::<u8>(),
                     address,
                     copied,
                 );
             }
         }
         0
+    }
+
+    /// `do_getsockname` for the bounded netlink name operation.
+    fn getname(&mut self, fd: u64, address: *mut u8, address_len: *mut i32, peer: bool) -> i64 {
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        // SAFETY: the sole BSP init syscall owner; getname only reads socket
+        // state and does not reenter a callback.
+        let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+        let name = match netlinks.user_getname(fd, peer) {
+            Ok(name) => name,
+            Err(error) => return i64::from(error),
+        };
+        self.move_addr_to_user(&name, address, address_len)
     }
 
     /// Import and apply a bounded netlink socket option.  The fd is resolved
@@ -38273,6 +38304,49 @@ impl InitSyscallSink {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }
+    }
+
+    /// `__sys_recvfrom` for a single user buffer.  Packet removal and the sink
+    /// copy happen before the optional source address is moved to user space;
+    /// an address-copy error therefore replaces the byte-count result.
+    fn recvfrom_buffer(
+        &mut self,
+        fd: u64,
+        buff: *mut u8,
+        len: usize,
+        flags: u64,
+        addr: *mut u8,
+        addr_len: *mut i32,
+    ) -> i64 {
+        let mut packet = match SingleBufferMessage::new(buff, len) {
+            Ok(packet) => packet,
+            Err(error) => return i64::from(error),
+        };
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        // SAFETY: the sole BSP init syscall owner; the local sink owns only the
+        // validated user buffer and no callback retains it after this call.
+        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+        let result = match netlinks.user_recvmsg_into(fd, &mut packet, flags as i32) {
+            Ok(result) => result,
+            Err(error) => return i64::from(error),
+        };
+        if addr.is_null() {
+            return result.return_len as i64;
+        }
+        let source = SockAddrNl {
+            family: net_core::netlink::AF_NETLINK as u16,
+            pad: 0,
+            pid: result.message.portid,
+            groups: result.message.groups,
+        };
+        let rc = self.move_addr_to_user(&source, addr, addr_len);
+        if rc != 0 {
+            return rc;
+        }
+        result.return_len as i64
     }
 }
 
@@ -38439,6 +38513,18 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         addr_len: i32,
     ) -> i64 {
         self.sendto_buffer(fd, buff, len, flags, addr, addr_len)
+    }
+
+    fn recvfrom(
+        &mut self,
+        fd: u64,
+        buff: *mut u8,
+        len: usize,
+        flags: u64,
+        addr: *mut u8,
+        addr_len: *mut i32,
+    ) -> i64 {
+        self.recvfrom_buffer(fd, buff, len, flags, addr, addr_len)
     }
 
     fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {

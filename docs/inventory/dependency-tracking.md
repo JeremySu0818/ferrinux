@@ -167,6 +167,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `001263f9a8be` passes 20/20. Recvfrom, general socket/sysfs, large datagrams,
   randomized CRNG parity and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-sendto-20261231/`.
+- The recvfrom follow-up adds syscall 45 single-buffer receive with optional
+  source-address copying through the shared `move_addr_to_user` helper. Image
+  `87c0f74f…` passes `xtask verify`; workspace job `1e2db4c1965f` passes 2,357
+  tests; the complete recvfrom transcript and prior sendto/getname/autobind/
+  membership controls are `DIFF-PASS`; matrix job `f53b594e939f` passes 20/20.
+  General socket/sysfs, large datagrams, randomized CRNG parity and other SMP
+  gates remain open. Evidence: `docs/evidence/smp-locking/netlink-recvfrom-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

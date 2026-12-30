@@ -102,6 +102,13 @@ and prior autobind/getname/membership controls are `DIFF-PASS`; matrix job
 `001263f9a8be` passes 20/20. Evidence is in
 `docs/evidence/smp-locking/netlink-sendto-20261231/`.
 
+The recvfrom follow-up adds syscall 45 single-buffer receive with optional
+source-address copying through the shared `move_addr_to_user` helper. Image
+`87c0f74f…` passes `xtask verify`; workspace job `1e2db4c1965f` passes 2,357
+tests; the complete recvfrom transcript and prior sendto/getname/autobind/
+membership controls are `DIFF-PASS`; matrix job `f53b594e939f` passes 20/20.
+Evidence is in `docs/evidence/smp-locking/netlink-recvfrom-20261231/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

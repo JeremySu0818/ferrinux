@@ -14,10 +14,10 @@ verify 9207dd23, 20/20 Q35) all passed. Scattered send/receive passed workspace
 2,337/2,341 tests and matrices
 `2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
 matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/membership units pass focused tests through 34/34.
-Precedence-fixed membership image `1972f48b…` and sendto image `9514a3e1…`
-pass verify; workspaces `86c9ef6810da`/`e46c05f61ce2` pass 2,357 tests;
-membership/sendto and prior-control differentials pass; matrices
-`67d7ccbd1d13`/`001263f9a8be` pass 20/20. Membership repair preserves all 32
+Membership/sendto/recvfrom images `1972f48b…`/`9514a3e1…`/`87c0f74f…`
+pass verify; workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f`
+pass 2,357 tests; live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`
+pass 20/20; matrix `f53b594e939f` passes 20/20. Membership repair preserves all 32
 group bits.
 Randomized CRNG parity remains open. Remaining gates: large datagrams, general
 socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT, type-2 IRQ0
