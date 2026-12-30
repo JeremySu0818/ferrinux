@@ -929,6 +929,46 @@ fn acceptconn_option_reports_netlink_close_state() {
 }
 
 #[test]
+fn scm_options_follow_netlink_credential_rules() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_PASSCRED),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (0, 0), (2, 1), (-1, 1)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_PASSCRED, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_PASSCRED),
+            Ok(expected)
+        );
+    }
+    for optname in [SO_PASSPIDFD, SO_PASSRIGHTS] {
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, optname),
+            Err(EOPNOTSUPP)
+        );
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, optname, 1),
+            Err(EOPNOTSUPP)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_PASSCRED, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

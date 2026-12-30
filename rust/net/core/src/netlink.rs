@@ -17,6 +17,9 @@ pub const SO_ERROR: u32 = 4;
 pub const SO_SNDBUF: u32 = 7;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_ACCEPTCONN: u32 = 30;
+pub const SO_PASSCRED: u32 = 16;
+pub const SO_PASSPIDFD: u32 = 76;
+pub const SO_PASSRIGHTS: u32 = 83;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -242,6 +245,8 @@ pub struct UserNetlinkSocket {
     pub groups: u32,
     /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
     pub state: u32,
+    /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.
+    pub scm_credentials: bool,
     /// `NETLINK_CONNECTED` and the saved `dst_portid`/`ffs(dst_group)` state.
     pub connected: bool,
     pub dst_portid: u32,

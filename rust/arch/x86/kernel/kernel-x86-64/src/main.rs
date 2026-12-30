@@ -38362,6 +38362,9 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_SNDBUF
                     | net_core::netlink::SO_PEEK_OFF
                     | net_core::netlink::SO_ACCEPTCONN
+                    | net_core::netlink::SO_PASSCRED
+                    | net_core::netlink::SO_PASSPIDFD
+                    | net_core::netlink::SO_PASSRIGHTS
                     | net_core::netlink::SO_BSDCOMPAT
             )
         {

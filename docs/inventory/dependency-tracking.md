@@ -304,6 +304,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   passed 20/20 with one attempt per boot. A real listen/accept path and other
   socket/SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-acceptconn-20261231/`.
+- The SCM follow-up adds `SO_PASSCRED` boolean state and rejects PIDFD/rights for
+  netlink with `EOPNOTSUPP`. Image `4eec840a…` passes `xtask verify`; the complete
+  normalized differential is `DIFF-PASS` at 10,575 bytes per side. Workspace job
+  `772fca25463f` passed 2,375 tests with no failures or ignored cases; matrix job
+  `11f772e37c5c` passed 20/20 with one attempt per boot. Ancillary
+  `SCM_CREDENTIALS` delivery, AF_UNIX pidfd/rights support, and other socket/SMP
+  gates remain open. Evidence: `docs/evidence/smp-locking/netlink-scm-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

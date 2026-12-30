@@ -341,6 +341,7 @@ impl NetlinkSockets {
             portid: 0,
             groups: 0,
             state: crate::netlink::TCP_CLOSE,
+            scm_credentials: false,
             connected: false,
             dst_portid: 0,
             dst_group: 0,
@@ -818,6 +819,9 @@ impl NetlinkSockets {
             crate::netlink::SO_ACCEPTCONN => {
                 Ok((socket.state == crate::netlink::TCP_LISTEN) as i32)
             }
+            crate::netlink::SO_PASSCRED => Ok(socket.scm_credentials as i32),
+            // PIDFD and rights require AF_UNIX, not AF_NETLINK.
+            crate::netlink::SO_PASSPIDFD | crate::netlink::SO_PASSRIGHTS => Err(EOPNOTSUPP),
             // The pinned generic get branch leaves its zeroed union unchanged.
             crate::netlink::SO_BSDCOMPAT => Ok(0),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
@@ -982,6 +986,8 @@ impl NetlinkSockets {
             crate::netlink::SO_PEEK_OFF => return Err(EOPNOTSUPP),
             // SO_ACCEPTCONN has no setsockopt case in the pinned generic path.
             crate::netlink::SO_ACCEPTCONN => return Err(ENOPROTOOPT),
+            crate::netlink::SO_PASSCRED => socket.scm_credentials = value != 0,
+            crate::netlink::SO_PASSPIDFD | crate::netlink::SO_PASSRIGHTS => return Err(EOPNOTSUPP),
             // The pinned generic set branch is intentionally empty after the
             // common four-byte import; it has no persistent socket state.
             crate::netlink::SO_BSDCOMPAT => {}

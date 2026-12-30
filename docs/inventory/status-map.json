@@ -190,6 +190,7 @@
         "docs/evidence/smp-locking/netlink-sndbuf-20261231/",
         "docs/evidence/smp-locking/netlink-peekoff-20261231/",
         "docs/evidence/smp-locking/netlink-acceptconn-20261231/",
+        "docs/evidence/smp-locking/netlink-scm-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/",
         "docs/evidence/smp-locking/pci-uevent-20261230/"
       ]
