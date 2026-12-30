@@ -11,7 +11,9 @@ provides the table lookup).
 ## 1. The pinned chain (call graph + print producers)
 
 - `early_acpi_boot_init` (setup.c:1198; boot.c:1608):
-  `acpi_table_init_complete` (state-only), acpi_table_parse(SBFT)
+  `acpi_table_init_complete` → `acpi_table_initrd_scan` (not state-only
+  when copied overrides exist: it installs unused tables and prints before
+  `initmem_init`), then acpi_table_parse(SBFT)
   (fixture: NO SBFT → silent -ENODEV leg), acpi_blacklisted
   (DMI-era D-15-1 family, fixture no-match),
   `early_acpi_process_madt` (boot.c:1256): `acpi_parse_madt`
@@ -21,7 +23,8 @@ provides the table lookup).
   0xfee00000; the F.15b leg must assert consistency, not remap),
   `acpi_reduced_hw_init` (fixture full-HW ⇒ no-op, gated by the
   pinned fadt model's reduced_hardware==false).
-- NUMA lines (already modeled, mb9) bracket the position.
+- The initrd scan's install lines precede the NUMA lines; the NUMA lines
+  (already modeled, mb9) bracket the later `acpi_boot_init` cluster below.
 - `acpi_boot_init` (setup.c:1241; boot.c:1643) in C order:
   1. `dmi_check_system(acpi_dmi_table_late)` — D-15-1 family.
   2. acpi_table_parse(SBFT) again (silent, absent fixture).

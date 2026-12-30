@@ -1,0 +1,23 @@
+{
+  "id": "29f182ec8959",
+  "state": "passed",
+  "started": 1798597754.9462552,
+  "head": "24e2517df611d70902eca7a8f89dcb80fb37fc56",
+  "snapshot": "live",
+  "why": "Run a fresh full initrd-scan payload matrix after capture retries",
+  "work": "Preserve failed and independent retry evidence and update initrd-scan records while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, raw logs, retries and input identity, preserve the final matrix, refresh state, and create the local commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh initrd-scan-consumed-retry-final-20261230",
+  "log": "/tmp/opencode/initrd-scan-consumed-retry-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2786929,
+  "exit": 0,
+  "ended": 1798597949.89962,
+  "delivered_at": 1798597950.0736709
+}

@@ -396,6 +396,26 @@ fn le64(h: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(h[o..o + 8].try_into().unwrap_or([0; 8]))
 }
 
+/// Render the pinned `Table Upgrade: install` line before an initrd scan
+/// installs a previously unused table.  The field widths and sanitization
+/// are the same as the override diagnostic.
+pub fn print_initrd_install<L: LogSink + ?Sized>(sink: &mut L, hdr: &[u8]) {
+    let mut buf = [0u8; 192];
+    let mut f = Fmt {
+        buf: &mut buf,
+        n: 0,
+    };
+    f.bytes(b"ACPI: Table Upgrade: install [");
+    f.field(&hdr[..4], 4);
+    f.byte(b'-');
+    f.field(&hdr[10..16], 6);
+    f.byte(b'-');
+    f.field(&hdr[16..24], 8);
+    f.byte(b']');
+    let n = f.n;
+    sink.line(&buf[..n]);
+}
+
 /// Render the initrd override pair before the replacement table header:
 /// the override identity and the old-to-new physical addresses.
 fn print_override<L: LogSink + ?Sized>(sink: &mut L, original: u64, replacement: u64, hdr: &[u8]) {
@@ -770,6 +790,40 @@ fn install_standard_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
     // acpi_tb_notify_table(ACPI_TABLE_EVENT_INSTALL): handler NULL
     // early ⇒ no-op.
     Ok(())
+}
+
+/// `acpi_install_physical_table`: install a physical table without doing
+/// the initial-table override lookup.  The initrd scan has already selected
+/// any replacements; calling `override_address` here would consume a second
+/// table and change the pinned bitmap state.
+pub fn install_physical_table<S: TableSource + ?Sized, L: LogSink + ?Sized>(
+    list: &mut RootTableList,
+    globals: &mut TbGlobals,
+    validation_enabled: bool,
+    src: &mut S,
+    sink: &mut L,
+    address: u64,
+) -> Result<(), AStatus> {
+    struct PhysicalOnly<'a, T: ?Sized>(&'a mut T);
+
+    impl<T: TableSource + ?Sized> TableSource for PhysicalOnly<'_, T> {
+        fn read_phys(&mut self, addr: u64, out: &mut [u8]) -> bool {
+            self.0.read_phys(addr, out)
+        }
+    }
+
+    let mut source = PhysicalOnly(src);
+    let mut table_index = 0u32;
+    install_standard_table(
+        list,
+        globals,
+        validation_enabled,
+        &mut source,
+        sink,
+        address,
+        IndexTarget::Scratch,
+        &mut table_index,
+    )
 }
 
 /* ---- the RSDP legacy fallback (tbxfroot.c) ---------------------------- */

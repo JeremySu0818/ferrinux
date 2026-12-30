@@ -26,6 +26,79 @@ pub fn is_initrd_table_signature(signature: &[u8]) -> bool {
             .any(|sig| sig.as_slice() == signature)
 }
 
+const ACPI_HEADER_SIZE: usize = 36;
+
+/// Walk the copied initrd table blob in archive order.  RSDT/XSDT are
+/// root tables and are deliberately excluded from `acpi_table_initrd_scan`;
+/// every other table is reported with its original blob index.  A short
+/// trailing fragment is ignored like the C loop's `offset + header <= size`
+/// condition, while a declared length outside the blob is an error.
+pub fn walk_initrd_tables<F>(blob: &[u8], mut visit: F) -> AcpiResult<()>
+where
+    F: FnMut(usize, &[u8]),
+{
+    let mut offset = 0usize;
+    let mut index = 0usize;
+    while blob.len() - offset >= ACPI_HEADER_SIZE {
+        let header = &blob[offset..offset + ACPI_HEADER_SIZE];
+        let length = le32(header, 4)? as usize;
+        if length < ACPI_HEADER_SIZE || length > blob.len() - offset {
+            return Err(AcpiErr::TableTruncated);
+        }
+        let table = &blob[offset..offset + length];
+        if table[..4] != *b"RSDT" && table[..4] != *b"XSDT" {
+            visit(index, table);
+        }
+        offset += length;
+        index += 1;
+    }
+    Ok(())
+}
+
+/// Result of the pinned initrd override decision for one copied table.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InitrdOverrideDecision {
+    IdentityMismatch,
+    AlreadyInstalled,
+    RevisionNotNewer,
+    Select,
+}
+
+/// Apply `acpi_table_initrd_override`'s identity and revision rules to one
+/// table header.  The identity comparison happens before `test_and_set_bit`;
+/// once the identities match, the installed bit is set even when the revision
+/// is equal or older and the override is rejected.  The later initrd scan must
+/// therefore not install that rejected table.
+pub fn initrd_override_decision(
+    existing: &[u8],
+    replacement: &[u8],
+    installed: &mut bool,
+) -> AcpiResult<InitrdOverrideDecision> {
+    if existing.len() < ACPI_HEADER_SIZE || replacement.len() < ACPI_HEADER_SIZE {
+        return Err(AcpiErr::TableTruncated);
+    }
+    if replacement[..4] != existing[..4]
+        || replacement[10..16] != existing[10..16]
+        || replacement[16..24] != existing[16..24]
+    {
+        return Ok(InitrdOverrideDecision::IdentityMismatch);
+    }
+
+    let was_installed = *installed;
+    *installed = true;
+    if was_installed {
+        return Ok(InitrdOverrideDecision::AlreadyInstalled);
+    }
+
+    let existing_revision = le32(existing, 24)?;
+    let replacement_revision = le32(replacement, 24)?;
+    if existing_revision >= replacement_revision {
+        Ok(InitrdOverrideDecision::RevisionNotNewer)
+    } else {
+        Ok(InitrdOverrideDecision::Select)
+    }
+}
+
 /// RSDP signature "RSD PTR " (aclocal.h ACP_SIG_STRING_LENGTH=8).
 const RSDP_SIG: &[u8; 8] = b"RSD PTR ";
 

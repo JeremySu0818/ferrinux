@@ -1,0 +1,28 @@
+PRE-FIX COUNTEREXAMPLE: DIFF-FAIL (expected mismatch)
+Fixture: equal-OEM-revision FACP_OLD precedes the newer FACP override.
+Pinned C consumes FACP_OLD before rejecting its equal revision; the later scan skips it.
+The pre-fix Rust selector left that bit clear and installed FACP_OLD again.
+
+Pinned install lines:
+ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+Pre-fix Rust install lines:
+ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+ACPI: Table Upgrade: install [FACP-BOCHS -BXPC    ]
+
+Unified ACPI-window diff (timestamps normalized):
+--- pinned
++++ pre-fix-rust
+@@ -41,9 +41,11 @@
+ ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+ ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+ ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+-ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+-ACPI: SSDT 0x000000007FFDE000 000024 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+ No NUMA configuration found
+ Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+ NODE_DATA(0) allocated [mem 0x7ffda680-0x7ffddfff]
++ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
++ACPI: SSDT 0x000000007FFDE000 000024 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
++ACPI: Table Upgrade: install [FACP-BOCHS -BXPC    ]
++ACPI: FACP 0x000000007FFDE024 0000F4 (v06 BOCHS  BXPC     00000001 BXPC 00000001)
+ ACPI: PM-Timer IO Port: 0x608

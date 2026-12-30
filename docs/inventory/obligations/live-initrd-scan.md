@@ -1,0 +1,36 @@
+# Initrd ACPI table-install scan obligations
+
+Status: partially addressed; the active `smp` obligation remains **recheck**.
+
+The copied-initrd path now mirrors the pinned override/scan transitions:
+`acpi_table_initrd_override` consumes a matching bit before rejecting an
+equal or older revision, and `acpi_table_initrd_scan` walks the stable blob
+in archive order, excludes RSDT/XSDT and consumed entries, prints the install
+diagnostic, and installs through the physical-only path before `initmem_init`.
+The pre-fix counterexample and the final standard/equal-revision
+differentials are preserved in
+`docs/evidence/smp-locking/initrd-scan-20261230/final/`.
+
+The following remain open and must not be inferred from that result:
+
+1. A permanent production outgoing-CPU XArray/SLUB `call_rcu` producer and
+   its migration through a real ACPI offline caller.  The disposable probe,
+   host model, and normal boot matrix are not production RCU acceptance.
+2. The bounded IDA bitmap pool, serialized host model, full `INT_MAX`
+   allocation domain, caller synchronization, and per-HID bus-id removal;
+   see [live-ida-xarray.md](live-ida-xarray.md).
+3. Malformed copied-blob parity.  The Rust walker returns `TableTruncated`
+   and the payload fails loudly, while the pinned C scan warns and returns.
+   The normal producer validates lengths and checksums before copying, so
+   this is an out-of-model edge rather than a claimed valid-input pass.
+4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
+   AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
+   physical-node lifetime, duplicate `-acpitable`, allocation-warning
+   fidelity, IOAPIC misroute statistics, and Intel/Centaur `_PDC` handling.
+5. `check_multiple_madt`/`acpi_apic_instance`: duplicate-MADT warnings and
+   instance selection remain unimplemented.  The current descriptor lookup is
+   first-match, and the single-MADT differentials do not exercise this leg.
+
+Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
+`a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not
+close any of the items above.

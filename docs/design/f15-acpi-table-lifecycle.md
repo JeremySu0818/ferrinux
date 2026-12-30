@@ -255,12 +255,15 @@ fallback leg owns it) — matching C.
 - Table-handler notification (`acpi_tb_notify_table` at install):
   handler NULL at this stage (installed at bus.c:1414) — modelled
   as the pinned NULL, revisit with the acpi_bus_init era.
-- D-15-6 `acpi_table_upgrade` initrd override (setup.c, the call
-  right before the :1189 `acpi_boot_table_init`): the harness
-  initramfs carries NO ACPI override table, so
-  `acpi_tb_override_*` installs nothing — exactly what the model's
-  absence produces on this family; revisit if a fixture gains an
-  override.
+- D-15-6 `acpi_table_upgrade` initrd override and the later
+  `acpi_table_init_complete` scan: the producer copies validated tables to
+  stable storage.  The override walk consumes a matching bit before rejecting
+  an equal/older revision; the initrd scan then skips RSDT/XSDT and consumed
+  entries, prints `Table Upgrade: install`, and uses the physical-only
+  installer without a second override lookup.  Its call is at
+  `early_acpi_boot_init` (setup.c:1198), before `initmem_init` and the NUMA
+  output.  The custom SSDT and equal-revision differentials cover these
+  transitions; general AML and the other recorded gates remain separate.
 - D-15-7 per-table `ACPI_EXCEPTION` error-line rendering
   (`acpi_tb_install_standard_table` failure prints,
   utxferror.c): the fixture family never fails an install, and the
@@ -268,6 +271,10 @@ fallback leg owns it) — matching C.
   rather than C's continue-with-error-line flow; the crate's
   `Err` returns ARE the faithful error legs (host-cell pinned),
   the console rendering of a failing install is out of era.
+- D-15-8 `check_multiple_madt`/`acpi_apic_instance`: the surrounding
+  `acpi_table_init_complete` side effect is not implemented.  Duplicate-MADT
+  warnings and instance selection remain open; the current descriptor lookup
+  is first-match and the single-MADT differentials do not exercise this leg.
 
 ## 8. Implementation record (2026-12-20)
 

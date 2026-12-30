@@ -1,0 +1,24 @@
+image/build record/hash: match a107e84518e86dcb6014739a19f507e109155476ccc0deb0154f54e8631f1143
+standard-reference.log complete marker/W+X/no-panic: pass
+standard-rust.log complete marker/W+X/no-panic: pass
+standard-compare.txt DIFF-PASS
+standard-meminfo.txt DIFF-PASS
+standard-zonemap.txt DIFF-PASS
+standard-cmdline.txt DIFF-PASS
+revision-reference.log complete marker/W+X/no-panic: pass
+revision-rust.log complete marker/W+X/no-panic: pass
+revision-compare.txt DIFF-PASS
+revision-meminfo.txt DIFF-PASS
+revision-zonemap.txt DIFF-PASS
+revision-cmdline.txt DIFF-PASS
+custom ACPI windows: DIFF-PASS
+pre-fix counterexample: retained expected mismatch
+retry1: complete 389-newline-record log and four DIFF-PASS reports
+retry2: complete 389-newline-record log and four DIFF-PASS reports
+failed matrix: 18 DIFF-PASS and the two expected truncated-capture failures
+superseded matrix: 20 historical DIFF-PASS reports retained
+matrix-logs.tar.gz complete 45 files
+matrix-failed-consumed.tar.gz complete 47 files
+workspace/matrix input identity: 5/5 entries match
+startup bytes: 12126 (limit 12288)
+fresh matrix 29f182ec8959: 20/20 DIFF-PASS; eight complete boots; reg256 PIT retry preserved; see ../matrix-consumed-retry-audit.txt

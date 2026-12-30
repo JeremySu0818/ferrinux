@@ -1,0 +1,6 @@
+usage: compare_boot.py [-h] [--golden GOLDEN] [--replacement REPLACEMENT]
+                       [--prefix PREFIX] [--require-meta]
+                       [--golden-meta GOLDEN_META]
+                       [--replacement-meta REPLACEMENT_META] [--report REPORT]
+                       [--self-test]
+compare_boot.py: error: required boot metadata missing: check /tmp/opencode/initrd-scan-final-reference-standard/reference-20261230T022344Z.meta and /tmp/opencode/initrd-scan-final-rust-standard/rust-20261230T022344Z.meta

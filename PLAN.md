@@ -20,35 +20,37 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after `8795dbdf`
+## Current milestone after the initrd-scan revision
 
-Keep `smp` active/`recheck`. Commit `8795dbdf` has host, pinned
-differential, final2 payload build/verify, and matrix job `191dc1c9eb21`
-20/20 evidence on image `88e80c3e…` in
-`docs/evidence/smp-locking/ida-xarray-20261230/`. Next establish a real
-production vmalloc/XArray/SLUB producer with explicit CPU ownership and stable
-callback storage, then observe migration through the production ACPI offline
-caller. Preserve the uncompressed-layout sentinel and all other gates; do not
-substitute a synthetic callback or force a result.
+Keep `smp` active/`recheck`.  The revised scan has 2,199 workspace tests,
+fresh pinned differentials, and build/verify on image `a107e845…`.
+Matrix `18405dbe2813` failed 18/20 on a truncated capture; two independent
+retries passed the affected checks.  Fresh matrix `29f182ec8959` passed 20/20
+with the permitted `reg256` PIT retry preserved.  Evidence:
+`docs/evidence/smp-locking/initrd-scan-20261230/`, `matrix-consumed-retry/`,
+and `final/retry/`.  Next establish a real production vmalloc/XArray/SLUB
+producer with explicit CPU ownership and stable callback storage, then observe
+migration through the ACPI offline caller.  Preserve the uncompressed sentinel,
+malformed-input obligation, and all other gates; never substitute a synthetic
+callback or force a result.
 
 ## Dependency closure
 
-Before selection and after prerequisite changes check the [register](docs/inventory/dependency-tracking.md)
-against both call graphs. Record missing inputs, indirect consumers and config
-variants. For each changed, corrected or newly available input, even if closed,
-run both commands. The second invalidates the input and all affected consumers.
+After prerequisite changes, check the [register](docs/inventory/dependency-tracking.md)
+against both call graphs; record missing inputs, indirect consumers and config
+variants. For every changed, corrected or newly available input, even closed
+ones, run both commands; the second invalidates that input and affected consumers.
 
 ```sh
 python3 tools/tests/dependencies.py ID
 python3 tools/tests/dependencies.py --reopen ID
 ```
 
-Treat prior proof as historical. Integrate real producers, retire approximations
-and reverify state, errors, effects and logs through each consumer. Preserve the
-original gate and inputs. Prioritize newly feasible repairs. In cycles keep a
-viable entry active and implement the minimum on either side to exercise it.
-Repeat impact checks until every edge is resolved. Close cycles together after
-testing every direction. Partial work or a recorded gap never discharges a gate.
+Treat prior proof as historical. Integrate real producers, retire approximations,
+and reverify state, errors, effects and logs through each consumer. Preserve
+original gates. In cycles keep a viable entry active and implement the minimum
+on either side; repeat impact checks until every edge is resolved. Close cycles
+together only after testing every direction. Partial work never discharges a gate.
 
 ## Dependency gates
 

@@ -107,6 +107,7 @@
       "evidence": [
         "docs/inventory/workspace.tsv",
         "docs/evidence/smp-locking/hotadd-initrd-20261230/",
+        "docs/evidence/smp-locking/initrd-scan-20261230/final/",
         "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
       ]
@@ -372,7 +373,8 @@
         "docs/evidence/mb18f4-vbq-loop-20261218/",
         "docs/evidence/mb22e-va-alloc-oracle-20261218/",
         "docs/evidence/mb23a-vmap-node-shrinker-20261218/",
-        "docs/evidence/mb24-boot-mid-window-20261218/"
+        "docs/evidence/mb24-boot-mid-window-20261218/",
+        "docs/evidence/smp-locking/initrd-scan-20261230/final/"
       ]
     },
     "kernel": {

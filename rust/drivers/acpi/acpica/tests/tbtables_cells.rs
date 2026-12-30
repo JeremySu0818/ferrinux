@@ -702,3 +702,44 @@ fn checksum_utility_leg() {
     t[2] ^= 8;
     assert_eq!(tbtables::ut_verify_checksum(&t), Err(AStatus::BadChecksum));
 }
+
+#[test]
+fn physical_install_skips_override_and_prints_initrd_install_line() {
+    struct NoOverride<'a>(&'a mut Image);
+
+    impl tbtables::TableSource for NoOverride<'_> {
+        fn read_phys(&mut self, addr: u64, out: &mut [u8]) -> bool {
+            self.0.read_phys(addr, out)
+        }
+
+        fn override_address(&mut self, _existing: &[u8]) -> Option<u64> {
+            panic!("physical install must not perform the initial-table override lookup")
+        }
+    }
+
+    let mut image = Image::new();
+    image.put(0x1000, std_table(b"SSDT", 36, 1));
+    image.put(0x2000, std_table(b"SSDT", 36, 2));
+    image.override_address = Some(0x2000);
+    let mut source = NoOverride(&mut image);
+    let mut list = tbtables::RootTableList::new();
+    list.max_table_count = ACPI_MAX_TABLES as u32;
+    let mut globals = tbtables::TbGlobals::new();
+    let mut sink = Sink::new();
+    tbtables::install_physical_table(
+        &mut list,
+        &mut globals,
+        false,
+        &mut source,
+        &mut sink,
+        0x1000,
+    )
+    .unwrap();
+    assert_eq!(list.tables[0].address, 0x1000);
+
+    let header = std_table(b"SSDT", 36, 1);
+    tbtables::print_initrd_install(&mut sink, &header);
+    assert!(sink
+        .lines
+        .contains(&"ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]".to_string()));
+}

@@ -22,6 +22,13 @@ preserved and independently reproduced. See
 `docs/evidence/smp-locking/hotadd-initrd-20261230/README.md` for raw logs and
 input identity.
 
+The later initrd scan is also implemented for the validated copied-table
+blob: it preserves consumed override bits, skips RSDT/XSDT, and installs
+unused tables through the physical-only path before `initmem_init`.  The
+pre-fix counterexample and final standard/equal-revision differentials are
+in `docs/evidence/smp-locking/initrd-scan-20261230/final/`; they do not close
+the production RCU or lifetime gates below.
+
 The following remain open and must not be inferred from that result:
 
 1. Registration does not implicitly online a CPU. The fresh reference traces
@@ -35,9 +42,8 @@ The following remain open and must not be inferred from that result:
    final image `0b92ee2f…`: possible `0x7`, present `0x7 -> 0x5 -> 0x7`, and
    online `0x7 -> 0x5`, with no implicit online after re-add. The all-present
    `-smp 4` re-add control was an invalid QEMU setup, not a guest failure.
-   Unused initrd override tables still need the later `acpi_table_initrd_scan`
-   installation path, and physical-node / registry lifetime and allocation-
-   failure warning fidelity need review.
+   Physical-node / registry lifetime and allocation-failure warning fidelity
+   need review.
 4. General AML forms, `maxcpus>4`, real scheduler/IRQ interleaving, and the
    IOAPIC misroute statistic remain separate SMP gates. Intel/Centaur
    idle-override `_PDC` capability handling remains configuration-specific work.

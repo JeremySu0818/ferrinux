@@ -1,0 +1,23 @@
+{
+  "id": "391fad240c39",
+  "state": "passed",
+  "started": 1798597467.2236652,
+  "head": "24e2517df611d70902eca7a8f89dcb80fb37fc56",
+  "snapshot": "live",
+  "why": "Run the revised initrd-scan workspace gate",
+  "work": "Preserve custom differential evidence and update initrd-scan records while the workspace gate runs",
+  "resume": "Inspect the raw workspace log and input identity, preserve final differential and matrix evidence, refresh state, and create the local commit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initrd-scan-20261230/workspace-consumed.log.gz",
+  "log": "/tmp/opencode/initrd-scan-consumed-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2774055,
+  "exit": 0,
+  "ended": 1798597479.1297133,
+  "delivered_at": 1798597479.382761
+}

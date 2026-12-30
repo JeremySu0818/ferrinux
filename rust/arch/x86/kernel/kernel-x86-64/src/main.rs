@@ -1581,6 +1581,9 @@ fn f15b_acpi_boot_init(zp: usize) {
         }
     }
 
+    // acpi_table_init_complete (including the initrd scan) ran at the
+    // setup.c:1198 position before initmem_init; only the silent early
+    // MADT/FADT legs remain in this combined era.
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F15B_STATE) };
 
     // ---- early_acpi_boot_init (setup.c:1198) — silent legs.
@@ -31340,9 +31343,6 @@ impl acpi_acpica::tbtables::TableSource for F15Src {
         }
         let overrides = unsafe { &mut *core::ptr::addr_of_mut!(F15_OVERRIDES) };
         for slot in overrides.iter_mut().take(count) {
-            if slot.used {
-                continue;
-            }
             let address = slot.address;
             let length = slot.length;
             if address < base || length < 36 {
@@ -31363,23 +31363,24 @@ impl acpi_acpica::tbtables::TableSource for F15Src {
             if declared != length {
                 panic_model_f15_tables(b"override-length", address);
             }
-            if hdr[..4] != existing[..4]
-                || hdr[10..16] != existing[10..16]
-                || hdr[16..24] != existing[16..24]
-            {
-                continue;
+            // The shared decision performs test_and_set_bit after the identity
+            // match and before the revision comparison.  In particular, an
+            // equal/older matching table is consumed but not selected, and a
+            // later verification failure cannot make it eligible for retry.
+            let decision = match acpi_parse::tables::initrd_override_decision(
+                existing,
+                &hdr,
+                &mut slot.used,
+            ) {
+                Ok(decision) => decision,
+                Err(_) => panic_model_f15_tables(b"override-header", address),
+            };
+            match decision {
+                acpi_parse::tables::InitrdOverrideDecision::Select => return Some(address),
+                acpi_parse::tables::InitrdOverrideDecision::IdentityMismatch
+                | acpi_parse::tables::InitrdOverrideDecision::AlreadyInstalled
+                | acpi_parse::tables::InitrdOverrideDecision::RevisionNotNewer => continue,
             }
-            let existing_revision =
-                u32::from_le_bytes([existing[24], existing[25], existing[26], existing[27]]);
-            let replacement_revision = u32::from_le_bytes([hdr[24], hdr[25], hdr[26], hdr[27]]);
-            if existing_revision >= replacement_revision {
-                continue;
-            }
-            // test_and_set_bit happens before acquisition/verification in
-            // the pinned override path; a failed later verification therefore
-            // does not make this table eligible for a retry.
-            slot.used = true;
-            return Some(address);
         }
         None
     }
@@ -31441,6 +31442,59 @@ fn f15_initrd_override_error(reason: &[u8], name: &[u8]) {
         co.bytes(name);
         co.byte(b']');
     });
+}
+
+/// `acpi_table_initrd_scan` (drivers/acpi/tables.c:608-654): walk the
+/// stable copy made by `acpi_table_upgrade`, skip root tables and already
+/// consumed replacements, and install each remaining table through the
+/// physical-only installer.  The override bitmap is set before the install
+/// diagnostic and before the (ignored) install status, as in the pin.
+fn f15a_acpi_table_initrd_scan(zp: usize) {
+    let (count, base, bytes) = unsafe {
+        (
+            *core::ptr::addr_of!(F15_OVERRIDE_COUNT),
+            *core::ptr::addr_of!(F15_OVERRIDE_BASE),
+            *core::ptr::addr_of!(F15_OVERRIDE_BYTES),
+        )
+    };
+    if count == 0 {
+        return;
+    }
+    if count > F15_MAX_INITRD_TABLES || base == 0 || bytes == 0 {
+        panic_model_f15_tables(b"override-state", count as u64);
+    }
+    let Ok(byte_len) = usize::try_from(bytes) else {
+        panic_model_f15_tables(b"override-state", bytes);
+    };
+    let blob = unsafe { core::slice::from_raw_parts(base as *const u8, byte_len) };
+    let overrides = unsafe { &mut *core::ptr::addr_of_mut!(F15_OVERRIDES) };
+    let list = unsafe { &mut *core::ptr::addr_of_mut!(F15_LIST) };
+    let globals = unsafe { &mut *core::ptr::addr_of_mut!(F15_GLOBALS) };
+    let verify = cmdline_has(zp, b"acpi_force_table_verification");
+    let result = acpi_parse::tables::walk_initrd_tables(blob, |index, table| {
+        let Some(slot) = overrides.get_mut(index) else {
+            panic_model_f15_tables(b"override-index", index as u64);
+        };
+        if slot.used {
+            return;
+        }
+        if slot.length as usize != table.len() {
+            panic_model_f15_tables(b"override-length", slot.address);
+        }
+        slot.used = true;
+        acpi_acpica::tbtables::print_initrd_install(&mut F15Sink, &table[..36]);
+        let _ = acpi_acpica::tbtables::install_physical_table(
+            list,
+            globals,
+            verify,
+            &mut F15Src,
+            &mut F15Sink,
+            slot.address,
+        );
+    });
+    if result.is_err() {
+        panic_model_f15_tables(b"initrd-scan", 0);
+    }
 }
 
 /// `acpi_table_upgrade` (drivers/acpi/tables.c:422-544): scan the raw
@@ -32096,6 +32150,11 @@ fn mb5c_memory_accounting(zp: usize) {
         // sit between the RAMDISK line and the NUMA block below).
         f15a_acpi_table_upgrade(zp, memory, reserved, max_low_pfn);
         f15a_acpi_boot_table_init(zp, reserved);
+
+        // early_acpi_boot_init -> acpi_table_init_complete ->
+        // acpi_table_initrd_scan (setup.c:1198; boot.c:1613), before
+        // initmem_init and the NUMA/NODE_DATA output below.
+        f15a_acpi_table_initrd_scan(zp);
 
         // --- M-B.9: NUMA fallback + zone cluster (design §3.8 D6/D7).
         // Baseline position order (golden timestamps): the NUMA lines

@@ -1,0 +1,4 @@
+golden=tests/golden/reference-defconfig-boot.log
+replacement=/tmp/opencode/initrd-scan-consumed-retry1/flag2048-20261230T022842Z.log
+NOTE [5/golden] available+reserved = 2092304K vs total 2096628K — delta 4324K = 1081 pages busy-managed (allocations since the boot free); recorded divergence (§3.4/§3.5)
+VERDICT DIFF-PASS

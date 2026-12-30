@@ -1,0 +1,23 @@
+{
+  "id": "fce1042b19f7",
+  "state": "passed",
+  "started": 1798596929.1774347,
+  "head": "24e2517df611d70902eca7a8f89dcb80fb37fc56",
+  "snapshot": "live",
+  "why": "Run the initrd-scan normal payload boot matrix",
+  "work": "Preserve initrd-scan evidence and complete the staged review while disposable VMs boot",
+  "resume": "Inspect every matrix comparison and raw boot log, preserve evidence, refresh state, and create the local initrd-scan commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh initrd-scan-final-20261230",
+  "log": "/tmp/opencode/initrd-scan-final-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2764164,
+  "exit": 0,
+  "ended": 1798596944.4150388,
+  "delivered_at": 1798596944.5341008
+}

@@ -1,0 +1,8 @@
+revision ACPI window: DIFF-PASS
+49 lines byte-identical after timestamp normalization
+Window runs from the first initrd table-found line through PM-Timer.
+Install diagnostics:
+ACPI: Table Upgrade: install [SSDT-BOCHS -BXPC    ]
+Ordering anchors:
+No NUMA configuration found
+NODE_DATA(0) allocated [mem 0x7ffda680-0x7ffddfff]

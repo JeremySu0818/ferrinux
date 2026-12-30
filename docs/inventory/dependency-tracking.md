@@ -39,6 +39,19 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The initrd-scan revision implements copied-blob override consumption and
+  physical installation before `initmem_init`, including the equal/older
+  revision bit transition.  Its revised workspace exercise passes 2,199 tests
+  with zero failures or ignored cases, and fresh standard/equal-revision
+  pinned differentials match the ACPI windows.  Payload build/verify passed on
+  image `a107e845…`.  Matrix job `18405dbe2813` failed 18/20 on a truncated
+  flag-2048 capture; two independent retries passed the affected checks.
+  Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on the same
+  image, with the permitted `reg256` PIT retry preserved.  The pre-fix
+  counterexample and remaining malformed-input, production-RCU, lifetime,
+  and other SMP gates stay open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/initrd-scan-20261230/final/` and
+  `matrix-consumed-retry/`.
 - Local commit `8795dbdf` adds the XArray-backed IDA with real per-HID
   allocation and pinned range/lifecycle regressions.  Its final workspace
   exercise passes 2,195
