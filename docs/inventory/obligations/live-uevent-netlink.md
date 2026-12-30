@@ -258,6 +258,15 @@ failures or ignored cases, and the complete live differential is `DIFF-PASS` at
 `docs/evidence/smp-locking/netlink-list-20261231/`. Matrix job `a66b159e2fa0`
 passed 20/20 DIFF-PASS with one permitted `flag512` PIT retry.
 
+The `NETLINK_CAP_ACK` follow-up adds per-socket boolean state/get normalization
+and error-ACK capping with `NLM_F_CAPPED`, including short-length and data-fault
+write-back behavior. Image `dac90fee…` passes `xtask verify`; workspace job
+`2842cb2b5763` passed 2,380 tests with no failures or ignored cases, and the
+complete live differential is `DIFF-PASS` at 811 bytes per side. Evidence:
+`docs/evidence/smp-locking/netlink-cap-ack-20261231/`. Matrix job `4e84855d8fe0`
+passed 20/20 DIFF-PASS with no retries. EXT_ACK TLVs and the other gates remain
+open.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

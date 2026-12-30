@@ -328,6 +328,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with one permitted `flag512` PIT retry. Other socket options, sysfs, allocation failure, listener
   RCU lifecycle, and the other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-list-20261231/`.
+- The `NETLINK_CAP_ACK` follow-up adds per-socket boolean state/get and caps
+  error ACKs with `NLM_F_CAPPED`, preserving short-length and data-fault
+  write-back behavior. Image `dac90fee…` passes `xtask verify`; workspace job
+  `2842cb2b5763` passed 2,380 tests with no failures or ignored cases; the
+  complete live differential is `DIFF-PASS` at 811 bytes per side. Matrix job
+  `4e84855d8fe0` passed 20/20 with no retries. EXT_ACK TLVs, other socket
+  options, sysfs, allocation failure, listener RCU lifecycle, and the other SMP
+  gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-cap-ack-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

@@ -13,7 +13,7 @@ use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
     UserMembershipList, UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT,
-    LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP,
+    LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK,
     NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED,
     NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
     SOL_NETLINK,
@@ -358,6 +358,7 @@ impl NetlinkSockets {
             portid: 0,
             groups: 0,
             ngroups: 0,
+            cap_ack: false,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
             max_pacing_rate: u64::MAX,
@@ -545,33 +546,53 @@ impl NetlinkSockets {
         })
     }
 
+    /// Read one bounded `SOL_NETLINK` flag from the socket record.  CAP_ACK is
+    /// the currently supported flag; other options retain ENOPROTOOPT.
+    pub fn user_netlink_flag(&self, fd: u32, level: u32, optname: u32) -> Result<i32, i32> {
+        self.check_socket_fd(fd)?;
+        if level != SOL_NETLINK {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        match optname {
+            NETLINK_CAP_ACK => Ok(socket.cap_ack as i32),
+            _ => Err(ENOPROTOOPT),
+        }
+    }
+
     /// Add or drop one group membership without replacing the socket's port ID
     /// or receive queue.  An unbound socket retains the mask for `getname`; a
     /// subsequent bind replaces it with the bind address's mask, as in Linux.
+    /// CAP_ACK uses the same common value import but does not allocate groups.
     pub fn user_setsockopt(
         &mut self,
         fd: u32,
         level: u32,
         optname: u32,
-        group: u32,
+        value: u32,
     ) -> Result<(), i32> {
         self.check_socket_fd(fd)?;
-        if level != SOL_NETLINK
-            || (optname != NETLINK_ADD_MEMBERSHIP && optname != NETLINK_DROP_MEMBERSHIP)
-        {
+        let membership = optname == NETLINK_ADD_MEMBERSHIP || optname == NETLINK_DROP_MEMBERSHIP;
+        if level != SOL_NETLINK || (!membership && optname != NETLINK_CAP_ACK) {
             return Err(ENOPROTOOPT);
         }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if optname == NETLINK_CAP_ACK {
+            socket.cap_ack = value != 0;
+            self.user_sockets[index] = Some(socket);
+            return Ok(());
+        }
         // The pinned operation reallocates the group array before validating
         // the group number.  Preserve that visible state on EINVAL as well as
         // on a later subscription failure.
         publish_group_storage(&mut socket);
         self.user_sockets[index] = Some(socket);
-        if group == 0 || group > NETLINK_GROUP_COUNT {
+        if value == 0 || value > NETLINK_GROUP_COUNT {
             return Err(EINVAL);
         }
-        let bit = 1u32 << (group - 1);
+        let bit = 1u32 << (value - 1);
         let groups = if optname == NETLINK_ADD_MEMBERSHIP {
             socket.groups | bit
         } else {
@@ -794,8 +815,9 @@ impl NetlinkSockets {
         Ok(return_len)
     }
 
-    /// Default NETLINK_CAP_ACK and EXT_ACK are off. Success echoes
-    /// only the header. Errors echo the aligned request to the sender.
+    /// Success always echoes only the header. Errors echo the aligned request
+    /// unless the sender enabled NETLINK_CAP_ACK, in which case they are capped
+    /// and marked NLM_F_CAPPED just like successful replies.
     fn netlink_ack(
         &mut self,
         portid: u32,
@@ -805,11 +827,13 @@ impl NetlinkSockets {
         packet: &dyn MessageSource,
         offset: usize,
     ) -> Result<(), i32> {
-        let echoed = if error == 0 {
-            NLMSG_HDRLEN
-        } else {
-            request_len
-        };
+        let cap_ack = self
+            .user_sockets
+            .iter()
+            .flatten()
+            .any(|socket| socket.portid == portid && socket.cap_ack);
+        let capped = error == 0 || cap_ack;
+        let echoed = if capped { NLMSG_HDRLEN } else { request_len };
         let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3);
         let mut reply = match UeventMessage::new_owned(portid, 0, len) {
             Ok(reply) => reply,
@@ -845,14 +869,14 @@ impl NetlinkSockets {
             let bytes = reply.as_bytes_mut();
             bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
             bytes[4..6].copy_from_slice(&NLMSG_ERROR.to_le_bytes());
-            if error == 0 {
+            if capped {
                 bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
             }
             bytes[8..12].copy_from_slice(&request_header[8..12]);
             bytes[12..16].copy_from_slice(&portid.to_le_bytes());
             bytes[16..20].copy_from_slice(&error.to_le_bytes());
-            // Success echoes the header; errors echo the complete request.  A
-            // source fault is returned before the reply is published.
+            // Capped replies echo only the header; uncapped errors echo the
+            // complete request. A source fault is returned before publication.
             packet.copy_to(offset, &mut bytes[20..20 + echoed])?;
         }
         listener.queue[(listener.head + listener.len) % UEVENT_QUEUE_LEN] = reply;

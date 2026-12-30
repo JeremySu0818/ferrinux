@@ -40,6 +40,7 @@ pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
 pub const NETLINK_DROP_MEMBERSHIP: u32 = 2;
 pub const NETLINK_LIST_MEMBERSHIPS: u32 = 9;
+pub const NETLINK_CAP_ACK: u32 = 10;
 /// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
 pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
@@ -262,6 +263,8 @@ pub struct UserNetlinkSocket {
     /// `nlk->ngroups`: zero before group storage is published, then 32 for
     /// the registered uevent protocol.  This is distinct from the mask.
     pub ngroups: u32,
+    /// `NETLINK_F_CAP_ACK`, controlling error-ACK payload capping.
+    pub cap_ack: bool,
     /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.

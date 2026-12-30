@@ -2024,3 +2024,78 @@ fn membership_list_preserves_allocation_after_failed_bind() {
     assert_eq!(after_collision.copy_len, 4);
     assert_eq!(after_collision.bytes, [0; 4]);
 }
+
+#[test]
+fn cap_ack_option_tracks_valbool_without_group_allocation() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_CAP_ACK),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (2, 1), (0, 0), (u32::MAX, 1), (0, 0)] {
+        assert_eq!(
+            sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_CAP_ACK),
+            Ok(expected)
+        );
+    }
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, 1)
+        .unwrap();
+    let list = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(list.required_len, 0);
+    assert_eq!(
+        sockets.user_netlink_flag(fd, 0, NETLINK_CAP_ACK),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, 99),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
+fn cap_ack_caps_error_reply_and_clear_restores_it() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 0)).unwrap();
+    let mut request = request_packet(&vec![b'X'; 2024]);
+    request[6] |= NLM_F_ACK as u8;
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, 1)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table),
+        Ok(request.len())
+    );
+    let capped = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = capped.message.as_bytes();
+    assert_eq!(bytes.len(), 36);
+    assert_eq!(&bytes[4..8], &[2, 0, 0, 1]);
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..], &request[..16]);
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, 0)
+        .unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table),
+        Ok(request.len())
+    );
+    let uncapped = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let bytes = uncapped.message.as_bytes();
+    assert_eq!(bytes.len(), 2060);
+    assert_eq!(&bytes[4..8], &[2, 0, 0, 0]);
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..36], &request[..16]);
+    assert!(bytes[36..].iter().all(|byte| *byte == b'X'));
+}

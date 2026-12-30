@@ -38518,6 +38518,54 @@ impl InitSyscallSink {
             unsafe { optlen.write_unaligned(option.required_len as i32) };
             return result;
         }
+        if level == net_core::netlink::SOL_NETLINK && optname == net_core::netlink::NETLINK_CAP_ACK
+        {
+            if len < 4 {
+                // The flag callback rejects a short input before replacing
+                // opt->optlen; the outer path writes the original length back.
+                if !init_user_range(optlen as usize, 4) {
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: the length field was checked above; the init task is
+                // the only active task and the pointer may be unaligned.
+                unsafe { optlen.write_unaligned(len) };
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            // SAFETY: the sole BSP init syscall owner; this reads only the
+            // sender's flag and does not retain a borrow across the user copy.
+            let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+            let value = match netlinks.user_netlink_flag(fd, level, optname) {
+                Ok(value) => value,
+                Err(error) => {
+                    if !init_user_range(optlen as usize, 4) {
+                        return -i64::from(kernel_syscall::EFAULT);
+                    }
+                    // SAFETY: the length field was checked above and may be
+                    // unaligned; write back the imported value after the error.
+                    unsafe { optlen.write_unaligned(len) };
+                    return i64::from(error);
+                }
+            };
+            let bytes = value.to_le_bytes();
+            let mut result = 0;
+            if !init_user_range(optval as usize, 4) {
+                result = -i64::from(kernel_syscall::EFAULT);
+            } else {
+                // SAFETY: `bytes` is an initialized four-byte snapshot, the
+                // destination extent was checked immediately before this copy,
+                // and the user mapping is disjoint from the kernel snapshot.
+                unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), optval, 4) };
+            }
+            // The flag callback sets opt->optlen to four before copying.  The
+            // outer path writes that value back even after a data fault.
+            if !init_user_range(optlen as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the length field was checked again immediately before
+            // this unaligned write; four is the exact flag record size.
+            unsafe { optlen.write_unaligned(4) };
+            return result;
+        }
         if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }

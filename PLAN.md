@@ -18,19 +18,19 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded netlink membership list and CAP_ACK follow-up
+## Current milestone: bounded netlink CAP_ACK and EXT_ACK evaluation
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
-`PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier scattered socket I/O,
-membership, and generic-option units remain verified only within their recorded
-bounds; do not reopen completed MPC extent/unknown-entry work.
+`PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
+remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
-`NETLINK_LIST_MEMBERSHIPS` is complete for the bounded uevent caller: image
-`60712cfb…`, workspace `b7c764bf7265` (2,378 tests), live DIFF-PASS at 794
-bytes per side, and matrix `a66b159e2fa0` (20/20, one permitted PIT retry).
-Next implement `NETLINK_CAP_ACK`: pinned option 10 boolean set/get normalization
-and error-ACK capping with `NLM_F_CAPPED`, using the existing error-ACK caller.
-EXT_ACK TLVs, other netlink flags, socket/sysfs, allocation failure, listener
+`NETLINK_LIST_MEMBERSHIPS` passed image `60712cfb…`, workspace `b7c764bf7265`
+(2,378 tests), live DIFF-PASS at 794 bytes per side, and matrix `a66b159e2fa0`
+(20/20). `NETLINK_CAP_ACK` passed image `dac90fee…`, workspace `2842cb2b5763`
+(2,380 tests), live DIFF-PASS at 811 bytes per side, and matrix `4e84855d8fe0`
+(20/20, no retries). Next evaluate bounded `NETLINK_EXT_ACK` for the pinned
+oversized-uevent `uevent message too big` producer and its TLV layout; do not
+claim general EXT_ACK. Other flags, socket/sysfs, allocation failure, listener
 RCU, and the remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still
 needs live credentials.
 

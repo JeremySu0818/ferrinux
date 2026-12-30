@@ -4,24 +4,21 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-The pinned 69-file audit and earlier allocator, ACPI, PCI, serial, uevent, and
-netlink units remain partially integrated; their evidence is under
-`docs/evidence/`. Netlink options through `SO_MAX_PACING_RATE` passed their
-workspaces and 20/20 Q35 matrices. The bounded `NETLINK_LIST_MEMBERSHIPS` unit
-adds separate `ngroups` state and exact list snapshot/length behavior. Image
-`60712cfb916446d7c2d814b45529a35cc71a67a45cd16e2e3af1919508d6de2c` passes
-`xtask verify`; workspace job `b7c764bf7265` passed **2,378 tests** with zero
-failures/ignored cases; the complete live differential is **DIFF-PASS** at 794
-bytes per side; matrix job `a66b159e2fa0` passed **20/20** with one permitted
-`flag512` PIT retry. Evidence: `docs/evidence/smp-locking/netlink-list-20261231/`.
+Earlier audit, allocator, ACPI, PCI, serial, uevent, and netlink units remain
+partially integrated; evidence is under `docs/evidence/`. `NETLINK_LIST_MEMBERSHIPS`
+passed image `60712cfb…`, workspace `b7c764bf7265` (2,378 tests), live DIFF-PASS
+at 794 bytes per side, and matrix `a66b159e2fa0` (20/20). `NETLINK_CAP_ACK` passed
+image `dac90fee…`, workspace `2842cb2b5763` (2,380 tests), live DIFF-PASS at 811
+bytes per side, and matrix `4e84855d8fe0` (20/20, no retries). Both images pass
+`xtask verify`; details are in `docs/evidence/smp-locking/`.
 
 Open: CRNG, allocation fallback/failure injection, listener RCU, general
 socket/sysfs, SO_PRIORITY credentials, exact SO_RCVBUF/runtime sysctls and
 qdisc/FQ, heterogeneous AP, full RCU/IRQ/online/SMP, MADT, type-2 IRQ0 and its
 raw-NULL mismatch, DMA/SCSI, arbitrary kernfs names, and other SMP gates. No
 general socket/sysfs, randomized CRNG, full RCU/IRQ/online, or SMP parity is
-claimed. Next bounded milestone: `NETLINK_CAP_ACK` boolean state/get and
-error-ACK capping; EXT_ACK TLVs and the other gates remain open.
+claimed. Next: evaluate bounded `NETLINK_EXT_ACK` for the pinned oversized-uevent
+`uevent message too big` producer; general EXT_ACK and the other gates stay open.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395
