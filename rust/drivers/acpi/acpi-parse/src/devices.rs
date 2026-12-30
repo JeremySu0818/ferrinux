@@ -236,8 +236,7 @@ pub fn eisa_id_to_string(v: u32) -> [u8; 7] {
 /// per-entry `instance_ida`).  Each entry owns a real XArray-backed IDA;
 /// the baseline list is SHARED between the namespace scan and
 /// `acpi_bus_scan_fixed`, so the caller threads one table through both
-/// passes.  Bus-id object removal after `ida_is_empty` remains a separate
-/// lifetime obligation; freeing an ID never drops a live XArray here.
+/// passes. Vacant slots can be reused without moving other live trees.
 pub struct HidCounters {
     keys: [[u8; ID_BYTES]; MAX_DEVICES],
     lens: [usize; MAX_DEVICES],
@@ -263,64 +262,64 @@ impl HidCounters {
             n: 0,
         }
     }
-    /// `acpi_device_bus_id_match` + `acpi_device_set_name`'s
-    /// `ida_alloc`: return this device's instance number, inserting a
-    /// new per-HID entry as needed.  A failed first allocation rolls back
-    /// the new bus-id object just as `acpi_device_add`'s error path does.
+    fn find(&self, hid: &[u8]) -> Option<usize> {
+        (0..self.n).find(|&k| self.ids[k].is_some() && self.keys[k][..self.lens[k]] == *hid)
+    }
+
+    /// Match an existing bus ID or reserve a vacant slot. The first
+    /// instance is published only after allocation succeeds.
     pub fn alloc(&mut self, hid: &[u8]) -> AcpiResult<u32> {
         if hid.len() > ID_BYTES {
             return Err(AcpiErr::DevIdsLimit);
         }
-        for k in 0..self.n {
-            if self.keys[k][..self.lens[k]] == *hid {
-                let id = self.ids[k].get_or_insert_with(idr::Ida::new).ida_alloc();
-                if id < 0 {
-                    return Err(AcpiErr::IdAlloc(id));
-                }
-                return Ok(id as u32);
-            }
-        }
-        if self.n == MAX_DEVICES {
-            return Err(AcpiErr::DevIdsLimit);
-        }
-        let k = self.n;
-        self.keys[k][..hid.len()].copy_from_slice(hid);
-        self.lens[k] = hid.len();
-        self.ids[k] = Some(idr::Ida::new());
-        self.n += 1;
-        let id = self.ids[k].as_mut().unwrap().ida_alloc();
+        let k = match self.find(hid) {
+            Some(k) => k,
+            None => self
+                .ids
+                .iter()
+                .position(Option::is_none)
+                .ok_or(AcpiErr::DevIdsLimit)?,
+        };
+        let fresh = self.ids[k].is_none();
+        let id = self.ids[k].get_or_insert_with(idr::Ida::new).ida_alloc();
         if id < 0 {
-            self.ids[k] = None;
-            self.n -= 1;
+            if fresh {
+                self.ids[k] = None;
+            }
             return Err(AcpiErr::IdAlloc(id));
+        }
+        if fresh {
+            self.keys[k][..hid.len()].copy_from_slice(hid);
+            self.lens[k] = hid.len();
+            self.n = self.n.max(k + 1);
         }
         Ok(id as u32)
     }
 
-    /// `acpi_device_cleanup`'s per-HID `ida_free` operation.  Returns false
-    /// when the HID has no bus-id object, matching the list walk's no-op leg.
+    /// acpi_device_cleanup releases the bus ID on the final free.
     pub fn free(&mut self, hid: &[u8], instance: u32) -> bool {
-        for k in 0..self.n {
-            if self.keys[k][..self.lens[k]] == *hid {
-                if let Some(ida) = self.ids[k].as_mut() {
-                    ida.ida_free(instance as i32);
-                    return true;
-                }
-                return false;
-            }
-        }
-        false
-    }
-
-    /// `ida_is_empty` for the per-HID object, used by cleanup to decide
-    /// whether the bus-id entry itself can be released.
-    pub fn is_empty(&self, hid: &[u8]) -> bool {
-        for k in 0..self.n {
-            if self.keys[k][..self.lens[k]] == *hid {
-                return self.ids[k].as_ref().is_none_or(idr::Ida::is_empty);
+        let Some(k) = self.find(hid) else {
+            return false;
+        };
+        let ida = self.ids[k].as_mut().expect("matched live HID");
+        ida.ida_free(instance as i32);
+        if ida.is_empty() {
+            // xa_node_free replaces node.array with XA_RCU_FREE before
+            // enqueue. radix_tree_node_rcu_free only accesses the detached
+            // node. No pending callback needs this empty root or its key.
+            self.ids[k] = None;
+            self.keys[k].fill(0);
+            self.lens[k] = 0;
+            while self.n != 0 && self.ids[self.n - 1].is_none() {
+                self.n -= 1;
             }
         }
         true
+    }
+
+    pub fn is_empty(&self, hid: &[u8]) -> bool {
+        self.find(hid)
+            .is_none_or(|k| self.ids[k].as_ref().is_none_or(idr::Ida::is_empty))
     }
 }
 

@@ -5,7 +5,7 @@ use drivers_base::ida::{bitmap_cache, Ida, IDA_BITMAP_BITS, IDA_INIT_FLAGS};
 use rcu::gp::{boot_smp_cpus_if_needed, gp_state, rcu_data_cpus, rcu_data_this_cpu};
 use std::sync::{Mutex, MutexGuard};
 use xarray::{
-    node_cache, xa_env_reset, xa_gp_step, xa_is_node, xa_is_value, xa_load, xa_to_value, GFP_KERNEL,
+    node_cache, xa_env_reset, xa_gp_step, xa_is_node, xa_is_value, xa_to_value, GFP_KERNEL,
 };
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -57,20 +57,17 @@ fn drain_callbacks() {
 fn value_bitmap_and_xarray_node_boundaries() {
     let _guard = begin(128);
     let mut ida = Ida::new();
-    assert_eq!(
-        ida.xa.xa_flags.load(core::sync::atomic::Ordering::Relaxed),
-        IDA_INIT_FLAGS
-    );
+    assert_eq!(ida.flags(), IDA_INIT_FLAGS);
 
     allocate_through(&mut ida, 62);
-    let head = ida.xa.xa_head.load(core::sync::atomic::Ordering::Relaxed);
+    let head = ida.head();
     assert!(xa_is_value(head));
     let value = xa_to_value(head);
     assert_ne!(value & (1u64 << 62), 0);
     assert_eq!(bitmap_cache().n_alloc, 0);
 
     assert_eq!(ida.ida_alloc(), 63);
-    let head = ida.xa.xa_head.load(core::sync::atomic::Ordering::Relaxed);
+    let head = ida.head();
     assert!(!xa_is_value(head));
     assert!(!xa_is_node(head));
     assert_eq!(head & 3, 0);
@@ -105,13 +102,13 @@ fn full_value_range_rejection_preserves_the_value_entry() {
     let _guard = begin(16);
     let mut ida = Ida::new();
     allocate_through(&mut ida, 62);
-    let head_before = ida.xa.xa_head.load(core::sync::atomic::Ordering::Relaxed);
+    let head_before = ida.head();
     let allocations_before = bitmap_cache().n_alloc;
 
     // The pinned find_next_zero_bit candidate is 63, above this range's max.
     // It must return -ENOSPC before converting the full value to a bitmap.
     let result = ida.ida_alloc_range(0, 62, GFP_KERNEL);
-    let head_after = ida.xa.xa_head.load(core::sync::atomic::Ordering::Relaxed);
+    let head_after = ida.head();
     let allocations_after = bitmap_cache().n_alloc;
     ida.ida_destroy();
 
@@ -266,11 +263,12 @@ fn bitmap_and_node_allocation_failures_preserve_the_old_entry() {
     let mut ida = Ida::new();
     allocate_through(&mut ida, 62);
 
-    bitmap_cache().fail_next = 1;
+    // Fail both the NOWAIT attempt and the caller-GFP reservation.
+    bitmap_cache().fail_next = 2;
     assert_eq!(ida.ida_alloc(), -12);
     assert!(ida.is_allocated(62));
     assert!(!ida.is_allocated(63));
-    assert_eq!(bitmap_cache().n_fail, 1);
+    assert_eq!(bitmap_cache().n_fail, 2);
     bitmap_cache().fail_next = 0;
     assert_eq!(ida.ida_alloc(), 63);
 
@@ -279,7 +277,7 @@ fn bitmap_and_node_allocation_failures_preserve_the_old_entry() {
     assert_eq!(ida.ida_alloc(), -12);
     assert!(ida.is_allocated(1023));
     assert!(!ida.is_allocated(1024));
-    assert_eq!(unsafe { xa_load(&ida.xa, 1) }, 0);
+    assert_eq!(ida.entry(1), 0);
     node_cache().fail_next = 0;
     assert_eq!(ida.ida_alloc(), 1024);
     assert!(ida.is_allocated(1024));
@@ -311,4 +309,25 @@ fn destroy_releases_bitmaps_and_leaves_only_real_rcu_callbacks() {
     assert_eq!(rcu_data_this_cpu().cblist.n_cbs(), 0);
     let cache = node_cache();
     assert_eq!(cache.n_alloc, cache.n_free);
+}
+
+#[test]
+fn sparse_bitmap_retry_releases_unpublished_reservation() {
+    let _guard = begin(8);
+    let mut ida = Ida::new();
+    bitmap_cache().fail_next = 1;
+    node_cache().fail_next = 2;
+    assert_eq!(ida.ida_alloc_range(1087, 1087, GFP_KERNEL), -12);
+    assert_eq!(bitmap_cache().n_alloc, 1);
+    assert_eq!(bitmap_cache().n_free, 1);
+    assert_eq!(bitmap_cache().free_count(), 8);
+    assert_eq!(ida.entry(1), 0);
+    node_cache().fail_next = 0;
+    bitmap_cache().fail_next = 1;
+    assert_eq!(ida.ida_alloc_range(1087, 1087, GFP_KERNEL), 1087);
+    assert!(ida.is_allocated(1087));
+    assert!(!ida.is_allocated(1086));
+    ida.ida_destroy();
+    drain_callbacks();
+    assert_eq!(bitmap_cache().free_count(), 8);
 }

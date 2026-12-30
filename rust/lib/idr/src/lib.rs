@@ -57,6 +57,7 @@ impl Default for IdaBitmap {
 // The bitmap pool is the model's `kzalloc_obj(*bitmap, GFP_NOWAIT)` storage.
 // It is separate from the XArray node cache: IDA bitmaps are not RCU heads.
 const IDA_BITMAP_CAP: usize = 128;
+#[repr(transparent)]
 struct BitmapSlot(UnsafeCell<IdaBitmap>);
 
 // SAFETY: the cache's free stack serializes every object access, and a slot is
@@ -166,7 +167,7 @@ impl IdaBitmapCache {
     }
 
     fn address_of(id: usize) -> *mut IdaBitmap {
-        unsafe { &mut *IDA_BITMAP_POOL[id].0.get() }
+        IDA_BITMAP_POOL[id].0.get()
     }
 }
 
@@ -176,9 +177,27 @@ pub fn bitmap_cache() -> Guard<IdaBitmapCache> {
     IDA_BITMAP_CACHE.borrow()
 }
 
+struct NeedBitmap;
+
+fn take_bitmap(spare: &mut Option<u64>) -> Result<u64, NeedBitmap> {
+    let bitmap = spare.take().unwrap_or_else(|| bitmap_cache().alloc());
+    if bitmap == 0 {
+        Err(NeedBitmap)
+    } else {
+        Ok(bitmap)
+    }
+}
+
 /// The XArray-backed ID allocator (`struct ida`).
+/// Only IDA may publish entries. Exposing even a shared XArray would
+/// allow safe callers to overwrite its atomic head with a non-bitmap.
+///
+/// ```compile_fail,E0616
+/// let ida = idr::Ida::new();
+/// let _ = &ida.xa;
+/// ```
 pub struct Ida {
-    pub xa: XArray,
+    xa: XArray,
     warnings: u64,
 }
 
@@ -195,6 +214,20 @@ impl Ida {
             xa: XArray::new_flags(IDA_INIT_FLAGS),
             warnings: 0,
         }
+    }
+
+    /// Read-only snapshots of the tree representation.
+    pub fn flags(&self) -> u32 {
+        self.xa.xa_flags.load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn head(&self) -> u64 {
+        self.xa.xa_head.load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn entry(&self, index: u64) -> u64 {
+        // SAFETY: only IDA writes this tree, under an exclusive borrow.
+        unsafe { xarray::xa_load(&self.xa, index) }
     }
 
     /// `ida_init`: initialize the XArray flags.  As upstream, the caller must
@@ -221,11 +254,40 @@ impl Ida {
             return ENOSPC;
         }
 
+        // First try GFP_NOWAIT. On a miss the cache guard has been
+        // dropped. Reserve a zeroed bitmap and restart at min, as at
+        // lib/idr.c:466. The bounded pool has no reclaim policy.
+        let mut spare = None;
+        let result = match self.try_alloc_range(min, max, gfp, &mut spare) {
+            Ok(id) => id,
+            Err(NeedBitmap) => {
+                let bitmap = bitmap_cache().alloc();
+                if bitmap == 0 {
+                    return ENOMEM;
+                }
+                spare = Some(bitmap);
+                self.try_alloc_range(min, max, gfp, &mut spare)
+                    .unwrap_or(ENOMEM)
+            }
+        };
+        if let Some(unused) = spare {
+            bitmap_cache().free(unused);
+        }
+        result
+    }
+
+    fn try_alloc_range(
+        &mut self,
+        min: u64,
+        max: u64,
+        gfp: u32,
+        spare: &mut Option<u64>,
+    ) -> Result<i32, NeedBitmap> {
         let mut index = min / IDA_BITMAP_BITS as u64;
         let mut bit = (min % IDA_BITMAP_BITS as u64) as usize;
         loop {
             if index * IDA_BITMAP_BITS as u64 + bit as u64 > max {
-                return ENOSPC;
+                return Ok(ENOSPC);
             }
             let entry = unsafe { load_entry(&self.xa, index) };
             if entry == 0 {
@@ -233,21 +295,18 @@ impl Ida {
                     let value = xa_mk_value(1u64 << bit);
                     let error = unsafe { store_entry(&self.xa, index, value, gfp) };
                     if error != 0 {
-                        return error;
+                        return Ok(error);
                     }
-                    return (index * IDA_BITMAP_BITS as u64 + bit as u64) as i32;
+                    return Ok((index * IDA_BITMAP_BITS as u64 + bit as u64) as i32);
                 }
-                let bitmap = bitmap_cache().alloc();
-                if bitmap == 0 {
-                    return ENOMEM;
-                }
+                let bitmap = take_bitmap(spare)?;
                 unsafe { (*(bitmap as *mut IdaBitmap)).bitmap[bit / 64] |= 1u64 << (bit % 64) };
                 let error = unsafe { store_entry(&self.xa, index, bitmap, gfp) };
                 if error != 0 {
                     bitmap_cache().free(bitmap);
-                    return error;
+                    return Ok(error);
                 }
-                return (index * IDA_BITMAP_BITS as u64 + bit as u64) as i32;
+                return Ok((index * IDA_BITMAP_BITS as u64 + bit as u64) as i32);
             }
 
             if xa_is_value(entry) {
@@ -256,15 +315,15 @@ impl Ida {
                     if let Some(found) = find_zero(value, bit, BITS_PER_XA_VALUE as usize) {
                         let id = index * IDA_BITMAP_BITS as u64 + found as u64;
                         if id > max {
-                            return ENOSPC;
+                            return Ok(ENOSPC);
                         }
                         value |= 1u64 << found;
                         let error =
                             unsafe { store_entry(&self.xa, index, xa_mk_value(value), gfp) };
                         if error != 0 {
-                            return error;
+                            return Ok(error);
                         }
-                        return id as i32;
+                        return Ok(id as i32);
                     }
                     // `find_next_zero_bit` returns BITS_PER_XA_VALUE when the
                     // value is full.  Check that candidate before allocating
@@ -272,33 +331,30 @@ impl Ida {
                     // change the representation.
                     bit = BITS_PER_XA_VALUE as usize;
                     if index * IDA_BITMAP_BITS as u64 + bit as u64 > max {
-                        return ENOSPC;
+                        return Ok(ENOSPC);
                     }
                 }
 
                 // A full value entry becomes a real bitmap.  Preserve the old
                 // value in word zero and retry the allocation in that bitmap.
-                let bitmap = bitmap_cache().alloc();
-                if bitmap == 0 {
-                    return ENOMEM;
-                }
+                let bitmap = take_bitmap(spare)?;
                 unsafe { (*(bitmap as *mut IdaBitmap)).bitmap[0] = value };
                 let error = unsafe { store_entry(&self.xa, index, bitmap, gfp) };
                 if error != 0 {
                     bitmap_cache().free(bitmap);
-                    return error;
+                    return Ok(error);
                 }
                 let bitmap_ref = unsafe { &mut *(bitmap as *mut IdaBitmap) };
                 if let Some(found) = find_zero_in_bitmap(bitmap_ref, bit) {
                     let id = index * IDA_BITMAP_BITS as u64 + found as u64;
                     if id > max {
-                        return ENOSPC;
+                        return Ok(ENOSPC);
                     }
                     set_bitmap_bit(bitmap_ref, found);
                     if bitmap_ref.full() {
                         unsafe { clear_free_mark(&self.xa, index) };
                     }
-                    return id as i32;
+                    return Ok(id as i32);
                 }
                 index += 1;
                 bit = 0;
@@ -308,20 +364,20 @@ impl Ida {
             if xa_is_node(entry) || entry & 3 != 0 {
                 // `xa_load` normally resolves retry entries.  An internal
                 // entry here is a model invariant violation, not an ID.
-                return EINVAL;
+                return Ok(EINVAL);
             }
 
             let bitmap = unsafe { &mut *(entry as *mut IdaBitmap) };
             if let Some(found) = find_zero_in_bitmap(bitmap, bit) {
                 let id = index * IDA_BITMAP_BITS as u64 + found as u64;
                 if id > max {
-                    return ENOSPC;
+                    return Ok(ENOSPC);
                 }
                 set_bitmap_bit(bitmap, found);
                 if bitmap.full() {
                     unsafe { clear_free_mark(&self.xa, index) };
                 }
-                return id as i32;
+                return Ok(id as i32);
             }
             index += 1;
             bit = 0;

@@ -210,12 +210,12 @@ evidence = ["tools/oracle/xarray/", "docs/evidence/repair/"]
 
 [[unit]]
 id = "crate-idr"
-upstream = ["lib/idr.c", "include/linux/idr.h"]
+upstream = ["lib/idr.c", "include/linux/idr.h", "drivers/acpi/scan.c:590-605 (acpi_device_cleanup)"]
 symbols = ["ida_alloc_range", "ida_alloc_min", "ida_alloc_max", "ida_free", "ida_destroy", "ida_find_first_range", "ida_find_first", "ida_exists", "ida_is_empty"]
 rust = ["rust/lib/idr/src/", "rust/drivers/base/src/ida.rs", "rust/drivers/acpi/acpi-parse/src/devices.rs"]
 status = "partial-model"
-deviations = ["bounded 128-object bitmap pool and serialized host XArray/RCU environment; production outgoing-CPU call_rcu producer and per-HID bus-id object removal remain open"]
-evidence = ["rust/drivers/base/tests/ida_tests.rs", "rust/drivers/acpi/acpi-parse/tests/ida.rs", "docs/evidence/smp-locking/ida-xarray-20261230/"]
+deviations = ["bounded 128-object bitmap pool and serialized host XArray/RCU environment; production outgoing-CPU call_rcu producer and live per-HID cleanup remain open"]
+evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md", "rust/drivers/base/tests/ida_tests.rs", "rust/drivers/acpi/acpi-parse/tests/ida.rs", "docs/evidence/smp-locking/ida-xarray-20261230/"]
 
 [[unit]]
 id = "crate-list"

@@ -8,7 +8,9 @@ Range 6b737a8e..3dceac08 inventoried, partial review ongoing.
 Netlink skb length, ACK, peek, nonblocking and init memory fixes passed
 2,298 tests, verify, 20/20 Q35 and a live short-peek differential.
 See docs/evidence/smp-locking/review-85-20261230/README.md.
-Next check IDA bitmap retry and ownership, then reconcile untracked evidence.
+IDA retry and per-HID cleanup passed 2,302 tests, 301 release tests, verify,
+20/20 Q35 and a 507-operation comparison with the saved pinned output.
+Live removal, allocator policy and SMP remain open. Next reconcile evidence.
 Prior CPU, netlink and ACPI evidence remains under docs/evidence/smp-locking/.
 General socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT,
 type-2 and the other SMP gates remain open.

@@ -39,3 +39,30 @@ then two intact messages and FINAL_FLAGS=0 EMPTY=-11. The prior compare.py
 checks both payloads after normalizing only the absolute SEQNUM. Linux had
 1015/1016 and Rust 89/90, hence different byte counts. The new probe checks
 the syscall result directly. ACK coverage remains host only.
+
+## IDA retry and per-HID lifetime
+
+At 4d350d7d, cargo test --locked -p acpi-parse --test ida with the added
+cases showed IdAlloc(-12) on a single bitmap miss and a second free still
+finding the deleted HID. The pin retries from min after a fresh allocation
+(lib/idr.c:466-473). The terminal failure test now fails both attempts.
+The bounded pool cannot implement Linux reclaim or GFP policy. The sparse
+case also fails node publication and checks that the reservation returns.
+The IDA no longer exposes a writable XArray head. The pool stride uses a
+transparent wrapper and address calculation creates no mutable borrow.
+
+The cleanup test reuses the released slot before draining detached nodes.
+The release callback touches only its own node after xa_node_free clears
+the owner. This proves serialized host behavior. The payload allocates
+through HidCounters but general live removal and concurrent RCU stay open.
+
+Image 95ba71fc passed verify and 20/20 Q35 checks (532aac9168a6, no retries).
+RUN-ida.log.gz has 2,302 passes including the compile-fail test. Release
+tests for idr, drivers-base and acpi-parse passed 301 cases. Both new
+507-operation Rust runs matched the previously recorded pinned
+ida-xarray-20261230/differential-c.out byte for byte. The stream covers
+ordinary mixed operations. Fault injection is Rust-only. See ida-results.tar.gz
+for logs, driver, receipts and matrix. Clippy and changed-file rustfmt
+passed. Crate-wide fmt reported 48 files byte-identical to the parent,
+outside this patch. An intermediate callback test used an overlong HID
+and returned DevIdsLimit. The corrected test uses short keys.

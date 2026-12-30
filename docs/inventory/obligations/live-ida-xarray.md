@@ -22,10 +22,10 @@ results do not close the following obligations:
   Prove dynamic allocation behavior over the full `INT_MAX` domain and the
   pinned caller synchronization/locking requirements; do not present the
   bounded pool as unlimited Linux storage.
-- **Per-HID lifetime:** `HidCounters::free` releases an ID but does not remove
-  a bus-id object after `ida_is_empty`.  Implement that removal only with a
-  proof that no XArray node or callback still refers to the storage.  Never
-  drop or move a live XArray while callbacks remain pending.
+- **Per-HID lifetime**. Host cleanup reuses empty slots without relocating
+  any other tree. Test actual payload removal with pending callbacks and
+  concurrent readers. The [review](../../evidence/smp-locking/review-85-20261230/README.md)
+  covers serialized cleanup and bitmap retry.
 - **Payload reachability:** normal compressed-boot matrix success does not
   exercise hot-add allocation or outgoing-CPU cleanup.  The separate initrd
   scan/install differentials are in
