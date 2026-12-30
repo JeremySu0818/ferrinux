@@ -711,6 +711,14 @@ status = "partial model — the running remove/reinsert differential matches mas
 evidence = ["docs/evidence/smp-locking/offline-log-20261230/README.md", "docs/evidence/smp-locking/offline-log-20261230/system-running-matrix-final/"]
 
 [[unit]]
+id = "early-acpi-notify-admission"
+upstream = ["drivers/acpi/acpica/evmisc.c:68-145 (Notify handler-list selection and no-handler ignore)", "drivers/acpi/bus.c:621-628 (acpi_get_acpi_dev null-device failure _OST) + :1441-1447 (root system handler installation)", "drivers/acpi/scan.c:1931-1977 + :2181-2247 (namespace object publication) + :361-375 (post-eject handler detachment without object deletion)", "drivers/acpi/osl.c:1098-1167 + :1189-1223 (deferred GPE/notify/hotplug work)"]
+symbols = ["acpi_acpica::evmisc::notify_handler_present and ACPI_MAX_SYS_NOTIFY; GpeState.gpe_completed_count and the gpe_dispatch method-finish ledger; payload F13_SYSTEM_NOTIFY_INSTALLED, F13_CPU_ACPI_DEV_PRESENT, F13Notification.admission, f13_publish_cpu_acpi_devices, f13_handle_notification, and f13_event_work_complete"]
+rust = ["rust/drivers/acpi/acpica/src/evmisc.rs", "rust/drivers/acpi/acpica/src/evgpe.rs", "rust/drivers/acpi/acpica/tests/notify_cells.rs", "rust/drivers/acpi/acpica/tests/gpe_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F13 notification admission/publication and event-completion gates)"]
+status = "partial model — ACPICA list selection, deferred device admission, and the completed-dispatch ledger are implemented; stopped SMP/interpreter/root and running controls match on image 58250b01…, workspace 2,268 tests and final matrix 3796b3c2e2bd 20/20.  Uncontrolled early timing, full workqueue interleaving, local/device-list handlers, namespace lifetime, production RCU/uevent/online, and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/early-admission-20261230/README.md", "docs/evidence/smp-locking/early-admission-20261230/workspace-completion-RUN.log.gz", "docs/evidence/smp-locking/early-admission-20261230/matrix-completion-inputs.txt", "docs/evidence/smp-locking/early-admission-20261230/clippy-comparison-completion.txt"]
+
+[[unit]]
 id = "pc-no-mcfg-device-probe"
 upstream = ["arch/x86/pci/init.c:10-49 (pci_arch_init probes direct configuration before MCFG early init and direct init)", "arch/x86/pci/mmconfig-shared.c:683-724 (__pci_mmcfg_init returns on an empty list; pci_mmcfg_early_init skips a missing table parse)", "drivers/acpi/bus.c:1336-1356 (acpi_subsystem_init disables ACPI when enable fails)"]
 symbols = ["payload ArchInit.mcfg_entries is Option<&[McfgEntry]>; None skips acpi_table_parse while Some(&[]) retains McfgNoEntries; mb35_device_probe_window renders one direct type-1 record and empty ECAM state when MCFG is absent"]

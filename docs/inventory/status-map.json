@@ -108,7 +108,8 @@
         "docs/evidence/smp-locking/type2-cfg-20261230/",
         "docs/evidence/smp-locking/mpc-extents-20261230/",
         "docs/evidence/smp-locking/mpc-up-fallback-20261230/",
-        "docs/evidence/smp-locking/no-mps-no-madt-20261230/"
+        "docs/evidence/smp-locking/no-mps-no-madt-20261230/",
+        "docs/evidence/smp-locking/early-admission-20261230/"
       ]
     },
     "drivers": {
@@ -143,7 +144,8 @@
         "docs/evidence/smp-locking/next-arg-20261230/",
         "docs/evidence/smp-locking/early-options-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
-        "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
+        "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/",
+        "docs/evidence/smp-locking/early-admission-20261230/"
       ]
     },
     "fs": {

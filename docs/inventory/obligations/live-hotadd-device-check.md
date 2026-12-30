@@ -79,3 +79,10 @@ through disabled PCI final quirks and stops at the level-6 device gate.  The
 disabled fixed-button/legacy-serial path, NVS/calibration deferrals, early
 removal, full RCU/uevent/online, and other SMP gates remain open.  Evidence:
 `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
+
+The later early-admission unit on image `58250b01…` adds deferred device
+admission and completed-event gates; stopped SMP/interpreter/root and running
+controls match, and its final matrix passes 20/20.  The original uncontrolled
+early probe remains host-timing sensitive, so early removal and workqueue
+interleaving are still open.  Evidence:
+`docs/evidence/smp-locking/early-admission-20261230/`.

@@ -261,6 +261,7 @@ fn gpe_detect_active_legs() {
     assert_eq!(exec.execs, vec![(0, 3)], "one method EXEC, the active GPE");
     assert!(exec.not_modeled.is_empty());
     assert_eq!(st.gpe_signal_count, 1);
+    assert_eq!(st.gpe_completed_count, 1);
 
     // The interleaved ledger (register 0, evts 0..7): 3 inactive
     // read-pairs, evt3's pair + the dispatch sequence, 4 clean pairs.
@@ -324,6 +325,7 @@ fn gpe_dispatch_edge_sequence() {
     let handled = evgpe::gpe_detect(&mut d, &mut st, &mut exec);
     assert_eq!(handled, acpi_acpica::ACPI_INTERRUPT_HANDLED);
     assert_eq!(exec.execs, vec![(0, 5)]);
+    assert_eq!(st.gpe_completed_count, 1);
     // The interleaved ledger (register 0, evts 0..7): 5 inactive
     // read-pairs, evt5's pair + the dispatch sequence, 2 clean pairs.
     let mut want = Vec::new();
@@ -389,6 +391,8 @@ fn gpe_dispatch_not_modeled_leg() {
     // DISABLE happened, NO conditional enable followed (stays 0).
     assert_eq!(d.gpe_en[0], 0x00);
     assert!(st.blocks[0].events[1].disable_for_dispatch);
+    assert_eq!(st.gpe_signal_count, 1);
+    assert_eq!(st.gpe_completed_count, 0);
 }
 
 /// The `remove_gpe_reference` mirror: 1→0 disables in hardware.
@@ -662,4 +666,55 @@ fn can_wake_gpes_are_not_auto_enabled() {
         st.blocks[0].events[1].flags & evgpe::ACPI_GPE_INITIALIZED,
         evgpe::ACPI_GPE_INITIALIZED
     );
+}
+
+#[test]
+fn gpe_dispatch_failures_do_not_complete() {
+    fn fixture() -> (EmuDev, GpeState) {
+        let mut d = live_fixture();
+        let mut st = GpeState::default();
+        evgpe::create_gpe_block(
+            &mut d,
+            &mut st,
+            &CreateGpeBlock {
+                address: 0x620,
+                space_id: 1,
+                register_count: 8,
+                gpe_block_base_number: 0,
+                interrupt_number: 9,
+                osi_win_xp: false,
+                methods: &[b"_E05"],
+            },
+        )
+        .unwrap();
+        st.blocks[0].registers[0].enable_for_run = 0x20;
+        st.blocks[0].registers[0].enable_mask = 0x20;
+        d.gpe_en[0] = 0x20;
+        d.gpe_sts[0] = 0x20;
+        st.gpe_signal_count = 1;
+        (d, st)
+    }
+
+    let (mut d, mut st) = fixture();
+    st.blocks[0].registers[0].enable_address.space_id = 2;
+    let mut exec = RecExec::default();
+    assert_eq!(
+        evgpe::gpe_dispatch(&mut d, &mut st, 0, 5, &mut exec),
+        acpi_acpica::ACPI_INTERRUPT_NOT_HANDLED
+    );
+    assert_eq!(st.gpe_signal_count, 1);
+    assert_eq!(st.gpe_completed_count, 0);
+    assert!(exec.execs.is_empty());
+
+    let (mut d, mut st) = fixture();
+    st.blocks[0].registers[0].status_address.space_id = 2;
+    let mut exec = RecExec::default();
+    assert_eq!(
+        evgpe::gpe_dispatch(&mut d, &mut st, 0, 5, &mut exec),
+        acpi_acpica::ACPI_INTERRUPT_NOT_HANDLED
+    );
+    assert_eq!(st.gpe_signal_count, 1);
+    assert_eq!(st.gpe_completed_count, 0);
+    assert!(!st.blocks[0].events[5].disable_for_dispatch);
+    assert!(exec.execs.is_empty());
 }

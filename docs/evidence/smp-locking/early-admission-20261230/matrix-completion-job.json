@@ -1,0 +1,23 @@
+{
+  "id": "3796b3c2e2bd",
+  "state": "passed",
+  "started": 1798629195.8287847,
+  "head": "96fc6b4e603869f95aa8fa9247244a471c863444",
+  "snapshot": "live",
+  "why": "Q35 matrix for completed GPE admission",
+  "work": "Refresh final evidence and review while matrix runs",
+  "resume": "Inspect final matrix, lint, and staged review before commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh early-admission-completion-work-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-completion-work-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4033233,
+  "exit": 0,
+  "ended": 1798629210.0994124,
+  "delivered_at": 1798629210.268519
+}

@@ -1,0 +1,23 @@
+{
+  "id": "e6ef0e1134a3",
+  "state": "passed",
+  "started": 1798628601.1934319,
+  "head": "96fc6b4e603869f95aa8fa9247244a471c863444",
+  "snapshot": "live",
+  "why": "Q35 matrix for early ACPI admission",
+  "work": "Review lint, evidence, and staged diff while matrix runs",
+  "resume": "Inspect job, raw logs, and 20 comparisons; then run closure review",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh early-admission-work-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-early-admission-work-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4017819,
+  "exit": 0,
+  "ended": 1798628616.489787,
+  "delivered_at": 1798628616.6345325
+}

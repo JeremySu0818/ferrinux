@@ -1,5 +1,5 @@
 package	manifest	normal_dependency_of_kernel_x86_64	integration_test_targets
-acpi-acpica	rust/drivers/acpi/acpica/Cargo.toml	yes	6
+acpi-acpica	rust/drivers/acpi/acpica/Cargo.toml	yes	7
 acpi-button	rust/drivers/acpi/button/Cargo.toml	yes	1
 acpi-parse	rust/drivers/acpi/acpi-parse/Cargo.toml	yes	32
 apic	rust/arch/x86/kernel/apic/Cargo.toml	yes	7

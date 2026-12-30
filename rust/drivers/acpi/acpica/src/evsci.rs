@@ -40,8 +40,8 @@ pub fn sci_dispatch(core: &SciCore, mut invoke: impl FnMut(usize) -> u32) -> u32
 /// GPE leg runs the REAL F.13d dispatch (`evgpe::GpeExec`); the
 /// fixed-event handler sink stays a D-2 seam (the handler bodies —
 /// `acpi_rtc_event_interrupt`/`acpi_button_event` — are the
-/// button/RTC-runtime era). Both legs are boot-provably unreachable
-/// because status ∧ enable is provably 0.
+/// button/RTC-runtime era).  The ordinary golden boot has status ∧ enable
+/// equal to zero; real early events use the caller's completion checks.
 #[allow(clippy::too_many_arguments)] // the pinned handler context (evevent+evgpe+osl state) as ONE call
 pub fn sci_xrupt_handler(
     io: &mut dyn AcpiIo,

@@ -1,0 +1,14 @@
+Normalized Clippy diagnostic comparison — completion candidate
+
+Baseline: isolated git archive of HEAD 96fc6b4e603869f95aa8fa9247244a471c863444,
+with xtask-generated build_info_gen.rs supplied for the probe.
+Current: staged completion-ledger source.
+Command for both: cargo clippy --locked -p kernel-x86-64 --all-targets --target x86_64-unknown-none
+
+Baseline diagnostics: 44
+Current diagnostics: 44
+New or increased diagnostics: none
+Removed or decreased diagnostics: none
+Normalized multisets identical: true
+
+The comparison ignores source line numbers but retains diagnostic text and path.

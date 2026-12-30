@@ -136,13 +136,17 @@ impl Default for GpeBlockInfo {
 
 /// The event-subsystem globals this model owns: the block list,
 /// `acpi_current_gpe_count`, `acpi_gbl_all_gpes_initialized` and
-/// the `acpi_gpe_count` signal counter (evgpeutil/evgpe).
+/// the `acpi_gpe_count` signal counter (evgpeutil/evgpe).  The payload-only
+/// completed counter records method dispatches that reached the finish leg;
+/// it is not a second hardware event and must equal the signal count at the
+/// payload's completion gates.
 #[derive(Default)]
 pub struct GpeState {
     pub blocks: [GpeBlockInfo; MAX_BLOCKS],
     pub current_gpe_count: u32,
     pub all_gpes_initialized: bool,
     pub gpe_signal_count: u32,
+    pub gpe_completed_count: u32,
 }
 
 impl GpeState {
@@ -191,6 +195,7 @@ impl GpeState {
             current_gpe_count: 0,
             all_gpes_initialized: false,
             gpe_signal_count: 0,
+            gpe_completed_count: 0,
         }
     };
 }
@@ -533,9 +538,9 @@ pub fn initialize_gpe_block(
 /// the post-unlock `acpi_ev_gpe_detect` run.
 ///
 /// `exec` is the F.13d method-EXEC seam: every ACTIVE GPE (status ∧
-/// enable bit set) reaches the real dispatch sequence; the boot
-/// fixture provably has status 0, so no method ever runs at boot
-/// (the endstate gate asserts the signal counter stayed 0).
+/// enable bit set) reaches the real dispatch sequence.  The ordinary
+/// golden boot has status 0; a real early event is accepted only after
+/// its dispatch and deferred work complete.
 pub fn update_all_gpes(
     io: &mut dyn AcpiIo,
     st: &mut GpeState,
@@ -633,13 +638,11 @@ pub fn finish_gpe(io: &mut dyn AcpiIo, st: &mut GpeState, bi: usize, evt: usize)
 ///
 /// MODEL DEVIATION (D-11, recorded in the F.13 design note): C
 /// defers the method run via `acpi_os_execute(OSL_GPE_HANDLER)` and
-/// re-defers the enable via `OSL_NOTIFY_HANDLER`; this boot era has
-/// no workqueue and the SCI leg runs to completion before any other
-/// event source (single-threaded, interrupts-off handler context,
-/// the F.11c D-1 precedent), so both defers execute INLINE — the
-/// disable→exec→finish ordering against the registers is preserved
-/// exactly, and the deferred-context ERROR legs (queue failure →
-/// "event disabled") are the honest absence.
+/// re-defers the enable via `OSL_NOTIFY_HANDLER`.  This payload currently
+/// executes both legs INLINE at the method seam; the caller separately
+/// models notification admission and requires completed work at its
+/// endstate gates.  Workqueue interleaving remains an open obligation,
+/// and deferred-context queue failures are not claimed as modeled.
 pub fn gpe_dispatch(
     io: &mut dyn AcpiIo,
     st: &mut GpeState,
@@ -668,6 +671,7 @@ pub fn gpe_dispatch(
             // leg queues the enable (finish) REGARDLESS (:606-612).
             let _ = exec.execute_gpe_method(st, bi, evt);
             finish_gpe(io, st, bi, evt);
+            st.gpe_completed_count += 1;
         }
         other => {
             let gpe_number = u32::from(st.blocks[bi].events[evt].gpe_number);

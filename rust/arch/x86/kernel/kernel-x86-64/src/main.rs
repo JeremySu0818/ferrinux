@@ -19477,6 +19477,10 @@ fn mb36f_acpi_window(zp: usize) {
         }
     }
 
+    // bus.c:1441-1447 installs the root system notification handler after
+    // acpi_bus_init_irq and before acpi_scan_init publishes device objects.
+    F13_SYSTEM_NOTIFY_INSTALLED.store(true, core::sync::atomic::Ordering::SeqCst);
+
     // ---- L181/L182 (pci_acpi_crs_quirks; iomem_resource.end from
     // setup.c's phys_bits; the pci= user-precedence legs are gated
     // above, and dmi_check_system(pci_crs_quirks) needs vendor/board
@@ -19551,8 +19555,8 @@ fn mb36f_acpi_window(zp: usize) {
             }
             // The §5 endstate: every live GPE enable byte equals
             // the model's enable_for_run, every status byte is 0
-            // (and the model's signal counter stayed 0 — nothing
-            // dispatched).
+            // (the ordinary golden boot has no signal; a real event must
+            // complete its dispatch before the counter is accepted).
             for i in 0..blk.register_count {
                 let en = match hw::gpe_read(
                     &mut F13Ports,
@@ -19584,7 +19588,7 @@ fn mb36f_acpi_window(zp: usize) {
                     );
                 }
             }
-            if st.gpe_signal_count != 0 {
+            if st.gpe_signal_count != 0 && !f13_event_work_complete() {
                 panic_model_f13_acpi_events(b"gpe-signal", 0);
             }
             record(|co| {
@@ -19610,6 +19614,11 @@ fn mb36f_acpi_window(zp: usize) {
             });
         }
     }
+
+    // acpi_bus_scan's first pass publishes the CPU acpi_device objects before
+    // acpi_bus_attach reaches the PCI root bridge.  Keep that publication
+    // separate from processor binding and from the later device-check walk.
+    f13_publish_cpu_acpi_devices();
 
     // ---- The PCI root bridge (acpi_pci_root_add match).
     const HID_PNP0A08: u64 = 0x080a_d041; // EisaId("PNP0A08")
@@ -28494,6 +28503,10 @@ struct F13Notification {
     /// 0=OST in progress, 1=offline, 2=eject, 3=post-eject,
     /// 4=OST success, 5=complete.
     phase: u8,
+    /// Deferred `acpi_bus_notify` admission: attached-device hotplug or the
+    /// no-device failure `_OST` path.  The device lookup is refreshed when
+    /// this work executes, not when AML queues it.
+    admission: u8,
     /// A best-effort `_OST` evaluation error.  Linux callers ignore this
     /// status for control flow, but the payload retains it for diagnostics.
     ost_error: Option<AcpiErr>,
@@ -28542,10 +28555,14 @@ struct F13DrainReport {
     ost_error: Option<AcpiErr>,
 }
 
+const F13_NOTIFY_ADMIT_HOTPLUG: u8 = 0;
+const F13_NOTIFY_ADMIT_NO_DEVICE: u8 = 1;
+const F13_OST_SC_NON_SPECIFIC_FAILURE: u32 = 1;
 const F13_NOTIFICATION_ZERO: F13Notification = F13Notification {
     cpu: 0,
     event: 0,
     phase: 0,
+    admission: F13_NOTIFY_ADMIT_HOTPLUG,
     ost_error: None,
 };
 const F13_NOTIFY_CAPACITY: usize = 16;
@@ -28556,6 +28573,17 @@ static mut F13_NOTIFY_LEN: usize = 0;
 /// latest drain's errors rather than turning them into a GPE evaluation error.
 static mut F13_NOTIFY_LAST_ERROR: Option<F13NotificationError> = None;
 static mut F13_NOTIFY_LAST_OST_ERROR: Option<AcpiErr> = None;
+/// `acpi_gbl_global_notify[ACPI_SYSTEM_HANDLER_LIST].handler`: installed by
+/// `acpi_bus_init` after `acpi_bus_init_irq` and before the namespace scan.
+/// Atomic because an SCI can arrive while the boot thread publishes it.
+static F13_SYSTEM_NOTIFY_INSTALLED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+/// Attached `acpi_device` objects for CPU namespace handles.  This is not the
+/// CPU device or processor-binding state: `acpi_bus_post_eject` detaches the
+/// handler but leaves the ACPI device object attached for a later rescan.
+/// The bit mask is atomic because notification admission can race the scan.
+static F13_CPU_ACPI_DEV_PRESENT: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
 /// The `system_state == SYSTEM_RUNNING` predicate used by
 /// `arch_cpuhp_cleanup_dead_cpu` (smpboot.c:1137-1138).  The other system
 /// states are not needed by this caller; the running transition is published
@@ -28587,6 +28615,21 @@ fn f13_disable_acpi() {
     F13_ACPI_DISABLED.store(true, core::sync::atomic::Ordering::SeqCst);
     F13_ACPI_PCI_DISABLED.store(true, core::sync::atomic::Ordering::SeqCst);
     F13_ACPI_NOIRQ.store(true, core::sync::atomic::Ordering::SeqCst);
+}
+
+fn f13_system_notify_installed() -> bool {
+    F13_SYSTEM_NOTIFY_INSTALLED.load(core::sync::atomic::Ordering::SeqCst)
+}
+
+fn f13_cpu_acpi_device_present(cpu: usize) -> bool {
+    cpu < 64
+        && F13_CPU_ACPI_DEV_PRESENT.load(core::sync::atomic::Ordering::SeqCst) & (1u64 << cpu) != 0
+}
+
+fn f13_publish_cpu_acpi_device(cpu: usize) {
+    if cpu < 64 {
+        F13_CPU_ACPI_DEV_PRESENT.fetch_or(1u64 << cpu, core::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// `acpi_sci_irq` + `acpi_irq_handler`/`acpi_irq_context`
@@ -29221,6 +29264,26 @@ impl exec::RegionOps for F13GpeRegions {
         // possible/present topology yet.  Validate the actual namespace
         // object, not the boot CPU count, before queueing its notification.
         f13_cpu_entry(cpu, b"")?;
+        let event = value as u32;
+        let system = event <= acpi_acpica::evmisc::ACPI_MAX_SYS_NOTIFY;
+        if system
+            && !acpi_acpica::evmisc::notify_handler_present(
+                event,
+                f13_system_notify_installed(),
+                false,
+                false,
+            )
+        {
+            // ACPICA ignores Notify when the selected global and local
+            // handler lists are both empty.  The processor's local handler is
+            // a separate device-list obligation; this payload's system path
+            // has the root handler installed by acpi_bus_init.
+            return Ok(());
+        }
+        // Device-list notifications retain their existing explicit
+        // unsupported-event path rather than being silently discarded.  For
+        // system notifications, acpi_bus_notify's device lookup is deferred
+        // until the queued work runs, not decided here.
         if unsafe { F13_NOTIFY_LEN } >= F13_NOTIFY_CAPACITY {
             return Err(AcpiErr::AmlPackageLimit);
         }
@@ -29228,8 +29291,9 @@ impl exec::RegionOps for F13GpeRegions {
         unsafe {
             F13_NOTIFY_QUEUE[len] = F13Notification {
                 cpu,
-                event: value as u32,
+                event,
                 phase: 0,
+                admission: F13_NOTIFY_ADMIT_HOTPLUG,
                 ost_error: None,
             };
             F13_NOTIFY_LEN = len + 1;
@@ -29588,6 +29652,10 @@ fn f13_bind_cpu(logical_cpu: usize, device_declaration: bool) -> i32 {
 /// `acpi_bus_attach` suppresses; only the latter has the pinned informational
 /// diagnostic.  A successful mapping continues through registration and bind.
 fn f13_attempt_hotadd(cpu: usize) -> Result<(), F13NotificationError> {
+    // A rescan publishes the namespace object before processor attach.  A
+    // failed attach does not erase that object; post-eject cleanup is separate.
+    f13_cpu_entry(cpu, b"")?;
+    f13_publish_cpu_acpi_device(cpu);
     let (acpi_id, device_declaration) = f13_cpu_identity(cpu)?;
     let phys_id = f13_cpu_phys_id(cpu, acpi_id, device_declaration)?;
     if acpi_parse::processor_core::invalid_phys_cpuid(phys_id) {
@@ -29715,6 +29783,19 @@ fn f13_device_check(cpu: usize) -> Result<(), F13NotificationError> {
     f13_attempt_hotadd(cpu)
 }
 
+/// Publish the CPU namespace objects created by `acpi_bus_scan`'s first
+/// pass.  The object is attached before `_STA` and processor-handler attach;
+/// a missing object must not be confused with a disabled processor.
+fn f13_publish_cpu_acpi_devices() {
+    for cpu in 0..base::model::NCPUS {
+        if let Ok(entry) = f13_cpu_entry(cpu, b"") {
+            if matches!(entry.kind, aml::Kind::Processor | aml::Kind::Device) {
+                f13_publish_cpu_acpi_device(cpu);
+            }
+        }
+    }
+}
+
 /// Run the processor half of `acpi_scan_init`'s namespace walk.  Present CPU
 /// devices were registered by `cpu_dev_init`; an offline-capable entry takes
 /// the real hot-add path instead of being silently omitted.
@@ -29832,6 +29913,38 @@ fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
 }
 
 fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13NotificationError> {
+    // acpi_bus_notify performs acpi_get_acpi_dev when the deferred notify
+    // work executes.  Re-evaluate attachment at that boundary: an object
+    // published after AML queued the event can admit hotplug, while one
+    // detached before execution takes the failure-_OST path instead.
+    if note.phase == 0
+        && note.event <= acpi_acpica::evmisc::ACPI_MAX_SYS_NOTIFY
+        && note.admission == F13_NOTIFY_ADMIT_HOTPLUG
+        && !f13_cpu_acpi_device_present(note.cpu)
+    {
+        note.admission = F13_NOTIFY_ADMIT_NO_DEVICE;
+    }
+    match note.admission {
+        F13_NOTIFY_ADMIT_NO_DEVICE => {
+            return match note.phase {
+                0 => {
+                    // acpi_bus_notify's null-device arm evaluates only this
+                    // final failure _OST.  Its status is diagnostic, not a
+                    // reason to retry or to perform a CPU offline operation.
+                    if let Err(error) =
+                        f13_invoke_ost(note.cpu, note.event, F13_OST_SC_NON_SPECIFIC_FAILURE)
+                    {
+                        note.ost_error = Some(error);
+                    }
+                    note.phase = 5;
+                    Ok(())
+                }
+                _ => Err(AcpiErr::AmlBadParameter.into()),
+            };
+        }
+        F13_NOTIFY_ADMIT_HOTPLUG => {}
+        _ => return Err(AcpiErr::AmlBadParameter.into()),
+    }
     if note.event == 1 {
         // ACPI_NOTIFY_DEVICE_CHECK has no in-progress _OST call.  The
         // device-check phase is followed by the single final _OST used by
@@ -30012,14 +30125,31 @@ fn f13_record_notification_report(report: F13DrainReport) {
     }
 }
 
+/// A real SCI/GPE counter is an observation, not by itself a model error.
+/// Accept a nonzero counter only when every signaled GPE reached its method
+/// finish leg and every queued notification/hotplug phase has finished;
+/// incomplete or failed dispatch still fails the existing gates loudly.
+fn f13_event_work_complete() -> bool {
+    if unsafe { F13_NOTIFY_LEN } != 0 || unsafe { F13_PRES_LOCK } {
+        return false;
+    }
+    let st = unsafe { &*core::ptr::addr_of!(F13_GPE_STATE) };
+    if st.gpe_completed_count != st.gpe_signal_count {
+        return false;
+    }
+    st.blocks
+        .iter()
+        .all(|block| block.events.iter().all(|event| !event.disable_for_dispatch))
+}
+
 /// F.13d: the payload's DISPATCH_METHOD EXEC — the
 /// `acpi_ns_evaluate(method_node, ACPI_IGNORE_RETURN_VALUE)` leg of
 /// `acpi_ev_gpe_dispatch`'s asynch context, REAL over the live
 /// namespace: resolve the event's `_Lxx`/`_Exx` name under `\_GPE`
 /// and run the parsed body through `exec::eval_method_gpe`. The
-/// boot fixture provably never dispatches (GPE status ∧ enable ==
-/// 0 — the polling endstate gate re-earns this every boot), but a real
-/// SCI executes the firmware's actual method program. `_E02` reaches
+/// The ordinary golden boot has no dispatch (GPE status ∧ enable == 0),
+/// while a real early SCI executes the firmware's actual method program
+/// through the admission and completion rules below. `_E02` reaches
 /// `_SB_.CPUS.CSCN`, whose PRES scan and deferred CPU notifications are
 /// implemented over the live namespace and hardware seams. Unsupported
 /// opcodes and dispatch TYPES still fail loud: `initialize_gpe_block`
@@ -32389,8 +32519,8 @@ fn mb46f_level6_device_run(zp: usize) {
                 if pm1en != want_en || pm1sts != (seed & !cleared & !0x0800) {
                     panic_model_f13_acpi_events(b"end-pm1", (pm1en << 32) | pm1sts);
                 }
-                // SCI: acpi_sci_irq + the desc 9 action + zero SCIs
-                // fired through the golden boot.
+                // SCI: acpi_sci_irq + the desc 9 action.  The golden boot
+                // has zero SCIs; a real SCI is checked for completed work below.
                 let osl_state = unsafe { &*core::ptr::addr_of!(F13_OSL) };
                 if !osl_state.handler_installed || osl_state.acpi_sci_irq >= 16 {
                     panic_model_f13_acpi_events(b"end-sci-irq", u64::from(osl_state.acpi_sci_irq));
@@ -32407,9 +32537,11 @@ fn mb46f_level6_device_run(zp: usize) {
                 {
                     panic_model_f13_acpi_events(b"end-desc9", u64::from(desc_sci.state));
                 }
-                if unsafe { (*core::ptr::addr_of!(F13_SCI_CORE)).sci_count != 0 } {
-                    // The golden boot fires NO SCI; a nonzero count
-                    // means an event the byte contract cannot contain.
+                if unsafe { (*core::ptr::addr_of!(F13_SCI_CORE)).sci_count != 0 }
+                    && !f13_event_work_complete()
+                {
+                    // A real SCI is valid only when its dispatch and all
+                    // deferred notification work have completed.
                     panic_model_f13_acpi_events(b"end-sci-count", 0);
                 }
                 // GPE endstate (differs vs the model): EN bytes match
@@ -32450,12 +32582,10 @@ fn mb46f_level6_device_run(zp: usize) {
                 if !st.all_gpes_initialized || !st.blocks[0].initialized {
                     panic_model_f13_acpi_events(b"end-gpe-state", 0);
                 }
-                // Fixed-event dispatch counters: zero (nothing ever
-                // dispatched — `status ∧ enable == 0` throughout).
+                // Fixed-event dispatch remains golden-zero.  GPE/SCI work,
+                // including a real early event, must have completed.
                 let fc = unsafe { &*core::ptr::addr_of!(F13_FIXED_COUNTERS) };
-                if fc.counts.iter().any(|&c| c != 0)
-                    || unsafe { (*core::ptr::addr_of!(F13_GPE_STATE)).gpe_signal_count } != 0
-                {
+                if fc.counts.iter().any(|&c| c != 0) || !f13_event_work_complete() {
                     panic_model_f13_acpi_events(b"end-dispatch", 0);
                 }
             }

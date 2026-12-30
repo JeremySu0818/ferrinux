@@ -26,6 +26,7 @@ pub mod bitregs;
 pub mod evevent;
 pub mod evgpe;
 pub mod evgpeinit;
+pub mod evmisc;
 pub mod evsci;
 pub mod hw;
 pub mod hwxface;

@@ -1,0 +1,22 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+addresses {'possible': '0x1160f40', 'present': '0x1160f48', 'online': '0x1158020'}
+deleting-before-init ACPI: PCI Root Bridge [PCI0]
+event {'timestamp': {'seconds': 1798628743, 'microseconds': 563582}, 'event': 'STOP'}
+stop {'return': {}}
+before {'possible': '0x7', 'present': '0x7', 'online': '0x7'}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798628743, 'microseconds': 665341}, 'event': 'RESUME'}
+cont {'return': {}}
+event-or-response {'timestamp': {'seconds': 1798628743, 'microseconds': 669321}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event-or-response {'timestamp': {'seconds': 1798628743, 'microseconds': 670447}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event-or-response {'timestamp': {'seconds': 1798628743, 'microseconds': 671546}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+event-or-response {'timestamp': {'seconds': 1798628743, 'microseconds': 681018}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]'}}
+after-delete {'possible': '0x7', 'present': '0x5', 'online': '0x5'}
+cpus-after-delete {'return': [{'thread-id': 4019940, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 4019942, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}]}
+event {'timestamp': {'seconds': 1798628749, 'microseconds': 667357}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial [    0.272004] smp: Brought up 1 node, 3 CPUs
+serial [    0.605067] Run /init as init process
+serial HALT-INIT: ready

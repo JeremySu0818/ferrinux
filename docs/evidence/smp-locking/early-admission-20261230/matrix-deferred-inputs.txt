@@ -1,0 +1,13 @@
+Base: 96fc6b4e603869f95aa8fa9247244a471c863444
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Final image: dist/ferrinux-mb1-x86_64.bin
+Final image SHA-256: 11246af2c68e72710a0ad7e6d8b81048a8eb77a9a55cb8a60982403ad8ab9294
+Final payload SHA-256: 58664f2943071ea0240f91f8d579a0fbc05ccd69670ed2b4f60769f8127ba4d3
+Workspace log: docs/evidence/smp-locking/early-admission-20261230/workspace-deferred-RUN.log.gz
+Workspace result: exit 0; 387 test-result rows; 2267 passed; 0 failed; 0 ignored
+Matrix job: 60d4b6d8b07f (exit 0)
+Matrix command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh early-admission-deferred-work-20261230
+Matrix result: 20/20 DIFF-PASS; eight boots, all attempt 1, all reached-model
+Image identity: all eight metadata records name 11246af2c68e72710a0ad7e6d8b81048a8eb77a9a55cb8a60982403ad8ab9294
+Tested input identity: the six staged Rust entries in the workspace log exactly match the final index; no unstaged Rust changes were present.
+Earlier candidate: matrix/ and job e6ef0e1134a3 are retained only as superseded history for image 63ae5e6a…. The final matrix is matrix-deferred/.

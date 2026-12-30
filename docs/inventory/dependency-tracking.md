@@ -48,6 +48,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   path, NVS/calibration deferrals, early removal, full RCU/uevent/online, and
   other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
+- The early-admission unit separates ACPICA handler eligibility, attached CPU
+  ACPI-device presence, and completed GPE/notify work.  Its final image
+  `58250b01…` passes workspace 2,268 tests and Q35 matrix `3796b3c2e2bd` 20/20;
+  stopped SMP/interpreter/root and running controls match.  The original
+  uncontrolled early probe is host-timing sensitive, and full workqueue
+  interleaving, production RCU/uevent/online, and other SMP gates remain open;
+  `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/early-admission-20261230/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

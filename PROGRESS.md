@@ -4,16 +4,8 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Verified local units:
-- `0e9ba1d0`: initrd scan; 2,199 tests; matrix `29f182ec8959` 20/20 (one PIT
-  retry; failed `18405dbe2813` preserved).
-- `da7797b3`: duplicate MADT; 2,201 tests; matrix `92a69727d62d` 20/20;
-  missing-MADT fallback open.
-- `c8241849`: `_PDC`; 2,202 tests; matrix `6688012c89c5` 20/20; idle/namespace/
-  Xen gates open.
-- `297d7e69`, `f6a58168`: committed PIC/UP units; final3 matrix `661839538a6a`
-  20/20; evidence `docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.
-  The missing-MADT control remains partial.
+Earlier verified units and raw evidence remain under
+`docs/evidence/smp-locking/`; the missing-MADT control remains partial.
 
 Committed `a9fd8023`: late MPC/no-IO-APIC; workspace `2c0138d6fc7c`
 (2,232), matrix `f6a86c918480` 20/20; disabled CPU3 hot-add open.
@@ -42,9 +34,12 @@ Disabled-PCI `disabled-pci10-20261230`: 2,256 tests, image `3ab31d87…`,
 matrix `0d3ef364ff40` 20/20; final quirks reached. Other SMP gates open.
 `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
 
-Uncommitted `piix-final3`: workspace `c4ee7c64d335` (2,265), image
-`f3044d5f…`; PC `/init`; matrix `500a69843afb` 20/20. Other gates open.
-Details: `docs/inventory/obligations/live-piix-pata.md`.
+Committed `96fc6b4e`: workspace `c4ee7c64d335` (2,265), image `f3044d5f…`;
+PC `/init`; matrix `500a69843afb` 20/20.
+
+Early admission: workspace 2,268; image `58250b01…`; matrix `3796b3c2e2bd`
+20/20.  Controlled differentials pass; early timing/workqueue, type-2, RCU/
+uevent/online and other SMP gates remain open.  `docs/evidence/smp-locking/early-admission-20261230/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296
