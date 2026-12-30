@@ -18,21 +18,21 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket reserved-memory option completion
+## Current milestone: bounded socket passsec option completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `fbfb4f4c` completed the bounded SO_ZEROCOPY/SO_TXREHASH unit. The
-bounded SO_RESERVE_MEM candidate image `0357d5024905…` passes `xtask verify`;
-its workspace exercise passed 2,400 tests; live DIFF-PASS is 841 bytes per
-side; the pinned-QEMU matrix passed 20/20 with no retries. Next review and
-commit this unit, then evaluate another unblocked socket option without
-assuming credentials, allocator behavior, scheduler support, or implementing
-blocking waits. SO_RCVTIMEO/SO_SNDTIMEO negative-second logging is blocked on
-a live current-task comm/PID and rate-limit producer. LSM and general socket behavior,
+Commit `c927b22a` completed the bounded SO_RESERVE_MEM unit. The bounded
+SO_PASSSEC candidate image `a47feb46f45b…` passes `xtask verify`; workspace
+exercise passed 2,401 tests; live DIFF-PASS is 704 bytes per side; matrix
+passed 20/20 with no retries. Next review and commit this unit, then evaluate
+another unblocked socket option without assuming credentials, allocator
+behavior, scheduler support, or implementing blocking waits.
+SO_RCVTIMEO/SO_SNDTIMEO negative-second logging is blocked on a live
+current-task comm/PID and rate-limit producer. LSM and general socket behavior,
 reuseport accounting and CPU selection, global timestamp enablement,
 timestamping records, PHC binding, ancillary delivery, error-queue
 selection/delivery (including EPOLLPRI), filter attachment/detachment, buffer-lock

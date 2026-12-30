@@ -1576,6 +1576,49 @@ fn scm_options_follow_netlink_credential_rules() {
 }
 
 #[test]
+fn passsec_option_tracks_valbool_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_PASSSEC),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (0, 0), (2, 1), (-1, 1)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_PASSSEC, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_PASSSEC),
+            Ok(expected)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_PASSSEC)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [1, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_PASSSEC, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_PASSSEC),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn max_pacing_rate_option_tracks_64bit_state_and_clamps() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

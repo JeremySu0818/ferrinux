@@ -1,0 +1,7 @@
+# build: direct xtask invocation exited 0; no detached build job ID
+# candidate image: a47feb46f45bb063182dbbb2373bef29a4be8f4d4a70b7327e5730ac89dc2c5e
+# HEAD, reference pin, and staged inputs match the workspace receipt
+:100644 100644 d857b1384c56d19883df69807f16cf7a6eb8a4cc 96720d5284695a989e8a4a3ee0e69de1b922131d M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 3fd8566b9257627c4cdee89ad9b2d3c621365128 35ff38159042e14cdd8d132bf6dfb17fce4219fc M	rust/net/core/src/netlink.rs
+:100644 100644 8c5de09e621361ded3c7201656951da33a5139c3 f5e058bf62be8821c1c11a15e08dea6c34ef15b3 M	rust/net/core/src/uevent.rs
+:100644 100644 744e231e5d5160804871dff514a5c64a67400fac b78af9d4a3126b374012f1e6b49f5546c3388102 M	rust/net/core/tests/userspace_uevent.rs

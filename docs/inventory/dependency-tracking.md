@@ -479,6 +479,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with no retries. Real reserved-memory accounting, memcg charging, page
   rounding, and TCP behavior remain open.
   Evidence: `docs/evidence/smp-locking/netlink-reserve-mem-20261231/`.
+- The bounded `SO_PASSSEC` follow-up adds the per-socket `sk_scm_security`
+  boolean and pinned `valbool` get/set routing. Focused net-core tests pass
+  76/76 in debug and release; the workspace exercise passed 2,401 tests with
+  no failures or ignored cases. Image `a47feb46f45b…` passes `xtask verify`;
+  the complete live differential is `DIFF-PASS` at 704 bytes per side, and
+  the pinned-QEMU matrix passed 20/20 with no retries. LSM/security hooks and
+  SCM_SECURITY ancillary delivery remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-passsec-20261231/`.
 - `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Negative seconds require
   a zero transition and a rate-limited `pr_info` containing the current
   task's comm and PID. The current task model lacks that live producer and
