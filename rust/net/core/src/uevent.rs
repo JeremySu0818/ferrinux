@@ -1425,6 +1425,9 @@ impl NetlinkSockets {
                 set_timestamp_flags(&mut socket, true, true, value)
             }
             crate::netlink::SO_INCOMING_CPU => socket.incoming_cpu = value,
+            // AF_NETLINK has no sk_set_txhash or sk_dst_set producer. The
+            // pinned val == 1 call to dst_negative_advice is therefore a no-op.
+            crate::netlink::SO_CNX_ADVICE => {}
             crate::netlink::SO_BUSY_POLL => {
                 if value < 0 {
                     return Err(EINVAL);

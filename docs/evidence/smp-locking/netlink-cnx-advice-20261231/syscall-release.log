@@ -1,0 +1,17 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `release` profile [optimized] target(s) in 4.24s
+     Running tests/syscall_cells.rs (target/release/deps/syscall_cells-fe83a86dae01d8c3)
+
+running 7 tests
+test getpid_and_unknown ... ok
+test exit_panics_for_init - should panic ... ok
+test socket_syscalls_route_to_the_runtime_sink ... ok
+test uname_fills_identity ... ok
+test write_routes_to_sink ... ok
+test iopl_sets_iopl_out_and_validates_level ... ok
+test init_identity_syscalls ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

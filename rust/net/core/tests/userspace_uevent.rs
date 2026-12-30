@@ -1251,6 +1251,56 @@ fn busy_poll_option_preserves_nonnegative_state() {
 }
 
 #[test]
+fn cnx_advice_set_is_netlink_noop() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_CNX_ADVICE),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, 7),
+        Ok(())
+    );
+    for value in [0, 1, 2, -1, i32::MAX, i32::MIN] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_CNX_ADVICE, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_CNX_ADVICE),
+            Err(ENOPROTOOPT)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+            Ok(7)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_CNX_ADVICE, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_CNX_ADVICE),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(7)
+    );
+}
+
+#[test]
 fn unsupported_family_options_preserve_pinned_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

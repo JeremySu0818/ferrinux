@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-cnx-advice-20261231/candidate-image.bin (ed3bd4be3599901dec47bae8d478f3cc206417907a352504b679a6067780ac0b)
+# initramfs: /tmp/opencode/cnx-advice-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-CNX-ADVICE:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:56:05+00:00

@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (3299b40abb9716113363c50fb2ab399f605ca001b44f0393b86d410ec25c8e93)
+# initramfs: /tmp/opencode/cnx-advice-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-CNX-ADVICE:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:55:02+00:00

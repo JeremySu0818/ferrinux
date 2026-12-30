@@ -25,6 +25,7 @@ pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_BUSY_POLL: u32 = 46;
+pub const SO_CNX_ADVICE: u32 = 53;
 pub const SO_PEERNAME: u32 = 28;
 pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;

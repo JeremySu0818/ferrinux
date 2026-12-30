@@ -441,6 +441,16 @@ busy-poll scheduling remain open, as do `SO_PREFER_BUSY_POLL` and
 `SO_BUSY_POLL_BUDGET` capability rules.
 Evidence: `docs/evidence/smp-locking/netlink-busypoll-20261231/`.
 
+The bounded `SO_CNX_ADVICE` follow-up adds the pinned AF_NETLINK no-op set
+routing. The source-derived zero-initialized txhash/destination-cache proof
+and neighboring busy-poll control are preserved. Focused net-core tests pass
+78/78 in debug and release; the workspace exercise passed 2,403 tests with no
+failures or ignored cases. Image `ed3bd4be3599…` passes `xtask verify`; the
+complete live differential is `DIFF-PASS` at 343 bytes per side, and the
+pinned-QEMU matrix passed 20/20 with no retries. Route-cache and txhash
+behavior for other families remain open.
+Evidence: `docs/evidence/smp-locking/netlink-cnx-advice-20261231/`.
+
 `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Their native 16-byte
 conversion helpers also require the negative-second zero transition and a
 rate-limited `pr_info` containing `current->comm` and `task_pid_nr(current)`.

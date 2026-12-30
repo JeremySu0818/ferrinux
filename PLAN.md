@@ -18,16 +18,16 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket busy-poll option completion
+## Current milestone: bounded socket cnx-advice option completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `8661ebff` completed the bounded SO_PASSSEC unit. The bounded
-SO_BUSY_POLL candidate image `3299b40abb97…` passes `xtask verify`; workspace
-exercise passed 2,402 tests; live DIFF-PASS is 840 bytes per side; matrix
+Commit `287ef0ac` completed the bounded SO_BUSY_POLL unit. The bounded
+SO_CNX_ADVICE candidate image `ed3bd4be3599…` passes `xtask verify`; workspace
+exercise passed 2,403 tests; live DIFF-PASS is 343 bytes per side; matrix
 passed 20/20 with no retries. Next review and commit this unit, then evaluate
 another unblocked socket option without assuming credentials, allocator
 behavior, scheduler support, or implementing blocking waits. Runtime netns
