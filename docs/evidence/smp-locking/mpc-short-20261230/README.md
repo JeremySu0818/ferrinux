@@ -31,7 +31,7 @@ The timer/vector path now follows the pinned `setup_IO_APIC` zero-IO-APIC early
 return (`up_no_config || nr_ioapics == 0`) without changing the symmetric-APIC
 setup or topology decisions.
 
-## Verified candidate
+## Verified unit — local commit `a058869b`
 
 - Build job `8c8c8899cc81` exited 0 and verified image
   `12c7a6def979e778751b3153c58a62c76314e3d7fc7e46ea1c12cab555032f8e`;
