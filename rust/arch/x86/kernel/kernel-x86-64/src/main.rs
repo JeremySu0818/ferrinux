@@ -36622,13 +36622,10 @@ static mut F25C_IRC: net_core::families::NfHelpers = net_core::families::NfHelpe
 
 /// Transport callback from kobject's raw uevent payload to the live
 /// NETLINK_KOBJECT_UEVENT socket and its group-1 listeners.
-fn f_uevent_broadcast(context: *mut (), message: &[u8]) -> i32 {
-    if context.is_null() {
-        return -22;
-    }
-    // SAFETY: set_uevent_broadcast's context invariant pins this static
-    // for the entire interval in which the callback is installed.
-    let netlinks = unsafe { &mut *(context as *mut net_core::families::NetlinkSockets) };
+fn f_uevent_broadcast(_context: *mut (), message: &[u8]) -> i32 {
+    // SAFETY: serialized BSP boot and init. Acquire a fresh borrow for
+    // each call. Direct socket operations never invoke this callback.
+    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
     netlinks.uevent_broadcast(message)
 }
 
@@ -36643,9 +36640,10 @@ fn f_kobject_uevent_init() -> i32 {
     if let Err(error) = netlinks.uevent_init() {
         return error;
     }
-    // SAFETY: F25C_NETLINKS remains alive and is not concurrently
-    // borrowed; the callback never reenters F8A_KOBTAB.
-    unsafe { tab.set_uevent_broadcast(netlinks, f_uevent_broadcast) };
+    // SAFETY: the unused token is reserved for this callback forever.
+    // Do not retain a mutable borrow of the socket table across syscalls.
+    static mut TOKEN: () = ();
+    unsafe { tab.set_uevent_broadcast(&mut *core::ptr::addr_of_mut!(TOKEN), f_uevent_broadcast) };
     0
 }
 
@@ -37868,8 +37866,61 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
 /// normal printk record path; reboot exits QEMU.
 struct InitSyscallSink;
 
+use arch_x86_mm::{init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
+use net_core::netlink::{Iovec, MsgHdr, SockAddrNl};
+
+impl InitSyscallSink {
+    fn socket_fd(fd: u64) -> Result<u32, i64> {
+        // SAFETY: single init task, no callback during descriptor lookup.
+        let sockets = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+        sockets.check_socket_fd(fd as u32).map_err(i64::from)?;
+        Ok(fd as u32)
+    }
+
+    fn import_message(message: *const u8) -> Result<(MsgHdr, Iovec), i64> {
+        let fault = -i64::from(kernel_syscall::EFAULT);
+        if !init_user_range(message as usize, core::mem::size_of::<MsgHdr>()) {
+            return Err(fault);
+        }
+        // SAFETY: run_init maps both user PMDs RW. The only user task is
+        // stopped in this syscall. Integer and raw pointer fields accept
+        // all bit patterns. Snapshot records before any aliasing output.
+        let hdr = unsafe { message.cast::<MsgHdr>().read_unaligned() };
+        if !hdr.name.is_null() && (hdr.namelen as i32) < 0 {
+            return Err(i64::from(net_core::uevent::EINVAL));
+        }
+        if hdr.iovlen == 0 {
+            return Ok((
+                hdr,
+                Iovec {
+                    base: core::ptr::null_mut(),
+                    len: 0,
+                },
+            ));
+        }
+        if hdr.iovlen != 1 {
+            return Err(i64::from(net_core::uevent::EOPNOTSUPP));
+        }
+        if !init_user_range(hdr.iov as usize, core::mem::size_of::<Iovec>()) {
+            return Err(fault);
+        }
+        // SAFETY: same mapped, stable record and layout as above.
+        let iov = unsafe { hdr.iov.read_unaligned() };
+        if iov.len > isize::MAX as usize {
+            return Err(i64::from(net_core::uevent::EINVAL));
+        }
+        Ok((hdr, iov))
+    }
+}
+
 impl kernel_syscall::SyscallSink for InitSyscallSink {
     fn write(&mut self, _fd: u64, buf: *const u8, count: usize) -> i64 {
+        if count == 0 {
+            return 0;
+        }
+        if !init_user_range(buf as usize, count) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
         // Raw serial output (no printk timestamp): the
         // init's FERRINUX-INIT lines are plain userspace
         // writes, exactly as the reference boot shows.
@@ -37893,133 +37944,95 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn bind(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {
-        if fd < 3 {
-            return -(net_core::uevent::ENOTSOCK as i64);
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(e) => return e,
+        };
+        let len = address_len as u32 as usize;
+        if len > 128 {
+            return i64::from(net_core::uevent::EINVAL);
         }
-        if fd > u32::MAX as u64 {
-            return -(net_core::uevent::EBADF as i64);
+        if !init_user_range(address as usize, len) {
+            return -i64::from(kernel_syscall::EFAULT);
         }
-        if address.is_null() {
-            return -(kernel_syscall::EFAULT as i64);
+        if len < core::mem::size_of::<SockAddrNl>() {
+            return i64::from(net_core::uevent::EINVAL);
         }
-        if address_len < core::mem::size_of::<net_core::netlink::SockAddrNl>() as u64 {
-            return -(kernel_syscall::EINVAL as i64);
-        }
-        // SAFETY: the init probe's sockaddr_nl is in its identity-mapped
-        // stack.  read_unaligned does not impose a new alignment requirement
-        // on the C ABI record.
-        let address =
-            unsafe { core::ptr::read_unaligned(address as *const net_core::netlink::SockAddrNl) };
-        // SAFETY: distinct static owner, as in `socket` above.
+        // SAFETY: checked mapped bytes, unaligned integer-only C record.
+        let address = unsafe { address.cast::<SockAddrNl>().read_unaligned() };
+        // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        match netlinks.user_bind(fd as u32, address) {
-            Ok(()) => 0,
-            Err(error) => error as i64,
-        }
+        netlinks
+            .user_bind(fd, address)
+            .map_or_else(i64::from, |()| 0)
     }
 
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
-        if fd < 3 {
-            return -(net_core::uevent::ENOTSOCK as i64);
-        }
-        if fd > u32::MAX as u64 {
-            return -(net_core::uevent::EBADF as i64);
-        }
-        if message.is_null() {
-            return -(kernel_syscall::EFAULT as i64);
-        }
-        // SAFETY: the syscall caller supplies a user msghdr in the
-        // identity-mapped init address space.  The record is read unaligned.
-        let message_ref =
-            unsafe { core::ptr::read_unaligned(message as *const net_core::netlink::MsgHdr) };
-        if message_ref.flags & net_core::netlink::MSG_OOB != 0
-            || flags as i32 & net_core::netlink::MSG_OOB != 0
-        {
-            return -(net_core::uevent::EOPNOTSUPP as i64);
-        }
-        // This bounded unit accepts one contiguous iovec.  Other iovec
-        // layouts remain an explicit unsupported path.
-        if message_ref.iovlen != 1 || message_ref.iov.is_null() {
-            return -(net_core::uevent::EOPNOTSUPP as i64);
-        }
-        // SAFETY: iov points to the same user address space as msghdr.
-        let iov = unsafe { core::ptr::read_unaligned(message_ref.iov) };
-        if iov.len != 0 && iov.base.is_null() {
-            return -(kernel_syscall::EFAULT as i64);
-        }
-        let destination = if message_ref.name.is_null() {
-            if message_ref.namelen != 0 {
-                return -(kernel_syscall::EINVAL as i64);
-            }
-            net_core::netlink::SockAddrNl::kernel()
-        } else {
-            if (message_ref.namelen as usize)
-                < core::mem::size_of::<net_core::netlink::SockAddrNl>()
-            {
-                return -(kernel_syscall::EINVAL as i64);
-            }
-            // SAFETY: namelen covers the complete sockaddr_nl record.
-            unsafe {
-                core::ptr::read_unaligned(message_ref.name as *const net_core::netlink::SockAddrNl)
-            }
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(e) => return e,
         };
-        if iov.len > isize::MAX as usize {
-            return -(kernel_syscall::EFAULT as i64);
+        let (hdr, iov) = match Self::import_message(message) {
+            Ok(pair) => pair,
+            Err(e) => return e,
+        };
+        let destination = if hdr.name.is_null() || hdr.namelen == 0 {
+            SockAddrNl::kernel()
+        } else {
+            if !init_user_range(hdr.name as usize, (hdr.namelen as usize).min(128)) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            if (hdr.namelen as usize) < core::mem::size_of::<SockAddrNl>() {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            // SAFETY: same checked record as bind.
+            unsafe { hdr.name.cast::<SockAddrNl>().read_unaligned() }
+        };
+        if flags as i32 & net_core::netlink::MSG_OOB != 0 || hdr.controllen != 0 {
+            return i64::from(net_core::uevent::EOPNOTSUPP);
         }
-        // SAFETY: the probe's packet and iovec are initialized for iov.len
-        // bytes in the identity-mapped user stack.  Do not construct a slice
-        // from a null pointer even for the zero-length case.
+        if !init_user_range(iov.base as usize, iov.len) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
         let packet: &[u8] = if iov.len == 0 {
             &[]
         } else {
+            // SAFETY: bytes lie in one mapped user PMD disjoint from
+            // kernel owners and remain stable during this synchronous call.
             unsafe { core::slice::from_raw_parts(iov.base, iov.len) }
         };
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The
         // direct sequence append does not reenter the kobject transport.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        match netlinks.user_sendmsg(fd as u32, destination, packet, kobj) {
+        match netlinks.user_sendmsg(fd, destination, packet, kobj) {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }
     }
 
     fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
-        if fd < 3 {
-            return -(net_core::uevent::ENOTSOCK as i64);
-        }
-        if fd > u32::MAX as u64 {
-            return -(net_core::uevent::EBADF as i64);
-        }
-        if message.is_null() {
-            return -(kernel_syscall::EFAULT as i64);
-        }
-        // SAFETY: see sendmsg's msghdr provenance and unaligned-read rule.
-        let mut message_ref =
-            unsafe { core::ptr::read_unaligned(message as *const net_core::netlink::MsgHdr) };
-        if message_ref.iovlen != 1 || message_ref.iov.is_null() {
-            return -(net_core::uevent::EOPNOTSUPP as i64);
-        }
-        // SAFETY: iov is in the same user address space as msghdr.
-        let iov = unsafe { core::ptr::read_unaligned(message_ref.iov) };
-        if (iov.len != 0 && iov.base.is_null()) || iov.len > isize::MAX as usize {
-            return -(kernel_syscall::EFAULT as i64);
-        }
-        if !message_ref.name.is_null()
-            && (message_ref.namelen as usize)
-                < core::mem::size_of::<net_core::netlink::SockAddrNl>()
-        {
-            return -(kernel_syscall::EINVAL as i64);
-        }
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(e) => return e,
+        };
+        let (hdr, iov) = match Self::import_message(message) {
+            Ok(pair) => pair,
+            Err(e) => return e,
+        };
         // SAFETY: exclusive boot netlink owner at the init syscall boundary.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let result = match netlinks.user_recvmsg(fd as u32, iov.len, flags as i32) {
+        let result = match netlinks.user_recvmsg(fd, iov.len, flags as i32) {
             Ok(result) => result,
-            Err(error) => return error as i64,
+            Err(error) => return i64::from(error),
         };
+        // skb_recv_datagram precedes the copy. A fault consumes a normal
+        // datagram but leaves a peeked datagram on the queue.
         if result.copied != 0 {
-            // SAFETY: the non-null iovec base was validated above and the
-            // copy is bounded by result.copied <= iov.len.
+            if !init_user_range(iov.base as usize, result.copied) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: mapped user destination disjoint from the kernel copy.
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     result.message.as_bytes().as_ptr(),
@@ -38028,49 +38041,58 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 )
             };
         }
-        if !message_ref.name.is_null() {
-            let source = net_core::netlink::SockAddrNl {
-                family: net_core::netlink::AF_NETLINK as u16,
-                pad: 0,
-                pid: 0,
-                groups: 1,
+        let out = message.cast::<MsgHdr>().cast_mut();
+        if !hdr.name.is_null() {
+            let source = SockAddrNl {
+                groups: result.message.groups,
+                ..SockAddrNl::kernel()
             };
-            // SAFETY: namelen was checked to cover sockaddr_nl; the source
-            // address is a kernel-broadcast source (port 0, group 1).
-            unsafe {
-                core::ptr::write_unaligned(
-                    message_ref.name as *mut net_core::netlink::SockAddrNl,
-                    source,
-                )
-            };
-            // SAFETY: write only the user msghdr fields changed by recvmsg.
-            unsafe {
-                core::ptr::addr_of_mut!((*(message as *mut net_core::netlink::MsgHdr)).namelen)
-                    .write_unaligned(core::mem::size_of::<net_core::netlink::SockAddrNl>() as u32)
-            };
+            let len = core::mem::size_of::<SockAddrNl>();
+            // SAFETY: imported RW header. move_addr_to_user reads the
+            // length after data copy, even for overlapping user buffers.
+            let capacity = unsafe { core::ptr::addr_of!((*out).namelen).read_unaligned() } as i32;
+            if capacity < 0 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            // SAFETY: same header, report full size even on short copies.
+            unsafe { core::ptr::addr_of_mut!((*out).namelen).write_unaligned(len as u32) };
+            let copied = len.min(capacity as usize);
+            if !init_user_range(hdr.name as usize, copied) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: sockaddr_nl has no implicit padding and the mapped
+            // user destination cannot overlap the kernel stack.
+            if copied != 0 {
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        core::ptr::from_ref(&source).cast::<u8>(),
+                        hdr.name,
+                        copied,
+                    )
+                };
+            }
         }
+        let mut output_flags = flags as i32 & net_core::netlink::MSG_CMSG_CLOEXEC;
         if result.truncated {
-            message_ref.flags |= net_core::netlink::MSG_TRUNC;
-            // SAFETY: preserve all other msg_flags while setting MSG_TRUNC.
-            unsafe {
-                core::ptr::addr_of_mut!((*(message as *mut net_core::netlink::MsgHdr)).flags)
-                    .write_unaligned(message_ref.flags)
-            };
+            output_flags |= net_core::netlink::MSG_TRUNC;
+        }
+        // SAFETY: imported RW header. No ancillary data was delivered.
+        unsafe {
+            core::ptr::addr_of_mut!((*out).flags).write_unaligned(output_flags);
+            core::ptr::addr_of_mut!((*out).controllen).write_unaligned(0);
         }
         result.return_len as i64
     }
 
     fn close(&mut self, fd: u64) -> i64 {
+        let fd = fd as u32;
         if fd < 3 {
             // Descriptor 0/1/2 lifetime is outside this socket unit.
             return -(kernel_syscall::ENOSYS as i64);
         }
-        if fd > u32::MAX as u64 {
-            return -(net_core::uevent::EBADF as i64);
-        }
         // SAFETY: exclusive boot netlink owner at the init syscall boundary.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        match netlinks.user_close(fd as u32) {
+        match netlinks.user_close(fd) {
             Ok(()) => 0,
             Err(error) => error as i64,
         }
@@ -38128,6 +38150,11 @@ extern "C" {
 pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
     // SAFETY: the stub built this array on the kernel stack.
     let a = unsafe { *args };
+    if a[0] == kernel_syscall::SYS_UNAME
+        && !init_user_range(a[1] as usize, kernel_syscall::UTSNAME_SIZE)
+    {
+        return -i64::from(kernel_syscall::EFAULT);
+    }
     let mut iopl_out = u32::MAX;
     let rc = kernel_syscall::dispatch(
         a[0],
@@ -38456,7 +38483,7 @@ fn run_init() -> ! {
             let flags = 0x7u64; // P | RW | US
             *USER_PD1.0.get_unchecked_mut(i as usize) = phys | flags;
         }
-        *pd.add(1) = USER_PD1.0.as_ptr() as u64 | 0x7;
+        *pd.add(INIT_ELF_PMD) = USER_PD1.0.as_ptr() as u64 | 0x7;
         // PD[127] -> USER_PD127 (stack page 0xFE00000..).
         core::ptr::write_bytes(USER_PD127.0.as_mut_ptr(), 0, 512);
         for i in 0..512u64 {
@@ -38464,7 +38491,7 @@ fn run_init() -> ! {
             let flags = 0x7u64; // P | RW | US
             *USER_PD127.0.get_unchecked_mut(i as usize) = phys | flags;
         }
-        *pd.add(127) = USER_PD127.0.as_ptr() as u64 | 0x7;
+        *pd.add(INIT_STACK_PMD) = USER_PD127.0.as_ptr() as u64 | 0x7;
         // The upper-level reserved bits were already
         // cleared by mark_readonly's fresh-root
         // switch; only the PD entries changed here.

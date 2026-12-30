@@ -12,7 +12,7 @@ pub const AF_NETLINK: u32 = 16;
 pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
 pub const SOCK_TYPE_MASK: u32 = 0xf;
-pub const SOCK_MAX: u32 = 6;
+pub const SOCK_MAX: u32 = 11;
 pub const SOCK_CLOEXEC: u32 = 0x8_0000;
 pub const SOCK_NONBLOCK: u32 = 0x800;
 
@@ -66,8 +66,13 @@ pub struct MsgHdr {
 }
 
 pub const NLMSG_HDRLEN: usize = 16;
+pub const NLM_F_ACK: u16 = 4;
+pub const NLM_F_CAPPED: u16 = 0x100;
+pub const NLMSG_ERROR: u16 = 2;
 pub const NLM_F_REQUEST: u16 = 1;
 pub const NLMSG_MIN_TYPE: u16 = 0x10;
+pub const MSG_PEEK: i32 = 2;
+pub const MSG_CMSG_CLOEXEC: i32 = 0x40000000;
 pub const MSG_OOB: i32 = 1;
 pub const MSG_DONTWAIT: i32 = 0x40;
 pub const MSG_TRUNC: i32 = 0x20;
@@ -78,6 +83,7 @@ pub struct UserNetlinkSocket {
     pub fd: u32,
     pub protocol: u32,
     pub kind: u32,
+    pub nonblocking: bool,
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,

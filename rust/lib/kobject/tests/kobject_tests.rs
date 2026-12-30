@@ -30,11 +30,11 @@ fn test_uevent(_tab: &KobjectTable, _kid: Kid, env: &mut UeventEnv) -> i32 {
     env.add(b"MODALIAS=platform:demo")
 }
 
-/// A static ktype with a counting release, to observe the
-/// `t->release(kobj)` leg (kobject.c:689-694).
-static mut RELEASES: u32 = 0;
+// A static ktype with a counting release, to observe the
+// `t->release(kobj)` leg (kobject.c:689-694).
+thread_local! { static RELEASES: core::cell::Cell<u32> = const { core::cell::Cell::new(0) }; }
 fn counting_release(_t: &mut KobjectTable, _kid: Kid) {
-    unsafe { RELEASES += 1 };
+    RELEASES.set(RELEASES.get() + 1);
 }
 static CT: KobjType = KobjType {
     name: "counting",
@@ -185,9 +185,9 @@ fn cleanup_calls_release_and_frees_name() {
     t.kobject_init(k, &CT); // swap ktype (raises the re-init event)
     assert_eq!(t.kobject_set_name(k, Some(b"rel-me")), 0);
     t.take_events(); // clears the EV_INIT_REINIT from the swap
-    unsafe { core::ptr::addr_of_mut!(RELEASES).write_volatile(0) };
+    RELEASES.set(0);
     t.kobject_put(k);
-    let rels = unsafe { core::ptr::addr_of!(RELEASES).read_volatile() };
+    let rels = RELEASES.get();
     assert_eq!(rels, 1); // :689-694 calling ktype release
                          // The counting release does not free (a C leak-equivalent ktype):
                          // the kfree_const(name) leg (:696-700) is observable on the live

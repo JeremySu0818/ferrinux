@@ -44,3 +44,9 @@ RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
 probe found no auxiliary device or LNXVIDEO object; that does not close the
 auxiliary gate for other configurations or hot-add paths. The gdb callback
 observation does not claim general userspace sysfs/netlink parity.
+
+Review corrections and limits are in
+[the range review](../../evidence/smp-locking/review-85-20261230/README.md).
+The bounded init path now handles nonblocking receive, peek, ACKs and
+short source addresses. General user copy faults, congestion and ancillary
+data still need live comparisons.

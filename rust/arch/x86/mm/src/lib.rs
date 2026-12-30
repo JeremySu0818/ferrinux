@@ -223,3 +223,17 @@ pub fn check_w_x(pd: &[u64; 512], pd_tables: &[Option<&[u64; 512]>; 512]) -> u64
     }
     count
 }
+
+/// Identity mapped user PMDs installed by run_init for the ELF and stack.
+/// This checks mapped storage for the single init task, not general VMAs.
+pub const INIT_ELF_PMD: usize = 1;
+pub const INIT_STACK_PMD: usize = 127;
+
+pub fn init_user_range(addr: usize, len: usize) -> bool {
+    if len == 0 {
+        return true;
+    }
+    let pmd = addr >> PMD_SHIFT;
+    matches!(pmd, INIT_ELF_PMD | INIT_STACK_PMD)
+        && len <= PMD_SIZE as usize - (addr & (PMD_SIZE as usize - 1))
+}

@@ -447,8 +447,8 @@ impl KobjectTable {
         self.uevent_seqnum
     }
 
-    /// Append the sequence number used by `uevent_net_broadcast` to an
-    /// already header-stripped netlink payload.  The transport is deliberately
+    /// Append the sequence number used by `uevent_net_broadcast` to the
+    /// remaining skb including its netlink header.  The transport is deliberately
     /// separate: the netlink input path owns delivery to group 1.
     ///
     /// As in the pinned function, the sequence number is incremented before
@@ -469,7 +469,10 @@ impl KobjectTable {
         }
         let suffix_len = 7 + (digits.len() - first) + 1; // "SEQNUM=" + digits + NUL
         let total = data.len().checked_add(suffix_len).ok_or(ENOMEM)?;
-        if total > UEVENT_BUFFER_SIZE || out.len() < total {
+        if total > UEVENT_BUFFER_SIZE {
+            return Err(EINVAL);
+        }
+        if out.len() < total {
             return Err(ENOMEM);
         }
         out[..data.len()].copy_from_slice(data);
@@ -932,7 +935,9 @@ impl KobjectTable {
 
     /// The links whose `from` is `kid`.
     pub fn links_of(&self, kid: Kid) -> impl Iterator<Item = &LinkRec> {
-        self.links[..self.nlinks].iter().filter(move |l| l.from == kid)
+        self.links[..self.nlinks]
+            .iter()
+            .filter(move |l| l.from == kid)
     }
 
     pub fn kobject_del(&mut self, kid: Kid) {

@@ -156,3 +156,17 @@ fn nx_remaining_huge_pages_marks_only_present_huge_entries() {
     }
     assert_eq!(check_w_x(&pd, &[None; 512]), 0);
 }
+
+#[test]
+fn init_user_copy_stays_inside_one_mapped_pmd() {
+    for start in [0x200000, 0xfe00000] {
+        assert!(init_user_range(start, 0x200000));
+        assert!(init_user_range(start + 1, 56));
+        assert!(!init_user_range(start - 1, 2));
+        assert!(!init_user_range(start + 0x1fffff, 2));
+        assert!(!init_user_range(start, usize::MAX));
+    }
+    assert!(!init_user_range(0, 1));
+    assert!(init_user_range(0, 0));
+    assert!(!init_user_range(usize::MAX, 2));
+}

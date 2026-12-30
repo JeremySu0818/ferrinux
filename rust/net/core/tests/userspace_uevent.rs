@@ -185,3 +185,129 @@ fn sequence_append_failure_keeps_the_advanced_counter() {
     assert_eq!(kobj.append_uevent_seqnum(b"abc", &mut out), Err(ENOMEM));
     assert_eq!(kobj.uevent_seqnum(), 1);
 }
+
+#[test]
+fn socket_type_and_nonblocking_receive() {
+    let (mut sockets, _) = initialized();
+    assert_eq!(
+        sockets.user_socket(AF_NETLINK, 10, NETLINK_KOBJECT_UEVENT),
+        Err(ESOCKTNOSUPPORT)
+    );
+    assert_eq!(
+        sockets.user_socket(AF_NETLINK, 11, NETLINK_KOBJECT_UEVENT),
+        Err(EINVAL)
+    );
+    assert_eq!(sockets.user_socket(99, 0x1000, 0), Err(EINVAL));
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert!(matches!(sockets.user_recvmsg(fd, 1, 0), Err(EAGAIN)));
+    sockets.user_close(fd).unwrap();
+    let reused = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert!(matches!(
+        sockets.user_recvmsg(reused, 1, 0),
+        Err(EOPNOTSUPP)
+    ));
+}
+
+#[test]
+fn peek_and_oob_preserve_the_head() {
+    let (mut sockets, _) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    sockets.uevent_broadcast(b"first");
+    sockets.uevent_broadcast(b"second");
+    let peek = sockets.user_recvmsg(fd, 2, MSG_PEEK | MSG_TRUNC).unwrap();
+    assert_eq!((peek.copied, peek.return_len), (2, 5));
+    assert_eq!(sockets.uevent_queued(100), 2);
+    assert!(matches!(
+        sockets.user_recvmsg(fd, 9, MSG_OOB),
+        Err(EOPNOTSUPP)
+    ));
+    assert_eq!(
+        sockets.user_recvmsg(fd, 9, 0).unwrap().message.as_bytes(),
+        b"first"
+    );
+    assert_eq!(sockets.uevent_queued(100), 1);
+}
+
+#[test]
+fn broadcast_copies_remaining_skb_before_aligned_pull() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    let mut packet = request_packet(b"A");
+    packet.extend_from_slice(&[0, 0, 0]);
+    packet.extend(request_packet(b"B"));
+    sockets
+        .user_sendmsg(fd, SockAddrNl::kernel(), &packet, &mut table)
+        .unwrap();
+    let first = [packet[16..].to_vec(), b"SEQNUM=1\0".to_vec()].concat();
+    assert_eq!(sockets.uevent_message(100, 0), Some(first.as_slice()));
+    assert_eq!(sockets.uevent_message(100, 1), Some(&b"BSEQNUM=2\0"[..]));
+}
+
+#[test]
+fn header_counts_against_limit_and_error_returns_to_sender_only() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    sockets.uevent_listen(200, 1).unwrap();
+    for n in [2023, 2024] {
+        let packet = request_packet(&vec![b'X'; n]);
+        assert_eq!(
+            sockets.user_sendmsg(fd, SockAddrNl::kernel(), &packet, &mut table),
+            Ok(packet.len())
+        );
+    }
+    assert_eq!(table.uevent_seqnum(), 2);
+    assert_eq!(sockets.uevent_queued(200), 1);
+    assert_eq!(sockets.uevent_pop(100).unwrap().as_bytes().len(), 2032);
+    let reply = sockets.uevent_pop(100).unwrap();
+    let bytes = reply.as_bytes();
+    assert_eq!(bytes.len(), 2060);
+    assert_eq!(&bytes[4..8], &[2, 0, 0, 0]);
+    assert_eq!(&bytes[16..20], &EINVAL.to_le_bytes());
+    assert_eq!(&bytes[20..], request_packet(&[b'X'; 2024]));
+}
+
+#[test]
+fn success_ack_follows_broadcast_and_overrun_precedes_data() {
+    let (mut sockets, mut table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    let mut request = request_packet(b"hello");
+    request[6] |= NLM_F_ACK as u8;
+    sockets
+        .user_sendmsg(fd, SockAddrNl::kernel(), &request, &mut table)
+        .unwrap();
+    let event = sockets.user_recvmsg(fd, 128, 0).unwrap().message;
+    assert_eq!(event.groups, 1);
+    let ack = sockets.user_recvmsg(fd, 128, 0).unwrap().message;
+    assert_eq!(ack.groups, 0);
+    assert_eq!(
+        &ack.as_bytes()[..20],
+        &[36, 0, 0, 0, 2, 0, 0, 1, 0x34, 0x12, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0]
+    );
+    assert_eq!(&ack.as_bytes()[20..], &request[..16]);
+    for _ in 0..UEVENT_QUEUE_LEN {
+        sockets.uevent_broadcast(b"pending");
+    }
+    assert_eq!(sockets.uevent_broadcast(b"dropped"), ENOBUFS);
+    assert!(matches!(sockets.user_recvmsg(fd, 128, 0), Err(ENOBUFS)));
+    assert_eq!(sockets.uevent_queued(100), UEVENT_QUEUE_LEN);
+    assert_eq!(
+        sockets.user_recvmsg(fd, 128, 0).unwrap().message.as_bytes(),
+        b"pending"
+    );
+}

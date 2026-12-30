@@ -10,9 +10,9 @@
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
-    SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_TRUNC, NLMSG_HDRLEN,
-    NLMSG_MIN_TYPE, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW,
-    SOCK_TYPE_MASK,
+    SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
+    NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST,
+    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
 };
 use kobject::KobjectTable;
 
@@ -68,12 +68,14 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
 /// storage so a queued message never exposes uninitialized trailing bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct UeventMessage {
+    pub groups: u32,
     len: usize,
     bytes: [u8; UEVENT_MESSAGE_SIZE],
 }
 
 impl UeventMessage {
     pub const ZERO: Self = Self {
+        groups: 0,
         len: 0,
         bytes: [0; UEVENT_MESSAGE_SIZE],
     };
@@ -83,6 +85,7 @@ impl UeventMessage {
             return Err(ENOMEM);
         }
         let mut message = Self::ZERO;
+        message.groups = UEVENT_GROUP;
         message.bytes[..bytes.len()].copy_from_slice(bytes);
         message.len = bytes.len();
         Ok(message)
@@ -100,6 +103,7 @@ pub struct UeventListener {
     /// Bitmask of subscribed groups; bit 0 is group 1.
     pub groups: u32,
     queue: [UeventMessage; UEVENT_QUEUE_LEN],
+    pending_error: Option<i32>,
     head: usize,
     len: usize,
 }
@@ -110,6 +114,7 @@ impl UeventListener {
             portid,
             groups,
             queue: [UeventMessage::ZERO; UEVENT_QUEUE_LEN],
+            pending_error: None,
             head: 0,
             len: 0,
         }
@@ -136,15 +141,26 @@ impl NetlinkSockets {
             .position(|slot| slot.is_some_and(|socket| socket.fd == fd))
     }
 
+    /// Resolve the descriptor before importing any user address or message.
+    pub fn check_socket_fd(&self, fd: u32) -> Result<(), i32> {
+        if fd < 3 {
+            return Err(ENOTSOCK);
+        }
+        self.find_user_socket(fd).map(|_| ()).ok_or(EBADF)
+    }
+
     /// Create one userspace NETLINK_KOBJECT_UEVENT socket and allocate its
     /// lowest available fd (the init task already owns fds 0, 1 and 2).
     /// Other protocol families and netlink protocols remain unsupported.
     pub fn user_socket(&mut self, family: u32, kind: u32, protocol: u32) -> Result<u32, i32> {
+        let allowed = SOCK_TYPE_MASK | SOCK_CLOEXEC | SOCK_NONBLOCK;
+        if kind & !allowed != 0 {
+            return Err(EINVAL);
+        }
         if family != AF_NETLINK {
             return Err(EAFNOSUPPORT);
         }
-        let allowed = SOCK_TYPE_MASK | SOCK_CLOEXEC | SOCK_NONBLOCK;
-        if kind & !allowed != 0 || (kind & SOCK_TYPE_MASK) >= SOCK_MAX {
+        if (kind & SOCK_TYPE_MASK) >= SOCK_MAX {
             return Err(EINVAL);
         }
         let base_kind = kind & SOCK_TYPE_MASK;
@@ -162,6 +178,7 @@ impl NetlinkSockets {
             fd,
             protocol,
             kind: base_kind,
+            nonblocking: kind & SOCK_NONBLOCK != 0,
             bound: false,
             portid: 0,
             groups: 0,
@@ -263,14 +280,25 @@ impl NetlinkSockets {
             }
             let flags = read_u16(packet, offset + 6);
             let kind = read_u16(packet, offset + 4);
+            // netlink_rcv_skb passes the *remaining* skb to the callback
+            // before pulling the aligned nlmsg. The header still counts
+            // against UEVENT_BUFFER_SIZE when SEQNUM is appended.
+            let mut error = 0;
             if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
-                let data = &packet[offset + NLMSG_HDRLEN..offset + len];
-                let mut message = [0u8; kobject::UEVENT_MESSAGE_SIZE];
-                if let Ok(message_len) = kobj.append_uevent_seqnum(data, &mut message) {
-                    // netlink_unicast_kernel ignores the input callback's
-                    // result; broadcast failures do not change sendmsg's len.
-                    let _ = self.uevent_broadcast(&message[..message_len]);
+                let mut message = [0u8; kobject::UEVENT_BUFFER_SIZE];
+                match kobj.append_uevent_seqnum(&packet[offset..], &mut message) {
+                    Ok(end) => {
+                        let result = self.uevent_broadcast(&message[NLMSG_HDRLEN..end]);
+                        if !matches!(result, ESRCH | ENOBUFS) {
+                            error = result;
+                        }
+                    }
+                    Err(errno) => error = errno,
                 }
+            }
+            if flags & NLM_F_ACK != 0 || error != 0 {
+                let portid = self.user_sockets[index].expect("bound sender").portid;
+                self.netlink_ack(portid, &packet[offset..offset + len], error);
             }
             let Some(aligned) = len.checked_add(3).map(|value| value & !3) else {
                 break;
@@ -284,17 +312,71 @@ impl NetlinkSockets {
         Ok(packet.len())
     }
 
-    /// Remove the oldest message for a bound usersocket, preserving the
+    /// Default NETLINK_CAP_ACK and EXT_ACK are off. Success echoes
+    /// only the header. Errors echo the aligned request to the sender.
+    fn netlink_ack(&mut self, portid: u32, request: &[u8], error: i32) {
+        let echoed = if error == 0 {
+            NLMSG_HDRLEN
+        } else {
+            request.len()
+        };
+        let mut reply = UeventMessage::ZERO;
+        let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3);
+        let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|l| l.portid == portid)
+        else {
+            return;
+        };
+        if len > reply.bytes.len() || listener.len == UEVENT_QUEUE_LEN {
+            listener.pending_error = Some(ENOBUFS);
+            self.uevent_dropped += 1;
+            return;
+        }
+        reply.len = len;
+        reply.bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
+        reply.bytes[4..6].copy_from_slice(&NLMSG_ERROR.to_le_bytes());
+        if error == 0 {
+            reply.bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
+        }
+        reply.bytes[8..12].copy_from_slice(&request[8..12]);
+        reply.bytes[12..16].copy_from_slice(&portid.to_le_bytes());
+        reply.bytes[16..20].copy_from_slice(&error.to_le_bytes());
+        reply.bytes[20..20 + echoed].copy_from_slice(&request[..echoed]);
+        listener.queue[(listener.head + listener.len) % UEVENT_QUEUE_LEN] = reply;
+        listener.len += 1;
+    }
+
+    /// Peek or remove the oldest message for a bound user socket, preserving the
     /// distinction between copied bytes, truncation, and the return value.
     pub fn user_recvmsg(&mut self, fd: u32, capacity: usize, flags: i32) -> Result<UserRecv, i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
-        if flags & MSG_DONTWAIT == 0 && self.uevent_queued(socket.portid) == 0 {
+        if flags & MSG_OOB != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        let mut listener = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|l| socket.bound && l.portid == socket.portid);
+        if let Some(err) = listener.as_deref_mut().and_then(|l| l.pending_error.take()) {
+            return Err(err);
+        }
+        let front = listener.filter(|l| l.len != 0);
+        if !socket.nonblocking && flags & MSG_DONTWAIT == 0 && front.is_none() {
             // A blocking wait needs a scheduler/waitqueue runtime.  Do not
             // turn that unsupported operation into a nonblocking EAGAIN.
             return Err(EOPNOTSUPP);
         }
-        let message = self.uevent_pop(socket.portid).ok_or(EAGAIN)?;
+        let listener = front.ok_or(EAGAIN)?;
+        let message = if flags & MSG_PEEK != 0 {
+            listener.queue[listener.head]
+        } else {
+            self.uevent_pop(socket.portid).ok_or(EAGAIN)?
+        };
         let full = message.as_bytes().len();
         let copied = core::cmp::min(capacity, full);
         let truncated = copied < full;
@@ -358,6 +440,7 @@ impl NetlinkSockets {
                 continue;
             }
             if listener.len == UEVENT_QUEUE_LEN {
+                listener.pending_error = Some(ENOBUFS);
                 overflow = true;
                 dropped += 1;
                 continue;
