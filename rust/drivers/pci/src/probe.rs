@@ -146,6 +146,8 @@ pub static PCI_BUS_TYPE: BusType = BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
+    // pci_uevent needs the separate PciObjects class/ID/slot linkage.
+    uevent: None,
 };
 
 /// probe.c:80-84 `struct class pcibus_class` (name "pci_bus" —

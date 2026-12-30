@@ -63,6 +63,11 @@ implementation in `status-map.json`; they are recorded as
 | `next_arg`/`parameq` (2026-12-30) | lib/cmdline.c:243-295 + kernel/params.c:79-100 | PARTIAL MODEL — quote/whitespace tokenization, bare/empty values, dash normalization, first-match/delimiter handling, and early `iommu`/`swiotlb` handlers are implemented; the B-39-1 iommu gate, other early consumers, and idle execution remain open | `rust/lib/cmdline`, `rust/arch/x86/kernel/kernel-x86-64/src/main.rs`, `docs/evidence/smp-locking/next-arg-20261230/`, `docs/evidence/smp-locking/early-options-20261230/` |
 | vmap_area allocator (M-B.22) | mm/vmalloc.c (vmap_area core) | FUNCTIONAL (library), NOT integrated | oracle DIFF-PASS; no live vmalloc consumers |
 
+### Device and netlink core (2026-12-30)
+| Component | Baseline | Class | Notes |
+|---|---|---|---|
+| raw kobject uevent environment + platform/single-HID MODALIAS + NETLINK_KOBJECT_UEVENT queues (2026-12-30) | lib/kobject_uevent.c:278-696,773-830 + drivers/base/core.c:2673-2797 + net/netlink/af_netlink.c:1417-1596 | PARTIAL MODEL+INTEGRATED (scoped to represented callers) — raw payloads, sequence/state legs, platform/single-HID aliases and group-1 queues are live; final image `ed25dcae…`, workspace 2,275 and matrix `08788e927025` 20/20. CPU/PCI/auxiliary and multi-ID ACPI/OF MODALIAS, general userspace socket/sysfs delivery, listener lifecycle and full RCU/IRQ/online remain open | `rust/lib/kobject`, `rust/drivers/base`, `rust/net/core/src/uevent.rs`, `docs/evidence/smp-locking/uevent-netlink-20261230/` |
+
 ### Boot-log window units (early subsystem announcement windows)
 These units achieve byte-exact golden DIFF-PASS for line *windows* by
 deriving fields from genuine firmware/hardware inputs (cpuid, MSRs,

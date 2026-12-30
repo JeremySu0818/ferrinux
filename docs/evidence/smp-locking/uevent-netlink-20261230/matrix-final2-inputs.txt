@@ -1,0 +1,9 @@
+Final2 matrix job: 08788e927025 (exit 0)
+Result: 20/20 DIFF-PASS; eight boots reached model on attempt 1; no model panic.
+Final2 image: dist/ferrinux-mb1-x86_64.bin
+Final2 image SHA-256: ed25dcae454f2b46e25e5fcd94266e90a0f2103f290a35bc9b6b314cd738cdc0
+Final2 payload SHA-256: e8be0948e89c33a534eff34b92e159d34420087ae70930929bb0a71928a2c408
+Workspace: docs/evidence/smp-locking/uevent-netlink-20261230/RUN-final2.log.gz (exit 0; 2275 passed)
+Tested Rust input identity: 21 staged entries exactly match the final index; no unstaged Rust changes.
+Earlier 1ad902ba/2c98ff7f5010 and af61344f results are retained as superseded evidence.
+Raw matrix: matrix-final2/; driver log: matrix-final2-driver.log; job receipt: matrix-job-final2.json

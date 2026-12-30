@@ -22,6 +22,7 @@
 
 use crate::genetlink::{GenlFamily, GenlRegistry};
 use crate::socket::{NetProtoFamily, SocketCore, PF_INET6, PF_PACKET};
+use crate::uevent::{UeventListener, MAX_UEVENT_LISTENERS};
 
 pub const EINVAL: i32 = 22;
 pub const ENOMEM: i32 = 12;
@@ -108,6 +109,12 @@ pub struct NetlinkSocket {
 pub struct NetlinkSockets {
     pub sockets: [Option<NetlinkSocket>; 16],
     pub n: usize,
+    /// The NETLINK_KOBJECT_UEVENT kernel socket, if initialized.
+    pub uevent_socket: Option<u32>,
+    /// Group subscriptions and their owned receive queues.
+    pub uevent_listeners: [Option<UeventListener>; MAX_UEVENT_LISTENERS],
+    /// Deliveries dropped because a subscribed queue was full.
+    pub uevent_dropped: usize,
 }
 
 impl Default for NetlinkSockets {
@@ -121,6 +128,9 @@ impl NetlinkSockets {
         NetlinkSockets {
             sockets: [const { None }; 16],
             n: 0,
+            uevent_socket: None,
+            uevent_listeners: [const { None }; MAX_UEVENT_LISTENERS],
+            uevent_dropped: 0,
         }
     }
 

@@ -62,11 +62,10 @@ pub const EPROBE_DEFER: i32 = -517;
 pub const ENOMEM: i32 = -12;
 
 /// ≙ `bus_type` (include/linux/device/bus.h) — the legs this era
-//    consumes: name/match/probe/remove/driver_override and offline/online
-//    callback presence. The uevent
-//    env fns (platform_uevent …), shutdown, dma_configure/cleanup,
-//    pm, groups and dev_name enumeration legs are sysfs/env/boot-
-//    property legs recorded absent in the F.8 design note; dev_name
+//    consumes: name/match/probe/remove/driver_override, offline/online
+//    callback presence and the represented bus uevent callback. The
+//    shutdown, dma_configure/cleanup, pm and groups legs remain recorded
+//    absent; dev_name
 //    auto-numbering is the one that could reach state (dev_set_name
 //    from bus->dev_name + dev->id) and every bus in this window has
 //    dev_name == NULL, so the -EINVAL name leg of device_add stands.
@@ -88,6 +87,8 @@ pub struct BusType {
     /// bits are the `device_supports_offline()` predicate's inputs.
     pub offline_fn: bool,
     pub online_fn: bool,
+    /// ≙ `.uevent` (platform and other bus-specific MODALIAS legs).
+    pub uevent: Option<BusUeventFn>,
     /// ≙ `.driver_override = true` (platform_bus_type; gates the
     /// driver_override sysfs group — absent leg — and the
     /// device_match_driver_override() FIRST leg of platform_match,
@@ -142,6 +143,8 @@ pub type MatchFn = fn(&DeviceModel, Did, Vid) -> i32;
 pub type ProbeFn = fn(&mut DeviceModel, &mut KobjectTable, Did) -> i32;
 /// ≙ `void (*remove)(struct device *)` / bus->remove half.
 pub type RemoveFn = fn(&mut DeviceModel, &mut KobjectTable, Did);
+/// ≙ `bus_type.uevent`: add bus-specific device environment variables.
+pub type BusUeventFn = fn(&DeviceModel, &KobjectTable, Did, &mut kobject::UeventEnv) -> i32;
 
 /// Model cap for `pdev->num_resources` — the largest fixture
 /// consumer is the PNP0A08 host bridge at 8 entries (Bus + IO
@@ -233,6 +236,9 @@ pub struct DeviceRec {
     /// present-only enumeration), so
     /// `__acpi_match_device`'s `!status.present` early-out
     /// (bus.c:1009) needs no modeled state.
+    /// Whether ACPI_COMPANION is present, independently of whether its
+    /// current single-HID representation has a nonempty ID.
+    pub acpi_companion: bool,
     pub acpi_hid_len: u8,
     pub acpi_hid: [u8; kobject::NAME_MAX],
     /// ≙ `pdev->num_resources` + `pdev->resource[]` — filled ONLY
@@ -447,6 +453,7 @@ const ZERO_DEV: DeviceRec = DeviceRec {
     pname_len: 0,
     override_len: 0,
     override_name: [0; kobject::NAME_MAX],
+    acpi_companion: false,
     acpi_hid_len: 0,
     acpi_hid: [0; kobject::NAME_MAX],
     nres: 0,
@@ -1199,8 +1206,60 @@ fn class_dir_release_bridge(tab: &mut KobjectTable, kid: Kid) {
 }
 
 // ------------------------------------------------------------------
-// kset uevent filters (device.h kset_uevent_ops legs)
+// kset uevent operations (device.h kset_uevent_ops legs)
 // ------------------------------------------------------------------
+
+/// ≙ `dev_uevent_name()` (core.c:2687-2696). The raw bus/class
+/// description supplies SUBSYSTEM even before a bus registration lookup.
+pub fn dev_uevent_name(tab: &KobjectTable, kid: Kid) -> Option<&'static [u8]> {
+    if tab.owner.is_null() {
+        return None;
+    }
+    let model = unsafe { &*(tab.owner as *const DeviceModel) };
+    let did = model.find_dev_by_kobj(kid)?;
+    let d = &model.devices[did as usize];
+    if let Some(bus) = d.bus {
+        Some(bus.name)
+    } else if let Some(class) = d.class {
+        Some(class.name)
+    } else {
+        None
+    }
+}
+
+/// ≙ `dev_uevent()` (core.c:2727-2791), restricted to the fields the
+/// current device model represents. Device-node/devt, DEVTYPE, OF and
+/// class/device-type callbacks remain explicit later-unit obligations.
+pub fn dev_uevent(tab: &KobjectTable, kid: Kid, env: &mut kobject::UeventEnv) -> i32 {
+    if tab.owner.is_null() {
+        return EINVAL;
+    }
+    let model = unsafe { &*(tab.owner as *const DeviceModel) };
+    let Some(did) = model.find_dev_by_kobj(kid) else {
+        return EINVAL;
+    };
+    let d = &model.devices[did as usize];
+    let mut retval = 0;
+    if let Some(bus) = d.bus {
+        // dev_driver_uevent takes the registered bus subsys and then
+        // READ_ONCE(dev->driver); an unregistered bus adds no DRIVER key.
+        if model.bus_to_subsys_ty(tab, bus).is_some() && d.driver != NONE {
+            if let Some(drv) = model.drv(d.driver) {
+                let name = &drv.name[..drv.name_len as usize];
+                // The upstream helper is void and ignores add_uevent_var's
+                // return value.
+                let _ = env.add_parts(&[b"DRIVER=", name]);
+            }
+        }
+        if let Some(uevent) = bus.uevent {
+            // The C logs a debug message on a bus callback error but
+            // continues to the class/type legs. No such legs are
+            // represented yet, so the resulting status is returned here.
+            retval = uevent(model, tab, did, env);
+        }
+    }
+    retval
+}
 
 /// ≙ `dev_uevent_filter()` (core.c:2673-2686): only device_ktype
 /// kobjects whose device has a bus or a class pass.

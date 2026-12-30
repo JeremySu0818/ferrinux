@@ -103,6 +103,7 @@ impl DeviceModel {
     pub fn set_acpi_companion(&mut self, did: Did, hid: &[u8]) {
         let n = hid.len().min(kobject::NAME_MAX);
         let d = &mut self.devices[did as usize];
+        d.acpi_companion = true;
         d.acpi_hid[..n].copy_from_slice(&hid[..n]);
         d.acpi_hid_len = n as u8;
     }
@@ -110,6 +111,7 @@ impl DeviceModel {
     /// Clear `ACPI_COMPANION(dev)` during `acpi_unbind_one` rollback.
     pub fn clear_acpi_companion(&mut self, did: Did) {
         let d = &mut self.devices[did as usize];
+        d.acpi_companion = false;
         d.acpi_hid_len = 0;
         d.acpi_hid = [0; kobject::NAME_MAX];
     }

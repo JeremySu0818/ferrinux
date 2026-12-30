@@ -465,6 +465,7 @@ static SERIO_BUS: BusType = BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
+    uevent: None,
 };
 
 static ATKBD_DRIVER: DriverType = DriverType {

@@ -39,6 +39,8 @@ pub static CPU_SUBSYS: BusType = BusType {
     driver_override: false,
     offline_fn: true,
     online_fn: true,
+    // cpu_uevent's CPUID-derived MODALIAS remains an open unit.
+    uevent: None,
 };
 
 /// ≙ `struct cpu` (include/linux/cpu.h) — modeled fields (syscore,

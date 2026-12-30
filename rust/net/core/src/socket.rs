@@ -19,6 +19,8 @@ pub const PF_UNSPEC: u32 = 0;
 pub const PF_UNIX: u32 = 1;
 pub const PF_INET: u32 = 2;
 pub const PF_INET6: u32 = 10;
+/// `PF_NETLINK/PF_ROUTE` (include/linux/socket.h).
+pub const PF_NETLINK: u32 = 16;
 /// `PF_PACKET` (include/linux/socket.h).
 pub const PF_PACKET: u32 = 17;
 
@@ -35,6 +37,12 @@ pub struct NetProtoFamily {
     /// Gate identity ("inet"/"unix").
     pub tag: &'static [u8],
 }
+
+/// `netlink_family_ops` (af_netlink.c).
+pub static NETLINK_FAMILY_OPS: NetProtoFamily = NetProtoFamily {
+    family: PF_NETLINK,
+    tag: b"netlink_family_ops",
+};
 
 /// `static const char * const pf_family_names[]` (socket.c:176-223).
 pub fn pf_family_name(family: u32) -> Option<&'static [u8]> {
@@ -55,7 +63,7 @@ pub fn pf_family_name(family: u32) -> Option<&'static [u8]> {
         13 => b"PF_NETBEUI",
         14 => b"PF_SECURITY",
         15 => b"PF_KEY",
-        16 => b"PF_NETLINK/PF_ROUTE",
+        PF_NETLINK => b"PF_NETLINK/PF_ROUTE",
         17 => b"PF_PACKET",
         18 => b"PF_ASH",
         19 => b"PF_ECONET",
@@ -146,4 +154,11 @@ impl SocketCore {
         }
         err
     }
+}
+
+/// `netlink_proto_init`'s sock_register leg. The nl_table/pernet and
+/// rtnetlink bodies remain separate runtime obligations; the family
+/// registration itself is a real SocketCore slot fill and print.
+pub fn netlink_proto_init(sock: &mut SocketCore, log: &mut dyn crate::BootLog) -> i32 {
+    sock.sock_register(log, &NETLINK_FAMILY_OPS)
 }

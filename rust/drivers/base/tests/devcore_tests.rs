@@ -26,6 +26,25 @@ fn probes() -> usize {
 fn removes() -> usize {
     REMOVES.with(|c| c.get())
 }
+
+#[derive(Default)]
+struct UeventCapture {
+    messages: Vec<Vec<u8>>,
+}
+
+fn capture_uevent(context: *mut (), message: &[u8]) -> i32 {
+    // SAFETY: the test owns this capture for the synchronous callback.
+    let capture = unsafe { &mut *(context as *mut UeventCapture) };
+    capture.messages.push(message.to_vec());
+    0
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
 fn reset_counters() {
     PROBES.with(|c| c.set(0));
     REMOVES.with(|c| c.set(0));
@@ -58,6 +77,7 @@ fn make_bus(name: &'static [u8]) -> &'static BusType {
         driver_override: false,
         offline_fn: false,
         online_fn: false,
+        uevent: None,
     }) as Box<BusType>)
 }
 
@@ -730,6 +750,7 @@ fn f8b_driver_no_bus_leg() {
         driver_override: false,
         offline_fn: false,
         online_fn: false,
+        uevent: None,
     }));
     let mut w = w0;
     let drv = Box::leak(Box::new(DriverType {
@@ -1041,4 +1062,96 @@ fn faux_device_create_without_bus_root_fails() {
         faux_device_create(&mut w.model, &mut w.tab, b"orphan", None, None),
         NONE
     );
+}
+
+#[test]
+fn platform_uevent_modalias_driver_and_unbind_follow_live_devices() {
+    let mut w = World::new();
+    assert_eq!(platform_bus_init(&mut w.model, &mut w.tab), 0);
+    let mut capture = UeventCapture::default();
+    // SAFETY: capture stays at a stable address for the synchronous test.
+    unsafe { w.tab.set_uevent_broadcast(&mut capture, capture_uevent) };
+
+    let register = |w: &mut World, name: &'static [u8], companion: Option<&'static [u8]>| {
+        platform_device_register(
+            &mut w.model,
+            &mut w.tab,
+            &mut w.tree,
+            resource::NIL,
+            resource::NIL,
+            &PlatformDeviceInit {
+                pname: name,
+                id: None,
+                id_auto: false,
+                parent: NONE,
+                companion,
+                res: &[],
+            },
+        )
+    };
+    let (plain, error) = register(&mut w, b"uevent-plain", None);
+    assert_eq!(error, 0);
+    let (acpi, error) = register(&mut w, b"uevent-acpi", Some(b"PNP0001"));
+    assert_eq!(error, 0);
+    assert_ne!(acpi, NONE);
+    let (empty, error) = register(&mut w, b"uevent-empty", Some(b""));
+    assert_eq!(error, 0);
+    assert_ne!(empty, NONE);
+
+    let plain_add = capture
+        .messages
+        .iter()
+        .find(|message| {
+            contains_bytes(message, b"ACTION=add\0")
+                && contains_bytes(message, b"DEVPATH=/devices/platform/uevent-plain\0")
+        })
+        .unwrap();
+    assert!(contains_bytes(plain_add, b"SUBSYSTEM=platform\0"));
+    assert!(contains_bytes(
+        plain_add,
+        b"MODALIAS=platform:uevent-plain\0"
+    ));
+    assert!(!contains_bytes(plain_add, b"DRIVER="));
+
+    let acpi_add = capture
+        .messages
+        .iter()
+        .find(|message| contains_bytes(message, b"DEVPATH=/devices/platform/uevent-acpi\0"))
+        .unwrap();
+    assert!(contains_bytes(acpi_add, b"MODALIAS=acpi:PNP0001:\0"));
+    assert!(!contains_bytes(acpi_add, b"MODALIAS=platform:"));
+
+    let empty_add = capture
+        .messages
+        .iter()
+        .find(|message| contains_bytes(message, b"DEVPATH=/devices/platform/uevent-empty\0"))
+        .unwrap();
+    assert!(!contains_bytes(empty_add, b"MODALIAS="));
+
+    let driver = make_drv(b"uevent-drv", &PLATFORM_BUS_TYPE, &[b"uevent-plain"]);
+    let (vid, error) = driver_register(&mut w.model, &mut w.tab, driver);
+    assert_eq!(error, 0);
+    assert_eq!(w.model.dev(plain).unwrap().driver, vid);
+    let bind = capture
+        .messages
+        .iter()
+        .find(|message| {
+            contains_bytes(message, b"ACTION=bind\0")
+                && contains_bytes(message, b"DEVPATH=/devices/platform/uevent-plain\0")
+        })
+        .unwrap();
+    assert!(contains_bytes(bind, b"DRIVER=uevent-drv\0"));
+    assert!(contains_bytes(bind, b"MODALIAS=platform:uevent-plain\0"));
+
+    driver_unregister(&mut w.model, &mut w.tab, vid);
+    let unbind = capture
+        .messages
+        .iter()
+        .find(|message| {
+            contains_bytes(message, b"ACTION=unbind\0")
+                && contains_bytes(message, b"DEVPATH=/devices/platform/uevent-plain\0")
+        })
+        .unwrap();
+    assert!(contains_bytes(unbind, b"DRIVER=uevent-drv\0"));
+    assert!(!contains_bytes(unbind, b"MODALIAS="));
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! F.8a — the kobject/kset core (`lib/kobject.c` + the state-flag
-//! subset of `lib/kobject_uevent.c`, pinned v7.3.9; all cites
-//! line-verified 2026-12-19).
+//! F.8a — the kobject/kset core (`lib/kobject.c` + the environment,
+//! state and raw-netlink subset of `lib/kobject_uevent.c`, pinned
+//! v7.3.9; all cites line-verified 2026-12-19).
 //!
 //! Design: docs/design/f8-kobject-base-notes.md. This is the REAL
 //! kobject lifecycle state machine: `kobject_init` (:333-358),
@@ -16,10 +16,11 @@
 //! `kset_create_and_add` (:1005-1025), `kset_find_obj`
 //! (:908-930), `kset_release` (:927-934) and `kobject_get_path` +
 //! `get_kobj_path_length` + `fill_kobj_path` (:107-172), plus the
-//! kobject_uevent_env STATE legs (`state_remove_uevent_sent` at entry
+//! kobject_uevent_env legs (`state_remove_uevent_sent` at entry
 //! :493-494, the kset walk :500-502, the no-kset `-EINVAL` :504-510,
-//! `uevent_suppress` drop :516-521, `state_add_uevent_sent` in the
-//! KOBJ_ADD switch :585-594).
+//! `uevent_suppress` drop :516-521, environment/default keys and kset
+//! callbacks :531-583, action switch :585-603, SEQNUM :605-609 and raw
+//! broadcast :611-612).
 //!
 //! # Representation (recorded — docs/design/f8-kobject-base-notes.md §4)
 //!
@@ -38,10 +39,12 @@
 //! the `(parent,name)` collision that upstream sees as the sysfs
 //! `-EEXIST`) IS modelled faithfully — the collision check is the
 //! recorded in-table substitute for the sysfs name collision.
-//! `kobject_uevent`'s netlink broadcast is recorded absent (no net
-//! core until F.12; upstream uevents with no listener are silent
-//! drops): only the state flags the real function sets are modelled,
-//! at their exact upstream placement. `dump_stack_lvl` companions of
+//! `kobject_uevent` builds the pinned environment and raw
+//! `action@devpath\0` payload. Its optional transport is the netlink
+//! broadcast seam; with no registered transport/listener the upstream
+//! empty-list silent drop is preserved, while sequence and state legs
+//! remain at their exact upstream placement. The general userspace
+//! socket runtime is a separate obligation. `dump_stack_lvl` companions of
 //! the misuse `pr_err`s are out of model; the console rendering of
 //! every misuse/error print lives with the CALLER (the init-crate
 //! precedent): each leg raises a sticky `EV_*` event bit instead.
@@ -64,6 +67,12 @@ pub const HEAD: Kid = u32::MAX - 1;
 pub const NAME_MAX: usize = 64;
 /// `kobject_get_path` caller buffer capacity.
 pub const PATH_BUF: usize = 256;
+/// `UEVENT_NUM_ENVP` and `UEVENT_BUFFER_SIZE` from kobject.h.
+pub const UEVENT_NUM_ENVP: usize = 64;
+pub const UEVENT_BUFFER_SIZE: usize = 2048;
+/// Storage for the raw `action@devpath\\0` plus environment payload.
+/// The largest action and the bounded path fit with headroom.
+pub const UEVENT_MESSAGE_SIZE: usize = UEVENT_BUFFER_SIZE + PATH_BUF + 16;
 
 /// Kobject slot capacity (boot era: kernel_kobj + the driver-model
 /// kobjects; recorded capacity).
@@ -76,6 +85,8 @@ const ENOENT: i32 = -2;
 const ENOMEM: i32 = -12;
 const EEXIST: i32 = -17;
 const EINVAL: i32 = -22;
+const ESRCH: i32 = -3;
+const ENOBUFS: i32 = -105;
 
 /// Sticky misuse/event bits — the caller renders the upstream prints
 /// (init-crate precedent); the payload gates assert `events() == 0`.
@@ -100,11 +111,168 @@ pub enum KobjAction {
     Add,
     Remove,
     Change,
+    Move,
     Offline,
     Online,
     Bind,
     Unbind,
 }
+
+impl KobjAction {
+    /// `kobject_actions[]` in lib/kobject_uevent.c.
+    pub fn as_bytes(self) -> &'static [u8] {
+        match self {
+            KobjAction::Add => b"add",
+            KobjAction::Remove => b"remove",
+            KobjAction::Change => b"change",
+            KobjAction::Move => b"move",
+            KobjAction::Offline => b"offline",
+            KobjAction::Online => b"online",
+            KobjAction::Bind => b"bind",
+            KobjAction::Unbind => b"unbind",
+        }
+    }
+}
+
+/// The fixed inline environment representation of `struct
+/// kobj_uevent_env`. Offsets replace the C envp pointers; the buffer
+/// retains the exact NUL-terminated variable representation used by
+/// `add_uevent_var` and by the raw netlink payload.
+#[derive(Clone, Copy)]
+pub struct UeventEnv {
+    offsets: [u16; UEVENT_NUM_ENVP],
+    pub envp_idx: usize,
+    buf: [u8; UEVENT_BUFFER_SIZE],
+    pub buflen: usize,
+}
+
+impl UeventEnv {
+    pub const fn new() -> Self {
+        Self {
+            offsets: [0; UEVENT_NUM_ENVP],
+            envp_idx: 0,
+            buf: [0; UEVENT_BUFFER_SIZE],
+            buflen: 0,
+        }
+    }
+
+    fn c_bytes(bytes: &[u8]) -> &[u8] {
+        let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+        &bytes[..len]
+    }
+
+    /// `add_uevent_var`: append one C string and its terminating NUL.
+    /// On overflow, retain vsnprintf's truncated bytes at the current
+    /// buffer tail but do not publish an envp entry or advance buflen.
+    pub fn add(&mut self, value: &[u8]) -> i32 {
+        self.add_parts(&[value])
+    }
+
+    /// Append a formatted variable from its literal pieces. This is the
+    /// no_std equivalent of the formatted `add_uevent_var` call sites.
+    pub fn add_parts(&mut self, parts: &[&[u8]]) -> i32 {
+        if self.envp_idx >= UEVENT_NUM_ENVP {
+            return ENOMEM;
+        }
+        let mut value_len = 0usize;
+        for part in parts {
+            let Some(next) = value_len.checked_add(Self::c_bytes(part).len()) else {
+                return ENOMEM;
+            };
+            value_len = next;
+        }
+        let remaining = UEVENT_BUFFER_SIZE - self.buflen;
+        let writable = remaining.saturating_sub(1);
+        let mut written = 0usize;
+        for part in parts {
+            let bytes = Self::c_bytes(part);
+            let take = bytes.len().min(writable.saturating_sub(written));
+            if take != 0 {
+                let dst = self.buflen + written;
+                self.buf[dst..dst + take].copy_from_slice(&bytes[..take]);
+                written += take;
+            }
+            if written == writable {
+                break;
+            }
+        }
+        if remaining != 0 {
+            self.buf[self.buflen + written] = 0;
+        }
+        if value_len >= remaining {
+            return ENOMEM;
+        }
+        self.offsets[self.envp_idx] = self.buflen as u16;
+        self.envp_idx += 1;
+        self.buflen += value_len + 1;
+        0
+    }
+
+    /// Return one variable without its terminating NUL.
+    pub fn get(&self, index: usize) -> Option<&[u8]> {
+        if index >= self.envp_idx {
+            return None;
+        }
+        let start = self.offsets[index] as usize;
+        let end = if index + 1 < self.envp_idx {
+            self.offsets[index + 1] as usize - 1
+        } else {
+            self.buflen - 1
+        };
+        Some(&self.buf[start..end])
+    }
+
+    /// The exact environment bytes appended after `action@devpath\\0`.
+    pub fn raw(&self) -> &[u8] {
+        &self.buf[..self.buflen]
+    }
+
+    /// `zap_modalias_env`: remove every MODALIAS variable while
+    /// preserving the order and bytes of all neighboring variables.
+    pub fn zap_modalias(&mut self) {
+        const PREFIX: &[u8] = b"MODALIAS=";
+        let old_offsets = self.offsets;
+        let mut new_offsets = [0u16; UEVENT_NUM_ENVP];
+        let mut read = 0usize;
+        let mut write = 0usize;
+        let mut new_idx = 0usize;
+        while read < self.envp_idx {
+            let start = old_offsets[read] as usize;
+            let end = if read + 1 < self.envp_idx {
+                old_offsets[read + 1] as usize
+            } else {
+                self.buflen
+            };
+            let is_modalias =
+                end - start >= PREFIX.len() && &self.buf[start..start + PREFIX.len()] == PREFIX;
+            if !is_modalias {
+                let len = end - start;
+                self.buf.copy_within(start..end, write);
+                new_offsets[new_idx] = write as u16;
+                new_idx += 1;
+                write += len;
+            }
+            read += 1;
+        }
+        self.offsets = new_offsets;
+        self.envp_idx = new_idx;
+        self.buflen = write;
+    }
+}
+
+impl Default for UeventEnv {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `kset_uevent_ops.name`: a static bus/class name or NULL.
+pub type UeventNameFn = fn(&KobjectTable, Kid) -> Option<&'static [u8]>;
+/// `kset_uevent_ops.uevent`: add subsystem/device-specific variables.
+pub type UeventFn = fn(&KobjectTable, Kid, &mut UeventEnv) -> i32;
+/// The netlink broadcast seam. The context is owned by the transport;
+/// the message is the raw payload, without an nlmsghdr.
+pub type UeventBroadcastFn = fn(*mut (), &[u8]) -> i32;
 
 /// The ktype legs this era consumes: `release` (kobject.c `t->release`).
 /// `sysfs_ops`/`default_groups`/`child_ns_type`/`namespace`/
@@ -158,10 +326,9 @@ const ZERO_SLOT: KobjSlot = KobjSlot {
 };
 
 /// One kset (≙ `struct kset` {list, list_lock, kobj, uevent_ops};
-/// the list_lock regions are boot-order single-CPU — recorded, and
-/// `uevent_ops` is reduced to the filter leg that can DROP an event;
-/// the add_uevent_var `uevent` hook is env-content (broadcast absent)
-/// — recorded).
+/// the list_lock regions are boot-order single-CPU — recorded. The
+/// filter, subsystem-name and environment callback legs are represented;
+/// the transport is owned by the optional broadcast seam).
 #[derive(Clone, Copy)]
 pub struct KsetRec {
     pub used: bool,
@@ -173,6 +340,10 @@ pub struct KsetRec {
     /// ≙ `uevent_ops->filter` (returns false => event dropped,
     /// kobject_uevent.c:522-529).
     pub filter: Option<fn(&KobjectTable, Kid) -> bool>,
+    /// ≙ `uevent_ops->name` (SUBSYSTEM selection).
+    pub name: Option<UeventNameFn>,
+    /// ≙ `uevent_ops->uevent` (device/bus/class environment legs).
+    pub uevent: Option<UeventFn>,
 }
 
 const ZERO_KSET: KsetRec = KsetRec {
@@ -181,6 +352,8 @@ const ZERO_KSET: KsetRec = KsetRec {
     list_next: HEAD,
     list_prev: HEAD,
     filter: None,
+    name: None,
+    uevent: None,
 };
 
 /// The kobject universe for this boot era (one instance owned by the
@@ -220,6 +393,15 @@ pub struct KobjectTable {
     pub links: [LinkRec; NLINK],
     pub nlinks: usize,
     events: u32,
+    /// `atomic64_t uevent_seqnum`; incremented only after a complete
+    /// environment has been built, just before the broadcast attempt.
+    uevent_seqnum: u64,
+    /// Optional transport for `kobject_uevent_net_broadcast`. A missing
+    /// transport is the upstream empty uevent_sock_list case: the
+    /// environment and sequence number still advance, but there is no
+    /// listener to receive a message and the result is success.
+    uevent_broadcast_context: *mut (),
+    uevent_broadcast: Option<UeventBroadcastFn>,
     /// Opaque OWNER context for ktype release fns whose owner object
     /// lives outside this table (the drivers/base DeviceModel; the
     /// upstream analogue is `container_of` from the kobject to the
@@ -240,6 +422,9 @@ impl KobjectTable {
         links: [LinkRec::ZERO; NLINK],
         nlinks: 0,
         events: 0,
+        uevent_seqnum: 0,
+        uevent_broadcast_context: core::ptr::null_mut(),
+        uevent_broadcast: None,
         owner: core::ptr::null_mut(),
     };
 
@@ -254,6 +439,28 @@ impl KobjectTable {
     }
     fn evt(&mut self, bit: u32) {
         self.events |= bit;
+    }
+
+    /// The current `uevent_seqnum` value (the next successful event
+    /// increments it before formatting `SEQNUM`).
+    pub fn uevent_seqnum(&self) -> u64 {
+        self.uevent_seqnum
+    }
+
+    /// Install the transport used by subsequent uevent broadcasts.
+    ///
+    /// # Safety
+    /// `context` must remain alive and exclusively borrowed by the
+    /// transport for as long as this callback is installed. The callback
+    /// must not reenter this table; the message borrow ends on return.
+    pub unsafe fn set_uevent_broadcast<T>(&mut self, context: &mut T, f: UeventBroadcastFn) {
+        self.uevent_broadcast_context = core::ptr::from_mut(context).cast::<()>();
+        self.uevent_broadcast = Some(f);
+    }
+
+    pub fn clear_uevent_broadcast(&mut self) {
+        self.uevent_broadcast = None;
+        self.uevent_broadcast_context = core::ptr::null_mut();
     }
 
     /// A live slot, if any.
@@ -994,59 +1201,167 @@ impl KobjectTable {
         }
     }
 
-    /// The kobject_uevent_env STATE subset (kobject_uevent.c): the
-    /// `state_remove_uevent_sent` entry leg (:491-494), the kset walk
-    /// (:500-502), the no-kset `-EINVAL` (:504-510), the
-    /// `uevent_suppress` drop (:515-520), the filter drop (:522-529)
-    /// and the `state_add_uevent_sent` KOBJ_ADD switch leg (:585-594).
-    /// The env construction and the netlink broadcast are RECORDED
-    /// ABSENT (no net core until F.12 — upstream uevents with no
-    /// listener are silent drops, so the flag legs are exactly what
-    /// this boot observes).
+    /// `kobject_uevent`: send an event without caller-supplied
+    /// environment extensions.
     pub fn kobject_uevent(&mut self, kid: Kid, action: KobjAction) -> i32 {
+        self.kobject_uevent_env(kid, action, &[])
+    }
+
+    /// `kobject_uevent_env` (kobject_uevent.c:476-645). The early
+    /// REMOVE/kset/suppress/filter legs retain their original ordering;
+    /// only a complete environment reaches the action switch, sequence
+    /// number, and netlink broadcast.
+    pub fn kobject_uevent_env(&mut self, kid: Kid, action: KobjAction, envp_ext: &[&[u8]]) -> i32 {
         if self.slot(kid).is_none() {
             return EINVAL;
         }
         if action == KobjAction::Remove {
-            // :493-494 mark "remove" event done regardless of result
+            // :493-494 mark "remove" event done regardless of result.
             self.slots[kid as usize].state_remove_uevent_sent = true;
         }
-        // :500-502 search the kset we belong to
+        // :500-502 search the kset we belong to.
         let mut top = kid;
         loop {
-            if self.slots[top as usize].kset != NIL {
+            let Some(slot) = self.slot(top) else {
+                return EINVAL;
+            };
+            if slot.kset != NIL {
                 break;
             }
-            let p = self.slots[top as usize].parent;
+            let p = slot.parent;
             if p == NIL {
-                // :504-510 attempted to send uevent without kset
+                // :504-510 attempted to send uevent without kset.
                 return EINVAL;
             }
             top = p;
         }
         if self.slots[kid as usize].uevent_suppress {
-            return 0; // :515-520 uevent_suppress caused the event to drop
+            return 0; // :515-520 uevent_suppress caused the event to drop.
         }
         let ksid = self.slots[top as usize].kset;
-        if let Some(f) = self.ksets[ksid as usize].filter {
+        let Some(krec) = self.krec(ksid) else {
+            return EINVAL;
+        };
+        let (filter, name_fn, uevent_fn, kset_kobj) =
+            (krec.filter, krec.name, krec.uevent, krec.kobj);
+        if let Some(f) = filter {
             if !f(self, kid) {
-                return 0; // :522-529 filter caused the event to drop
+                return 0; // :522-529 filter caused the event to drop.
             }
         }
-        // :531-598 the subsystem/env legs and the switch (:585;
-        // BIND/UNBIND zap_modalias_env :598; the KOBJ_ADD flag at :594 is
-        // the only state this era observes.
+
+        // :531-540 originating subsystem. A NULL name callback result
+        // drops the event before allocating the environment or taking a
+        // sequence number; an empty but non-NULL name is still valid.
+        let mut subsystem_storage = [0u8; NAME_MAX];
+        let subsystem: &[u8] = if let Some(name_fn) = name_fn {
+            match name_fn(self, kid) {
+                Some(name) => name,
+                None => return 0,
+            }
+        } else {
+            let name = self.name(kset_kobj);
+            // The slot representation uses a zero length for an absent
+            // name; kobject_add rejects an empty name, so this is the
+            // unset-subsystem drop leg rather than a fabricated key.
+            if name.is_empty() || name.len() > NAME_MAX {
+                return 0;
+            }
+            subsystem_storage[..name.len()].copy_from_slice(name);
+            &subsystem_storage[..name.len()]
+        };
+
+        // :542-552 complete object path before adding default keys.
+        let mut path = [0u8; PATH_BUF];
+        let Some(path_len) = self.kobject_get_path(kid, &mut path) else {
+            return ENOENT;
+        };
+        let devpath = &path[..path_len];
+        let mut env = UeventEnv::new();
+        let action_string = action.as_bytes();
+        let mut ret = env.add_parts(&[b"ACTION=", action_string]);
+        if ret != 0 {
+            return ret;
+        }
+        ret = env.add_parts(&[b"DEVPATH=", devpath]);
+        if ret != 0 {
+            return ret;
+        }
+        ret = env.add_parts(&[b"SUBSYSTEM=", subsystem]);
+        if ret != 0 {
+            return ret;
+        }
+        // :565-572 caller-provided environment extensions.
+        for var in envp_ext {
+            ret = env.add(var);
+            if ret != 0 {
+                return ret;
+            }
+        }
+        // :574-583 kset-specific device/bus/class variables.
+        if let Some(f) = uevent_fn {
+            ret = f(self, kid, &mut env);
+            if ret != 0 {
+                return ret;
+            }
+        }
+
+        // :585-603 action switch. UNBIND alone removes MODALIAS; BIND
+        // deliberately leaves it in place.
         match action {
             KobjAction::Add => {
                 self.slots[kid as usize].state_add_uevent_sent = true; // :594
             }
-            KobjAction::Bind | KobjAction::Unbind => {
-                // zap_modalias_env — env-only, recorded absent.
-            }
+            KobjAction::Unbind => env.zap_modalias(),
             _ => {}
         }
-        // kobject_event_send / netlink broadcast: RECORDED ABSENT.
-        0
+
+        // :605-609 request and format the next sequence number.
+        self.uevent_seqnum = self.uevent_seqnum.wrapping_add(1);
+        let mut digits = [0u8; 20];
+        let mut first = digits.len();
+        let mut value = self.uevent_seqnum;
+        loop {
+            first -= 1;
+            digits[first] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        ret = env.add_parts(&[b"SEQNUM=", &digits[first..]]);
+        if ret != 0 {
+            return ret;
+        }
+
+        // :611-612 and alloc_uevent_skb: raw `action@devpath\\0` followed
+        // by the environment bytes. netlink_broadcast adds no nlmsghdr.
+        let header_len = action_string.len() + 1 + devpath.len() + 1;
+        let message_len = header_len + env.buflen;
+        if message_len > UEVENT_MESSAGE_SIZE {
+            return ENOMEM;
+        }
+        let mut message = [0u8; UEVENT_MESSAGE_SIZE];
+        message[..action_string.len()].copy_from_slice(action_string);
+        message[action_string.len()] = b'@';
+        let devpath_start = action_string.len() + 1;
+        message[devpath_start..devpath_start + devpath.len()].copy_from_slice(devpath);
+        message[devpath_start + devpath.len()] = 0;
+        message[header_len..message_len].copy_from_slice(env.raw());
+
+        // :308-340 untagged broadcast. With no registered transport the
+        // uevent_sock_list is empty, which is a silent successful drop.
+        // ENOBUFS and ESRCH are explicitly handled as success upstream.
+        if let Some(broadcast) = self.uevent_broadcast {
+            let ret = broadcast(self.uevent_broadcast_context, &message[..message_len]);
+            if ret == ENOBUFS || ret == ESRCH {
+                0
+            } else {
+                ret
+            }
+        } else {
+            0
+        }
     }
 
     /// ≙ `uevent_suppress` setter (`kobject_uevent.h`'s inline; F.8b

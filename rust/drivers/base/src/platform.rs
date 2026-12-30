@@ -6,9 +6,10 @@
 // platform_remove wrappers (platform.c:1481-1524), platform_bus_init
 // (platform.c:1615-1628) and platform_device_add's registration
 // essentials (platform.c:779-812). platform_dev_groups/
-// driver_override sysfs group, resources/ida (DEVID_AUTO), ACPI/OF
-// modalias uevent env, PM (platform_dev_pm_ops) and shutdown legs
-// are recorded absent.
+// driver_override sysfs group, resources/ida (DEVID_AUTO), PM
+// (platform_dev_pm_ops) and shutdown legs are recorded absent. The
+// platform fallback and current single-HID ACPI MODALIAS legs are live;
+// multi-ID/OF companions remain open.
 
 use crate::devcore::DeviceInit;
 use crate::model::*;
@@ -24,6 +25,7 @@ pub static PLATFORM_BUS_TYPE: BusType = BusType {
     driver_override: true, // :1580
     offline_fn: false,
     online_fn: false,
+    uevent: Some(platform_uevent),
 };
 
 /// ≙ `struct device platform_bus = { .init_name = "platform" }`
@@ -33,6 +35,52 @@ pub static PLATFORM_BUS_TYPE: BusType = BusType {
 /// by the kobject_add kset fallback (get_device_parent NULL leg,
 /// core.c:3376-3378). The Did is stored in `DeviceModel::platform_bus`.
 pub const PLATFORM_BUS_NAME: &[u8] = b"platform";
+
+/// ≙ `platform_uevent()` (platform.c:1463-1479). OF is compiled out in
+/// the pinned configuration. The current companion representation has
+/// one HID; a present companion with no IDs deliberately does not fall
+/// through to the platform alias. Multi-ID/OF companions remain an
+/// explicit later-unit obligation, not a truncated substitute.
+pub fn platform_uevent(
+    model: &DeviceModel,
+    _tab: &KobjectTable,
+    did: Did,
+    env: &mut kobject::UeventEnv,
+) -> i32 {
+    let Some(d) = model.dev(did) else {
+        return ENODEV;
+    };
+    let mut buf = [0u8; kobject::UEVENT_BUFFER_SIZE];
+    let mut len = 0usize;
+    if d.acpi_companion {
+        if d.acpi_hid_len == 0 {
+            return 0;
+        }
+        let hid = &d.acpi_hid[..d.acpi_hid_len as usize];
+        for part in [&b"MODALIAS="[..], &b"acpi:"[..], hid, &b":"[..]] {
+            if len + part.len() > buf.len() {
+                return ENOMEM;
+            }
+            buf[len..len + part.len()].copy_from_slice(part);
+            len += part.len();
+        }
+        // __acpi_device_uevent_modalias propagates add_uevent_var's
+        // error instead of ignoring it.
+        return env.add(&buf[..len]);
+    }
+
+    let name = &d.pname[..d.pname_len as usize];
+    for part in [&b"MODALIAS="[..], &b"platform:"[..], name] {
+        if len + part.len() > buf.len() {
+            return ENOMEM;
+        }
+        buf[len..len + part.len()].copy_from_slice(part);
+        len += part.len();
+    }
+    // platform_uevent's fallback ignores add_uevent_var's return value.
+    let _ = env.add(&buf[..len]);
+    0
+}
 
 /// ≙ `platform_match()` (platform.c:1436-1460).
 fn platform_match(model: &DeviceModel, did: Did, vid: Vid) -> i32 {

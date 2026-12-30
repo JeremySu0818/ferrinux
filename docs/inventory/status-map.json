@@ -146,7 +146,8 @@
         "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/",
         "docs/evidence/smp-locking/early-admission-20261230/",
-        "docs/evidence/smp-locking/rcu-offline-bridge-20261230/"
+        "docs/evidence/smp-locking/rcu-offline-bridge-20261230/",
+        "docs/evidence/smp-locking/uevent-netlink-20261230/"
       ]
     },
     "fs": {
@@ -168,7 +169,8 @@
         "rust/net/"
       ],
       "evidence": [
-        "docs/inventory/workspace.tsv"
+        "docs/inventory/workspace.tsv",
+        "docs/evidence/smp-locking/uevent-netlink-20261230/"
       ]
     },
     "security": {
@@ -252,6 +254,7 @@
         "docs/evidence/mm-audit-20261229/",
         "docs/evidence/smp-locking/",
         "docs/evidence/smp-locking/rcu-offline-bridge-20261230/",
+        "docs/evidence/smp-locking/uevent-netlink-20261230/",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/refill-conflict-production.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/replacement-relock.md",

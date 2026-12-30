@@ -18214,9 +18214,12 @@ fn mb34_post_memory_window(zp: usize) {
     // "NET: Registered %s protocol family" with
     // pf_family_names[PF_NETLINK] = "PF_NETLINK/PF_ROUTE"
     // (net/socket.c:193).
-    record(|co| {
-        co.bytes(b"NET: Registered PF_NETLINK/PF_ROUTE protocol family");
-    });
+    // SAFETY: the sole boot-thread owner of F12A_NET at this point.
+    let v4 = unsafe { &mut *core::ptr::addr_of_mut!(F12A_NET) };
+    let mut log = F12aBootLog { n: 0 };
+    if net_core::socket::netlink_proto_init(&mut v4.sock, &mut log) != 0 {
+        panic_model_f12a_net(8);
+    }
 
     // --- L158: audit_init (kernel/audit.c:1737, postcore_initcall
     // :1773, CONFIG_AUDIT=y): str_enabled_disabled(audit_default)
@@ -22057,6 +22060,7 @@ core::arch::global_asm!(
     .long f5_pcibus_class_init - .
     .long f5_pci_driver_init - .
     .long f5_tty_class_init - .
+    .long f_kobject_uevent_init - .
     "#
 );
 
@@ -22959,6 +22963,8 @@ fn f5_initcall_name(f: init::InitcallFn) -> Option<&'static str> {
         Some("pci_driver_init")
     } else if f as *const () == f5_tty_class_init as *const () {
         Some("tty_class_init")
+    } else if f as *const () == f_kobject_uevent_init as *const () {
+        Some("kobject_uevent_init")
     } else if f as *const () == f5_pnp_init as *const () {
         Some("pnp_init")
     } else {
@@ -23112,9 +23118,10 @@ fn panic_model_initcall(what: &'static [u8], detail: u64) -> ! {
 // create_dir collision leg; kernel_kobj becomes load-bearing for the
 // sysfs/driver eras). RECORDED ABSENT (sysfs record, docs/design/
 // f8-kobject-base-notes.md §4): the sysfs_create_group(kernel_attr_
-// group), the kobj_attributes/notes bin files, and the uevent netlink
-// send — all zero-output in this boot; kobject_uevent's STATE flags
-// are live in the crate.
+// group) and the kobj_attributes/notes bin files remain absent. The
+// kobject environment/raw-broadcast path is live in the crate; its
+// transport is installed by the later postcore kobject_uevent_init cell,
+// and no-listener events remain silent.
 // ===========================================================================
 
 /// The boot-era kobject universe (upstream: slab-allocated kobjects;
@@ -24226,6 +24233,12 @@ fn f5_run_postcore_initcalls(zp: usize) {
     let want2 = init::initcall_to_entry(cell2, f5_tty_class_init);
     // SAFETY: as cell0; the level-2 span-shape gate below bounds it.
     let got2 = unsafe { *cell2 };
+    // kobject_uevent_init is the fourth level-2 cell in the pinned
+    // reference table, immediately after tty_class_init.
+    let cell3 = cell0.wrapping_add(3);
+    let want3 = init::initcall_to_entry(cell3, f_kobject_uevent_init);
+    // SAFETY: the fourth cell is inside the level-2 span checked below.
+    let got3 = unsafe { *cell3 };
 
     let levels03: [&[init::InitcallEntry]; 4] = [
         f5_initcall_span(
@@ -24251,10 +24264,10 @@ fn f5_run_postcore_initcalls(zp: usize) {
     }
 
     // Boot-verification gates: the level-2 section holds EXACTLY the
-    // three pinned cells in reference order; every other section this
-    // half walks is empty (the whole table holds exactly six cells —
-    // the three here, the one subsys cell and the two fs cells); the
-    // run entered exactly three callees (or skipped them through REAL
+    // four pinned cells in reference order; every other section this
+    // half walks is empty (the whole table holds exactly seven cells —
+    // the four here, the one subsys cell and the two fs cells); the
+    // run entered exactly four callees (or skipped them through REAL
     // blacklist hits) with no failures and no IF/preempt imbalance;
     // and the registrations SURVIVED the legs: the pci_bus_type bus
     // and the pci_bus class are live in the driver model the
@@ -24272,10 +24285,11 @@ fn f5_run_postcore_initcalls(zp: usize) {
     if got0 != want0
         || got1 != want1
         || got2 != want2
-        || levels03[2].len() != 3
+        || got3 != want3
+        || levels03[2].len() != 4
         || levels03[0].len() + levels03[1].len() + levels03[3].len() != 0
-        || cells != 6
-        || rep.calls + rep.blacklisted != 3
+        || cells != 7
+        || rep.calls + rep.blacklisted != 4
         || rep.failed != 0
         || rep.irq_imbalance != 0
         || rep.preempt_imbalance != 0
@@ -24417,8 +24431,8 @@ fn f5_run_initcalls(zp: usize) {
     // clocksource_done_booting (later windows' initcalls join in their
     // own units); the SUBSYS section holds EXACTLY the one F.11a cell
     // (pnp_init); the EARLY section is empty; the levels 6/7 sections
-    // this half walks are empty and the WHOLE table holds exactly six
-    // cells (the three level-2 cells pinned by
+    // this half walks are empty and the WHOLE table holds exactly seven
+    // cells (the four level-2 cells pinned by
     // f5_run_postcore_initcalls, this one and the two fs cells); and
     // this run entered exactly three callees — or skipped them through
     // REAL blacklist hits, the live legs above — which returned 0 with
@@ -24453,7 +24467,7 @@ fn f5_run_initcalls(zp: usize) {
         || levels47[1].len() != 2
         || levels47[0].len() != 1
         || levels47[2].len() + levels47[3].len() != 0
-        || cells != 6
+        || cells != 7
         || early_rep.calls != 0
         || early_rep.blacklisted != 0
         || rep.calls + rep.blacklisted != 3
@@ -26333,8 +26347,11 @@ fn f12a_inet_init_window(
                 panic_model_f12a_net(14);
             }
         }
-        // g7: the net_families[] registry — exactly PF_UNIX and
-        // PF_INET, the ops identity per the static tags.
+        // g7: the net_families[] registry — PF_NETLINK was registered
+        // by netlink_proto_init before this window when it was not
+        // blacklisted, followed by PF_UNIX and PF_INET; check every ops
+        // identity and allow the pinned no-netlink-initcall variant.
+        let netlink_registered = v4.sock.families[net_core::socket::PF_NETLINK as usize].is_some();
         {
             let mut nfam = 0usize;
             for (i, slot) in v4.sock.families.iter().enumerate() {
@@ -26344,6 +26361,8 @@ fn f12a_inet_init_window(
                         b"unix_family_ops" as &[u8]
                     } else if i == net_core::socket::PF_INET as usize {
                         b"inet_family_ops" as &[u8]
+                    } else if i == net_core::socket::PF_NETLINK as usize {
+                        b"netlink_family_ops" as &[u8]
                     } else {
                         panic_model_f12a_net(15);
                     };
@@ -26352,7 +26371,8 @@ fn f12a_inet_init_window(
                     }
                 }
             }
-            if nfam != 2 {
+            let expected_families = if netlink_registered { 3 } else { 2 };
+            if nfam != expected_families {
                 panic_model_f12a_net(15);
             }
         }
@@ -27408,6 +27428,7 @@ static F11_PNP_BUS: base::model::BusType = base::model::BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
+    uevent: None,
 };
 
 /// ≙ `static struct pnp_driver serial_pnp_driver` (8250_pnp.c:
@@ -27952,6 +27973,7 @@ static F11C_SERIO_BUS: base::model::BusType = base::model::BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
+    uevent: None,
 };
 
 /// ≙ `static struct serio_driver atkbd_driver` (atkbd.c:1404-1410,
@@ -36387,6 +36409,35 @@ static mut F25C_GENL: net_core::genetlink::GenlRegistry = net_core::genetlink::G
 static mut F25C_P9: net_core::families::P9Client = net_core::families::P9Client::new();
 static mut F25C_DNS: security_keys::KeyTypes = security_keys::KeyTypes::new();
 static mut F25C_IRC: net_core::families::NfHelpers = net_core::families::NfHelpers::new();
+
+/// Transport callback from kobject's raw uevent payload to the live
+/// NETLINK_KOBJECT_UEVENT socket and its group-1 listeners.
+fn f_uevent_broadcast(context: *mut (), message: &[u8]) -> i32 {
+    if context.is_null() {
+        return -22;
+    }
+    // SAFETY: set_uevent_broadcast's context invariant pins this static
+    // for the entire interval in which the callback is installed.
+    let netlinks = unsafe { &mut *(context as *mut net_core::families::NetlinkSockets) };
+    netlinks.uevent_broadcast(message)
+}
+
+/// `kobject_uevent_init` (lib/kobject_uevent.c:824-830), registered as
+/// the fourth postcore cell after tty_class_init in the pinned table.
+#[no_mangle]
+fn f_kobject_uevent_init() -> i32 {
+    // SAFETY: single boot thread; both statics outlive the callback and
+    // are accessed by this sole writer at the initcall position.
+    let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+    if let Err(error) = netlinks.uevent_init() {
+        return error;
+    }
+    // SAFETY: F25C_NETLINKS remains alive and is not concurrently
+    // borrowed; the callback never reenters F8A_KOBTAB.
+    unsafe { tab.set_uevent_broadcast(netlinks, f_uevent_broadcast) };
+    0
+}
 
 /// The out-of-model boundary (F.25c): a family registration
 /// fails or the fixture state drifted. NEVER on the golden path.

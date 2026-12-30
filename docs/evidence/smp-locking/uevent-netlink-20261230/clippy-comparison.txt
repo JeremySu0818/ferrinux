@@ -1,0 +1,19 @@
+Normalized Clippy diagnostic comparison — uevent/MODALIAS
+
+Baseline: isolated git archive of HEAD 7e1fd73fc80e7f21986db2c6bacf4d936601f42c.
+The ignored xtask-generated build_info_gen.rs was supplied only to make the
+baseline payload buildable; it is not staged or treated as implementation input.
+Current: staged uevent/MODALIAS snapshot.
+Commands: cargo clippy --locked -p kernel-x86-64 --all-targets --target x86_64-unknown-none;
+cargo clippy --locked -p kobject --all-targets; cargo clippy --locked -p drivers-base --all-targets;
+cargo clippy --locked -p net-core --all-targets.
+
+Payload baseline diagnostics: 44
+Payload current diagnostics: 44
+New or increased diagnostics: none
+Normalized multisets identical: true
+kobject baseline/current: 0/0; drivers-base: 0/0; net-core: 0/0
+
+The comparison ignores source line numbers but retains diagnostic text and path.
+Two initial baseline attempts failed from temporary-target quota/export issues;
+the successful sequential baseline and its receipts are retained separately.

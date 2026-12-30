@@ -1,0 +1,4 @@
+Matrix job: 5889bc1c72a6 (exit 0; 20/20 DIFF-PASS)
+Image tested by every metadata record: af61344fbfa0b57abbcc38a50f33f3d786afdcf7959d3a9db544a6c631b7a901
+All eight boots reached model on attempt 1; no model panic.
+Status: HISTORICAL/SUPERSEDED. A subsequent main.rs edit removed an unconditional late socket assertion to preserve initcall-blacklist behavior. The current source no longer matches this image; do not use this matrix as final-candidate verification.

@@ -39,8 +39,10 @@ PC `/init`; matrix `500a69843afb` 20/20.
 
 Early admission: workspace 2,268; image `58250b01…`; matrix `3796b3c2e2bd` 20/20.
 SLUB RCU bridge: workspace 2,270; image `21ac9765…`; matrix `4a0ac5e7ab6d` 20/20.
-Controlled differentials pass; early timing/workqueue, type-2, RCU/IRQ/uevent/online
-and other SMP gates remain open.  `docs/evidence/smp-locking/`.
+Uevent/MODALIAS: partial platform/single-HID transport; image `ed25dcae…`,
+workspace 2,275 and matrix `08788e927025` 20/20. CPU/PCI/auxiliary and multi-ID
+ACPI/OF MODALIAS, general socket/sysfs, RCU/IRQ/online, early timing and type-2
+remain open.  `docs/evidence/smp-locking/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296

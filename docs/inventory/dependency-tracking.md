@@ -63,6 +63,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   differential matches.  Full RCU/IRQ/uevent and other SMP gates remain open;
   `smp` and `grace` stay `recheck`.  Evidence:
   `docs/evidence/smp-locking/rcu-offline-bridge-20261230/`.
+- The uevent/MODALIAS unit connects raw kobject environments and platform/
+  single-HID aliases to NETLINK_KOBJECT_UEVENT group-1 queues, with the
+  pinned fourth postcore initcall and real PF_NETLINK registration. Final
+  image `ed25dcae…` passes workspace 2,275 tests and matrix `08788e927025`
+  20/20. CPU/PCI/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/
+  sysfs, listener lifecycle and full RCU/IRQ/online gates remain open;
+  `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/uevent-netlink-20261230/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

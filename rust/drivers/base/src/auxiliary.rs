@@ -20,6 +20,8 @@ pub static AUXILIARY_BUS_TYPE: BusType = BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
+    // No auxiliary-device producer exists in this model window yet.
+    uevent: None,
 };
 
 /// ≙ `auxiliary_match()` (auxiliary.c:191-197):

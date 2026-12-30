@@ -1,0 +1,23 @@
+{
+  "id": "08788e927025",
+  "state": "passed",
+  "started": 1798631445.6582835,
+  "head": "7e1fd73fc80e7f21986db2c6bacf4d936601f42c",
+  "snapshot": "live",
+  "why": "Final blacklist-compatible Q35 matrix for uevent",
+  "work": "Update final-candidate evidence names and review the conditional registry gate",
+  "resume": "Inspect final2 matrix logs, comparisons, attempts and image identity; then finish review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh uevent-final2-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-uevent-final2-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4093815,
+  "exit": 0,
+  "ended": 1798631460.595434,
+  "delivered_at": 1798631460.730574
+}

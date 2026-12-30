@@ -1,0 +1,6 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Checking kobject v0.0.0 (/home/jeremy/ferrinux/rust/lib/kobject)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s

@@ -15,9 +15,9 @@
 //!   core eras); the goto-rollback chain mirrored exactly.
 //!   `device_uevent_ops` (core.c:2793-2797) rides devices_kset — its
 //!   dev_uevent_filter keys on `device_ktype`, which only exists with
-//!   the device core (F.8b-ii): the filter slot stays unset until the
-//!   leg lands (RECORDED; no uevent can traverse these ksets before
-//!   devices exist).
+//!   the device core (F.8b-ii): filter/name/environment slots stay unset
+//!   until that leg lands; no device uevent can traverse the kset before
+//!   devices exist.
 //! * `buses_init` (bus.c:1487-1502): bus_kset "bus" + system_kset
 //!   "system" parented on devices_kset->kobj, with the
 //!   kset_unregister(bus_kset) rollback leg (the upstream pr_err
@@ -121,6 +121,8 @@ pub fn devices_init(tab: &mut KobjectTable, reg: &mut BaseRegistry) -> i32 {
     // kobject-uevent walk, only for DEVICE_KTYPE kobjects — set the
     // field here (same state by the time any device uevent runs).
     tab.ksets[reg.devices_kset as usize].filter = Some(model::dev_uevent_filter);
+    tab.ksets[reg.devices_kset as usize].name = Some(model::dev_uevent_name);
+    tab.ksets[reg.devices_kset as usize].uevent = Some(model::dev_uevent);
     reg.dev_kobj = tab.kobject_create_and_add(b"dev", NIL);
     if reg.dev_kobj == NIL {
         goto_dev_kobj_err(tab, reg);

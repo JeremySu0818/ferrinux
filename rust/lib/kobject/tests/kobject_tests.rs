@@ -8,6 +8,28 @@ fn table() -> KobjectTable {
     KobjectTable::NEW
 }
 
+#[derive(Default)]
+struct Capture {
+    messages: Vec<Vec<u8>>,
+    result: i32,
+}
+
+fn capture_broadcast(context: *mut (), message: &[u8]) -> i32 {
+    // SAFETY: each test installs its own live Capture for the synchronous
+    // callback interval and does not move it until the callback is cleared.
+    let capture = unsafe { &mut *(context as *mut Capture) };
+    capture.messages.push(message.to_vec());
+    capture.result
+}
+
+fn test_uevent_name(_tab: &KobjectTable, _kid: Kid) -> Option<&'static [u8]> {
+    Some(b"testbus")
+}
+
+fn test_uevent(_tab: &KobjectTable, _kid: Kid, env: &mut UeventEnv) -> i32 {
+    env.add(b"MODALIAS=platform:demo")
+}
+
 /// A static ktype with a counting release, to observe the
 /// `t->release(kobj)` leg (kobject.c:689-694).
 static mut RELEASES: u32 = 0;
@@ -259,6 +281,8 @@ fn kset_register_without_ktype_takes_pr_err_leg() {
         list_next: HEAD,
         list_prev: HEAD,
         filter: None,
+        name: None,
+        uevent: None,
     };
     assert_eq!(t.kset_register(0), -22);
     assert_eq!(t.events(), EV_KSET_NO_KTYPE);
@@ -411,4 +435,92 @@ fn collision_error_path_leaves_kset_membership_clean() {
         cur = t.slots[cur as usize].entry_next;
     }
     assert_eq!(n, 1);
+}
+
+#[test]
+fn uevent_env_builds_raw_payload_and_unbind_zaps_modalias() {
+    let mut t = table();
+    let ks = t.kset_create_and_add(b"ksetB", NIL);
+    t.ksets[ks as usize].name = Some(test_uevent_name);
+    t.ksets[ks as usize].uevent = Some(test_uevent);
+    let k = t.kobject_create();
+    t.slots[k as usize].kset = ks;
+    assert_eq!(t.kobject_add(k, NIL, Some(b"child")), 0);
+    let mut capture = Capture::default();
+    // SAFETY: capture remains at a stable address for this synchronous test.
+    unsafe { t.set_uevent_broadcast(&mut capture, capture_broadcast) };
+
+    assert_eq!(
+        t.kobject_uevent_env(k, KobjAction::Change, &[b"EXTRA=value"]),
+        0
+    );
+    let expected = b"change@/ksetB/child\0ACTION=change\0DEVPATH=/ksetB/child\0SUBSYSTEM=testbus\0EXTRA=value\0MODALIAS=platform:demo\0SEQNUM=1\0";
+    assert_eq!(capture.messages[0], expected);
+    assert_eq!(t.uevent_seqnum(), 1);
+
+    assert_eq!(t.kobject_uevent(k, KobjAction::Add), 0);
+    assert!(t.slot(k).unwrap().state_add_uevent_sent);
+    assert_eq!(t.uevent_seqnum(), 2);
+    assert!(capture.messages[1].starts_with(b"add@/ksetB/child\0"));
+
+    assert_eq!(t.kobject_uevent(k, KobjAction::Unbind), 0);
+    assert_eq!(t.uevent_seqnum(), 3);
+    assert!(!capture.messages[2]
+        .windows(b"MODALIAS=".len())
+        .any(|window| window == b"MODALIAS="));
+
+    let before = t.uevent_seqnum();
+    let messages = capture.messages.len();
+    t.kobject_uevent_suppress(k, true);
+    assert_eq!(t.kobject_uevent(k, KobjAction::Add), 0);
+    assert_eq!(t.uevent_seqnum(), before);
+    assert_eq!(capture.messages.len(), messages);
+
+    // An empty uevent_sock_list still builds the environment and takes
+    // a sequence number, but has no listener and returns success.
+    t.kobject_uevent_suppress(k, false);
+    t.clear_uevent_broadcast();
+    assert_eq!(t.kobject_uevent(k, KobjAction::Change), 0);
+    assert_eq!(t.uevent_seqnum(), before + 1);
+    assert_eq!(capture.messages.len(), messages);
+}
+
+#[test]
+fn uevent_broadcast_errors_and_environment_capacity_are_observable() {
+    let mut t = table();
+    let ks = t.kset_create_and_add(b"ksetB", NIL);
+    let k = t.kobject_create();
+    t.slots[k as usize].kset = ks;
+    assert_eq!(t.kobject_add(k, NIL, Some(b"child")), 0);
+    let mut capture = Capture::default();
+    // SAFETY: as in the preceding synchronous capture test.
+    unsafe { t.set_uevent_broadcast(&mut capture, capture_broadcast) };
+    capture.result = -105;
+    assert_eq!(t.kobject_uevent(k, KobjAction::Change), 0);
+    capture.result = -3;
+    assert_eq!(t.kobject_uevent(k, KobjAction::Change), 0);
+    capture.result = -5;
+    assert_eq!(t.kobject_uevent(k, KobjAction::Change), -5);
+    assert_eq!(t.uevent_seqnum(), 3);
+
+    let mut env = UeventEnv::new();
+    assert_eq!(env.add(&[b'x'; UEVENT_BUFFER_SIZE]), -12);
+    assert_eq!(env.buflen, 0);
+    assert_eq!(env.envp_idx, 0);
+    assert_eq!(env.add(b"OK=1"), 0);
+    assert_eq!(env.get(0), Some(&b"OK=1"[..]));
+
+    let mut env = UeventEnv::new();
+    for var in [
+        &b"A=1"[..],
+        &b"MODALIAS=one"[..],
+        &b"B=2"[..],
+        &b"MODALIAS=two"[..],
+        &b"C=3"[..],
+    ] {
+        assert_eq!(env.add(var), 0);
+    }
+    env.zap_modalias();
+    assert_eq!(env.raw(), b"A=1\0B=2\0C=3\0");
+    assert_eq!(env.envp_idx, 3);
 }

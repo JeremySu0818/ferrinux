@@ -1,0 +1,16 @@
+{
+  "id": "2c98ff7f5010",
+  "state": "passed",
+  "started": 1798631213.4985952,
+  "head": "7e1fd73fc80e7f21986db2c6bacf4d936601f42c",
+  "snapshot": "live",
+  "why": "Final Q35 matrix for uevent and MODALIAS",
+  "work": "Write the partial-obligation inventory and preserve the final workspace evidence",
+  "resume": "Inspect final matrix logs, comparisons, attempts and image identity; then complete review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh uevent-final-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-uevent-final-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "exit": 0,
+  "ended": 1798631228.187472,
+  "delivered_at": 1798631228.3079789
+}
