@@ -12,7 +12,7 @@ Earlier committed SMP/RCU/ACPI units and their matrices remain recorded in
 remain open. Partial platform/PCI uevent images `ed25dcae…` and `d56f5c5d…`
 retain their historical 20/20 matrices and running-differential evidence.
 
-Current CPU candidate: `x86-cpuid` implements raw/scattered/speculation
+Committed `b453117e`: `x86-cpuid` implements raw/scattered/speculation
 collection, dependencies, forced masks, AMD family-0x0f canonicalization and
 SMP reduction; other vendor/family paths return `Unsupported`. Image
 `81eb4fac…` passes `xtask verify`; `RUN-final.log` passes 2,286 tests and

@@ -1,8 +1,8 @@
 # x86 capability producer and CPU MODALIAS — 2026-12-30
 
-Status: **partial, uncommitted candidate**. The active `smp` obligation remains
-`recheck`. This is not a claim of complete x86, SMP, userspace-netlink, or
-system-wide MODALIAS parity.
+Status: **partial, committed as `b453117e`**. The active `smp` obligation
+remains `recheck`. This is not a claim of complete x86, SMP, userspace-netlink,
+or system-wide MODALIAS parity.
 
 ## Implemented contract
 
