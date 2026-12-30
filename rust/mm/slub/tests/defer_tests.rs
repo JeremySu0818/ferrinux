@@ -1409,3 +1409,82 @@ fn deferred_post_commit_error_does_not_retry_a_returned_object() {
         }
     }
 }
+
+#[test]
+fn explicit_cpu_delivery_routes_rcu_to_target_cpu() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let mut rcu_cache = test_cache("defer-rcu");
+    rcu_cache.flags = slub::cache::SLAB_TYPESAFE_BY_RCU;
+    rcu_cache.min_partial = 0;
+    let a = state.registry.insert(rcu_cache).unwrap();
+    state.barns[a as usize].allocated = true;
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 945)
+        .unwrap();
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        a,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    let s = *state.registry.get(a).unwrap();
+    let mut objects = [0u64; 1];
+    alloc_from_new_slab(
+        &mut model,
+        &mut state.node_lists[a as usize],
+        &s,
+        slab.base_pfn,
+        &mut objects,
+        1,
+    )
+    .unwrap();
+    let sheaf = state.sheaf_pool.alloc(a, 4).unwrap();
+    assert_eq!(state.current_cpu, 0);
+
+    defer_free_on_cpu(&state, 1, a, objects[0]).unwrap();
+    defer_rcu_sheaf_on_cpu(&state, 1, a, sheaf).unwrap();
+    assert_eq!(
+        run_deferred_work_on_cpu(&mut state, &mut model, 1, &[ZONE_DMA]),
+        Ok((1, 1))
+    );
+    assert_eq!(state.current_cpu, 0);
+    assert_eq!(
+        state.rcu_for_cpu_ref(0).unwrap().pending_len(),
+        0,
+        "CPU0 must not receive CPU1's deferred RCU callbacks"
+    );
+    assert_eq!(
+        state.rcu_for_cpu_ref(1).unwrap().pending_len(),
+        2,
+        "both the RCU slab and sheaf belong to CPU1"
+    );
+
+    // Independent SharedSlub probe: fill CPU0's RCU queue to capacity while
+    // CPU1's queue is empty. Running CPU1 delivery must use CPU1, not CPU0.
+    let mut model2 = seeded_model();
+    let mut state2 = SlubState::new();
+    let (b, _, _) = setup_with_objects(&mut state2, &mut model2, 946, 0);
+    for _ in 0..slub::rcu::RCU_QUEUE_CAP {
+        let filler = state2.sheaf_pool.alloc(b, 4).unwrap();
+        state2
+            .rcu_for_cpu(0)
+            .unwrap()
+            .call_rcu(RcuKind::Sheaf(filler, b))
+            .unwrap();
+    }
+    let cpu1_sheaf = state2.sheaf_pool.alloc(b, 4).unwrap();
+    let shared = SharedSlub::new(state2, model2);
+    shared.defer_rcu_sheaf_on_cpu(1, b, cpu1_sheaf).unwrap();
+    assert_eq!(
+        shared.run_deferred_work_on_cpu(1, &[ZONE_DMA]),
+        Ok((0, 1)),
+        "SharedSlub CPU1 delivery must enqueue onto CPU1's empty RCU queue"
+    );
+    assert_eq!(shared.sheaf_pending_len_on_cpu(1).unwrap(), 0);
+}

@@ -1231,13 +1231,16 @@ pub fn node_cache() -> Guard<XaNodeCache> {
 pub unsafe fn xa_env_reset(cap: usize) {
     node_cache().rebuild(cap);
     {
-        let cpu = rcu_data_this_cpu();
+        let cpus = rcu_data_cpus();
         // SAFETY: this reset is serialized and every previous callback queue
         // and reader has been abandoned, as required by this function's
-        // contract.  The handle comes from the cell, not a mutable bank borrow.
+        // contract.  Every per-CPU cell is reset and CPU 0's cblist is
+        // initialized in place for single-CPU callers.
         unsafe {
-            cpu.cell().reset();
-            let mut rdp = cpu.handle();
+            for cell in cpus.iter() {
+                cell.reset();
+            }
+            let mut rdp = cpus[0].handle();
             rdp.cblist.init();
         }
     }

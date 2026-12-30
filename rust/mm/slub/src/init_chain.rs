@@ -1005,6 +1005,9 @@ pub fn bootstrap_cache_sheaves_with_cpus(
     cache_id: u32,
     nr_possible_cpus: usize,
 ) -> Result<(), SlabError> {
+    if nr_possible_cpus > NR_POSSIBLE_CPUS {
+        return Err(SlabError::CpuOutOfRange(nr_possible_cpus));
+    }
     // [1. the VM_WARN gate — the caller's check (recorded).]
     let s = sheaf::cache_snapshot(state, cache_id)?;
     let args = KmemCacheArgs::new(); // empty_args = {} (:8676).

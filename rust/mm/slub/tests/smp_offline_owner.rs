@@ -754,3 +754,195 @@ fn owner_rejects_duplicate_rcutree_callback() {
         Err(SlabError::CpuhpBusy(CPUHP_RCUTREE_PREP))
     );
 }
+
+#[test]
+fn owner_retry_skips_completed_slub_migration() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    rcu::gp::gp_state().reset_scenario();
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+    RETRY_CALLS.store(0, Ordering::SeqCst);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 905)
+        .unwrap();
+    let mut state = SlubState::new();
+    let _cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    state
+        .cpuhp
+        .setup_state_nocalls(42, Some("retry-control"), None, Some(fail_once_control))
+        .unwrap();
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &[ZONE_DMA], 1, 0, &mut owner),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert!(owner.callbacks_migrated());
+
+    // Even if a stray callback is present on the dead CPU before retry, a
+    // completed migration must be idempotent and not migrate a second time.
+    state
+        .rcu_for_cpu(1)
+        .unwrap()
+        .call_rcu(RcuKind::Barrier(777))
+        .unwrap();
+    let before_dst = state.rcu_for_cpu_ref(0).unwrap().pending_len();
+    cpuhp_offline_with_owner(&mut state, &mut model, &[ZONE_DMA], 1, 0, &mut owner).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), before_dst);
+    drop(owner);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
+}
+
+#[test]
+fn migrated_pending_callback_waits_for_destination_grace_period() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    rcu::gp::gp_state().reset_scenario();
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: fresh serialized scenario abandons prior callback heads.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 900)
+        .unwrap();
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().completed_gp, 1);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().completed_gp, 0);
+
+    // An RCU reader on CPU0 spans CPU1's pending deferral and offline handoff.
+    task::rcu_read_lock();
+
+    state.current_cpu = 1;
+    let slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, slab.base_pfn).unwrap();
+    state.current_cpu = 0;
+
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+    cpuhp_offline_with_owner(&mut state, &mut model, &[ZONE_DMA], 1, 0, &mut owner).unwrap();
+    drop(owner);
+
+    assert_eq!(
+        slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::RcuGracePending)
+    );
+    assert!(
+        slabmem::is_slab(&model, slab.base_pfn),
+        "migrated pending slab must survive while reader holds rcu_read_lock"
+    );
+
+    task::rcu_read_unlock();
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert!(!slabmem::is_slab(&model, slab.base_pfn));
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+}
+
+#[test]
+fn migrated_higher_generation_source_drains_without_stall() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    rcu::gp::gp_state().reset_scenario();
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: fresh serialized scenario abandons prior callback heads.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 901)
+        .unwrap();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 902)
+        .unwrap();
+    let mut state = SlubState::new();
+    let cache = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+
+    // CPU1 advances two grace periods while CPU0 remains at completed_gp == 0.
+    state.current_cpu = 1;
+    let done_slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    synchronize_rcu(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, done_slab.base_pfn).unwrap();
+    // Advance CPU1's completed_gp so done_slab is DONE on CPU1, then enqueue
+    // a pending slab at stamp 3.
+    state.rcu_for_cpu(1).unwrap().completed_gp = 2;
+    let pend_slab = new_slab(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        cache,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .unwrap();
+    free_slab_deferred(&mut state, &mut model, cache, pend_slab.base_pfn).unwrap();
+    state.current_cpu = 0;
+
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+    cpuhp_offline_with_owner(&mut state, &mut model, &[ZONE_DMA], 1, 0, &mut owner).unwrap();
+    drop(owner);
+
+    slub::rcu::rcu_barrier(&mut state, &mut model, &[ZONE_DMA]).unwrap();
+    assert!(!slabmem::is_slab(&model, done_slab.base_pfn));
+    assert!(!slabmem::is_slab(&model, pend_slab.base_pfn));
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+}

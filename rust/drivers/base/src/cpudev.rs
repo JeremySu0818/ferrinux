@@ -620,17 +620,20 @@ impl CpuHotplugState {
         }
         match offset {
             CPU_FLAGS_OFFSET_RW => {
+                if value & 8 != 0 && !allow_eject {
+                    return Err(SlabError::RcuCpuUnavailable(self.selector));
+                }
                 let rec = &mut self.cpus[self.selector];
                 if value & 2 != 0 {
                     rec.inserting = false;
-                } else if value & 4 != 0 {
+                }
+                if value & 4 != 0 {
                     rec.removing = false;
-                } else if value & 8 != 0 {
-                    if !allow_eject {
-                        return Err(SlabError::RcuCpuUnavailable(self.selector));
-                    }
+                }
+                if value & 8 != 0 {
                     rec.fw_remove = false;
-                } else if value & 16 != 0 {
+                }
+                if value & 16 != 0 {
                     rec.fw_remove = true;
                 }
             }
@@ -714,17 +717,21 @@ impl CpuHotplugState {
 
             // A failed walk can leave the architecture mask clear while
             // CPUHP rollback has restored the numeric state.  That is still
-            // the same transition, not a fresh online/offline cycle.  Only a
-            // fully online entry state starts a new request; a conflicting
-            // partial request is rejected rather than silently changing its
-            // destination or owner.
+            // the same transition, not a fresh online/offline cycle.  An
+            // unfinished transition for another CPU must remain serialized
+            // rather than being erased by a fresh request for `cpu`.
+            if self
+                .transition
+                .as_ref()
+                .is_some_and(|transition| transition.cpu != cpu)
+            {
+                return Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive));
+            }
             let fresh = state.cpuhp.cpu_state[cpu] == CPUHP_ONLINE && state.cpu_online[cpu];
             if fresh {
                 self.transition = None;
             } else if self.transition.as_ref().is_some_and(|transition| {
-                transition.cpu != cpu
-                    || transition.destination != destination
-                    || transition.task_id != task_id
+                transition.destination != destination || transition.task_id != task_id
             }) {
                 return Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive));
             }

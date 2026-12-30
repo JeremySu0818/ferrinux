@@ -14,7 +14,7 @@ use crate::cache::KmemCache;
 use crate::defer::{
     defer_free_on_cpu as defer_free_on_cpu_impl,
     defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl, deliver_queued_object,
-    deliver_sheaf as deliver_sheaf_impl,
+    deliver_queued_sheaf,
 };
 use crate::free::try_free_to_pcs;
 use crate::lock::{CpuLock, CpuState};
@@ -1018,17 +1018,11 @@ impl<'a> SharedSlub<'a> {
                 };
                 {
                     let _guard = self.guard();
-                    // SAFETY: `_guard` grants exclusive state access for the
-                    // single RCU enqueue operation.
+                    // SAFETY: `_guard` grants exclusive state access for both
+                    // the RCU enqueue onto `cpu` and retirement of the claimed
+                    // sheaf entry.
                     let state = unsafe { &mut *self.state.get() };
-                    deliver_sheaf_impl(state, cache_id, sheaf_id)?;
-                }
-                {
-                    let _guard = self.read_guard();
-                    // SAFETY: `_guard` excludes whole-state mutation while
-                    // the successful RCU hand-off is completed.
-                    let state = unsafe { &*self.state.get() };
-                    state.deferred[cpu].finish_sheaf_delivery();
+                    deliver_queued_sheaf(state, cpu, cache_id, sheaf_id)?;
                 }
                 sheaf_count += 1;
             }

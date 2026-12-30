@@ -142,3 +142,33 @@ RUN-slub passed 2,322 tests. The slub crate passed 400 release tests,
 fmt and Clippy. Image cdf28d45 passed verify, 20 Q35 comparisons without
 retries and the PC comparison above. See slub-results.tar.gz and use
 control.trace and control.serial from pc-results.tar.gz for compare.py.
+
+## SLUB RCU migration, deferred delivery and CPU hotplug
+
+At 3cc5f7f2 six host regressions failed (`before.log` in `rcu-results.tar.gz`):
+`run_deferred_work_on_cpu` and `SharedSlub::run_deferred_work_on_cpu` routed
+`SLAB_TYPESAFE_BY_RCU` frees to `state.current_cpu` rather than the explicit
+target CPU; `RcuOfflineOwner::migrate_slub_callbacks` did not guard against
+re-migration after `callbacks_migrated`; `migrate_rcu_callbacks` copied raw
+source GP stamps into the destination queue instead of translating them into
+the destination's `completed_gp` coordinate space (`rcu_segcblist.c:607-638`),
+allowing premature reclamation under an active reader or stalling barriers when
+`src.completed_gp > dst.completed_gp`; `CpuHotplugState::remove_cpu` cleared an
+unfinished transition for another CPU on rejection; and `CPU_FLAGS_OFFSET_RW`
+handled combined event bits with `else if` instead of independent masks. In
+addition, `CpuIrqGuard` in `cpuhp.rs` was replaced with a safe `&mut SlubState`
+guard (eliminating raw-pointer aliasing UB), `run_deferred_work_inner` gained a
+Drop unwind guard for IRQ/work/delivery state, `SharedSlub::run_deferred_work_shared`
+enqueues and retires sheaves under one exclusive guard, `bootstrap_cache_sheaves_with_cpus`
+validates `nr_possible_cpus` up front, and `xa_env_reset` clears all per-CPU
+XArray RCU queues.
+
+Three local expectations in `rust/mm/slub/tests/rcu_tests.rs` were updated to
+match destination-translated GP stamps. `RUN-rcu.log.gz` passed 2,328 workspace
+tests (0 failed, 0 ignored); `slub`, `drivers-base` and `xarray` passed 526
+release tests, Clippy (`-D warnings`) and changed-file `rustfmt --check`
+(pre-existing formatting debt in untouched `drivers/base/tests/system_tests.rs`
+remains outside this patch). Image `f44c15b0` passed `xtask verify` and
+`review85rcu` Q35 matrix (20/20, eight first attempts). See `rcu-results.tar.gz`
+for pre-repair failures, build/verify/matrix logs and receipts. Live SMP
+scheduling, real IRQ delivery, full online/hot-add and non-Q35 remain open.

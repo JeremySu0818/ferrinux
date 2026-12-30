@@ -497,6 +497,83 @@ pub fn run_deferred_work(
     run_deferred_work_on_cpu(state, model, cpu, zonelist)
 }
 
+/// Route slow-free RCU deferrals to the delivery CPU without changing the
+/// caller's `current_cpu` execution context.
+struct CpuFreeState<'a> {
+    state: &'a mut SlubState,
+    cpu: usize,
+}
+
+impl crate::sheaf::sealed::Sealed for CpuFreeState<'_> {}
+
+impl SlabFreeState for CpuFreeState<'_> {
+    fn cache_snapshot(&self, cache_id: u32) -> Result<crate::cache::KmemCache, SlabError> {
+        cache_snapshot(self.state, cache_id)
+    }
+
+    fn node_lists(&mut self) -> &mut [crate::slab::NodeLists; crate::slab::CACHE_CAP] {
+        &mut self.state.node_lists
+    }
+
+    fn rcu(&mut self) -> &mut crate::rcu::RcuQueue {
+        self.state
+            .rcu_for_cpu(self.cpu)
+            .expect("deferred delivery CPU out of range")
+    }
+
+    fn defer_slab_rcu(
+        &mut self,
+        model: &mut BuddyObjModel<'_>,
+        pfn: u64,
+        cache_id: u32,
+    ) -> Result<(), SlabError> {
+        let (queue, barriers) = self.state.rcu_and_barriers(self.cpu)?;
+        queue.defer_slab_ctx(
+            pfn,
+            cache_id,
+            &mut crate::rcu::RcuContextMut::new(model, barriers),
+        )
+    }
+
+    fn validate_slab_defer_rcu(
+        &mut self,
+        model: &BuddyObjModel<'_>,
+        pfn: u64,
+    ) -> Result<(), SlabError> {
+        let (queue, barriers) = self.state.rcu_and_barriers(self.cpu)?;
+        let context = crate::rcu::RcuContext::new(model, barriers);
+        queue.validate_slab_defer_ctx(pfn, &context)
+    }
+
+    fn vmstat(&mut self) -> &mut crate::slab::SlabVmstat {
+        &mut self.state.vmstat
+    }
+
+    fn record_restore_error(&self, error: SlabError) {
+        self.state.set_restore_error(error);
+    }
+}
+
+/// Complete irq_work cleanup and restore IRQ state on every exit, including
+/// unwinding, for serialized `run_deferred_work_on_cpu`.
+struct DeferredDeliveryGuard<'a> {
+    state: &'a mut SlubState,
+    cpu: usize,
+    saved_irq: bool,
+    rearm: bool,
+}
+
+impl Drop for DeferredDeliveryGuard<'_> {
+    fn drop(&mut self) {
+        if self.rearm {
+            self.state.deferred[self.cpu].rearm_delivery();
+        }
+        self.state.deferred[self.cpu].finish_irq_work();
+        self.state.cpus[self.cpu].restore_interrupts_enabled(self.saved_irq);
+        self.state.deferred[self.cpu].release_delivery();
+    }
+}
+
 fn run_deferred_work_inner(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -506,14 +583,15 @@ fn run_deferred_work_inner(
     if !state.deferred[cpu].begin_delivery() {
         return Ok((0, 0));
     }
-    let irq = state.cpus[cpu].replace_interrupts_enabled(false);
-    let result = deferred_percpu_work_fn(state, model, cpu);
-    if result.is_err() {
-        state.deferred[cpu].rearm_delivery();
-    }
-    state.deferred[cpu].finish_irq_work();
-    state.cpus[cpu].restore_interrupts_enabled(irq);
-    state.deferred[cpu].release_delivery();
+    let saved_irq = state.cpus[cpu].replace_interrupts_enabled(false);
+    let mut guard = DeferredDeliveryGuard {
+        state,
+        cpu,
+        saved_irq,
+        rearm: true,
+    };
+    let result = deferred_percpu_work_fn(&mut *guard.state, model, cpu);
+    guard.rearm = result.is_err();
     result
 }
 
@@ -524,7 +602,8 @@ pub fn deliver_object(
     _cache_id: u32,
     object: u64,
 ) -> Result<(), SlabError> {
-    free_deferred_object(state, model, object, &mut false)
+    let cpu = state.current_cpu;
+    free_deferred_object(state, model, cpu, object, &mut false)
 }
 
 pub(crate) fn deliver_queued_object(
@@ -534,7 +613,7 @@ pub(crate) fn deliver_queued_object(
     object: u64,
 ) -> Result<(), SlabError> {
     let mut committed = false;
-    let result = free_deferred_object(state, model, object, &mut committed);
+    let result = free_deferred_object(state, model, cpu, object, &mut committed);
     // Once the pair exchange publishes the object, even a later list
     // or discard error cannot give it back to the delivery owner.
     if committed {
@@ -546,9 +625,11 @@ pub(crate) fn deliver_queued_object(
 fn free_deferred_object(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
+    cpu: usize,
     object: u64,
     committed: &mut bool,
 ) -> Result<(), SlabError> {
+    require_cpu(cpu)?;
     let base_pfn = virt_to_slab(model, object)?;
     // The queue holds the object start, not an embedded llist_node.
     // As in deferred_percpu_work_fn the slab supplies the live layout.
@@ -560,8 +641,9 @@ fn free_deferred_object(
     crate::slabmem::set_freepointer(model, base_pfn, s.size, s.offset, obj_idx, -1)?;
     let mut chain = [0u32; crate::slab::MAX_OBJS_PER_SLAB];
     chain[0] = obj_idx;
+    let mut free_state = CpuFreeState { state, cpu };
     __slab_free_with_commit(
-        state,
+        &mut free_state,
         model,
         DetachedFreelist {
             cache_id,
@@ -578,6 +660,21 @@ pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u32) -> Res
     state.rcu().call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
 }
 
+/// Enqueue one detached sheaf onto `cpu`'s RCU queue and retire the claimed
+/// deferred entry under the same exclusive borrow.
+pub(crate) fn deliver_queued_sheaf(
+    state: &mut SlubState,
+    cpu: usize,
+    cache_id: u32,
+    sheaf_id: u32,
+) -> Result<(), SlabError> {
+    state
+        .rcu_for_cpu(cpu)?
+        .call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))?;
+    state.deferred[cpu].finish_sheaf_delivery();
+    Ok(())
+}
+
 fn deferred_percpu_work_fn(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -591,8 +688,7 @@ fn deferred_percpu_work_fn(
     }
     let mut sheaf_count = 0usize;
     while let Some((cache_id, sheaf_id)) = state.deferred[cpu].take_sheaf_for_delivery() {
-        deliver_sheaf(state, cache_id, sheaf_id)?;
-        state.deferred[cpu].finish_sheaf_delivery();
+        deliver_queued_sheaf(state, cpu, cache_id, sheaf_id)?;
         sheaf_count += 1;
     }
     Ok((object_count, sheaf_count))

@@ -561,3 +561,106 @@ fn remove_rejects_last_online_cpu() {
     assert_eq!(world.model.cpus[1].dev, 1);
     assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn remove_rejects_second_cpu_while_prior_transition_incomplete() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(3);
+    rcu::gp::gp_state().reset_scenario();
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0111);
+    task::set_current_on_cpu(2, 2);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+    REMOVE_RETRY_CALLS.store(0, Ordering::SeqCst);
+
+    let mut storage = Storage::default();
+    let mut buddy = storage.seeded_model(1024);
+    let mut world = device_world();
+    let (_, ret) = register_cpu(
+        &mut world.model,
+        &mut world.tab,
+        2,
+        true,
+        true,
+        0,
+        CpuUeventData::ZERO,
+    );
+    assert_eq!(ret, 0);
+    TEST_ONLINE_MASK.store(0b111, Ordering::SeqCst);
+
+    let mut state = SlubState::new();
+    let mut hotplug = CpuHotplugState::new();
+    hotplug.init(3, |_| true, |_| true, |cpu| cpu as u64);
+    state
+        .cpuhp
+        .setup_state_nocalls(42, Some("remove-retry"), None, Some(fail_remove_once))
+        .unwrap();
+
+    // CPU 1 fails mid-offline, leaving an unfinished serialized transition.
+    assert_eq!(
+        hotplug.remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &TEST_ONLINE_MASK,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
+        Err(CpuHotplugError::Failure(SlabError::RcuQueueOverflow))
+    );
+
+    // Attempting to offline CPU 2 while CPU 1's transition is unfinished must
+    // be rejected as busy and must NOT erase CPU 1's saved RCU progress.
+    assert_eq!(
+        hotplug.remove_cpu(
+            2,
+            2,
+            &mut world.model,
+            &mut world.tab,
+            &TEST_ONLINE_MASK,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
+        Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive))
+    );
+    assert!(hotplug.cpus[2].online);
+    assert!(state.cpu_online[2]);
+
+    // Retrying CPU 1 must still have its saved progress and complete cleanly.
+    hotplug
+        .remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &TEST_ONLINE_MASK,
+            &mut state,
+            &mut buddy,
+            &[],
+        )
+        .unwrap();
+    assert!(!hotplug.cpus[1].online);
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
+}
+
+#[test]
+fn pres_flags_write_clears_multiple_event_bits() {
+    let mut hotplug = hotplug();
+    hotplug.cpus[1].inserting = true;
+    hotplug.cpus[1].removing = true;
+    hotplug.write(CPU_SELECTOR_OFFSET_WR, 32, 1).unwrap();
+    hotplug.write(CPU_FLAGS_OFFSET_RW, 8, 2 | 4).unwrap();
+    assert!(!hotplug.cpus[1].inserting);
+    assert!(!hotplug.cpus[1].removing);
+    assert_eq!(hotplug.read(CPU_FLAGS_OFFSET_RW, 8) & (2 | 4), 0);
+}

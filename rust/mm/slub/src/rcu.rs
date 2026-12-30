@@ -1114,18 +1114,46 @@ pub fn migrate_rcu_callbacks(
         src.validate_continuations_ctx(&read)?;
         dst.validate_continuations_ctx(&read)?;
         let done = src.done_prefix_ctx(&read)?;
+        let src_has_pending = done < src.pending_len();
         // These are the three private/final FIFO shapes used below.  A
         // sheaf beyond the inline bound would be reordered, so reject it
         // before changing any queue; slab and barrier links are lossless.
         let _ = check_transfer_sequence(src.pending_with_context(read).take(done))?;
-        let _ = check_transfer_sequence(dst.pending_with_context(read))?;
-        let final_last = check_transfer_sequence(
+        let dst_old_last = check_transfer_sequence(dst.pending_with_context(read))?;
+        let _ = check_transfer_sequence(
             src.pending_with_context(read)
                 .take(done)
                 .chain(dst.pending_with_context(read))
                 .chain(src.pending_with_context(read).skip(done)),
         )?
         .ok_or(SlabError::ListCorrupt(PARTIAL_NULL))?;
+        // Translate migrated stamps into destination's per-CPU GP coordinate
+        // space (kernel/rcu/rcu_segcblist.c:607-638: done callbacks join
+        // destination's done segment; pending callbacks start over on
+        // destination and wait for a fresh grace period there).
+        let done_stamp = dst.completed_gp;
+        let pend_stamp = if src_has_pending {
+            let mut stamp = dst
+                .completed_gp
+                .checked_add(1 + u64::from(dst.waiting.is_some()))
+                .ok_or(SlabError::RcuQueueOverflow)?;
+            if dst.not_before != 0 && rcu::gp::ULONG_CMP_LT(stamp, dst.not_before) {
+                stamp = dst.not_before;
+            }
+            if let Some(old_last) = dst_old_last {
+                if rcu::gp::ULONG_CMP_LT(stamp, old_last) {
+                    stamp = old_last;
+                }
+            }
+            stamp
+        } else {
+            done_stamp
+        };
+        let final_last = if src_has_pending {
+            pend_stamp
+        } else {
+            dst_old_last.unwrap_or(done_stamp)
+        };
         let next_stamp = final_last
             .checked_add(1)
             .ok_or(SlabError::RcuQueueOverflow)?;
@@ -1137,9 +1165,9 @@ pub fn migrate_rcu_callbacks(
         if barriers > RCU_BARRIER_CAP {
             return Err(SlabError::RcuQueueOverflow);
         }
-        Ok::<(usize, u64), SlabError>((done, next_stamp))
+        Ok::<(usize, u64, u64, u64), SlabError>((done, done_stamp, pend_stamp, next_stamp))
     })();
-    let (done_count, next_stamp) = match preflight {
+    let (done_count, done_stamp, pend_stamp, next_stamp) = match preflight {
         Ok(preflight) => preflight,
         Err(error) => {
             let rollback = src.remove_entrained_barrier(barrier_id, &mut context);
@@ -1156,12 +1184,12 @@ pub fn migrate_rcu_callbacks(
     let mut done_queue = RcuQueue::new();
     let mut old_queue = RcuQueue::new();
     for _ in 0..done_count {
-        let (kind, stamp) = src
+        let (kind, _) = src
             .pop_front_ctx(&mut context)
             .expect("preflighted source pop")
             .expect("preflighted source callback");
         done_queue
-            .push_back_ctx(kind, stamp, &mut context)
+            .push_back_ctx(kind, done_stamp, &mut context)
             .expect("preflighted done scratch append");
     }
     while dst.pending_len() != 0 {
@@ -1190,11 +1218,11 @@ pub fn migrate_rcu_callbacks(
             .expect("preflighted destination append");
     }
     while src.pending_len() != 0 {
-        let (kind, stamp) = src
+        let (kind, _) = src
             .pop_front_ctx(&mut context)
             .expect("preflighted source pop")
             .expect("preflighted source callback");
-        dst.push_back_ctx(kind, stamp, &mut context)
+        dst.push_back_ctx(kind, pend_stamp, &mut context)
             .expect("preflighted destination append");
     }
 
@@ -1314,7 +1342,8 @@ fn preflight_barrier_migrations(
     let read = RcuContext::new(model, &state.rcu_barriers);
     let mut plan = [BarrierPlanNode::Empty; BARRIER_PLAN_CAP];
     let mut next_node = 1usize;
-    let destination_len = state.rcu_for_cpu_ref(destination)?.pending_len();
+    let dst_queue = state.rcu_for_cpu_ref(destination)?;
+    let destination_len = dst_queue.pending_len();
     plan[0] = BarrierPlanNode::Leaf(BarrierPlanLeaf {
         cpu: destination,
         start: 0,
@@ -1322,7 +1351,10 @@ fn preflight_barrier_migrations(
         token: None,
     });
     let mut root = 0usize;
-    let _ = check_barrier_plan(&plan, root, &reader)?;
+    let mut sim_last = check_barrier_plan(&plan, root, &reader)?;
+    let dst_completed_gp = dst_queue.completed_gp;
+    let dst_waiting = dst_queue.waiting.is_some();
+    let mut sim_not_before = dst_queue.not_before;
 
     for cpu in 0..NR_POSSIBLE_CPUS {
         if state.cpu_online[cpu] {
@@ -1365,11 +1397,31 @@ fn preflight_barrier_migrations(
             &mut next_node,
             BarrierPlanNode::Concat(done_node, root, pending_node),
         );
-        let final_last = check_barrier_plan(&plan, new_root, &reader)?
+        let _ = check_barrier_plan(&plan, new_root, &reader)?
             .ok_or(SlabError::ListCorrupt(PARTIAL_NULL))?;
-        final_last
+        let final_last = if !token_done {
+            let mut pend_stamp = dst_completed_gp
+                .checked_add(1 + u64::from(dst_waiting))
+                .ok_or(SlabError::RcuQueueOverflow)?;
+            if sim_not_before != 0 && rcu::gp::ULONG_CMP_LT(pend_stamp, sim_not_before) {
+                pend_stamp = sim_not_before;
+            }
+            if let Some(old_last) = sim_last {
+                if rcu::gp::ULONG_CMP_LT(pend_stamp, old_last) {
+                    pend_stamp = old_last;
+                }
+            }
+            pend_stamp
+        } else {
+            sim_last.unwrap_or(dst_completed_gp)
+        };
+        let next_stamp = final_last
             .checked_add(1)
             .ok_or(SlabError::RcuQueueOverflow)?;
+        if sim_not_before == 0 || rcu::gp::ULONG_CMP_LT(sim_not_before, next_stamp) {
+            sim_not_before = next_stamp;
+        }
+        sim_last = Some(final_last);
         root = new_root;
     }
     Ok(())

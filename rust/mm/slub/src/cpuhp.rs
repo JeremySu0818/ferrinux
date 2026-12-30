@@ -283,33 +283,22 @@ struct OfflineRcuContext<'a> {
 
 /// Restore the destination CPU's IRQ word after callback migration, including
 /// unwinding. The outgoing CPU remains interrupt-disabled after its death.
-struct CpuIrqGuard {
-    // The cell is inside the caller's pinned SlubState allocation.  The
-    // offline walk never moves that allocation or its CpuState array.  The
-    // guard is dropped before any later access to state.cpus; the SLUB queue
-    // migration below touches only the disjoint RCU fields.
-    cpu: *const crate::lock::CpuState,
+struct CpuIrqGuard<'a> {
+    state: &'a mut SlubState,
+    cpu: usize,
     saved: bool,
 }
 
-impl CpuIrqGuard {
-    fn new(cpu: &crate::lock::CpuState) -> Self {
-        let saved = cpu.interrupts_enabled();
-        cpu.replace_interrupts_enabled(false);
-        Self {
-            cpu: core::ptr::from_ref(cpu),
-            saved,
-        }
+impl<'a> CpuIrqGuard<'a> {
+    fn new(state: &'a mut SlubState, cpu: usize) -> Self {
+        let saved = state.cpus[cpu].replace_interrupts_enabled(false);
+        Self { state, cpu, saved }
     }
 }
 
-#[allow(unsafe_code)]
-impl Drop for CpuIrqGuard {
+impl Drop for CpuIrqGuard<'_> {
     fn drop(&mut self) {
-        // SAFETY: the offline walk holds the SlubState borrow for this
-        // guard's entire lifetime, so the cell cannot be moved or freed.
-        // No mutable access to this CpuState occurs until after Drop.
-        unsafe { (*self.cpu).restore_interrupts_enabled(self.saved) };
+        self.state.cpus[self.cpu].restore_interrupts_enabled(self.saved);
     }
 }
 
@@ -504,6 +493,9 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
         state: &mut SlubState,
         model: &mut BuddyObjModel<'_>,
     ) -> Result<(), SlabError> {
+        if self.callbacks_migrated {
+            return Ok(());
+        }
         if state.rcu_for_cpu_ref(outgoing)?.pending_len() == 0 {
             self.callbacks_migrated = true;
             return Ok(());
@@ -724,14 +716,15 @@ fn cpuhp_offline_inner(
         // completed but before callback migration unwound. Resume only that
         // missing operation, with the destination IRQ restoration guard.
         if previous == CPUHP_AP_IDLE_DEAD && !context.owner.callbacks_migrated() {
-            let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
+            let irq = CpuIrqGuard::new(state, context.destination);
             context.owner.migrate_callbacks(cpu, context.destination);
-            if let Err(error) =
-                context
-                    .owner
-                    .migrate_slub_callbacks(cpu, context.destination, state, model)
-            {
-                state.cpuhp.last_error[cpu] = Some(error);
+            if let Err(error) = context.owner.migrate_slub_callbacks(
+                cpu,
+                context.destination,
+                &mut *irq.state,
+                model,
+            ) {
+                irq.state.cpuhp.last_error[cpu] = Some(error);
                 return Err(error);
             }
         }
@@ -754,14 +747,15 @@ fn cpuhp_offline_inner(
                 context.owner.report_dead(cpu);
                 state.cpuhp.cpu_state[cpu] = CPUHP_AP_IDLE_DEAD;
                 {
-                    let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
+                    let irq = CpuIrqGuard::new(state, context.destination);
                     context.owner.migrate_callbacks(cpu, context.destination);
-                    if let Err(error) =
-                        context
-                            .owner
-                            .migrate_slub_callbacks(cpu, context.destination, state, model)
-                    {
-                        state.cpuhp.last_error[cpu] = Some(error);
+                    if let Err(error) = context.owner.migrate_slub_callbacks(
+                        cpu,
+                        context.destination,
+                        &mut *irq.state,
+                        model,
+                    ) {
+                        irq.state.cpuhp.last_error[cpu] = Some(error);
                         return Err(error);
                     }
                 }

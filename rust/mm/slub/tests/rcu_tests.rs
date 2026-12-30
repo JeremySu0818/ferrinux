@@ -952,8 +952,10 @@ fn offline_inline_migration_preserves_order_and_stamp_floor() {
         .unwrap()
         .unwrap()
         .1;
+    // Migrated pending entries start over in destination's GP space (stamp 1
+    // at destination completed_gp == 0), so the post-migration floor is 2.
     assert_eq!(
-        last_stamp, 3,
+        last_stamp, 2,
         "later callbacks stay behind the merged token"
     );
 }
@@ -1400,6 +1402,7 @@ fn offline_migration_rejects_duplicate_slab_ownership() {
 }
 
 fn prepare_stamp_migration(state: &mut SlubState, completed_gp: u64) {
+    state.rcu_for_cpu(0).unwrap().completed_gp = completed_gp;
     let queue = state.rcu_for_cpu(1).unwrap();
     queue.completed_gp = completed_gp;
     queue.call_rcu(RcuKind::SheafNoBarn(7, 0)).unwrap();
