@@ -353,6 +353,9 @@ fn autoconfig_irq(up: &mut Uart8250Port, io: &mut dyn PortIo) -> Result<(), TtyE
     // Forget possible initially masked and pending IRQ state.
     let initial = io.probe_irq_on();
     if io.probe_irq_off(initial).is_none() {
+        if fourport {
+            io.out8(icp, save_icp);
+        }
         return Err(TtyErr::AutoIrqLeg);
     }
     let save_mcr = in_mcr(up, io);
@@ -375,16 +378,14 @@ fn autoconfig_irq(up: &mut Uart8250Port, io: &mut dyn PortIo) -> Result<(), TtyE
     let _ = serial_in(up, io, UART_MSR);
     serial_out(up, io, 0, 0xff); // UART_TX == UART_RX == 0
     io.udelay(20);
-    let irq = match io.probe_irq_off(irqs) {
-        Some(irq) => irq,
-        None => return Err(TtyErr::AutoIrqLeg),
-    };
+    let probed = io.probe_irq_off(irqs);
 
     out_mcr(up, io, save_mcr);
     serial_out(up, io, UART_IER, save_ier);
     if fourport {
         io.out8(icp, save_icp);
     }
+    let irq = probed.ok_or(TtyErr::AutoIrqLeg)?;
     up.port.irq = if irq > 0 { irq as u32 } else { 0 };
     Ok(())
 }

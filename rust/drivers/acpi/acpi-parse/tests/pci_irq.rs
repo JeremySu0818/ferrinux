@@ -50,8 +50,7 @@ fn pic_model_selects_live_prt_packages() {
         exec::eval_method_invoke(pic, &mut args, &ns, &mut regs).expect("_PIC evaluation");
         assert_eq!(ns.read_runtime_int("PICF"), Some(model));
 
-        let raw =
-            exec::eval_method_package(prt, &mut [], &ns, &mut regs).expect("_PRT evaluation");
+        let raw = exec::eval_method_package(prt, &mut [], &ns, &mut regs).expect("_PRT evaluation");
         let mut count = 0;
         for entry in PrtEntries::new(raw, rev).expect("outer package") {
             entry.expect("nested _PRT entry");
@@ -116,4 +115,19 @@ fn namespace_integer_store_is_mutable() {
         .expect("store and return");
     assert!(matches!(value, exec::OutVal::Int(1)));
     assert_eq!(ns.read_runtime_int("FOO_"), Some(1));
+}
+
+#[test]
+fn prt_pin_u64_max_returns_package_limit_without_overflow() {
+    // Package(1) { Package(4) { 0x001f_ffff, u64::MAX, 0, 16 } }
+    let raw = [
+        0x01, // outer NumElements = 1
+        0x12, 0x13, 0x04, // inner PackageOp, PkgLength=19, NumElements=4
+        0x0c, 0xff, 0xff, 0x1f, 0x00, // Address = 0x001f_ffff
+        0x0e, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, // Pin = u64::MAX
+        0x00, // Source = Zero (GSI)
+        0x0a, 16, // SourceIndex = 16
+    ];
+    let mut entries = PrtEntries::new(&raw, 2).expect("outer package");
+    assert_eq!(entries.next(), Some(Err(AcpiErr::AmlPackageLimit)));
 }

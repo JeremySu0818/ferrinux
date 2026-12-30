@@ -583,6 +583,26 @@ impl CpuHotplugState {
         }
     }
 
+    /// Validate a hardware PRES flags write (`CPU_FLAGS_OFFSET_RW`) before
+    /// emitting port I/O. Evaluates each control bit independently so
+    /// combining event-clear bits (`2`/`4`) with `fw_remove` (`16`) or
+    /// `eject` (`8`) cannot bypass firmware-eject or online-CPU guards.
+    /// Returns `Ok(allow_eject)` for `sync_write`.
+    pub fn authorize_pres_flags_write(&self, value: u64) -> Result<bool, CpuHotplugError> {
+        if value & 16 != 0 {
+            return Err(CpuHotplugError::NotSupported(SlabError::DeviceHotplug(-1)));
+        }
+        let eject = value & 8 != 0;
+        if eject
+            && (self.selector >= self.nr_cpus
+                || !self.cpus[self.selector].present
+                || self.cpus[self.selector].online)
+        {
+            return Err(CpuHotplugError::NotSupported(SlabError::DeviceHotplug(-1)));
+        }
+        Ok(eject)
+    }
+
     /// Commit a hardware write after the real port operation. `allow_eject`
     /// is granted only by the payload after the CPU offline walk succeeds;
     /// the model-only `write` entry point never grants it.

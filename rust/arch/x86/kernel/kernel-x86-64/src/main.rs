@@ -29289,31 +29289,14 @@ fn f13_pres_write_raw(field: exec::SysIoField, value: u64) -> AcpiResult<()> {
     } else {
         (old & !(mask << field.bit_offset)) | ((value & mask) << field.bit_offset)
     };
-    let action = if new & 2 != 0 {
-        1
-    } else if new & 4 != 0 {
-        2
-    } else if new & 8 != 0 {
-        3
-    } else if new & 16 != 0 {
-        4
+    let allow_eject = if offset == base::cpudev::CPU_FLAGS_OFFSET_RW {
+        let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
+        hotplug
+            .authorize_pres_flags_write(new)
+            .map_err(|_| AcpiErr::AmlUnsupportedRegion)?
     } else {
-        0
+        false
     };
-    if offset == base::cpudev::CPU_FLAGS_OFFSET_RW {
-        if action == 4 {
-            return Err(AcpiErr::AmlUnsupportedRegion);
-        }
-        if action == 3 {
-            let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
-            if hotplug.selector >= hotplug.nr_cpus
-                || !hotplug.cpus[hotplug.selector].present
-                || hotplug.cpus[hotplug.selector].online
-            {
-                return Err(AcpiErr::AmlUnsupportedRegion);
-            }
-        }
-    }
     let port = field.addr as u16;
     unsafe {
         match field.access_bits {
@@ -29324,7 +29307,7 @@ fn f13_pres_write_raw(field: exec::SysIoField, value: u64) -> AcpiResult<()> {
         }
     }
     unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) }
-        .sync_write(offset, field.access_bits, new, action == 3)
+        .sync_write(offset, field.access_bits, new, allow_eject)
         .map_err(|_| AcpiErr::AmlUnsupportedRegion)
 }
 

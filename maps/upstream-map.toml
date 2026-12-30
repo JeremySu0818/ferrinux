@@ -1161,3 +1161,11 @@ symbols = ["deferred_percpu_work_fn", "rcu_segcblist_merge", "xa_node_free", "cp
 rust = ["rust/mm/slub/src/cpuhp.rs", "rust/mm/slub/src/defer.rs", "rust/mm/slub/src/shared.rs", "rust/mm/slub/src/rcu.rs", "rust/mm/slub/src/init_chain.rs", "rust/lib/xarray/src/lib.rs", "rust/drivers/base/src/cpudev.rs"]
 status = "partial-model"
 evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md"]
+
+[[unit]]
+id = "acpi-aml-prt-serial-pres"
+upstream = ["drivers/acpi/acpica/exoparg2.c", "drivers/acpi/pci_irq.c", "drivers/tty/serial/8250/8250_port.c", "drivers/acpi/acpi_processor.c"]
+symbols = ["acpi_ex_opcode_2A_1T_1R", "acpi_pci_irq_add_prt", "autoconfig_irq"]
+rust = ["rust/drivers/acpi/acpi-parse/src/exec.rs", "rust/drivers/acpi/acpi-parse/src/pci_irq.rs", "rust/drivers/tty/src/serial8250_port.rs", "rust/drivers/base/src/cpudev.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md"]

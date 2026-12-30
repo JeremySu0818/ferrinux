@@ -86,7 +86,10 @@ impl<'a> PrtEntries<'a> {
         }
         let device = ((address >> 16) & 0xffff) as u32;
         let function = (address & 0xffff) as u32;
-        let pin = u8::try_from(pin + 1).map_err(|_| AcpiErr::AmlPackageLimit)?;
+        let pin = pin
+            .checked_add(1)
+            .and_then(|v| u8::try_from(v).ok())
+            .ok_or(AcpiErr::AmlPackageLimit)?;
         let source_index = u32::try_from(source_index).map_err(|_| AcpiErr::AmlPackageLimit)?;
         Ok(PrtEntry {
             device,

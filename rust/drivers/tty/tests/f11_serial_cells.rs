@@ -154,7 +154,7 @@ impl PortIo for Emu16550 {
     }
     fn probe_irq_on(&mut self) -> u64 {
         match self.probe_irq {
-            Some(irq) if irq >= 0 && irq < 64 => 1u64 << irq,
+            Some(irq) if (0..64).contains(&irq) => 1u64 << irq,
             _ => 0,
         }
     }
@@ -712,4 +712,110 @@ fn serial_chain_reearns_golden_pair() {
     // the ONE tty device (DYNAMIC_DEV: no per-minor creations at
     // register time).
     assert_eq!(tty.drv.iter().filter(|d| d.registered).count(), 1);
+}
+
+struct FourportProbeEmu {
+    uart: Emu16550,
+    icp_addr: u16,
+    icp: u8,
+    probe_results: [Option<i32>; 2],
+    probe_calls: usize,
+}
+
+impl PortIo for FourportProbeEmu {
+    fn in8(&mut self, addr: u16) -> u8 {
+        if addr == self.icp_addr {
+            self.icp
+        } else {
+            self.uart.in8(addr)
+        }
+    }
+
+    fn out8(&mut self, addr: u16, v: u8) {
+        if addr == self.icp_addr {
+            self.icp = v;
+        } else {
+            self.uart.out8(addr, v);
+        }
+    }
+
+    fn probe_irq_on(&mut self) -> u64 {
+        0
+    }
+
+    fn probe_irq_off(&mut self, _val: u64) -> Option<i32> {
+        let idx = self.probe_calls;
+        self.probe_calls += 1;
+        self.probe_results.get(idx).copied().flatten()
+    }
+}
+
+#[test]
+fn autoconfig_irq_restores_registers_on_unsupported_probe() {
+    let icp_addr = ((0x3f8u16) & 0xfe0) | 0x1f;
+
+    // Failure on the first probe_irq_off must still restore fourport ICP.
+    {
+        let mut w = World::new();
+        let mut up = blank_port(0x3f8, 4, UPF_BOOT_AUTOCONF | UPF_SKIP_TEST | UPF_FOURPORT);
+        let mut emu = FourportProbeEmu {
+            uart: Emu16550::new(0x3f8),
+            icp_addr,
+            icp: 0x25,
+            probe_results: [None, None],
+            probe_calls: 0,
+        };
+        assert!(matches!(
+            serial8250_config_port(
+                &mut up,
+                UART_CONFIG_TYPE | UART_CONFIG_IRQ,
+                &mut emu,
+                &mut w.tree,
+                w.ioport_root,
+            ),
+            Err(drivers_tty::TtyErr::AutoIrqLeg)
+        ));
+        assert_eq!(
+            emu.icp, 0x25,
+            "fourport ICP must be restored on initial probe failure"
+        );
+    }
+
+    // Failure on the second probe_irq_off must restore MCR, IER and ICP
+    // rather than leaving UART_IER_ALL_INTR armed on the UART.
+    {
+        let mut w = World::new();
+        let mut up = blank_port(0x3f8, 4, UPF_BOOT_AUTOCONF | UPF_SKIP_TEST | UPF_FOURPORT);
+        let mut uart = Emu16550::new(0x3f8);
+        uart.mcr = UART_MCR_DTR;
+        let mut emu = FourportProbeEmu {
+            uart,
+            icp_addr,
+            icp: 0x37,
+            probe_results: [Some(0), None],
+            probe_calls: 0,
+        };
+        assert!(matches!(
+            serial8250_config_port(
+                &mut up,
+                UART_CONFIG_TYPE | UART_CONFIG_IRQ,
+                &mut emu,
+                &mut w.tree,
+                w.ioport_root,
+            ),
+            Err(drivers_tty::TtyErr::AutoIrqLeg)
+        ));
+        assert_eq!(
+            emu.uart.ier, 0,
+            "UART_IER must be restored on probe failure"
+        );
+        assert_eq!(
+            emu.uart.mcr, UART_MCR_DTR,
+            "UART_MCR must be restored on probe failure"
+        );
+        assert_eq!(
+            emu.icp, 0x37,
+            "fourport ICP must be restored on probe failure"
+        );
+    }
 }

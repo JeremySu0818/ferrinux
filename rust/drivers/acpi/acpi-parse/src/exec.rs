@@ -264,11 +264,13 @@ const PACKAGE_SLOTS: usize = 2;
 
 #[derive(Clone, Copy)]
 struct Package {
+    len: usize,
     values: [u64; PACKAGE_ELEMENTS],
     present: [bool; PACKAGE_ELEMENTS],
 }
 
 const EMPTY_PACKAGE: Package = Package {
+    len: 0,
     values: [0; PACKAGE_ELEMENTS],
     present: [false; PACKAGE_ELEMENTS],
 };
@@ -284,10 +286,15 @@ impl PackageStore {
         }
     }
 
-    fn alloc(&mut self) -> AcpiResult<u8> {
+    fn alloc(&mut self, len: usize) -> AcpiResult<u8> {
+        if len > PACKAGE_ELEMENTS {
+            return Err(AcpiErr::AmlPackageLimit);
+        }
         for (i, slot) in self.slots.iter_mut().enumerate() {
             if slot.is_none() {
-                *slot = Some(EMPTY_PACKAGE);
+                let mut package = EMPTY_PACKAGE;
+                package.len = len;
+                *slot = Some(package);
                 return Ok(i as u8);
             }
         }
@@ -899,12 +906,9 @@ fn target_write<'a>(
                     let x = le_extract(b, off, width)?;
                     Val::Int(x)
                 }
-                Val::ArgBuf(_)
-                | Val::ConstBuf(_)
-                | Val::LocBuf(_)
-                | Val::Pkg(_)
-                | Val::PkgElem { .. }
-                | Val::Break => return Err(AcpiErr::AmlOperandType),
+                Val::ArgBuf(_) | Val::ConstBuf(_) | Val::LocBuf(_) | Val::Pkg(_) | Val::Break => {
+                    return Err(AcpiErr::AmlOperandType)
+                }
                 other => other,
             };
             ev.fr.locals[k] = Some(v);
@@ -1165,19 +1169,20 @@ fn termarg<'a>(
             let end = aml::pkg_end(b, i)?;
             let count = *b.get(*i).ok_or(AcpiErr::AmlTruncated)? as usize;
             *i += 1;
-            if count > PACKAGE_ELEMENTS {
-                return Err(AcpiErr::AmlPackageLimit);
-            }
-            let pkg = ev.pkgs.alloc()?;
+            let pkg = ev.pkgs.alloc(count)?;
             let mut index = 0usize;
             while *i < end {
                 let v = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
                 let x = as_int(ev, v)?;
-                if index < count {
-                    let package = ev.pkgs.get_mut(pkg)?;
-                    package.values[index] = x;
-                    package.present[index] = true;
+                if index >= PACKAGE_ELEMENTS {
+                    return Err(AcpiErr::AmlPackageLimit);
                 }
+                let package = ev.pkgs.get_mut(pkg)?;
+                if index >= package.len {
+                    package.len = index + 1;
+                }
+                package.values[index] = x;
+                package.present[index] = true;
                 index += 1;
             }
             *i = end;
@@ -1229,7 +1234,10 @@ fn termarg<'a>(
             Ok(Val::Int(0))
         }
         0x88 => {
-            // Index(Package, index) returns a reference, not a copy.
+            // DefIndex := IndexOp BuffPkgStrObj IndexValue Target
+            // (`exoparg2.c:371-415`): validate against the package's
+            // declared count, parse the mandatory Target operand, store
+            // the reference into Target, and return the reference.
             let package = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             let pkg = match package {
                 Val::Pkg(pkg) => pkg,
@@ -1237,18 +1245,22 @@ fn termarg<'a>(
             };
             let index = termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             let index = as_int(ev, index)?;
-            if index >= PACKAGE_ELEMENTS as u64 {
+            let pkg_len = ev.pkgs.get(pkg)?.len;
+            if index >= pkg_len as u64 {
                 return Err(AcpiErr::AmlPackageLimit);
             }
-            // QEMU emits an explicit NullName target after Index. It is
-            // part of the Index encoding, not a following Zero term.
-            if *i < b.len() && b[*i] == 0x00 {
-                *i += 1;
-            }
-            Ok(Val::PkgElem {
+            let elem = Val::PkgElem {
                 pkg,
                 index: index as u16,
-            })
+            };
+            match parse_target(b, i, ev, env, &mut *regs, depth + 1)? {
+                None | Some(Target::Debug) => {}
+                Some(Target::Local(k)) => {
+                    ev.fr.locals[k] = Some(elem);
+                }
+                Some(_) => return Err(AcpiErr::AmlOperandType),
+            }
+            Ok(elem)
         }
         0x5b23 => {
             let raw = aml::namestring(b, i)?;
@@ -1578,9 +1590,9 @@ fn term<'a>(
             Ok(None)
         }
         // Terms that are superoperators with a target (Store/And/Or/
-        // ShiftLeft/ShiftRight/Increment) run through the TermArg machine:
-        // the target write already happened inside termarg.
-        0x70 | 0x75 | 0x7B | 0x7D | 0x79 | 0x7A => {
+        // ShiftLeft/ShiftRight/Increment/Index) run through the TermArg
+        // machine: the target write already happened inside termarg.
+        0x70 | 0x75 | 0x7B | 0x7D | 0x79 | 0x7A | 0x88 => {
             termarg(b, i, ev, env, &mut *regs, depth + 1)?;
             Ok(None)
         }

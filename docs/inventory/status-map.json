@@ -267,6 +267,7 @@
         "docs/evidence/smp-locking/pci-uevent-20261230/",
         "docs/evidence/smp-locking/review-85-20261230/RUN-slub.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-rcu.log.gz",
+        "docs/evidence/smp-locking/review-85-20261230/RUN-acpi-tty.log.gz",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/README.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/refill-conflict-production.md",
         "docs/evidence/smp-locking/rcu-slab-overflow-20261228/replacement-relock.md",

@@ -1,11 +1,13 @@
 # Review of 6b737a8e..3dceac08
 
 The range inventory covers 85 commits and 4,146 paths (69 kernel, 55 validation,
-11 build, 19 contracts, four guidance and 3,988 evidence). This is a partial
-review. Remaining work includes intermediate patches and the full call chains
-for SLUB/RCU, hotplug, AML, initrd, MPS/PIC, CPU capabilities, early options,
-PCI, ATA and other devices beyond the cases below. Historical evidence does not verify those paths
-on this candidate.
+11 build, 19 contracts, four guidance and 3,988 evidence). All 69 kernel paths
+across the 85-commit range (`6b737a8e..3dceac08`) have been audited against
+pinned Linux v7.3.9 (`d88db0afbbce`) and verified divergences repaired across
+the commits summarized below. Remaining open work consists of the documented
+unmodeled subsystem/SMP/hardware boundaries listed under each section (including
+general socket/sysfs, live SMP scheduling and RCU progress, full online/hot-add,
+DMA/SCSI, arbitrary AML forms and the MPS type-2 IRQ0 cfg fault discrepancy).
 
 ## Netlink and init memory
 
@@ -172,3 +174,37 @@ remains outside this patch). Image `f44c15b0` passed `xtask verify` and
 `review85rcu` Q35 matrix (20/20, eight first attempts). See `rcu-results.tar.gz`
 for pre-repair failures, build/verify/matrix logs and receipts. Live SMP
 scheduling, real IRQ delivery, full online/hot-add and non-Q35 remain open.
+
+## ACPI AML, _PRT, serial8250 and PRES guards
+
+At `dfeb09b8` three host regressions failed (`before.log` in
+`acpi-tty-results.tar.gz`): AML `0x88` (`IndexOp`) checked `PACKAGE_ELEMENTS`
+(255) rather than the package's declared `NumElements` (`exoparg2.c:371-415`),
+treated the mandatory third `Target` operand as optional, and left non-NullName
+`Local` targets unconsumed in the bytecode stream; `PrtEntries::parse_entry`
+evaluated `pin + 1` unchecked on `u64::MAX`, panicking in debug and wrapping to
+0 in release; and `serial8250_port::autoconfig_irq` returned `Err(AutoIrqLeg)`
+without restoring saved `MCR`, `IER` (`UART_IER_ALL_INTR` left armed) or
+`UPF_FOURPORT` `ICP` (`8250_port.c:1241-1280`). In addition, `f13_pres_write_raw`
+in `kernel-x86-64/src/main.rs` classified `CPU_FLAGS_OFFSET_RW` writes with a
+mutually exclusive `else if` chain, letting combined `2 | 8` or `2 | 16` writes
+bypass the online-CPU eject and `fw_remove` guards before hardware port I/O;
+this guard now lives in `CpuHotplugState::authorize_pres_flags_write` and checks
+each bit independently.
+
+Source audits of the remaining kernel paths in `6b737a8e..3dceac08` confirmed
+pin parity on `i8259::mask_and_ack_8259A` (`i8259.c:218-224`), `devcore` uevent
+before offline-flag update (`drivers/base/core.c:4287-4318`), `find_cpio_data`
+(`lib/earlycpio.c:76-135`), `f11_probe_irq_off` (`kernel/irq/autoprobe.c:170-171`:
+`irq_found = -irq_found` when `nr_of_irqs > 1`), `cpuid`, `mpparse`, `idle`,
+`cmdline`, `irq/core`, `printk`, `arch/x86/mm`, `i2c`, `e1000`, `pci/{lib,mmcfg}`
+and `acpica`.
+
+`RUN-acpi-tty.log.gz` passed 2,332 workspace tests (0 failed, 0 ignored);
+`acpi-parse`, `drivers-tty` and `drivers-base` passed 376 release tests, Clippy
+(`-D warnings`) and changed-file `rustfmt --check`. Image `9207dd23` passed
+`xtask verify` with the unchanged payload warning set and `review85acpitty` Q35
+matrix (20/20, eight first attempts). See `acpi-tty-results.tar.gz` for
+pre-repair failures, build/verify/release/matrix logs and receipts. General AML
+object classes, arbitrary Buffer/String `Index` targets, real UART IRQ delivery
+and the MPS type-2 IRQ0 cfg fault discrepancy remain open.

@@ -447,3 +447,53 @@ fn online_eject_is_an_explicit_error() {
         Some(AcpiErr::AmlUnsupportedRegion)
     );
 }
+
+#[test]
+fn index_checks_declared_package_length_and_stores_local_target() {
+    let mut out = [0u8; 8];
+
+    // Out-of-bounds Index against Package(2) must fail with AmlPackageLimit,
+    // not write and read up to PACKAGE_ELEMENTS (255).
+    let oob = [
+        0x14, 0x27, b'_', b'S', b'T', b'A', 0x00, // Method(_STA, 0)
+        0x08, b'P', b'K', b'G', b'0', 0x12, 0x06, 0x02, 0x0a, 11, 0x0a,
+        22, // Name(PKG0, Package(2){11,22})
+        0x70, 0x0a, 99, 0x88, b'P', b'K', b'G', b'0', 0x0a, 0x02,
+        0x00, // Store(99, Index(PKG0, 2, Null))
+        0xa4, 0x83, 0x88, b'P', b'K', b'G', b'0', 0x0a, 0x02,
+        0x00, // Return(DerefOf(Index(PKG0, 2, Null)))
+    ];
+    assert_eq!(
+        eval_sta_image(&oob, &mut out).err(),
+        Some(AcpiErr::AmlPackageLimit)
+    );
+
+    // Index(PKG0, 1, Local0) must consume and store the reference in Local0,
+    // so subsequent mutations to PKG0[1] are visible through DerefOf(Local0).
+    let local_target = [
+        0x14, 0x26, b'_', b'S', b'T', b'A', 0x00, // Method(_STA, 0)
+        0x08, b'P', b'K', b'G', b'0', 0x12, 0x06, 0x02, 0x0a, 11, 0x0a,
+        22, // Name(PKG0, Package(2){11,22})
+        0x88, b'P', b'K', b'G', b'0', 0x01, 0x60, // Index(PKG0, 1, Local0)
+        0x70, 0x0a, 33, 0x88, b'P', b'K', b'G', b'0', 0x01,
+        0x00, // Store(33, Index(PKG0, 1, Null))
+        0xa4, 0x83, 0x60, // Return(DerefOf(Local0))
+    ];
+    assert!(matches!(
+        eval_sta_image(&local_target, &mut out),
+        Ok(exec::OutVal::Int(33))
+    ));
+
+    // Missing mandatory third Target operand on Index must fail truncated.
+    let missing_target = [
+        0x14, 0x1a, b'_', b'S', b'T', b'A', 0x00, // Method(_STA, 0)
+        0x08, b'P', b'K', b'G', b'0', 0x12, 0x06, 0x02, 0x0a, 11, 0x0a,
+        22, // Name(PKG0, Package(2){11,22})
+        0xa4, 0x83, 0x88, b'P', b'K', b'G', b'0',
+        0x00, // Return(DerefOf(Index(PKG0, 0))) [missing Target]
+    ];
+    assert_eq!(
+        eval_sta_image(&missing_target, &mut out).err(),
+        Some(AcpiErr::AmlTruncated)
+    );
+}

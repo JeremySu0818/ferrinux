@@ -664,3 +664,30 @@ fn pres_flags_write_clears_multiple_event_bits() {
     assert!(!hotplug.cpus[1].removing);
     assert_eq!(hotplug.read(CPU_FLAGS_OFFSET_RW, 8) & (2 | 4), 0);
 }
+
+#[test]
+fn pres_flags_authorize_rejects_combined_fw_remove_and_online_eject() {
+    let mut hotplug = hotplug();
+    hotplug.write(CPU_SELECTOR_OFFSET_WR, 32, 1).unwrap();
+
+    // Combining event-clear bits with fw_remove or eject on an online CPU
+    // must still be rejected before issuing hardware port I/O.
+    assert!(matches!(
+        hotplug.authorize_pres_flags_write(2 | 16),
+        Err(CpuHotplugError::NotSupported(_))
+    ));
+    assert!(matches!(
+        hotplug.authorize_pres_flags_write(2 | 8),
+        Err(CpuHotplugError::NotSupported(_))
+    ));
+    assert_eq!(hotplug.authorize_pres_flags_write(2 | 4), Ok(false));
+
+    // Once the selected CPU is offline, combined event-clear + eject is
+    // authorized and signals allow_eject=true to sync_write.
+    hotplug.cpus[1].online = false;
+    assert_eq!(hotplug.authorize_pres_flags_write(2 | 8), Ok(true));
+    assert!(matches!(
+        hotplug.authorize_pres_flags_write(4 | 16),
+        Err(CpuHotplugError::NotSupported(_))
+    ));
+}
