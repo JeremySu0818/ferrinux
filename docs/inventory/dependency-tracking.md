@@ -264,6 +264,19 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   open. Other socket options, sysfs, allocation-failure injection, randomized
   CRNG parity, listener RCU lifecycle, and other SMP gates remain open.
   Evidence: `docs/evidence/smp-locking/netlink-misc-20261231/`.
+- The `SO_BSDCOMPAT` follow-up implements the pinned empty set branch and zeroed
+  four-byte get result through the shared adapter, including short/bad-pointer
+  and prefix-copy controls. Image `4cb3ab42e…` passes `xtask verify`; fresh
+  workspace job `c8f9f6e4c499` passes 2,371 tests with no failures or ignored
+  cases; the complete normalized differential is `DIFF-PASS` at 7,444 bytes per
+  side. Corrected matrix job `83f4d0b70d31` passed 20/20 with one attempt per boot.
+  `SO_PRIORITY` remains blocked on the
+  existing `policy`/`dispatch` credential prerequisites: the live init syscall
+  path has no current-credential/user-namespace producer, so no unconditional
+  privilege assumption or partial priority rule is claimed. Other socket
+  options, sysfs, allocation-failure injection, randomized CRNG parity, listener
+  RCU lifecycle, and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

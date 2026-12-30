@@ -1,0 +1,7 @@
+# job: 5f6dc8b014e7 (failed; exit 1 before tests)
+# raw job log: workspace-job.log; sha256 572bb614a6496300faaf7f56dd834b345144658e0a1ad72508c13f24f1b6279d
+# rejection: Use a fresh workspace log path
+# reused old log: reused-old-workspace.log.gz; sha256 31bea71a237223b809793ffbbee014731bba88186401d6de34194e25a25ebd6d
+# old log result: 2371 passed, 0 failed, 0 ignored, Exit 0 (older source snapshot)
+# corrected inputs: current-inputs.txt; sha256 0390cf33227cc8825c7ac6c3d5bac6ee3a9ce1a6e6ae9ff436fcc540445b91c0
+# fresh output path required: RUN-workspace-corrected.log.gz

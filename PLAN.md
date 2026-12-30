@@ -30,11 +30,12 @@ Images `1972f48b…`/`9514a3e1…`/`87c0f74f…` pass verify;
 workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f` pass 2,357 tests;
 live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`/`f53b594e939f`
 pass 20/20. Membership repair preserves all 32 group bits. Netlink/kobject options pass
-workspaces through 2,370 tests and matrices (20/20), latest image `bfa97c4e…`;
+workspaces through 2,371 tests and matrices (20/20), latest image `4cb3ab42…`;
 evidence `docs/evidence/`.
 Open: CRNG, allocation fallback/failure
 injection, listener RCU. Next: socket/sysfs, early removal, type-2, production RCU,
-MPC/MSI/proc and vendor/heterogeneous AP paths. `smp` recheck.
+MPC/MSI/proc and vendor/heterogeneous AP paths. `SO_PRIORITY` needs live
+credentials; `smp` recheck.
 
 ## Dependency closure
 

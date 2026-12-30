@@ -774,6 +774,41 @@ fn dont_route_and_no_check_options_track_boolean_state() {
 }
 
 #[test]
+fn bsdcompat_option_is_the_pinned_noop_with_zero_read() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BSDCOMPAT),
+        Ok(0)
+    );
+    for value in [0, 1, 2, -1, i32::MIN, i32::MAX] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BSDCOMPAT, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BSDCOMPAT),
+            Ok(0)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_BSDCOMPAT)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [0; 8]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_BSDCOMPAT, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

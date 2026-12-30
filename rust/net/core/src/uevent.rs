@@ -798,6 +798,8 @@ impl NetlinkSockets {
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
             crate::netlink::SO_RCVLOWAT => Ok(socket.rcvlowat),
             crate::netlink::SO_SNDLOWAT => Ok(1),
+            // The pinned generic get branch leaves its zeroed union unchanged.
+            crate::netlink::SO_BSDCOMPAT => Ok(0),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
             _ => Err(ENOPROTOOPT),
         }
@@ -953,6 +955,9 @@ impl NetlinkSockets {
                 };
             }
             crate::netlink::SO_SNDLOWAT => return Err(ENOPROTOOPT),
+            // The pinned generic set branch is intentionally empty after the
+            // common four-byte import; it has no persistent socket state.
+            crate::netlink::SO_BSDCOMPAT => {}
             _ => return Err(ENOPROTOOPT),
         }
         self.user_sockets[index] = Some(socket);

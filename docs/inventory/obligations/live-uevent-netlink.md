@@ -191,6 +191,25 @@ live differential is `DIFF-PASS` at 6,583 bytes per side. Matrix job
 `sk_dst_reset`; no netlink destination-cache producer was found in the pinned
 netlink path, and route-cache behavior for other families remains open.
 
+The `SO_BSDCOMPAT` follow-up implements the pinned empty set branch and zeroed
+four-byte get result through the shared socket-option adapter. Image
+`4cb3ab42…` passes `xtask verify`; fresh workspace job `c8f9f6e4c499` passes
+2,371 tests with no failures or ignored cases; the complete normalized live
+differential is `DIFF-PASS` at 7,444 bytes per side. Corrected matrix job
+`83f4d0b70d31` passed 20/20 with one attempt per boot. No persistent socket state or privilege rule was
+added. Evidence: `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
+
+`SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
+values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
+socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return
+`EPERM`. The live init syscall adapter has no current-credential or
+user-namespace producer, and `kernel::task::Task` does not yet carry
+credentials. The fs-core `Cred` bitmask is only a value model, not a live
+permission path. Implementing only the unprivileged range, assuming init is
+privileged, or rejecting every out-of-range value unconditionally would not
+match the full pinned domain. This remains a `policy`/`dispatch` prerequisite;
+no priority state or privilege rule has been substituted.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

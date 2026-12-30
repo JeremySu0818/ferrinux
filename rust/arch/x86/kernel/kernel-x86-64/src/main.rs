@@ -38359,6 +38359,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_REUSEPORT
                     | net_core::netlink::SO_RCVLOWAT
                     | net_core::netlink::SO_SNDLOWAT
+                    | net_core::netlink::SO_BSDCOMPAT
             )
         {
             if optlen < 4 {
@@ -38370,8 +38371,8 @@ impl InitSyscallSink {
             // SAFETY: the four-byte option value was checked above; the init
             // task is the only active task and the pointer may be unaligned.
             let value = unsafe { optval.read_unaligned() } as i32;
-            // SAFETY: the sole BSP init syscall owner; this option changes only
-            // the socket's boolean state and does not reenter a callback.
+            // SAFETY: the sole BSP init syscall owner; this option updates only
+            // the bounded socket model and does not reenter a callback.
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
             return match netlinks.user_set_socket_option(fd, level, optname, value) {
                 Ok(()) => 0,

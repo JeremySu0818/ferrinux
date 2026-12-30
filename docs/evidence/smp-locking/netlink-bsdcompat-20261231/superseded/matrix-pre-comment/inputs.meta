@@ -1,0 +1,11 @@
+# job: 1e4b52fd9a38 (interrupted; no exit code; not a pass)
+# head at launch: eb3e2859768f22b6bc2bf20c137b94473fdcba9b
+# snapshot: live
+# image at launch: cd112df3e2d93c5b55a7240f94ab472d6daa1a00098e9ca31c329eab4dc1626f
+# tested inputs: tested-inputs.txt (four Rust object IDs before the comment correction)
+# current inputs: current-inputs.txt (main.rs object ID abba2a1cd8d9e8ba26f6ac399d9edc9cd762c726)
+# raw boots: 1 (reg256 try 1); attempts.txt empty; comparisons: 0
+# runner: reg256.try1.runner; raw log.gz sha256 1491068cf0633737a4ab73a17c7828ec43db3637c545ded40787ea35fc11e331
+# raw log ends with FERRINUX-PANIC-MODEL: tsc era pit-fail out of model 0x0
+# no QEMU metadata or completion marker was written before interruption
+# stop reason: source snapshot changed after launch; only the superseded disposable VM process groups were stopped
