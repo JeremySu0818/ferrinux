@@ -1,0 +1,25 @@
+No-IO-APIC timer-gate build job 8c8c8899cc81 input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 8f42d154c068ec2541588a6b77bb6ba2d4e1df85.
+Command: cargo run --locked -p xtask -- build --milestone mpc-default-short2-20261230 --record build-record-mpc-default-short2-20261230.json
+Raw log: job.log (219 lines, SHA-256 e25bd296104df4f727e8bb9c73f407e8c31d5d497b49573e636cc32c8b2b8e4a).
+Build record: build-record.json (SHA-256 e7389ac0b12b9b12158f6aa7f5b12ad9baefc0a16547e6579ccbd9162bf78b96).
+
+Staged inputs (git diff --quiet confirmed no unstaged changes in these paths):
+- rust/arch/x86/kernel/mpparse/src/lib.rs
+  SHA-256 36a6283770243b09795b8c047703778439ae1d717f0a5f7b63d7d18e6b99671b
+- rust/arch/x86/kernel/mpparse/tests/mps.rs
+  SHA-256 705170cc5cab867c955785b60b8ce2e0cfaa84b70fe8a6bd9c578aef914d5a3d
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  SHA-256 6d78efe6265e8e3d5065cbfae7193daa8f1ee31d50dded1780d9de537eed1706
+
+Artifacts:
+- dist/ferrinux-mb1-x86_64.bin
+  SHA-256 12c7a6def979e778751b3153c58a62c76314e3d7fc7e46ea1c12cab555032f8e
+- rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+  SHA-256 bda7d7a3af474927bfb8559063b48b30414a93c323c4a260ef0b5ca29155dd92
+
+The raw log records release compilation, payload objcopy, ABI checks, image
+round-trip, and the same image hash above. This is build evidence only, not a
+boot or differential pass.

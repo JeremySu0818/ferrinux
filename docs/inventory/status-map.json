@@ -103,7 +103,8 @@
         "docs/evidence/smp-locking/late-mpc-20261230/",
         "docs/evidence/smp-locking/repeated-warnings-20261230/",
         "docs/evidence/smp-locking/mpc-unknown-20261230/",
-        "docs/evidence/smp-locking/mpc-default-20261230/"
+        "docs/evidence/smp-locking/mpc-default-20261230/",
+        "docs/evidence/smp-locking/mpc-short-20261230/"
       ]
     },
     "drivers": {
@@ -123,6 +124,7 @@
         "docs/evidence/smp-locking/repeated-warnings-20261230/",
         "docs/evidence/smp-locking/mpc-unknown-20261230/",
         "docs/evidence/smp-locking/mpc-default-20261230/",
+        "docs/evidence/smp-locking/mpc-short-20261230/",
         "docs/evidence/smp-locking/pdc-vendor-20261230/",
         "docs/evidence/smp-locking/idle-override-20261230/",
         "docs/evidence/smp-locking/next-arg-20261230/",

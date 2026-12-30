@@ -8921,12 +8921,13 @@ fn mb29_apic_hpet_window(zp: usize) {
     // retired; pin1 != -1 is gated. The POST-print legs (find_irq_entry/
     // irq_is_level, the de/activate RTE cycle, the vector_irq
     // install and timer_irq_works) run below the print (F.7c).
-    let (apic1, pin1, apic2, pin2, vector) = if up_no_config {
+    let no_ioapic = up_no_config || unsafe { (*core::ptr::addr_of!(F7B_TABLES)).nr_ioapics == 0 };
+    let (apic1, pin1, apic2, pin2, vector) = if no_ioapic {
         (-1, -1, -1, -1, 0)
     } else {
         f7b_check_timer()
     };
-    if !up_no_config {
+    if !no_ioapic {
         record(|co| {
             co.bytes(b"..TIMER: vector=0x");
             const HEXU: &[u8; 16] = b"0123456789ABCDEF"; // %02X
@@ -8947,14 +8948,14 @@ fn mb29_apic_hpet_window(zp: usize) {
     // (vector.c:754-772): it returns early with an IO-APIC, but the UP
     // no-configuration path marks every non-cascade legacy vector as a
     // system vector with replacement before enabling interrupts.
-    if up_no_config {
+    if no_ioapic {
         f7b_lapic_update_legacy_vectors();
         unsafe { f7c_sti() };
         if !f7c_irqs_enabled() {
             panic_model_irq_substrate(b"out-sti-if", 0);
         }
     }
-    if !up_no_config {
+    if !no_ioapic {
         // --- check_timer's POST-PRINT legs (F.7c, io_apic.c:2097-2125).
         // The golden path took the `pin1 != -1` arm (gated in
         // f7b_check_timer) with `no_pin1 = 0`.
@@ -9125,7 +9126,7 @@ fn mb29_apic_hpet_window(zp: usize) {
     // fixup.  Default MPS and the no-explicit-IRQ fallback legitimately
     // adopt an ExtINT pin/APIC, so validate all four values against those
     // live lookups rather than the ACPI-only (-1, -1) golden pair.
-    let expected_timer = if up_no_config {
+    let expected_timer = if no_ioapic {
         (-1, -1, -1, -1)
     } else {
         let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
@@ -9160,7 +9161,7 @@ fn mb29_apic_hpet_window(zp: usize) {
         || cs_reg.slot_flags_of(b"hpet")
             & clocksource::framework::CLOCK_SOURCE_VALID_FOR_HRES
             == 0
-        || (!up_no_config
+        || (!no_ioapic
             && (vector != 0x30 || (apic1, pin1, apic2, pin2) != expected_timer))
     {
         panic_model_apic_hpet_window();
@@ -9665,8 +9666,17 @@ fn f16e_parse_early_smp_config() {
     }
     let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
     let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
-    let bytes = f16e_physical_bytes(u64::from(mpf.physptr), mpc_len);
-    let table = match mpparse::MpcTable::parse(bytes) {
+    let bytes = if mpc_len < mpparse::MPC_HEADER_LEN {
+        f16e_physical_bytes(u64::from(mpf.physptr), mpparse::MPC_HEADER_LEN)
+    } else {
+        f16e_physical_bytes(u64::from(mpf.physptr), mpc_len)
+    };
+    let table_result = if mpc_len < mpparse::MPC_HEADER_LEN {
+        mpparse::MpcTable::parse_mapped(bytes)
+    } else {
+        mpparse::MpcTable::parse(bytes)
+    };
+    let table = match table_result {
         Ok(value) => value,
         Err(error) => {
             f16e_mpc_error(error, bytes);
@@ -9968,8 +9978,17 @@ fn f16e_parse_late_smp_config() {
         }
         let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
         let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
-        let bytes = f16e_physical_bytes(u64::from(mpf.physptr), mpc_len);
-        let table = match mpparse::MpcTable::parse(bytes) {
+        let bytes = if mpc_len < mpparse::MPC_HEADER_LEN {
+            f16e_physical_bytes(u64::from(mpf.physptr), mpparse::MPC_HEADER_LEN)
+        } else {
+            f16e_physical_bytes(u64::from(mpf.physptr), mpc_len)
+        };
+        let table_result = if mpc_len < mpparse::MPC_HEADER_LEN {
+            mpparse::MpcTable::parse_mapped(bytes)
+        } else {
+            mpparse::MpcTable::parse(bytes)
+        };
+        let table = match table_result {
             Ok(value) => value,
             Err(error) => {
                 f16e_mpc_error(error, bytes);

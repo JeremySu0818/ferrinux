@@ -69,6 +69,17 @@ orderly shutdown.  Type 2 remains an observed reference/Rust mismatch;
 malformed MPC extents, other configurations, and the remaining SMP gates stay
 open.
 
+The short declared MPC extent unit in
+`docs/evidence/smp-locking/mpc-short-20261230/` adds `MpcTable::parse_mapped`
+for declarations shorter than the 44-byte fixed header.  It preserves the
+declared checksum/entry extent while requiring initialized header bytes, and
+both live early/late callers use it.  The zero-IO-APIC timer/vector path also
+follows the pinned early return.  Build job `8c8c8899cc81` verified image
+`12c7a6de…`; fresh workspace job `043a30a964dd` passed 2,244 tests, the short
+and normal probes shut down, and matrix job `a74111bb86d9` passed 20/20.  This
+closes only the tested 40-byte declaration case, not general malformed-MPC
+parity.
+
 The following remain open:
 
 1. Complete the late MPC state machine beyond the verified valid-entry,
@@ -91,9 +102,9 @@ The following remain open:
    raw logs.
 3. Resolve the default type-2 mismatch (the pinned `setup_IO_APIC` NULL
    dereference versus Rust `timer-no-pin`) and differential-test malformed MPC
-   extents and unknown entries beyond the verified final-entry case.  The
-   current bounded errors are deliberate safe-boundary behavior, not a claim of
-   C out-of-bounds/read/dump parity.
+   extents and unknown entries beyond the verified final-entry and 40-byte
+   short-header cases.  The current bounded errors are deliberate safe-boundary
+   behavior, not a claim of C out-of-bounds/read/dump parity.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;
    no synthetic callback or host-only probe closes that gate.
 

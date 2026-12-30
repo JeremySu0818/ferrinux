@@ -232,6 +232,7 @@ pub enum MpcEntry {
 #[derive(Clone, Copy, Debug)]
 pub struct MpcTable<'a> {
     bytes: &'a [u8],
+    declared_length: usize,
 }
 
 impl<'a> MpcTable<'a> {
@@ -268,16 +269,51 @@ impl<'a> MpcTable<'a> {
         }
         Ok(Self {
             bytes: &bytes[..length],
+            declared_length: length,
+        })
+    }
+
+    /// Parse a table whose fixed header is present in the mapped physical
+    /// extent even when the declared length is shorter than that header.
+    ///
+    /// Linux reads the fixed `mpc_table` fields after mapping the declared
+    /// size.  The caller supplies at least `MPC_HEADER_LEN` initialized bytes
+    /// so those reads remain in bounds; the declared length still controls
+    /// checksum coverage and the entry walk.  Longer declared extents are
+    /// rejected when they exceed the supplied mapped bytes.
+    pub fn parse_mapped(bytes: &'a [u8]) -> Result<Self, MpcError> {
+        if bytes.len() < MPC_HEADER_LEN {
+            return Err(MpcError::Truncated);
+        }
+        if &bytes[..4] != b"PCMP" {
+            return Err(MpcError::BadSignature);
+        }
+        let length = read_u16(bytes, 4) as usize;
+        if length > bytes.len() {
+            return Err(MpcError::Truncated);
+        }
+        if checksum(&bytes[..length]) != 0 {
+            return Err(MpcError::BadChecksum);
+        }
+        if bytes[6] != 1 && bytes[6] != 4 {
+            return Err(MpcError::BadSpecification);
+        }
+        if read_u32(bytes, 36) == 0 {
+            return Err(MpcError::NullLapic);
+        }
+        Ok(Self {
+            bytes,
+            declared_length: length,
         })
     }
 
     /// The declared table length, including the fixed header.
     pub fn len(&self) -> usize {
-        self.bytes.len()
+        self.declared_length
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bytes.is_empty()
+        self.declared_length == 0
     }
 
     pub fn specification(&self) -> u8 {
@@ -306,6 +342,7 @@ impl<'a> MpcTable<'a> {
         MpcEntries {
             bytes: self.bytes,
             offset: MPC_HEADER_LEN,
+            end: self.declared_length,
             done: false,
         }
     }
@@ -315,6 +352,7 @@ impl<'a> MpcTable<'a> {
 pub struct MpcEntries<'a> {
     bytes: &'a [u8],
     offset: usize,
+    end: usize,
     done: bool,
 }
 
@@ -322,7 +360,7 @@ impl<'a> Iterator for MpcEntries<'a> {
     type Item = Result<MpcEntry, MpcError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.done || self.offset >= self.bytes.len() {
+        if self.done || self.offset >= self.end {
             return None;
         }
         let offset = self.offset;
@@ -335,7 +373,7 @@ impl<'a> Iterator for MpcEntries<'a> {
                 return Some(Err(MpcError::UnknownEntry { offset, entry_type }));
             }
         };
-        let remaining = self.bytes.len() - offset;
+        let remaining = self.end - offset;
         if remaining < size {
             self.done = true;
             return Some(Err(MpcError::TruncatedEntry {

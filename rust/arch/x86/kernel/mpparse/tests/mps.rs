@@ -274,6 +274,32 @@ fn mpc_header_validation_preserves_errors() {
 }
 
 #[test]
+fn mapped_short_header_preserves_declared_extent() {
+    let mut short = include_bytes!("fixtures/q35-mpc.bin").to_vec();
+    short[4..6].copy_from_slice(&40u16.to_le_bytes());
+    fix_mpc_checksum(&mut short, 40);
+
+    let table = MpcTable::parse_mapped(&short).unwrap();
+    assert_eq!(table.len(), 40);
+    assert_eq!(table.oem(), b"BOCHSCPU");
+    assert_eq!(table.product_id(), b"0.1         ");
+    assert_eq!(table.lapic(), 0xfee0_0000);
+    assert!(table.entries().next().is_none());
+    assert!(matches!(MpcTable::parse(&short), Err(MpcError::BadLength)));
+}
+
+#[test]
+fn mapped_short_header_requires_initialized_header_bytes() {
+    let mut short = include_bytes!("fixtures/q35-mpc.bin")[..40].to_vec();
+    short[4..6].copy_from_slice(&40u16.to_le_bytes());
+    fix_mpc_checksum(&mut short, 40);
+    assert!(matches!(
+        MpcTable::parse_mapped(&short),
+        Err(MpcError::Truncated)
+    ));
+}
+
+#[test]
 fn entry_walk_is_bounded_and_reports_unknown_entries() {
     let original = include_bytes!("fixtures/q35-mpc.bin");
     let mut unknown = original.to_vec();

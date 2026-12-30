@@ -129,6 +129,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   remains an observed mismatch, and malformed MPC extents, full warning traces,
   hot-add/RCU/uevent, and other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-default-20261230/`.
+- The verified short declared MPC extent candidate adds `parse_mapped` for
+  declarations below the 44-byte fixed header, preserves declared-length
+  checksum/entry bounds in both live callers, and gates the timer/vector path
+  on the pinned zero-IO-APIC early return.  Build job `8c8c8899cc81` verified
+  image `12c7a6de…`; fresh workspace job `043a30a964dd` passed 2,244 tests, the
+  short and normal probes shut down, and matrix job `a74111bb86d9` passed 20/20.
+  Type 2, other malformed extents, full warning traces, hot-add/RCU/uevent,
+  and the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/mpc-short-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

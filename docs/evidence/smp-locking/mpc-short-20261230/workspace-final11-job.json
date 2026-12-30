@@ -1,0 +1,23 @@
+{
+  "id": "043a30a964dd",
+  "state": "passed",
+  "started": 1798614592.8273294,
+  "head": "8f42d154c068ec2541588a6b77bb6ba2d4e1df85",
+  "snapshot": "live",
+  "why": "Run the final short-MPC workspace gate",
+  "work": "Inspect the fresh 2,244-test log and finish the local implementation commit",
+  "resume": "Stage the original workspace log, rerun review/check, and record the commit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mpc-short-20261230/workspace-final11.log.gz",
+  "log": "/tmp/opencode/mpc-short-workspace-final11-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3492529,
+  "exit": 0,
+  "ended": 1798614602.2289877,
+  "delivered_at": 1798614602.4657218
+}
