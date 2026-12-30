@@ -4,6 +4,9 @@
 //!
 //! - `write` (1): fds 1/2 go to the serial console via
 //!   the sink; other fds → -EBADF.
+//! - `close` (3), `socket` (41), `sendmsg` (46), `recvmsg` (47), and
+//!   `bind` (49): route to the sink's bounded netlink runtime; unimplemented
+//!   sinks retain -ENOSYS.
 //! - `uname` (63): fills the `struct utsname` (6 × 65
 //!   bytes) from the pinned release identity.
 //! - `getpid` (39): the init task's pid is 1.
@@ -24,10 +27,16 @@
 
 pub const EINVAL: i32 = 22;
 pub const EBADF: i32 = 9;
+pub const EFAULT: i32 = 14;
 pub const ENOSYS: i32 = 38;
 pub const EPERM: i32 = 1;
 
 pub const SYS_WRITE: u64 = 1;
+pub const SYS_CLOSE: u64 = 3;
+pub const SYS_SOCKET: u64 = 41;
+pub const SYS_SENDMSG: u64 = 46;
+pub const SYS_RECVMSG: u64 = 47;
+pub const SYS_BIND: u64 = 49;
 pub const SYS_UNAME: u64 = 63;
 pub const SYS_REBOOT: u64 = 169;
 pub const SYS_GETPID: u64 = 39;
@@ -72,6 +81,27 @@ pub fn build_utsname(out: &mut [u8; UTSNAME_SIZE]) {
 pub trait SyscallSink {
     /// Write `count` bytes from user `buf` to fd.
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64;
+    /// Create a socket.  The default preserves the old explicit ENOSYS
+    /// boundary for sinks which have not implemented the socket runtime.
+    fn socket(&mut self, _family: u64, _kind: u64, _protocol: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Bind a socket to a user `sockaddr` buffer.
+    fn bind(&mut self, _fd: u64, _address: *const u8, _address_len: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Send a user `msghdr` buffer.
+    fn sendmsg(&mut self, _fd: u64, _message: *const u8, _flags: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Receive a user `msghdr` buffer.
+    fn recvmsg(&mut self, _fd: u64, _message: *const u8, _flags: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Close a descriptor owned by the socket runtime.
+    fn close(&mut self, _fd: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Orderly shutdown (reboot RESTART / POWER_OFF).
     fn shutdown(&mut self) -> !;
     /// `iopl(level)` (kernel/sys.c:4020-4045): set the
@@ -102,6 +132,11 @@ pub fn dispatch(
             }
             sink.write(fd, buf, count)
         }
+        SYS_CLOSE => sink.close(args[0]),
+        SYS_SOCKET => sink.socket(args[0], args[1], args[2]),
+        SYS_SENDMSG => sink.sendmsg(args[0], args[1] as *const u8, args[2]),
+        SYS_RECVMSG => sink.recvmsg(args[0], args[1] as *const u8, args[2]),
+        SYS_BIND => sink.bind(args[0], args[1] as *const u8, args[2]),
         SYS_UNAME => {
             if args[0] == 0 {
                 return -(EINVAL as i64);

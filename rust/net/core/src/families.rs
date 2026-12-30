@@ -21,6 +21,7 @@
 //! `register_key_type`).
 
 use crate::genetlink::{GenlFamily, GenlRegistry};
+use crate::netlink::{UserNetlinkSocket, MAX_USER_SOCKETS};
 use crate::socket::{NetProtoFamily, SocketCore, PF_INET6, PF_PACKET};
 use crate::uevent::{UeventListener, MAX_UEVENT_LISTENERS};
 
@@ -113,6 +114,8 @@ pub struct NetlinkSockets {
     pub uevent_socket: Option<u32>,
     /// Group subscriptions and their owned receive queues.
     pub uevent_listeners: [Option<UeventListener>; MAX_UEVENT_LISTENERS],
+    /// Userspace netlink sockets and their fd-to-listener bindings.
+    pub user_sockets: [Option<UserNetlinkSocket>; MAX_USER_SOCKETS],
     /// Deliveries dropped because a subscribed queue was full.
     pub uevent_dropped: usize,
 }
@@ -130,6 +133,7 @@ impl NetlinkSockets {
             n: 0,
             uevent_socket: None,
             uevent_listeners: [const { None }; MAX_UEVENT_LISTENERS],
+            user_sockets: [const { None }; MAX_USER_SOCKETS],
             uevent_dropped: 0,
         }
     }

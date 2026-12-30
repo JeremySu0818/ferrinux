@@ -26,10 +26,19 @@ the reference MODALIAS bytes; the BINDs also contain `DRIVER=processor`. Raw
 callback dumps and the comparison are in
 `docs/evidence/smp-locking/cpu-capability-20261230/uevent/final3/`.
 
+The bounded userspace uevent netlink subset is also implemented: ring-3
+close/socket/bind/sendmsg/recvmsg routing, AF_NETLINK protocol-15 raw/dgram
+socket creation, group binding, one-iovec kernel-port-0 requests, queued
+receive/truncation, and close cleanup. Image `e9b2d995…` passes 2,292 workspace
+tests, `xtask verify`, and a 20/20 Q35 matrix. A two-message live differential
+matches after normalizing only the absolute SEQNUM offset; each side increments
+it by one. Evidence is in `docs/evidence/smp-locking/netlink-uevent-20261230/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general
-userspace netlink socket syscalls, namespaces, listener teardown,
+userspace netlink socket families/destinations/multi-iovec/blocking waits,
+namespaces, listener teardown,
 allocation-failure injection, initcall-blacklist variants, and full
 RCU/IRQ/online/early-timing/type-2 and other SMP gates. The fixed-Q35 reference
 probe found no auxiliary device or LNXVIDEO object; that does not close the

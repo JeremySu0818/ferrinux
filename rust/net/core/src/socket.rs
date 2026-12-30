@@ -9,7 +9,8 @@
 //! print fires only on the success path after the real
 //! `net_families[ops->family] = ops` store (the C print is below
 //! the spinlock section and also fires on the EEXIST leg — kept
-//! faithful). The `sock_create` RUNTIME is a later unit (recorded).
+//! faithful). The general `sock_create` runtime remains a later unit;
+//! the bounded NETLINK_KOBJECT_UEVENT path is in `uevent.rs`.
 
 /// `NPROTO` (uapi net.h:25).
 pub const NPROTO: usize = 46;

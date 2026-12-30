@@ -175,3 +175,100 @@ fn getpid_and_unknown() {
         -22
     );
 }
+
+struct SocketSink;
+
+impl SyscallSink for SocketSink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, count: usize) -> i64 {
+        count as i64
+    }
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested")
+    }
+    fn iopl(&mut self, level: u64) -> i64 {
+        level as i64
+    }
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested")
+    }
+    fn socket(&mut self, family: u64, kind: u64, protocol: u64) -> i64 {
+        assert_eq!((family, kind, protocol), (16, 3, 15));
+        3
+    }
+    fn bind(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {
+        assert_eq!((fd, address_len), (3, 12));
+        assert!(!address.is_null());
+        0
+    }
+    fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
+        assert_eq!((fd, flags), (3, 0));
+        assert!(!message.is_null());
+        49
+    }
+    fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
+        assert_eq!((fd, flags), (3, 0x40));
+        assert!(!message.is_null());
+        45
+    }
+    fn close(&mut self, fd: u64) -> i64 {
+        assert_eq!(fd, 3);
+        0
+    }
+}
+
+#[test]
+fn socket_syscalls_route_to_the_runtime_sink() {
+    let mut sink = SocketSink;
+    let mut iopl_out = u32::MAX;
+    let byte = 0u8;
+    assert_eq!(
+        dispatch(
+            SYS_SOCKET,
+            [16, 3, 15, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        3
+    );
+    assert_eq!(
+        dispatch(
+            SYS_BIND,
+            [3, &byte as *const u8 as u64, 12, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        0
+    );
+    assert_eq!(
+        dispatch(
+            SYS_SENDMSG,
+            [3, &byte as *const u8 as u64, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        49
+    );
+    assert_eq!(
+        dispatch(
+            SYS_RECVMSG,
+            [3, &byte as *const u8 as u64, 0x40, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        45
+    );
+    assert_eq!(
+        dispatch(
+            SYS_CLOSE,
+            [3, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        0
+    );
+}

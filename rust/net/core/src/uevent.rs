@@ -3,10 +3,18 @@
 //! The kobject crate constructs the raw `action@devpath\0` + environment
 //! payload. This module owns the netlink side of that operation: creation
 //! of the kernel socket, listener group subscriptions, and queued delivery.
-//! It deliberately does not claim the userspace socket()/bind()/recvmsg()
-//! syscall implementation; those remain a separate runtime obligation.
+//! The bounded userspace path implements socket/bind/sendmsg/recvmsg/close
+//! for one contiguous request to the kernel uevent socket.  General socket
+//! families, connected destinations, multi-iovec messages, and blocking waits
+//! remain separate runtime obligations.
 
 use crate::families::NetlinkSockets;
+use crate::netlink::{
+    SockAddrNl, UserNetlinkSocket, AF_NETLINK, MSG_DONTWAIT, MSG_TRUNC, NLMSG_HDRLEN,
+    NLMSG_MIN_TYPE, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW,
+    SOCK_TYPE_MASK,
+};
+use kobject::KobjectTable;
 
 pub const NETLINK_KOBJECT_UEVENT: u32 = 15;
 pub const UEVENT_GROUP: u32 = 1;
@@ -20,6 +28,41 @@ pub const EEXIST: i32 = -17;
 pub const ENODEV: i32 = -19;
 pub const ESRCH: i32 = -3;
 pub const ENOBUFS: i32 = -105;
+pub const EBADF: i32 = -9;
+pub const EAGAIN: i32 = -11;
+pub const EINVAL: i32 = -22;
+pub const EMFILE: i32 = -24;
+pub const ENODATA: i32 = -61;
+pub const ENOTSOCK: i32 = -88;
+pub const EOPNOTSUPP: i32 = -95;
+pub const EPROTONOSUPPORT: i32 = -93;
+pub const ESOCKTNOSUPPORT: i32 = -94;
+pub const EAFNOSUPPORT: i32 = -97;
+pub const EADDRINUSE: i32 = -98;
+
+/// The result of a userspace receive. `message` retains the complete queued
+/// payload while `copied` and `return_len` describe the caller-visible copy
+/// and syscall return value separately. An empty blocking wait is unsupported.
+#[derive(Clone, Copy, Debug)]
+pub struct UserRecv {
+    pub message: UeventMessage,
+    pub copied: usize,
+    pub return_len: usize,
+    pub truncated: bool,
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
 
 /// One owned raw uevent payload. The length is separate from the inline
 /// storage so a queued message never exposes uninitialized trailing bytes.
@@ -85,6 +128,183 @@ impl NetlinkSockets {
             .map_err(|_| ENODEV)?;
         self.uevent_socket = Some(id);
         Ok(id)
+    }
+
+    fn find_user_socket(&self, fd: u32) -> Option<usize> {
+        self.user_sockets
+            .iter()
+            .position(|slot| slot.is_some_and(|socket| socket.fd == fd))
+    }
+
+    /// Create one userspace NETLINK_KOBJECT_UEVENT socket and allocate its
+    /// lowest available fd (the init task already owns fds 0, 1 and 2).
+    /// Other protocol families and netlink protocols remain unsupported.
+    pub fn user_socket(&mut self, family: u32, kind: u32, protocol: u32) -> Result<u32, i32> {
+        if family != AF_NETLINK {
+            return Err(EAFNOSUPPORT);
+        }
+        let allowed = SOCK_TYPE_MASK | SOCK_CLOEXEC | SOCK_NONBLOCK;
+        if kind & !allowed != 0 || (kind & SOCK_TYPE_MASK) >= SOCK_MAX {
+            return Err(EINVAL);
+        }
+        let base_kind = kind & SOCK_TYPE_MASK;
+        if base_kind != SOCK_RAW && base_kind != SOCK_DGRAM {
+            return Err(ESOCKTNOSUPPORT);
+        }
+        if protocol != NETLINK_KOBJECT_UEVENT || self.uevent_socket.is_none() {
+            return Err(EPROTONOSUPPORT);
+        }
+        let Some(index) = self.user_sockets.iter().position(|slot| slot.is_none()) else {
+            return Err(EMFILE);
+        };
+        let fd = index as u32 + 3;
+        self.user_sockets[index] = Some(UserNetlinkSocket {
+            fd,
+            protocol,
+            kind: base_kind,
+            bound: false,
+            portid: 0,
+            groups: 0,
+        });
+        Ok(fd)
+    }
+
+    /// Bind a userspace socket to a port ID and group mask.  The first
+    /// autobind uses the init task's TGID (1).  A collision on that autobind
+    /// is left as an explicit EADDRINUSE result; Linux's randomized negative
+    /// port-ID fallback is not invented here.
+    pub fn user_bind(&mut self, fd: u32, address: SockAddrNl) -> Result<(), i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if address.family != AF_NETLINK as u16 {
+            return Err(EINVAL);
+        }
+        if socket.bound {
+            if address.pid != socket.portid {
+                return Err(EINVAL);
+            }
+            if !self.uevent_set_groups(socket.portid, address.groups) {
+                return Err(ESRCH);
+            }
+            socket.groups = address.groups;
+            self.user_sockets[index] = Some(socket);
+            return Ok(());
+        }
+
+        let portid = if address.pid == 0 { 1 } else { address.pid };
+        let collision = self
+            .uevent_listeners
+            .iter()
+            .flatten()
+            .any(|listener| listener.portid == portid)
+            || self
+                .user_sockets
+                .iter()
+                .flatten()
+                .any(|other| other.bound && other.portid == portid);
+        if collision {
+            return Err(EADDRINUSE);
+        }
+        self.uevent_listen(portid, address.groups)
+            .map_err(|error| if error == EEXIST { EADDRINUSE } else { error })?;
+        socket.bound = true;
+        socket.portid = portid;
+        socket.groups = address.groups;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// Close a userspace socket and remove its group subscription.  The fd
+    /// slot becomes available for immediate reuse.
+    pub fn user_close(&mut self, fd: u32) -> Result<(), i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        self.user_sockets[index] = None;
+        if socket.bound {
+            self.uevent_unlisten(socket.portid);
+        }
+        Ok(())
+    }
+
+    /// Send one contiguous netlink message buffer to the kernel uevent
+    /// socket.  Each request-flagged, type >= NLMSG_MIN_TYPE message follows
+    /// `uevent_net_rcv_skb`: strip its header, append SEQNUM, and broadcast
+    /// group 1.  The send return value remains the original buffer length,
+    /// including when the kernel input handler drops a malformed message.
+    pub fn user_sendmsg(
+        &mut self,
+        fd: u32,
+        destination: SockAddrNl,
+        packet: &[u8],
+        kobj: &mut KobjectTable,
+    ) -> Result<usize, i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if packet.is_empty() {
+            return Err(ENODATA);
+        }
+        if destination.family != AF_NETLINK as u16 {
+            return Err(EINVAL);
+        }
+        // Connected and multicast destinations are a separate runtime unit.
+        if destination.pid != 0 || destination.groups != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        if !socket.bound {
+            self.user_bind(fd, SockAddrNl::kernel())?;
+        }
+
+        let mut offset = 0usize;
+        while packet.len().saturating_sub(offset) >= NLMSG_HDRLEN {
+            let remaining = packet.len() - offset;
+            let len = read_u32(packet, offset) as usize;
+            if len < NLMSG_HDRLEN || len > remaining {
+                break;
+            }
+            let flags = read_u16(packet, offset + 6);
+            let kind = read_u16(packet, offset + 4);
+            if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
+                let data = &packet[offset + NLMSG_HDRLEN..offset + len];
+                let mut message = [0u8; kobject::UEVENT_MESSAGE_SIZE];
+                if let Ok(message_len) = kobj.append_uevent_seqnum(data, &mut message) {
+                    // netlink_unicast_kernel ignores the input callback's
+                    // result; broadcast failures do not change sendmsg's len.
+                    let _ = self.uevent_broadcast(&message[..message_len]);
+                }
+            }
+            let Some(aligned) = len.checked_add(3).map(|value| value & !3) else {
+                break;
+            };
+            offset += if aligned > remaining {
+                remaining
+            } else {
+                aligned
+            };
+        }
+        Ok(packet.len())
+    }
+
+    /// Remove the oldest message for a bound usersocket, preserving the
+    /// distinction between copied bytes, truncation, and the return value.
+    pub fn user_recvmsg(&mut self, fd: u32, capacity: usize, flags: i32) -> Result<UserRecv, i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if flags & MSG_DONTWAIT == 0 && self.uevent_queued(socket.portid) == 0 {
+            // A blocking wait needs a scheduler/waitqueue runtime.  Do not
+            // turn that unsupported operation into a nonblocking EAGAIN.
+            return Err(EOPNOTSUPP);
+        }
+        let message = self.uevent_pop(socket.portid).ok_or(EAGAIN)?;
+        let full = message.as_bytes().len();
+        let copied = core::cmp::min(capacity, full);
+        let truncated = copied < full;
+        let return_len = if flags & MSG_TRUNC != 0 { full } else { copied };
+        Ok(UserRecv {
+            message,
+            copied,
+            return_len,
+            truncated,
+        })
     }
 
     /// Model a group subscription for a userspace netlink socket. The
@@ -155,6 +375,34 @@ impl NetlinkSockets {
         } else {
             ESRCH
         }
+    }
+
+    /// Change an existing subscription's group mask without replacing its
+    /// receive queue or port ID.
+    pub fn uevent_set_groups(&mut self, portid: u32, groups: u32) -> bool {
+        if let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|listener| listener.portid == portid)
+        {
+            listener.groups = groups;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Remove a subscription and its queued messages during socket close.
+    pub fn uevent_unlisten(&mut self, portid: u32) -> bool {
+        let Some(index) = self.uevent_listeners.iter().position(|slot| {
+            slot.as_ref()
+                .is_some_and(|listener| listener.portid == portid)
+        }) else {
+            return false;
+        };
+        self.uevent_listeners[index] = None;
+        true
     }
 
     pub fn uevent_queued(&self, portid: u32) -> usize {

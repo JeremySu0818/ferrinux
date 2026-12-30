@@ -28,9 +28,12 @@ The AMD family-0x0f capability producer and live production-callback
 MODALIAS differential are committed as `b453117e`; its Q35 matrix passed
 20/20. A pinned-reference Q35 probe found no auxiliary device or LNXVIDEO
 object; auxiliary production remains open pending a real reachable producer,
-not a synthetic fixture. Other vendor/family and heterogeneous AP paths remain
-explicit open work. Next: socket/sysfs, early removal, type-2, production RCU,
-MPC/MSI/proc. `smp` recheck.
+not a synthetic fixture. The bounded userspace uevent netlink subset passed
+2,292 workspace tests, image verification, a 20/20 Q35 matrix, and a live
+two-message differential; general socket/sysfs remains open. Other
+vendor/family and heterogeneous AP paths remain explicit open work. Next:
+general socket/sysfs, early removal, type-2, production RCU, MPC/MSI/proc.
+`smp` recheck.
 
 ## Dependency closure
 

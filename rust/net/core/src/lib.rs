@@ -28,11 +28,12 @@
 //! ehash secret — values unobservable on this corpus), the percpu
 //! legs (rt_uncached, ipv4 mibs, ip_rt_acct, tcp/udp memcp), all
 //! sysctl registrations, tcp_metrics, the congestion-control list,
-//! `register_pernet_subsys` init-callback bodies, and the general
+//! `register_pernet_subsys` init-callback bodies, and the GENERAL
 //! socket() RUNTIME (sock_create/inet_create/unix_create, send/recv,
-//! /proc/net/*). The uevent-specific NETLINK_KOBJECT_UEVENT socket,
-//! group subscription and raw-payload queue live in `uevent.rs`; the
-//! general userspace socket syscalls remain unimplemented.
+//! /proc/net/*). The uevent-specific NETLINK_KOBJECT_UEVENT kernel socket,
+//! bounded userspace socket/bind/sendmsg/recvmsg/close path, group
+//! subscriptions and raw-payload queues live in `uevent.rs`; other userspace
+//! socket syscalls remain unimplemented.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -44,6 +45,7 @@ pub mod families;
 pub mod genetlink;
 pub mod hash;
 pub mod inet_hashtables;
+pub mod netlink;
 pub mod route;
 pub mod socket;
 pub mod tcp;

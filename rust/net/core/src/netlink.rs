@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Netlink userspace ABI records used by the bounded uevent socket path.
+//!
+//! The structures are C-layout records at the syscall boundary.  The
+//! no_std net core itself remains unsafe-free; the payload adapter is the
+//! only place that reads and writes these records in identity-mapped user
+//! memory.
+
+/// `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
+pub const AF_NETLINK: u32 = 16;
+/// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
+pub const SOCK_RAW: u32 = 3;
+pub const SOCK_DGRAM: u32 = 2;
+pub const SOCK_TYPE_MASK: u32 = 0xf;
+pub const SOCK_MAX: u32 = 6;
+pub const SOCK_CLOEXEC: u32 = 0x8_0000;
+pub const SOCK_NONBLOCK: u32 = 0x800;
+
+/// `struct sockaddr_nl` (12 bytes on x86_64).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SockAddrNl {
+    pub family: u16,
+    pub pad: u16,
+    pub pid: u32,
+    pub groups: u32,
+}
+
+impl SockAddrNl {
+    pub const fn kernel() -> Self {
+        Self {
+            family: AF_NETLINK as u16,
+            pad: 0,
+            pid: 0,
+            groups: 0,
+        }
+    }
+
+    pub const fn group_one() -> Self {
+        Self {
+            family: AF_NETLINK as u16,
+            pad: 0,
+            pid: 0,
+            groups: 1,
+        }
+    }
+}
+
+/// `struct iovec` at the userspace ABI boundary.
+#[repr(C)]
+pub struct Iovec {
+    pub base: *mut u8,
+    pub len: usize,
+}
+
+/// `struct msghdr` at the x86_64 userspace ABI boundary.
+#[repr(C)]
+pub struct MsgHdr {
+    pub name: *mut u8,
+    pub namelen: u32,
+    pub iov: *mut Iovec,
+    pub iovlen: usize,
+    pub control: *mut u8,
+    pub controllen: usize,
+    pub flags: i32,
+}
+
+pub const NLMSG_HDRLEN: usize = 16;
+pub const NLM_F_REQUEST: u16 = 1;
+pub const NLMSG_MIN_TYPE: u16 = 0x10;
+pub const MSG_OOB: i32 = 1;
+pub const MSG_DONTWAIT: i32 = 0x40;
+pub const MSG_TRUNC: i32 = 0x20;
+
+/// One userspace netlink socket and its fd/listener binding.
+#[derive(Clone, Copy, Debug)]
+pub struct UserNetlinkSocket {
+    pub fd: u32,
+    pub protocol: u32,
+    pub kind: u32,
+    pub bound: bool,
+    pub portid: u32,
+    pub groups: u32,
+}
+
+pub const MAX_USER_SOCKETS: usize = 4;

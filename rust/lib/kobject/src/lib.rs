@@ -447,6 +447,39 @@ impl KobjectTable {
         self.uevent_seqnum
     }
 
+    /// Append the sequence number used by `uevent_net_broadcast` to an
+    /// already header-stripped netlink payload.  The transport is deliberately
+    /// separate: the netlink input path owns delivery to group 1.
+    ///
+    /// As in the pinned function, the sequence number is incremented before
+    /// the size and copy checks.  A failure therefore does not roll it back,
+    /// and no bytes are published to the caller on that failure path.
+    pub fn append_uevent_seqnum(&mut self, data: &[u8], out: &mut [u8]) -> Result<usize, i32> {
+        self.uevent_seqnum = self.uevent_seqnum.wrapping_add(1);
+        let mut digits = [0u8; 20];
+        let mut first = digits.len();
+        let mut value = self.uevent_seqnum;
+        loop {
+            first -= 1;
+            digits[first] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        let suffix_len = 7 + (digits.len() - first) + 1; // "SEQNUM=" + digits + NUL
+        let total = data.len().checked_add(suffix_len).ok_or(ENOMEM)?;
+        if total > UEVENT_BUFFER_SIZE || out.len() < total {
+            return Err(ENOMEM);
+        }
+        out[..data.len()].copy_from_slice(data);
+        out[data.len()..data.len() + 7].copy_from_slice(b"SEQNUM=");
+        out[data.len() + 7..data.len() + 7 + digits.len() - first]
+            .copy_from_slice(&digits[first..]);
+        out[total - 1] = 0;
+        Ok(total)
+    }
+
     /// Install the transport used by subsequent uevent broadcasts.
     ///
     /// # Safety

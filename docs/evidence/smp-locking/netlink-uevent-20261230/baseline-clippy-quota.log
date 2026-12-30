@@ -1,0 +1,198 @@
+    Checking list v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/list)
+    Checking spinlock v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/locking/spinlock)
+    Checking e820 v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/e820)
+    Checking resource v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/resource)
+    Checking irq-work v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/irq_work)
+    Checking clocksource v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/time/clocksource)
+    Checking kernel-idle v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/idle)
+    Checking kobject v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/kobject)
+    Checking irq-core v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/irq/core)
+    Checking softirq v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/softirq)
+    Checking bitmap v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/bitmap)
+    Checking block v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/block)
+    Checking net-core v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/net/core)
+    Checking decompress-gz v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/decompress)
+    Checking printk v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/printk)
+    Checking rbtree v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/rbtree)
+    Checking llist v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/llist)
+    Checking fs-chardev v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/fs/chardev)
+    Checking asymmetric-keys v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/crypto/asymmetric_keys)
+    Checking bootparam v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/bootparam)
+    Checking x86-signal v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/signal)
+    Checking kernel-syscall v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/syscall)
+    Checking drivers-netconsole v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/net/netconsole)
+    Checking drivers-ata v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/ata)
+    Checking security-keys v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/security/keys)
+    Checking drivers-net-marvell v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/net/ethernet/marvell)
+    Checking rcu v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/rcu)
+    Checking workqueue v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/workqueue)
+    Checking percpu v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/mm/percpu)
+warning: the loop variable `i` is used to index `bp`
+   --> arch/x86/kernel/bootparam/src/lib.rs:135:14
+    |
+135 |     for i in 0..BOOT_PARAMS_SIZE {
+    |              ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+135 -     for i in 0..BOOT_PARAMS_SIZE {
+135 +     for (i, <item>) in bp.iter_mut().enumerate().take(BOOT_PARAMS_SIZE) {
+    |
+
+    Checking drivers-net-intel v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/net/ethernet/intel)
+warning: `bootparam` (lib) generated 1 warning
+    Checking fs-binfmt-elf v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/fs/binfmt-elf)
+    Checking kernel-exit v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/exit)
+    Checking cmdline v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/lib/cmdline)
+    Checking x86-irq v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/irq)
+    Checking drivers-block-loop v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/block/loop)
+    Checking drivers-md v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/md)
+    Checking drivers-usb v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/usb)
+    Checking drivers-i2c v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/drivers/i2c)
+    Checking sound-core v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/sound/core)
+    Checking memblock v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/mm/memblock)
+    Checking clockevents v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/time/clockevents)
+warning: the loop variable `l` is only used to index `counts`
+   --> lib/decompress/src/inflate.rs:165:18
+    |
+165 |         for l in 1..=15 {
+    |                  ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+    |
+165 -         for l in 1..=15 {
+165 +         for <item> in counts.iter().skip(1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:214:14
+    |
+214 |     for i in 0..=143 {
+    |              ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+214 -     for i in 0..=143 {
+214 +     for <item> in l.iter_mut().take(143 + 1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:217:14
+    |
+217 |     for i in 144..=255 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+217 -     for i in 144..=255 {
+217 +     for <item> in l.iter_mut().take(255 + 1).skip(144) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:220:14
+    |
+220 |     for i in 256..=279 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+220 -     for i in 256..=279 {
+220 +     for <item> in l.iter_mut().take(279 + 1).skip(256) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:223:14
+    |
+223 |     for i in 280..=287 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+223 -     for i in 280..=287 {
+223 +     for <item> in l.iter_mut().skip(280) {
+    |
+
+warning: manual `!RangeInclusive::contains` implementation
+   --> lib/decompress/src/inflate.rs:304:12
+    |
+304 |         if sym < 257 || sym > 285 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(257..=285).contains(&sym)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+    = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: the variable `src` is used as a loop counter
+   --> lib/decompress/src/inflate.rs:331:9
+    |
+331 |         for _ in 0..length {
+    |         ^^^^^^^^^^^^^^^^^^ help: consider using: `for src in (*written - dist_val..).take(length)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#explicit_counter_loop
+    = note: `#[warn(clippy::explicit_counter_loop)]` on by default
+
+    Checking time-timer v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/time/timer)
+    Checking irq-matrix v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/irq/matrix)
+warning: `decompress-gz` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p decompress-gz -- ` to apply 1 suggestion)
+    Checking kernel-firmware v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/firmware)
+    Checking timekeeping v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/time/timekeeping)
+    Checking tsc v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/tsc)
+    Checking arch-x86-mm v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/mm)
+    Checking mpparse v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/mpparse)
+    Checking init v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/kernel/init)
+    Checking x86-cpuid v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/cpuid)
+    Checking idt v0.0.0 (/tmp/opencode/netlink-baseline-export/rust/arch/x86/kernel/idt)
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetadsIHSt/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write query cache to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/incremental/time_timer-07ahytlpfeey2/s-hpka9ky52s-0ch7don-working/query-cache.bin`: Disk quota exceeded (os error 122)
+
+error: could not compile `time-timer` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `net-core` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaqBUpNF/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaGbZrtS/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaOQlJrn/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaPwAByK/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetap2McQF/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `irq-matrix` (lib) due to 1 previous error
+error: could not compile `memblock` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmeta3XqPx6/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `workqueue` (lib) due to 1 previous error
+error: could not compile `tsc` (lib) due to 1 previous error
+error: could not compile `arch-x86-mm` (lib) due to 1 previous error
+error: could not compile `clockevents` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmeta471e0N/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `init` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetatqyZXN/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaLZdbi7/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `kernel-firmware` (lib) due to 1 previous error
+error: could not compile `idt` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetafkIGug/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetacOl81y/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `timekeeping` (lib) due to 1 previous error
+error: could not compile `mpparse` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaW2t1eR/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaxbFRzp/full.rmeta`: Disk quota exceeded (os error 122)
+
+error: could not compile `rcu` (lib) due to 1 previous error
+error: could not compile `drivers-ata` (lib) due to 1 previous error
+error: failed to write to `/tmp/opencode/netlink-baseline-export/rust/target/x86_64-unknown-none/debug/deps/rmetaSVwZJj

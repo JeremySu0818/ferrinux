@@ -78,6 +78,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   stays `recheck`. Evidence:
   `docs/evidence/smp-locking/cpu-capability-20261230/` and
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
+- The bounded userspace uevent netlink unit adds the explicit `net-core` to
+  `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
+  routing owns user socket/fd state and the existing netlink queues own group-1
+  delivery. Image `e9b2d995…` passes 2,292 workspace tests, `xtask verify`, and
+  matrix `6f132f4475bf` 20/20; the two-message live differential verifies the
+  payload and +1 sequence transition after normalizing only the absolute offset.
+  General socket families/destinations/multi-iovec/blocking waits, randomized
+  autobind collision fallback, general sysfs, listener/RCU lifecycle and the
+  other SMP gates remain open; `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/netlink-uevent-20261230/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`
