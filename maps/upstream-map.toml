@@ -755,8 +755,8 @@ id = "mpc-mapped-final-entry"
 upstream = ["arch/x86/kernel/mpparse.c:189-238 (smp_read_mpc loop condition and complete-entry advancement) + :412-469 (declared-size mapping and no-explicit-IRQ fallback)"]
 symbols = ["payload f16e_parse_mpc_table performs a side-effect-free strict preflight before a bounded C-mapped fallback; parse_c_mapped reads complete final entries only within the supplied mapped slice and late dumps use the declared slice"]
 rust = ["rust/arch/x86/kernel/mpparse/src/lib.rs", "rust/arch/x86/kernel/mpparse/tests/mps.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
-status = "partial model — strict normal parsing and bounded mapped final-entry reads are implemented; final build ef2e4b44cfd3, workspace 35d5fddea457 (2,246 tests), and matrix 56ce9e17e48c (20/20) passed with matching 40/43/44/45/46/64/65-byte and normal controls; physical page boundaries, non-Q35 mappings, and other SMP gates remain open"
-evidence = ["docs/evidence/smp-locking/mpc-extents-20261230/README.md", "docs/evidence/smp-locking/mpc-extents-20261230/implementation-notes.md", "docs/evidence/smp-locking/mpc-extents-20261230/workspace-final2.log.gz", "docs/evidence/smp-locking/mpc-extents-20261230/matrix-final2/"]
+status = "partial model — strict normal parsing and bounded mapped final-entry reads are implemented; final build ef2e4b44cfd3, workspace 35d5fddea457 (2,246 tests), and matrix 56ce9e17e48c (20/20) passed with matching 40/43/44/45/46/64/65-byte and normal controls; the Q35 page-boundary relocation also matches 20 observations, while non-Q35 mappings and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/mpc-extents-20261230/README.md", "docs/evidence/smp-locking/mpc-extents-20261230/implementation-notes.md", "docs/evidence/smp-locking/mpc-extents-20261230/page-boundary/README.md", "docs/evidence/smp-locking/mpc-extents-20261230/page-boundary/compare.txt", "docs/evidence/smp-locking/mpc-extents-20261230/workspace-final2.log.gz", "docs/evidence/smp-locking/mpc-extents-20261230/matrix-final2/"]
 
 [[unit]]
 id = "up-fallback-virtual-wire"

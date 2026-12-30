@@ -42,5 +42,7 @@ Clippy for `mpparse` and the kernel matches the prior warning baseline.  The
 the normal control also shuts down.  Fresh workspace job `35d5fddea457` passed
 2,246 tests and matrix job `56ce9e17e48c` passed 20/20.  The earlier truncated
 matrix capture and independent complete boot are preserved in `matrix-failed/`.
-Physical page-boundary behavior and non-Q35 mappings remain open; no general
-malformed-MPC parity claim is made.
+The Q35 page-boundary relocation in `page-boundary/` also matches 20 selected
+observations and shuts down cleanly.  Non-Q35 mappings and other physical
+extents remain open; no general malformed-MPC or physical-map parity claim is
+made.

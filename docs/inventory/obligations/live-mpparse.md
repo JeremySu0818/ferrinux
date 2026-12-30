@@ -137,8 +137,9 @@ The following remain open:
    extents and unknown entries beyond the verified final-entry and offset-88
    mid-table cases, 40-byte short-header, 43/44/45/46/64/65-byte, and four
    header-fault cases.
-   Missing-MADT completeness, physical page-boundary and non-Q35 mapping cases
-   also remain open.  The current bounded errors are deliberate safe-boundary
+   Missing-MADT completeness and non-Q35/other physical mapping cases remain
+   open; the Q35 page-boundary relocation is verified in
+   `docs/evidence/smp-locking/mpc-extents-20261230/page-boundary/`.  The current bounded errors are deliberate safe-boundary
    behavior, not a claim of C out-of-bounds/read/dump parity or reproduction of
    the reference's raw NULL dereference.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;

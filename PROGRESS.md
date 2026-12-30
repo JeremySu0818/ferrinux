@@ -37,7 +37,7 @@ type 2 mismatch and other SMP gates stay open.  Evidence:
 
 Committed MPS/UP units through `3c273ee2`; tests/matrices passed. Type-2 raw
 NULL dereference, other missing-MADT/MPS and physical-map/SMP gaps remain open;
-the offset-88 mid-table dump also matches; see
+the offset-88 mid-table dump and Q35 page-boundary probe also match; see
 `docs/evidence/smp-locking/no-mps-no-madt-20261230/`.
 
 ```sh

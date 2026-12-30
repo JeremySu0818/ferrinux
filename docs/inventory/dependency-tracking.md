@@ -151,8 +151,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   before a bounded C-mapped fallback for truncated known entries.  Final build
   `ef2e4b44cfd3` produced image `2aa7e4f9…`; workspace `35d5fddea457` passed
   2,246 tests, matrix `56ce9e17e48c` passed 20/20, and the 40-byte, six extent,
-  and normal controls match.  Physical page boundaries, non-Q35 mappings, and
-  the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  and normal controls match.  A later Q35 page-boundary relocation also matches
+  20 selected observations; non-Q35 mappings and the other SMP gates remain
+  open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-extents-20261230/`.
 - Local commit `2cd7fc45` derives clamped counts and live domain widths,
   distinguishes virtual-wire modes, clears `nr_ioapics` on disable, and returns

@@ -1,0 +1,25 @@
+REFERENCE_KEY_LINES 20 RUST_KEY_LINES 20
+KEY-SEQUENCE-MATCH True
+APIC: Static calls initialized
+found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+MPTABLE: OEM ID: BOCHSCPU
+MPTABLE: Product ID: 0.1         
+MPTABLE: APIC at: 0xFEE00000
+CPU topo: Max. logical packages:   1
+CPU topo: Max. logical nodes:      1
+CPU topo: Num. nodes per package:  1
+CPU topo: Max. logical dies:       1
+CPU topo: Max. dies per package:   1
+CPU topo: Max. threads per core:   1
+CPU topo: Num. cores per package:     4
+CPU topo: Num. threads per package:   4
+CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+APIC: Switch to symmetric I/O mode setup
+smp: Brought up 1 node, 4 CPUs
+smpboot: Total of 4 processors activated (<timing> BogoMIPS)
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown
+reference_log_sha256=ea58951622cc27ed72f2d48172aa44c3c2335f94c1d4c25c33bb76531fb12f3a
+rust_log_sha256=654c5f67598c9cf1cbfd82cfbd43b1e5c0ec9e28f1b8fad32c48cafaa0a5870a
+table_images_identical=True
