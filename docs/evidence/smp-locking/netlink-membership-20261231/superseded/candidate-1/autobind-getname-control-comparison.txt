@@ -1,0 +1,14 @@
+AUTOBIND_FIRST=0: True
+AUTOBIND_SECOND=0: True
+UNICAST_SEND=49: True
+UNICAST_RECV=49: True
+UNICAST_CLOSE=0: True
+NETLINK-PROBE:done: True
+reference FIRST_name_valid=True values=(0, 16, 1, 0, 12)
+reference SECOND_name_valid=True values=(0, 16, 2504202512, 0, 12)
+reference_unique_negative_portids=True first=1 second=-1790764784
+rust FIRST_name_valid=True values=(0, 16, 1, 0, 12)
+rust SECOND_name_valid=True values=(0, 16, 4294963199, 0, 12)
+rust_unique_negative_portids=True first=1 second=-4097
+raw_payload_match=True reference_len=49 rust_len=49
+DIFF-PASS

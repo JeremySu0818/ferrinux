@@ -38115,6 +38115,46 @@ impl InitSyscallSink {
         }
         0
     }
+
+    /// Import and apply a bounded netlink socket option.  The fd is resolved
+    /// first, negative lengths fail before any option read, and short options
+    /// deliberately do not touch the user pointer.
+    fn set_socket_option(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *const u32,
+        optlen: i32,
+    ) -> i64 {
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        if optlen < 0 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        if level != net_core::netlink::SOL_NETLINK {
+            return i64::from(net_core::uevent::ENOPROTOOPT);
+        }
+        let group = if optlen >= 4 {
+            if !init_user_range(optval as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the four-byte option value was checked above; the init
+            // task is the only active task and the pointer may be unaligned.
+            unsafe { optval.read_unaligned() }
+        } else {
+            0
+        };
+        // SAFETY: the sole BSP init syscall owner; no callback is made while
+        // changing the socket's subscription mask.
+        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+        match netlinks.user_setsockopt(fd, level, optname, group) {
+            Ok(()) => 0,
+            Err(error) => i64::from(error),
+        }
+    }
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
@@ -38177,6 +38217,17 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
 
     fn getpeername(&mut self, fd: u64, address: *mut u8, address_len: *mut i32) -> i64 {
         self.getname(fd, address, address_len, true)
+    }
+
+    fn setsockopt(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *const u32,
+        optlen: i32,
+    ) -> i64 {
+        self.set_socket_option(fd, level, optname, optval, optlen)
     }
 
     fn connect(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {

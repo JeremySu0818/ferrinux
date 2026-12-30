@@ -9,6 +9,10 @@
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
+/// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
+pub const SOL_NETLINK: u32 = 270;
+pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
+pub const NETLINK_DROP_MEMBERSHIP: u32 = 2;
 /// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
 pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;

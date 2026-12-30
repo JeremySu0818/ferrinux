@@ -176,6 +176,16 @@ fn getpid_and_unknown() {
     );
     assert_eq!(
         dispatch(
+            SYS_SETSOCKOPT,
+            [0; 6],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        -38
+    );
+    assert_eq!(
+        dispatch(
             SYS_REBOOT,
             [0xdead, 0xbeef, LINUX_REBOOT_CMD_RESTART, 0, 0, 0],
             &mut sink,
@@ -221,6 +231,19 @@ impl SyscallSink for SocketSink {
         assert!(!address.is_null());
         assert!(!address_len.is_null());
         52
+    }
+    fn setsockopt(
+        &mut self,
+        fd: u64,
+        level: u32,
+        optname: u32,
+        optval: *const u32,
+        optlen: i32,
+    ) -> i64 {
+        assert_eq!(fd, 3);
+        assert_eq!((level, optname, optlen), (270, 1, 4));
+        assert!(!optval.is_null());
+        54
     }
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
         assert_eq!((fd, flags), (3, 0));
@@ -297,6 +320,17 @@ fn socket_syscalls_route_to_the_runtime_sink() {
             &mut iopl_out
         ),
         52
+    );
+    let mut option = 1u32;
+    assert_eq!(
+        dispatch(
+            SYS_SETSOCKOPT,
+            [3, 270, 1, &mut option as *mut u32 as u64, 4, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        54
     );
     assert_eq!(
         dispatch(

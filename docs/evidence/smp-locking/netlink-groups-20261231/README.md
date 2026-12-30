@@ -4,11 +4,20 @@ Status: **partial group-mask implementation with live differential and workspace
 evidence; not general destination, socket/sysfs or SMP completion**. The active
 `smp` obligation remains `recheck`.
 
+> **Correction:** an earlier version of this record said unknown bind bits were
+> cleared. The later membership differential disproved that interpretation:
+> uevent has a 32-entry group bitmap, group 2 is preserved on rebind, and
+> group-2 user multicast is delivered. See
+> `docs/evidence/smp-locking/netlink-membership-20261231/README.md`. The
+> historical unicast results are retained, but that interpretation is
+> superseded.
+
 ## Source-derived contract
 
-Pinned `netlink_bind` masks the requested groups to the groups registered for
-the protocol; unknown bits are cleared while the port ID is still bound
-(`net/netlink/af_netlink.c:989-1077`). `netlink_connect` instead saves
+Pinned `__netlink_kernel_create` gives uevent 32 group slots
+(`net/netlink/af_netlink.c:2059-2062,2079-2087`), and `netlink_bind` masks only
+to that bitmap (`af_netlink.c:1005-1017`); it does not clear group 2 or other
+bits. `netlink_connect` instead saves
 `ffs(nl_groups)` (`af_netlink.c:1084-1128`). A send uses that one-based group
 index for broadcast and `netlink_group_mask` for the source address, then
 performs multicast before unicast or kernel input (`af_netlink.c:1848-1935`).
@@ -43,7 +52,7 @@ and exact comparisons are included beside the group-2 probe.
   Linux pin, and the two staged Rust inputs. `workspace-job.log` preserves the
   wrapper result.
 - Focused `net-core` `userspace_uevent` tests pass 26/26 in debug and release,
-  including unknown-bind-bit clearing, group-2 unicast metadata, combined-mask
+  including group-mask preservation, group-2 unicast metadata, combined-mask
   lowest-group behavior, and connected `ffs` conversion. `kernel-syscall` tests
   pass 7/7 in both profiles. Changed-file rustfmt and Clippy checks pass; the
   unrelated pre-existing `kernel-syscall/tests/syscall_cells.rs` formatting debt

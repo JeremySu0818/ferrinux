@@ -837,7 +837,111 @@ fn connected_peer_mismatch_is_refused_but_matching_peer_is_allowed() {
 }
 
 #[test]
-fn bind_masks_unknown_groups_but_unicast_keeps_destination_group() {
+fn membership_updates_unbound_and_bound_group_masks() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(0, 1)));
+    sockets.user_bind(fd, address(100, 0)).unwrap();
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 0)));
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 1)));
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_DROP_MEMBERSHIP, 1),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_DROP_MEMBERSHIP, 1),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 0)));
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 2),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(fd, false), Ok(address(100, 2)));
+    assert_eq!(
+        sockets.user_setsockopt(fd, 0, NETLINK_ADD_MEMBERSHIP, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, 99, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 0),
+        Err(EINVAL)
+    );
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 33),
+        Err(EINVAL)
+    );
+    assert_eq!(
+        sockets.user_setsockopt(999, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1),
+        Err(EBADF)
+    );
+    assert_eq!(
+        sockets.user_setsockopt(0, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1),
+        Err(ENOTSOCK)
+    );
+}
+
+#[test]
+fn group_two_membership_delivers_multicast_and_drop_stops_it() {
+    let (mut sockets, mut table) = initialized();
+    let receiver = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(receiver, address(100, 0)).unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    assert_eq!(
+        sockets.user_setsockopt(receiver, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 2),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(receiver, false), Ok(address(100, 2)));
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(0, 2), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(sockets.uevent_queued(100), 1);
+    let received = sockets.user_recvmsg(receiver, 512, MSG_DONTWAIT).unwrap();
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(received.message.groups, 2);
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+    assert_eq!(
+        sockets.user_setsockopt(receiver, SOL_NETLINK, NETLINK_DROP_MEMBERSHIP, 2),
+        Ok(())
+    );
+    assert_eq!(sockets.user_getname(receiver, false), Ok(address(100, 0)));
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(0, 2), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(sockets.uevent_queued(100), 0);
+    assert!(matches!(
+        sockets.user_recvmsg(receiver, 512, MSG_DONTWAIT),
+        Err(EAGAIN)
+    ));
+}
+
+#[test]
+fn bind_preserves_group_mask_and_unicast_keeps_destination_group() {
     let (mut sockets, mut table) = initialized();
     let receiver = sockets
         .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
@@ -855,7 +959,7 @@ fn bind_masks_unknown_groups_but_unicast_keeps_destination_group() {
             .find(|socket| socket.fd == receiver)
             .unwrap()
             .groups,
-        0
+        2
     );
     let packet = request_packet(b"raw\0");
     assert_eq!(

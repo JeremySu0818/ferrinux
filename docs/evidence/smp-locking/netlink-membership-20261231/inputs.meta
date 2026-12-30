@@ -1,0 +1,18 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: 6e6b59b88415a09e10b6b3e49028a68ad4b43c8e (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: 1972f48b9b3345a60412c6926386d09247cf8ba4df822fb047af4fb7cfdada29
+# probe source sha256: 95862c67c258b6cdd05384d95328b8e3e38689f616698d6df10841970b733bd3
+# probe initramfs: 1f52cc106d23a56cc418152f2319633c09546935f7694267a5bd2c62b8cdf421
+# build job: f5ab4b47d80f (exit 0)
+# workspace log compressed sha256: 150f71ca310968bf74f4cea79ab03adf1318a3f2c61bad0b556c75a491b45a2e
+# workspace job: 86c9ef6810da (exit 0; 2357 passed, 0 failed, 0 ignored)
+# membership comparison: DIFF-PASS; complete transcript including bad-pointer precedence
+# prior controls: autobind/unicast, complete getname transcript, and autobind unique-negative IDs all DIFF-PASS
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after probe restart)
+# matrix logs archive sha256: e9828d234fd41e17546faede8da303dd1ecc477eeeed24f16861b36dd32d29f9
+# matrix job: 67d7ccbd1d13 (exit 0; 20/20 DIFF-PASS; one attempt per boot)

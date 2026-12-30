@@ -129,7 +129,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and matrix job `6e200fd9152b` passes 20/20. Larger user datagram storage,
   randomized autobind CRNG parity and the other SMP gates remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/netlink-connect-20261231/`.
-- The group-mask follow-up clears unknown bind bits and preserves `ffs` and
+- The earlier group-mask follow-up preserves the 32-bit bind mask and `ffs`
   source group metadata for unicast, multicast, combined masks, and connected
   destinations. Image `9c674eff…` passes `xtask verify`; workspace job
   `cb88cf35274c` passes 2,349 tests, and group-2/combined-mask live comparisons
@@ -152,6 +152,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `a92caa618e22` passes 20/20. General socket/sysfs, large datagrams, randomized
   CRNG parity and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-getname-20261231/`.
+- The precedence-fixed membership/group-mask repair preserves all 32 bind bits and adds add/drop
+  membership with idempotent retries and group-2 multicast. Image `1972f48b…`
+  passes `xtask verify`; workspace job `86c9ef6810da` passes 2,357 tests; the
+  complete membership transcript and prior autobind/getname controls are
+  `DIFF-PASS`; matrix job `67d7ccbd1d13` passes 20/20. This corrects the earlier
+  unknown-group-clearing interpretation. General socket/sysfs, large datagrams,
+  randomized CRNG parity and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-membership-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

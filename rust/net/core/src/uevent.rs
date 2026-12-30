@@ -13,13 +13,17 @@ use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, MessageSink, MessageSource, SliceMessage, SockAddrNl,
     UserNetlinkSocket, AF_NETLINK, AF_UNSPEC, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
-    NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST,
-    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
+    NETLINK_ADD_MEMBERSHIP, NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE,
+    NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
+    SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use kobject::KobjectTable;
 
 pub const NETLINK_KOBJECT_UEVENT: u32 = 15;
 pub const UEVENT_GROUP: u32 = 1;
+/// The uevent kernel socket's group bitmap has 32 entries, even though its
+/// own kobject producer emits only group 1.
+pub const NETLINK_GROUP_COUNT: u32 = 32;
 /// First deterministic negative candidate; Linux's randomized range ends at
 /// -4097 and reserves -4096 as its rover sentinel.
 pub const AUTOBIND_ROVER_START: i32 = -4097;
@@ -50,6 +54,7 @@ pub const EPROTONOSUPPORT: i32 = -93;
 pub const ESOCKTNOSUPPORT: i32 = -94;
 pub const EAFNOSUPPORT: i32 = -97;
 pub const EADDRINUSE: i32 = -98;
+pub const ENOPROTOOPT: i32 = -92;
 
 /// The result of a userspace receive. `message` retains the complete queued
 /// payload while `copied` and `return_len` describe the caller-visible copy
@@ -257,9 +262,9 @@ impl NetlinkSockets {
         if address.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
-        // The uevent protocol has only group 1 registered; unknown bind bits
-        // are cleared before subscription, as in netlink_bind.
-        let groups = address.groups & UEVENT_GROUP;
+        // `__netlink_kernel_create` gives uevent 32 group slots.  Bind keeps
+        // the complete u32 mask; only the kobject producer is group-1-specific.
+        let groups = address.groups;
         if socket.bound {
             if address.pid != socket.portid {
                 return Err(EINVAL);
@@ -374,6 +379,41 @@ impl NetlinkSockets {
                 groups: socket.groups,
             })
         }
+    }
+
+    /// Add or drop one group membership without replacing the socket's port ID
+    /// or receive queue.  An unbound socket retains the mask for `getname`; a
+    /// subsequent bind replaces it with the bind address's mask, as in Linux.
+    pub fn user_setsockopt(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        group: u32,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != SOL_NETLINK
+            || (optname != NETLINK_ADD_MEMBERSHIP && optname != NETLINK_DROP_MEMBERSHIP)
+        {
+            return Err(ENOPROTOOPT);
+        }
+        if group == 0 || group > NETLINK_GROUP_COUNT {
+            return Err(EINVAL);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        let bit = 1u32 << (group - 1);
+        let groups = if optname == NETLINK_ADD_MEMBERSHIP {
+            socket.groups | bit
+        } else {
+            socket.groups & !bit
+        };
+        if socket.bound && !self.uevent_set_groups(socket.portid, groups) {
+            return Err(ESRCH);
+        }
+        socket.groups = groups;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
     }
 
     /// Close a userspace socket and remove its group subscription.  The fd
@@ -507,7 +547,7 @@ impl NetlinkSockets {
         Ok(packet_len)
     }
 
-    /// Deliver a raw group-1 multicast before the destination's unicast or
+    /// Deliver a raw user multicast before the destination's unicast or
     /// kernel-input leg.  The broadcast result is intentionally ignored, as in
     /// netlink_sendmsg; per-listener overflow state remains observable.
     fn user_multicast_scattered(
@@ -523,12 +563,6 @@ impl NetlinkSockets {
         }
         let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
         packet.copy_to(0, &mut bytes[..packet_len])?;
-        // Other group indices have no registered listeners.  The skb import
-        // still happens before the ignored broadcast result and the following
-        // unicast or kernel-input leg.
-        if group != UEVENT_GROUP {
-            return Ok(());
-        }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let sender_portid = self.user_sockets[index]
             .expect("socket slot checked")
@@ -550,7 +584,7 @@ impl NetlinkSockets {
             let Some(listener) = slot else {
                 continue;
             };
-            if listener.groups & UEVENT_GROUP == 0
+            if listener.groups & message.groups == 0
                 || listener.portid == sender_portid
                 || listener.portid == destination_portid
             {

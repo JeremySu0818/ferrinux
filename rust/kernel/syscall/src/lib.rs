@@ -5,8 +5,9 @@
 //! - `write` (1): fds 1/2 go to the serial console via
 //!   the sink; other fds → -EBADF.
 //! - `close` (3), `socket` (41), `connect` (42), `sendmsg` (46), `recvmsg`
-//!   (47), `bind` (49), `getsockname` (51), and `getpeername` (52): route to
-//!   the sink's bounded netlink runtime; unimplemented sinks retain -ENOSYS.
+//!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
+//!   `setsockopt` (54): route to the sink's bounded netlink runtime; unimplemented
+//!   sinks retain -ENOSYS.
 //! - `uname` (63): fills the `struct utsname` (6 × 65
 //!   bytes) from the pinned release identity.
 //! - `getpid` (39): the init task's pid is 1.
@@ -40,6 +41,7 @@ pub const SYS_RECVMSG: u64 = 47;
 pub const SYS_BIND: u64 = 49;
 pub const SYS_GETSOCKNAME: u64 = 51;
 pub const SYS_GETPEERNAME: u64 = 52;
+pub const SYS_SETSOCKOPT: u64 = 54;
 pub const SYS_UNAME: u64 = 63;
 pub const SYS_REBOOT: u64 = 169;
 pub const SYS_GETPID: u64 = 39;
@@ -101,6 +103,17 @@ pub trait SyscallSink {
     fn getpeername(&mut self, _fd: u64, _address: *mut u8, _address_len: *mut i32) -> i64 {
         -(ENOSYS as i64)
     }
+    /// Set a socket option from a user value buffer.
+    fn setsockopt(
+        &mut self,
+        _fd: u64,
+        _level: u32,
+        _optname: u32,
+        _optval: *const u32,
+        _optlen: i32,
+    ) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Connect a socket to a user `sockaddr` buffer.
     fn connect(&mut self, _fd: u64, _address: *const u8, _address_len: u64) -> i64 {
         -(ENOSYS as i64)
@@ -154,6 +167,13 @@ pub fn dispatch(
         SYS_BIND => sink.bind(args[0], args[1] as *const u8, args[2]),
         SYS_GETSOCKNAME => sink.getsockname(args[0], args[1] as *mut u8, args[2] as *mut i32),
         SYS_GETPEERNAME => sink.getpeername(args[0], args[1] as *mut u8, args[2] as *mut i32),
+        SYS_SETSOCKOPT => sink.setsockopt(
+            args[0],
+            args[1] as u32,
+            args[2] as u32,
+            args[3] as *const u32,
+            args[4] as i32,
+        ),
         SYS_CONNECT => sink.connect(args[0], args[1] as *const u8, args[2]),
         SYS_UNAME => {
             if args[0] == 0 {

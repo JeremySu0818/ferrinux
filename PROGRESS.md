@@ -13,14 +13,11 @@ autoconfig_irq restore and PRES write-guard fixes (2,332 workspace, 376 release,
 verify 9207dd23, 20/20 Q35) all passed. Scattered send/receive passed workspace
 2,337/2,341 tests and matrices
 `2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
-matrix `e7c76be79183` 20/20 (one permitted PIT retry). The bounded autobind
-fallback retries unique negative IDs with safe wraparound; focused tests pass
-31/31. Normalized image `853d27db…` passes verify; workspace `8edcbd94ca62`
-passes 2,354 tests; live autobind/unicast is `DIFF-PASS`; matrix `52bdd7b3213e`
-passes 20/20.
-Randomized CRNG parity remains open. Getname image `f2b49b01…` passes verify;
-workspace `7bb66eb50504` passes 2,355 tests; live getname/autobind differentials
-pass; matrix `a92caa618e22` passes 20/20. Remaining gates: large datagrams, general
+matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/membership units pass focused tests through 34/34.
+Precedence-fixed image `1972f48b…` passes verify; workspace `86c9ef6810da`
+passes 2,357 tests; membership and prior-control differentials pass; matrix
+`67d7ccbd1d13` passes 20/20. Membership repair preserves all 32 group bits.
+Randomized CRNG parity remains open. Remaining gates: large datagrams, general
 socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT, type-2 IRQ0
 cfg discrepancy, DMA/SCSI and other SMP gates.
 

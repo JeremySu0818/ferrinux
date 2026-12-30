@@ -25,18 +25,15 @@ Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 
 Scattered send/receive passed workspace 2,337/2,341 tests and matrices
 `2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
-matrix `e7c76be79183` 20/20 (one permitted PIT retry). The bounded autobind
-fallback retries unique negative IDs with safe wraparound; focused tests pass
-31/31. Normalized image `853d27db…` passes verify, workspace `8edcbd94ca62`
-passes 2,354 tests, and live autobind/unicast is `DIFF-PASS`; matrix
-`52bdd7b3213e` passes 20/20. Evidence:
-`docs/evidence/smp-locking/netlink-autobind-20261231/`.
-Randomized CRNG parity remains open. Getname image `f2b49b01…` passes verify,
-workspace `7bb66eb50504` passes 2,355 tests, live getname/autobind differentials
-are `DIFF-PASS`, and matrix `a92caa618e22` passes 20/20. Next: large datagrams,
-general socket/sysfs, early removal, type-2,
-production RCU, MPC/MSI/proc, and other vendor/heterogeneous AP paths. `smp`
-recheck.
+matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/membership units pass focused tests through 34/34.
+Images `853d27db…`/`f2b49b01…`/`1972f48b…` pass verify; workspaces
+`8edcbd94ca62`/`7bb66eb50504`/`86c9ef6810da` pass 2,354/2,355/2,357 tests;
+live differentials pass; matrix `67d7ccbd1d13` passes 20/20. Membership
+repair preserves all 32 group bits. Evidence:
+`docs/evidence/smp-locking/netlink-membership-20261231/`. Randomized CRNG
+parity remains open. Next: large datagrams, general socket/sysfs, early removal,
+type-2, production RCU, MPC/MSI/proc, and other vendor/heterogeneous AP paths.
+`smp` recheck.
 
 ## Dependency closure
 

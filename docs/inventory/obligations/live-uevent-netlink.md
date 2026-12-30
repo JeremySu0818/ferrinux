@@ -65,7 +65,7 @@ null-name destination lookup, disconnect reset, and connected-peer checks. Image
 `4e04cdeb…` passes `xtask verify`; workspace job `db292407d131` passes 2,346
 tests, null-name/peer/disconnect differentials are `DIFF-PASS`, and matrix job
 `6e200fd9152b` passes 20/20. Evidence is in
-`docs/evidence/smp-locking/netlink-connect-20261231/`. The group-mask follow-up clears unknown bind bits and preserves `ffs` and
+`docs/evidence/smp-locking/netlink-connect-20261231/`. The group-mask follow-up preserves the 32-bit bind mask and `ffs`
 source group metadata for unicast, multicast, combined masks, and connected
 destinations. Image `9c674eff…` passes `xtask verify`; workspace job
 `cb88cf35274c` passes 2,349 tests, and group-2/combined-mask live comparisons
@@ -86,6 +86,14 @@ address and `move_addr_to_user` length semantics. Image `f2b49b01…` passes
 getname transcript and autobind unique-negative-port-ID comparison are
 `DIFF-PASS`; matrix job `a92caa618e22` passes 20/20. Evidence is in
 `docs/evidence/smp-locking/netlink-getname-20261231/`.
+
+The precedence-fixed membership/group-mask repair preserves all 32 bind bits and adds add/drop
+membership with group-2 multicast. Image `1972f48b…` passes `xtask verify`;
+workspace job `86c9ef6810da` passes 2,357 tests; the complete membership
+transcript and prior autobind/getname controls are `DIFF-PASS`; matrix job
+`67d7ccbd1d13` passes 20/20. This corrects the earlier unknown-group-clearing
+interpretation. Evidence is in
+`docs/evidence/smp-locking/netlink-membership-20261231/`.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
