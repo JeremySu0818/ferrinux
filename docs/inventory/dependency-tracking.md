@@ -107,6 +107,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   waits, full skb/congestion behavior and the other SMP gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-recv-20261231/`.
+- The explicit-unicast follow-up queues raw user datagrams with sender port ID
+  metadata and missing-peer errors within the bounded inline queue. Image
+  `d0ad8610…` passes `xtask verify`; workspace job `3966be292cdc` passes 2,343
+  tests, the exact 49-byte live payload comparison is `DIFF-PASS`, and matrix
+  job `01a810268fea` passes 20/20. Larger user datagram storage, connected
+  sockets, multicast and the other SMP gates remain open; `smp` stays
+  `recheck`. Evidence: `docs/evidence/smp-locking/netlink-unicast-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

@@ -1,0 +1,66 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/xtask build --milestone netlink-unicast-20261231 --record /tmp/opencode/netlink-unicast-build-record.json`
+[xtask] assemble setup block (gcc -m16, baseline kbuild pattern): cd "/home/jeremy/ferrinux/rust/arch/x86/boot" && "gcc" "-m16" "-c" "/home/jeremy/ferrinux/rust/arch/x86/boot/setup.S" "-o" "/home/jeremy/ferrinux/build/setup.o"
+[xtask] stderr: /tmp/ccnohoJ1.s: Assembler messages:
+/home/jeremy/ferrinux/rust/arch/x86/boot/setup.S:1026: Warning: ignoring changed section attributes for .data
+[xtask] link setup block: "ld" "-m" "elf_i386" "-z" "noexecstack" "-T" "/home/jeremy/ferrinux/rust/arch/x86/boot/setup.ld" "-o" "/home/jeremy/ferrinux/build/setup.elf" "/home/jeremy/ferrinux/build/setup.o"
+[xtask] stderr: /usr/bin/ld: warning: /home/jeremy/ferrinux/build/setup.elf has a LOAD segment with RWX permissions
+[xtask] objcopy setup block -> raw binary: "objcopy" "-O" "binary" "/home/jeremy/ferrinux/build/setup.elf" "/home/jeremy/ferrinux/build/setup.bin"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+   Compiling net-core v0.0.0 (/home/jeremy/ferrinux/rust/net/core)
+   Compiling kernel-tail v0.0.0 (/home/jeremy/ferrinux/rust/kernel/tail)
+   Compiling kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:106:17
+    |
+106 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:30442:26
+      |
+30442 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:37845:5
+      |
+37843 |     run_init();
+      |     ---------- any code following this expression is unreachable
+37844 |     // Unreachable: run_init diverges into user mode.
+37845 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+error[E0560]: struct `SockAddrNl` has no field named `portid`
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:38177:17
+      |
+38177 |                 portid: result.message.portid,
+      |                 ^^^^^^ `SockAddrNl` does not have this field
+      |
+      = note: available fields are: `family`, `pad`, `pid`
+
+warning: unnecessary `unsafe` block
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:38631:9
+      |
+38597 |     unsafe {
+      |     ------ because it's nested under this `unsafe` block
+...
+38631 |         unsafe { reload_cr3() };
+      |         ^^^^^^ unnecessary `unsafe` block
+      |
+      = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0560`.
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 4 warnings
+error: could not compile `kernel-x86-64` (bin "ferrinux-x86-64") due to 1 previous error; 4 warnings emitted
+[xtask] payload build FAILED

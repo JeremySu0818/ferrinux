@@ -49,6 +49,13 @@ overflow and copy-fault differentials are `DIFF-PASS`, and matrix job
 `3ba714bf1de7` passes 20/20. Evidence is in
 `docs/evidence/smp-locking/netlink-recv-20261231/`.
 
+The explicit-unicast follow-up preserves raw user datagrams and sender port IDs
+within the bounded inline queue. Image `d0ad8610…` passes `xtask verify`;
+workspace job `3966be292cdc` passes 2,343 tests, the exact 49-byte live
+payload comparison is `DIFF-PASS`, and matrix job `01a810268fea` passes 20/20.
+Evidence is in `docs/evidence/smp-locking/netlink-unicast-20261231/`. Larger
+user datagram storage, connected sockets and multicast remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, connected

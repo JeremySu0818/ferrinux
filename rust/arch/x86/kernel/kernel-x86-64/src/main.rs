@@ -38174,6 +38174,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         let out = message.cast::<MsgHdr>().cast_mut();
         if !hdr.name.is_null() {
             let source = SockAddrNl {
+                pid: result.message.portid,
                 groups: result.message.groups,
                 ..SockAddrNl::kernel()
             };

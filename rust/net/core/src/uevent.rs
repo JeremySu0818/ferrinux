@@ -36,6 +36,7 @@ pub const ESRCH: i32 = -3;
 pub const ENOBUFS: i32 = -105;
 pub const EBADF: i32 = -9;
 pub const EAGAIN: i32 = -11;
+pub const ECONNREFUSED: i32 = -111;
 pub const EINVAL: i32 = -22;
 pub const EMFILE: i32 = -24;
 pub const ENODATA: i32 = -61;
@@ -71,10 +72,12 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     ])
 }
 
-/// One owned raw uevent payload. The length is separate from the inline
-/// storage so a queued message never exposes uninitialized trailing bytes.
+/// One owned raw uevent or userspace-datagram payload.  The length is separate
+/// from the inline storage so a queued message never exposes uninitialized
+/// trailing bytes.  `portid` is the sender visible in recvmsg's source address.
 #[derive(Clone, Copy, Debug)]
 pub struct UeventMessage {
+    pub portid: u32,
     pub groups: u32,
     len: usize,
     bytes: [u8; UEVENT_MESSAGE_SIZE],
@@ -82,17 +85,23 @@ pub struct UeventMessage {
 
 impl UeventMessage {
     pub const ZERO: Self = Self {
+        portid: 0,
         groups: 0,
         len: 0,
         bytes: [0; UEVENT_MESSAGE_SIZE],
     };
 
     pub fn new(bytes: &[u8]) -> Result<Self, i32> {
+        Self::new_from(0, UEVENT_GROUP, bytes)
+    }
+
+    pub fn new_from(portid: u32, groups: u32, bytes: &[u8]) -> Result<Self, i32> {
         if bytes.len() > UEVENT_MESSAGE_SIZE {
             return Err(ENOMEM);
         }
         let mut message = Self::ZERO;
-        message.groups = UEVENT_GROUP;
+        message.portid = portid;
+        message.groups = groups;
         message.bytes[..bytes.len()].copy_from_slice(bytes);
         message.len = bytes.len();
         Ok(message)
@@ -285,8 +294,9 @@ impl NetlinkSockets {
         if destination.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
-        // Connected and multicast destinations are a separate runtime unit.
-        if destination.pid != 0 || destination.groups != 0 {
+        // Multicast and connected-socket destinations remain a separate
+        // runtime unit.  A nonzero port ID with no group is explicit unicast.
+        if destination.groups != 0 {
             return Err(EOPNOTSUPP);
         }
         if !socket.bound {
@@ -296,6 +306,9 @@ impl NetlinkSockets {
         // before allocating/copying the skb.
         if packet_len > NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE {
             return Err(EMSGSIZE);
+        }
+        if destination.pid != 0 {
+            return self.user_unicast_scattered(fd, destination.pid, packet);
         }
 
         let mut offset = 0usize;
@@ -352,6 +365,51 @@ impl NetlinkSockets {
             };
         }
         Ok(packet_len)
+    }
+
+    /// Route one explicit user-to-user unicast datagram.  The existing inline
+    /// queue owns raw messages up to UEVENT_MESSAGE_SIZE; larger user datagram
+    /// storage remains an open obligation and returns ENOMEM rather than a
+    /// fabricated successful delivery.
+    fn user_unicast_scattered(
+        &mut self,
+        fd: u32,
+        portid: u32,
+        packet: &dyn MessageSource,
+    ) -> Result<usize, i32> {
+        let packet_len = packet.len();
+        if packet_len > UEVENT_MESSAGE_SIZE {
+            return Err(ENOMEM);
+        }
+        let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
+        packet.copy_to(0, &mut bytes[..packet_len])?;
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let sender_portid = self.user_sockets[index]
+            .expect("socket slot checked")
+            .portid;
+        let message = UeventMessage::new_from(sender_portid, 0, &bytes[..packet_len])?;
+        self.uevent_unicast(portid, message)
+    }
+
+    fn uevent_unicast(&mut self, portid: u32, message: UeventMessage) -> Result<usize, i32> {
+        let return_len = message.as_bytes().len();
+        let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|listener| listener.portid == portid)
+        else {
+            return Err(ECONNREFUSED);
+        };
+        if listener.len == UEVENT_QUEUE_LEN {
+            listener.pending_error = Some(ENOBUFS);
+            self.uevent_dropped += 1;
+            return Err(EAGAIN);
+        }
+        let tail = (listener.head + listener.len) % UEVENT_QUEUE_LEN;
+        listener.queue[tail] = message;
+        listener.len += 1;
+        Ok(return_len)
     }
 
     /// Default NETLINK_CAP_ACK and EXT_ACK are off. Success echoes

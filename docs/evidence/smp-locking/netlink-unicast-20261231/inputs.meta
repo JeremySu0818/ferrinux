@@ -1,0 +1,18 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: f15172525448d84676773eadfb6ee7d5ae6f6059 (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: d0ad8610d91b65e2d118ee5f2241090f8783d5f5476d9607642e996065df3a66
+# probe source sha256: aa25e91643ac002f824413942f18027f311aec0e8de453a9cb67343f0aed887b
+# probe initramfs: e8423b29d68995dd64020fb70b8a236123f6a8fc33ed33d22bcab28b1b6a5c95
+# workspace log compressed sha256: c369ec4778815f5bdcbadafc96c1bcc3f757fbc0a43b944310d7cf34f08a13b5
+# matrix logs archive sha256: 36f46bc4512a771a63a346138fc7e68894a9dc58203994d48da251b759a0100e
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after probe restart)
+# build job: 44e75fcc15ed (exit 0)
+# workspace job: 3966be292cdc (exit 0; 2343 passed, 0 failed, 0 ignored)
+# matrix job: 01a810268fea (exit 0; 20/20 DIFF-PASS, one attempt per boot)
+# live comparison: DIFF-PASS; exact raw 49-byte payload match, no SEQNUM
+# failed field-name build: 5364e1281178 (exit 1; log preserved in superseded/)

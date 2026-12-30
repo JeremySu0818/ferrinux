@@ -219,7 +219,7 @@ fn invalid_socket_bind_and_destination_inputs_are_not_success() {
     );
     let packet = request_packet(b"x");
     assert_eq!(
-        netlinks.user_sendmsg(fd, address(1, 0), &packet, &mut kobj),
+        netlinks.user_sendmsg(fd, address(1, 1), &packet, &mut kobj),
         Err(EOPNOTSUPP)
     );
 }
@@ -674,4 +674,50 @@ fn scattered_receive_truncates_and_handles_zero_capacity() {
     assert_eq!((result.copied, result.return_len), (0, 3));
     assert!(result.truncated);
     assert_eq!(sockets.uevent_queued(100), 0);
+}
+
+#[test]
+fn explicit_unicast_preserves_raw_bytes_and_sender_portid() {
+    let (mut sockets, mut table) = initialized();
+    let receiver = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(receiver, address(100, 0)).unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 0), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
+    assert_eq!(sockets.uevent_queued(100), 1);
+    assert_eq!(sockets.uevent_message(100, 0), Some(&packet[..]));
+    let received = sockets.user_recvmsg(receiver, 512, MSG_DONTWAIT).unwrap();
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(received.message.groups, 0);
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+}
+
+#[test]
+fn explicit_unicast_missing_peer_and_large_storage_are_not_success() {
+    let (mut sockets, mut table) = initialized();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(999, 0), &packet, &mut table),
+        Err(ECONNREFUSED)
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
+    let large = vec![0u8; UEVENT_MESSAGE_SIZE + 1];
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(999, 0), &large, &mut table),
+        Err(ENOMEM)
+    );
+    assert_eq!(table.uevent_seqnum(), 0);
 }
