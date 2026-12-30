@@ -877,6 +877,75 @@ fn rcvpriority_option_tracks_valbool_state() {
 }
 
 #[test]
+fn buflock_option_preserves_mask_and_rejects_invalid_bits() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (2, 2), (3, 3), (0, 0)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK),
+            Ok(expected)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK, 3),
+        Ok(())
+    );
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_BUF_LOCK)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [3, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK, 0),
+        Ok(())
+    );
+    for value in [4, -1] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK, value),
+            Err(EINVAL)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK),
+            Ok(0)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_SNDBUF, 4608),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK, 2),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUF_LOCK),
+        Ok(2)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_BUF_LOCK, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

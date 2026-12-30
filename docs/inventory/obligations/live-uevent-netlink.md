@@ -335,6 +335,17 @@ preserved pre-change differential is intentionally `DIFF-FAIL`. Image
 no retries. Ancillary priority delivery and the other gates remain open.
 Evidence: `docs/evidence/smp-locking/netlink-rcvpriority-20261231/`.
 
+The bounded `SO_BUF_LOCK` follow-up updates the existing `userlocks` bitmask
+with the pinned two-bit mask and generic set/get routing. Focused net-core tests
+pass 68/68 in debug and release; workspace job `a581ed44b2c2` passed 2,393 tests
+with no failures or ignored cases. The preserved pre-change differential is
+intentionally `DIFF-FAIL`. Image `f5ff05fa…` passes `xtask verify`; the complete
+live differential is `DIFF-PASS` at 980 bytes per side. Matrix job
+`8e66facea7db` passed 20/20 with no retries. Buffer-lock enforcement, other
+`sk_userlocks` producers, and protocol-specific lock bits remain open, along
+with the other gates.
+Evidence: `docs/evidence/smp-locking/netlink-buflock-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

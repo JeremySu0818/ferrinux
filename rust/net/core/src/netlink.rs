@@ -18,6 +18,7 @@ pub const SO_SNDBUF: u32 = 7;
 pub const SO_RXQ_OVFL: u32 = 40;
 pub const SO_WIFI_STATUS: u32 = 41;
 pub const SO_NOFCS: u32 = 43;
+pub const SO_BUF_LOCK: u32 = 72;
 pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
@@ -53,8 +54,10 @@ pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
 pub const SOCK_TYPE_MASK: u32 = 0xf;
 pub const SOCK_MAX: u32 = 11;
-/// `SOCK_SNDBUF_LOCK` from the pinned UAPI.
+/// `SOCK_SNDBUF_LOCK` and `SOCK_RCVBUF_LOCK` from the pinned UAPI.
 pub const SOCK_SNDBUF_LOCK: u8 = 1;
+pub const SOCK_RCVBUF_LOCK: u8 = 2;
+pub const SOCK_BUF_LOCK_MASK: u8 = SOCK_SNDBUF_LOCK | SOCK_RCVBUF_LOCK;
 /// `SOCK_MIN_SNDBUF` on x86_64: `2 * (2048 + ALIGN(232, 64))`.
 pub const SOCK_MIN_SNDBUF: i32 = 4_608;
 /// Initial `sysctl_wmem_max`; runtime netns sysctl mutation remains a separate

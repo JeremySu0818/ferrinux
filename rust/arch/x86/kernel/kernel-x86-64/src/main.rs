@@ -38393,6 +38393,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_NOFCS
                     | net_core::netlink::SO_RCVMARK
                     | net_core::netlink::SO_RCVPRIORITY
+                    | net_core::netlink::SO_BUF_LOCK
                     | net_core::netlink::SO_OOBINLINE
                     | net_core::netlink::SO_REUSEADDR
                     | net_core::netlink::SO_REUSEPORT

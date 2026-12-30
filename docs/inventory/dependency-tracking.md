@@ -400,6 +400,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `DIFF-PASS` at 548 bytes per side. Matrix job `6273ee71f5d8` passed 20/20 with
   no retries. Ancillary priority delivery and the other gates remain open.
   Evidence: `docs/evidence/smp-locking/netlink-rcvpriority-20261231/`.
+- The bounded `SO_BUF_LOCK` follow-up updates the existing `userlocks` bitmask
+  with the pinned two-bit mask and generic set/get routing. Focused net-core
+  tests pass 68/68 in debug and release; workspace job `a581ed44b2c2` passed
+  2,393 tests with no failures or ignored cases. The preserved pre-change
+  differential is intentionally `DIFF-FAIL`. Image `f5ff05fa…` passes
+  `xtask verify`; the complete live differential is `DIFF-PASS` at 980 bytes per
+  side. Matrix job `8e66facea7db` passed 20/20 with no retries. Buffer-lock
+  enforcement, other `sk_userlocks` producers, and protocol-specific lock bits
+  remain open, along with the other gates.
+  Evidence: `docs/evidence/smp-locking/netlink-buflock-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

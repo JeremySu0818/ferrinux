@@ -18,23 +18,23 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket SO_RCVPRIORITY completion
+## Current milestone: bounded socket SO_BUF_LOCK completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
-Earlier netlink units remain partial; their images, tests, differentials and
-matrices are indexed in `docs/evidence/smp-locking/`. Commit `11b7fd3f`
-completed SO_RCVMARK; its verified image, workspace, differential and matrix
-are in `docs/evidence/smp-locking/netlink-rcvmark-20261231/`.
-The SO_RCVPRIORITY candidate image `a9e4fa9c…` passes `xtask verify`; workspace
-`d15e78036587` passed 2,392 tests; live DIFF-PASS is 548 bytes per side; matrix
-`6273ee71f5d8` passed 20/20 with no retries. Next evaluate another unblocked
+Earlier netlink units remain partial; evidence is indexed in
+`docs/evidence/smp-locking/`. Commit `42805f34` completed SO_RCVPRIORITY.
+The SO_BUF_LOCK candidate image `f5ff05fa…` passes `xtask verify`; workspace
+`a581ed44b2c2` passed 2,393 tests; live DIFF-PASS is 980 bytes per side; matrix
+`8e66facea7db` passed 20/20 with no retries. Next evaluate another unblocked
 socket option without assuming credentials, allocator behavior, or scheduler
-support. Priority ancillary delivery, exact receive-memory accounting, general
-socket/sysfs, allocation failure, listener RCU, CRNG, and remaining SMP/RCU/IRQ/
-online gates stay open. `SO_PRIORITY` still needs live credentials.
+support. Buffer-lock enforcement, other `sk_userlocks` producers and
+protocol-specific lock bits, priority ancillary delivery, exact receive-memory
+accounting, general socket/sysfs, allocation failure, listener RCU, CRNG, and
+remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still needs live
+credentials.
 
 ## Dependency closure
 
