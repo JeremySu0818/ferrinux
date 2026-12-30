@@ -38122,6 +38122,47 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             .map_or_else(i64::from, |()| 0)
     }
 
+    fn connect(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(e) => return e,
+        };
+        let len = address_len as u32 as usize;
+        if len > 128 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        if !init_user_range(address as usize, len) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        if len < core::mem::size_of::<u16>() {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        // SAFETY: the address family is the first field of every supported
+        // sockaddr and the complete record is mapped for this short read.
+        let family = unsafe { address.cast::<u16>().read_unaligned() };
+        // SAFETY: sole BSP init syscall owner.
+        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+        if family == net_core::netlink::AF_UNSPEC as u16 {
+            let unspecified = SockAddrNl {
+                family: net_core::netlink::AF_UNSPEC as u16,
+                pad: 0,
+                pid: 0,
+                groups: 0,
+            };
+            return netlinks
+                .user_connect(fd, unspecified)
+                .map_or_else(i64::from, |()| 0);
+        }
+        if len < core::mem::size_of::<SockAddrNl>() {
+            return i64::from(net_core::uevent::EINVAL);
+        }
+        // SAFETY: checked mapped bytes, unaligned integer-only C record.
+        let address = unsafe { address.cast::<SockAddrNl>().read_unaligned() };
+        netlinks
+            .user_connect(fd, address)
+            .map_or_else(i64::from, |()| 0)
+    }
+
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
         let fd = match Self::socket_fd(fd) {
             Ok(fd) => fd,
@@ -38132,7 +38173,12 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Err(e) => return e,
         };
         let destination = if hdr.name.is_null() || hdr.namelen == 0 {
-            SockAddrNl::kernel()
+            // SAFETY: sole BSP init syscall owner; immutable destination lookup.
+            let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+            match netlinks.user_connected_destination(fd) {
+                Ok(destination) => destination,
+                Err(error) => return i64::from(error),
+            }
         } else {
             if !init_user_range(hdr.name as usize, (hdr.namelen as usize).min(128)) {
                 return -i64::from(kernel_syscall::EFAULT);

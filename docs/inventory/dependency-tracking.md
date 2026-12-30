@@ -119,9 +119,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `60d65248…` passes `xtask verify`; workspace job `64c84a69230e` passes 2,344
   tests, both raw payload comparisons are `DIFF-PASS`, and matrix job
   `cc11dfcd6b9f` passes 20/20 with one permitted PIT retry. Larger user
-  datagram storage, connected sockets, other group masks and the other SMP
-  gates remain open; `smp` stays `recheck`. Evidence:
+  datagram storage and other group masks and the other SMP gates remain open;
+  `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/netlink-multicast-20261231/`.
+- The connected-socket follow-up adds saved destination state, syscall-42
+  routing, null-name destination lookup, disconnect reset, and connected-peer
+  checks. Image `4e04cdeb…` passes `xtask verify`; workspace job `db292407d131`
+  passes 2,346 tests, null-name/peer/disconnect differentials are `DIFF-PASS`,
+  and matrix job `6e200fd9152b` passes 20/20. Larger user datagram storage,
+  other group masks and the other SMP gates remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/netlink-connect-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

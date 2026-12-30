@@ -1,0 +1,13 @@
+CONNECT=0: reference=True rust=True
+DISCONNECT=0: reference=True rust=True
+UNICAST_SEND=49: reference=True rust=True
+UNICAST_RECV=49: reference=True rust=True
+DISCONNECTED_SEND=49: reference=True rust=True
+UNICAST_CLOSE=0: reference=True rust=True
+NETLINK-PROBE:done: reference=True rust=True
+connected_raw_payload_match=True
+reference: sequences=[1015, 1016, 1017] disconnect_increment=True payload_shape=True
+rust: sequences=[89, 90, 91] disconnect_increment=True payload_shape=True
+reference: disconnected_payload_len=45
+rust: disconnected_payload_len=43
+DIFF-PASS

@@ -1,0 +1,19 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate base: f1d094d48bc6ad0168522413bc11678af96fb656 (staged changes on top)
+# reference kernel: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# rust image: 4e04cdeb0602a63ed81c30de30d8f3e04ed7a437d5c5b350a687b468540801bc
+# probe source sha256: defc97dce44fbd147996a9434603f53a5a9e94d37a760abbe1da1db4d811e74e
+# probe initramfs: e001e7df785d765c6897a4262586c06b7e8ff6f28eec323abf4c914b92f46fef
+# peer probe source sha256: bf12312ea0e8a5a96b556e48457650a85b5d1a7e281cb4331aacc2eb71fb1db1
+# peer probe initramfs: 075b886813ecb19fc3924cd9ae5ae7ca07643aeca46764162dbcda195cb5da4c
+# workspace log compressed sha256: f58a23eecf5c1afea87b2b0d02999016274363bc1f3261a1bc5a46b2c8a3253e
+# matrix logs archive sha256: 7a85a3157ebdcde085fb16c70764e935925ca58d7fa6e1ebdb27cbddb9f5839b
+# qemu: QEMU 11.1.4
+# machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr
+# reference_qemu_exit=0
+# rust_qemu_exit=99 (isa-debug-exit after probe restart)
+# build job: 1dfb8d04ca1a (exit 0)
+# workspace job: db292407d131 (exit 0; 2346 passed, 0 failed, 0 ignored)
+# matrix job: 6e200fd9152b (exit 0; 20/20 DIFF-PASS, one attempt per boot)
+# null-name, connected-peer and AF_UNSPEC disconnect comparisons: DIFF-PASS

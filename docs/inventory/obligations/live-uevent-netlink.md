@@ -60,7 +60,13 @@ the unicast or kernel-input leg. Image `60d65248…` passes `xtask verify`;
 workspace job `64c84a69230e` passes 2,344 tests, both raw payload comparisons
 are `DIFF-PASS`, and matrix job `cc11dfcd6b9f` passes 20/20 with one permitted
 PIT retry. Evidence is in `docs/evidence/smp-locking/netlink-multicast-20261231/`.
-Larger user datagram storage, connected sockets and other group masks remain open.
+The connected-socket follow-up adds saved destination state, syscall-42 routing,
+null-name destination lookup, disconnect reset, and connected-peer checks. Image
+`4e04cdeb…` passes `xtask verify`; workspace job `db292407d131` passes 2,346
+tests, null-name/peer/disconnect differentials are `DIFF-PASS`, and matrix job
+`6e200fd9152b` passes 20/20. Evidence is in
+`docs/evidence/smp-locking/netlink-connect-20261231/`. Larger user datagram
+storage and other group masks remain open.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and

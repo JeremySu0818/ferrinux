@@ -1,0 +1,9 @@
+PEER_CONNECT=0: reference=True rust=True
+PEER_SEND=-111: reference=True rust=True
+PEER_ALLOWED=49: reference=True rust=True
+PEER_RECV=49: reference=True rust=True
+UNICAST_CLOSE=0: reference=True rust=True
+NETLINK-PROBE:done: reference=True rust=True
+raw_payload_match=True reference_len=49 rust_len=49
+reference_seqnum_absent=True rust_seqnum_absent=True
+DIFF-PASS

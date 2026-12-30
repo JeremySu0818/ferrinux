@@ -759,3 +759,79 @@ fn explicit_multicast_excludes_sender_and_destination_with_group_metadata() {
     assert_eq!(first.message.as_bytes(), &packet[..]);
     assert_eq!(second.message.as_bytes(), &packet[..]);
 }
+
+#[test]
+fn connect_autobinds_saves_destination_and_disconnect_resets() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert!(
+        !sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .find(|socket| socket.fd == fd)
+            .unwrap()
+            .bound
+    );
+    assert_eq!(sockets.user_connect(fd, address(100, 1)), Ok(()));
+    let socket = sockets
+        .user_sockets
+        .iter()
+        .flatten()
+        .find(|socket| socket.fd == fd)
+        .unwrap();
+    assert!(socket.bound);
+    assert_eq!(socket.portid, 1);
+    assert!(socket.connected);
+    assert_eq!(socket.dst_portid, 100);
+    assert_eq!(socket.dst_group, 1);
+    assert_eq!(sockets.user_connected_destination(fd), Ok(address(100, 1)));
+    assert_eq!(
+        sockets.user_connect(
+            fd,
+            SockAddrNl {
+                family: AF_UNSPEC as u16,
+                ..address(0, 0)
+            },
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_connected_destination(fd),
+        Ok(SockAddrNl::kernel())
+    );
+}
+
+#[test]
+fn connected_peer_mismatch_is_refused_but_matching_peer_is_allowed() {
+    let (mut sockets, mut table) = initialized();
+    let destination = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let peer = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(destination, address(100, 0)).unwrap();
+    sockets.user_bind(peer, address(200, 0)).unwrap();
+    sockets.user_bind(other, address(300, 0)).unwrap();
+    assert_eq!(sockets.user_connect(destination, address(200, 0)), Ok(()));
+    let packet = request_packet(b"raw\0");
+    assert_eq!(
+        sockets.user_sendmsg(other, address(100, 0), &packet, &mut table),
+        Err(ECONNREFUSED)
+    );
+    assert_eq!(
+        sockets.user_sendmsg(peer, address(100, 0), &packet, &mut table),
+        Ok(packet.len())
+    );
+    let received = sockets
+        .user_recvmsg(destination, 512, MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+}

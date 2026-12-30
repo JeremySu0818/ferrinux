@@ -6,7 +6,8 @@
 //! only place that reads and writes these records in identity-mapped user
 //! memory.
 
-/// `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
+/// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
+pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
 /// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
 pub const SOCK_RAW: u32 = 3;
@@ -43,6 +44,24 @@ impl SockAddrNl {
             pid: 0,
             groups: 1,
         }
+    }
+}
+
+/// `ffs(nl_groups)`: the one-based index of the lowest set group bit.
+pub const fn group_index(groups: u32) -> u32 {
+    if groups == 0 {
+        0
+    } else {
+        groups.trailing_zeros() + 1
+    }
+}
+
+/// `netlink_group_mask`: convert a one-based group index back to a bit mask.
+pub const fn group_mask(group: u32) -> u32 {
+    if group == 0 || group > 32 {
+        0
+    } else {
+        1 << (group - 1)
     }
 }
 
@@ -154,6 +173,10 @@ pub struct UserNetlinkSocket {
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,
+    /// `NETLINK_CONNECTED` and the saved `dst_portid`/`ffs(dst_group)` state.
+    pub connected: bool,
+    pub dst_portid: u32,
+    pub dst_group: u32,
 }
 
 pub const MAX_USER_SOCKETS: usize = 4;

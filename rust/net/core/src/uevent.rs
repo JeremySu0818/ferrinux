@@ -11,10 +11,10 @@
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
-    MessageSink, MessageSource, SliceMessage, SockAddrNl, UserNetlinkSocket, AF_NETLINK,
-    MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE,
-    NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
-    SOCK_RAW, SOCK_TYPE_MASK,
+    group_index, group_mask, MessageSink, MessageSource, SliceMessage, SockAddrNl,
+    UserNetlinkSocket, AF_NETLINK, AF_UNSPEC, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
+    NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST,
+    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
 };
 use kobject::KobjectTable;
 
@@ -198,6 +198,9 @@ impl NetlinkSockets {
             bound: false,
             portid: 0,
             groups: 0,
+            connected: false,
+            dst_portid: 0,
+            dst_group: 0,
         });
         Ok(fd)
     }
@@ -245,6 +248,49 @@ impl NetlinkSockets {
         socket.groups = address.groups;
         self.user_sockets[index] = Some(socket);
         Ok(())
+    }
+
+    /// Connect a userspace socket to a saved netlink destination.  AF_UNSPEC
+    /// disconnects; AF_NETLINK autobinds if needed and saves the peer and the
+    /// one-based group index, matching netlink_connect.
+    pub fn user_connect(&mut self, fd: u32, address: SockAddrNl) -> Result<(), i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if address.family == AF_UNSPEC as u16 {
+            socket.connected = false;
+            socket.dst_portid = 0;
+            socket.dst_group = 0;
+            self.user_sockets[index] = Some(socket);
+            return Ok(());
+        }
+        if address.family != AF_NETLINK as u16 {
+            return Err(EINVAL);
+        }
+        if !socket.bound {
+            self.user_bind(fd, SockAddrNl::kernel())?;
+            socket = self.user_sockets[index].expect("socket slot checked");
+        }
+        socket.connected = true;
+        socket.dst_portid = address.pid;
+        socket.dst_group = group_index(address.groups);
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// Resolve the destination used by a send with no explicit msg_name.
+    pub fn user_connected_destination(&self, fd: u32) -> Result<SockAddrNl, i32> {
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if socket.connected {
+            Ok(SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: socket.dst_portid,
+                groups: group_mask(socket.dst_group),
+            })
+        } else {
+            Ok(SockAddrNl::kernel())
+        }
     }
 
     /// Close a userspace socket and remove its group subscription.  The fd
@@ -457,6 +503,14 @@ impl NetlinkSockets {
 
     fn uevent_unicast(&mut self, portid: u32, message: UeventMessage) -> Result<usize, i32> {
         let return_len = message.as_bytes().len();
+        if self.user_sockets.iter().flatten().any(|socket| {
+            socket.bound
+                && socket.portid == portid
+                && socket.connected
+                && socket.dst_portid != message.portid
+        }) {
+            return Err(ECONNREFUSED);
+        }
         let Some(listener) = self
             .uevent_listeners
             .iter_mut()
