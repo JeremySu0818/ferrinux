@@ -315,3 +315,87 @@ fn entry_walk_is_bounded_and_reports_unknown_entries() {
     assert_eq!(table.len(), MPC_HEADER_LEN);
     assert!(table.entries().next().is_none());
 }
+
+struct LateRecorder {
+    applied: Vec<MpcEntry>,
+    dumps: Vec<(usize, u8)>,
+    fail_apply: bool,
+}
+
+impl LateRecorder {
+    fn new() -> Self {
+        Self {
+            applied: Vec::new(),
+            dumps: Vec::new(),
+            fail_apply: false,
+        }
+    }
+}
+
+impl LateMpcOps for LateRecorder {
+    type Error = MpcError;
+
+    fn apply(&mut self, entry: MpcEntry) -> Result<(), Self::Error> {
+        if self.fail_apply {
+            return Err(MpcError::BadLength);
+        }
+        self.applied.push(entry);
+        Ok(())
+    }
+
+    fn dump(&mut self, offset: usize, entry_type: u8) -> Result<(), Self::Error> {
+        self.dumps.push((offset, entry_type));
+        Ok(())
+    }
+}
+
+#[test]
+fn late_walk_applies_entries_in_order_and_stops_after_dump() {
+    let table = MpcTable::parse(include_bytes!("fixtures/q35-mpc.bin")).unwrap();
+    let expected = table.entries().collect::<Result<Vec<_>, _>>().unwrap();
+    let mut recorder = LateRecorder::new();
+    assert_eq!(
+        walk_late_mpc(&table, &mut recorder).unwrap(),
+        LateMpcOutcome::Complete
+    );
+    assert_eq!(recorder.applied, expected);
+    assert!(recorder.dumps.is_empty());
+
+    let mut unknown = include_bytes!("fixtures/q35-mpc.bin").to_vec();
+    unknown[MPC_HEADER_LEN + 20] = 0xff;
+    let length = unknown.len();
+    fix_mpc_checksum(&mut unknown, length);
+    let table = MpcTable::parse(&unknown).unwrap();
+    let mut recorder = LateRecorder::new();
+    assert_eq!(
+        walk_late_mpc(&table, &mut recorder).unwrap(),
+        LateMpcOutcome::Dumped
+    );
+    assert_eq!(recorder.applied.len(), 1);
+    assert_eq!(recorder.dumps, vec![(MPC_HEADER_LEN + 20, 0xff)]);
+}
+
+#[test]
+fn late_walk_propagates_truncation_and_callback_failure() {
+    let mut short = include_bytes!("fixtures/q35-mpc.bin")[..45].to_vec();
+    short[4..6].copy_from_slice(&45u16.to_le_bytes());
+    let length = short.len();
+    fix_mpc_checksum(&mut short, length);
+    let table = MpcTable::parse(&short).unwrap();
+    let mut recorder = LateRecorder::new();
+    assert!(matches!(
+        walk_late_mpc(&table, &mut recorder),
+        Err(LateMpcError::Parse(MpcError::TruncatedEntry { .. }))
+    ));
+    assert!(recorder.dumps.is_empty());
+
+    let table = MpcTable::parse(include_bytes!("fixtures/q35-mpc.bin")).unwrap();
+    let mut recorder = LateRecorder::new();
+    recorder.fail_apply = true;
+    assert_eq!(
+        walk_late_mpc(&table, &mut recorder),
+        Err(LateMpcError::Ops(MpcError::BadLength))
+    );
+    assert!(recorder.applied.is_empty());
+    assert!(recorder.dumps.is_empty());
+}

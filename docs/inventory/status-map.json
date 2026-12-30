@@ -99,7 +99,8 @@
         "docs/evidence/smp-locking/mps-parser-20261230/",
         "docs/evidence/smp-locking/mps-early-20261230/",
         "docs/evidence/smp-locking/mps-late-20261230/",
-        "docs/evidence/smp-locking/mps-pic-20261230/"
+        "docs/evidence/smp-locking/mps-pic-20261230/",
+        "docs/evidence/smp-locking/late-mpc-20261230/"
       ]
     },
     "drivers": {
@@ -115,6 +116,7 @@
         "docs/evidence/smp-locking/initrd-scan-20261230/final/",
         "docs/evidence/smp-locking/duplicate-madt-20261230/",
         "docs/evidence/smp-locking/mps-pic-20261230/",
+        "docs/evidence/smp-locking/late-mpc-20261230/",
         "docs/evidence/smp-locking/pdc-vendor-20261230/",
         "docs/evidence/smp-locking/idle-override-20261230/",
         "docs/evidence/smp-locking/next-arg-20261230/",

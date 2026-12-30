@@ -331,3 +331,50 @@ impl<'a> Iterator for MpcEntries<'a> {
         Some(Ok(entry))
     }
 }
+
+/// The result of walking the late MPC configuration area.  `Dumped`
+/// means an unknown entry was reported and the walk stopped at that entry,
+/// matching `smp_read_mpc`'s dump-and-terminate transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LateMpcOutcome {
+    Complete,
+    Dumped,
+}
+
+/// A late-walk failure, keeping malformed input separate from an
+/// architecture callback's own error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LateMpcError<E> {
+    Parse(MpcError),
+    Ops(E),
+}
+
+/// Callbacks for the late MPC walk.  Implementations own the architecture
+/// state transitions; the walker only supplies decoded entries and the
+/// unknown-entry location.
+pub trait LateMpcOps {
+    type Error;
+
+    fn apply(&mut self, entry: MpcEntry) -> Result<(), Self::Error>;
+    fn dump(&mut self, offset: usize, entry_type: u8) -> Result<(), Self::Error>;
+}
+
+/// Walk late MPC entries in their original order.  Unknown entries invoke
+/// `dump` and stop without applying later entries; truncated extents remain
+/// explicit errors rather than being read out of bounds.
+pub fn walk_late_mpc<O: LateMpcOps + ?Sized>(
+    table: &MpcTable<'_>,
+    ops: &mut O,
+) -> Result<LateMpcOutcome, LateMpcError<O::Error>> {
+    for entry in table.entries() {
+        match entry {
+            Ok(entry) => ops.apply(entry).map_err(LateMpcError::Ops)?,
+            Err(MpcError::UnknownEntry { offset, entry_type }) => {
+                ops.dump(offset, entry_type).map_err(LateMpcError::Ops)?;
+                return Ok(LateMpcOutcome::Dumped);
+            }
+            Err(error) => return Err(LateMpcError::Parse(error)),
+        }
+    }
+    Ok(LateMpcOutcome::Complete)
+}

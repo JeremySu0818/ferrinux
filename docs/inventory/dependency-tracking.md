@@ -96,6 +96,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   gates; repeated warnings, late MPC entries, malformed-MPC parity, and
   production RCU remain open.  Evidence:
   `docs/evidence/smp-locking/mps-late-20261230/`.
+- The late-MPC candidate connects valid entries through the real
+  late caller and handles the no-IO-APIC ACPI-LAPIC/MPS path, including live
+  MPS IRQ/PnP/request state.  Workspace job `2c0138d6fc7c` passes 2,232 tests,
+  and normal matrix job `f6a86c918480` passes 20/20 on the first attempt for
+  all eight boots on image `e147c9e1…`.  Unknown/default/malformed MPC paths,
+  repeated warnings, hot-add/RCU/uevent, and the other SMP gates remain open;
+  `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/late-mpc-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

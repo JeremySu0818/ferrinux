@@ -54,10 +54,14 @@ pub const RTE_REMOTE_IRR: u32 = 1 << 14;
 /// the two `find_isa_irq_*` filters used by enable_IO_APIC/check_timer).
 pub const MP_INT: u8 = 0;
 /// `mp_ExtINT` (the virtual-wire source type; q35 MADTs carry none).
-pub const MP_EXTINT: u8 = 1;
+pub const MP_EXTINT: u8 = 3;
 /// `mp_NMI` (decoded for table fidelity; the `find_isa_irq_*`
 /// type-filter never matches it).
-pub const MP_NMI: u8 = 2;
+pub const MP_NMI: u8 = 1;
+/// `mp_SMI` (decoded for table fidelity; not an ISA lookup type).
+pub const MP_SMI: u8 = 2;
+/// `MP_APIC_ALL` — the broadcast destination accepted by `find_irq_entry`.
+pub const MP_APIC_ALL: u8 = 0xff;
 
 /// The `MP_ISA_BUS` id (asm/mpparse.h `MP_ISA_BUS` = 0) — `boot.c:1124`
 /// marks it not-PCI (`set_bit(MP_ISA_BUS, mp_bus_not_pci)`), the
@@ -249,6 +253,9 @@ pub enum IoApicError {
     /// `clear_IO_APIC_pin`'s final read-back still shows `irr`
     /// (io_apic.c:505-509 pr_err "Unable to reset IRR").
     IrrStuck,
+    /// A dynamic pin needs descriptor storage outside the modeled legacy
+    /// array (or allocation after IO-APIC initialization).
+    DynamicAllocation,
 }
 
 /// The `enable_IO_APIC` i8259-discovery outcome beyond the golden
@@ -291,8 +298,11 @@ pub struct MpTables<const NIO: usize, const NIR: usize> {
     /// `mp_irq_entries`.
     pub mp_irq_entries: usize,
     /// `test_bit(MP_ISA_BUS, mp_bus_not_pci)` — set once by the ACPI
-    /// MADT walk (boot.c:1124).
+    /// MADT walk (boot.c:1124).  New MPS callers use the bitmap below;
+    /// this flag remains as the bus-0 compatibility view for older callers.
     pub isa_bus_not_pci: bool,
+    /// `mp_bus_not_pci` for all 256 MPS bus IDs (four bitmap words).
+    pub mp_bus_not_pci: [u64; 4],
     /// `static struct { int pin, apic; } ioapic_i8259 = { -1, -1 }`
     /// (io_apic.c:1270).
     pub ioapic_i8259_pin: i32,
@@ -371,6 +381,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
             }; NIR],
             mp_irq_entries: 0,
             isa_bus_not_pci: false,
+            mp_bus_not_pci: [0; 4],
             ioapic_i8259_pin: -1,
             ioapic_i8259_apic: -1,
             io_apic_irqs: 0,
@@ -379,6 +390,45 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
             isa_irq_to_gsi,
             acpi_ioapic: false,
         }
+    }
+
+    /// Set one MPS bus's `mp_bus_not_pci` bit.
+    pub fn set_bus_not_pci(&mut self, bus: u8, value: bool) {
+        let word = (bus >> 6) as usize;
+        let mask = 1u64 << (bus & 63);
+        if value {
+            self.mp_bus_not_pci[word] |= mask;
+        } else {
+            self.mp_bus_not_pci[word] &= !mask;
+        }
+        if bus == MP_ISA_BUS {
+            self.isa_bus_not_pci = value;
+        }
+    }
+
+    /// Read one MPS bus's `mp_bus_not_pci` bit.  The bus-0 flag is
+    /// included for older ACPI-only callers which set it directly.
+    pub fn bus_not_pci(&self, bus: u8) -> bool {
+        self.mp_bus_not_pci[(bus >> 6) as usize] & (1u64 << (bus & 63)) != 0
+            || (bus == MP_ISA_BUS && self.isa_bus_not_pci)
+    }
+
+    /// Set the synthetic ACPI ISA bus bit and its compatibility view.
+    pub fn set_isa_bus_not_pci(&mut self, value: bool) {
+        self.set_bus_not_pci(MP_ISA_BUS, value);
+    }
+
+    /// `MP_bus_info`: set the bus bit before decoding the six-byte type.
+    /// ISA and EISA are non-PCI; PCI clears the bit.  Unknown types leave
+    /// the bit set and return `false` so the caller can issue the pinned
+    /// warning instead of silently accepting the entry.
+    pub fn mp_bus_info(&mut self, bus: u8, bus_type: [u8; 6]) -> bool {
+        let isa = bus_type[..3] == *b"ISA";
+        let pci = bus_type[..3] == *b"PCI";
+        let eisa = bus_type[..4] == *b"EISA";
+        let known = isa || pci || eisa;
+        self.set_bus_not_pci(bus, !pci);
+        known
     }
 
     /// The ioapic INDEX whose id is `id` (the `for_each_ioapic` +
@@ -459,6 +509,24 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         if self.mp_irq_entries >= NIR {
             // MAX_IRQ_SOURCES (mp_register_irq refuses; the payload
             // boundary sentinel).
+            return Err(IoApicError::TooManyIoApics);
+        }
+        self.mp_irqs[self.mp_irq_entries] = irq;
+        self.mp_irq_entries += 1;
+        Ok(())
+    }
+
+    /// `mp_save_irq` (io_apic.c:200-216): append an MPS interrupt-source
+    /// entry unless an identical entry is already present.  This is
+    /// intentionally separate from `mp_register_irq`, whose ACPI callers
+    /// do not perform the MPS exact-duplicate suppression.
+    pub fn mp_save_irq(&mut self, irq: MpIrq) -> Result<(), IoApicError> {
+        for existing in &self.mp_irqs[..self.mp_irq_entries] {
+            if *existing == irq {
+                return Ok(());
+            }
+        }
+        if self.mp_irq_entries >= NIR {
             return Err(IoApicError::TooManyIoApics);
         }
         self.mp_irqs[self.mp_irq_entries] = irq;
@@ -599,25 +667,14 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         Ok(())
     }
 
-    /// The legacy-branch mapping legs of `pin_2_irq` (:1004-1042) +
-    /// `mp_map_pin_to_irq` (:952-1001) for ONE ioapic pin: the
-    /// `find_irq_entry` scan, the `mp_irqs[idx].dstirq != pin`
-    /// "broken BIOS or MPTABLE parser" check (:1009-1011, pr_err on
-    /// golden — modeled as the `DeadRegister` fatal here because the
-    /// payload can only continue into undefined routing), the
-    /// `srcbus`-not-PCI legacy arm with `virq = srcbusirq`, and the
-    /// cascade `-EINVAL` refusal (:971-978, unreachable on this
-    /// family: the 0→2 override means no ISA-2 entry ever exists).
-    /// `Ok(None)` is the "apic %d pin %d not connected" verbose leg
-    /// (idx < 0). Trigger/polarity come from the entry via the
-    /// existing `irq_is_level`/`irq_active_low` decoders (the
-    /// reserved-flag warnings travel in the flags so the caller can
-    /// keep its explicit-out-of-model leg).
-    pub fn pin_2_irq_legacy(
-        &self,
-        ioapic: usize,
-        pin: u8,
-    ) -> Result<Option<LegacyPinMap>, IoApicError> {
+    /// Resolve one `setup_IO_APIC_irqs` pin through `find_irq_entry` and
+    /// `mp_map_pin_to_irq`.  ISA sources use `srcbusirq` and the legacy
+    /// vector path.  Other sources use `alloc_irq_from_domain`: during
+    /// this early setup its selected IRQ is the pin's GSI, and a GSI below
+    /// 16 reuses the preallocated legacy descriptor.  Larger GSIs and
+    /// post-initialization dynamic allocation need storage outside this
+    /// model and return `DynamicAllocation` explicitly.
+    pub fn pin_2_irq(&self, ioapic: usize, pin: u8) -> Result<Option<LegacyPinMap>, IoApicError> {
         let idx = self.find_irq_entry(ioapic, pin, MP_INT);
         if idx < 0 {
             return Ok(None);
@@ -626,27 +683,41 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
             return Err(IoApicError::DeadRegister);
         }
         let e = self.mp_irqs[idx as usize];
-        if e.srcbus != MP_ISA_BUS || !self.isa_bus_not_pci {
-            // NOT the legacy arm (PCI-source entry) — outside this
-            // era's setup_IO_APIC_irqs scope (mp_register_gsi era).
-            return Ok(None);
+        let dynamic = !self.bus_not_pci(e.srcbus);
+        let gsi = self.ioapics[ioapic].gsi_base + u32::from(pin);
+        let virq = if dynamic { gsi } else { u32::from(e.srcbusirq) };
+        if virq >= 16 || (dynamic && self.ioapic_initialized) {
+            return Err(IoApicError::DynamicAllocation);
         }
-        let virq = u32::from(e.srcbusirq);
-        if virq == PIC_CASCADE_IR {
+        if !dynamic && virq == PIC_CASCADE_IR {
             return Err(IoApicError::GsiRangeOverlap); // models -EINVAL
         }
         let (is_level, trig_warn) = self.irq_is_level(idx as usize);
         let (active_low, pol_warn) = self.irq_active_low(idx as usize);
-        let gsi = self.ioapics[ioapic].gsi_base + u32::from(pin); // mp_pin_to_gsi
         Ok(Some(LegacyPinMap {
             virq,
             gsi,
             idx: idx as usize,
+            dynamic,
+            realloc: virq < 16,
             is_level,
             trig_warn,
             active_low,
             pol_warn,
         }))
+    }
+
+    /// Compatibility form for callers interested only in the ISA legacy
+    /// arm.  Dynamic pins are outside that older operation.
+    pub fn pin_2_irq_legacy(
+        &self,
+        ioapic: usize,
+        pin: u8,
+    ) -> Result<Option<LegacyPinMap>, IoApicError> {
+        match self.pin_2_irq(ioapic, pin)? {
+            Some(map) if map.dynamic => Ok(None),
+            other => Ok(other),
+        }
     }
 
     /// `find_isa_irq_pin` (io_apic.c:635-647): the first `mp_irqs`
@@ -655,11 +726,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
     pub fn find_isa_irq_pin(&self, irq: u8, ty: u8) -> i32 {
         for i in 0..self.mp_irq_entries {
             let e = self.mp_irqs[i];
-            if e.srcbus == MP_ISA_BUS
-                && self.isa_bus_not_pci
-                && e.irqtype == ty
-                && e.srcbusirq == irq
-            {
+            if self.bus_not_pci(e.srcbus) && e.irqtype == ty && e.srcbusirq == irq {
                 return e.dstirq as i32;
             }
         }
@@ -673,11 +740,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         let mut found = None;
         for i in 0..self.mp_irq_entries {
             let e = self.mp_irqs[i];
-            if e.srcbus == MP_ISA_BUS
-                && self.isa_bus_not_pci
-                && e.irqtype == ty
-                && e.srcbusirq == irq
-            {
+            if self.bus_not_pci(e.srcbus) && e.irqtype == ty && e.srcbusirq == irq {
                 found = Some(e);
                 break;
             }
@@ -701,7 +764,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         let id = self.ioapics[apic_idx].id;
         for i in 0..self.mp_irq_entries {
             let e = self.mp_irqs[i];
-            if e.dstapic == id && e.dstirq == pin && e.irqtype == ty {
+            if (e.dstapic == id || e.dstapic == MP_APIC_ALL) && e.dstirq == pin && e.irqtype == ty {
                 return i as i32;
             }
         }
@@ -719,7 +782,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
     #[must_use]
     pub fn irq_active_low(&self, idx: usize) -> (bool, bool) {
         let e = self.mp_irqs[idx];
-        let bus_pci = !(e.srcbus == MP_ISA_BUS && self.isa_bus_not_pci);
+        let bus_pci = !self.bus_not_pci(e.srcbus);
         match e.irqflag & MP_IRQPOL_MASK {
             // "Conforms to spec, ie. bus-type dependent polarity."
             MP_IRQPOL_DEFAULT => (bus_pci, false),
@@ -743,13 +806,30 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
     #[must_use]
     pub fn irq_is_level(&self, idx: usize) -> (bool, bool) {
         let e = self.mp_irqs[idx];
-        let bus_pci = !(e.srcbus == MP_ISA_BUS && self.isa_bus_not_pci);
+        let bus_pci = !self.bus_not_pci(e.srcbus);
         match e.irqflag & MP_IRQTRIG_MASK {
             MP_IRQTRIG_DEFAULT => (bus_pci, false),
             MP_IRQTRIG_EDGE => (false, false),
             MP_IRQTRIG_RESERVED => (true, true),
             _ => (true, false),
         }
+    }
+
+    /// `__acpi_get_override_irq`: resolve a GSI through the live IO-APIC
+    /// and MP-entry state and return `(is_level, active_low, trig_warn,
+    /// pol_warn)`.  The caller owns the separate `ioapic_is_disabled` gate.
+    /// This operation is also valid after MPS registration when ACPI's
+    /// `acpi_ioapic` bit is clear (PIC interrupt routing).
+    pub fn acpi_get_override_irq(&self, gsi: u32) -> Option<(bool, bool, bool, bool)> {
+        let (ioapic, pin) = self.mp_find_ioapic_pin(gsi)?;
+        let pin = u8::try_from(pin).ok()?;
+        let idx = self.find_irq_entry(ioapic, pin, MP_INT);
+        if idx < 0 {
+            return None;
+        }
+        let (is_level, trig_warn) = self.irq_is_level(idx as usize);
+        let (active_low, pol_warn) = self.irq_active_low(idx as usize);
+        Some((is_level, active_low, trig_warn, pol_warn))
     }
 
     /// `enable_IO_APIC` (io_apic.c:1272-1320) up to (and including)
@@ -1162,7 +1242,7 @@ pub const PIC_CASCADE_IR: u32 = 2;
 
 /// The resolved legacy-pin mapping of `setup_IO_APIC_irqs`'
 /// pin → `find_irq_entry` → `pin_2_irq` → `mp_map_pin_to_irq`
-/// legacy branch.
+/// legacy and dynamic branches.
 #[derive(Clone, Copy, Debug)]
 pub struct LegacyPinMap {
     /// `mp_map_pin_to_irq`'s legacy `irq` = `mp_irqs[idx].srcbusirq`.
@@ -1171,6 +1251,11 @@ pub struct LegacyPinMap {
     pub gsi: u32,
     /// The `find_irq_entry` index into `mp_irqs`.
     pub idx: usize,
+    /// True for the non-ISA `alloc_irq_from_domain` branch.
+    pub dynamic: bool,
+    /// Whether the selected legacy descriptor is reused (`realloc` in
+    /// `__irq_domain_alloc_irqs`).  Larger GSIs are rejected by the model.
+    pub realloc: bool,
     /// `irq_is_level(idx)` (io_apic.c:740-760).
     pub is_level: bool,
     /// The `MP_IRQTRIG_RESERVED` pr_warn flag (never golden).

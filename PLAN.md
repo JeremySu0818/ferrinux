@@ -21,17 +21,16 @@ and next action in summaries; retrieval limits never limit verification.
 ## Current milestone: late MPC and UP fallback
 
 Keep `smp` active/`recheck`.  `f6a58168` commits the PIC/UP IRQ and live
-`_PIC`/`_PRT` work.  `workspace-final2-20261230.log.gz` passed 2,228 tests;
-final build `c316a2aff578` verified image `abd8dcaf…`; final3 matrix
-`661839538a6a` passed 20/20 with QEMU 11.1.4 (eight boots, attempt 1; all raw
-logs complete).  Evidence is under
-`docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.  The truncated
-final2 capture and successful diagnostic are preserved separately.
+`_PIC`/`_PRT` work.  The late-MPC candidate connects valid entries
+through the real late caller and handles the no-IO-APIC MPS path.  Build
+`0423bd060dbc` verified image `e147c9e1…`; workspace `2c0138d6fc7c` passed
+2,232 tests; matrix `f6a86c918480` passed 20/20 (eight boots, attempt 1).
+Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`; earlier final3 and
+truncated final2 evidence remain separate.
 
-Next connect late MPC entries through `mpparse_get_smp_config`/`smp_read_mpc`,
-then implement repeated LAPIC/topology warnings and the remaining MPC/MSI/proc/
-RCU gates.  The missing-MADT control remains partial; never substitute a
-synthetic producer or claim completion.
+Next complete MPC dump/default/malformed paths, repeated warnings,
+hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
+disabled-CPU hot-add remain partial; never claim fallback completion.
 
 ## Dependency closure
 

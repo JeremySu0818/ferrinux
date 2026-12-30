@@ -29,15 +29,26 @@ Earlier parser/early/late evidence remains under
 `docs/evidence/smp-locking/mps-late-20261230/`; current evidence is in
 `docs/evidence/smp-locking/mps-pic-20261230/`.
 
+The late-MPC candidate in
+`docs/evidence/smp-locking/late-mpc-20261230/` connects valid entries through
+the real late caller and handles the no-IO-APIC ACPI-LAPIC/MPS path, including
+live MPS IRQ/PnP/request state.  Build job `0423bd060dbc` verified image
+`e147c9e11605d746ee2d8420c29f5a04aaf55627e6db8cf46709b55a693364ac`;
+workspace job `2c0138d6fc7c` passed 2,232 tests, and normal matrix job
+`f6a86c918480` passed 20/20 on the first attempt for all eight boots.  The
+all-enabled and disabled-CPU controls reach orderly shutdown; the disabled
+control still lacks the reference hot-add event.  This is partial evidence,
+not a fallback-completion claim.
+
 The following remain open:
 
-1. Connect the MPC entry iterator to the real late
-   `mpparse_get_smp_config` / `smp_read_mpc` caller at `setup.c:1241-1242`,
-   including processor registration, bus/IOAPIC/IRQ ownership,
-   default-configuration handling, and failure cleanup.  The early header
-   caller, late MPS disable, early boot-APIC registration, UP topology, and
-   IRQ2 cascade are partial implementations; the complete late state machine
-   is not.
+1. Complete the late MPC state machine beyond the verified valid-entry path:
+   default-configuration construction, unknown-entry dump/continuation, and
+   failure cleanup at `setup.c:1241-1242`.  Processor registration, bus,
+   IO-APIC/IRQ ownership, and the no-IO-APIC MPS path are implemented for the
+   tested Q35 input; the early header caller, late MPS disable, early
+   boot-APIC registration, UP topology, and IRQ2 cascade remain partial for
+   the other configurations.
 2. Implement the missing-selected-MADT UP/MPS fallback's repeated
    `register_lapic_address` and topology warnings, and complete full MSI and
    proc/sysfs verification.  The two-MADT `acpi_apic_instance=3`

@@ -406,3 +406,103 @@ fn isa_irq_vector_goldens() {
     assert_eq!(isa_irq_vector(2), 0x32); // the cascade
     assert_eq!(isa_irq_vector(15), 0x3f);
 }
+
+#[test]
+fn mps_bus_bitmap_and_irq_type_wire_values() {
+    assert_eq!((MP_INT, MP_NMI, MP_SMI, MP_EXTINT), (0, 1, 2, 3));
+
+    let mut io = MockIoapic::q35();
+    let mut tables = MpTables::<1, 4>::new();
+    assert!(tables.mp_bus_info(0, *b"PCI   "));
+    assert!(!tables.bus_not_pci(0));
+    assert!(tables.mp_bus_info(1, *b"ISA   "));
+    assert!(tables.bus_not_pci(1));
+    tables
+        .mp_register_ioapic(&mut io, 0, 0xFEC0_0000, 0)
+        .unwrap();
+    tables
+        .mp_save_irq(MpIrq {
+            srcbus: 1,
+            srcbusirq: 0,
+            dstapic: 0,
+            dstirq: 2,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(tables.find_isa_irq_pin(0, MP_INT), 2);
+    assert_eq!(tables.find_isa_irq_apic(0, MP_INT), 0);
+    assert_eq!(tables.irq_is_level(0), (false, false));
+    assert_eq!(tables.irq_active_low(0), (false, false));
+
+    tables
+        .mp_save_irq(MpIrq {
+            srcbus: 0,
+            srcbusirq: 4,
+            dstapic: 0,
+            dstirq: 4,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(tables.irq_is_level(1), (true, false));
+    assert_eq!(tables.irq_active_low(1), (true, false));
+    let dynamic = tables.pin_2_irq(0, 4).unwrap().unwrap();
+    assert!(dynamic.dynamic && dynamic.realloc);
+    assert_eq!(dynamic.virq, 4);
+    assert!(dynamic.is_level && dynamic.active_low);
+    assert!(tables.pin_2_irq_legacy(0, 4).unwrap().is_none());
+
+    tables
+        .mp_save_irq(MpIrq {
+            srcbus: 1,
+            srcbusirq: 5,
+            dstapic: MP_APIC_ALL,
+            dstirq: 5,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(tables.find_irq_entry(0, 5, MP_INT), 2);
+    assert_eq!(
+        tables.acpi_get_override_irq(4),
+        Some((true, true, false, false))
+    );
+    assert_eq!(
+        tables.acpi_get_override_irq(2),
+        Some((false, false, false, false))
+    );
+    assert_eq!(
+        tables.acpi_get_override_irq(5),
+        Some((false, false, false, false))
+    );
+    assert_eq!(tables.acpi_get_override_irq(23), None);
+    assert!(!tables.mp_bus_info(2, *b"OTHER "));
+    assert!(tables.bus_not_pci(2));
+}
+
+#[test]
+fn mp_save_irq_suppresses_only_exact_duplicates() {
+    let mut tables = MpTables::<1, 2>::new();
+    let irq = MpIrq {
+        srcbus: MP_ISA_BUS,
+        srcbusirq: 3,
+        dstapic: 0,
+        dstirq: 3,
+        irqtype: MP_INT,
+        irqflag: 0,
+    };
+    tables.mp_save_irq(irq).unwrap();
+    tables.mp_save_irq(irq).unwrap();
+    assert_eq!(tables.mp_irq_entries, 1);
+
+    let mut different = irq;
+    different.dstirq = 4;
+    tables.mp_save_irq(different).unwrap();
+    assert_eq!(tables.mp_irq_entries, 2);
+
+    let mut over_capacity = irq;
+    over_capacity.srcbusirq = 9;
+    assert!(tables.mp_save_irq(over_capacity).is_err());
+    assert_eq!(tables.mp_irq_entries, 2);
+}
