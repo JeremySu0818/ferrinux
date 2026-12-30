@@ -29,17 +29,19 @@ The following remain open and must not be inferred from that result:
    fidelity, IOAPIC misroute statistics, and Intel/Centaur `_PDC` handling.
 5. Missing-selected-MADT fallback: early `acpi_apic_instance` parsing,
    instance-aware lookup, and `check_multiple_madt` warnings are implemented
-   for present tables.  If the selected instance is absent (the two-MADT
-   `acpi_apic_instance=3` fixture), Linux continues through its UP/MPS fallback
-   with one-CPU topology and IRQ changes; the candidate still reaches the
-   existing MADT-required fail-loud gate.  The pinned path also needs MPS
-   early/late MPC parsing and the repeated `register_lapic_address` warning and
-   stack trace, so a topology-only shortcut is not parity.  Current reference
-   and candidate logs are preserved in
-   `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`.
-   The shared MPS parsing primitives are recorded separately in
-   [live-mpparse.md](live-mpparse.md); their presence does not close this
-   fallback or the malformed-MPC parity gap.
+   for present tables.  The early MPS header caller is also implemented and
+   matches the reference header differential.  If the selected instance is
+   absent (the two-MADT `acpi_apic_instance=3` fixture), Linux continues through
+   its UP/MPS fallback with one-CPU topology and IRQ changes; the candidate now
+   reaches that header but still reaches the late MADT-required fail-loud gate.
+   The pinned path also needs late MPS parsing, the repeated
+   `register_lapic_address` warning and stack trace, and UP/PIC topology, so a
+   topology-only shortcut is not parity.  Current reference and candidate logs
+   are preserved in
+   `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*` and
+   `docs/evidence/smp-locking/mps-early-20261230/`.  The shared MPS parsing
+   primitives are recorded separately in [live-mpparse.md](live-mpparse.md);
+   their presence does not close this fallback or the malformed-MPC parity gap.
 
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not

@@ -1204,24 +1204,31 @@ fn f7a_setup_local_apic() {
 /// `read_apic_id()` — and the later `apic_bsp_setup` era reuses the
 /// same value. Both payload eras therefore route through THIS single
 /// decode (the MADT local APIC address, the `mp_find_lapic_addr`
-/// leg at MADT header+36) with identical out-of-model detection: no
-/// MADT (the smpbringup era panics later too — never fake success),
-/// a zero/unaligned page, or a base outside the boot PD 4 GiB
-/// identity window. F.7a decodes here and still latches
+/// leg at MADT header+36, or the early MPS `mp_lapic_addr` when the selected
+/// MADT is absent.  A zero/unaligned page, a base outside the boot PD 4 GiB
+/// identity window, or the absence of both producers remains fail-loud.
+/// F.7a decodes here and still latches
 /// [`F7A_LAPIC_BASE`] for the live-dispatch consumers.
 fn apic_bsp_addr() -> usize {
     let madt = {
         let root = acpi_root();
         acpi_find_table(&root, b"APIC")
     };
-    if madt == 0 {
-        panic_model_irq_substrate(b"madt", 0);
-    }
-    let base = unsafe { rd32(madt + 36) } as usize;
+    let base = if madt != 0 {
+        u64::from(unsafe { rd32(madt + 36) })
+    } else {
+        // The early MPS caller owns mp_lapic_addr when no selected MADT was
+        // found.  Keep the original fail-loud gate if that producer is absent.
+        let early = unsafe { (*core::ptr::addr_of!(F16E_STATE)).lapic_address };
+        if early == 0 {
+            panic_model_irq_substrate(b"madt", 0);
+        }
+        early
+    };
     if base == 0 || base & 0xfff != 0 || base + 0x1000 > 0x1_0000_0000 {
-        panic_model_irq_substrate(b"lapic-base", base as u64);
+        panic_model_irq_substrate(b"lapic-base", base);
     }
-    base
+    base as usize
 }
 
 /// The MADT LAPIC base latched by [`f7a_setup_local_apic`].
@@ -1531,6 +1538,40 @@ fn f15b_madt_pass<F: FnMut(usize)>(madt: usize, mlen: usize, want: u8, min_len: 
     }
 }
 
+/// Run the silent early MADT legs at `early_acpi_boot_init` (setup.c:1198).
+/// A missing selected MADT is not an error here: it leaves `acpi_lapic`
+/// clear so the following MPS early pass can run.  The later `acpi_boot_init`
+/// gate remains responsible for the still-unimplemented UP/MPS fallback.
+fn f15_early_acpi_process_madt() -> bool {
+    let root = acpi_root();
+    let madt = acpi_find_table(&root, b"APIC");
+    if madt == 0 {
+        unsafe { (*core::ptr::addr_of_mut!(F15B_STATE)).acpi_lapic = false };
+        return false;
+    }
+    let mlen = unsafe { rd32(madt + 4) } as usize;
+    if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
+        panic_model_irq_substrate(b"madt-checksum", mlen as u64);
+    }
+    let lapic_addr = unsafe { rd32(madt + 36) };
+    if lapic_addr != 0xFEE0_0000 {
+        panic_model_f15b(b"lapic-base", u64::from(lapic_addr));
+    }
+    if unsafe { rd32(madt + 40) } & 0x1 == 0 {
+        panic_model_f15b(b"pcat-compat", u64::from(unsafe { rd32(madt + 40) }));
+    }
+    let mut addr_ovr = 0usize;
+    f15b_madt_pass(madt, mlen, 5, 10, &mut |_| addr_ovr += 1);
+    if addr_ovr != 0 {
+        panic_model_f15b(b"lapic-addr-ovr", 0);
+    }
+    unsafe {
+        (*core::ptr::addr_of_mut!(F15B_STATE)).acpi_lapic = true;
+        (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = true;
+    }
+    true
+}
+
 /// M-B.7b + F.15b — the `acpi_boot_init` era (setup.c:1241, golden
 /// L59-L68 cluster) over the RUNTIME MADT/FADT/HPET descriptors
 /// installed by F.15a, carrying the F.7b MP-table model.
@@ -1538,10 +1579,9 @@ fn f15b_madt_pass<F: FnMut(usize)>(madt: usize, mlen: usize, want: u8, min_len: 
 /// The pinned chain (docs/design/f15b-acpi-boot-init.md):
 /// `early_acpi_boot_init` (setup.c:1198) legs `acpi_parse_madt`
 /// (boot.c:130) + `early_acpi_parse_madt_lapic_addr_ovr` (:1030) +
-/// `register_lapic_address` are ALL silent state — the fixture has
-/// no LAPIC_ADDR_OVR and the F.7a live base already equals the MADT
-/// address, so their C position (before initmem_init) is
-/// unobservable from this stream; they run at the head here.
+/// `register_lapic_address` are ALL silent state.  They run in
+/// f15_early_acpi_process_madt at the C position before initmem_init;
+/// this later era consumes that state and retains its late MADT gate.
 /// `acpi_boot_init` (boot.c:1643) then runs in C order: SBFT
 /// (absent-leg gate) → `acpi_parse_fadt` (:969, PM-Timer leg ⇒
 /// golden "PM-Timer IO Port") → `acpi_process_madt` (:1371: LAPIC
@@ -1581,12 +1621,11 @@ fn f15b_acpi_boot_init(zp: usize) {
         }
     }
 
-    // acpi_table_init_complete (including the initrd scan) ran at the
-    // setup.c:1198 position before initmem_init; only the silent early
-    // MADT/FADT legs remain in this combined era.
+    // early_acpi_boot_init ran at setup.c:1198 before initmem_init.  Its
+    // silent MADT state transition is now performed by
+    // f15_early_acpi_process_madt at that position.  Keep the late lookup
+    // and validation here because the UP/MPS fallback is not implemented yet.
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F15B_STATE) };
-
-    // ---- early_acpi_boot_init (setup.c:1198) — silent legs.
     let root = acpi_root();
     let madt = acpi_find_table(&root, b"APIC");
     if madt == 0 {
@@ -1595,29 +1634,6 @@ fn f15b_acpi_boot_init(zp: usize) {
     let mlen = unsafe { rd32(madt + 4) } as usize;
     if mlen < 44 || acpi_checksum(madt, mlen) != 0 {
         panic_model_irq_substrate(b"madt-checksum", mlen as u64);
-    }
-    // `acpi_parse_madt` (boot.c:130): lapic_address u32 @36 +
-    // flags u32 @40; pr_debug SILENT. Fixture-family facts: the LAPIC
-    // base is the F.7a LIVE base (register_lapic_address STATE ONLY —
-    // never remap here), and PCAT_COMPAT must be set (the
-    // legacy_pic_pcat_compat leg; the family without it changes the
-    // legacy_pic model = out of model). `default_acpi_madt_oem_check`
-    // (:160) and the FADT-rev>6 online-capable leg (:154) are silent
-    // quirk-list state the fixture never activates.
-    let lapic_addr = unsafe { rd32(madt + 36) };
-    if lapic_addr != 0xFEE0_0000 {
-        panic_model_f15b(b"lapic-base", u64::from(lapic_addr));
-    }
-    if unsafe { rd32(madt + 40) } & 0x1 == 0 {
-        panic_model_f15b(b"pcat-compat", u64::from(unsafe { rd32(madt + 40) }));
-    }
-    // `early_acpi_parse_madt_lapic_addr_ovr` (boot.c:1030): a
-    // type-11 override would replace acpi_lapic_addr BEFORE
-    // register_lapic_address — out of the fixture family.
-    let mut addr_ovr = 0usize;
-    f15b_madt_pass(madt, mlen, 5, 10, &mut |_| addr_ovr += 1);
-    if addr_ovr != 0 {
-        panic_model_f15b(b"lapic-addr-ovr", 0);
     }
     // `acpi_reduced_hw_init` (boot.c:1546): gated by
     // acpi_gbl_reduced_hardware — checked with the FADT below.
@@ -4307,6 +4323,22 @@ impl ConsoleOut {
             x >>= 4;
         }
         self.hex(v, nd);
+    }
+
+    /// Uppercase minimal-width `%X` for the MPS APIC diagnostic.
+    fn hex_upper_min(&mut self, v: u64) {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut nd = 1usize;
+        let mut x = v >> 4;
+        while x != 0 {
+            nd += 1;
+            x >>= 4;
+        }
+        let mut i = nd;
+        while i > 0 {
+            i -= 1;
+            self.byte(HEX[((v >> (i * 4)) & 0xf) as usize]);
+        }
     }
 
     /// `%-8s` mirror (M-B.9 "  %-8s " zone-name field, mm_init.c:1797):
@@ -8763,6 +8795,8 @@ struct F16eState {
     smp_found_config: bool,
     mpf_found: bool,
     mpf_base: u64,
+    /// `mp_lapic_addr` after the early MPS/default registration.
+    lapic_address: u64,
 }
 
 impl F16eState {
@@ -8771,6 +8805,7 @@ impl F16eState {
             smp_found_config: false,
             mpf_found: false,
             mpf_base: 0,
+            lapic_address: 0,
         }
     }
 }
@@ -8849,6 +8884,145 @@ fn f16e_find_mptable(reserved: &mut memblock::RegionList) {
     if !found {
         panic_model_f16(b"mp-absent", ebda);
     }
+}
+
+/// Borrow a stable physical-memory extent for the early MPS parser.  The
+/// payload's early identity window is the same low 4 GiB used by the existing
+/// ACPI/APIC readers; an extent outside it is a model error, not a reason to
+/// construct an invalid slice.
+fn f16e_physical_bytes(address: u64, len: usize) -> &'static [u8] {
+    let start = match usize::try_from(address) {
+        Ok(value) => value,
+        Err(_) => panic_model_f16(b"mps-extent", address),
+    };
+    let end = match start.checked_add(len) {
+        Some(value) => value,
+        None => panic_model_f16(b"mps-extent", address),
+    };
+    if end > 0x1_0000_0000 {
+        panic_model_f16(b"mps-extent", address);
+    }
+    // SAFETY: the caller supplies a firmware physical address and a bounded
+    // extent inside the identity-mapped early window.  The bytes remain live
+    // for the whole early-boot operation.
+    unsafe { core::slice::from_raw_parts(start as *const u8, len) }
+}
+
+/// Render the defined `smp_check_mpc` errors and the caller's disabling tail.
+/// Safe-boundary extent errors remain explicit model failures.
+fn f16e_mpc_error(error: mpparse::MpcError, bytes: &[u8]) {
+    match error {
+        mpparse::MpcError::BadSignature => {
+            let signature = bytes.get(..4).unwrap_or(bytes);
+            record_err(|co| {
+                co.bytes(b"MPTABLE: bad signature [");
+                co.bytes(signature);
+                co.bytes(b"]!");
+            });
+        }
+        mpparse::MpcError::BadChecksum => {
+            record_err(|co| co.bytes(b"MPTABLE: checksum error!"));
+        }
+        mpparse::MpcError::BadSpecification => {
+            let specification = bytes.get(6).copied().unwrap_or(0);
+            record_err(|co| {
+                co.bytes(b"MPTABLE: bad table version (");
+                co.dec_width(u64::from(specification), 0);
+                co.bytes(b")!!");
+            });
+        }
+        mpparse::MpcError::NullLapic => {
+            record_err(|co| co.bytes(b"MPTABLE: null local APIC address!"));
+        }
+        mpparse::MpcError::Truncated
+        | mpparse::MpcError::BadLength
+        | mpparse::MpcError::UnknownEntry { .. }
+        | mpparse::MpcError::TruncatedEntry { .. } => {
+            panic_model_f16(b"mpc-extent", bytes.len() as u64);
+        }
+    }
+    record_err(|co| {
+        co.bytes(b"BIOS bug, MP table errors detected!...");
+        co.bytes(b"... disabling SMP support. (tell your hw vendor)");
+    });
+    unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = false };
+}
+
+/// The early `register_lapic_address` state owner.  A second registration is
+/// not silently collapsed: its WARN/stack-trace behavior is still open.
+fn f16e_register_lapic_address(address: u64) {
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16E_STATE) };
+    if st.lapic_address != 0 {
+        panic_model_f16(b"mps-lapic-twice", address);
+    }
+    st.lapic_address = address;
+}
+
+/// `mpparse_parse_early_smp_config` (setup.c:1199), after the early ACPI MADT
+/// transition.  The early `acpi_lapic` guard suppresses MPS on the normal
+/// selected-MADT path.  Late MPC entry processing and the UP fallback remain
+/// separate, explicitly open stages.
+fn f16e_parse_early_smp_config() {
+    let (found, mpf_found, base, acpi_lapic) = unsafe {
+        let st = &*core::ptr::addr_of!(F16E_STATE);
+        (
+            st.smp_found_config,
+            st.mpf_found,
+            st.mpf_base,
+            (*core::ptr::addr_of!(F15B_STATE)).acpi_lapic,
+        )
+    };
+    if !found || !mpf_found || acpi_lapic {
+        return;
+    }
+    let mpf = match mpparse::MpfIntel::parse(f16e_physical_bytes(base, mpparse::MPF_LEN)) {
+        Ok(value) => value,
+        Err(_) => panic_model_f16(b"mps-floating-pointer", base),
+    };
+    record(|co| {
+        co.bytes(b"Intel MultiProcessor Specification v1.");
+        co.dec_width(u64::from(mpf.specification), 0);
+    });
+    if mpf.feature1 != 0 {
+        // Default MP configuration: early setup uses the architectural LAPIC
+        // address and does not walk an MPC table.
+        f16e_register_lapic_address(0xFEE0_0000);
+        return;
+    }
+    if mpf.physptr == 0 {
+        panic_model_f16(b"mps-null-physptr", 0);
+    }
+    let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
+    let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
+    let bytes = f16e_physical_bytes(u64::from(mpf.physptr), mpc_len);
+    let table = match mpparse::MpcTable::parse(bytes) {
+        Ok(value) => value,
+        Err(error) => {
+            f16e_mpc_error(error, bytes);
+            return;
+        }
+    };
+    let oem = table.oem();
+    let oem_len = oem.iter().position(|byte| *byte == 0).unwrap_or(oem.len());
+    record(|co| {
+        co.bytes(b"MPTABLE: OEM ID: ");
+        co.bytes(&oem[..oem_len]);
+    });
+    let product = table.product_id();
+    let product_len = product
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(product.len());
+    record(|co| {
+        co.bytes(b"MPTABLE: Product ID: ");
+        co.bytes(&product[..product_len]);
+    });
+    record(|co| {
+        co.bytes(b"MPTABLE: APIC at: 0x");
+        co.hex_upper_min(u64::from(table.lapic()));
+    });
+    // early=true returns before the configuration-entry walk in C.
+    f16e_register_lapic_address(u64::from(table.lapic()));
 }
 
 // ===========================================================================
@@ -32234,6 +32408,8 @@ fn mb5c_memory_accounting(zp: usize) {
         // initmem_init and the NUMA/NODE_DATA output below.
         f15a_acpi_table_initrd_scan(zp);
         f15_check_multiple_madt();
+        f15_early_acpi_process_madt();
+        f16e_parse_early_smp_config();
 
         // --- M-B.9: NUMA fallback + zone cluster (design §3.8 D6/D7).
         // Baseline position order (golden timestamps): the NUMA lines

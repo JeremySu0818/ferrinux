@@ -2,21 +2,26 @@
 
 Status: partially addressed; the active `smp` obligation remains **recheck**.
 
-The `rust/arch/x86/kernel/mpparse` crate now provides the pinned 16-byte
+The `rust/arch/x86/kernel/mpparse` crate provides the pinned 16-byte
 floating-pointer parser and an allocation-free MPC header/entry model.  The
 live `f16e_smp_scan_config` caller uses the floating-pointer parser, preserving
 the scan's signature/length/checksum/specification order and reservation
-behavior.  Four focused host tests pass in debug and release, workspace job
-`ef4aa624017f` passes 2,215 tests, and matrix job `04de7cf77ab5` passes 20/20
-on image `095f921e…`.  Evidence:
-`docs/evidence/smp-locking/mps-parser-20261230/`.
+behavior.  The early `f16e_parse_early_smp_config` caller now uses the MPC
+header parser at `setup.c:1199`; its normal and missing-instance controls and
+header differential are in `docs/evidence/smp-locking/mps-early-20261230/`.
+Four focused host tests pass in debug and release.  The parser unit's workspace
+job `ef4aa624017f` and early-integration workspace job `1223a5c93794` each
+pass 2,215 tests; matrices `04de7cf77ab5` and `605058075588` each pass 20/20.
+Evidence: `docs/evidence/smp-locking/mps-parser-20261230/` and
+`docs/evidence/smp-locking/mps-early-20261230/`.
 
 The following remain open:
 
-1. Connect the MPC header and entry iterator to the real early and late
-   `mpparse_get_smp_config` / `smp_read_mpc` callers at `setup.c:1198-1199`
-   and `setup.c:1241-1242`, including processor registration, bus/IOAPIC/IRQ
-   ownership, default-configuration handling, and failure cleanup.
+1. Connect the MPC entry iterator to the real late
+   `mpparse_get_smp_config` / `smp_read_mpc` caller at `setup.c:1241-1242`,
+   including processor registration, bus/IOAPIC/IRQ ownership,
+   default-configuration handling, and failure cleanup.  The early header
+   caller is implemented; the late UP/MPS state transition is not.
 2. Implement the missing-selected-MADT UP/MPS fallback and its repeated
    `register_lapic_address` and topology warnings.  The two-MADT
    `acpi_apic_instance=3` counterexample remains open; a one-CPU shortcut is

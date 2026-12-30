@@ -1,0 +1,21 @@
+cmp-flag-2048-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-2048.log])
+cmp-flag-2048-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-2048-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-2048.log])
+cmp-flag-2048-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-256.log])
+cmp-flag-256-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-256-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-256.log])
+cmp-flag-256-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-4096-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-4096.log])
+cmp-flag-4096-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-4096-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-4096.log])
+cmp-flag-4096-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-512-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-512.log])
+cmp-flag-512-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-512-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-mps-early-20261230/logs/flag-512.log])
+cmp-flag-512-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-reg-2048.txt: VERDICT: DIFF-PASS
+cmp-reg-256.txt: VERDICT: DIFF-PASS
+cmp-reg-4096.txt: VERDICT: DIFF-PASS
+cmp-reg-512.txt: VERDICT: DIFF-PASS
+comparison_count=20

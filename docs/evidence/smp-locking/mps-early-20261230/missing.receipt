@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/initrd-scan-duplicate.cpio
+[run_kernel] log:       /tmp/opencode/mps-early-qemu/missing-initial-20261230T033454Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

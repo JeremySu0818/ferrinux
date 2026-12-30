@@ -79,6 +79,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   1.  Early/late MPC integration, malformed-MPC parity, the missing-selected-
   MADT UP/MPS fallback, and production RCU remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/mps-parser-20261230/`.
+- Early MPS integration moves the silent early MADT transition to
+  `setup.c:1198` and adds the early MPC header caller at `setup.c:1199`.
+  Workspace job `1223a5c93794` passes 2,215 tests, release tests pass 4, and
+  matrix job `605058075588` passes 20/20 on image `03dd1a9f…` with all boots
+  on attempt 1.  The normal control and missing-instance MPS-header
+  differential pass; the late UP/MPS fallback, repeated warnings, malformed-
+  MPC parity, and production RCU remain open.  Evidence:
+  `docs/evidence/smp-locking/mps-early-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

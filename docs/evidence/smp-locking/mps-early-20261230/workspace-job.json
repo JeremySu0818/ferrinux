@@ -1,0 +1,23 @@
+{
+  "id": "1223a5c93794",
+  "state": "passed",
+  "started": 1798601769.233921,
+  "head": "4b468cdb3085b04a72c6bc189a9759d42fe1d1de",
+  "snapshot": "live",
+  "why": "Run the early MPS integration workspace gate",
+  "work": "Preserve the MPS header differential and prepare the final payload matrix while the staged early caller is tested",
+  "resume": "Inspect workspace and input identity, validate normal and missing-instance controls, run the payload matrix, preserve evidence, and commit only the early MPS integration with UP/late-MPC fallback open",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mps-early-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/mps-early-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2923712,
+  "exit": 0,
+  "ended": 1798601778.8045735,
+  "delivered_at": 1798601778.9801266
+}

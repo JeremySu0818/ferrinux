@@ -20,18 +20,18 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after MPS parser commit `297d7e69`
+## Current milestone after early MPS integration
 
-Keep `smp` active/`recheck`.  The MPS parser/scan unit passed workspace
-`ef4aa624017f` (2,215 tests), release tests (4), and matrix `04de7cf77ab5`
-(20/20 on image `095f921e…`, all boots on attempt 1).  Earlier units and
-evidence remain under `docs/evidence/smp-locking/`.
+Keep `smp` active/`recheck`.  Early MPS integration passed workspace
+`1223a5c93794` (2,215 tests), release tests (4), and matrix `605058075588`
+(20/20 on image `03dd1a9f…`, all boots on attempt 1).  The parser unit
+`297d7e69` and earlier evidence remain under `docs/evidence/smp-locking/`.
 
-Next connect the MPC header/entry model to the real early and late
-`mpparse_get_smp_config` callers, then implement the missing-selected-MADT
-UP/MPS fallback or a real production vmalloc/XArray/SLUB producer with explicit
-CPU ownership and stable callback storage.  Malformed-MPC parity, idle
-execution, full feature/Xen handling, and other SMP gates stay open; never
+Next implement the late missing-selected-MADT disable, default LAPIC
+registration and repeated warning, and the one-CPU UP/PIC/virtual-wire path,
+or establish a real production vmalloc/XArray/SLUB producer with explicit CPU
+ownership and stable callback storage.  Late MPC entries, malformed-MPC parity,
+idle execution, full feature/Xen handling, and other SMP gates stay open; never
 substitute a synthetic callback or force a result.
 
 ## Dependency closure

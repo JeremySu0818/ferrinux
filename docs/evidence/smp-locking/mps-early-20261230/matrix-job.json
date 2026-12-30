@@ -1,0 +1,23 @@
+{
+  "id": "605058075588",
+  "state": "passed",
+  "started": 1798601796.4978504,
+  "head": "4b468cdb3085b04a72c6bc189a9759d42fe1d1de",
+  "snapshot": "live",
+  "why": "Run the early MPS integration payload matrix",
+  "work": "Complete staged review and preserve the open missing-instance fallback while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, raw logs, retries, image and input identity, preserve the matrix, refresh state, and commit only the verified early MPS integration with UP/late-MPC fallback open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh mps-early-20261230",
+  "log": "/tmp/opencode/mps-early-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2927981,
+  "exit": 0,
+  "ended": 1798601811.328223,
+  "delivered_at": 1798601811.5669935
+}
