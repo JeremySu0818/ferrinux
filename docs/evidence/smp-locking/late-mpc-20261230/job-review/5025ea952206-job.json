@@ -1,0 +1,23 @@
+{
+  "id": "5025ea952206",
+  "state": "passed",
+  "started": 1798608766.1077373,
+  "head": "ccb4c5d0caea5c66881deb20132f4cce7bba77e7",
+  "snapshot": "live",
+  "why": "Rebuild with PIC-mode cached-mask restoration check",
+  "work": "Boot the next candidate and preserve the probe diagnostics separately",
+  "resume": "Inspect build result and the next Rust boot divergence",
+  "command": "cargo run --locked -p xtask -- build --milestone late-mpc-work4 --record build-record-late-mpc-work4-20261230.json",
+  "log": "/tmp/opencode/late-mpc-payload-build4-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3229133,
+  "exit": 0,
+  "ended": 1798608780.1074767,
+  "delivered_at": 1798608780.3542783
+}

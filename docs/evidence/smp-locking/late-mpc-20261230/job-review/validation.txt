@@ -1,0 +1,19 @@
+Superseded late-MPC job review — 2026-12-30
+
+Jobs 212a11a0657a, 2a9ec137f1c7, and 93b004e90027 completed with process exit
+0, but their ACPI override was rejected with `File length does not match table
+length`; the original IO-APIC remained in use.  They are not differential
+oracles.  The exact raw logs are preserved as `../rejected-short-reference.log`,
+`../rejected-same-length-reference.log`, and `../rejected-ordered-reference.log`;
+the runner logs and job metadata are in this directory.  The parent README
+records the same rejection.
+
+Job 5025ea952206 built milestone `late-mpc-work4` at HEAD ccb4c5d0ca and image
+`d25581234626e12c9c6fa99bba065ff46a69ea7188a07a105f17ca281add1f9e`.  Its raw
+log and build record are preserved here.  It was not a boot or parity result for
+the current checkout.  The later committed MPS work includes the PIC cached-mask
+restoration in a9fd8023; the current candidate and its evidence are recorded
+under `../` and `docs/evidence/smp-locking/no-mps-no-madt-20261230/`.
+
+These jobs are acknowledged only after review as superseded/rejected evidence;
+no result from them is used to close an SMP gate.

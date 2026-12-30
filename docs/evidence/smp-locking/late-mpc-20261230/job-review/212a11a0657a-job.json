@@ -1,0 +1,23 @@
+{
+  "id": "212a11a0657a",
+  "state": "passed",
+  "started": 1798607512.2484841,
+  "head": "ccb4c5d0caea5c66881deb20132f4cce7bba77e7",
+  "snapshot": "live",
+  "why": "Capture pinned reference behavior with a MADT lacking IO-APIC entries",
+  "work": "Analyze late MPS registration and diagnostics from the reference boot",
+  "resume": "Inspect reference exit, raw log, late MPS entries, and initrd identity before using it as a differential oracle",
+  "command": "bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/noioapic.cpio --tag noioapic-reference --memory 2048 --smp 4 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/noioapic-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3185856,
+  "exit": 0,
+  "ended": 1798607514.6135738,
+  "delivered_at": 1798607514.8191755
+}
