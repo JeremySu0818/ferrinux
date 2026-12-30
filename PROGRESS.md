@@ -24,7 +24,7 @@ Committed `e551e6f2`: repeated LAPIC/topology warning state; workspace
 Full C warning stack/register dumps remain open.  Evidence:
 `docs/evidence/smp-locking/repeated-warnings-20261230/`.
 
-The late-MPC dump implementation is verified and ready for its local commit.
+Committed unit `7c8f8613` implements the late-MPC unknown-entry dump.
 Workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed verification;
 matrix `8ae9866bc59f` passed 20/20.  The four-vCPU unknown-entry dump matches all
 13 rows and shuts down.  Evidence: `docs/evidence/smp-locking/mpc-unknown-20261230/`.

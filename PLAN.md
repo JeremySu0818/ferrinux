@@ -22,7 +22,7 @@ and next action in summaries; retrieval limits never limit verification.
 
 Keep `smp` active/`recheck`.  Committed `e551e6f2` adds independent
 `WARN_ON_ONCE` call-site state and the real missing-MADT second
-LAPIC/boot-APIC registration.  The late-MPC dump implementation is verified:
+LAPIC/boot-APIC registration.  Committed `7c8f8613` implements the late-MPC unknown-entry dump:
 workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed
 verification; matrix `8ae9866bc59f` passed 20/20 (eight boots, attempt 1).
 The four-vCPU unknown-entry dump matches all 13 rows and shuts down.  Evidence:
