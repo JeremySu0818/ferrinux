@@ -1,7 +1,7 @@
 # Non-Q35 descriptor and page-boundary probe — 2026-12-30
 
-Status: the pinned `pc` reference and the pre-fix Rust mismatch are preserved.
-The corrected candidate build and post-fix comparison are pending.
+Status: partial unit committed as `ae0ae86b`.  The corrected `pc` prefix matches;
+full `pc` parity remains open.
 
 ## Input and reference result
 
