@@ -22,6 +22,8 @@ pub static PLATFORM_BUS_TYPE: BusType = BusType {
     probe: Some(platform_bus_probe),
     remove: Some(platform_bus_remove),
     driver_override: true, // :1580
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `struct device platform_bus = { .init_name = "platform" }`

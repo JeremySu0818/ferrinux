@@ -40,8 +40,12 @@ Commit `128ce13b`: no-MCFG build `2ef604434591`, workspace `b9b285d86524`
 matches. Early removal and ACPI enable-fail mismatches remain. Type-2/other
 SMP gates open. Evidence: `docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/`.
 
+offline: 2,251 tests; build `911f4c37f2d4`, matrix `a9d7c5525954`
+20/20. F21 ordering/full RCU/uevent and ACPI enable-fail remain open.
+`docs/evidence/smp-locking/device-offline-20261230/`.
+
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:288-407 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9930-10043 rust/arch/x86/kernel/mpparse/tests/default_mpc.rs:1-120
+python3 tools/tests/context.py smp drivers/base/core.c:4247-4325 rust/drivers/base/src/devcore.rs:476-573 rust/drivers/base/tests/cpu_hotplug.rs:177-296
 ```
 
 Jobs: docs/engineering/job-delivery.md.

@@ -23,10 +23,9 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Committed through `128ce13b`. Next: ACPI enable-failure/disable lineage (`pc`
-`enable-fail`), then early CPU-removal/SCI deferral, type-2, other MPS/MPC,
-non-Q35, physical-map, warning, production RCU/uevent/full-online, and
-MPC/MSI/proc gates. `smp` stays active/`recheck`; never claim completion.
+Offline verified; F21 ordering/RCU/uevent open. Next: ACPI
+enable-fail, early removal, type-2, production RCU/uevent, MPC/MSI/proc.
+`smp` recheck.
 
 ## Dependency closure
 

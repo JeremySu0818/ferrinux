@@ -56,6 +56,8 @@ fn make_bus(name: &'static [u8]) -> &'static BusType {
         probe: None,
         remove: None,
         driver_override: false,
+        offline_fn: false,
+        online_fn: false,
     }) as Box<BusType>)
 }
 
@@ -726,6 +728,8 @@ fn f8b_driver_no_bus_leg() {
         probe: None,
         remove: None,
         driver_override: false,
+        offline_fn: false,
+        online_fn: false,
     }));
     let mut w = w0;
     let drv = Box::leak(Box::new(DriverType {

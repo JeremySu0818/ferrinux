@@ -26979,6 +26979,8 @@ static F11_PNP_BUS: base::model::BusType = base::model::BusType {
     probe: Some(f11_pnp_bus_probe),
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `static struct pnp_driver serial_pnp_driver` (8250_pnp.c:
@@ -27367,6 +27369,8 @@ static F11C_SERIO_BUS: base::model::BusType = base::model::BusType {
     probe: Some(input::serio::i8042::serio_bus_probe::<F11cIo>),
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `static struct serio_driver atkbd_driver` (atkbd.c:1404-1410,
@@ -29269,16 +29273,9 @@ fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13Notifica
             note.phase = 1;
         }
         1 => {
-            let destination = {
-                let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
-                hotplug
-                    .destination_for(note.cpu)
-                    .ok_or(base::cpudev::CpuHotplugError::Busy(
-                        slub::slab::SlabError::RcuBarrierStall,
-                    ))?
-            };
             let hotplug = unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) };
             let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+            let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
             let state = unsafe { &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE) };
             let buddy = unsafe {
                 &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
@@ -29287,9 +29284,9 @@ fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13Notifica
             let zonelist = unsafe { &*core::ptr::addr_of!(F13_ZONELIST) };
             hotplug.remove_cpu(
                 note.cpu,
-                destination,
                 note.cpu,
                 model,
+                tab,
                 state,
                 buddy,
                 zonelist.as_slice(),

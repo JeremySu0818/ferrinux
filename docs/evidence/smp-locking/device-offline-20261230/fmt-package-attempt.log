@@ -1,0 +1,383 @@
+Diff in /home/jeremy/ferrinux/rust/drivers/base/src/devtmpfs.rs:62:
+         return Err(-36); // -ENAMETOOLONG (model capacity)
+     }
+     let mut req = DevtmpfsReq {
+-        mode: if mode == 0 { DEVTMPFS_DEFAULT_MODE } else { mode },
++        mode: if mode == 0 {
++            DEVTMPFS_DEFAULT_MODE
++        } else {
++            mode
++        },
+         uid,
+         gid,
+         name_len: name.len(),
+Diff in /home/jeremy/ferrinux/rust/drivers/base/src/devtmpfs.rs:76:
+ 
+ /// `devtmpfs_delete_node()` (devtmpfs.c:206): build a
+ /// delete request (mode 0).
+-pub fn devtmpfs_delete_node(thread_running: bool, devnode: Option<&[u8]>) -> Result<Option<DevtmpfsReq>, i32> {
++pub fn devtmpfs_delete_node(
++    thread_running: bool,
++    devnode: Option<&[u8]>,
++) -> Result<Option<DevtmpfsReq>, i32> {
+     if !thread_running {
+         return Ok(None);
+     }
+Diff in /home/jeremy/ferrinux/rust/drivers/base/src/devtmpfs_mount.rs:10:
+ use fs_core::inode::InodeTable;
+ use fs_core::mount::{MountTable, Path};
+ use fs_core::superblock::{FileSystemRegistry, FileSystemType};
+-use fs_core::{ENOMEM, MS_NOEXEC, MS_NOSUID, MS_SILENT, S_IFDIR, NIL};
++use fs_core::{ENOMEM, MS_NOEXEC, MS_NOSUID, MS_SILENT, NIL, S_IFDIR};
+ 
+ pub const DEVTMPFS_MFLAGS: u32 = MS_SILENT | MS_NOEXEC | MS_NOSUID;
+ /// The default mount options string used by `devtmpfs_init`.
+Diff in /home/jeremy/ferrinux/rust/drivers/base/src/devtmpfs_mount.rs:71:
+     mounts: &mut MountTable,
+     thread_ok: bool,
+ ) -> DevtmpfsInitOutcome {
+-    if vfs_kern_mount(reg, inodes, dentries, mounts, b"devtmpfs", 0, DEVTMPFS_MFLAGS).is_err() {
++    if vfs_kern_mount(
++        reg,
++        inodes,
++        dentries,
++        mounts,
++        b"devtmpfs",
++        0,
++        DEVTMPFS_MFLAGS,
++    )
++    .is_err()
++    {
+         return DevtmpfsInitOutcome::MountFailed(-ENOMEM);
+     }
+     let mut fs_type = FileSystemType {
+Diff in /home/jeremy/ferrinux/rust/drivers/base/src/devtmpfs_mount.rs:110:
+             dentry: NIL,
+         });
+     }
+-    let (_sb, _root, mnt) =
+-        vfs_kern_mount(reg, inodes, dentries, mounts, b"devtmpfs", 0, DEVTMPFS_MFLAGS)?;
++    let (_sb, _root, mnt) = vfs_kern_mount(
++        reg,
++        inodes,
++        dentries,
++        mounts,
++        b"devtmpfs",
++        0,
++        DEVTMPFS_MFLAGS,
++    )?;
+     let bound = mounts.mount_bind(mnt, NIL, mountpoint)?;
+     Ok(Path {
+         mnt: bound,
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devcore_tests.rs:933:
+         &PlatformDeviceInit {
+             pname: b"rmtest",
+             id: None,
+-        id_auto: false,
++            id_auto: false,
+             parent: NONE,
+             companion: None,
+             res: &[],
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs.rs:10:
+     // Missing devnode: -ENOMEM.
+     assert_eq!(devtmpfs_create_node(true, None, true), Err(-12));
+     // Mode 0 defaults to 0600.
+-    let req = devtmpfs_create_node(true, Some((b"block/sda", 0, 0, 0)), true).unwrap().unwrap();
++    let req = devtmpfs_create_node(true, Some((b"block/sda", 0, 0, 0)), true)
++        .unwrap()
++        .unwrap();
+     assert_eq!(req.mode, 0o600);
+     assert_eq!(&req.name[..req.name_len], b"block/sda");
+     assert_eq!(devtmpfs_request_mode(&req), 0o600 | S_IFBLK);
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs.rs:17:
+     // Character device bit.
+-    let req = devtmpfs_create_node(true, Some((b"tty0", 0o644, 0, 0)), false).unwrap().unwrap();
++    let req = devtmpfs_create_node(true, Some((b"tty0", 0o644, 0, 0)), false)
++        .unwrap()
++        .unwrap();
+     assert_eq!(devtmpfs_request_mode(&req), 0o644 | S_IFCHR);
+     // Supplied mode is kept.
+-    let req = devtmpfs_create_node(true, Some((b"x", 0o777, 1, 2)), false).unwrap().unwrap();
++    let req = devtmpfs_create_node(true, Some((b"x", 0o777, 1, 2)), false)
++        .unwrap()
++        .unwrap();
+     assert_eq!((req.mode, req.uid, req.gid), (0o777, 1, 2));
+ }
+ 
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs.rs:26:
+ fn delete_node() {
+     assert_eq!(devtmpfs_delete_node(false, None), Ok(None));
+     assert_eq!(devtmpfs_delete_node(true, None), Err(-12));
+-    let req = devtmpfs_delete_node(true, Some(b"block/sda")).unwrap().unwrap();
++    let req = devtmpfs_delete_node(true, Some(b"block/sda"))
++        .unwrap()
++        .unwrap();
+     assert!(!req.create);
+     assert_eq!(req.mode, 0);
+ }
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs.rs:68:
+ fn queue_submit_drain() {
+     let mut q = DevtmpfsQueue::default();
+     assert_eq!(q.drain_one(), None);
+-    let req = devtmpfs_create_node(true, Some((b"tty0", 0, 0, 0)), false).unwrap().unwrap();
++    let req = devtmpfs_create_node(true, Some((b"tty0", 0, 0, 0)), false)
++        .unwrap()
++        .unwrap();
+     assert_eq!(q.submit(req), 0);
+     assert_eq!(q.count, 1);
+     assert_eq!(q.drain_one(), Some(req));
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_mount.rs:20:
+ #[test]
+ fn kern_mount_builds_root_and_mount() {
+     let (mut reg, mut inodes, mut dentries, mut mounts) = fresh();
+-    let (sb, root, mnt) =
+-        vfs_kern_mount(&mut reg, &mut inodes, &mut dentries, &mut mounts, b"devtmpfs", 0, DEVTMPFS_MFLAGS)
+-            .unwrap();
++    let (sb, root, mnt) = vfs_kern_mount(
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        b"devtmpfs",
++        0,
++        DEVTMPFS_MFLAGS,
++    )
++    .unwrap();
+     let sb_obj = reg.get(sb).unwrap();
+     assert_eq!(sb_obj.s_root, root);
+     assert_eq!(&sb_obj.s_type[..sb_obj.s_type_len], b"devtmpfs");
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_mount.rs:42:
+ #[test]
+ fn kern_mount_reuses_superblock() {
+     let (mut reg, mut inodes, mut dentries, mut mounts) = fresh();
+-    let (sb1, _, _) =
+-        vfs_kern_mount(&mut reg, &mut inodes, &mut dentries, &mut mounts, b"devtmpfs", 0, 0).unwrap();
+-    let (sb2, _, _) =
+-        vfs_kern_mount(&mut reg, &mut inodes, &mut dentries, &mut mounts, b"devtmpfs", 0, 0).unwrap();
++    let (sb1, _, _) = vfs_kern_mount(
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        b"devtmpfs",
++        0,
++        0,
++    )
++    .unwrap();
++    let (sb2, _, _) = vfs_kern_mount(
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        b"devtmpfs",
++        0,
++        0,
++    )
++    .unwrap();
+     assert_eq!(sb1, sb2);
+     assert_eq!(mounts.allocated_count(), 2);
+ }
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_mount.rs:83:
+     let (mut reg, mut inodes, mut dentries, mut mounts) = fresh();
+     let mp = dentries.d_alloc(NIL, b"dev").unwrap();
+     // Disabled: NIL path, no mount created.
+-    let p = devtmpfs_mount(false, true, &mut reg, &mut inodes, &mut dentries, &mut mounts, mp).unwrap();
++    let p = devtmpfs_mount(
++        false,
++        true,
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        mp,
++    )
++    .unwrap();
+     assert_eq!((p.mnt, p.dentry), (NIL, NIL));
+     assert_eq!(mounts.allocated_count(), 0);
+     // Thread not running: NIL path, no mount created.
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_mount.rs:90:
+-    let p = devtmpfs_mount(true, false, &mut reg, &mut inodes, &mut dentries, &mut mounts, mp).unwrap();
++    let p = devtmpfs_mount(
++        true,
++        false,
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        mp,
++    )
++    .unwrap();
+     assert_eq!((p.mnt, p.dentry), (NIL, NIL));
+     assert_eq!(mounts.allocated_count(), 0);
+     // Enabled: kern-mount + bind onto the mountpoint.
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_mount.rs:94:
+-    let p = devtmpfs_mount(true, true, &mut reg, &mut inodes, &mut dentries, &mut mounts, mp).unwrap();
++    let p = devtmpfs_mount(
++        true,
++        true,
++        &mut reg,
++        &mut inodes,
++        &mut dentries,
++        &mut mounts,
++        mp,
++    )
++    .unwrap();
+     assert_ne!(p.mnt, NIL);
+     assert_eq!(p.dentry, mp);
+     let m = mounts.get(p.mnt).unwrap();
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_worker.rs:40:
+     let block = dentries.d_lookup(root, b"block").unwrap();
+     let block_inode = dentries.get(block).unwrap().d_inode;
+     assert_eq!(inodes.get(block_inode).unwrap().i_mode & 0o170000, S_IFDIR);
+-    assert_eq!(inodes.get(block_inode).unwrap().i_private, DEVTMPFS_THREAD_TAG);
++    assert_eq!(
++        inodes.get(block_inode).unwrap().i_private,
++        DEVTMPFS_THREAD_TAG
++    );
+     let leaf = dentries.d_lookup(block, b"sda").unwrap();
+     let leaf_inode = dentries.get(leaf).unwrap().d_inode;
+     let inode = inodes.get(leaf_inode).unwrap();
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_worker.rs:63:
+         0
+     );
+     // Empty name: -ENOENT.
+-    assert_eq!(handle_create(&mut inodes, &mut dentries, root, b"", 0, 0, 0, 0), -2);
++    assert_eq!(
++        handle_create(&mut inodes, &mut dentries, root, b"", 0, 0, 0, 0),
++        -2
++    );
+ }
+ 
+ #[test]
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_worker.rs:87:
+         handle_remove(&mut inodes, &mut dentries, root, b"block/sda", false, 0x999),
+         0
+     );
+-    assert!(dentries.d_lookup(dentries.d_lookup(root, b"block").unwrap(), b"sda").is_some());
++    assert!(dentries
++        .d_lookup(dentries.d_lookup(root, b"block").unwrap(), b"sda")
++        .is_some());
+     // Correct devt: unlink + prune the empty parent.
+     assert_eq!(
+-        handle_remove(&mut inodes, &mut dentries, root, b"block/sda", false, 0x10065),
++        handle_remove(
++            &mut inodes,
++            &mut dentries,
++            root,
++            b"block/sda",
++            false,
++            0x10065
++        ),
+         0
+     );
+     assert_eq!(dentries.d_lookup(root, b"block"), None);
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_worker.rs:97:
+     // Missing node: -ENOENT.
+     assert_eq!(
+-        handle_remove(&mut inodes, &mut dentries, root, b"block/sda", false, 0x10065),
++        handle_remove(
++            &mut inodes,
++            &mut dentries,
++            root,
++            b"block/sda",
++            false,
++            0x10065
++        ),
+         -2
+     );
+ }
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/devtmpfs_worker.rs:111:
+     assert_eq!(queue.submit(create), 0);
+     let delete = devtmpfs_delete_node(true, Some(b"tty0")).unwrap().unwrap();
+     assert_eq!(queue.submit(delete), 0);
+-    let (results, count) = devtmpfs_work_loop(&mut queue, &mut inodes, &mut dentries, root, 0x10065);
++    let (results, count) =
++        devtmpfs_work_loop(&mut queue, &mut inodes, &mut dentries, root, 0x10065);
+     assert_eq!(count, 2);
+     assert_eq!(results[..2], [0, 0]);
+     assert_eq!(queue.count, 0);
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/platform_res_tests.rs:66:
+             &PlatformDeviceInit {
+                 pname: name,
+                 id: None,
+-        id_auto: false,
++                id_auto: false,
+                 parent: NONE,
+                 companion: None,
+                 res,
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/system_tests.rs:259:
+     let before = w.tab.nlinks;
+     unregister_memory_block_under_nodes(&mut w.model, &mut w.tab, mem_idx);
+     assert_eq!(w.tab.nlinks, before - 2);
+-    assert!(!w.tab.links_of(nk).any(|l| l.name_bytes() == mem_name.as_slice()));
++    assert!(!w
++        .tab
++        .links_of(nk)
++        .any(|l| l.name_bytes() == mem_name.as_slice()));
+     assert_eq!(w.tab.links_of(mk).count(), 0);
+ }
+ 
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/system_tests.rs:297:
+     let cpu_did = w.model.cpus[0].dev;
+     assert_ne!(cpu_did, NONE);
+     // Offline node: no-op.
+-    assert_eq!(register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, false), 0);
++    assert_eq!(
++        register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, false),
++        0
++    );
+     assert_eq!(w.tab.nlinks, 0);
+     // Online: the two-way link pair.
+-    assert_eq!(register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, true), 0);
++    assert_eq!(
++        register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, true),
++        0
++    );
+     assert_eq!(w.tab.nlinks, 2);
+     let nk = w.model.dev_kobj(node_did);
+     let ck = w.model.dev_kobj(cpu_did);
+Diff in /home/jeremy/ferrinux/rust/drivers/base/tests/system_tests.rs:309:
+     assert_eq!(node_links, vec![b"cpu0"]);
+     assert_eq!(cpu_links, vec![b"node0"]);
+     // Duplicate create -> -EEXIST.
+-    assert_eq!(register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, true), -17);
++    assert_eq!(
++        register_cpu_under_node(&mut w.model, &mut w.tab, 0, 0, true),
++        -17
++    );
+     // Unregister removes the pair.
+     assert_eq!(unregister_cpu_under_node(&mut w.model, &mut w.tab, 0, 0), 0);
+     assert_eq!(w.tab.nlinks, 0);
+Diff in /home/jeremy/ferrinux/rust/drivers/input/src/lib.rs:675:
+ /// (CONFIG_HZ=1000: ms == jiffies).
+ pub fn input_start_autorepeat(core: &mut InputCore, idx: usize, code: u32) {
+     let d = &core.devs[idx];
+-    if test_bit(&d.evbit, EV_REP)
+-        && d.rep[1] != 0
+-        && d.rep[0] != 0
+-        && d.softrepeat
+-    {
++    if test_bit(&d.evbit, EV_REP) && d.rep[1] != 0 && d.rep[0] != 0 && d.softrepeat {
+         core.devs[idx].repeat = Some((code, core.now_jiffies + d.rep[0] as u64));
+     }
+ }
+Diff in /home/jeremy/ferrinux/rust/drivers/input/tests/f11c_serio_ps2.rs:604:
+             &PlatformDeviceInit {
+                 pname: b"i8042",
+                 id: None,
+-        id_auto: false,
++                id_auto: false,
+                 parent: NONE,
+                 companion: None,
+                 res: &[],
+Diff in /home/jeremy/ferrinux/rust/drivers/input/tests/softrepeat.rs:4:
+ use base::model::{DeviceModel, NONE};
+ use base::BaseRegistry;
+ use input::{
+-    input_enable_softrepeat, input_event, input_repeat_key, input_set_capability,
+-    InputCore, EV_KEY, EV_REP, EV_SYN,
++    input_enable_softrepeat, input_event, input_repeat_key, input_set_capability, InputCore,
++    EV_KEY, EV_REP, EV_SYN,
+ };
+ 
+ /// `KEY_A` (uapi/linux/input-event-codes.h:37).

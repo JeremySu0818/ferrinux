@@ -279,6 +279,9 @@ pub enum SlabError {
     /// Dynamic CPUHP state allocation is not implemented; fail loud rather
     /// than assigning a fixed-table slot (`-ENOSPC` family).
     CpuhpDynamicStateUnsupported(i32),
+    /// A device-core hotplug errno, retained when no CPUHP state is
+    /// involved (for example, an online child blocking `device_offline`).
+    DeviceHotplug(i32),
     /// A CPUHP rollback callback failed after the original teardown error.
     /// The original and rollback errors remain in `CpuhpRegistry`.
     CpuhpRollbackFailed,

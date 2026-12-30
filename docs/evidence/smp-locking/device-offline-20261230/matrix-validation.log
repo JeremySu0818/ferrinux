@@ -1,0 +1,32 @@
+boot logs 8
+flag-2048.log bytes 26749 lines 390 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+flag-256.log bytes 26711 lines 390 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+flag-4096.log bytes 27311 lines 397 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+flag-512.log bytes 26983 lines 393 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+reg-2048.log bytes 27051 lines 394 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+reg-256.log bytes 26851 lines 393 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+reg-4096.log bytes 27277 lines 397 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+reg-512.log bytes 26865 lines 392 init_tail 1 markers 1 qemu QEMU emulator version 11.1.4 kernel b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d exit 99 sentinels 0
+comparison files 20
+cmp-flag-2048-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-2048.log]) fail_lines 0
+cmp-flag-2048-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-2048-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-2048.log]) fail_lines 0
+cmp-flag-2048-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-256-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-256.log]) fail_lines 0
+cmp-flag-256-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-256-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-256.log]) fail_lines 0
+cmp-flag-256-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-4096-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-4096.log]) fail_lines 0
+cmp-flag-4096-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-4096-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-4096.log]) fail_lines 0
+cmp-flag-4096-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-flag-512-check_cmdline_logbuf.txt VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-512.log]) fail_lines 0
+cmp-flag-512-check_meminfo.txt VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides) fail_lines 0
+cmp-flag-512-check_rcu_window.txt VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-device-offline-q35-20261230/logs/flag-512.log]) fail_lines 0
+cmp-flag-512-check_zonemap.txt VERDICT DIFF-PASS fail_lines 0
+cmp-reg-2048.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-256.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-4096.txt VERDICT: DIFF-PASS fail_lines 0
+cmp-reg-512.txt VERDICT: DIFF-PASS fail_lines 0
+image sha256 b200c5ad78f11bb33b1ea139ca1c4b15ee3ac2f1760f1593af3ce8402553245d
+ERRORS 0

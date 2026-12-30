@@ -1,0 +1,23 @@
+{
+  "id": "a9d7c5525954",
+  "state": "passed",
+  "started": 1798621038.0231922,
+  "head": "8b68cc6cbd750edc5c4269987c6c3b2391ff7be4",
+  "snapshot": "live",
+  "why": "Run the device-offline candidate Q35 matrix",
+  "work": "Audit all 20 comparisons and eight complete boot logs on the immutable b200c5ad image",
+  "resume": "Preserve raw matrix evidence and review the partial device-core result without closing SMP gates",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh device-offline-q35-20261230",
+  "log": "/tmp/opencode/device-offline-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3801455,
+  "exit": 0,
+  "ended": 1798621053.4510963,
+  "delivered_at": 1798621053.6300757
+}

@@ -1,0 +1,22 @@
+{
+  "id": "39cfa0a70516",
+  "state": "launch-error",
+  "started": 1798620994.1081328,
+  "head": "8b68cc6cbd750edc5c4269987c6c3b2391ff7be4",
+  "snapshot": "live",
+  "why": "Build the device-offline device-core candidate",
+  "work": "Build the x86 payload and preserve the exact image for differential verification",
+  "resume": "Run target Clippy, xtask verify, and the Q35 matrix on the resulting immutable image",
+  "command": "'cargo run --locked -p xtask -- build --milestone device-offline-20261230 --record build-record-device-offline-20261230.json'",
+  "log": "/tmp/opencode/device-offline-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "error": "[Errno 2] No such file or directory: 'cargo run --locked -p xtask -- build --milestone device-offline-20261230 --record build-record-device-offline-20261230.json'",
+  "ended": 1798620994.1128423,
+  "delivered_at": 1798620994.285664
+}

@@ -20,6 +20,8 @@ pub static FAUX_BUS_TYPE: BusType = BusType {
     probe: Some(faux_bus_probe),
     remove: Some(faux_bus_remove),
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `static struct device_driver faux_driver` (faux.c:83-88):

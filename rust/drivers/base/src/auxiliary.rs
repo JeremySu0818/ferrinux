@@ -18,6 +18,8 @@ pub static AUXILIARY_BUS_TYPE: BusType = BusType {
     probe: Some(auxiliary_bus_probe),
     remove: Some(auxiliary_bus_remove),
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `auxiliary_match()` (auxiliary.c:191-197):

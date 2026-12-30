@@ -17,6 +17,8 @@ pub static CONTAINER_SUBSYS: BusType = BusType {
     probe: None,
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `container_dev_init()` (container.c:34-45). FAILURE HERE IS

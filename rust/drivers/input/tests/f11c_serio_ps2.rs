@@ -463,6 +463,8 @@ static SERIO_BUS: BusType = BusType {
     probe: Some(i8042::serio_bus_probe::<EmuOps>),
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 static ATKBD_DRIVER: DriverType = DriverType {

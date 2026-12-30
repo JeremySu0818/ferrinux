@@ -29,6 +29,8 @@ pub static NODE_SUBSYS: BusType = BusType {
     probe: None,
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `struct node` (include/linux/node.h) — modeled fields;

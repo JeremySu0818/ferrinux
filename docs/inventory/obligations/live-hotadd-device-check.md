@@ -52,3 +52,12 @@ W+X parity now passes on the compressed final image `0b92ee2f…`: matrix job
 `dbf0a7aaea47` reports zero W+X pages in all eight complete boots. The
 uncompressed layout retains its pre-existing `f15 tables rsdp-bootparam` sentinel
 and remains a separate open gate.
+
+The later device-core unit on image `b200c5ad…` adds the pinned disabled/child
+checks and offline/online callback, uevent, and flag ordering through the live
+removal caller.  Its 2,251-test workspace and 20/20 Q35 matrix pass, and the
+running remove/reinsert masks/messages match.  It does not close items 1-4:
+the separate F21 mask is still cleared after `remove_cpu()` returns, netlink
+uevent and physical-node/ACPI online handling remain unimplemented, and the
+permanent RCU producer, early removal, and timing/interleaving gates stay open.
+Evidence: `docs/evidence/smp-locking/device-offline-20261230/`.

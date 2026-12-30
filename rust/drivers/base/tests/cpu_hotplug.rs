@@ -5,10 +5,13 @@ use buddy::{
     PAGES_PER_SECTION, SECTION_MAP_SIZE,
 };
 use drivers_base::cpudev::{
-    CpuHotplugError, CpuHotplugState, CPU_CMD_DATA_OFFSET_RW, CPU_CMD_OFFSET_WR,
-    CPU_FLAGS_OFFSET_RW, CPU_SELECTOR_OFFSET_WR,
+    register_cpu, CpuHotplugError, CpuHotplugState, CPU_CMD_DATA_OFFSET_RW, CPU_CMD_OFFSET_WR,
+    CPU_FLAGS_OFFSET_RW, CPU_SELECTOR_OFFSET_WR, CPU_SUBSYS,
 };
-use drivers_base::model::DeviceModel;
+use drivers_base::devcore::DeviceInit;
+use drivers_base::model::{DeviceModel, EBUSY};
+use drivers_base::{bus::bus_register, BaseRegistry};
+use kobject::KobjectTable;
 use memblock::RegionList;
 use slub::cpuhp::{CPUHP_AP_IDLE_DEAD, CPUHP_OFFLINE};
 use slub::sheaf::SlubState;
@@ -17,6 +20,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
+static UEVENT_FILTER_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn counting_uevent_filter(_tab: &KobjectTable, _kid: kobject::Kid) -> bool {
+    UEVENT_FILTER_CALLS.fetch_add(1, Ordering::SeqCst);
+    true
+}
+
 const ZONE_BASE: u64 = 0x3000_0000_0000;
 const PMD_ALIGN: u64 = 2 << 20;
 
@@ -100,14 +110,62 @@ fn reset_rcu() {
     task::set_current_on_cpu(0, 0);
 }
 
-fn device_model() -> DeviceModel {
-    let mut model = DeviceModel::NEW;
-    for (cpu, did) in [(0, 0), (1, 1)] {
-        model.cpus[cpu].used = true;
-        model.cpus[cpu].dev = did;
-        model.devices[did as usize].used = true;
+struct DeviceWorld {
+    tab: KobjectTable,
+    reg: BaseRegistry,
+    model: DeviceModel,
+}
+
+fn device_world() -> Box<DeviceWorld> {
+    let mut world = Box::new(DeviceWorld {
+        tab: KobjectTable::NEW,
+        reg: BaseRegistry::NEW,
+        model: DeviceModel::NEW,
+    });
+    DeviceModel::wire_owner(&mut world.tab, &mut world.model);
+    assert_eq!(
+        drivers_base::devices_init(&mut world.tab, &mut world.reg),
+        0
+    );
+    assert_eq!(drivers_base::buses_init(&mut world.tab, &mut world.reg), 0);
+    assert_eq!(
+        drivers_base::classes_init(&mut world.tab, &mut world.reg),
+        0
+    );
+    world.model.bind_registry(&world.reg, &world.tab);
+    assert_eq!(
+        bus_register(&mut world.model, &mut world.tab, &CPU_SUBSYS),
+        0
+    );
+    for (cpu, hotpluggable) in [(0, false), (1, true)] {
+        let (_, ret) = register_cpu(&mut world.model, &mut world.tab, cpu, hotpluggable, true, 0);
+        assert_eq!(ret, 0);
     }
-    model
+    // Observe the real kobject_uevent walk without adding upstream-only
+    // offline/online state bits to the kobject model.
+    world.tab.ksets[world.reg.devices_kset as usize].filter = Some(counting_uevent_filter);
+    UEVENT_FILTER_CALLS.store(0, Ordering::SeqCst);
+    world
+}
+
+fn add_cpu_child(world: &mut DeviceWorld, parent: u32) -> u32 {
+    let (did, ret) = world.model.device_register(
+        &mut world.tab,
+        &DeviceInit {
+            name: None,
+            parent,
+            bus: Some(&CPU_SUBSYS),
+            class: None,
+            platform: None,
+            has_release: true,
+            id: 2,
+            kobj_parent: kobject::NIL,
+            offline: false,
+            offline_disabled: false,
+        },
+    );
+    assert_eq!(ret, 0);
+    did
 }
 
 fn hotplug() -> CpuHotplugState {
@@ -122,27 +180,45 @@ fn remove_offlines_cpu_through_production_owner() {
     reset_rcu();
     let mut storage = Storage::default();
     let mut buddy = storage.seeded_model(1024);
-    let mut model = device_model();
+    let mut world = device_world();
     let mut state = SlubState::new();
     let mut hotplug = hotplug();
 
     hotplug
-        .remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[])
+        .remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[],
+        )
         .unwrap();
 
     assert!(!hotplug.cpus[1].online);
-    assert!(model.devices[1].offline);
+    assert!(world.model.devices[1].offline);
     assert!(!state.cpu_online[1]);
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
     assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
     assert!(!rcu::gp::rcu_data_cpus()[1].cpu_started);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
 
     // device_offline is idempotent after a complete offline transition; it
     // must not turn the remaining single-online-CPU state into -EBUSY.
     hotplug
-        .remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[])
+        .remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[],
+        )
         .unwrap();
     assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 1);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -182,19 +258,27 @@ fn remove_rejects_non_hotpluggable_cpu_before_mutation() {
     reset_rcu();
     let mut storage = Storage::default();
     let mut buddy = storage.seeded_model(1024);
-    let mut model = device_model();
+    let mut world = device_world();
     let mut state = SlubState::new();
     let mut hotplug = hotplug();
 
     assert_eq!(
-        hotplug.remove_cpu(0, 1, 0, &mut model, &mut state, &mut buddy, &[]),
-        Err(CpuHotplugError::NotSupported(SlabError::CpuhpInvalidState(
-            CPUHP_OFFLINE,
-        )))
+        hotplug.remove_cpu(
+            0,
+            0,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
+        Err(CpuHotplugError::NotSupported(SlabError::DeviceHotplug(-1)))
     );
     assert!(hotplug.cpus[0].online);
     assert!(state.cpu_online[0]);
-    assert_eq!(model.cpus[0].dev, 0);
+    assert_eq!(world.model.cpus[0].dev, 0);
+    assert!(world.model.devices[0].offline_disabled);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
 }
 
 static REMOVE_RETRY_CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -219,7 +303,7 @@ fn remove_retry_preserves_completed_owner_steps() {
     REMOVE_RETRY_CALLS.store(0, Ordering::SeqCst);
     let mut storage = Storage::default();
     let mut buddy = storage.seeded_model(1024);
-    let mut model = device_model();
+    let mut world = device_world();
     let mut state = SlubState::new();
     let mut hotplug = hotplug();
     state
@@ -228,25 +312,52 @@ fn remove_retry_preserves_completed_owner_steps() {
         .unwrap();
 
     assert_eq!(
-        hotplug.remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[]),
+        hotplug.remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
         Err(CpuHotplugError::Failure(SlabError::RcuQueueOverflow))
     );
     assert_eq!(
-        hotplug.remove_cpu(1, 0, 0, &mut model, &mut state, &mut buddy, &[]),
+        hotplug.remove_cpu(
+            1,
+            0,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
         Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive))
     );
     assert_eq!(REMOVE_RETRY_CALLS.load(Ordering::SeqCst), 1);
     assert!(!state.cpu_online[1]);
     assert!(hotplug.cpus[1].online);
+    assert!(!world.model.devices[1].offline);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
     hotplug
-        .remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[])
+        .remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[],
+        )
         .unwrap();
 
     assert!(!hotplug.cpus[1].online);
-    assert!(model.devices[1].offline);
+    assert!(world.model.devices[1].offline);
     assert!(!state.cpu_online[1]);
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_OFFLINE);
     assert_eq!(REMOVE_RETRY_CALLS.load(Ordering::SeqCst), 2);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -255,23 +366,110 @@ fn remove_rejects_inconsistent_partial_state_before_mutation() {
     reset_rcu();
     let mut storage = Storage::default();
     let mut buddy = storage.seeded_model(1024);
-    let mut model = device_model();
+    let mut world = device_world();
     let mut state = SlubState::new();
     let mut hotplug = hotplug();
     state.cpuhp.cpu_state[1] = CPUHP_AP_IDLE_DEAD;
     state.cpu_online[1] = false;
 
     assert_eq!(
-        hotplug.remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[]),
+        hotplug.remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
         Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
             CPUHP_AP_IDLE_DEAD,
         )))
     );
     assert!(hotplug.cpus[1].online);
-    assert!(!model.devices[1].offline);
+    assert!(!world.model.devices[1].offline);
     assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_IDLE_DEAD);
     assert_eq!(rcu::gp::gp_state().state.n_online_cpus, 2);
     assert!(rcu::gp::rcu_data_cpus()[1].cpu_started);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn device_offline_online_publish_and_failure_order() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut world = device_world();
+    let did = world.model.cpus[1].dev;
+    let mut callbacks = 0;
+
+    let ret = world
+        .model
+        .device_offline(&mut world.tab, did, |_, _, _| {
+            callbacks += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+    assert_eq!(ret, 0);
+    assert!(world.model.devices[did as usize].offline);
+    assert_eq!(callbacks, 1);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
+
+    // An already offline device returns 1 without another callback or
+    // uevent, just like device_offline's positive idempotent leg.
+    let ret = world
+        .model
+        .device_offline(&mut world.tab, did, |_, _, _| {
+            callbacks += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+    assert_eq!(ret, 1);
+    assert_eq!(callbacks, 1);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 1);
+
+    let ret = world
+        .model
+        .device_online(&mut world.tab, did, |_, _, _| {
+            callbacks += 1;
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+    assert_eq!(ret, 0);
+    assert!(!world.model.devices[did as usize].offline);
+    assert_eq!(callbacks, 2);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 2);
+
+    // A callback error precedes both the offline uevent and flag commit.
+    let mut failed = device_world();
+    let did = failed.model.cpus[1].dev;
+    failed
+        .model
+        .device_offline(&mut failed.tab, did, |_, _, _| Err::<(), ()>(()))
+        .unwrap_err();
+    assert!(!failed.model.devices[did as usize].offline);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn device_offline_rejects_online_child_before_callback() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut world = device_world();
+    let parent = world.model.cpus[1].dev;
+    let child = add_cpu_child(&mut world, parent);
+    UEVENT_FILTER_CALLS.store(0, Ordering::SeqCst);
+    let mut called = false;
+
+    let ret = world
+        .model
+        .device_offline(&mut world.tab, parent, |_, _, _| {
+            called = true;
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+    assert_eq!(ret, EBUSY);
+    assert!(!called);
+    assert!(!world.model.devices[parent as usize].offline);
+    assert!(!world.model.devices[child as usize].offline);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -280,6 +478,19 @@ fn error_classes_preserve_source_and_ost_status() {
     assert_eq!(busy, CpuHotplugError::Busy(SlabError::RcuBarrierStall));
     assert_eq!(busy.source(), SlabError::RcuBarrierStall);
     assert_eq!(busy.acpi_ost_status(), 0x82);
+    let device_busy = CpuHotplugError::from(SlabError::DeviceHotplug(EBUSY));
+    assert_eq!(
+        device_busy,
+        CpuHotplugError::Busy(SlabError::DeviceHotplug(EBUSY))
+    );
+    assert_eq!(device_busy.source(), SlabError::DeviceHotplug(EBUSY));
+    assert_eq!(device_busy.acpi_ost_status(), 0x82);
+    let device_invalid = CpuHotplugError::from(SlabError::DeviceHotplug(-22));
+    assert_eq!(
+        device_invalid,
+        CpuHotplugError::Invalid(SlabError::DeviceHotplug(-22))
+    );
+    assert_eq!(device_invalid.acpi_ost_status(), 0x01);
 
     let unsupported = CpuHotplugError::NotSupported(SlabError::CpuhpInvalidState(0));
     assert_eq!(unsupported.acpi_ost_status(), 0x80);
@@ -299,21 +510,31 @@ fn error_classes_preserve_source_and_ost_status() {
 
 #[test]
 fn remove_rejects_last_online_cpu() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut storage = Storage::default();
     let mut buddy = storage.seeded_model(1024);
-    let mut model = device_model();
+    let mut world = device_world();
     let mut state = SlubState::new();
     let mut hotplug = hotplug();
     hotplug.cpus[0].online = false;
     state.cpu_online[0] = false;
     state.cpuhp.cpu_state[0] = CPUHP_OFFLINE;
-    model.devices[0].offline = true;
+    world.model.devices[0].offline = true;
 
     assert_eq!(
-        hotplug.remove_cpu(1, 0, 1, &mut model, &mut state, &mut buddy, &[]),
+        hotplug.remove_cpu(
+            1,
+            1,
+            &mut world.model,
+            &mut world.tab,
+            &mut state,
+            &mut buddy,
+            &[]
+        ),
         Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall))
     );
     assert!(hotplug.cpus[1].online);
     assert!(state.cpu_online[1]);
-    assert_eq!(model.cpus[1].dev, 1);
+    assert_eq!(world.model.cpus[1].dev, 1);
+    assert_eq!(UEVENT_FILTER_CALLS.load(Ordering::SeqCst), 0);
 }

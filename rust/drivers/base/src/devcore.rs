@@ -3,7 +3,8 @@
 // ≙ device_initialize / device_add / device_del / device_register /
 // device_unregister / put_device / get_device / get_device_parent /
 // virtual_device_parent / cleanup_glue_dir / class_dir_create_and_add
-// / __root_device_register. Legs without state in this window
+// / __root_device_register + device_offline/device_online's device-core
+// state and callback ordering. Legs without state in this window
 // (device PM, devres, devtmpfs/MAJOR(devt), fw_devlink/fwnode, NUMA,
 // pinctrl, sysfs attribute files & links) are recorded absent per
 // docs/design/f8-kobject-base-notes.md §4; every label of the
@@ -13,7 +14,7 @@
 use crate::bus::{bus_add_device, bus_probe_device, bus_remove_device};
 use crate::dd::device_release_driver_internal;
 use crate::model::*;
-use kobject::{Kid, KobjectTable, NIL};
+use kobject::{Kid, KobjAction, KobjectTable, NIL};
 
 /// The construction parameters of a device (≙ the caller-side
 /// population of `struct device` fields before device_register:
@@ -471,6 +472,105 @@ impl DeviceModel {
     pub fn device_unregister(&mut self, tab: &mut KobjectTable, did: Did) {
         self.device_del(tab, did);
         self.put_device(tab, did);
+    }
+
+    /// `device_supports_offline()` (device.h:1219): both bus operations
+    /// must be present.  The model records their presence separately from
+    /// the caller-supplied callback body because CPUHP/RCU state is not part
+    /// of `DeviceModel`.
+    fn device_supports_offline(&self, did: Did) -> bool {
+        self.dev(did)
+            .is_some_and(|d| d.bus.is_some_and(|bus| bus.offline_fn && bus.online_fn))
+    }
+
+    /// Walk only the children of `did`; the top-level device is checked by
+    /// `device_offline()` itself, not by `device_check_offline()`.
+    fn device_check_children(&self, did: Did, depth: usize) -> Option<bool> {
+        if depth >= NDEV {
+            return None;
+        }
+        let device = self.dev(did)?;
+        let mut child = device.child_head;
+        while child != NONE {
+            let child_rec = self.dev(child)?;
+            if self.device_check_offline(child, depth + 1)? {
+                return Some(true);
+            }
+            child = child_rec.kn_par_next;
+        }
+        Some(false)
+    }
+
+    /// `device_check_offline()` (core.c:4247-4255), including the
+    /// depth-bounded walk needed by the model's public child links.  `None`
+    /// denotes a malformed link rather than a device that can be offlined.
+    fn device_check_offline(&self, did: Did, depth: usize) -> Option<bool> {
+        if self.device_check_children(did, depth)? {
+            return Some(true);
+        }
+        let device = self.dev(did)?;
+        Some(self.device_supports_offline(did) && !device.offline)
+    }
+
+    /// `device_offline()` (core.c:4269-4295) with the bus callback supplied
+    /// by the caller.  Early device-core errors use the pinned negative
+    /// errno in `Ok`; `Err(E)` is the bus callback's own error, preserved
+    /// without an errno-only conversion.  The callback runs before the
+    /// offline uevent and flag commit, and is not rerun for an already
+    /// offline device.
+    pub fn device_offline<E>(
+        &mut self,
+        tab: &mut KobjectTable,
+        did: Did,
+        bus_offline: impl FnOnce(&mut DeviceModel, &mut KobjectTable, Did) -> Result<(), E>,
+    ) -> Result<i32, E> {
+        let Some(device) = self.dev(did) else {
+            return Ok(ENODEV);
+        };
+        if device.offline_disabled {
+            return Ok(EPERM);
+        }
+        match self.device_check_children(did, 0) {
+            Some(true) => return Ok(EBUSY),
+            Some(false) => {}
+            None => return Ok(EINVAL),
+        }
+        if !self.device_supports_offline(did) {
+            return Ok(0);
+        }
+        if device.offline {
+            return Ok(1);
+        }
+        let kid = device.kobj;
+        bus_offline(self, tab, did)?;
+        let _ = tab.kobject_uevent(kid, KobjAction::Offline);
+        self.devices[did as usize].offline = true;
+        Ok(0)
+    }
+
+    /// `device_online()` (core.c:4307-4326) with the corresponding bus
+    /// callback supplied by the caller.  This is the device-core half only;
+    /// a CPU online transition remains a separate architecture operation.
+    pub fn device_online<E>(
+        &mut self,
+        tab: &mut KobjectTable,
+        did: Did,
+        bus_online: impl FnOnce(&mut DeviceModel, &mut KobjectTable, Did) -> Result<(), E>,
+    ) -> Result<i32, E> {
+        let Some(device) = self.dev(did) else {
+            return Ok(ENODEV);
+        };
+        if !self.device_supports_offline(did) {
+            return Ok(0);
+        }
+        if !device.offline {
+            return Ok(1);
+        }
+        let kid = device.kobj;
+        bus_online(self, tab, did)?;
+        let _ = tab.kobject_uevent(kid, KobjAction::Online);
+        self.devices[did as usize].offline = false;
+        Ok(0)
     }
 
     fn kn_attached_par(&self, did: Did) -> bool {

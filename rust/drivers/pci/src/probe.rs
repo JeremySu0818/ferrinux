@@ -141,6 +141,8 @@ pub static PCI_BUS_TYPE: BusType = BusType {
     probe: None,
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// probe.c:80-84 `struct class pcibus_class` (name "pci_bus" —

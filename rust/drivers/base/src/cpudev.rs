@@ -35,6 +35,8 @@ pub static CPU_SUBSYS: BusType = BusType {
     probe: None,
     remove: None,
     driver_override: false,
+    offline_fn: true,
+    online_fn: true,
 };
 
 /// ≙ `struct cpu` (include/linux/cpu.h) — modeled fields (syscore,
@@ -230,6 +232,10 @@ impl From<SlabError> for CpuHotplugError {
             SlabError::CpuhpInvalidState(_)
             | SlabError::CpuhpInvalidName
             | SlabError::CpuOutOfRange(_) => Self::Invalid(error),
+            SlabError::DeviceHotplug(-1) => Self::NotSupported(error),
+            SlabError::DeviceHotplug(-16) => Self::Busy(error),
+            SlabError::DeviceHotplug(-19) | SlabError::DeviceHotplug(-22) => Self::Invalid(error),
+            SlabError::DeviceHotplug(_) => Self::Failure(error),
             _ => Self::Failure(error),
         }
     }
@@ -495,16 +501,18 @@ impl CpuHotplugState {
         Ok(())
     }
 
-    /// Offline one present, hotpluggable, online CPU through the production
-    /// RCU owner. Device and hotplug state change only after the transition
-    /// succeeds; callback-side partial effects remain owned by that walk.
+    /// Offline one present, hotpluggable, online CPU through
+    /// `device_offline()` and the production RCU owner.  The device-core
+    /// callback is the pinned `cpu_device_down` body; its successful return
+    /// is what lets the device core publish `KOBJ_OFFLINE` and set the device
+    /// offline flag.  Callback-side partial effects remain owned by the walk.
     #[allow(clippy::too_many_arguments)] // the live owner/model/zonelist context
     pub fn remove_cpu(
         &mut self,
         cpu: usize,
-        destination: usize,
         task_id: usize,
         model: &mut DeviceModel,
+        tab: &mut KobjectTable,
         state: &mut SlubState,
         buddy: &mut BuddyObjModel<'_>,
         zonelist: &[usize],
@@ -512,93 +520,119 @@ impl CpuHotplugState {
         if cpu >= self.nr_cpus {
             return Err(CpuHotplugError::Invalid(SlabError::CpuOutOfRange(cpu)));
         }
-        let rec = self.cpus[cpu];
-        if !rec.hotpluggable {
-            return Err(CpuHotplugError::NotSupported(SlabError::CpuhpInvalidState(
-                CPUHP_OFFLINE,
-            )));
-        }
         let did = model.cpus[cpu].dev;
         if did == NONE || did as usize >= model.devices.len() {
             return Err(CpuHotplugError::Invalid(SlabError::CpuOutOfRange(cpu)));
         }
-        let device_offline = model.devices[did as usize].offline;
-        let fully_offline = state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE && !state.cpu_online[cpu];
-        if fully_offline {
-            if !rec.online && device_offline {
-                // device_offline returns a positive result for an already
-                // offline device; it does not rerun the CPUHP/RCU walk.
-                self.transition = None;
-                return Ok(());
+
+        let result = model.device_offline(tab, did, |_model, _tab, _did| {
+            let rec = self.cpus[cpu];
+            if !rec.hotpluggable {
+                return Err(CpuHotplugError::NotSupported(SlabError::CpuhpInvalidState(
+                    CPUHP_OFFLINE,
+                )));
             }
-            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
-                CPUHP_OFFLINE,
-            )));
-        }
-        if !rec.present {
-            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
-                CPUHP_OFFLINE,
-            )));
-        }
-        if !rec.online {
-            return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
-                CPUHP_OFFLINE,
-            )));
-        }
-        if self.online_count() <= 1 {
-            return Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall));
-        }
-        if destination >= self.nr_cpus || !self.cpus[destination].online {
-            return Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall));
-        }
+            let fully_offline =
+                state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE && !state.cpu_online[cpu];
+            if fully_offline {
+                // A set device flag is handled by device_offline's positive
+                // already-offline return.  Reaching the callback with the
+                // architecture already offline but without that flag is an
+                // inconsistent partial state, not a fresh successful walk.
+                return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                    CPUHP_OFFLINE,
+                )));
+            }
+            if !rec.present || !rec.online {
+                return Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                    CPUHP_OFFLINE,
+                )));
+            }
+            if self.online_count() <= 1 {
+                return Err(CpuHotplugError::Busy(SlabError::RcuBarrierStall));
+            }
+            let destination = self
+                .destination_for(cpu)
+                .ok_or(CpuHotplugError::Busy(SlabError::RcuBarrierStall))?;
 
-        // A failed walk can leave the architecture mask clear while CPUHP
-        // rollback has restored the numeric state.  That is still the same
-        // transition, not a fresh online/offline cycle.  Only a fully online
-        // entry state starts a new request; a conflicting partial request is
-        // rejected rather than silently changing its destination or owner.
-        let fresh = state.cpuhp.cpu_state[cpu] == CPUHP_ONLINE && state.cpu_online[cpu];
-        if fresh {
-            self.transition = None;
-        } else if self.transition.as_ref().is_some_and(|transition| {
-            transition.cpu != cpu
-                || transition.destination != destination
-                || transition.task_id != task_id
-        }) {
-            return Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive));
-        }
-        let had_transition = self.transition.is_some();
-        let progress = self
-            .transition
-            .as_ref()
-            .map(|transition| transition.progress)
-            .unwrap_or_default();
-        let before_state = state.cpuhp.cpu_state[cpu];
-        let mut owner = RcuOfflineOwner::resume(task_id, progress)?;
-        let result = cpuhp_offline_with_owner(state, buddy, zonelist, cpu, destination, &mut owner)
-            .map_err(CpuHotplugError::from);
-        let progress = owner.progress();
-        drop(owner);
+            // A failed walk can leave the architecture mask clear while
+            // CPUHP rollback has restored the numeric state.  That is still
+            // the same transition, not a fresh online/offline cycle.  Only a
+            // fully online entry state starts a new request; a conflicting
+            // partial request is rejected rather than silently changing its
+            // destination or owner.
+            let fresh = state.cpuhp.cpu_state[cpu] == CPUHP_ONLINE && state.cpu_online[cpu];
+            if fresh {
+                self.transition = None;
+            } else if self.transition.as_ref().is_some_and(|transition| {
+                transition.cpu != cpu
+                    || transition.destination != destination
+                    || transition.task_id != task_id
+            }) {
+                return Err(CpuHotplugError::Busy(SlabError::CpuhpTransitionActive));
+            }
+            let had_transition = self.transition.is_some();
+            let progress = self
+                .transition
+                .as_ref()
+                .map(|transition| transition.progress)
+                .unwrap_or_default();
+            let before_state = state.cpuhp.cpu_state[cpu];
+            let mut owner = RcuOfflineOwner::resume(task_id, progress)?;
+            let result =
+                cpuhp_offline_with_owner(state, buddy, zonelist, cpu, destination, &mut owner)
+                    .map_err(CpuHotplugError::from);
+            let progress = owner.progress();
+            drop(owner);
 
-        if result.is_ok() {
-            self.transition = None;
-            self.cpus[cpu].online = false;
-            model.devices[did as usize].offline = true;
-        } else if had_transition
-            || !state.cpu_online[cpu]
-            || state.cpuhp.cpu_state[cpu] != before_state
-            || progress != RcuOfflineProgress::default()
-        {
-            self.transition = Some(RcuTransition {
-                cpu,
-                destination,
-                task_id,
-                progress,
-            });
-        } else {
-            self.transition = None;
+            if result.is_ok() {
+                self.transition = None;
+                self.cpus[cpu].online = false;
+                // device_offline commits the device flag and its uevent
+                // after this callback returns successfully.
+            } else if had_transition
+                || !state.cpu_online[cpu]
+                || state.cpuhp.cpu_state[cpu] != before_state
+                || progress != RcuOfflineProgress::default()
+            {
+                self.transition = Some(RcuTransition {
+                    cpu,
+                    destination,
+                    task_id,
+                    progress,
+                });
+            } else {
+                self.transition = None;
+            }
+            result
+        });
+
+        match result {
+            Ok(0) => Ok(()),
+            Ok(1) => {
+                // device_offline returned the positive already-offline
+                // result without rerunning the RCU walk.  Accept it only for
+                // the matching completely offline architecture state.
+                let rec = self.cpus[cpu];
+                let fully_offline =
+                    state.cpuhp.cpu_state[cpu] == CPUHP_OFFLINE && !state.cpu_online[cpu];
+                if !rec.online && fully_offline {
+                    self.transition = None;
+                    Ok(())
+                } else {
+                    Err(CpuHotplugError::Invalid(SlabError::CpuhpInvalidState(
+                        CPUHP_OFFLINE,
+                    )))
+                }
+            }
+            Ok(EPERM) => Err(CpuHotplugError::NotSupported(SlabError::DeviceHotplug(
+                EPERM,
+            ))),
+            Ok(EBUSY) => Err(CpuHotplugError::Busy(SlabError::DeviceHotplug(EBUSY))),
+            Ok(ENODEV) => Err(CpuHotplugError::Invalid(SlabError::DeviceHotplug(ENODEV))),
+            Ok(code) => Err(CpuHotplugError::Failure(SlabError::DeviceHotplug(code))),
+            Err(error) => Err(error),
         }
-        result
     }
 }
 

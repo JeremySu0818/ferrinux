@@ -1,0 +1,21 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+addresses {'possible': '0x1151740', 'present': '0x1151748', 'online': '0x1148820'}
+before {'possible': '0x7', 'present': '0x7', 'online': '0x7'}
+cpus-before {'return': [{'thread-id': 3805328, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 3805329, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 3805330, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}]}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798621142, 'microseconds': 325627}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798621142, 'microseconds': 326955}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event {'timestamp': {'seconds': 1798621142, 'microseconds': 328290}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798621157, 'microseconds': 352081}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial HALT-INIT: ready
+serial [    0.810743] smpboot: CPU 1 is now offline
+Traceback (most recent call last):
+  File "/tmp/opencode/qmp_remove_state_sync.py", line 112, in <module>
+    wait_for_delete_event()
+    ~~~~~~~~~~~~~~~~~~~~~^^
+  File "/tmp/opencode/qmp_remove_state_sync.py", line 93, in wait_for_delete_event
+    raise RuntimeError('timed out waiting for DEVICE_DELETED')
+RuntimeError: timed out waiting for DEVICE_DELETED

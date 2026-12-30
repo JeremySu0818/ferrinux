@@ -39,6 +39,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- The device-offline unit routes CPU removal through `device_offline()` and the
+  production RCU owner, adds disabled/child checks and offline/online
+  publication, and preserves device-core errnos.  Final workspace `RUN.log.gz`
+  passes 2,251 tests; build job `911f4c37f2d4` produced image `b200c5ad…`, and
+  matrix job `a9d7c5525954` passes 20/20.  Running remove/reinsert masks and
+  messages match.  F21 mask ordering, full uevent/online/RCU paths, early
+  removal, and ACPI enable-fail remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/device-offline-20261230/`.
 - The `_PDC` candidate corrects the x86 vendor gate to Intel/Centaur and
   shares the raw capability-bit computation with focused regressions.  Its
   workspace job `cbd6db3ee1eb` passes 2,202 tests, and payload matrix job

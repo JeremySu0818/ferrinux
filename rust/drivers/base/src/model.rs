@@ -53,6 +53,7 @@ pub const NNODE: usize = 16;
 /// cpu_devices capacity — ≙ CONFIG_NR_CPUS = 64 (reference config).
 pub const NCPUS: usize = 64;
 
+pub const EPERM: i32 = -1;
 pub const EBUSY: i32 = -16;
 pub const EINVAL: i32 = -22;
 pub const ENODEV: i32 = -19;
@@ -61,7 +62,8 @@ pub const EPROBE_DEFER: i32 = -517;
 pub const ENOMEM: i32 = -12;
 
 /// ≙ `bus_type` (include/linux/device/bus.h) — the legs this era
-//    consumes: name/match/probe/remove/driver_override. The uevent
+//    consumes: name/match/probe/remove/driver_override and offline/online
+//    callback presence. The uevent
 //    env fns (platform_uevent …), shutdown, dma_configure/cleanup,
 //    pm, groups and dev_name enumeration legs are sysfs/env/boot-
 //    property legs recorded absent in the F.8 design note; dev_name
@@ -80,6 +82,12 @@ pub struct BusType {
     pub match_fn: Option<MatchFn>,
     pub probe: Option<ProbeFn>,
     pub remove: Option<RemoveFn>,
+    /// Presence of the bus `.offline` and `.online` callbacks.  The
+    /// callback bodies are supplied by the hotplug caller because the
+    /// architecture's CPUHP/RCU state lives outside `DeviceModel`; these
+    /// bits are the `device_supports_offline()` predicate's inputs.
+    pub offline_fn: bool,
+    pub online_fn: bool,
     /// ≙ `.driver_override = true` (platform_bus_type; gates the
     /// driver_override sysfs group — absent leg — and the
     /// device_match_driver_override() FIRST leg of platform_match,

@@ -55,6 +55,8 @@ pub static MEMORY_SUBSYS: BusType = BusType {
     probe: None,
     remove: None,
     driver_override: false,
+    offline_fn: false,
+    online_fn: false,
 };
 
 /// ≙ `struct memory_block` (memory.h:79-...) — the modeled fields.
