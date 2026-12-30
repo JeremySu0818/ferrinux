@@ -56,6 +56,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   interleaving, production RCU/uevent/online, and other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/early-admission-20261230/`.
+- The SLUB offline RCU bridge adds the required second migration leg for
+  per-CPU deferred-reclamation queues, with fresh barrier IDs and retry-safe
+  completion/error state.  Its final image `21ac9765…` passes workspace 2,270
+  tests and Q35 matrix `4a0ac5e7ab6d` 20/20; the running remove/reinsert
+  differential matches.  Full RCU/IRQ/uevent and other SMP gates remain open;
+  `smp` and `grace` stay `recheck`.  Evidence:
+  `docs/evidence/smp-locking/rcu-offline-bridge-20261230/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

@@ -1,0 +1,12 @@
+    Checking list v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/lib/list)
+    Checking e820 v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/arch/x86/kernel/e820)
+    Checking spinlock v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/kernel/locking/spinlock)
+    Checking irq-work v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/kernel/irq_work)
+    Checking rcu v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/kernel/rcu)
+    Checking workqueue v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/kernel/workqueue)
+    Checking memblock v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/mm/memblock)
+    Checking buddy v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/mm/page_alloc)
+    Checking task v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/kernel/task)
+    Checking xarray v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/lib/xarray)
+    Checking slub v0.0.0 (/tmp/opencode/ferrinux-head-baseline-96fc/rust/mm/slub)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.94s

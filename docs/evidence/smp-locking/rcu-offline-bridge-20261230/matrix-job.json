@@ -1,0 +1,23 @@
+{
+  "id": "4a0ac5e7ab6d",
+  "state": "passed",
+  "started": 1798629822.5828617,
+  "head": "1a1f3b2ef579e5a01c35834b777355ca2e48e41c",
+  "snapshot": "live",
+  "why": "Q35 matrix for SLUB offline RCU bridge",
+  "work": "Preserve evidence and review the bridge while matrix runs",
+  "resume": "Inspect matrix identity and comparisons; then stage review and commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh rcu-offline-bridge-work-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-bridge-work-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4054591,
+  "exit": 0,
+  "ended": 1798629837.353273,
+  "delivered_at": 1798629837.506467
+}

@@ -37,9 +37,10 @@ matrix `0d3ef364ff40` 20/20; final quirks reached. Other SMP gates open.
 Committed `96fc6b4e`: workspace `c4ee7c64d335` (2,265), image `f3044d5f…`;
 PC `/init`; matrix `500a69843afb` 20/20.
 
-Early admission: workspace 2,268; image `58250b01…`; matrix `3796b3c2e2bd`
-20/20.  Controlled differentials pass; early timing/workqueue, type-2, RCU/
-uevent/online and other SMP gates remain open.  `docs/evidence/smp-locking/early-admission-20261230/`.
+Early admission: workspace 2,268; image `58250b01…`; matrix `3796b3c2e2bd` 20/20.
+SLUB RCU bridge: workspace 2,270; image `21ac9765…`; matrix `4a0ac5e7ab6d` 20/20.
+Controlled differentials pass; early timing/workqueue, type-2, RCU/IRQ/uevent/online
+and other SMP gates remain open.  `docs/evidence/smp-locking/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296

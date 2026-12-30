@@ -719,6 +719,14 @@ status = "partial model — ACPICA list selection, deferred device admission, an
 evidence = ["docs/evidence/smp-locking/early-admission-20261230/README.md", "docs/evidence/smp-locking/early-admission-20261230/workspace-completion-RUN.log.gz", "docs/evidence/smp-locking/early-admission-20261230/matrix-completion-inputs.txt", "docs/evidence/smp-locking/early-admission-20261230/clippy-comparison-completion.txt"]
 
 [[unit]]
+id = "slub-offline-rcu-bridge"
+upstream = ["kernel/rcu/tree.c:4523-4571 (rcutree_migrate_callbacks: barrier entrain, advance, merge, disable and wake)", "kernel/cpu.c CPUHP offline transitions and mm/slub.c deferred sheaf/slab reclamation callers", "rust/mm/slub/src/rcu.rs migrate_rcu_callbacks and rcu_barrier offline-queue migration"]
+symbols = ["CpuhpRcuOwner::migrate_slub_callbacks and RcuOfflineOwner completion state; CpuIrqGuard stable-cell IRQ restoration; slub::rcu::migrate_rcu_callbacks"]
+rust = ["rust/mm/slub/src/cpuhp.rs", "rust/mm/slub/src/rcu.rs", "rust/mm/slub/tests/smp_offline_owner.rs"]
+status = "partial model — the live offline owner now migrates both GP callback lists and SLUB per-CPU queues with retry-safe barrier/error handling; image 21ac9765…, workspace 2,270 tests and final matrix 4a0ac5e7ab6d 20/20.  Full RCU/IRQ/uevent and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/rcu-offline-bridge-20261230/README.md", "docs/evidence/smp-locking/rcu-offline-bridge-20261230/workspace-RUN.log.gz", "docs/evidence/smp-locking/rcu-offline-bridge-20261230/inputs.txt", "docs/evidence/smp-locking/rcu-offline-bridge-20261230/clippy-comparison.txt"]
+
+[[unit]]
 id = "pc-no-mcfg-device-probe"
 upstream = ["arch/x86/pci/init.c:10-49 (pci_arch_init probes direct configuration before MCFG early init and direct init)", "arch/x86/pci/mmconfig-shared.c:683-724 (__pci_mmcfg_init returns on an empty list; pci_mmcfg_early_init skips a missing table parse)", "drivers/acpi/bus.c:1336-1356 (acpi_subsystem_init disables ACPI when enable fails)"]
 symbols = ["payload ArchInit.mcfg_entries is Option<&[McfgEntry]>; None skips acpi_table_parse while Some(&[]) retains McfgNoEntries; mb35_device_probe_window renders one direct type-1 record and empty ECAM state when MCFG is absent"]

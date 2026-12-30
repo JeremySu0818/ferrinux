@@ -1,0 +1,18 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+addresses {'possible': '0x1164ce0', 'present': '0x1164ce8', 'online': '0x115bdc0'}
+deleting-before-init smp: Brought up 1 node, 3 CPUs
+event {'timestamp': {'seconds': 1798629795, 'microseconds': 747627}, 'event': 'STOP'}
+stop {'return': {}}
+before {'possible': '0x7', 'present': '0x7', 'online': '0x7'}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798629795, 'microseconds': 849503}, 'event': 'RESUME'}
+cont {'return': {}}
+after-delete {'possible': '0x7', 'present': '0x7', 'online': '0x7'}
+cpus-after-delete {'return': [{'thread-id': 4054334, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 4054335, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 4054336, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}]}
+event {'timestamp': {'seconds': 1798629801, 'microseconds': 852339}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial [    0.272778] smp: Brought up 1 node, 3 CPUs
+serial [    0.716802] Run /init as init process
+serial HALT-INIT: ready

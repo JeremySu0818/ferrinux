@@ -5,13 +5,16 @@ mod rcu_fixture;
 
 use buddy::{MIGRATE_UNMOVABLE, ZONE_DMA};
 use rcu_fixture::{test_cache, Storage};
+use slub::cache::SLAB_TYPESAFE_BY_RCU;
 use slub::cpuhp::{
     cpuhp_offline_with_owner, CpuhpRcuOwner, RcuOfflineOwner, CPUHP_AP_IDLE_DEAD, CPUHP_OFFLINE,
     CPUHP_RCUTREE_PREP,
 };
 use slub::flush::register_slub_cpuhp;
+use slub::rcu::{free_slab_deferred, synchronize_rcu, RcuKind};
 use slub::sheaf::{new_slab, SlubState};
 use slub::slab::{alloc_from_new_slab, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
+use slub::slabmem;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -23,6 +26,16 @@ impl CpuhpRcuOwner for NoopOwner {
     fn report_dead(&mut self, _cpu: usize) {}
     fn dead_cpu(&mut self, _cpu: usize) {}
     fn migrate_callbacks(&mut self, _outgoing: usize, _destination: usize) {}
+
+    fn migrate_slub_callbacks(
+        &mut self,
+        _outgoing: usize,
+        _destination: usize,
+        _state: &mut SlubState,
+        _model: &mut buddy::BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        Ok(())
+    }
 }
 
 fn duplicate_cb(
@@ -87,12 +100,23 @@ impl CpuhpRcuOwner for RecordingOwner {
     fn migrate_callbacks(&mut self, _outgoing: usize, _destination: usize) {
         walk_event("migrate");
     }
+
+    fn migrate_slub_callbacks(
+        &mut self,
+        _outgoing: usize,
+        _destination: usize,
+        _state: &mut SlubState,
+        _model: &mut buddy::BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        Ok(())
+    }
 }
 
 struct PanicMigrationOwner {
     inner: RcuOfflineOwner,
     panic_once: bool,
     panic_dead_once: bool,
+    fail_slub_once: bool,
 }
 
 impl CpuhpRcuOwner for PanicMigrationOwner {
@@ -127,6 +151,21 @@ impl CpuhpRcuOwner for PanicMigrationOwner {
             panic!("injected callback migration unwind");
         }
         self.inner.migrate_callbacks(outgoing, destination);
+    }
+
+    fn migrate_slub_callbacks(
+        &mut self,
+        outgoing: usize,
+        destination: usize,
+        state: &mut SlubState,
+        model: &mut buddy::BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        if self.fail_slub_once {
+            self.fail_slub_once = false;
+            return Err(SlabError::RcuQueueOverflow);
+        }
+        self.inner
+            .migrate_slub_callbacks(outgoing, destination, state, model)
     }
 
     fn callbacks_migrated(&self) -> bool {
@@ -255,6 +294,7 @@ fn owner_recovers_interrupted_callback_migration() {
         inner: RcuOfflineOwner::new(1).unwrap(),
         panic_once: true,
         panic_dead_once: false,
+        fail_slub_once: false,
     };
     let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner)
@@ -294,6 +334,7 @@ fn owner_recovers_interrupted_dead_count() {
         inner: RcuOfflineOwner::new(1).unwrap(),
         panic_once: false,
         panic_dead_once: true,
+        fail_slub_once: false,
     };
     let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         cpuhp_offline_with_owner(&mut state, &mut model, &[], 1, 0, &mut owner)
@@ -441,6 +482,151 @@ fn offline_owner_preserves_reader_and_migrates_callback() {
     task::set_current_on_cpu(1, 1);
     task::rcu_read_unlock();
     assert_eq!(task::task_mut(1).rcu_read_lock_nesting, 0);
+}
+
+#[test]
+fn offline_owner_migrates_real_slub_callback_queue() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    state.current_cpu = 1;
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let zones = [ZONE_DMA];
+    let alloc = new_slab(
+        &mut state,
+        &mut model,
+        &zones,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("slab");
+    let pfn = alloc.base_pfn;
+    free_slab_deferred(&mut state, &mut model, id, pfn).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+
+    let mut owner = RcuOfflineOwner::new(1).unwrap();
+    cpuhp_offline_with_owner(&mut state, &mut model, &zones, 1, 0, &mut owner).unwrap();
+    drop(owner);
+
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+    let destination = state.rcu_for_cpu_ref(0).unwrap();
+    assert!(destination
+        .pending_slice()
+        .iter()
+        .flatten()
+        .any(|(kind, _)| matches!(kind, RcuKind::Slab(candidate, _) if *candidate == pfn)));
+
+    state.current_cpu = 0;
+    for _ in 0..4 {
+        if state.rcu_for_cpu_ref(0).unwrap().pending_len() == 0 {
+            break;
+        }
+        synchronize_rcu(&mut state, &mut model, &zones).unwrap();
+    }
+    assert!(!slabmem::is_slab(&model, pfn));
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
+}
+
+#[test]
+fn offline_owner_retries_slub_migration_after_preflight_failure() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(2);
+    {
+        let mut gp = rcu::gp::gp_state();
+        gp.reset_scenario();
+    }
+    {
+        let cpus = rcu::gp::rcu_data_cpus();
+        for rdp in cpus.iter() {
+            // SAFETY: scenario reset abandons every previous callback and reader.
+            unsafe { rdp.reset() };
+        }
+    }
+    rcu::gp::boot_smp_cpus_if_needed(0b0011);
+    task::set_current_on_cpu(1, 1);
+    task::set_current_on_cpu(0, 0);
+
+    let mut storage = Storage::default();
+    let mut model = storage.seeded_model(0x10000);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 0, MIGRATE_UNMOVABLE as usize, 800)
+        .unwrap();
+    let mut state = SlubState::new();
+    state.current_cpu = 1;
+    let id = state
+        .registry
+        .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+        .unwrap();
+    let zones = [ZONE_DMA];
+    let alloc = new_slab(
+        &mut state,
+        &mut model,
+        &zones,
+        id,
+        0,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .unwrap()
+    .expect("slab");
+    let pfn = alloc.base_pfn;
+    free_slab_deferred(&mut state, &mut model, id, pfn).unwrap();
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
+
+    let mut owner = PanicMigrationOwner {
+        inner: RcuOfflineOwner::new(1).unwrap(),
+        panic_once: false,
+        panic_dead_once: false,
+        fail_slub_once: true,
+    };
+    assert_eq!(
+        cpuhp_offline_with_owner(&mut state, &mut model, &zones, 1, 0, &mut owner),
+        Err(SlabError::RcuQueueOverflow)
+    );
+    assert_eq!(state.cpuhp.cpu_state[1], CPUHP_AP_IDLE_DEAD);
+    assert_eq!(state.cpuhp.last_error[1], Some(SlabError::RcuQueueOverflow));
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 1);
+
+    cpuhp_offline_with_owner(&mut state, &mut model, &zones, 1, 0, &mut owner).unwrap();
+    drop(owner);
+    assert_eq!(state.rcu_for_cpu_ref(1).unwrap().pending_len(), 0);
+
+    state.current_cpu = 0;
+    for _ in 0..4 {
+        if state.rcu_for_cpu_ref(0).unwrap().pending_len() == 0 {
+            break;
+        }
+        synchronize_rcu(&mut state, &mut model, &zones).unwrap();
+    }
+    assert!(!slabmem::is_slab(&model, pfn));
+    assert_eq!(state.rcu_for_cpu_ref(0).unwrap().pending_len(), 0);
 }
 
 #[test]

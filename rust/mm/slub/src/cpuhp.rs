@@ -263,6 +263,17 @@ pub trait CpuhpRcuOwner {
     fn report_dead(&mut self, cpu: usize);
     fn dead_cpu(&mut self, cpu: usize);
     fn migrate_callbacks(&mut self, outgoing: usize, destination: usize);
+    /// Migrate the SLUB deferred-reclamation queues as well as the GP
+    /// machine's callback lists.  The owner commits `callbacks_migrated` only
+    /// after this second leg succeeds, so a retry cannot skip queued slabs or
+    /// sheaves.  The live owner allocates a fresh barrier token for this leg.
+    fn migrate_slub_callbacks(
+        &mut self,
+        outgoing: usize,
+        destination: usize,
+        state: &mut SlubState,
+        model: &mut BuddyObjModel<'_>,
+    ) -> Result<(), SlabError>;
 }
 
 struct OfflineRcuContext<'a> {
@@ -272,22 +283,33 @@ struct OfflineRcuContext<'a> {
 
 /// Restore the destination CPU's IRQ word after callback migration, including
 /// unwinding. The outgoing CPU remains interrupt-disabled after its death.
-struct CpuIrqGuard<'a> {
-    cpu: &'a crate::lock::CpuState,
+struct CpuIrqGuard {
+    // The cell is inside the caller's pinned SlubState allocation.  The
+    // offline walk never moves that allocation or its CpuState array.  The
+    // guard is dropped before any later access to state.cpus; the SLUB queue
+    // migration below touches only the disjoint RCU fields.
+    cpu: *const crate::lock::CpuState,
     saved: bool,
 }
 
-impl<'a> CpuIrqGuard<'a> {
-    fn new(cpu: &'a crate::lock::CpuState) -> Self {
+impl CpuIrqGuard {
+    fn new(cpu: &crate::lock::CpuState) -> Self {
         let saved = cpu.interrupts_enabled();
         cpu.replace_interrupts_enabled(false);
-        Self { cpu, saved }
+        Self {
+            cpu: core::ptr::from_ref(cpu),
+            saved,
+        }
     }
 }
 
-impl Drop for CpuIrqGuard<'_> {
+#[allow(unsafe_code)]
+impl Drop for CpuIrqGuard {
     fn drop(&mut self) {
-        self.cpu.restore_interrupts_enabled(self.saved);
+        // SAFETY: the offline walk holds the SlubState borrow for this
+        // guard's entire lifetime, so the cell cannot be moved or freed.
+        // No mutable access to this CpuState occurs until after Drop.
+        unsafe { (*self.cpu).restore_interrupts_enabled(self.saved) };
     }
 }
 
@@ -470,7 +492,30 @@ impl CpuhpRcuOwner for RcuOfflineOwner {
             self.gp
                 .rcutree_migrate_callbacks(&self.cpus[..], outgoing, destination)
         };
+        // The SLUB queue leg below owns the completion flag.  The GP list is
+        // idempotent on retry, but a failed SLUB preflight must leave the
+        // transition retryable instead of marking both legs complete.
+    }
+
+    fn migrate_slub_callbacks(
+        &mut self,
+        outgoing: usize,
+        destination: usize,
+        state: &mut SlubState,
+        model: &mut BuddyObjModel<'_>,
+    ) -> Result<(), SlabError> {
+        if state.rcu_for_cpu_ref(outgoing)?.pending_len() == 0 {
+            self.callbacks_migrated = true;
+            return Ok(());
+        }
+        let barrier_id = state
+            .next_rcu_barrier_id
+            .checked_add(1)
+            .ok_or(SlabError::RcuQueueOverflow)?;
+        crate::rcu::migrate_rcu_callbacks(state, model, outgoing, destination, barrier_id)?;
+        state.next_rcu_barrier_id = barrier_id;
         self.callbacks_migrated = true;
+        Ok(())
     }
 }
 
@@ -681,6 +726,14 @@ fn cpuhp_offline_inner(
         if previous == CPUHP_AP_IDLE_DEAD && !context.owner.callbacks_migrated() {
             let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
             context.owner.migrate_callbacks(cpu, context.destination);
+            if let Err(error) =
+                context
+                    .owner
+                    .migrate_slub_callbacks(cpu, context.destination, state, model)
+            {
+                state.cpuhp.last_error[cpu] = Some(error);
+                return Err(error);
+            }
         }
         // Likewise, state 42 is the pre-count-update position left by
         // cpuhp_next_state. Complete only a missing count update on retry.
@@ -703,6 +756,14 @@ fn cpuhp_offline_inner(
                 {
                     let _irq = CpuIrqGuard::new(&state.cpus[context.destination]);
                     context.owner.migrate_callbacks(cpu, context.destination);
+                    if let Err(error) =
+                        context
+                            .owner
+                            .migrate_slub_callbacks(cpu, context.destination, state, model)
+                    {
+                        state.cpuhp.last_error[cpu] = Some(error);
+                        return Err(error);
+                    }
                 }
                 current = CPUHP_AP_IDLE_DEAD;
                 continue;

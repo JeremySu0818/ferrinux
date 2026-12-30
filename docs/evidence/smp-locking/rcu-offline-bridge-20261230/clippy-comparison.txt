@@ -1,0 +1,14 @@
+Normalized Clippy diagnostic comparison — SLUB offline RCU bridge
+
+Baseline: isolated git archive of HEAD 1a1f3b2ef579e5a01c35834b777355ca2e48e41c.
+Current: staged SLUB offline bridge.
+Commands: cargo clippy --locked -p slub --all-targets; cargo clippy --locked -p kernel-x86-64 --all-targets --target x86_64-unknown-none
+
+SLUB baseline diagnostics: 0
+SLUB current diagnostics: 0
+Payload baseline diagnostics: 44
+Payload current diagnostics: 44
+New or increased diagnostics: none
+Normalized multisets identical: true
+
+The comparison ignores source line numbers but retains diagnostic text and path.
