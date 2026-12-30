@@ -1938,3 +1938,89 @@ fn explicit_collision_remains_eaddr_inuse() {
     assert!((fourth_socket.portid as i32) < 0);
     assert_ne!(fourth_socket.portid, 100);
 }
+
+#[test]
+fn membership_list_tracks_group_storage_and_short_inputs() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+
+    let initial = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(initial.required_len, 0);
+    assert_eq!(initial.copy_len, 0);
+    assert_eq!(initial.bytes, [0; 4]);
+
+    // A zero-group bind does not allocate the group array.
+    sockets.user_bind(fd, address(100, 0)).unwrap();
+    let zero_bind = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(zero_bind.required_len, 0);
+    assert_eq!(zero_bind.copy_len, 0);
+
+    // The pinned membership operation publishes the array before rejecting
+    // an invalid group number.
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 0),
+        Err(EINVAL)
+    );
+    let after_invalid = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(after_invalid.required_len, 4);
+    assert_eq!(after_invalid.copy_len, 4);
+    assert_eq!(after_invalid.bytes, [0; 4]);
+    assert_eq!(
+        sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 33),
+        Err(EINVAL)
+    );
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 1)
+        .unwrap();
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 3)
+        .unwrap();
+    let groups = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(u32::from_le_bytes(groups.bytes), 0b101);
+    assert_eq!(groups.copy_len, 4);
+    assert_eq!(groups.required_len, 4);
+
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_DROP_MEMBERSHIP, 1)
+        .unwrap();
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 32)
+        .unwrap();
+    let high = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(u32::from_le_bytes(high.bytes), 0x8000_0004);
+
+    let short = sockets.user_list_memberships(fd, SOL_NETLINK, 3).unwrap();
+    assert_eq!(short.required_len, 4);
+    assert_eq!(short.copy_len, 0);
+    assert_eq!(short.bytes, [0; 4]);
+    let empty = sockets.user_list_memberships(fd, SOL_NETLINK, 0).unwrap();
+    assert_eq!(empty.required_len, 4);
+    assert_eq!(empty.copy_len, 0);
+    assert_eq!(sockets.user_list_memberships(fd, 0, 4), Err(ENOPROTOOPT));
+    assert_eq!(
+        sockets.user_list_memberships(fd, SOL_NETLINK, -1),
+        Err(EINVAL)
+    );
+}
+
+#[test]
+fn membership_list_preserves_allocation_after_failed_bind() {
+    let (mut sockets, _table) = initialized();
+    let first = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let second = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(first, address(100, 1)).unwrap();
+    assert_eq!(sockets.user_bind(second, address(100, 2)), Err(EADDRINUSE));
+    let after_collision = sockets
+        .user_list_memberships(second, SOL_NETLINK, 4)
+        .unwrap();
+    assert_eq!(after_collision.required_len, 4);
+    assert_eq!(after_collision.copy_len, 4);
+    assert_eq!(after_collision.bytes, [0; 4]);
+}

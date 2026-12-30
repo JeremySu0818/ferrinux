@@ -12,10 +12,11 @@
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
-    UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT, LINGER_HZ, MSG_DONTWAIT,
-    MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR,
-    NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM,
-    SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
+    UserMembershipList, UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT,
+    LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP,
+    NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_CAPPED,
+    NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK,
+    SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -229,6 +230,22 @@ fn normalize_sndbuf(value: i32) -> i32 {
     (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
 }
 
+/// `netlink_realloc_groups` publishes the protocol's group count before a
+/// caller can observe a later validation or bind failure.  The bounded uevent
+/// protocol has 32 slots; the existing inline mask is their storage.
+fn publish_group_storage(socket: &mut UserNetlinkSocket) {
+    if socket.ngroups < NETLINK_GROUP_COUNT {
+        socket.ngroups = NETLINK_GROUP_COUNT;
+    }
+}
+
+/// `ALIGN(BITS_TO_BYTES(ngroups), sizeof(u32))` for the bounded group count.
+fn membership_list_len(ngroups: u32) -> usize {
+    let bits = ngroups as usize;
+    let bytes = bits / 8 + usize::from(!bits.is_multiple_of(8));
+    (bytes + 3) & !3
+}
+
 impl NetlinkSockets {
     /// `kobject_uevent_init`/`uevent_net_init`: create the kernel socket
     /// for NETLINK_KOBJECT_UEVENT. No userspace listener is invented here.
@@ -340,6 +357,7 @@ impl NetlinkSockets {
             bound: false,
             portid: 0,
             groups: 0,
+            ngroups: 0,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
             max_pacing_rate: u64::MAX,
@@ -366,6 +384,13 @@ impl NetlinkSockets {
         // `__netlink_kernel_create` gives uevent 32 group slots.  Bind keeps
         // the complete u32 mask; only the kobject producer is group-1-specific.
         let groups = address.groups;
+        if groups != 0 {
+            // netlink_bind allocates/publishes the group array before checking
+            // an already-bound port ID or attempting the actual bind.  Keep
+            // that state even when one of those later operations fails.
+            publish_group_storage(&mut socket);
+            self.user_sockets[index] = Some(socket);
+        }
         if socket.bound {
             if address.pid != socket.portid {
                 return Err(EINVAL);
@@ -482,6 +507,44 @@ impl NetlinkSockets {
         }
     }
 
+    /// Return the pinned `NETLINK_LIST_MEMBERSHIPS` snapshot.  The safe
+    /// result separates the complete words that fit in the caller's buffer
+    /// from the aligned required length that the syscall writes back.  The
+    /// registered uevent protocol has one 32-bit word; larger counts are
+    /// explicitly unsupported rather than being truncated or indexed out of
+    /// bounds.
+    pub fn user_list_memberships(
+        &self,
+        fd: u32,
+        level: u32,
+        input_len: i32,
+    ) -> Result<UserMembershipList, i32> {
+        self.check_socket_fd(fd)?;
+        if level != SOL_NETLINK {
+            return Err(ENOPROTOOPT);
+        }
+        if input_len < 0 {
+            return Err(EINVAL);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if socket.ngroups > NETLINK_GROUP_COUNT {
+            return Err(EOPNOTSUPP);
+        }
+        let required_len = membership_list_len(socket.ngroups);
+        let copy_len = core::cmp::min(input_len as usize, required_len) & !3;
+        let mut bytes = [0u8; 4];
+        if copy_len != 0 {
+            let groups = socket.groups.to_le_bytes();
+            bytes[..copy_len].copy_from_slice(&groups[..copy_len]);
+        }
+        Ok(UserMembershipList {
+            bytes,
+            copy_len,
+            required_len,
+        })
+    }
+
     /// Add or drop one group membership without replacing the socket's port ID
     /// or receive queue.  An unbound socket retains the mask for `getname`; a
     /// subsequent bind replaces it with the bind address's mask, as in Linux.
@@ -498,11 +561,16 @@ impl NetlinkSockets {
         {
             return Err(ENOPROTOOPT);
         }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        // The pinned operation reallocates the group array before validating
+        // the group number.  Preserve that visible state on EINVAL as well as
+        // on a later subscription failure.
+        publish_group_storage(&mut socket);
+        self.user_sockets[index] = Some(socket);
         if group == 0 || group > NETLINK_GROUP_COUNT {
             return Err(EINVAL);
         }
-        let index = self.find_user_socket(fd).ok_or(EBADF)?;
-        let mut socket = self.user_sockets[index].expect("socket slot checked");
         let bit = 1u32 << (group - 1);
         let groups = if optname == NETLINK_ADD_MEMBERSHIP {
             socket.groups | bit

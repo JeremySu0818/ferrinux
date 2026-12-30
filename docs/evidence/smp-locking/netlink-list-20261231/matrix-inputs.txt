@@ -1,0 +1,7 @@
+# matrix job: a66b159e2fa0 (exit 0; 20/20 DIFF-PASS)
+# image: 60712cfb916446d7c2d814b45529a35cc71a67a45cd16e2e3af1919508d6de2c
+# launch inputs: build-inputs.txt and workspace-inputs.txt (four changed Rust inputs)
+# no Rust input or image changed after matrix launch; subsequent edits are evidence-only
+# raw boots: 8 final logs; comparisons: 20; all final logs reached completion
+# attempts: flag512 required one permitted PIT calibration retry; all other boots attempt 1
+# matrix logs archive sha256: 4cb21e0db0363606068d1997237c701e3bc6010d5ad2c83aac952de406aff055

@@ -319,6 +319,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   passed 20/20 with one attempt per boot. qdisc/FQ packet scheduling and other
   socket/SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-pacing-20261231/`.
+- The `NETLINK_LIST_MEMBERSHIPS` follow-up adds separate `ngroups` state and the
+  pinned one-word list snapshot, including short-buffer and required-length
+  fault behavior and failure-side publication on invalid membership or bind.
+  Image `60712cfb…` passes `xtask verify`; workspace job `b7c764bf7265` passed
+  2,378 tests with no failures or ignored cases; the complete live differential
+  is `DIFF-PASS` at 794 bytes per side. Matrix job `a66b159e2fa0` passed 20/20
+  with one permitted `flag512` PIT retry. Other socket options, sysfs, allocation failure, listener
+  RCU lifecycle, and the other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-list-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

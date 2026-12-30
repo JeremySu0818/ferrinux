@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (a569237ffc6a8b67f2da967565bb4327e3911969a5fe3ae24f37166f82f07d7c)
+# initramfs: /tmp/opencode/netlink-list-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: NETLINK-LIST:done
+# extra: 
+# qemu_exit=124 timeout=180s
+# date_utc: 2026-12-30T21:33:23+00:00

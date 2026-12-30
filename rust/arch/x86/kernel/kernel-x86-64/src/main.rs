@@ -38465,6 +38465,59 @@ impl InitSyscallSink {
         if len < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
+        if level == net_core::netlink::SOL_NETLINK
+            && optname == net_core::netlink::NETLINK_LIST_MEMBERSHIPS
+        {
+            // SAFETY: the sole BSP init syscall owner; this snapshots the
+            // subscription mask without retaining a borrow across user copies.
+            let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+            let option = match netlinks.user_list_memberships(fd, level, len) {
+                Ok(option) => option,
+                Err(error) => {
+                    // sockptr_to_sockopt has already imported optlen.  The
+                    // outer getsockopt path writes it back after callback
+                    // errors too, and a failed length write takes precedence.
+                    if !init_user_range(optlen as usize, 4) {
+                        return -i64::from(kernel_syscall::EFAULT);
+                    }
+                    // SAFETY: the length field was checked above; the init
+                    // task is the only active task and the pointer may be
+                    // unaligned.
+                    unsafe { optlen.write_unaligned(len) };
+                    return i64::from(error);
+                }
+            };
+            let mut result = 0;
+            if option.copy_len != 0 {
+                if !init_user_range(optval as usize, option.copy_len) {
+                    result = -i64::from(kernel_syscall::EFAULT);
+                } else {
+                    // SAFETY: `option.bytes` contains at least `copy_len`
+                    // initialized bytes, the destination extent was checked
+                    // immediately before this copy, and the user mapping is
+                    // disjoint from the kernel snapshot.
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(
+                            option.bytes.as_ptr(),
+                            optval,
+                            option.copy_len,
+                        )
+                    };
+                }
+            }
+            // netlink_getsockopt sets opt->optlen to the required aligned size
+            // before copying.  do_sock_getsockopt writes it back even when the
+            // data copy fails; short buffers perform no data access and still
+            // report that required size.
+            if !init_user_range(optlen as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the length field was checked again immediately before
+            // this unaligned write.  The bounded list result is at most four
+            // bytes, so the conversion is exact.
+            unsafe { optlen.write_unaligned(option.required_len as i32) };
+            return result;
+        }
         if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }

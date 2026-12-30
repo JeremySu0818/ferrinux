@@ -18,24 +18,21 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: scattered socket I/O and remaining MPS fallback
+## Current milestone: bounded netlink membership list and CAP_ACK follow-up
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
-`PROGRESS.md` and `docs/evidence/smp-locking/`.
+`PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier scattered socket I/O,
+membership, and generic-option units remain verified only within their recorded
+bounds; do not reopen completed MPC extent/unknown-entry work.
 
-Scattered send/receive passed workspace 2,337/2,341 tests and matrices
-`2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
-matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/membership units pass focused tests through 36/36.
-Images `1972f48b…`/`9514a3e1…`/`87c0f74f…` pass verify;
-workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f` pass 2,357 tests;
-live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`/`f53b594e939f`
-pass 20/20. Membership repair preserves all 32 group bits. Netlink/kobject options pass
-workspaces through 2,376 tests and matrices (20/20), latest image `a569237f…`;
-evidence `docs/evidence/`.
-Open: CRNG, allocation fallback/failure
-injection, listener RCU. Next: socket/sysfs, early removal, type-2, production RCU,
-MPC/MSI/proc and vendor/heterogeneous AP paths. `SO_PRIORITY` needs live
-credentials; `smp` recheck.
+`NETLINK_LIST_MEMBERSHIPS` is complete for the bounded uevent caller: image
+`60712cfb…`, workspace `b7c764bf7265` (2,378 tests), live DIFF-PASS at 794
+bytes per side, and matrix `a66b159e2fa0` (20/20, one permitted PIT retry).
+Next implement `NETLINK_CAP_ACK`: pinned option 10 boolean set/get normalization
+and error-ACK capping with `NLM_F_CAPPED`, using the existing error-ACK caller.
+EXT_ACK TLVs, other netlink flags, socket/sysfs, allocation failure, listener
+RCU, and the remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still
+needs live credentials.
 
 ## Dependency closure
 

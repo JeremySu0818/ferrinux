@@ -39,6 +39,7 @@ pub const LINGER_HZ: u64 = 1000;
 pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
 pub const NETLINK_DROP_MEMBERSHIP: u32 = 2;
+pub const NETLINK_LIST_MEMBERSHIPS: u32 = 9;
 /// `SOCK_RAW` and `SOCK_DGRAM`, the two types accepted by `netlink_create`.
 pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
@@ -222,6 +223,17 @@ pub struct UserSocketOption {
     pub len: usize,
 }
 
+/// The bounded `NETLINK_LIST_MEMBERSHIPS` result.  The registered uevent
+/// protocol has at most one 32-bit group word.  `copy_len` counts complete
+/// words that fit in the caller's input buffer; `required_len` is the aligned
+/// size that Linux writes back through `optlen`, including on a data fault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserMembershipList {
+    pub bytes: [u8; 4],
+    pub copy_len: usize,
+    pub required_len: usize,
+}
+
 /// One userspace netlink socket and its fd/listener binding.
 #[derive(Clone, Copy, Debug)]
 pub struct UserNetlinkSocket {
@@ -247,6 +259,9 @@ pub struct UserNetlinkSocket {
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,
+    /// `nlk->ngroups`: zero before group storage is published, then 32 for
+    /// the registered uevent protocol.  This is distinct from the mask.
+    pub ngroups: u32,
     /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.

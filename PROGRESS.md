@@ -4,25 +4,24 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Range 6b737a8e..3dceac08 full 69-file kernel audit and repairs complete. See
-docs/evidence/smp-locking/review-85-20261230/README.md for details and limits.
-Netlink/init (2,298), IDA/HID (2,302), 244 archived loose records, PCI/PIIX
-(2,319 + PC trace), SLUB delivery (2,322), SLUB/RCU/CPUHP/XArray/cpudev
-(2,328, f44c15b0) and ACPI AML Index/Package, _PRT overflow, serial8250
-autoconfig_irq restore and PRES write-guard fixes (2,332 workspace, 376 release,
-verify 9207dd23, 20/20 Q35) all passed. Scattered send/receive passed workspace
-2,337/2,341 tests and matrices
-`2b64e08d27d3`/`3ba714bf1de7` (20/20). Group `9c674eff` passed 2,349 tests and
-matrix `e7c76be79183` 20/20 (one permitted PIT retry). Bounded autobind/getname/membership units pass focused tests through 36/36.
-Membership/sendto/recvfrom images `1972f48b…`/`9514a3e1…`/`87c0f74f…`
-pass verify; workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f`
-pass 2,357 tests; live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`
-pass 20/20; matrix `f53b594e939f` passes 20/20. Membership repair preserves all 32
-group bits. Netlink/kobject options pass through 2,376 tests and matrices
-(20/20), latest image `a569237f…`; evidence `docs/evidence/`.
-Open: CRNG, allocation fallback/failure injection, listener RCU, socket/sysfs,
-SO_PRIORITY credentials, heterogeneous AP, RCU/IRQ/online, MADT, type-2 IRQ0,
-DMA/SCSI and other SMP gates.
+The pinned 69-file audit and earlier allocator, ACPI, PCI, serial, uevent, and
+netlink units remain partially integrated; their evidence is under
+`docs/evidence/`. Netlink options through `SO_MAX_PACING_RATE` passed their
+workspaces and 20/20 Q35 matrices. The bounded `NETLINK_LIST_MEMBERSHIPS` unit
+adds separate `ngroups` state and exact list snapshot/length behavior. Image
+`60712cfb916446d7c2d814b45529a35cc71a67a45cd16e2e3af1919508d6de2c` passes
+`xtask verify`; workspace job `b7c764bf7265` passed **2,378 tests** with zero
+failures/ignored cases; the complete live differential is **DIFF-PASS** at 794
+bytes per side; matrix job `a66b159e2fa0` passed **20/20** with one permitted
+`flag512` PIT retry. Evidence: `docs/evidence/smp-locking/netlink-list-20261231/`.
+
+Open: CRNG, allocation fallback/failure injection, listener RCU, general
+socket/sysfs, SO_PRIORITY credentials, exact SO_RCVBUF/runtime sysctls and
+qdisc/FQ, heterogeneous AP, full RCU/IRQ/online/SMP, MADT, type-2 IRQ0 and its
+raw-NULL mismatch, DMA/SCSI, arbitrary kernfs names, and other SMP gates. No
+general socket/sysfs, randomized CRNG, full RCU/IRQ/online, or SMP parity is
+claimed. Next bounded milestone: `NETLINK_CAP_ACK` boolean state/get and
+error-ACK capping; EXT_ACK TLVs and the other gates remain open.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395

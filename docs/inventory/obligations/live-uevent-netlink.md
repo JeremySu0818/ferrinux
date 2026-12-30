@@ -248,6 +248,16 @@ qdisc/FQ packet scheduling and general
 socket/SMP gates remain open. Evidence:
 `docs/evidence/smp-locking/netlink-pacing-20261231/`.
 
+The `NETLINK_LIST_MEMBERSHIPS` follow-up adds the socket's `ngroups` state and
+the pinned one-word list snapshot, including zero-group versus allocated state,
+short-buffer copies, required-length write-back after data faults, and
+failure-side publication on invalid membership or bind. Image `60712cfb…`
+passes `xtask verify`; workspace job `b7c764bf7265` passed 2,378 tests with no
+failures or ignored cases, and the complete live differential is `DIFF-PASS` at
+794 bytes per side. Evidence:
+`docs/evidence/smp-locking/netlink-list-20261231/`. Matrix job `a66b159e2fa0`
+passed 20/20 DIFF-PASS with one permitted `flag512` PIT retry.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return
