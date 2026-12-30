@@ -38318,6 +38318,40 @@ impl InitSyscallSink {
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
+        if level == net_core::netlink::SOL_SOCKET
+            && optname == net_core::netlink::SO_MAX_PACING_RATE
+        {
+            if optlen < 4 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if !init_user_range(optval as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the first word was checked above; the init task is the
+            // only active task and the pointer may be unaligned.
+            let first = unsafe { optval.read_unaligned() } as i32;
+            let mut value = if first as u32 == u32::MAX {
+                u64::MAX
+            } else {
+                first as u32 as u64
+            };
+            if optlen >= 8 {
+                if !init_user_range(optval as usize, 8) {
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: the complete eight-byte record was checked above;
+                // the init task is the only active task and the pointer may be
+                // unaligned. No socket state changes before this second import.
+                value = unsafe { optval.cast::<u64>().read_unaligned() };
+            }
+            // SAFETY: the sole BSP init syscall owner; this updates only the
+            // socket's pacing state and does not reenter a callback.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            return match netlinks.user_set_max_pacing_rate(fd, level, value) {
+                Ok(()) => 0,
+                Err(error) => i64::from(error),
+            };
+        }
         if level == net_core::netlink::SOL_SOCKET && optname == net_core::netlink::SO_LINGER {
             if optlen < 4 {
                 return i64::from(net_core::uevent::EINVAL);
@@ -38437,7 +38471,12 @@ impl InitSyscallSink {
         // SAFETY: the sole BSP init syscall owner; resolving the option does not
         // reenter a callback or retain a borrow across the user copy.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let option = match netlinks.user_socket_option_bytes(fd, level, optname) {
+        let option = if optname == net_core::netlink::SO_MAX_PACING_RATE {
+            netlinks.user_socket_option_bytes_len(fd, level, optname, len)
+        } else {
+            netlinks.user_socket_option_bytes(fd, level, optname)
+        };
+        let option = match option {
             Ok(option) => option,
             Err(error) => return i64::from(error),
         };

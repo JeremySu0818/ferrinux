@@ -20,6 +20,7 @@ pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;
 pub const SO_PASSPIDFD: u32 = 76;
 pub const SO_PASSRIGHTS: u32 = 83;
+pub const SO_MAX_PACING_RATE: u32 = 47;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -53,6 +54,9 @@ pub const SYSCTL_WMEM_MAX: u32 = 4 << 20;
 /// Pinned TCP state numbers from `include/net/tcp_states.h`.
 pub const TCP_CLOSE: u32 = 7;
 pub const TCP_LISTEN: u32 = 10;
+/// Pinned pacing status values from `include/net/sock.h`.
+pub const SK_PACING_NONE: u32 = 0;
+pub const SK_PACING_NEEDED: u32 = 1;
 pub const SOCK_CLOEXEC: u32 = 0x8_0000;
 pub const SOCK_NONBLOCK: u32 = 0x800;
 
@@ -247,6 +251,10 @@ pub struct UserNetlinkSocket {
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.
     pub scm_credentials: bool,
+    /// `sk_max_pacing_rate`, `sk_pacing_rate`, and `sk_pacing_status`.
+    pub max_pacing_rate: u64,
+    pub pacing_rate: u64,
+    pub pacing_status: u32,
     /// `NETLINK_CONNECTED` and the saved `dst_portid`/`ffs(dst_group)` state.
     pub connected: bool,
     pub dst_portid: u32,

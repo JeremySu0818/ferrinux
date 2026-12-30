@@ -969,6 +969,65 @@ fn scm_options_follow_netlink_credential_rules() {
 }
 
 #[test]
+fn max_pacing_rate_option_tracks_64bit_state_and_clamps() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let initial = sockets
+        .user_socket_option_bytes_len(fd, SOL_SOCKET, SO_MAX_PACING_RATE, 8)
+        .unwrap();
+    assert_eq!(initial.bytes, u64::MAX.to_le_bytes());
+    assert_eq!(initial.len, 8);
+    let initial32 = sockets
+        .user_socket_option_bytes_len(fd, SOL_SOCKET, SO_MAX_PACING_RATE, 4)
+        .unwrap();
+    assert_eq!(&initial32.bytes[..4], &u32::MAX.to_le_bytes());
+    assert_eq!(initial32.len, 4);
+    assert_eq!(
+        sockets.user_sockets[(fd - 3) as usize]
+            .as_ref()
+            .unwrap()
+            .pacing_status,
+        SK_PACING_NONE
+    );
+    for (value, expected_max, expected_pacing) in [
+        (1000, 1000, 1000),
+        (2000, 2000, 1000),
+        (500, 500, 500),
+        (u64::MAX, u64::MAX, 500),
+        (0, 0, 0),
+    ] {
+        assert_eq!(
+            sockets.user_set_max_pacing_rate(fd, SOL_SOCKET, value),
+            Ok(())
+        );
+        let socket = sockets.user_sockets[(fd - 3) as usize].as_ref().unwrap();
+        assert_eq!(socket.max_pacing_rate, expected_max);
+        assert_eq!(socket.pacing_rate, expected_pacing);
+        assert_eq!(socket.pacing_status, SK_PACING_NEEDED);
+    }
+    assert_eq!(
+        sockets.user_set_max_pacing_rate(fd, SOL_SOCKET, 0x0000000100000000),
+        Ok(())
+    );
+    let option64 = sockets
+        .user_socket_option_bytes_len(fd, SOL_SOCKET, SO_MAX_PACING_RATE, 8)
+        .unwrap();
+    assert_eq!(option64.bytes, 0x0000000100000000u64.to_le_bytes());
+    assert_eq!(option64.len, 8);
+    let option32 = sockets
+        .user_socket_option_bytes_len(fd, SOL_SOCKET, SO_MAX_PACING_RATE, 4)
+        .unwrap();
+    assert_eq!(&option32.bytes[..4], &u32::MAX.to_le_bytes());
+    assert_eq!(option32.len, 4);
+    assert_eq!(
+        sockets.user_set_max_pacing_rate(fd, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

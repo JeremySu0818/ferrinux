@@ -342,6 +342,9 @@ impl NetlinkSockets {
             groups: 0,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
+            max_pacing_rate: u64::MAX,
+            pacing_rate: u64::MAX,
+            pacing_status: crate::netlink::SK_PACING_NONE,
             connected: false,
             dst_portid: 0,
             dst_group: 0,
@@ -856,6 +859,37 @@ impl NetlinkSockets {
         Ok(UserSocketOption { bytes, len: 4 })
     }
 
+    /// Return a generic socket option using the caller's input length. The
+    /// pacing-rate option has a 64-bit result when `input_len >= 8` and a
+    /// clamped 32-bit result otherwise; all other options retain their existing
+    /// representation.
+    pub fn user_socket_option_bytes_len(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        input_len: i32,
+    ) -> Result<UserSocketOption, i32> {
+        if input_len < 0 {
+            return Err(EINVAL);
+        }
+        if level == crate::netlink::SOL_SOCKET && optname == crate::netlink::SO_MAX_PACING_RATE {
+            self.check_socket_fd(fd)?;
+            let index = self.find_user_socket(fd).ok_or(EBADF)?;
+            let socket = self.user_sockets[index].expect("socket slot checked");
+            let mut bytes = [0u8; 8];
+            let len = if input_len >= 8 { 8 } else { 4 };
+            if len == 8 {
+                bytes.copy_from_slice(&socket.max_pacing_rate.to_le_bytes());
+            } else {
+                let value = socket.max_pacing_rate.min(u32::MAX as u64) as u32;
+                bytes[..4].copy_from_slice(&value.to_le_bytes());
+            }
+            return Ok(UserSocketOption { bytes, len });
+        }
+        self.user_socket_option_bytes(fd, level, optname)
+    }
+
     /// Return and clear the pending socket error for `SO_ERROR`. Linux reports
     /// the positive errno and atomically clears `sk_err`; an unbound socket or
     /// one without a pending error returns zero.
@@ -933,6 +967,27 @@ impl NetlinkSockets {
             sink.write(&result.message.as_bytes()[..result.copied])?;
         }
         Ok(result)
+    }
+
+    /// Set `SO_MAX_PACING_RATE` with the pinned status transition and rate
+    /// clamp. The pacing status changes only from `SK_PACING_NONE` to
+    /// `SK_PACING_NEEDED`; a maximum value does not reset an existing request.
+    pub fn user_set_max_pacing_rate(&mut self, fd: u32, level: u32, value: u64) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if value != u64::MAX && socket.pacing_status == crate::netlink::SK_PACING_NONE {
+            socket.pacing_status = crate::netlink::SK_PACING_NEEDED;
+        }
+        socket.max_pacing_rate = value;
+        if value < socket.pacing_rate {
+            socket.pacing_rate = value;
+        }
+        self.user_sockets[index] = Some(socket);
+        Ok(())
     }
 
     /// Set one of the bounded generic socket options.  Boolean options use the

@@ -239,6 +239,15 @@ live differential is `DIFF-PASS` at 10,575 bytes per side. Workspace job
 `SCM_CREDENTIALS` delivery, AF_UNIX pidfd/rights support, and general socket/SMP
 gates remain open. Evidence: `docs/evidence/smp-locking/netlink-scm-20261231/`.
 
+The `SO_MAX_PACING_RATE` follow-up adds per-socket rate/status state, the pinned
+64-bit set import, and length-dependent 64-bit or clamped 32-bit gets. Image
+`a569237f…` passes `xtask verify`; the complete normalized live differential is
+`DIFF-PASS` at 11,728 bytes per side. Workspace job `553a8da3ff73` passed 2,376
+tests with no failures or ignored cases; matrix job `7c10e20a2ad8` passed 20/20 with one attempt per boot.
+qdisc/FQ packet scheduling and general
+socket/SMP gates remain open. Evidence:
+`docs/evidence/smp-locking/netlink-pacing-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

@@ -311,6 +311,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `11f772e37c5c` passed 20/20 with one attempt per boot. Ancillary
   `SCM_CREDENTIALS` delivery, AF_UNIX pidfd/rights support, and other socket/SMP
   gates remain open. Evidence: `docs/evidence/smp-locking/netlink-scm-20261231/`.
+- The `SO_MAX_PACING_RATE` follow-up adds per-socket rate/status state, the
+  pinned 64-bit set import, and length-dependent 64-bit or clamped 32-bit gets.
+  Image `a569237f…` passes `xtask verify`; the complete normalized differential
+  is `DIFF-PASS` at 11,728 bytes per side. Workspace job `553a8da3ff73` passed
+  2,376 tests with no failures or ignored cases; matrix job `7c10e20a2ad8` is
+  passed 20/20 with one attempt per boot. qdisc/FQ packet scheduling and other
+  socket/SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-pacing-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

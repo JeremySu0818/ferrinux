@@ -18,8 +18,8 @@ Membership/sendto/recvfrom images `1972f48b…`/`9514a3e1…`/`87c0f74f…`
 pass verify; workspaces `86c9ef6810da`/`e46c05f61ce2`/`1e2db4c1965f`
 pass 2,357 tests; live differentials pass; matrices `67d7ccbd1d13`/`001263f9a8be`
 pass 20/20; matrix `f53b594e939f` passes 20/20. Membership repair preserves all 32
-group bits. Netlink/kobject options pass through 2,375 tests and matrices
-(20/20), latest image `4eec840a…`; evidence `docs/evidence/`.
+group bits. Netlink/kobject options pass through 2,376 tests and matrices
+(20/20), latest image `a569237f…`; evidence `docs/evidence/`.
 Open: CRNG, allocation fallback/failure injection, listener RCU, socket/sysfs,
 SO_PRIORITY credentials, heterogeneous AP, RCU/IRQ/online, MADT, type-2 IRQ0,
 DMA/SCSI and other SMP gates.
