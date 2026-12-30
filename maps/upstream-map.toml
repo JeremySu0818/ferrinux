@@ -681,8 +681,18 @@ upstream = ["arch/x86/kernel/process.c:757-1018 (boot_option_idle_override, idle
 symbols = ["IDLE_NO_OVERRIDE", "IDLE_HALT", "IDLE_NOMWAIT", "IDLE_POLL", "idle_setup", "boot_option_idle_override", "cpu_idle_force_poll", "disabled_by_idle_boot_param"]
 rust = ["rust/kernel/idle/src/lib.rs", "rust/kernel/idle/tests/idle.rs", "rust/drivers/acpi/acpi-parse/src/processor_cst.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f15_parse_early_options, IDLE_STATE, f13_arch_pdc_bits)"]
 status = "partial-model (exact numeric values, ordered early parsing, poll counter, and _PDC/_CST consumers are implemented; select_idle_routine, mwait_idle/default_idle, and actual scheduler poll execution remain open)"
-deviations = ["the payload does not claim idle-routine selection or scheduler execution", "quoted next_arg forms and hyphen/underscore parameter-name equivalence remain open", "full boot_cpu_data filtering/forced caps and Xen sanitization remain open", "missing-selected-MADT and production RCU gates remain separate"]
-evidence = ["rust/kernel/idle/tests/idle.rs", "docs/evidence/smp-locking/idle-override-20261230/pre-fix.log.gz", "docs/evidence/smp-locking/idle-override-20261230/differential.txt", "docs/evidence/smp-locking/idle-override-20261230/workspace-job.json", "docs/evidence/smp-locking/idle-override-20261230/matrix-validation.txt", "docs/evidence/smp-locking/idle-override-20261230/matrix-job.json", "docs/evidence/smp-locking/idle-override-20261230/build-record.json"]
+deviations = ["the payload does not claim idle-routine selection or scheduler execution", "full boot_cpu_data filtering/forced caps and Xen sanitization remain open", "missing-selected-MADT and production RCU gates remain separate"]
+evidence = ["rust/kernel/idle/tests/idle.rs", "docs/evidence/smp-locking/idle-override-20261230/pre-fix.log.gz", "docs/evidence/smp-locking/idle-override-20261230/differential.txt", "docs/evidence/smp-locking/idle-override-20261230/workspace-job.json", "docs/evidence/smp-locking/idle-override-20261230/matrix-validation.txt", "docs/evidence/smp-locking/idle-override-20261230/matrix-job.json", "docs/evidence/smp-locking/idle-override-20261230/build-record.json", "docs/evidence/smp-locking/next-arg-20261230/ (next_arg tokenizer and eight differentials)"]
+
+[[unit]]
+id = "lib-cmdline"
+desc = "pinned next_arg tokenizer and parameq name normalization"
+upstream = ["lib/cmdline.c:243-295 (next_arg quote/whitespace and value splitting)", "kernel/params.c:79-100 (dash2underscore, parameqn, parameq)"]
+symbols = ["next_arg", "parameq", "parameqn", "dash2underscore"]
+rust = ["rust/lib/cmdline/src/lib.rs", "rust/lib/cmdline/tests/next_arg.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f15_parse_early_options)"]
+status = "partial-model (next_arg and parameq are implemented with an independent C oracle and eight boot differentials; integration is limited to the early idle/APIC pass and does not claim other early-option consumers or idle execution)"
+deviations = ["other early-option consumers remain separate", "actual idle-routine selection and scheduler poll execution remain open", "missing-selected-MADT and production RCU gates remain separate"]
+evidence = ["rust/lib/cmdline/tests/next_arg.rs", "docs/evidence/smp-locking/next-arg-20261230/exhaustive-comparison.txt.gz", "docs/evidence/smp-locking/next-arg-20261230/differential.txt.gz", "docs/evidence/smp-locking/next-arg-20261230/workspace-job.json", "docs/evidence/smp-locking/next-arg-20261230/matrix-validation.txt"]
 
 [[unit]]
 id = "f15a-acpi-table-lifecycle"

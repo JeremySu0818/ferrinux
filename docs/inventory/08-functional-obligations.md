@@ -59,6 +59,7 @@ separately. A matching message alone never closes an obligation.
 - [ida-xarray](obligations/live-ida-xarray.md) · XArray-backed IDA and ACPI per-HID allocation verified in the host model; production RCU production, full allocation domain, and per-HID lifetime remain open
 - [pdc-vendor](obligations/live-pdc.md) · Intel/Centaur vendor gating and raw capability-bit regressions are implemented; idle execution, namespace walk, full feature-word/Xen handling, and production RCU remain open
 - [idle-override](obligations/live-idle-override.md) · exact early `idle=` parsing/state and `_PDC`/`_CST` consumers are implemented; idle-routine selection, scheduler poll behavior, and broader SMP gates remain open
+- [next-arg](obligations/live-next-arg.md) · pinned `next_arg` quoting and `parameq` normalization are implemented and integrated into the early idle/APIC pass; other early consumers and broader SMP gates remain open
 - [pool-release](obligations/live-pool-release.md) · direct pool release, outstanding objects, stale slots, and failure-atomic teardown remain open
 - [krealloc-copy](obligations/live-krealloc-copy.md) · replacement cleanup after a model copy failure and old-object free failures remain open
 - [vma-split](obligations/live-vma-split.md) · backed VMA split rollback, temporary-object cleanup, and failure atomicity remain open

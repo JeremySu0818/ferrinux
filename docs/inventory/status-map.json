@@ -111,6 +111,7 @@
         "docs/evidence/smp-locking/duplicate-madt-20261230/",
         "docs/evidence/smp-locking/pdc-vendor-20261230/",
         "docs/evidence/smp-locking/idle-override-20261230/",
+        "docs/evidence/smp-locking/next-arg-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-package-20261230/",
         "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/"
       ]

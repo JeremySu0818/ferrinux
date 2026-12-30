@@ -13,20 +13,21 @@ Verified local units:
   matrix `6688012c89c5` 20/20; idle execution, namespace, and feature/Xen gates
   remain open.
 
-The idle-override fix adds exact override values, ordered early parsing/state,
-and `_PDC`/`_CST` consumers.  Workspace `14f5f39d5580` passed 2,206 tests,
-release ACPI tests passed 273, six pinned early differentials passed, and
-matrix `4706c947725f` passed 20/20 on image `5dc8322…` (one `reg512` PIT
-retry).  Evidence: `docs/evidence/smp-locking/idle-override-20261230/`,
-`duplicate-madt-20261230/`, `initrd-scan-20261230/`, and
-`pdc-vendor-20261230/` under `docs/evidence/smp-locking/`.
+The idle/`next_arg` fixes add exact override state and pinned quoting/name
+matching.  Workspace `14f5f39d5580`/`cbfb076cf69a` passed 2,206/2,210 tests;
+release tests passed 273/277, 14 early differentials passed, and matrices
+`4706c947725f`/`39ca5fa002c1` passed 20/20 on images `5dc8322…`/`99f25c6…`
+(one `reg512` retry in the first).  Evidence:
+`docs/evidence/smp-locking/idle-override-20261230/` and
+`docs/evidence/smp-locking/next-arg-20261230/`; prior units are under
+`docs/evidence/smp-locking/`.
 
-Open: quoted `next_arg` forms, idle execution/scheduler poll, IDA pool/domain,
-per-HID/malformed/lifetime, production `call_rcu`, uncompressed sentinel,
-general AML/scheduler/IRQ, `maxcpus>4`, missing-MADT fallback, and duplicate
-`-acpitable`.  Prior: `8795dbdf`, `c5375c9a`, `e174e400`, `a6d611d8`.  Next:
-implement `next_arg` quoting/name equivalence, then missing-MADT fallback or a
-real production allocation caller; never substitute a synthetic producer.
+Open: idle execution/scheduler poll, IDA pool/domain, per-HID/malformed/lifetime,
+production `call_rcu`, uncompressed sentinel, general AML/scheduler/IRQ,
+`maxcpus>4`, missing-MADT fallback, and duplicate `-acpitable`.  Prior:
+`8795dbdf`, `c5375c9a`, `e174e400`, `a6d611d8`.  Next: implement the
+missing-selected-MADT fallback or a real production allocation caller; never
+substitute a synthetic producer.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

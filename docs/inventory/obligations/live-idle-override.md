@@ -24,6 +24,6 @@ The following remain open:
 3. The missing-selected-MADT UP/MPS fallback, production outgoing-CPU
    XArray/SLUB `call_rcu` production, and the other documented SMP/AML/lifetime
    obligations.
-4. The early walker currently covers unquoted space-separated tokens.  Pinned
-   `next_arg` quote removal and hyphen/underscore parameter-name equivalence
-   remain open; they are not claimed by the six differentials.
+4. Other early-option consumers and complete command-line integration remain
+   open.  The `next_arg` tokenizer itself now covers quoting and dash
+   normalization; see `live-next-arg.md` for its scoped evidence.

@@ -1,0 +1,11 @@
+[package]
+name = "cmdline"
+version = "0.0.0"
+edition = "2021"
+description = "Ferrinux pinned Linux next_arg and parameq tokenizer"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+bench = false

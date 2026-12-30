@@ -31517,31 +31517,25 @@ fn f15a_acpi_table_initrd_scan(zp: usize) {
     }
 }
 
-/// Parse the early `acpi_apic_instance` and `idle` parameters in one
-/// command-line-order pass at Linux's `parse_early_param` position.  Each
-/// malformed value warns and leaves its previous state; valid values update
-/// state and emit the pinned diagnostics before any ACPI table consumer.
+/// Parse early parameters in one `next_arg` command-line-order pass at
+/// Linux's `parse_early_param` position.  Each malformed value warns and
+/// leaves its previous state; valid values update state and emit the pinned
+/// diagnostics before any ACPI table consumer.
 fn f15_parse_early_options(zp: usize) {
     let mut buf = [0u8; COMMAND_LINE_SIZE];
     let len = cmdline_copy(zp, &mut buf);
-    let mut pos = 0usize;
-    while pos < len {
-        while pos < len && buf[pos] == b' ' {
-            pos += 1;
-        }
-        if pos == len {
+    let mut args = cmdline::NextArg::new(&buf[..len]);
+    while let Some(arg) = args.next_arg() {
+        let param = args.param(&arg);
+        let value = args.value(&arg);
+        if value.is_none() && param == b"--" {
             break;
         }
-        let start = pos;
-        while pos < len && buf[pos] != b' ' {
-            pos += 1;
-        }
-        let word = &buf[start..pos];
-        if let Some((value, bare)) = f20_word_param(word, b"acpi_apic_instance") {
-            if bare {
+        if cmdline::parameq(param, b"acpi_apic_instance") {
+            let Some(value) = value else {
                 record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
                 continue;
-            }
+            };
             let value = match acpi_parse::tables::parse_kstrtoint(value) {
                 Ok(value) => value,
                 Err(_) => {
@@ -31556,9 +31550,8 @@ fn f15_parse_early_options(zp: usize) {
             });
             continue;
         }
-        if let Some((value, bare)) = f20_word_param(word, b"idle") {
-            let input = if bare { None } else { Some(value) };
-            let action = unsafe { &mut *core::ptr::addr_of_mut!(IDLE_STATE) }.apply(input);
+        if cmdline::parameq(param, b"idle") {
+            let action = unsafe { &mut *core::ptr::addr_of_mut!(IDLE_STATE) }.apply(value);
             match action {
                 Ok(kernel_idle::IdleAction::Poll) => {
                     record(|co| co.bytes(b"process: using polling idle threads"));

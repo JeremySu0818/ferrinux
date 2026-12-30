@@ -12,6 +12,7 @@ bootparam	rust/arch/x86/kernel/bootparam/Cargo.toml	yes	1
 buddy	rust/mm/page_alloc/Cargo.toml	yes	9
 clockevents	rust/kernel/time/clockevents/Cargo.toml	yes	1
 clocksource	rust/kernel/time/clocksource/Cargo.toml	yes	2
+cmdline	rust/lib/cmdline/Cargo.toml	yes	1
 decompress-gz	rust/lib/decompress/Cargo.toml	yes	1
 drivers-ata	rust/drivers/ata/Cargo.toml	yes	2
 drivers-base	rust/drivers/base/Cargo.toml	yes	10

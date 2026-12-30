@@ -97,6 +97,7 @@ members = [
     "arch/x86/kernel/time",
     "arch/x86/kernel/irq",
     "lib/bitmap",
+    "lib/cmdline",
     "lib/rbtree",
     "lib/llist",
     "lib/xarray",

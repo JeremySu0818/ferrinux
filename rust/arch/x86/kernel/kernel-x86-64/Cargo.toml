@@ -33,6 +33,8 @@ rcu = { path = "../../../../kernel/rcu" }
 task = { path = "../../../../kernel/task" }
 # Idle boot override shared with the ACPI processor consumers.
 kernel-idle = { path = "../../../../kernel/idle" }
+# Pinned lib/cmdline.c next_arg/parameq early-option tokenizer.
+cmdline = { path = "../../../../lib/cmdline" }
 # M-B.19b.3: the vmalloc node layer (mm/vmalloc.c mirror; rust/vmalloc
 # — design §3.19 M-B.19): vmap_init_nodes over the large-kmalloc path.
 vmalloc = { path = "../../../../mm/vmalloc" }

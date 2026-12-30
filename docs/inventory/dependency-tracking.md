@@ -56,6 +56,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   feature/Xen handling,
   missing-MADT fallback, and production RCU remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/idle-override-20261230/`.
+- The `next_arg` candidate implements quote/whitespace tokenization and
+  hyphen/underscore name matching.  Its independent C oracle matches 18 forms;
+  workspace job `cbfb076cf69a` passes 2,210 tests, release tests pass 277, eight
+  pinned early differentials pass, and matrix job `39ca5fa002c1` passes 20/20
+  on image `99f25c6…` with all boots on attempt 1.  Other early consumers,
+  actual idle execution, full feature/Xen handling, missing-MADT fallback, and
+  production RCU remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/next-arg-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

@@ -1,0 +1,23 @@
+{
+  "id": "39ca5fa002c1",
+  "state": "passed",
+  "started": 1798600032.9669638,
+  "head": "e285e6f5d9477b9e58be3fa2812b483e105dfb7d",
+  "snapshot": "live",
+  "why": "Run the stable next_arg payload matrix",
+  "work": "Preserve final tokenizer and idle differential evidence while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, raw logs, retries, and input identity, preserve the stable matrix, refresh state, and commit the verified next_arg fix with remaining SMP gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh next-arg-stable-20261230",
+  "log": "/tmp/opencode/next-arg-stable-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2867134,
+  "exit": 0,
+  "ended": 1798600048.109803,
+  "delivered_at": 1798600048.234774
+}

@@ -84,6 +84,10 @@ name = "clocksource"
 version = "0.0.0"
 
 [[package]]
+name = "cmdline"
+version = "0.0.0"
+
+[[package]]
 name = "decompress-gz"
 version = "0.0.0"
 
@@ -274,6 +278,7 @@ dependencies = [
  "buddy",
  "clockevents",
  "clocksource",
+ "cmdline",
  "drivers-ata",
  "drivers-base",
  "drivers-block-loop",

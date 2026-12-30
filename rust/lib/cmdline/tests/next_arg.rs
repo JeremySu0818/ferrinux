@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+use cmdline::{parameq, NextArg};
+
+fn collect(input: &[u8]) -> Vec<(String, Option<String>)> {
+    let mut cursor = NextArg::new(input);
+    let mut result = Vec::new();
+    while let Some(arg) = cursor.next_arg() {
+        let param = String::from_utf8_lossy(cursor.param(&arg)).into_owned();
+        let value = cursor
+            .value(&arg)
+            .map(|value| String::from_utf8_lossy(value).into_owned());
+        result.push((param, value));
+    }
+    result
+}
+
+#[test]
+fn plain_bare_empty_and_whitespace_forms() {
+    assert_eq!(
+        collect(b"idle=poll acpi_apic_instance=2"),
+        vec![
+            ("idle".into(), Some("poll".into())),
+            ("acpi_apic_instance".into(), Some("2".into())),
+        ]
+    );
+    assert_eq!(
+        collect(b"idle idle= foo="),
+        vec![
+            ("idle".into(), None),
+            ("idle".into(), Some("".into())),
+            ("foo".into(), Some("".into())),
+        ]
+    );
+    assert_eq!(
+        collect(b" \tidle=poll\nfoo=bar\r"),
+        vec![
+            ("idle".into(), Some("poll".into())),
+            ("foo".into(), Some("bar".into())),
+        ]
+    );
+}
+
+#[test]
+fn quotes_group_whitespace_and_are_removed() {
+    assert_eq!(
+        collect(b"idle=\"poll\""),
+        vec![("idle".into(), Some("poll".into()))]
+    );
+    assert_eq!(
+        collect(b"\"idle=poll\""),
+        vec![("idle".into(), Some("poll".into()))]
+    );
+    assert_eq!(
+        collect(b"idle=\"poll with space\""),
+        vec![("idle".into(), Some("poll with space".into()))]
+    );
+    assert_eq!(
+        collect(b"\"idle=poll with space\" next"),
+        vec![
+            ("idle".into(), Some("poll with space".into())),
+            ("next".into(), None),
+        ]
+    );
+    assert_eq!(collect(b"\"\""), vec![("".into(), None)]);
+}
+
+#[test]
+fn noncanonical_equals_and_unterminated_quotes_keep_c_spans() {
+    assert_eq!(collect(b"=foo"), vec![("=foo".into(), None)]);
+    assert_eq!(collect(b"a=\""), vec![("a".into(), Some("".into()))]);
+    assert_eq!(collect(b"=="), vec![("=".into(), Some("".into()))]);
+    assert_eq!(collect(b"foo=="), vec![("foo".into(), Some("=".into()))]);
+    assert_eq!(
+        collect(b"foo=\"bar"),
+        vec![("foo".into(), Some("bar".into()))]
+    );
+    assert_eq!(collect(b"\"foo\"bar"), vec![("foo\"bar".into(), None)]);
+}
+
+#[test]
+fn parameq_normalizes_dashes_but_not_other_characters() {
+    assert!(parameq(b"acpi-apic-instance", b"acpi_apic_instance"));
+    assert!(parameq(b"acpi_apic_instance", b"acpi-apic-instance"));
+    assert!(!parameq(b"acpi.apic-instance", b"acpi_apic_instance"));
+    assert!(!parameq(b"idle", b"idle-long"));
+    assert!(!parameq(b"idle-long", b"idle"));
+}
