@@ -39,8 +39,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
-- The XArray-backed IDA candidate adds real per-HID allocation and pinned
-  range/lifecycle regressions.  Its final workspace exercise passes 2,195
+- Local commit `8795dbdf` adds the XArray-backed IDA with real per-HID
+  allocation and pinned range/lifecycle regressions.  Its final workspace
+  exercise passes 2,195
   tests, a 507-step pinned-C differential matches in debug and release, and
   final2 matrix job `191dc1c9eb21` passes 20/20 on image `88e80c3e…` after
   build/verify (one permitted PIT retry).  The bounded bitmap pool, serialized

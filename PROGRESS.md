@@ -4,8 +4,8 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-The current XArray-backed IDA unit adds `rust/lib/idr`, real ACPI per-HID
-instances, and pinned first-entry/range regressions.  Its final workspace
+Commit `8795dbdf` adds `rust/lib/idr`, real ACPI per-HID instances, and
+pinned first-entry/range regressions.  Its final workspace
 exercise passed 2,195 tests with no failures or ignored cases, and a 507-step
 pinned-C differential matched in debug and release.  The final2 payload
 build/verify passed on image

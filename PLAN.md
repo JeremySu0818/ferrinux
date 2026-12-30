@@ -20,9 +20,9 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after `a6d611d8`
+## Current milestone after `8795dbdf`
 
-Keep `smp` active/`recheck`. The XArray-backed IDA unit has host, pinned
+Keep `smp` active/`recheck`. Commit `8795dbdf` has host, pinned
 differential, final2 payload build/verify, and matrix job `191dc1c9eb21`
 20/20 evidence on image `88e80c3e…` in
 `docs/evidence/smp-locking/ida-xarray-20261230/`. Next establish a real
