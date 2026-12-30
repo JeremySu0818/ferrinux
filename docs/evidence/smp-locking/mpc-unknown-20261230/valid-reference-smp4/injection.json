@@ -1,0 +1,9 @@
+{
+  "table_verified": true,
+  "mpc_base": "0xf66d0",
+  "unknown_entry_offset": 200,
+  "original_entry_type": 4,
+  "unknown_entry_type": "0xff",
+  "mpc_length": 208,
+  "modified_checksum": "0xc2"
+}

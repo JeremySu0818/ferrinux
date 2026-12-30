@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/tmp/opencode/mpc_unknown_reset_breakpoint.py", line 63, in <module>
+    raise RuntimeError('timeout waiting for QEMU sockets')
+RuntimeError: timeout waiting for QEMU sockets

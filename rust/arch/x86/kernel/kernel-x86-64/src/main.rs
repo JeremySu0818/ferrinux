@@ -9674,7 +9674,13 @@ fn f16e_processor_topology_flags() -> (bool, bool) {
 /// allocation-free; these callbacks own the same live state as the other
 /// boot eras.  Errors from IO-APIC registration/IRQ storage stay typed all
 /// the way back to the caller.
-struct F16eLateMpcOps;
+struct F16eLateMpcOps {
+    /// The validated, declared MPC extent used by the dump, not a larger
+    /// physical mapping that could include unrelated bytes.
+    bytes: &'static [u8],
+    /// Physical base of that extent for row-address bounds checks.
+    base: u64,
+}
 
 impl mpparse::LateMpcOps for F16eLateMpcOps {
     type Error = apic::ioapic::IoApicError;
@@ -9783,15 +9789,32 @@ impl mpparse::LateMpcOps for F16eLateMpcOps {
     }
 
     fn dump(&mut self, offset: usize, entry_type: u8) -> Result<(), Self::Error> {
+        if self.bytes.get(offset).copied() != Some(entry_type) {
+            panic_model_f16(b"mps-dump-entry", offset as u64);
+        }
         record_err(|co| co.bytes(b"Your mptable is wrong, contact your HW vendor!"));
         record_err(|co| {
             co.bytes(b"type ");
             co.hexmin(u64::from(entry_type));
         });
-        // The pinned hex dump's pointer rendering is not guessed here.
-        // Keep this malformed-table path explicit until that operation and
-        // its continuation/hex-dump records are implemented and compared.
-        panic_model_f16(b"mps-dump", offset as u64);
+
+        // setup_arch runs before vsprintf_init_hashval.  In that early window
+        // ptr_to_id renders the pointer placeholder below; the valid pinned
+        // reference dump confirms the exact prefix and all 13 rows.
+        let end = self.base.saturating_add(self.bytes.len() as u64);
+        for (index, row) in self.bytes.chunks(mpparse::HEX_DUMP_ROW_SIZE).enumerate() {
+            let address = self.base + (index * mpparse::HEX_DUMP_ROW_SIZE) as u64;
+            if address < self.base || address >= end {
+                panic_model_f16(b"mps-dump-address", address);
+            }
+            let line = mpparse::HexDumpLine::new(row)
+                .unwrap_or_else(|| panic_model_f16(b"mps-dump-row", row.len() as u64));
+            record_err(|co| {
+                co.bytes(b"  (____ptrval____): ");
+                co.bytes(line.as_bytes());
+            });
+        }
+        Ok(())
     }
 }
 
@@ -9839,7 +9862,10 @@ fn f16e_parse_late_smp_config() {
     };
     f16e_print_mpc_header(&table);
 
-    let mut ops = F16eLateMpcOps;
+    let mut ops = F16eLateMpcOps {
+        bytes,
+        base: u64::from(mpf.physptr),
+    };
     match mpparse::walk_late_mpc(&table, &mut ops) {
         Ok(_) => {}
         Err(mpparse::LateMpcError::Parse(error)) => {

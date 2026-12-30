@@ -1,0 +1,8 @@
+unix:/tmp/opencode/gdb-smoke/gdb.sock: cannot resolve name: Servname not supported for ai_socktype
+
+0xffff0:	Cannot access memory at address 0xffff0
+0x0:	Cannot access memory at address 0x0
+The program has no registers now.
+The program is not being run.
+
+gdb_exit 1

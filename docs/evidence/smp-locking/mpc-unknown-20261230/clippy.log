@@ -1,0 +1,136 @@
+warning: the loop variable `l` is only used to index `counts`
+   --> lib/decompress/src/inflate.rs:165:18
+    |
+165 |         for l in 1..=15 {
+    |                  ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+    |
+165 -         for l in 1..=15 {
+165 +         for <item> in counts.iter().skip(1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:214:14
+    |
+214 |     for i in 0..=143 {
+    |              ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+214 -     for i in 0..=143 {
+214 +     for <item> in l.iter_mut().take(143 + 1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:217:14
+    |
+217 |     for i in 144..=255 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+217 -     for i in 144..=255 {
+217 +     for <item> in l.iter_mut().take(255 + 1).skip(144) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:220:14
+    |
+220 |     for i in 256..=279 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+220 -     for i in 256..=279 {
+220 +     for <item> in l.iter_mut().take(279 + 1).skip(256) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:223:14
+    |
+223 |     for i in 280..=287 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+223 -     for i in 280..=287 {
+223 +     for <item> in l.iter_mut().skip(280) {
+    |
+
+warning: manual `!RangeInclusive::contains` implementation
+   --> lib/decompress/src/inflate.rs:304:12
+    |
+304 |         if sym < 257 || sym > 285 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(257..=285).contains(&sym)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+    = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: the variable `src` is used as a loop counter
+   --> lib/decompress/src/inflate.rs:331:9
+    |
+331 |         for _ in 0..length {
+    |         ^^^^^^^^^^^^^^^^^^ help: consider using: `for src in (*written - dist_val..).take(length)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#explicit_counter_loop
+    = note: `#[warn(clippy::explicit_counter_loop)]` on by default
+
+warning: the loop variable `i` is used to index `bp`
+   --> arch/x86/kernel/bootparam/src/lib.rs:135:14
+    |
+135 |     for i in 0..BOOT_PARAMS_SIZE {
+    |              ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+135 -     for i in 0..BOOT_PARAMS_SIZE {
+135 +     for (i, <item>) in bp.iter_mut().enumerate().take(BOOT_PARAMS_SIZE) {
+    |
+
+warning: `decompress-gz` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p decompress-gz -- ` to apply 1 suggestion)
+warning: `bootparam` (lib) generated 1 warning
+arch/x86/kernel/kernel-x86-64/src/main.rs:106:17: warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+arch/x86/kernel/kernel-x86-64/src/main.rs:29247:26: warning: unreachable expression: unreachable expression
+arch/x86/kernel/kernel-x86-64/src/main.rs:36017:5: warning: unreachable expression: unreachable expression
+arch/x86/kernel/kernel-x86-64/src/main.rs:36431:9: warning: unnecessary `unsafe` block: unnecessary `unsafe` block
+arch/x86/kernel/kernel-x86-64/src/main.rs:36077:8: warning: function `get_gdtr` is never used
+arch/x86/kernel/kernel-x86-64/src/main.rs:36079:8: warning: function `flush_tlb_one` is never used
+arch/x86/kernel/kernel-x86-64/src/main.rs:1710:33: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `method`
+arch/x86/kernel/kernel-x86-64/src/main.rs:3812:16: warning: the loop variable `irq` is used to index `mapped`
+arch/x86/kernel/kernel-x86-64/src/main.rs:3958:14: warning: this operation has no effect: help: consider reducing it to: `COM1`
+arch/x86/kernel/kernel-x86-64/src/main.rs:4762:9: warning: doc list item without indentation
+arch/x86/kernel/kernel-x86-64/src/main.rs:4763:9: warning: doc list item without indentation
+arch/x86/kernel/kernel-x86-64/src/main.rs:5656:12: warning: manual `!RangeInclusive::contains` implementation: help: use: `!(0x20000..=0x9f000).contains(&bios_start)`
+arch/x86/kernel/kernel-x86-64/src/main.rs:5742:12: warning: manual `!RangeInclusive::contains` implementation: help: use: `!(0x20000..=0x9f000).contains(&bios_start)`
+arch/x86/kernel/kernel-x86-64/src/main.rs:5849:14: warning: the loop variable `i` is only used to index `table`
+arch/x86/kernel/kernel-x86-64/src/main.rs:6340:14: warning: the loop variable `i` is used to index `zone_movable_pfn`
+arch/x86/kernel/kernel-x86-64/src/main.rs:8869:9: warning: manually filling a slice: help: try: `&mut st.phys_cpu_present_map.fill(0);`
+arch/x86/kernel/kernel-x86-64/src/main.rs:12634:5: warning: manually filling a slice: help: try: `&mut st.phys_cpu_present_map.fill(0);`
+arch/x86/kernel/kernel-x86-64/src/main.rs:20812:41: warning: this expression creates a reference which is immediately dereferenced by the compiler: help: change this to: `method`
+arch/x86/kernel/kernel-x86-64/src/main.rs:24320:17: warning: this `if` can be collapsed into the outer `match`
+arch/x86/kernel/kernel-x86-64/src/main.rs:28884:18: warning: try not to call a closure in the expression where it is declared
+arch/x86/kernel/kernel-x86-64/src/main.rs:29173:9: warning: call to `std::mem::drop` with a value that does not implement `Drop`. Dropping such a type only extends its contained lifetimes
+arch/x86/kernel/kernel-x86-64/src/main.rs:29247:33: warning: sub-expression diverges
+arch/x86/kernel/kernel-x86-64/src/main.rs:30872:59: warning: redundant closure: help: replace the closure with the function itself: `f7b_legacy_domain_activate`
+arch/x86/kernel/kernel-x86-64/src/main.rs:36086:1: warning: unsafe function's docs are missing a `# Safety` section
+arch/x86/kernel/kernel-x86-64/src/main.rs:36365:34: warning: manual saturating arithmetic: help: consider using `saturating_add`: `file.offset.saturating_add(file.len)`
+arch/x86/kernel/kernel-x86-64/src/main.rs:3397:17: warning: creating a shared reference to mutable static: shared reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36363:56: warning: creating a shared reference to mutable static: shared reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36411:32: warning: creating a mutable reference to mutable static: mutable reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36415:14: warning: creating a mutable reference to mutable static: mutable reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36417:22: warning: creating a shared reference to mutable static: shared reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36419:32: warning: creating a mutable reference to mutable static: mutable reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36423:14: warning: creating a mutable reference to mutable static: mutable reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36425:24: warning: creating a shared reference to mutable static: shared reference to mutable static
+arch/x86/kernel/kernel-x86-64/src/main.rs:36455:38: warning: direct cast of function item into an integer
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 34 warnings (run `cargo clippy --fix --bin "ferrinux-x86-64" -p kernel-x86-64 -- ` to apply 12 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s

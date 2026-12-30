@@ -23,6 +23,64 @@ pub fn checksum(bytes: &[u8]) -> u8 {
     sum
 }
 
+/// Maximum input row for the pinned `print_hex_dump` format.
+pub const HEX_DUMP_ROW_SIZE: usize = 16;
+const HEX_DUMP_HEX_AREA: usize = 49;
+const HEX_DUMP_LINE_CAP: usize = 65;
+
+/// One allocation-free `hex_dump_to_buffer` row (rowsize 16, groupsize 1,
+/// ASCII enabled).  The hex area is padded to 49 columns before the ASCII
+/// bytes, exactly as in `lib/hexdump.c`.
+pub struct HexDumpLine {
+    bytes: [u8; HEX_DUMP_LINE_CAP],
+    len: usize,
+}
+
+impl HexDumpLine {
+    /// Format one row.  Inputs larger than the row size are rejected rather
+    /// than silently truncated; an empty row produces an empty line, matching
+    /// the zero-length `hex_dump_to_buffer` case.
+    pub fn new(row: &[u8]) -> Option<Self> {
+        if row.len() > HEX_DUMP_ROW_SIZE {
+            return None;
+        }
+        let mut line = HexDumpLine {
+            bytes: [0; HEX_DUMP_LINE_CAP],
+            len: 0,
+        };
+        if row.is_empty() {
+            return Some(line);
+        }
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        for &byte in row {
+            line.push(HEX[(byte >> 4) as usize]);
+            line.push(HEX[(byte & 0xf) as usize]);
+            line.push(b' ');
+        }
+        line.len -= 1; // no trailing separator
+        while line.len < HEX_DUMP_HEX_AREA {
+            line.push(b' ');
+        }
+        for &byte in row {
+            line.push(if (0x20..=0x7e).contains(&byte) {
+                byte
+            } else {
+                b'.'
+            });
+        }
+        Some(line)
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+
+    fn push(&mut self, byte: u8) {
+        self.bytes[self.len] = byte;
+        self.len += 1;
+    }
+}
+
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }

@@ -1,0 +1,17 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+0xffffffff819e1807 in acpi_ut_create_caches ()
+rip            0xffffffff819e1807  0xffffffff819e1807 <acpi_ut_create_caches+71>
+acpi_ut_create_caches + 71 in section .text
+sending: qqemu.PhyMemMode
+received: "0"
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+0xf6798:	0x04
+[Inferior 1 (process 1) detached]
+
+gdb_exit 0

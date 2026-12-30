@@ -1,0 +1,62 @@
+s[K[Dst[K[D[Dsto[K[D[D[Dstop[K
+(qemu) 
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+Using memory regions provided by the target.
+There are no memory regions defined.
+[Inferior 1 (process 1) detached]
+
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+Using memory regions provided by the target.
+There are no memory regions defined.
+[Inferior 1 (process 1) detached]
+
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffffffff80f6710:	Cannot access memory at address 0xffffffff80f6710
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffffffff80f6710 GDB failed with 1
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffff888000f6710:	Cannot access memory at address 0xffff888000f6710
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffff888000f6710 GDB failed with 1
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffffffff80f6000:	Cannot access memory at address 0xffffffff80f6000
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffffffff80f6000 GDB failed with 1
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffff888000f6000:	Cannot access memory at address 0xffff888000f6000
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffff888000f6000 GDB failed with 1
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffffffff80000000:	Cannot access memory at address 0xffffffff80000000
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffffffff80000000 GDB failed with 1
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9405f17f in ?? ()
+0xffff888000000000:	Cannot access memory at address 0xffff888000000000
+[Inferior 1 (process 1) detached]
+
+alias failed 0xffff888000000000 GDB failed with 1
+Traceback (most recent call last):
+  File "/tmp/opencode/mpc_unknown_native_gdb_diag.py", line 86, in <module>
+    raise RuntimeError('diagnostic complete')
+RuntimeError: diagnostic complete

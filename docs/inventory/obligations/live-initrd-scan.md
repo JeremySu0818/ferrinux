@@ -34,8 +34,9 @@ The following remain open and must not be inferred from that result:
    warning identity at each repeated LAPIC/boot-APIC site and reaches orderly
    shutdown in the two-MADT `acpi_apic_instance=3` fixture; the valid control
    emits no warnings.  Full C warning stack/register dumps, complete UP/PIC
-   routing, late/default/malformed MPC behavior, and other parity gates remain
-   open, so this is not a topology-only or full-fallback completion claim.
+   routing, default/malformed MPC behavior beyond the verified final-entry dump,
+   and other parity gates remain open, so this is not a topology-only or
+   full-fallback completion claim.
    Current reference and candidate logs are preserved in
    `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`,
    `docs/evidence/smp-locking/mps-early-20261230/`,

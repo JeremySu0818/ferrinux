@@ -731,7 +731,7 @@ id = "mpparse-parser"
 upstream = ["arch/x86/kernel/mpparse.c:41-64 (mpf_checksum and processor entry decoding) + :140-243 (smp_check_mpc and early/late smp_read_mpc) + :477-549 (mpparse_get_smp_config early/late guards and default configuration)", "arch/x86/include/asm/mpspec_def.h:21-153 (mpf_intel, mpc_table, processor/bus/IOAPIC/interrupt/LINT layouts and constants)"]
 symbols = ["rust/arch/x86/kernel/mpparse/src/lib.rs: MpfIntel::parse implements the live 16-byte signature/length/checksum/specification predicate; MpcTable and MpcEntries provide bounded header and configuration-entry decoding; walk_late_mpc applies entries in order and separates parse/callback errors", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs: f16e_smp_scan_config consumes MpfIntel::parse while retaining state, diagnostics, and memblock reservations; f16e_parse_late_smp_config drives the late MPC walk through live architecture state"]
 rust = ["rust/arch/x86/kernel/mpparse/", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
-status = "partial model — floating-pointer scanning, early MPC header handling, valid late-entry integration, and the no-IO-APIC ACPI-LAPIC/MPS path are implemented; unknown/default/malformed MPC paths, fixed-geometry/PIC fallback, hot-add/RCU/uevent, and production RCU remain open; workspace 2c0138d6fc7c and matrix f6a86c918480 passed"
+status = "partial model — floating-pointer scanning, early MPC header handling, valid late-entry integration, and the no-IO-APIC ACPI-LAPIC/MPS path are implemented; unknown/default/malformed MPC paths beyond the verified final-entry dump, fixed-geometry/PIC fallback, hot-add/RCU/uevent, and production RCU remain open; workspace 2c0138d6fc7c and matrix f6a86c918480 passed"
 evidence = ["docs/evidence/smp-locking/mps-parser-20261230/README.md", "docs/evidence/smp-locking/mps-parser-20261230/workspace-job.json", "docs/evidence/smp-locking/mps-parser-20261230/matrix-validation.txt", "docs/evidence/smp-locking/mps-parser-20261230/oracle.txt.gz", "docs/evidence/smp-locking/mps-early-20261230/README.md", "docs/evidence/smp-locking/mps-early-20261230/workspace-job.json", "docs/evidence/smp-locking/mps-early-20261230/matrix-validation.txt", "docs/evidence/smp-locking/mps-early-20261230/header-compare.txt", "docs/evidence/smp-locking/mps-late-20261230/README.md", "docs/evidence/smp-locking/mps-late-20261230/workspace-job.json", "docs/evidence/smp-locking/mps-late-20261230/matrix-validation.txt", "docs/evidence/smp-locking/late-mpc-20261230/README.md", "docs/evidence/smp-locking/late-mpc-20261230/workspace-final.log.gz", "docs/evidence/smp-locking/late-mpc-20261230/matrix-final/"]
 
 [[unit]]
@@ -741,6 +741,14 @@ symbols = ["printk::WarnOnce and WarnOnceResult preserve independent call-site o
 rust = ["rust/kernel/printk/src/lib.rs (WarnOnce/WarnOnceResult)", "rust/kernel/printk/tests/warn_once.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F.16e registration and F.16d-3 boot registration)"]
 status = "partial model — independent once-only state, real repeated registration, stable warning identities, and caller ordering are implemented; full C warning stack/register dumps and the remaining MPS fallback gates are open"
 evidence = ["docs/evidence/smp-locking/repeated-warnings-20261230/README.md", "docs/evidence/smp-locking/repeated-warnings-20261230/workspace-final2.log.gz", "docs/evidence/smp-locking/repeated-warnings-20261230/matrix-final2/", "docs/evidence/smp-locking/repeated-warnings-20261230/after.log", "docs/evidence/smp-locking/repeated-warnings-20261230/valid-control.log"]
+
+[[unit]]
+id = "late-mpc-dump"
+upstream = ["arch/x86/kernel/mpparse.c:181-243 (smp_dump_mptable and smp_read_mpc)", "lib/hexdump.c:128-294 (hex_dump_to_buffer and print_hex_dump)", "lib/vsprintf.c:809-849 (early pointer rendering)"]
+symbols = ["payload F16eLateMpcOps::dump, mpparse::HexDumpLine, and walk_late_mpc preserve the full-table dump and Dumped outcome"]
+rust = ["rust/arch/x86/kernel/mpparse/src/lib.rs (HexDumpLine)", "rust/arch/x86/kernel/mpparse/tests/hexdump.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F16eLateMpcOps and late caller)"]
+status = "partial model — the validated full-table unknown-entry dump and stop/caller result are implemented and differentially verified for the final-entry Q35 case; default/malformed MPC paths and other SMP gates remain open"
+evidence = ["docs/evidence/smp-locking/mpc-unknown-20261230/README.md", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/dump-full-compare-smp4.txt", "docs/evidence/smp-locking/mpc-unknown-20261230/workspace.log.gz", "docs/evidence/smp-locking/mpc-unknown-20261230/matrix-final/"]
 
 [[unit]]
 id = "acpi-pic-up"

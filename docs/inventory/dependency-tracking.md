@@ -112,6 +112,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   register dumps, unknown/default/malformed MPC paths, hot-add/RCU/uevent, and
   the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/repeated-warnings-20261230/`.
+- The late-MPC unknown-entry dump implementation formats the validated full
+  table and stops after the dump through the real late caller.  Workspace job
+  `f24adde8b1b9` passes 2,236 tests, and matrix job `8ae9866bc59f` passes 20/20
+  on image `f64f3108…` with all eight boots on attempt 1.  The four-vCPU
+  reference and Rust probes emit the same 13 rows and reach orderly shutdown;
+  default/malformed MPC paths, full warning stack/register dumps, hot-add/RCU/
+  uevent, and the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/mpc-unknown-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

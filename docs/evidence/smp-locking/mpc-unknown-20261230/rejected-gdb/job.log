@@ -1,0 +1,8 @@
+s[K[Dst[K[D[Dsto[K[D[D[Dstop[K
+(qemu) 
+qSupported PacketSize=20020;qXfer:features:read+;vContSupported+;multiprocess+
+original GDB byte E14
+Traceback (most recent call last):
+  File "/tmp/opencode/mpc_unknown_gdb_probe.py", line 122, in <module>
+    raise RuntimeError(f'unexpected original MPC entry byte {original!r}')
+RuntimeError: unexpected original MPC entry byte 'E14'

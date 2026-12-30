@@ -1,0 +1,17 @@
+s[K[Dst[K[D[Dsto[K[D[D[Dstop[K
+(qemu) 
+qSupported PacketSize=20020;qXfer:features:read+;vContSupported+;multiprocess+
+memory-map 
+read 0x0 E14
+read 0x1000 E14
+read 0x10000 E14
+read 0xf0000 E14
+read 0xf6000 E14
+read 0xf66d0 E14
+read 0xf6710 E14
+read 0x100000 E14
+read 0x100000000 E14
+Traceback (most recent call last):
+  File "/tmp/opencode/mpc_unknown_gdb_diag1.py", line 121, in <module>
+    raise RuntimeError('diagnostic complete')
+RuntimeError: diagnostic complete

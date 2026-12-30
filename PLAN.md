@@ -18,19 +18,19 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: full warning traces and remaining MPS fallback
+## Current milestone: remaining MPS fallback and warning traces
 
 Keep `smp` active/`recheck`.  Committed `e551e6f2` adds independent
 `WARN_ON_ONCE` call-site state and the real missing-MADT second
-LAPIC/boot-APIC registration.  Final workspace job `ba4307754bca` passed 2,234
-tests; payload image `7044a554…` passed verification; matrix `5690d58c78d0`
-passed 20/20 (eight boots, attempt 1).  Evidence:
-`docs/evidence/smp-locking/repeated-warnings-20261230/`; earlier late-MPC and
-probe evidence remain separate.
+LAPIC/boot-APIC registration.  The late-MPC dump implementation is verified:
+workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed
+verification; matrix `8ae9866bc59f` passed 20/20 (eight boots, attempt 1).
+The four-vCPU unknown-entry dump matches all 13 rows and shuts down.  Evidence:
+`docs/evidence/smp-locking/mpc-unknown-20261230/`; earlier warning, late-MPC,
+and rejected-probe evidence remain separate.
 
-Next implement the full pinned warning stack/register-dump behavior without
-fabricating compiler-specific values, then complete MPC dump/default/malformed
-paths, hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
+Next complete MPC default/malformed paths, full pinned warning stack/register
+dumps, hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
 disabled-CPU hot-add remain partial; never claim fallback completion.
 
 ## Dependency closure

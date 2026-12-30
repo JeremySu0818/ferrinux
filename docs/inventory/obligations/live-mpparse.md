@@ -50,10 +50,19 @@ identity at each site and shuts down; the valid control emits none.  Full C
 warning stack/register dumps remain open, so this is not full log or fallback
 parity.
 
+The late-MPC unknown-entry dump implementation in
+`docs/evidence/smp-locking/mpc-unknown-20261230/` formats the validated full
+table with the pinned hex/ASCII layout and `(____ptrval____)` prefix.  Final
+workspace job `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed
+verification; matrix job `8ae9866bc59f` passed 20/20 on all eight boots.  The
+four-vCPU reference and Rust probes emit the same 13 rows and reach orderly
+shutdown.  This closes the tested unknown-entry dump path only; default and
+malformed MPC handling and full warning stack/register dumps remain open.
+
 The following remain open:
 
-1. Complete the late MPC state machine beyond the verified valid-entry path:
-   default-configuration construction, unknown-entry dump/continuation, and
+1. Complete the late MPC state machine beyond the verified valid-entry and
+   final-unknown-entry dump paths: default-configuration construction and
    failure cleanup at `setup.c:1241-1242`.  Processor registration, bus,
    IO-APIC/IRQ ownership, and the no-IO-APIC MPS path are implemented for the
    tested Q35 input; the early header caller, late MPS disable, early
@@ -70,9 +79,9 @@ The following remain open:
    state, diagnostic ordering, and runtime named-integer writes are implemented
    and host-tested; their replacement full payload matrix passed with complete
    raw logs.
-3. Differential-test malformed MPC extents and unknown entries.  The current
-   bounded errors are deliberate safe-boundary behavior, not a claim of C
-   out-of-bounds/read/dump parity.
+3. Differential-test malformed MPC extents and unknown entries beyond the
+   verified final-entry case.  The current bounded errors are deliberate
+   safe-boundary behavior, not a claim of C out-of-bounds/read/dump parity.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;
    no synthetic callback or host-only probe closes that gate.
 

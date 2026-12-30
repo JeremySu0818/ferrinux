@@ -1,0 +1,14 @@
+s[K[Dst[K[D[Dsto[K[D[D[Dstop[K
+(qemu) 
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0xffffffff9745f17f in ?? ()
+0xf6710:	Cannot access memory at address 0xf6710
+[Inferior 1 (process 1) detached]
+
+Traceback (most recent call last):
+  File "/tmp/opencode/mpc_unknown_native_gdb.py", line 77, in <module>
+    before = gdb(['x/1bx 0xf6710'])
+  File "/tmp/opencode/mpc_unknown_native_gdb.py", line 56, in gdb
+    raise RuntimeError(f'GDB failed with {result.returncode}')
+RuntimeError: GDB failed with 1

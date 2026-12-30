@@ -19,20 +19,22 @@ Committed `a9fd8023`: late MPC/no-IO-APIC path; workspace `2c0138d6fc7c`
 (2,232 tests), matrix `f6a86c918480` (20/20), image `e147c9e1…`; disabled CPU3
 hot-add remains open.  Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`.
 
-Committed unit `e551e6f2` implements repeated LAPIC/topology warning state.
-It adds independent `WARN_ON_ONCE` call-site state and the real missing-MADT
-second LAPIC/boot-APIC registration.  Final workspace job `ba4307754bca` passed
-2,234 tests; payload image `7044a554…` passed verification; matrix `5690d58c78d0`
-passed 20/20 on all eight boots.  The missing control emits one warning at each
-site and shuts down; the valid control emits none.  Full C warning stack/register
-dumps remain open.  Evidence: `docs/evidence/smp-locking/repeated-warnings-20261230/`.
+Committed `e551e6f2`: repeated LAPIC/topology warning state; workspace
+`ba4307754bca` (2,234 tests), image `7044a554…`, matrix `5690d58c78d0` (20/20).
+Full C warning stack/register dumps remain open.  Evidence:
+`docs/evidence/smp-locking/repeated-warnings-20261230/`.
 
-Open: full warning stack traces, MPC dump/default/malformed paths, hot-add/RCU/
-uevent, MSI/proc verification, and the other SMP gates listed in the evidence
-README.  Never substitute a synthetic producer or claim fallback completion.
+The late-MPC dump implementation is verified and ready for its local commit.
+Workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed verification;
+matrix `8ae9866bc59f` passed 20/20.  The four-vCPU unknown-entry dump matches all
+13 rows and shuts down.  Evidence: `docs/evidence/smp-locking/mpc-unknown-20261230/`.
+
+Open: full warning stack traces, MPC default/malformed paths, hot-add/RCU/uevent,
+MSI/proc verification, and the other SMP gates listed in the evidence README.
+Never substitute a synthetic producer or claim fallback completion.
 
 ```sh
-python3 tools/tests/context.py smp arch/x86/kernel/cpu/topology.c:276-288 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9515-9585 rust/kernel/printk/tests/warn_once.rs:1-39
+python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:181-243 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9791-9870 rust/arch/x86/kernel/mpparse/tests/hexdump.rs:1-35
 ```
 
 Jobs: docs/engineering/job-delivery.md.
