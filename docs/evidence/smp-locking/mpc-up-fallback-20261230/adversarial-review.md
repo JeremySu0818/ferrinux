@@ -19,6 +19,7 @@ Wrong implementations considered:
   and live domain widths and checks the actual possible/present masks and
   `nr_cpu_ids`/`total_cpus` state.
 
-The pre-fix logs preserve each failure.  Candidate build and differential
-verification are pending; the type-2 raw NULL-dereference mismatch and other
-SMP/UP gates remain open.
+The pre-fix logs preserve each failure.  Final build `03a65c594987`, workspace
+`010b148fb813`, matrix `98fb5105c19c`, and local commit `2cd7fc45` are
+recorded; the type-2 raw NULL-dereference mismatch and other SMP/UP gates
+remain open.

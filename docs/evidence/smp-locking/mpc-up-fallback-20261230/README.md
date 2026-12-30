@@ -1,7 +1,6 @@
 # UP fallback after malformed MPC headers — 2026-12-30
 
-Status: candidate differential verification complete; local commit pending.
-No full UP/SMP parity claim.
+Status: partial unit committed as `2cd7fc45`.  No full UP/SMP parity claim.
 
 Bad checksum, bad specification, null LAPIC, and bad signature probes all reach
 the pinned `smp_check_mpc` error and disable SMP.  The reference then continues
@@ -27,6 +26,7 @@ build job `03a65c594987` produced image
 `xtask verify`.  All four fault comparisons report `SEQUENCE_MATCH True`, and
 the normal control shuts down.  Fresh workspace job `010b148fb813` passed 2,246 tests and matrix job
 `98fb5105c19c` passed 20/20.  The four fault comparisons and normal control are
-preserved in `compare-*.txt` and `normal-control2/`.  Local commit is pending.
-The type-2 raw NULL-dereference mismatch, missing-MADT/UP fallback completeness,
+preserved in `compare-*.txt` and `normal-control2/`.  Local commit `2cd7fc45`
+records the partial unit.  The type-2 raw NULL-dereference mismatch,
+missing-MADT/UP fallback completeness,
 physical-map cases, and other SMP gates remain separate and open.

@@ -152,7 +152,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and normal controls match.  Physical page boundaries, non-Q35 mappings, and
   the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-extents-20261230/`.
-- The UP fallback candidate derives clamped counts and live domain widths,
+- Local commit `2cd7fc45` derives clamped counts and live domain widths,
   distinguishes virtual-wire modes, clears `nr_ioapics` on disable, and returns
   the clamped topology before the MADT census.  Final build `03a65c594987`
   produced image `0859c920…`; workspace `010b148fb813` passed 2,246 tests,
