@@ -2026,6 +2026,182 @@ fn membership_list_preserves_allocation_after_failed_bind() {
 }
 
 #[test]
+fn no_enobufs_option_tracks_valbool_without_group_allocation() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (2, 1), (0, 0), (u32::MAX, 1), (0, 0)] {
+        assert_eq!(
+            sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_netlink_flag(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS),
+            Ok(expected)
+        );
+    }
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS, 1)
+        .unwrap();
+    let list = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
+    assert_eq!(list.required_len, 0);
+    assert_eq!(
+        sockets.user_netlink_flag(fd, 0, NETLINK_NO_ENOBUFS),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_netlink_flag(fd, SOL_NETLINK, 99),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
+fn no_enobufs_suppresses_overrun_error_and_preserves_drops() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS, 1)
+        .unwrap();
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"pending"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"dropped"), ENOBUFS);
+    assert_eq!(sockets.uevent_dropped(), 1);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(
+        sockets
+            .user_recvmsg(fd, 128, MSG_DONTWAIT)
+            .unwrap()
+            .message
+            .as_bytes(),
+        b"pending"
+    );
+    assert_eq!(sockets.uevent_queued(100), UEVENT_QUEUE_LEN - 1);
+    assert_eq!(sockets.uevent_broadcast(b"refill"), 0);
+    assert_eq!(sockets.uevent_broadcast(b"dropped-again"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(sockets.uevent_dropped(), 2);
+}
+
+#[test]
+fn congestion_survives_error_clear_and_partial_receive_until_empty() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"pending"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"drop-one"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(sockets.uevent_broadcast(b"drop-two"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+
+    assert_eq!(
+        sockets
+            .user_recvmsg(fd, 128, MSG_DONTWAIT)
+            .unwrap()
+            .message
+            .as_bytes(),
+        b"pending"
+    );
+    assert_eq!(sockets.uevent_queued(100), UEVENT_QUEUE_LEN - 1);
+    assert_eq!(sockets.uevent_broadcast(b"refill"), 0);
+    assert_eq!(sockets.uevent_broadcast(b"drop-three"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+
+    for _ in 0..UEVENT_QUEUE_LEN {
+        sockets.user_recvmsg(fd, 128, MSG_DONTWAIT).unwrap();
+    }
+    assert!(matches!(
+        sockets.user_recvmsg(fd, 128, MSG_DONTWAIT),
+        Err(EAGAIN)
+    ));
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"rearmed"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"drop-four"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+}
+
+#[test]
+fn congestion_wake_follows_a_fault_on_the_last_receive() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"pending"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"drop-one"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(sockets.uevent_broadcast(b"drop-two"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+
+    assert!(matches!(
+        sockets.user_recvmsg_into(fd, &mut FailingSink, MSG_DONTWAIT),
+        Err(EFAULT)
+    ));
+    assert_eq!(sockets.uevent_queued(100), UEVENT_QUEUE_LEN - 1);
+    assert_eq!(sockets.uevent_broadcast(b"refill"), 0);
+    assert_eq!(sockets.uevent_broadcast(b"drop-three"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+
+    for _ in 0..(UEVENT_QUEUE_LEN - 1) {
+        sockets.user_recvmsg(fd, 128, MSG_DONTWAIT).unwrap();
+    }
+    assert_eq!(sockets.uevent_queued(100), 1);
+    assert!(matches!(
+        sockets.user_recvmsg_into(fd, &mut FailingSink, MSG_DONTWAIT),
+        Err(EFAULT)
+    ));
+    assert_eq!(sockets.uevent_queued(100), 0);
+
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"rearmed"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"drop-four"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+}
+
+#[test]
+fn no_enobufs_enable_clears_congestion_but_preserves_pending_error() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(fd, address(100, 1)).unwrap();
+    for _ in 0..UEVENT_QUEUE_LEN {
+        assert_eq!(sockets.uevent_broadcast(b"pending"), 0);
+    }
+    assert_eq!(sockets.uevent_broadcast(b"drop-one"), ENOBUFS);
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS, 1)
+        .unwrap();
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    assert_eq!(sockets.uevent_broadcast(b"drop-two"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(0));
+    sockets
+        .user_setsockopt(fd, SOL_NETLINK, NETLINK_NO_ENOBUFS, 0)
+        .unwrap();
+    assert_eq!(sockets.uevent_broadcast(b"drop-three"), ENOBUFS);
+    assert_eq!(sockets.user_socket_error(fd), Ok(-ENOBUFS));
+}
+
+#[test]
 fn cap_ack_option_tracks_valbool_without_group_allocation() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

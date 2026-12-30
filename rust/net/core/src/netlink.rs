@@ -39,6 +39,7 @@ pub const LINGER_HZ: u64 = 1000;
 pub const SOL_NETLINK: u32 = 270;
 pub const NETLINK_ADD_MEMBERSHIP: u32 = 1;
 pub const NETLINK_DROP_MEMBERSHIP: u32 = 2;
+pub const NETLINK_NO_ENOBUFS: u32 = 5;
 pub const NETLINK_LIST_MEMBERSHIPS: u32 = 9;
 pub const NETLINK_CAP_ACK: u32 = 10;
 pub const NETLINK_EXT_ACK: u32 = 11;
@@ -270,6 +271,8 @@ pub struct UserNetlinkSocket {
     pub cap_ack: bool,
     /// `NETLINK_F_EXT_ACK`, controlling extended-ACK TLV generation.
     pub ext_ack: bool,
+    /// `NETLINK_F_RECV_NO_ENOBUFS`, suppressing queue-overflow socket errors.
+    pub no_enobufs: bool,
     /// `sk_state`; netlink remains in `TCP_CLOSE` because listen is unsupported.
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.

@@ -346,6 +346,17 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with no retries. Other extended-error producers, other socket options, sysfs,
   allocation failure, listener RCU lifecycle, and the other SMP gates remain
   open. Evidence: `docs/evidence/smp-locking/netlink-ext-ack-20261231/`.
+- The bounded `NETLINK_NO_ENOBUFS` follow-up adds per-socket flag state and
+  the pinned first-transition queue-overflow error/congestion rules through
+  the existing listener caller. Image `ba341b4c…` passes `xtask verify`;
+  final workspace job `b9b547831906` passed 2,387 tests with no failures or
+  ignored cases, and the complete live differential is `DIFF-PASS` at 1,617
+  bytes per side. Matrix rerun `99097cc7f767` passed 20/20 (one `reg256` PIT
+  retry); the first failure is archived. Exact `sk_rcvbuf`/truesize accounting,
+  general unicast and ACK overflow,
+  broadcast-send-error returns, blocking waits, listener RCU lifecycle, and
+  the other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-no-enobufs-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

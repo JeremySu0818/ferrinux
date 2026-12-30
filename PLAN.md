@@ -18,7 +18,7 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded netlink EXT_ACK and NO_ENOBUFS evaluation
+## Current milestone: bounded netlink NO_ENOBUFS verification
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
@@ -28,8 +28,11 @@ remain bounded; do not reopen completed MPC extent/unknown-entry work.
 `NETLINK_CAP_ACK` passed image `dac90fee…` (matrix `4e84855d8fe0`), and bounded
 `NETLINK_EXT_ACK` passed image `ab13d11c…`, workspace `8d10d3495ad8` (2,382
 tests), four-scenario DIFF-PASS at 1,517 bytes per side, and matrix `c6f42b59dc15`
-(20/20, no retries). Next evaluate bounded `NETLINK_NO_ENOBUFS` for queue-full
-and congestion behavior through the existing listener caller. Other flags,
+(20/20, no retries). The bounded `NETLINK_NO_ENOBUFS` candidate image `ba341b4c…` passes
+`xtask verify`; final workspace `b9b547831906` passed 2,387 tests and live
+DIFF-PASS is 1,617 bytes per side. Matrix `99097cc7f767` passed 20/20 (one
+reg256 PIT retry); failed `556bcfa22a34` is archived. Finalize the evidence and
+commit this bounded unit. Other flags, exact receive-memory accounting,
 socket/sysfs, allocation failure, listener RCU, and the remaining SMP/RCU/IRQ/
 online gates stay open. `SO_PRIORITY` still needs live credentials.
 

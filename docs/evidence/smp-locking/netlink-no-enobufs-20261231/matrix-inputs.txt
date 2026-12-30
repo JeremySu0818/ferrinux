@@ -1,0 +1,9 @@
+# matrix job: 99097cc7f767 (exit 0; 20/20 DIFF-PASS)
+# image: ba341b4ced7eb3f741f582a25a04028e36a20afefa4f5c5be414a8fe4b181d75
+# launch inputs: build-inputs.txt and workspace-final-inputs.txt (four changed Rust inputs)
+# no Rust input or image changed after matrix launch; subsequent edits are evidence-only
+# raw boots: 8 final logs; comparisons: 20; all final logs reached completion
+# attempts: reg256 required attempt 2 after a PIT failure/timeout; all other boots succeeded on attempt 1
+# validator: MATRIX-VALIDATE-PASS; matrix-validation.txt preserves the result
+# matrix logs archive sha256: 5789e1d04da05853e8d79536def26acbc3f8b0a3048d0befea496dd49f7247ad
+# first failed matrix: 556bcfa22a34 (18/20; transient flag512 capture gap; preserved under matrix-failed/)

@@ -1,0 +1,15 @@
+# candidate rust image: ba341b4ced7eb3f741f582a25a04028e36a20afefa4f5c5be414a8fe4b181d75
+# build job: 5f61f870c765 (exit 0; absolute record path; raw log and record preserved)
+# failed build job: 2e9d2915a8c2 (relative record path; evidence under build-failed/)
+# verify: exit 0; verify.log sha256 b821e6cb719bb92293dbc83a4435687ee5f0cbd74eaccad47c2e5e85b90f19f5
+# final workspace job: b9b547831906 (exit 0; 2387 passed, 0 failed, 0 ignored)
+# comparison: DIFF-PASS; complete transcript 1617 bytes per side; comparison.txt sha256 a6b9464df6f9ac0c4ce852ae6684dc2ae4cb8baff1e68b7843d4932a278f758a
+# reference-after log.gz sha256: 3f71cbb273b12918d446f81e1e63b8b2157812adf0d729585087bdd03e47c73d
+# rust-after log.gz sha256: 47e9e16da3d0fa6e3006528194adc27aef0fd1b897e03698f29736f3f85eb9b4
+# probe source sha256: 42c1bba375a97e8ada7995f9fdb60f1e7485b3b72b24431799cd6b1a2092ce1e
+# probe initramfs sha256: 4e2df81979ceb3872fab350df569a28869a7d3eb23aa461fbea3bda38bfa3ca3
+# build record sha256: 9714376a8d9206f89d5f53d748b596fec394461a682c0773c07416bc1b89fb02
+# build log sha256: f29b7fe1fcb61305e48dbee5542cc8929db18ce70d3031c8ddc3688a97642d84
+# failed matrix job: 556bcfa22a34 (18/20; transient flag512 capture gap; archive under matrix-failed/)
+# final matrix job: 99097cc7f767 (exit 0; 20/20 DIFF-PASS; reg256 one PIT retry)
+# matrix logs archive sha256: 5789e1d04da05853e8d79536def26acbc3f8b0a3048d0befea496dd49f7247ad

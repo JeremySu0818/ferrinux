@@ -1,0 +1,28 @@
+Failed matrix 556bcfa22a34: exit 1, 18/20 DIFF-PASS.
+
+The only failed comparisons were flag512 check_meminfo and flag512
+check_rcu_window. The flag512 serial log has 125 lines and jumps directly from
+`..TIMER` at line 122 to `FERRINUX-INIT: initramfs init started` at line 123;
+it has no `Memory:` line and no panic-model sentinel. The other seven final
+boots reached the completion sentinel. flag2048 required one permitted PIT
+retry; all other boots used one attempt.
+
+Fresh controls with the same Q35/512M/four-CPU/meminfo conditions were run for
+both the preserved pre-change image ab13d11c… and the candidate ba341b4c….
+Both reached orderly shutdown and both check_meminfo and check_rcu_window
+returned DIFF-PASS. The candidate control has 390 lines and includes the
+Memory line at line 150. Thus the failed matrix capture has a serial-window
+gap, not a demonstrated deterministic netlink regression. The controls and
+their raw checker outputs are preserved here; the failed matrix archive is
+matrix-logs.tar.gz (sha256 077cb711cc4f3b127b7596552c268361b06335ad40fd189f8dbe921297965ec3).
+
+The matrix remains unverified until a fresh full-matrix run passes. No Rust
+input or image was changed after the failed run.
+
+The validator initially looked for `.log.meta`; final matrix metadata is `.meta`.
+It was corrected and passes a synthetic 20-check positive control and rejects a
+missing completion sentinel in the negative control.
+
+Final rerun `99097cc7f767` passed 20/20 on the unchanged image. Its archive and
+attempt ledger are in `../matrix-logs.tar.gz` and `../matrix-attempts.txt`;
+`reg256` required one permitted PIT retry.

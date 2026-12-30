@@ -14,9 +14,9 @@ use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
     UserMembershipList, UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT,
     LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK,
-    NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN,
-    NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC,
-    SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
+    NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NETLINK_NO_ENOBUFS, NLMSGERR_ATTR_MSG, NLMSG_ERROR,
+    NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST,
+    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -214,6 +214,10 @@ pub struct UeventListener {
     pub groups: u32,
     queue: [UeventMessage; UEVENT_QUEUE_LEN],
     pending_error: Option<i32>,
+    /// Mirror of the bound socket's `NETLINK_F_RECV_NO_ENOBUFS` flag.
+    no_enobufs: bool,
+    /// `NETLINK_S_CONGESTED`, set only by the first overflow transition.
+    congested: bool,
     head: usize,
     len: usize,
 }
@@ -225,8 +229,27 @@ impl UeventListener {
             groups,
             queue: core::array::from_fn(|_| UeventMessage::ZERO),
             pending_error: None,
+            no_enobufs: false,
+            congested: false,
             head: 0,
             len: 0,
+        }
+    }
+
+    /// `netlink_overrun`: only the first congested transition publishes
+    /// `ENOBUFS`; drop accounting remains with the broadcast caller.
+    fn overrun(&mut self) {
+        if !self.no_enobufs && !self.congested {
+            self.congested = true;
+            self.pending_error = Some(ENOBUFS);
+        }
+    }
+
+    /// `netlink_rcv_wake`: congestion is cleared only by an empty receive
+    /// queue. The waitqueue itself is outside the bounded scheduler model.
+    fn receive_wake(&mut self) {
+        if self.len == 0 {
+            self.congested = false;
         }
     }
 }
@@ -274,6 +297,19 @@ impl NetlinkSockets {
         self.user_sockets
             .iter()
             .position(|slot| slot.is_some_and(|socket| socket.fd == fd))
+    }
+
+    /// Keep the listener's delivery-side flag in step with the bound socket.
+    /// Binding does not itself clear an existing congestion transition.
+    fn sync_listener_no_enobufs(&mut self, portid: u32, enabled: bool) {
+        if let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|listener| listener.portid == portid)
+        {
+            listener.no_enobufs = enabled;
+        }
     }
 
     fn portid_in_use(&self, portid: u32) -> bool {
@@ -370,6 +406,7 @@ impl NetlinkSockets {
             ngroups: 0,
             cap_ack: false,
             ext_ack: false,
+            no_enobufs: false,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
             max_pacing_rate: u64::MAX,
@@ -412,6 +449,7 @@ impl NetlinkSockets {
             }
             socket.groups = groups;
             self.user_sockets[index] = Some(socket);
+            self.sync_listener_no_enobufs(socket.portid, socket.no_enobufs);
             return Ok(());
         }
 
@@ -444,6 +482,7 @@ impl NetlinkSockets {
         socket.portid = portid;
         socket.groups = groups;
         self.user_sockets[index] = Some(socket);
+        self.sync_listener_no_enobufs(socket.portid, socket.no_enobufs);
         Ok(())
     }
 
@@ -557,8 +596,8 @@ impl NetlinkSockets {
         })
     }
 
-    /// Read one bounded `SOL_NETLINK` flag from the socket record.  CAP_ACK and
-    /// EXT_ACK are supported; other options retain ENOPROTOOPT.
+    /// Read one bounded `SOL_NETLINK` flag from the socket record.  CAP_ACK,
+    /// EXT_ACK and NO_ENOBUFS are supported; other options retain ENOPROTOOPT.
     pub fn user_netlink_flag(&self, fd: u32, level: u32, optname: u32) -> Result<i32, i32> {
         self.check_socket_fd(fd)?;
         if level != SOL_NETLINK {
@@ -569,6 +608,7 @@ impl NetlinkSockets {
         match optname {
             NETLINK_CAP_ACK => Ok(socket.cap_ack as i32),
             NETLINK_EXT_ACK => Ok(socket.ext_ack as i32),
+            NETLINK_NO_ENOBUFS => Ok(socket.no_enobufs as i32),
             _ => Err(ENOPROTOOPT),
         }
     }
@@ -576,8 +616,8 @@ impl NetlinkSockets {
     /// Add or drop one group membership without replacing the socket's port ID
     /// or receive queue.  An unbound socket retains the mask for `getname`; a
     /// subsequent bind replaces it with the bind address's mask, as in Linux.
-    /// CAP_ACK and EXT_ACK use the same common value import but do not allocate
-    /// groups.
+    /// CAP_ACK, EXT_ACK and NO_ENOBUFS use the same common value import but do
+    /// not allocate groups.
     pub fn user_setsockopt(
         &mut self,
         fd: u32,
@@ -588,19 +628,43 @@ impl NetlinkSockets {
         self.check_socket_fd(fd)?;
         let membership = optname == NETLINK_ADD_MEMBERSHIP || optname == NETLINK_DROP_MEMBERSHIP;
         if level != SOL_NETLINK
-            || (!membership && optname != NETLINK_CAP_ACK && optname != NETLINK_EXT_ACK)
+            || (!membership
+                && !matches!(
+                    optname,
+                    NETLINK_CAP_ACK | NETLINK_EXT_ACK | NETLINK_NO_ENOBUFS
+                ))
         {
             return Err(ENOPROTOOPT);
         }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
-        if optname == NETLINK_CAP_ACK || optname == NETLINK_EXT_ACK {
+        if matches!(
+            optname,
+            NETLINK_CAP_ACK | NETLINK_EXT_ACK | NETLINK_NO_ENOBUFS
+        ) {
             if optname == NETLINK_CAP_ACK {
                 socket.cap_ack = value != 0;
-            } else {
+            } else if optname == NETLINK_EXT_ACK {
                 socket.ext_ack = value != 0;
+            } else {
+                socket.no_enobufs = value != 0;
             }
             self.user_sockets[index] = Some(socket);
+            if optname == NETLINK_NO_ENOBUFS && socket.bound {
+                if let Some(listener) = self
+                    .uevent_listeners
+                    .iter_mut()
+                    .flatten()
+                    .find(|listener| listener.portid == socket.portid)
+                {
+                    listener.no_enobufs = socket.no_enobufs;
+                    if socket.no_enobufs {
+                        // The pinned option clears congestion on every nonzero
+                        // set, but deliberately leaves an existing sk_err.
+                        listener.congested = false;
+                    }
+                }
+            }
             return Ok(());
         }
         // The pinned operation reallocates the group array before validating
@@ -803,7 +867,7 @@ impl NetlinkSockets {
                 continue;
             }
             if listener.len == UEVENT_QUEUE_LEN {
-                listener.pending_error = Some(ENOBUFS);
+                listener.overrun();
                 dropped += 1;
                 continue;
             }
@@ -1072,9 +1136,70 @@ impl NetlinkSockets {
         Ok(listener.pending_error.take().map_or(0, |error| -error))
     }
 
+    /// Apply the receive-side half of `netlink_rcv_wake` after the operation
+    /// reaches the pinned `out` label. The scheduler wakeup remains unsupported.
+    fn user_recv_wake(&mut self, fd: u32) {
+        let Some(index) = self.find_user_socket(fd) else {
+            return;
+        };
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if !socket.bound {
+            return;
+        }
+        if let Some(listener) = self
+            .uevent_listeners
+            .iter_mut()
+            .flatten()
+            .find(|listener| listener.portid == socket.portid)
+        {
+            listener.receive_wake();
+        }
+    }
+
+    /// Whether the bounded receive control flow reaches `netlink_rcv_wake`.
+    /// MSG_OOB and the unsupported blocking wait return before that label.
+    fn user_recvmsg_wake_needed(&self, fd: u32, flags: i32) -> bool {
+        if flags & MSG_OOB != 0 {
+            return false;
+        }
+        let Some(index) = self.find_user_socket(fd) else {
+            return false;
+        };
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        if !socket.bound {
+            return false;
+        }
+        let Some(listener) = self
+            .uevent_listeners
+            .iter()
+            .flatten()
+            .find(|listener| listener.portid == socket.portid)
+        else {
+            return false;
+        };
+        listener.pending_error.is_some()
+            || listener.len != 0
+            || socket.nonblocking
+            || flags & MSG_DONTWAIT != 0
+    }
+
     /// Peek or remove the oldest message for a bound user socket, preserving the
     /// distinction between copied bytes, truncation, and the return value.
     pub fn user_recvmsg(&mut self, fd: u32, capacity: usize, flags: i32) -> Result<UserRecv, i32> {
+        let wake = self.user_recvmsg_wake_needed(fd, flags);
+        let result = self.user_recvmsg_inner(fd, capacity, flags);
+        if wake {
+            self.user_recv_wake(fd);
+        }
+        result
+    }
+
+    fn user_recvmsg_inner(
+        &mut self,
+        fd: u32,
+        capacity: usize,
+        flags: i32,
+    ) -> Result<UserRecv, i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
         if flags & MSG_OOB != 0 {
@@ -1115,7 +1240,7 @@ impl NetlinkSockets {
     /// Receive into a validated scatter/gather sink.  Queue removal or peek
     /// happens before the sink write, exactly as in the existing syscall path;
     /// a write fault therefore leaves a peeked datagram queued but consumes a
-    /// normal datagram.
+    /// normal datagram. The congestion wake follows the sink copy as in Linux.
     pub fn user_recvmsg_into(
         &mut self,
         fd: u32,
@@ -1123,11 +1248,24 @@ impl NetlinkSockets {
         flags: i32,
     ) -> Result<UserRecv, i32> {
         self.check_socket_fd(fd)?;
-        let result = self.user_recvmsg(fd, sink.len(), flags)?;
-        if result.copied != 0 {
-            sink.write(&result.message.as_bytes()[..result.copied])?;
+        let wake = self.user_recvmsg_wake_needed(fd, flags);
+        let result = self.user_recvmsg_inner(fd, sink.len(), flags);
+        let write_result = match &result {
+            Ok(received) if received.copied != 0 => {
+                sink.write(&received.message.as_bytes()[..received.copied])
+            }
+            _ => Ok(()),
+        };
+        if wake {
+            self.user_recv_wake(fd);
         }
-        Ok(result)
+        match result {
+            Ok(received) => {
+                write_result?;
+                Ok(received)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Set `SO_MAX_PACING_RATE` with the pinned status transition and rate
@@ -1289,7 +1427,7 @@ impl NetlinkSockets {
                 continue;
             }
             if listener.len == UEVENT_QUEUE_LEN {
-                listener.pending_error = Some(ENOBUFS);
+                listener.overrun();
                 overflow = true;
                 dropped += 1;
                 continue;

@@ -1,0 +1,14 @@
+comparisons=20 final_logs=8 reached_model=8
+attempts:
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=2 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+retries_or_nonfirst_finals= 1
+MATRIX-VALIDATE-FAIL
+cmp-flag-512-check_meminfo.txt: missing DIFF-PASS
+cmp-flag-512-check_rcu_window.txt: missing DIFF-PASS

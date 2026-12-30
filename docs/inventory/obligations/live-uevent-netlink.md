@@ -276,6 +276,18 @@ or ignored cases, and the complete four-scenario differential is `DIFF-PASS` at
 Evidence: `docs/evidence/smp-locking/netlink-ext-ack-20261231/`. Other extended-
 error producers and the other gates remain open.
 
+The bounded `NETLINK_NO_ENOBUFS` follow-up adds per-socket flag state and the
+pinned first-transition queue-overflow error/congestion rules through the
+existing listener caller. Image `ba341b4c…` passes `xtask verify`; final
+workspace job `b9b547831906` passed 2,387 tests with no failures or ignored
+cases, and the complete live differential is `DIFF-PASS` at 1,617 bytes per
+side. Matrix rerun `99097cc7f767` passed 20/20 (one `reg256` PIT retry);
+the first failure is archived. The fixed
+listener queue is not exact `sk_rcvbuf`/truesize accounting; general unicast
+and ACK overflow, broadcast-send-error returns, blocking waits, and the other
+gates remain open. Evidence:
+`docs/evidence/smp-locking/netlink-no-enobufs-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

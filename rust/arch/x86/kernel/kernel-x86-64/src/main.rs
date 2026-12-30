@@ -38520,7 +38520,8 @@ impl InitSyscallSink {
         }
         if level == net_core::netlink::SOL_NETLINK
             && (optname == net_core::netlink::NETLINK_CAP_ACK
-                || optname == net_core::netlink::NETLINK_EXT_ACK)
+                || optname == net_core::netlink::NETLINK_EXT_ACK
+                || optname == net_core::netlink::NETLINK_NO_ENOBUFS)
         {
             if len < 4 {
                 // The flag callback rejects a short input before replacing
