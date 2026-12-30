@@ -66,3 +66,33 @@ for logs, driver, receipts and matrix. Clippy and changed-file rustfmt
 passed. Crate-wide fmt reported 48 files byte-identical to the parent,
 outside this patch. An intermediate callback test used an overlong HID
 and returned DevIdsLimit. The corrected test uses short keys.
+
+## Recovered workspace evidence
+
+The initial checkout had 244 untracked files. The archives retain
+repository-relative names, modes and original bytes. All members were
+compared against the loose files before relocation. No ignore rule changed.
+Historical logs may refer to the archived dist paths.
+
+| Archive | Members | SHA-256 |
+| --- | ---: | --- |
+| build-records.tar.gz | 146 | f24467730b4fd47794c9922dfd40206cf426861f2a6b8cd4ab5c7f7c148a6cc9 |
+| prior-attempts.tar.gz | 98 | 013e577ade9dc2ae76cb502a32eb94db4b85f5ef23fd0ec13c7ec7fc56ceacb0 |
+
+The second archive includes 89 ACPI attempts, three hotplug recovery files
+and six earlier IDA artifacts. Retain failures and superseded attempts as
+history only. Inspect a file with `tar -xOf ARCHIVE REPOSITORY_PATH`.
+
+Across the original range and these loose files, 657 JSON files parsed
+and 288 gzip streams decompressed. These checks establish readability only.
+All 85 per-commit Rust diffs were screened for changes to unsafe operations
+and removed assertions or error paths. 52 commits touched Rust. The scan
+does not establish correctness. Prioritize d73a9fca, f6a58168 and 96fc6b4e
+for remaining callback, PIC and device access review.
+
+Additional source checks covered the early command line NUL boundary
+(cmdline_copy strips it before NextArg), default MPC IRQ exclusions and
+type 5 ELCR short-circuit order. Type 2 still lacks an IRQ0 cfg. The pin
+reads cfg->vector at io_apic.c:2086, while f7b_check_timer stops with
+timer-no-cfg. Keep the external fault discrepancy open. The SLUB delivery
+claim flags and unwind guard still need a full concurrent caller review.
