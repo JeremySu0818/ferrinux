@@ -13,10 +13,10 @@ Open: CRNG, allocation/listener-RCU, general socket/sysfs, SO_PRIORITY credentia
 exact SO_RCVBUF/runtime sysctls/qdisc, heterogeneous AP, full RCU/IRQ/online/SMP,
 MADT/type-2 IRQ0 raw-NULL mismatch, DMA/SCSI, arbitrary kernfs names, and other
 SMP gates. No general socket/sysfs, randomized CRNG, full RCU/IRQ/online, or SMP
-parity is claimed. Committed as `e946beff`. SO_WIFI_STATUS image `6dcd4c1d…` passes
-`xtask verify`; workspace `1dfbb1532c1e` passed 2,389 tests (debug and release);
-live DIFF-PASS: 548 bytes; matrix `a8529499c8d5` passed 20/20. Next: commit;
-WiFi ancillary delivery and other gates stay open.
+parity is claimed. Committed as `a3dfd1c1`. SO_NOFCS image `305fe2c0…` passes
+`xtask verify`; workspace `7c643b17e8cc` and a full release run passed 2,390
+tests; live DIFF-PASS is 536 bytes per side; matrix `00c495a58677` passed 20/20.
+Next: finalize and commit this bounded unit; FCS behavior and the other gates stay open.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395
