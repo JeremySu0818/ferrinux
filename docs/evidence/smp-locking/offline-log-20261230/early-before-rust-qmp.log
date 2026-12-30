@@ -1,0 +1,14 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+deleting-before-init smp: Brought up 1 node, 3 CPUs
+device-del {'return': {}}
+event-or-response {'timestamp': {'seconds': 1798618353, 'microseconds': 588632}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event-or-response {'timestamp': {'seconds': 1798618353, 'microseconds': 589759}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event-or-response {'timestamp': {'seconds': 1798618353, 'microseconds': 590915}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+cpus-after-delete {'return': [{'thread-id': 3676255, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 3676259, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}]}
+event {'timestamp': {'seconds': 1798618361, 'microseconds': 586806}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial [    0.307695] smp: Brought up 1 node, 3 CPUs
+serial [    0.355227] smpboot: CPU 1 is now offline
+serial [    0.396475] FERRINUX-PANIC-MODEL: acpi events end-sci-count out of model 0x0

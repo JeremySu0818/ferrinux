@@ -1,0 +1,22 @@
+Early CPU1 deletion probe (halt-at-init initramfs, -smp 3,maxcpus=4)
+
+The probe deletes /machine/unattached/device[2] immediately after
+`smp: Brought up 1 node, 3 CPUs`, before init, and reads the live masks through
+QMP HMP.  Raw streams are early-masks-{reference,rust}-{qmp,serial}.log; the
+probe is early_state_masks.py.  Image under test:
+b95441e170c28cbe5c0c54c3eb9533b3e58959175259bf04f602bcbabddd6b6e.
+
+stage       reference possible/present/online   Rust possible/present/online
+before      0x7 / 0x7 / 0x7                  0x7 / 0x7 / 0x7
+after delete 0x7 / 0x7 / 0x7                 0x7 / 0x5 / 0x5
+
+Reference: CPU1 remains in query-cpus-fast, reaches HALT-INIT: ready, and emits
+no offline message.  Rust: QMP reports the delete events, CPU1 is absent after
+ deletion, and the serial stream reaches FERRINUX-PANIC-MODEL: acpi events
+gpe-signal out of model 0x0 (another run used end-sci-count; the sentinel family
+is the same open ACPI path).  Both QEMU processes were quit by the host with
+return code 0.
+
+This is an observed early-removal mismatch, not a passing differential and not
+validation of the running-only logging predicate.  The running remove/reinsert
+probe is the separate valid differential documented in README.md.

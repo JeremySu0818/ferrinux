@@ -1,0 +1,22 @@
+Matrix job: 84dd35790e58 (exit 0, live snapshot, HEAD 07f280b555252dbb3d91a8286d16891ac89ae2ad)
+Command: env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh offline-log-system-running-final-20261230
+Candidate image: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Candidate image SHA-256: b95441e170c28cbe5c0c54c3eb9533b3e58959175259bf04f602bcbabddd6b6e
+Tested Rust source blob: 4f63c3279351bf11453fc77ba2d7c977144dcb2d
+Tested source path: rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+Build record: system-running-build-record.json
+Build record SHA-256: 15e87b14e909296780f339bf9a8234ee397bdd77b4c8636f26236aa9ed9c211c
+Initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+Initramfs SHA-256: 702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+QEMU SHA-256: 30e4df64e659597827b767a67e6442fbab6f76e20040484027c6917b71f8eb08
+Golden inputs:
+  tests/golden/reference-m256-boot.log SHA-256 4300842b350c4d95c98da371d6108c043db070ccd2bda9244bc60f8fbf2840d2
+  tests/golden/reference-m512-boot.log SHA-256 ac4b98d74d69295a36c68c7da3420581b1d9d1f42bfab0a0d19848874b294027
+  tests/golden/reference-defconfig-boot.log SHA-256 d168fef6dd155e9a0eebc46b72858b906f61edd4a3f37667bc173a931a41bbde
+  tests/golden/reference-m4096-boot.log SHA-256 79e04d3a0788afa12c71dd3601489ae3d6a4eb0c3e6eb7cbf34f65ce0d77d140
+Raw driver log: system-running-matrix-driver.log
+Raw matrix output: system-running-matrix-final/ (20 cmp-*.txt files, eight logs and metadata, attempts and runner receipts)
+Result inspected before ACK: 20/20 DIFF-PASS; eight first-attempt boots reached
+FERRINUX-INIT: done, requesting orderly shutdown; no model panic, offline, or
+hot-add message; all metadata names the candidate image hash above and qemu_exit=99.

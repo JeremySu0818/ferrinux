@@ -1,0 +1,33 @@
+Offline cleanup logging validation — current image b95441e170c28cbe5c0c54c3eb9533b3e58959175259bf04f602bcbabddd6b6e
+
+Build: job f68714078311, exit 0; build record system-running-build-record.json.
+Workspace: job f77f390edc45, exit 0; 384 result rows, 2248 passed, 0 failed,
+0 ignored; staged and worktree source blob 4f63c3279351bf11453fc77ba2d7c977144dcb2d.
+Formatting: from rust/, cargo fmt --check -p kernel-x86-64 exited 0; the raw log
+is system-running-fmt.log.  A repository-wide cargo fmt --all -- --check attempt
+also found pre-existing formatting differences in unrelated files; its output is
+preserved as repo-fmt-attempt.log and was not used to alter those files.
+Lint: from rust/, CARGO_BUILD_JOBS=24 cargo clippy --locked -p kernel-x86-64
+--target x86_64-unknown-none --all-targets exited 0 with the same 45-warning
+multiset as the prior baseline; raw log system-running-clippy.log.
+Image: cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin exited 0;
+raw log system-running-verify.log.
+Running differential: reference and candidate both emitted the offline and hot-add
+messages, matched possible/present/online masks and QMP events, and exited 0;
+raw logs system-running-remove-*.log.
+Normal controls: both ordinary boots reached RAN-TO-END with four CPUs and no
+offline/hot-add message; raw logs system-running-normal-*.
+Matrix: job 84dd35790e58 exited 0 with 20/20 DIFF-PASS and eight first-attempt
+complete boots; raw output system-running-matrix-final/ and receipt
+system-running-matrix-job.json.
+Early diagnostic: with the halt-at-init initramfs, the reference leaves all
+masks at 0x7 and CPU1 present; the current candidate changes present/online to
+0x5 and stops at FERRINUX-PANIC-MODEL: acpi events gpe-signal out of model 0x0
+in the latest run.  Early removal admission is therefore an open mismatch, not
+a passing differential or validation of the running-only predicate.  Raw
+mask-probe logs are early-masks-*.log; the earlier quick probes are timing
+diagnostics only.
+
+No production outgoing-CPU RCU/uevent, complete system-state enum, general
+hotplug, scheduler/IRQ, MSI/proc/sysfs, full C warning-stack/register, or other
+SMP parity claim is made.  smp remains active/recheck.

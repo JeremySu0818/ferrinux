@@ -1,0 +1,23 @@
+{
+  "id": "aacb6b5d30ec",
+  "state": "passed",
+  "started": 1798618225.9678204,
+  "head": "07f280b555252dbb3d91a8286d16891ac89ae2ad",
+  "snapshot": "live",
+  "why": "Run the offline cleanup logging full Q35 matrix",
+  "work": "Audit all 20 comparisons and eight complete boot logs",
+  "resume": "Preserve the matrix receipt and complete the offline-logging review",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh offline-log-final-20261230",
+  "log": "/tmp/opencode/offline-log-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3671524,
+  "exit": 0,
+  "ended": 1798618241.2932675,
+  "delivered_at": 1798618241.5346704
+}

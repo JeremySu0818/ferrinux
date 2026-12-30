@@ -1,0 +1,23 @@
+{
+  "id": "f77f390edc45",
+  "state": "passed",
+  "started": 1798618397.991267,
+  "head": "07f280b555252dbb3d91a8286d16891ac89ae2ad",
+  "snapshot": "live",
+  "why": "Run the running-state offline logging workspace gate",
+  "work": "Inspect all test counts and exact staged inputs",
+  "resume": "Preserve the corrected workspace receipt",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/offline-log-20261230/workspace-system-running.log.gz",
+  "log": "/tmp/opencode/offline-log-system-running-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3678110,
+  "exit": 0,
+  "ended": 1798618409.6230197,
+  "delivered_at": 1798618409.7970402
+}

@@ -27956,6 +27956,12 @@ static mut F13_NOTIFY_LEN: usize = 0;
 /// latest drain's errors rather than turning them into a GPE evaluation error.
 static mut F13_NOTIFY_LAST_ERROR: Option<F13NotificationError> = None;
 static mut F13_NOTIFY_LAST_OST_ERROR: Option<AcpiErr> = None;
+/// The `system_state == SYSTEM_RUNNING` predicate used by
+/// `arch_cpuhp_cleanup_dead_cpu` (smpboot.c:1137-1138).  The other system
+/// states are not needed by this caller; the running transition is published
+/// after initmem finalization and before `run_init` (init/main.c:1582-1596).
+static F13_SYSTEM_RUNNING: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 /// `acpi_sci_irq` + `acpi_irq_handler`/`acpi_irq_context`
 /// (osl.c:72/:92-93).
@@ -29265,6 +29271,16 @@ fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13Notifica
                 zonelist.as_slice(),
             )?;
             F21_ONLINE.fetch_and(!(1u64 << note.cpu), core::sync::atomic::Ordering::SeqCst);
+            // arch_cpuhp_cleanup_dead_cpu follows the successful AP dead
+            // report and emits only in SYSTEM_RUNNING.  A boot-time GPE
+            // notification must not acquire a synthetic offline message.
+            if F13_SYSTEM_RUNNING.load(core::sync::atomic::Ordering::SeqCst) {
+                record(|co| {
+                    co.bytes(b"smpboot: CPU ");
+                    co.dec_width(note.cpu as u64, 0);
+                    co.bytes(b" is now offline");
+                });
+            }
             note.phase = 2;
         }
         2 => {
@@ -36246,6 +36262,11 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // image (contiguous sections) and stay silent.
     free_initmem();
     mark_readonly();
+
+    // init/main.c:1596 publishes SYSTEM_RUNNING after initmem finalization
+    // and before the init process is started.  Keep the predicate false
+    // during the preceding boot-time GPE/notification paths.
+    F13_SYSTEM_RUNNING.store(true, core::sync::atomic::Ordering::SeqCst);
 
     // Run /init (init/main.c: run_init_process): load the
     // initramfs /init ELF into the identity-mapped user

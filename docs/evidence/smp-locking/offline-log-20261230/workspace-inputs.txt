@@ -1,0 +1,21 @@
+Base: 07f280b555252dbb3d91a8286d16891ac89ae2ad
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged input:
+:100644 100644 81c136f2cfc82d95855e6eef5071e06b3694e368 8861d3a07f1d2074b1b01ef6d83e3afdaacbab00 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+Current index blob: 8861d3a07f1d2074b1b01ef6d83e3afdaacbab00
+Current worktree blob: 8861d3a07f1d2074b1b01ef6d83e3afdaacbab00
+Workspace command: cd rust && cargo test --workspace --locked
+Workspace job: 4d2f4108447e (exit 0)
+Workspace raw log: workspace.log (Exit 0)
+Workspace test results: 384 rows; 2248 passed; 0 failed; 0 ignored
+Workspace compressed log SHA-256: 8b399f5657a1146be83cac8f8703469628f1545f690eaea8b5d090df428b9fcf
+Build job: 2702a0bf25ca (exit 0)
+Build command: cargo run --locked -p xtask -- build --milestone offline-log-work --record build-record-offline-log-work-20261230.json
+Build record SHA-256: d73fff1992fdb018a1a9f7a75f8ecf21c61a0ab77f9d5fa08d48ef851db074b0
+Rust image: dist/ferrinux-mb1-x86_64.bin
+Rust image SHA-256: 35471463304297e9cfa6bf9464ea5579d4ed75be1642613e80403c77f08f3cea
+Reference kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Raw build and workspace job logs are preserved beside this file.  These are
+build/workspace results only; the corrected remove/reinsert differential and
+fresh Q35 matrix remain pending.

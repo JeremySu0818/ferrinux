@@ -60,6 +60,15 @@ The following remain open and must not be inferred from that result:
    transition, scheduler/IRQ interleaving, and other SMP gates remain open.
    Evidence: `docs/evidence/smp-locking/hotadd-scan-20261230/`.
 
+8. Offline cleanup logging and early notification state.  The current candidate
+   models the `SYSTEM_RUNNING` predicate and matches the running remove/reinsert
+   differential, including masks, QMP events, hot-add, and offline messages;
+   its workspace and Q35 matrix pass.  In the early mask probe the reference
+   retains CPU1 while Rust removes it and reaches an ACPI model panic; early
+   removal admission, the complete system-state enum, production outgoing-CPU
+   RCU/uevent, and other hotplug gates remain open.
+   Evidence: `docs/evidence/smp-locking/offline-log-20261230/`.
+
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not
 close any of the items above.

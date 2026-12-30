@@ -124,6 +124,7 @@
         "docs/evidence/smp-locking/initrd-scan-20261230/final/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/",
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
+        "docs/evidence/smp-locking/offline-log-20261230/",
         "docs/evidence/smp-locking/duplicate-madt-20261230/",
         "docs/evidence/smp-locking/mps-pic-20261230/",
         "docs/evidence/smp-locking/late-mpc-20261230/",
@@ -408,6 +409,7 @@
         "docs/evidence/smp-locking/initrd-scan-20261230/final/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/",
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
+        "docs/evidence/smp-locking/offline-log-20261230/",
         "docs/evidence/smp-locking/duplicate-madt-20261230/"
       ]
     },

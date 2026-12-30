@@ -1,0 +1,4 @@
+[run_kernel] kernel:    dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/offline-log-normal/offline-log-normal-rust-20261230T081003Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

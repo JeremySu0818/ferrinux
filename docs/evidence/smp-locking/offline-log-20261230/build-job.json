@@ -1,0 +1,23 @@
+{
+  "id": "2702a0bf25ca",
+  "state": "passed",
+  "started": 1798618028.9312625,
+  "head": "07f280b555252dbb3d91a8286d16891ac89ae2ad",
+  "snapshot": "live",
+  "why": "Build the offline cleanup logging candidate",
+  "work": "Inspect the build and rerun remove/reinsert differential",
+  "resume": "Preserve the offline logging evidence",
+  "command": "cargo run --locked -p xtask -- build --milestone offline-log-work --record build-record-offline-log-work-20261230.json",
+  "log": "/tmp/opencode/offline-log-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3660804,
+  "exit": 0,
+  "ended": 1798618043.6635287,
+  "delivered_at": 1798618043.864368
+}

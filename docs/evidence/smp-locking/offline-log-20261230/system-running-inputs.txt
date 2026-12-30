@@ -1,0 +1,25 @@
+Base: 07f280b555252dbb3d91a8286d16891ac89ae2ad
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged input:
+:100644 100644 81c136f2cfc82d95855e6eef5071e06b3694e368 4f63c3279351bf11453fc77ba2d7c977144dcb2d M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+Current index blob: 4f63c3279351bf11453fc77ba2d7c977144dcb2d
+Current worktree blob: 4f63c3279351bf11453fc77ba2d7c977144dcb2d
+Workspace job: f77f390edc45 (exit 0)
+Workspace command: cd rust && cargo test --workspace --locked
+Workspace results: 384 test-result rows; 2248 passed; 0 failed; 0 ignored; Exit 0
+Workspace raw log SHA-256: 8f77daf77d0946813c9321e133f9f78717256603bd4cfd96ff7bd8f436c15907
+Workspace compressed log SHA-256: 5c36aa4cd3b7389dc493cb99b4e9ca8f30272eec2e856df34e793c4fce9ee95c
+Build job: f68714078311 (exit 0)
+Build command: cargo run --locked -p xtask -- build --milestone offline-log-system-running-work --record build-record-offline-log-system-running-work-20261230.json
+Build record: system-running-build-record.json
+Build record SHA-256: 15e87b14e909296780f339bf9a8234ee397bdd77b4c8636f26236aa9ed9c211c
+Candidate image: dist/ferrinux-mb1-x86_64.bin
+Candidate image SHA-256: b95441e170c28cbe5c0c54c3eb9533b3e58959175259bf04f602bcbabddd6b6e
+Raw build log SHA-256: 30b7804753168f0af9ec45d80f4a845e14584db9f0400e9624792622b929fd62
+Raw workspace-job log SHA-256: c483cbbd5b38da9e924ddb588eea1443f4ab571a14e8162fd3ea4d3e0dcd28ba
+These receipts cover the running-state predicate candidate.  The running and
+early remove/reinsert probes, ordinary controls, image verification, target
+lint, and fresh matrix have been run on this image.  The running differential
+and 20/20 matrix pass are recorded in README.md.  The early mask probe is not
+acceptance evidence: the reference leaves CPU1 present while Rust removes it and
+panics; see README.md and early-masks-*.log.

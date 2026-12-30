@@ -1,0 +1,15 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+deleting-before-init smp: Brought up 1 node, 3 CPUs
+device-del {'return': {}}
+event-or-response {'timestamp': {'seconds': 1798619004, 'microseconds': 821781}, 'event': 'SHUTDOWN', 'data': {'guest': True, 'reason': 'guest-shutdown'}}
+post-delete-query-unavailable BrokenPipeError(32, 'Broken pipe')
+qemu-rc 99
+qemu-stderr 
+serial [    0.535392] smp: Brought up 1 node, 3 CPUs
+serial [    1.302721] Run /init as init process
+serial FERRINUX-INIT: initramfs init started
+serial FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+serial FERRINUX-INIT: done, requesting orderly shutdown
+Exception ignored while finalizing file <_io.TextIOWrapper name=4 encoding='UTF-8'>:
+BrokenPipeError: [Errno 32] Broken pipe
