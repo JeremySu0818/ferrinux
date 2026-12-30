@@ -160,6 +160,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   unknown-group-clearing interpretation. General socket/sysfs, large datagrams,
   randomized CRNG parity and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-membership-20261231/`.
+- The sendto follow-up adds syscall 44 single-buffer routing with `import_ubuf`
+  and `move_addr_to_kernel` semantics. Image `9514a3e1…` passes `xtask verify`;
+  workspace job `e46c05f61ce2` passes 2,357 tests; the complete sendto transcript
+  and prior autobind/getname/membership controls are `DIFF-PASS`; matrix job
+  `001263f9a8be` passes 20/20. Recvfrom, general socket/sysfs, large datagrams,
+  randomized CRNG parity and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-sendto-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

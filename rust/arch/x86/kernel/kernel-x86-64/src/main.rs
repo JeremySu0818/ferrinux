@@ -37852,6 +37852,68 @@ struct InitSyscallSink;
 use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
 use net_core::netlink::{Iovec, MsgHdr, SockAddrNl};
 
+/// Single-segment `import_ubuf` source.  Range validation happens at import;
+/// mapped-page validation remains at the actual copy, as in the scattered
+/// iterator below.
+struct SingleBufferMessage {
+    base: *const u8,
+    len: usize,
+}
+
+impl SingleBufferMessage {
+    fn new(base: *const u8, len: usize) -> Result<Self, i32> {
+        let len = len.min(net_core::netlink::MAX_RW_COUNT);
+        if !access_ok(base as usize, len) {
+            return Err(net_core::netlink::EFAULT);
+        }
+        Ok(Self { base, len })
+    }
+
+    fn inspect_metadata(&self) -> Result<usize, i32> {
+        if !access_ok(self.base as usize, self.len) {
+            return Err(net_core::netlink::EFAULT);
+        }
+        Ok(self.len)
+    }
+}
+
+impl net_core::netlink::MessageSource for SingleBufferMessage {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        if self.inspect_metadata()? != self.len {
+            return Err(net_core::netlink::EFAULT);
+        }
+        Ok(())
+    }
+
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
+        let total = self.inspect_metadata()?;
+        if total != self.len || offset > total || out.len() > total - offset {
+            return Err(net_core::netlink::EFAULT);
+        }
+        if out.is_empty() {
+            return Ok(());
+        }
+        let source = (self.base as usize)
+            .checked_add(offset)
+            .ok_or(net_core::netlink::EFAULT)?;
+        if !init_user_range(source, out.len()) {
+            return Err(net_core::netlink::EFAULT);
+        }
+        // SAFETY: `inspect_metadata` validated the source range and
+        // `init_user_range` validated this exact copy extent.  The init user
+        // PMD is disjoint from the kernel destination, and the single stopped
+        // task keeps both extents stable during the copy.
+        unsafe {
+            core::ptr::copy_nonoverlapping(self.base.add(offset), out.as_mut_ptr(), out.len());
+        }
+        Ok(())
+    }
+}
+
 /// User iovec iterator.  The records remain in the init task's identity-mapped
 /// user PMDs; net-core sees only the safe MessageSource/MessageSink APIs.
 struct ImportedMessage {
@@ -38155,6 +38217,63 @@ impl InitSyscallSink {
             Err(error) => i64::from(error),
         }
     }
+
+    /// `__sys_sendto` for a single user buffer.  The iterator is imported
+    /// before fd lookup; a null or zero-length address uses the connected
+    /// destination, while a nonnull address is copied before its length is
+    /// validated by netlink.
+    fn sendto_buffer(
+        &mut self,
+        fd: u64,
+        buff: *const u8,
+        len: usize,
+        flags: u64,
+        addr: *const u8,
+        addr_len: i32,
+    ) -> i64 {
+        let packet = match SingleBufferMessage::new(buff, len) {
+            Ok(packet) => packet,
+            Err(error) => return i64::from(error),
+        };
+        let fd = match Self::socket_fd(fd) {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        let destination = if addr.is_null() || addr_len == 0 {
+            // SAFETY: the sole BSP init syscall owner; this is an immutable
+            // connected-destination lookup and does not reenter a callback.
+            let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+            match netlinks.user_connected_destination(fd) {
+                Ok(destination) => destination,
+                Err(error) => return i64::from(error),
+            }
+        } else {
+            if !(0..=128).contains(&addr_len) {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            let address_len = addr_len as usize;
+            if !init_user_range(addr as usize, address_len) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            if address_len < core::mem::size_of::<SockAddrNl>() {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            // SAFETY: the complete C record was checked above and may be
+            // unaligned; the init task is the only active task.
+            unsafe { addr.cast::<SockAddrNl>().read_unaligned() }
+        };
+        if flags as i32 & net_core::netlink::MSG_OOB != 0 {
+            return i64::from(net_core::uevent::EOPNOTSUPP);
+        }
+        // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The send
+        // path does not reenter the kobject transport during this syscall.
+        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+        let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+        match netlinks.user_sendmsg_scattered(fd, destination, &packet, kobj) {
+            Ok(length) => length as i64,
+            Err(error) => error as i64,
+        }
+    }
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
@@ -38308,6 +38427,18 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }
+    }
+
+    fn sendto(
+        &mut self,
+        fd: u64,
+        buff: *const u8,
+        len: usize,
+        flags: u64,
+        addr: *const u8,
+        addr_len: i32,
+    ) -> i64 {
+        self.sendto_buffer(fd, buff, len, flags, addr, addr_len)
     }
 
     fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {

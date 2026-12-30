@@ -95,6 +95,13 @@ transcript and prior autobind/getname controls are `DIFF-PASS`; matrix job
 interpretation. Evidence is in
 `docs/evidence/smp-locking/netlink-membership-20261231/`.
 
+The sendto follow-up adds syscall 44 single-buffer routing with `import_ubuf`
+and `move_addr_to_kernel` semantics. Image `9514a3e1…` passes `xtask verify`;
+workspace job `e46c05f61ce2` passes 2,357 tests; the complete sendto transcript
+and prior autobind/getname/membership controls are `DIFF-PASS`; matrix job
+`001263f9a8be` passes 20/20. Evidence is in
+`docs/evidence/smp-locking/netlink-sendto-20261231/`.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general
