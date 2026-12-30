@@ -15,33 +15,33 @@ Verified local units:
   20/20; evidence `docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.
   The missing-MADT control remains partial.
 
-Committed `a9fd8023`: late MPC/no-IO-APIC path; workspace `2c0138d6fc7c`
-(2,232 tests), matrix `f6a86c918480` (20/20), image `e147c9e1…`; disabled CPU3
-hot-add remains open.  Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`.
+Committed `a9fd8023`: late MPC/no-IO-APIC; workspace `2c0138d6fc7c`
+(2,232), matrix `f6a86c918480` 20/20; disabled CPU3 hot-add open.
+Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`.
 
-Committed `e551e6f2`: repeated LAPIC/topology warning state; workspace
-`ba4307754bca` (2,234 tests), image `7044a554…`, matrix `5690d58c78d0` (20/20).
-Full C warning stack/register dumps remain open.  Evidence:
+Committed `e551e6f2`: repeated LAPIC/topology warnings; workspace
+`ba4307754bca` (2,234), image `7044a554…`, matrix `5690d58c78d0` 20/20.
+Full C warning stacks/registers open.  Evidence:
 `docs/evidence/smp-locking/repeated-warnings-20261230/`.
 
-Committed unit `7c8f8613` implements the late-MPC unknown-entry dump.
-Workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed verification;
-matrix `8ae9866bc59f` passed 20/20.  The four-vCPU unknown-entry dump matches all
-13 rows and shuts down.  Evidence: `docs/evidence/smp-locking/mpc-unknown-20261230/`.
+Committed `7c8f8613`: late-MPC unknown-entry dump; workspace `f24adde8b1b9`
+(2,236), image `f64f3108…`, matrix `8ae9866bc59f` 20/20; all 13 rows match
+and shutdown.  Evidence: `docs/evidence/smp-locking/mpc-unknown-20261230/`.
 
-Committed `356a0eb3`: default MPS/no-IRQ construction and EISA/SCI fixes;
-workspace9 2,242 tests; final build `02bc7131d53f`, image `36b3bdf0…`; final
-matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/no-IRQ/normal controls match;
-type 2 mismatch and other SMP gates stay open.  Evidence:
-`docs/evidence/smp-locking/mpc-default-20261230/`.
+Committed `356a0eb3`: default MPS/no-IRQ and EISA/SCI fixes; workspace9
+2,242 tests; build `02bc7131d53f`, image `36b3bdf0…`, matrix `b0ce23ba22df`
+20/20.  Type-1/3–7/no-IRQ controls match; type-2/other SMP gates open.
+Evidence: `docs/evidence/smp-locking/mpc-default-20261230/`.
 
 Commit `128ce13b`: no-MCFG build `2ef604434591`, workspace `b9b285d86524`
 (2,249), matrix `084e53887b3d` (20/20), image `765958b3…`; direct type-1
 matches. Early removal and ACPI enable-fail mismatches remain. Type-2/other
 SMP gates open. Evidence: `docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/`.
 
-ACPI: 2,251 tests; build `a1c5a7d49bd7`, matrix `f97e30e0612b` 20/20.
-Disabled PCI/RCU/uevent/online and early removal open.
+Disabled-PCI candidate `disabled-pci10-20261230`: workspace 2,256 tests,
+image `3ab31d87…`, Q35 matrix `0d3ef364ff40` 20/20.  Disabled PCI now reaches
+final passive-release/Natoma/CLS; level-6 disabled button/serial, RCU/uevent/
+online, early removal, and other SMP gates remain open.
 `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
 
 ```sh

@@ -1,0 +1,23 @@
+    Checking pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+warning: manual implementation of `.is_multiple_of()`
+  --> drivers/pci/src/irq.rs:45:38
+   |
+45 |         if size < PIRQ_HEADER_LEN || size % PIRQ_SLOT_LEN != 0 || size > data.len() {
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!size.is_multiple_of(PIRQ_SLOT_LEN)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+   = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: `pci` (lib) generated 1 warning (run `cargo clippy --fix --lib -p pci -- ` to apply 1 suggestion)
+warning: this assertion has a constant value
+    --> drivers/pci/tests/probe_tests.rs:1521:5
+     |
+1521 |     assert!(NRES >= PCI_BRIDGE_RESOURCES + 2);
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: consider moving this into a const block: `const { assert!(..) }`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#assertions_on_constants
+     = note: `#[warn(clippy::assertions_on_constants)]` on by default
+
+warning: `pci` (test "probe_tests") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s

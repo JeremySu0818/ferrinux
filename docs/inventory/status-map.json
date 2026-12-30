@@ -126,6 +126,7 @@
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
         "docs/evidence/smp-locking/offline-log-20261230/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/",
+        "docs/evidence/smp-locking/acpi-enable-disable-20261230/",
         "docs/evidence/smp-locking/duplicate-madt-20261230/",
         "docs/evidence/smp-locking/mps-pic-20261230/",
         "docs/evidence/smp-locking/late-mpc-20261230/",

@@ -76,6 +76,7 @@
 #![no_std]
 
 pub mod direct;
+pub mod irq;
 pub mod mmcfg;
 pub mod probe;
 pub mod vgaarb;
@@ -251,6 +252,8 @@ pub enum PciPrint {
         start: u64,
         end: u64,
         flags: u64,
+        /// The pinned legacy-IDE override appends ": legacy IDE quirk".
+        legacy_ide: bool,
     },
     /// probe.c:2319 `pci %s: enabling Extended Tags`
     ExtTagsEnabled { name: [u8; 16], name_len: u8 },
@@ -280,6 +283,21 @@ pub enum PciPrint {
         base: u16,
         mask: u16,
     },
+    /// quirks.c:773-823 `piix4_io_quirk`/`piix4_mem_quirk` — the
+    /// register-driven PIIX4 PIO/MMIO print, with no resource claim.
+    Piix4Resource {
+        name: [u8; 16],
+        name_len: u8,
+        label: [u8; 32],
+        label_len: u8,
+        start: u64,
+        end: u64,
+        memory: bool,
+    },
+    /// quirks.c:334 `quirk_passive_release` on the located ISA bridge.
+    PassiveRelease { name: [u8; 16], name_len: u8 },
+    /// quirks.c:421 `quirk_natoma` on the matching host bridge.
+    LimitPciTransfers { name: [u8; 16], name_len: u8 },
 }
 
 /// One MCFG table entry (parsed `struct acpi_mcfg_allocation`,

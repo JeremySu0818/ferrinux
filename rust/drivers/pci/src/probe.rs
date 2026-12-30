@@ -68,6 +68,8 @@ use resource::{ResourceTree, Rid, NIL as RNIL};
 pub const PCI_COMMAND: u8 = 0x04;
 pub const PCI_STATUS: u8 = 0x06;
 pub const PCI_CLASS_REVISION: u8 = 0x08;
+pub const PCI_CLASS_PROG: u8 = 0x09;
+pub const PCI_CLASS_STORAGE_IDE: u16 = 0x0101;
 pub const PCI_HEADER_TYPE: u8 = 0x0e;
 pub const PCI_BASE_ADDRESS_0: u8 = 0x10;
 pub const PCI_CAPABILITY_LIST: u8 = 0x34;
@@ -109,7 +111,8 @@ pub const PCI_ANY_ID: u32 = 0xffff_ffff;
 pub const PCI_STD_RESOURCE_END: usize = 5;
 pub const PCI_ROM_RESOURCE: usize = 6;
 pub const PCI_BRIDGE_RESOURCES: usize = 13;
-pub const NRES: usize = PCI_BRIDGE_RESOURCES + 1;
+pub const PCI_BRIDGE_RESOURCE_NUM: usize = 4;
+pub const NRES: usize = PCI_BRIDGE_RESOURCES + PCI_BRIDGE_RESOURCE_NUM;
 /// This-VM q35 bus-0 geometry: 6 devices (golden-verified).
 pub const NDEV: usize = 16;
 pub const NWIN: usize = 16;
@@ -303,6 +306,10 @@ pub struct PciObjects {
     /// The `pci_do_fixups` header-phase hook count actually run
     /// across all devices (endstate gate input).
     pub fixups_run: usize,
+    /// Final-phase hook count and the global `pci_pci_problems` state.
+    pub final_fixups_run: usize,
+    pub pci_pci_problems: i32,
+    pub apply_final_quirks: bool,
     /// ≙ `struct pci_host_bridge`'s native-control bits — the
     /// OSC_OWNER decode of `root->osc_control_set`
     /// (acpi_pci_root_create, pci_root.c:1070-1082). Set once by
@@ -331,6 +338,9 @@ impl PciObjects {
         dev_order: [0; NDEV],
         ndev: 0,
         fixups_run: 0,
+        final_fixups_run: 0,
+        pci_pci_problems: 0,
+        apply_final_quirks: false,
         native_shpc_hotplug: false,
         native_pcie_hotplug: false,
         native_pme: false,
@@ -839,7 +849,7 @@ pub fn pci_setup_device(
         return Err(-5); // EIO: caller fails loud (never on q35)
     }
     pci_read_bases(o, t, tree, io, slot_i, bus, devfn);
-    Ok(())
+    pci_legacy_ide_quirks(o, t, tree, io, slot_i, bus, devfn)
 }
 
 /// The `pci_type_str` table id for the ring (the byte-exact text
@@ -1048,6 +1058,7 @@ fn pci_read_base(
         start,
         end,
         flags,
+        legacy_ide: false,
     });
     flags & resource::IORESOURCE_MEM_64 != 0
 }
@@ -1155,6 +1166,73 @@ fn pci_read_bases(
     );
 }
 
+/// The legacy-mode ATA override in `pci_setup_device` (probe.c:2122-2163).
+/// BAR sizing has already run; the programming-interface bits select the
+/// fixed primary/secondary I/O pairs, and each replacement is printed in
+/// BAR order.  The bus-to-resource hose offset is zero in the modeled x86
+/// root, as in the rest of this probe layer.
+fn pci_legacy_ide_quirks(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) -> Result<(), i32> {
+    if (o.devs[slot_i].class >> 8) as u16 != PCI_CLASS_STORAGE_IDE {
+        return Ok(());
+    }
+    let (rc, progif) = cfg_read(t, io, bus as u32, devfn as u32, PCI_CLASS_PROG as u32, 1);
+    if rc != 0 {
+        return Err(rc);
+    }
+
+    let mut nm = [0u8; 16];
+    let nn = o.devs[slot_i].name_len as usize;
+    nm[..nn].copy_from_slice(&o.devs[slot_i].name[..nn]);
+    let flags = resource::IORESOURCE_IO | resource::IORESOURCE_PCI_FIXED;
+    let regions = [
+        (0usize, 0x1f0u64, 0x1f7u64),
+        (1usize, 0x3f6, 0x3f6),
+        (2usize, 0x170, 0x177),
+        (3usize, 0x376, 0x376),
+    ];
+    for (idx, start, end) in regions {
+        if (idx < 2 && progif & 1 != 0) || (idx >= 2 && progif & 4 != 0) {
+            continue;
+        }
+        {
+            let r = &mut o.devs[slot_i].res[idx];
+            r.flags = flags;
+            r.start = start;
+            r.end = end;
+            if r.rid == RNIL {
+                r.rid = tree.new_resource(start, end, &nm[..nn], flags, 0);
+            } else {
+                tree.set_range(r.rid, start, end);
+                tree.set_flags(r.rid, flags);
+                tree.set_name(r.rid, &nm[..nn]);
+            }
+        }
+        let mut nbuf = [0u8; 8];
+        let lbl = pci_resource_name(idx, &mut nbuf);
+        let mut nmarr = [0u8; 8];
+        nmarr[..lbl.len()].copy_from_slice(lbl);
+        t.push_print(PciPrint::DevResource {
+            name: nm,
+            name_len: nn as u8,
+            res_name: nmarr,
+            res_name_len: lbl.len() as u8,
+            start,
+            end,
+            flags,
+            legacy_ide: true,
+        });
+    }
+    Ok(())
+}
+
 // --- pci_device_add: configure + fixups + model registration --------------
 
 /// ≙ `pci_configure_extended_tags` (probe.c:2279-2325, called
@@ -1232,11 +1310,13 @@ pub struct Fixup {
     pub device: u16,
     pub class: u32,
     pub class_shift: u32,
-    pub hook: u8, // 0 = pci_fixup_video, 1 = quirk_ich7_lpc
+    pub hook: u8, // 0 = video, 1 = ICH LPC, 2 = PIIX4 ACPI
 }
 
 pub const FIXUP_VIDEO: u8 = 0;
 pub const FIXUP_ICH7_LPC: u8 = 1;
+pub const FIXUP_PIIX4_ACPI: u8 = 2;
+pub const PIIX4_ACPI_DECLARED: [u16; 2] = [0x7113, 0x719b];
 /// The `DECLARE_PCI_FIXUP_HEADER(.., quirk_ich7_lpc)` device ids,
 /// in upstream declaration order (quirks.c:1005-1017): ICH7_0
 /// 0x27b8, ICH7_1 0x27b9, ICH7_31 0x27bd (pci_ids.h:2883-2886);
@@ -1251,19 +1331,20 @@ pub const ICH7_LPC_DECLARED: [u16; 13] = [
 /// The model's HEADER section: the video CLASS entry
 /// (`DECLARE_PCI_FIXUP_CLASS_HEADER(PCI_ANY_ID, PCI_ANY_ID,
 /// PCI_CLASS_DISPLAY_VGA, 8, pci_fixup_video)`, fixup.c:400-401)
-/// plus the 13 quirk_ich7_lpc vendor/device entries. Section order
-/// is irrelevant for this boot (no device class/vendor/device
+/// plus the 13 quirk_ich7_lpc vendor/device entries and the two
+/// quirk_piix4_acpi vendor/device entries (quirks.c:859-860). Section
+/// order is irrelevant for this boot (no device class/vendor/device
 /// triple matches more than one entry); the upstream sections'
 /// OTHER entries cannot match these six devices' triples (module
 /// docs).
-pub const HEADER_FIXUPS: [Fixup; 14] = {
+pub const HEADER_FIXUPS: [Fixup; 16] = {
     let mut tab = [Fixup {
         vendor: 0,
         device: 0,
         class: 0,
         class_shift: 0,
         hook: 0,
-    }; 14];
+    }; 16];
     tab[0] = Fixup {
         vendor: 0xffff, // (u16)PCI_ANY_ID
         device: 0xffff,
@@ -1284,8 +1365,78 @@ pub const HEADER_FIXUPS: [Fixup; 14] = {
         i += 1;
         k += 1;
     }
+    k = 0;
+    while k < PIIX4_ACPI_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: 0x8086,
+            device: PIIX4_ACPI_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_PIIX4_ACPI,
+        };
+        i += 1;
+        k += 1;
+    }
     tab
 };
+
+pub const FIXUP_PASSIVE_RELEASE: u8 = 3;
+pub const FIXUP_NATOMA: u8 = 4;
+pub const PCIPCI_NATOMA: i32 = 4;
+
+/// The final-phase entries used by the i440FX/Natoma family
+/// (quirks.c:340 and :544-549), in declaration order.
+pub const FINAL_FIXUPS: [Fixup; 7] = [
+    Fixup {
+        vendor: 0x8086,
+        device: 0x1237,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_PASSIVE_RELEASE,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x1237,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x7180,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x7181,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x7190,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x7191,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: 0x8086,
+        device: 0x7192,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_NATOMA,
+    },
+];
 
 impl Fixup {
     pub fn matches(&self, d: &PciDevRec) -> bool {
@@ -1435,6 +1586,232 @@ fn quirk_io_region(
     }
 }
 
+fn piix4_resource_print(
+    o: &PciObjects,
+    t: &mut PciTable,
+    slot_i: usize,
+    label: &'static [u8],
+    start: u64,
+    end: u64,
+    memory: bool,
+) {
+    let d = &o.devs[slot_i];
+    let mut lab = [0u8; 32];
+    let n = label.len();
+    lab[..n].copy_from_slice(label);
+    t.push_print(PciPrint::Piix4Resource {
+        name: d.name,
+        name_len: d.name_len,
+        label: lab,
+        label_len: n as u8,
+        start,
+        end,
+        memory,
+    });
+}
+
+/// ≙ `piix4_io_quirk` (quirks.c:773-797).  This leg prints only; it
+/// deliberately does not reserve the described region.
+#[allow(clippy::too_many_arguments)]
+fn piix4_io_quirk(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+    label: &'static [u8],
+    port: u8,
+    enable: u32,
+) {
+    let (rc, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
+    if rc != 0 || devres & enable != enable {
+        return;
+    }
+    let mask = (devres >> 16) & 15;
+    let mut base = devres & 0xffff;
+    let mut size = 16u32;
+    loop {
+        let bit = size >> 1;
+        if bit & mask == bit {
+            break;
+        }
+        size = bit;
+    }
+    base &= size.wrapping_neg();
+    let end = base.wrapping_add(size).wrapping_sub(1);
+    piix4_resource_print(o, t, slot_i, label, base as u64, end as u64, false);
+}
+
+/// ≙ `piix4_mem_quirk` (quirks.c:799-823), also print-only.
+#[allow(clippy::too_many_arguments)]
+fn piix4_mem_quirk(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+    label: &'static [u8],
+    port: u8,
+    enable: u32,
+) {
+    let (rc, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
+    if rc != 0 || devres & enable != enable {
+        return;
+    }
+    let mut base = devres & 0xffff_0000;
+    let mask = (devres & 0x3f) << 16;
+    let mut size = 128u32 << 16;
+    loop {
+        let bit = size >> 1;
+        if bit & mask == bit {
+            break;
+        }
+        size = bit;
+    }
+    base &= size.wrapping_neg();
+    let end = base.wrapping_add(size).wrapping_sub(1);
+    piix4_resource_print(o, t, slot_i, label, base as u64, end as u64, true);
+}
+
+/// ≙ `quirk_piix4_acpi` (quirks.c:831-860): claim the two fixed
+/// ACPI/SMB regions, then walk the register-driven devres legs in the
+/// pinned order.
+#[allow(clippy::too_many_arguments)]
+fn quirk_piix4_acpi(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x40,
+        64,
+        PCI_BRIDGE_RESOURCES,
+        b"PIIX4 ACPI",
+    );
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x90,
+        16,
+        PCI_BRIDGE_RESOURCES + 1,
+        b"PIIX4 SMB",
+    );
+    let (rc, res_a) = cfg_read(t, io, bus as u32, devfn as u32, 0x5c, 4);
+    if rc != 0 {
+        return;
+    }
+    piix4_io_quirk(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        b"PIIX4 devres B",
+        0x60,
+        3 << 21,
+    );
+    piix4_io_quirk(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        b"PIIX4 devres C",
+        0x64,
+        3 << 21,
+    );
+    if res_a & (1 << 29) != 0 {
+        piix4_io_quirk(
+            o,
+            t,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            b"PIIX4 devres E",
+            0x68,
+            1 << 20,
+        );
+        piix4_mem_quirk(
+            o,
+            t,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            b"PIIX4 devres F",
+            0x6c,
+            1 << 7,
+        );
+    }
+    if res_a & (1 << 30) != 0 {
+        piix4_io_quirk(
+            o,
+            t,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            b"PIIX4 devres G",
+            0x70,
+            1 << 20,
+        );
+        piix4_mem_quirk(
+            o,
+            t,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            b"PIIX4 devres H",
+            0x74,
+            1 << 7,
+        );
+    }
+    piix4_io_quirk(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        b"PIIX4 devres I",
+        0x78,
+        1 << 20,
+    );
+    piix4_io_quirk(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        b"PIIX4 devres J",
+        0x7c,
+        1 << 20,
+    );
+}
+
 /// ≙ `ich6_lpc_acpi_gpio` (quirks.c:910-924).
 fn ich6_lpc_acpi_gpio(
     o: &mut PciObjects,
@@ -1546,10 +1923,84 @@ pub fn pci_fixup_device_header(
             match f.hook {
                 FIXUP_VIDEO => pci_fixup_video(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH7_LPC => quirk_ich7_lpc(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_PIIX4_ACPI => quirk_piix4_acpi(o, t, tree, io, slot_i, bus, devfn),
                 _ => {}
             }
         }
     }
+}
+
+/// `quirk_passive_release` (quirks.c:322-340): find every Intel
+/// 82371SB ISA function and enable its passive-release bit.  The print
+/// precedes the config write, as in the pinned operation.
+fn quirk_passive_release(o: &mut PciObjects, t: &mut PciTable, io: &PciIo) -> Result<(), i32> {
+    for k in 0..o.ndev {
+        let i = o.dev_order[k];
+        let d = o.devs[i];
+        if d.vendor != 0x8086 || d.device != 0x7000 {
+            continue;
+        }
+        let (rc, dlc) = cfg_read(t, io, o.busnr as u32, d.devfn as u32, 0x82, 1);
+        if rc != 0 {
+            return Err(rc);
+        }
+        if dlc & (1 << 1) == 0 {
+            t.push_print(PciPrint::PassiveRelease {
+                name: d.name,
+                name_len: d.name_len,
+            });
+            let rc = cfg_write(
+                t,
+                io,
+                o.busnr as u32,
+                d.devfn as u32,
+                0x82,
+                1,
+                dlc | (1 << 1),
+            );
+            if rc != 0 {
+                return Err(rc);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `quirk_natoma` (quirks.c:537-549): set the shared PCI/PCI problem
+/// bit once and print on the matching host bridge.
+fn quirk_natoma(o: &mut PciObjects, t: &mut PciTable, slot_i: usize) -> Result<(), i32> {
+    if o.pci_pci_problems & PCIPCI_NATOMA == 0 {
+        let d = o.devs[slot_i];
+        t.push_print(PciPrint::LimitPciTransfers {
+            name: d.name,
+            name_len: d.name_len,
+        });
+        o.pci_pci_problems |= PCIPCI_NATOMA;
+    }
+    Ok(())
+}
+
+/// The final-fixup portion of `pci_apply_final_quirks`
+/// (quirks.c:257-296).  The caller retains the separate CLS-byte fold
+/// and its secondary-bus checks, so this function does not duplicate
+/// that part of the initcall.
+pub fn pci_apply_final_fixups(o: &mut PciObjects, t: &mut PciTable, io: &PciIo) -> Result<(), i32> {
+    o.apply_final_quirks = true;
+    for k in 0..o.ndev {
+        let slot = o.dev_order[k];
+        for f in FINAL_FIXUPS.iter() {
+            if !f.matches(&o.devs[slot]) {
+                continue;
+            }
+            o.final_fixups_run += 1;
+            match f.hook {
+                FIXUP_PASSIVE_RELEASE => quirk_passive_release(o, t, io)?,
+                FIXUP_NATOMA => quirk_natoma(o, t, slot)?,
+                _ => return Err(-22),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// ≙ `pci_device_add` (probe.c:2732-2784) restricted to the

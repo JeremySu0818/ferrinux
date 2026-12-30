@@ -41,14 +41,12 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 - The ACPI bounded lineage moves `acpi_subsystem_init()` before `rest_init`,
   models the observed `NoHwResponse` diagnostics and `disable_acpi()` flags,
-  suppresses disabled MCFG/`_OSI` legs, and prints `Interpreter disabled.`
-  before the existing PCI-enumeration gate.  Final workspace passes 2,251
-  tests; build job `a1c5a7d49bd7` produced image `b1179b49…`, and matrix job
-  `f97e30e0612b` passes 20/20.  The selected no-MCFG ACPI/PCI sequence matches
-  the complete reference control; fresh reference serial truncation is
-  retained separately.  Disabled PCI continuation, NVS/calibration deferrals,
-  early removal, full RCU/uevent/online, and other SMP gates remain open;
-  `smp` stays `recheck`.  Evidence:
+  and suppresses disabled MCFG/`_OSI` legs.  The follow-up disabled-PCI
+  candidate passes 2,256 tests and Q35 matrix `0d3ef364ff40` 20/20 on image
+  `3ab31d87…`; its no-MCFG differential matches through final PCI quirks and
+  stops at the level-6 device gate.  The disabled fixed-button/legacy-serial
+  path, NVS/calibration deferrals, early removal, full RCU/uevent/online, and
+  other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown

@@ -1,7 +1,8 @@
 # ACPI enable-failure/disable lineage — 2026-12-30
 
-Status: bounded partial unit.  Full `pc` parity and the disabled PCI
-continuation remain open; `smp` stays active/`recheck`.
+Status: bounded partial unit.  The disabled i440FX PCI path is implemented
+through the final PCI quirks; full `pc` parity and the later disabled
+button/serial and SMP work remain open.  `smp` stays active/`recheck`.
 
 ## Contract and repair
 
@@ -15,38 +16,46 @@ warning, then `ACPI: Unable to enable ACPI`, and calls the x86
 `disable_acpi()` operation to set `acpi_disabled`, `acpi_pci_disabled`, and
 `acpi_noirq`.  Other enable outcomes retain their existing fail-loud gates.
 Disabled MCFG/ECAM and `_OSI` legs are suppressed, while the independent conf1
-probe still runs.  The later `acpi_init` disabled branch prints
-`ACPI: Interpreter disabled.` and stops at the existing PCI-enumeration gate;
-no disabled PCI output or successful continuation is invented.
+probe still runs.
+
+The disabled PCI continuation uses the real default root resources: I/O
+`0x0000-0xffff` and the CPUID-bounded memory root, not synthetic ACPI `_CRS`
+state.  It performs live conf1 device enumeration, legacy IDE BAR replacement,
+PIIX4 ACPI/SMB claims, live VGA selection, BIOS `$PIR` parsing and router
+selection, the default bus-resource dump, and the final passive-release/Natoma
+operations.  The final operations include the real ISA `0x82` read/modify/write
+and shared `pci_pci_problems` state, not just their log lines.
 
 ## Verified so far
 
-- Final staged workspace `RUN.log.gz`: **2,251 passed, 0 failed, 0 ignored**.
-- Build job `a1c5a7d49bd7` exited 0 on image
-  `b1179b49dba317486cedb28d8b958445bb62109e0070bb5e45fc90a91c59aaf2`;
-  `xtask verify` passed.  Bare-target Clippy passed with the same 45-warning
-  multiset as the preceding baseline.
-- The no-MCFG `pc` differential matches the reference's ACPI error/warning
-  sequence, CPU0 bring-up, conf1 line, and `ACPI: Interpreter disabled.` in
-  order.  Rust then stops at `FERRINUX-PANIC-MODEL: pci-enumeration window out
-  of model`; the reference continues to orderly shutdown.  See `compare.txt`
-  and the raw `reference.log`/`rust.log` receipts.
-
-## Payload matrix and remaining gates
-
-Q35 matrix job `f97e30e0612b` passed **20/20 DIFF-PASS**, with eight complete
-boots on attempt 1.  `matrix-validation.log` independently checks every log,
-comparison, metadata record, and the image hash; raw output is in
-`matrix-logs.tar.gz`.
+- Workspace `RUN-disabled-pci10.log.gz`: **2,256 passed, 0 failed, 0 ignored**.
+  The PCI crate has 13 probe tests and 2 PIRQ parser/selector tests; debug and
+  release PCI suites, target Clippy, formatting, and `xtask verify` pass.
+- Build `disabled-pci10-20261230` produced image
+  `3ab31d8748df3f5b08977fd86cbc2fa2453cf4f932701f8ca7364a32e4cf78b2`;
+  the raw build log and record are retained here.
+- The no-MCFG `pc` differential matches the reference through default PCI
+  resources, legacy IDE BARs, PIIX4 claims, VGA selection, the PIIX/ICH IRQ
+  router, passive release, Natoma, and `PCI: CLS 0 bytes, default 64`.
+  Rust then stops at `FERRINUX-PANIC-MODEL: level-6 device run out of model`;
+  the complete reference control reaches orderly shutdown.  This is not full
+  `pc` parity.
+- Enabled Q35 matrix job `0d3ef364ff40` passed **20/20 DIFF-PASS**, with eight
+  complete boots on attempt 1.  `matrix-disabled10-validation.log` checks every
+  comparison, completion marker, metadata record, and the image hash; raw output
+  is in `matrix-disabled10-logs.tar.gz`.
 
 The selected no-MCFG comparison uses `reference-control.log`, the earlier
 complete reference control from the identical probe.  Fresh reference retries
 were truncated at `FERRINUX-INIT: uname ... releas`; those raw captures are
-retained as `reference-truncated*.log` and are not completion evidence.  The
-selected ACPI/PCI sequence matches, while Rust stops at the existing
-PCI-enumeration gate and the reference control reaches orderly shutdown.
+retained as `reference-truncated*.log` and are not completion evidence.
 
-Disabled PCI enumeration, the NVS registration line, calibration/audit
-deferrals, early CPU removal/SCI deferral, type-2 raw-NULL behavior, permanent
-RCU production/migration, netlink uevent, full online/IRQ handoff, and the other
-MPS/MPC/physical-map/warning/MSI/proc and SMP gates remain open.
+## Remaining gates
+
+The disabled fixed-button early return and the legacy serial fallback still need
+implementation; the current level-6 gate is intentionally retained.  NVS
+registration, calibration/audit deferrals, early CPU removal/SCI deferral,
+type-2 raw-NULL behavior, permanent RCU production/migration, netlink uevent,
+full online/IRQ handoff, and the other MPS/MPC/physical-map/warning/MSI/proc and
+SMP gates remain open.  Evidence and earlier partial attempts are preserved in
+this directory.

@@ -72,8 +72,10 @@ early removal, and ACPI enable-fail remain open.
 
 The bounded ACPI enable-fail unit on image `b1179b49…` moves subsystem init to
 the pinned pre-`rest_init` position and models the observed disable flags and
-messages.  Its 2,251-test workspace and 20/20 Q35 matrix pass; the selected
-no-MCFG ACPI/PCI sequence matches the complete reference control before the
-existing PCI-enumeration gate.  Disabled PCI continuation, NVS/calibration
-deferrals, early removal, full RCU/uevent/online, and other SMP gates remain
-open.  Evidence: `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
+messages.  Its 2,251-test workspace and 20/20 Q35 matrix pass.  The follow-up
+`disabled-pci10-20261230` candidate passes 2,256 tests and Q35 matrix
+`0d3ef364ff40` 20/20 on image `3ab31d87…`; the no-MCFG differential matches
+through disabled PCI final quirks and stops at the level-6 device gate.  The
+disabled fixed-button/legacy-serial path, NVS/calibration deferrals, early
+removal, full RCU/uevent/online, and other SMP gates remain open.  Evidence:
+`docs/evidence/smp-locking/acpi-enable-disable-20261230/`.

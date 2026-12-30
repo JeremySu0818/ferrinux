@@ -1,0 +1,6 @@
+:100644 100644 501bb30c b940ec5f M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:000000 100644 00000000 db267a07 A	rust/drivers/pci/src/irq.rs
+:100644 100644 87160c9b 4c11bea6 M	rust/drivers/pci/src/lib.rs
+:100644 100644 ce8175ef d4ae7b1f M	rust/drivers/pci/src/probe.rs
+:000000 100644 00000000 b8bed03f A	rust/drivers/pci/tests/irq_tests.rs
+:100644 100644 8c74dc0a 6b2c2177 M	rust/drivers/pci/tests/probe_tests.rs

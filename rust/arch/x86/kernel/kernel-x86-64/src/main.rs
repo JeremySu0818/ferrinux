@@ -20410,24 +20410,133 @@ fn f9b2_kids_eq(t: &resource::ResourceTree, parent: resource::Rid, want: &[(u64,
     n == want.len() && &buf[..n] == want
 }
 
-/// The bus-0 walk: the REAL `pci_scan_child_bus_extend`
-/// (rust/drivers/pci::probe) over the LIVE conf1 ports —
-/// pci_scan_slot with the next_fn rule and the read_dev_vendor_id
-/// presence test (probe.c:2575-2600), pci_setup_device (the device
-/// line after set_pcie_port_type, BAR/ROM sizing with the
-/// decode-disable register legs, pci_size), pci_device_add
-/// (pci_configure_extended_tags on the live DEVCTL register, the
-/// header fixups pci_fixup_video + quirk_ich7_lpc with their
-/// quirk_io_region claims against the LIVE window tree) — then the
-/// silent claim stages (pcibios_resource_survey subsys level + the
-/// BOOT-ROM fs pass, i386.c:358-408, System-map order pinned
-/// crate-side; claims print nothing this era, so their stream
-/// position is unobservable and the golden's claim endstate is the
-/// proof — f9-pci-notes §4). Every byte streams from the print ring;
-/// the object/tree/register endstate gates twin the crate
-/// differential cells (f9b2_scan_stream_and_objects,
-/// f9b2_survey_claims_tree).
+// The bus-0 walk: the REAL `pci_scan_child_bus_extend`
+// (rust/drivers/pci::probe) over the LIVE conf1 ports —
+// pci_scan_slot with the next_fn rule and the read_dev_vendor_id
+// presence test (probe.c:2575-2600), pci_setup_device (the device
+// line after set_pcie_port_type, BAR/ROM sizing with the
+// decode-disable register legs, pci_size), pci_device_add
+// (pci_configure_extended_tags on the live DEVCTL register, the
+// header fixups pci_fixup_video + quirk_ich7_lpc with their
+// quirk_io_region claims against the LIVE window tree) — then the
+// silent claim stages (pcibios_resource_survey subsys level + the
+// BOOT-ROM fs pass, i386.c:358-408, System-map order pinned
+// crate-side; claims print nothing this era, so their stream
+// position is unobservable and the golden's claim endstate is the
+// proof — f9-pci-notes §4). Every byte streams from the print ring;
+// the object/tree/register endstate gates twin the crate
+// differential cells (f9b2_scan_stream_and_objects,
+// f9b2_survey_claims_tree).
+/// Create the non-ACPI root used by `pcibios_scan_root()` when no native
+/// host-bridge aperture description exists.  The two default resources are
+/// the live I/O root and the CPUID-bounded memory root; no ACPI `_CRS` windows
+/// or bus-number resource are invented.
+fn f9_create_disabled_root_bus() {
+    let (o, model, ktab) = f9_pci_objects();
+    let (t, tree) = f9_pci_state();
+    t.clear_prints();
+    record(|co| co.bytes(b"PCI: Probing PCI hardware"));
+    let specs = [
+        pci::probe::WindowSpec {
+            flags: resource::IORESOURCE_IO,
+            start: 0,
+            end: 0xffff,
+        },
+        pci::probe::WindowSpec {
+            flags: resource::IORESOURCE_MEM,
+            start: 0,
+            end: f9_iomem_end(),
+        },
+    ];
+    let rc = pci::probe::pci_create_root_bus(o, t, tree, model, ktab, 0, 0, 0xff, &specs);
+    if rc != 0 {
+        panic_model_pci_enum_window();
+    }
+    let root = unsafe { &mut *core::ptr::addr_of_mut!(MB36F_ROOT) };
+    root.ready = true;
+    root.domain = 0;
+    root.bus_start = 0;
+    root.io = [(0, 0); 8];
+    root.io[0] = (0, 0xffff);
+    root.nio = 1;
+}
+
+/// Render the default root's three real print records and perform the
+/// `pci_scan_root_bus()` no-busn insertion before the device scan.
+fn f9_publish_disabled_root(t: &mut pci::PciTable) {
+    if t.nprints() != 3 {
+        panic_model_pci_enum_window();
+    }
+    let (o, _, _) = f9_pci_objects();
+    let domain = o.domain;
+    let bus = o.busnr;
+    for k in 0..t.nprints() {
+        match t.prints()[k] {
+            Some(pci::PciPrint::HostBridgeToBus { domain: d, bus: b }) => {
+                record(|co| {
+                    co.bytes(b"PCI host bridge to bus ");
+                    co.hex(d as u64, 4);
+                    co.byte(b':');
+                    co.hex(b as u64, 2);
+                });
+            }
+            Some(pci::PciPrint::RootBusResource { start, end, flags }) => {
+                record(|co| {
+                    co.bytes(b"pci_bus ");
+                    co.hex(domain as u64, 4);
+                    co.byte(b':');
+                    co.hex(bus as u64, 2);
+                    co.bytes(b": root bus resource [");
+                    if flags & resource::IORESOURCE_BUS != 0 {
+                        co.bytes(b"bus ");
+                        co.hex(start, 2);
+                        co.byte(b'-');
+                        co.hex(end, 2);
+                    } else if flags & resource::IORESOURCE_IO != 0 {
+                        co.bytes(b"io  ");
+                        pnum_dev(co, start, 4);
+                        co.byte(b'-');
+                        pnum_dev(co, end, 4);
+                    } else {
+                        co.bytes(b"mem ");
+                        pnum_dev(co, start, 8);
+                        co.byte(b'-');
+                        pnum_dev(co, end, 8);
+                    }
+                    co.byte(b']');
+                });
+            }
+            _ => panic_model_pci_enum_window(),
+        }
+    }
+    let (_, tree) = f9_pci_state();
+    o.busn_rid = tree.new_resource(
+        0,
+        0xff,
+        b"PCI busn",
+        resource::IORESOURCE_BUS | resource::IORESOURCE_PCI_FIXED,
+        0,
+    );
+    record(|co| {
+        co.bytes(b"pci_bus ");
+        co.hex(domain as u64, 4);
+        co.byte(b':');
+        co.hex(bus as u64, 2);
+        co.bytes(b": No busn resource found for root bus, will use [bus ");
+        co.hex(bus as u64, 2);
+        co.bytes(b"-ff]");
+    });
+    // Root records have been emitted to the console; the device scan starts
+    // with a fresh PCI print ring.
+    t.clear_prints();
+}
+
+/// Enumerate the root bus and its devices through live conf1.
 fn mb37f_pci_enumeration_window() {
+    let disabled = f13_acpi_disabled();
+    if disabled {
+        f9_create_disabled_root_bus();
+    }
     let root = unsafe { &*core::ptr::addr_of!(MB36F_ROOT) };
     if !root.ready || root.bus_start > 0xff {
         panic_model_pci_enum_window();
@@ -20469,7 +20578,11 @@ fn mb37f_pci_enumeration_window() {
         }
     }
 
-    t.clear_prints();
+    if disabled {
+        f9_publish_disabled_root(t);
+    } else {
+        t.clear_prints();
+    }
     // ---- the scan. Geometry gate: no header-1 device on this VM's
     // bus 0, so the bridge legs are inert and max == the bus start
     // (a bridge would have grown `max` AND diverged the stream).
@@ -20483,7 +20596,7 @@ fn mb37f_pci_enumeration_window() {
     // lib/vsprintf: io `%#06llx` (4 hex min), mem `%#010llx`
     // (8 hex min), class `%#08x` (6 hex min); the suffix ORDER is
     // " 64bit" before " pref" (string_flags).
-    if t.nprints() != 20 {
+    if !disabled && t.nprints() != 20 {
         panic_model_pci_enum_window(); // stream-shape drift
     }
     const DECODE_NAMES: [&[u8]; 4] = [
@@ -20534,6 +20647,7 @@ fn mb37f_pci_enumeration_window() {
                 start,
                 end,
                 flags,
+                legacy_ide,
             }) => {
                 record(|co| {
                     f9b2_name_prefix(co, &name[..name_len as usize]);
@@ -20542,13 +20656,17 @@ fn mb37f_pci_enumeration_window() {
                     if flags & resource::IORESOURCE_IO != 0 {
                         co.bytes(b"io  ");
                         pnum_dev(co, start, 4);
-                        co.byte(b'-');
-                        pnum_dev(co, end, 4);
+                        if start != end {
+                            co.byte(b'-');
+                            pnum_dev(co, end, 4);
+                        }
                     } else {
                         co.bytes(b"mem ");
                         pnum_dev(co, start, 8);
-                        co.byte(b'-');
-                        pnum_dev(co, end, 8);
+                        if start != end {
+                            co.byte(b'-');
+                            pnum_dev(co, end, 8);
+                        }
                     }
                     if flags & resource::IORESOURCE_MEM_64 != 0 {
                         co.bytes(b" 64bit");
@@ -20557,6 +20675,9 @@ fn mb37f_pci_enumeration_window() {
                         co.bytes(b" pref");
                     }
                     co.byte(b']');
+                    if legacy_ide {
+                        co.bytes(b": legacy IDE quirk");
+                    }
                 });
             }
             Some(pci::PciPrint::ExtTagsEnabled { name, name_len }) => {
@@ -20619,103 +20740,174 @@ fn mb37f_pci_enumeration_window() {
                     co.byte(b')');
                 });
             }
+            Some(pci::PciPrint::Piix4Resource {
+                name,
+                name_len,
+                label,
+                label_len,
+                start,
+                end,
+                memory,
+            }) => {
+                record(|co| {
+                    f9b2_name_prefix(co, &name[..name_len as usize]);
+                    co.bytes(&label[..label_len as usize]);
+                    co.bytes(if memory { b" MMIO at " } else { b" PIO at " });
+                    co.hex(start, 4);
+                    co.byte(b'-');
+                    co.hex(end, 4);
+                });
+            }
+            Some(pci::PciPrint::PassiveRelease { name, name_len }) => {
+                record(|co| {
+                    f9b2_name_prefix(co, &name[..name_len as usize]);
+                    co.bytes(b"PIIX3: Enabling Passive Release");
+                });
+            }
+            Some(pci::PciPrint::LimitPciTransfers { name, name_len }) => {
+                record(|co| {
+                    f9b2_name_prefix(co, &name[..name_len as usize]);
+                    co.bytes(b"Limiting direct PCI/PCI transfers");
+                });
+            }
             // Any other print form in this window is drift.
             _ => panic_model_pci_enum_window(),
         }
     }
 
+    if disabled {
+        if o.busn_rid == resource::NIL {
+            panic_model_pci_enum_window();
+        }
+        if max != 0xff {
+            tree.set_range(o.busn_rid, 0, max as u64);
+            o.bus_end = max;
+            record(|co| {
+                co.bytes(b"pci_bus ");
+                co.hex(o.domain as u64, 4);
+                co.byte(b':');
+                co.hex(o.busnr as u64, 2);
+                co.bytes(b": busn_res: [bus ");
+                co.hex(o.busnr as u64, 2);
+                co.bytes(b"-ff] end is updated to ");
+                co.hex(max as u64, 2);
+            });
+        }
+        for k in 0..o.ndev {
+            let d = &o.devs[o.dev_order[k]];
+            if !d.is_added || d.hdr_type != 0 {
+                panic_model_pci_enum_window();
+            }
+            let rec = match model.dev(d.did) {
+                Some(r) if r.used => r,
+                _ => panic_model_pci_enum_window(),
+            };
+            if !matches!(rec.bus, Some(bt) if core::ptr::eq(bt, &pci::probe::PCI_BUS_TYPE)) {
+                panic_model_pci_enum_window();
+            }
+        }
+    }
+
     // ---- Endstate gates: scan objects + register side effects.
-    if o.ndev != 6 {
-        panic_model_pci_enum_window();
+    if !disabled {
+        if o.ndev != 6 {
+            panic_model_pci_enum_window();
+        }
+        if o.fixups_run != 2 {
+            panic_model_pci_enum_window();
+        }
+        const WANT_DEVFN: [u8; 6] = [0x00, 0x08, 0x10, 0xf8, 0xfa, 0xfb];
+        for (k, &want) in WANT_DEVFN.iter().enumerate().take(o.ndev) {
+            let d = &o.devs[o.dev_order[k]];
+            if d.devfn != want || d.hdr_type != 0 || !d.is_added {
+                panic_model_pci_enum_window();
+            }
+            // The driver-model twin: a live pci bus member device.
+            let rec = match model.dev(d.did) {
+                Some(r) if r.used => r,
+                _ => panic_model_pci_enum_window(),
+            };
+            if !matches!(rec.bus, Some(bt) if core::ptr::eq(bt, &pci::probe::PCI_BUS_TYPE)) {
+                panic_model_pci_enum_window();
+            }
+        }
+        {
+            // LIVE config-space readbacks: e1000 (00:02.0) PCIe DEVCTL
+            // EXT_TAG set by the real configure leg; video (00:01.0) ROM
+            // enable CLEARED by pci_fixup_video's pci_disable_rom.
+            let e1000 = match o.get_slot(0x10) {
+                Some(i) => i,
+                None => panic_model_pci_enum_window(),
+            };
+            let cap = o.devs[e1000].pcie_cap as u32;
+            if cap == 0 || !o.devs[e1000].ext_tag_set {
+                panic_model_pci_enum_window();
+            }
+            let (rc, devctl) =
+                pci::probe::cfg_read(t, &io, 0, 0x10, cap + pci::probe::PCI_EXP_DEVCTL as u32, 2);
+            // The LIVE read-back contract (2026-12-19 live-VM
+            // measurement): QEMU's e1000 model MASKS the DEVCTL write —
+            // the read-back keeps EXT_TAG clear while the same-leg
+            // FLAGS/DEVCAP reads return 0x0091/0x00008020. The baseline
+            // never reads the bit back (pci_configure_extended_tags
+            // fires the DEVCAP probe + DEVCTL RMW and moves on; no
+            // consumer in this era), so the pin here is the ACCESS
+            // succeeding on the right register; the ext_tag_set object
+            // bit is the kernel's belief state, exactly as upstream
+            // keeps it.
+            let _ = devctl;
+            if rc != 0 {
+                panic_model_pci_enum_window();
+            }
+            let (rc, roml) =
+                pci::probe::cfg_read(t, &io, 0, 0x08, pci::probe::PCI_ROM_ADDRESS as u32, 4);
+            if rc != 0 || roml & pci::probe::PCI_ROM_ADDRESS_ENABLE != 0 {
+                panic_model_pci_enum_window();
+            }
+        }
     }
-    if o.fixups_run != 2 {
-        panic_model_pci_enum_window();
-    }
-    const WANT_DEVFN: [u8; 6] = [0x00, 0x08, 0x10, 0xf8, 0xfa, 0xfb];
-    for (k, &want) in WANT_DEVFN.iter().enumerate().take(o.ndev) {
-        let d = &o.devs[o.dev_order[k]];
-        if d.devfn != want || d.hdr_type != 0 || !d.is_added {
-            panic_model_pci_enum_window();
-        }
-        // The driver-model twin: a live pci bus member device.
-        let rec = match model.dev(d.did) {
-            Some(r) if r.used => r,
-            _ => panic_model_pci_enum_window(),
-        };
-        if !matches!(rec.bus, Some(bt) if core::ptr::eq(bt, &pci::probe::PCI_BUS_TYPE)) {
-            panic_model_pci_enum_window();
-        }
-    }
-    {
-        // LIVE config-space readbacks: e1000 (00:02.0) PCIe DEVCTL
-        // EXT_TAG set by the real configure leg; video (00:01.0) ROM
-        // enable CLEARED by pci_fixup_video's pci_disable_rom.
-        let e1000 = match o.get_slot(0x10) {
-            Some(i) => i,
-            None => panic_model_pci_enum_window(),
-        };
-        let cap = o.devs[e1000].pcie_cap as u32;
-        if cap == 0 || !o.devs[e1000].ext_tag_set {
-            panic_model_pci_enum_window();
-        }
-        let (rc, devctl) =
-            pci::probe::cfg_read(t, &io, 0, 0x10, cap + pci::probe::PCI_EXP_DEVCTL as u32, 2);
-        // The LIVE read-back contract (2026-12-19 live-VM
-        // measurement): QEMU's e1000 model MASKS the DEVCTL write —
-        // the read-back keeps EXT_TAG clear while the same-leg
-        // FLAGS/DEVCAP reads return 0x0091/0x00008020. The baseline
-        // never reads the bit back (pci_configure_extended_tags
-        // fires the DEVCAP probe + DEVCTL RMW and moves on; no
-        // consumer in this era), so the pin here is the ACCESS
-        // succeeding on the right register; the ext_tag_set object
-        // bit is the kernel's belief state, exactly as upstream
-        // keeps it.
-        let _ = devctl;
-        if rc != 0 {
-            panic_model_pci_enum_window();
-        }
-        let (rc, roml) =
-            pci::probe::cfg_read(t, &io, 0, 0x08, pci::probe::PCI_ROM_ADDRESS as u32, 4);
-        if rc != 0 || roml & pci::probe::PCI_ROM_ADDRESS_ENABLE != 0 {
-            panic_model_pci_enum_window();
-        }
+
+    if disabled {
+        f39_pirq_init();
     }
 
     // ---- The silent claim stages (see the header).
     pci::probe::pcibios_resource_survey(o, t, tree, &io, bus);
     pci::probe::pcibios_allocate_rom_resources(o, t, tree);
-    if t.nprints() != 20 {
+    if !disabled && t.nprints() != 20 {
         panic_model_pci_enum_window(); // claims must print nothing
     }
 
-    // ---- The claim tree, golden-exact (the _CRS-ordered windows:
-    // w0 [io 0x0000-0x0cf7], w1 [io 0x0d00-0xffff],
-    // w2 [mem 0xa0000-0xbffff], w3 [mem 0x80000000-0xafffffff],
-    // w4 [mem 0xc0000000-0xfebfffff], w5 [mem 0x100000000+]):
-    // __request_resource keeps each list address-sorted; nothing
-    // nests under the era's global roots; the video shadow ROM is
-    // the ROM_SHADOW silent leg (flag set, NEVER linked); no UNSET
-    // anywhere; the busn stays parentless.
-    if !f9b2_kids_eq(tree, o.wins[0], &[(0x0600, 0x067f), (0x0700, 0x073f)])
-        || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
-        || !f9b2_kids_eq(tree, o.wins[2], &[])
-        || !f9b2_kids_eq(tree, o.wins[3], &[])
-        || !f9b2_kids_eq(
-            tree,
-            o.wins[4],
-            &[
-                (0xfd00_0000, 0xfdff_ffff), // video BAR0
-                (0xfeb4_0000, 0xfeb7_ffff), // e1000 ROM (fs pass)
-                (0xfeb8_0000, 0xfeb9_ffff), // e1000 BAR0
-                (0xfeba_0000, 0xfebb_ffff), // e1000 BAR1
-                (0xfebd_0000, 0xfebd_3fff), // e1000 BAR3
-                (0xfebd_4000, 0xfebd_4fff), // video BAR2
-                (0xfebd_5000, 0xfebd_5fff), // 1f.2 BAR5
-            ],
-        )
-        || !f9b2_kids_eq(tree, o.wins[5], &[])
-    {
-        panic_model_pci_enum_window();
+    if !disabled {
+        // ---- The claim tree, golden-exact (the _CRS-ordered windows:
+        // w0 [io 0x0000-0x0cf7], w1 [io 0x0d00-0xffff],
+        // w2 [mem 0xa0000-0xbffff], w3 [mem 0x80000000-0xafffffff],
+        // w4 [mem 0xc0000000-0xfebfffff], w5 [mem 0x100000000+]):
+        // __request_resource keeps each list address-sorted; nothing
+        // nests under the era's global roots; the video shadow ROM is
+        // the ROM_SHADOW silent leg (flag set, NEVER linked); no UNSET
+        // anywhere; the busn stays parentless.
+        if !f9b2_kids_eq(tree, o.wins[0], &[(0x0600, 0x067f), (0x0700, 0x073f)])
+            || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
+            || !f9b2_kids_eq(tree, o.wins[2], &[])
+            || !f9b2_kids_eq(tree, o.wins[3], &[])
+            || !f9b2_kids_eq(
+                tree,
+                o.wins[4],
+                &[
+                    (0xfd00_0000, 0xfdff_ffff), // video BAR0
+                    (0xfeb4_0000, 0xfeb7_ffff), // e1000 ROM (fs pass)
+                    (0xfeb8_0000, 0xfeb9_ffff), // e1000 BAR0
+                    (0xfeba_0000, 0xfebb_ffff), // e1000 BAR1
+                    (0xfebd_0000, 0xfebd_3fff), // e1000 BAR3
+                    (0xfebd_4000, 0xfebd_4fff), // video BAR2
+                    (0xfebd_5000, 0xfebd_5fff), // 1f.2 BAR5
+                ],
+            )
+            || !f9b2_kids_eq(tree, o.wins[5], &[])
+        {
+            panic_model_pci_enum_window();
+        }
     }
     {
         let mut buf = [(0u64, 0u64); 8];
@@ -20760,15 +20952,20 @@ fn mb37f_pci_enumeration_window() {
 
     // A re-entrancy witness for the claim idempotence the crate cell
     // proves (i386.c:268 `already allocated` legs): a SECOND pass of
-    // both stages may change NOTHING.
-    let mut k4a = [(0u64, 0u64); 8];
-    let n4a = f9b2_kids(tree, o.wins[4], &mut k4a);
-    pci::probe::pcibios_resource_survey(o, t, tree, &io, bus);
-    pci::probe::pcibios_allocate_rom_resources(o, t, tree);
-    let mut k4b = [(0u64, 0u64); 8];
-    let n4b = f9b2_kids(tree, o.wins[4], &mut k4b);
-    if n4b != n4a || k4b[..n4b] != k4a[..n4a] || tree.events() != ev_before {
-        panic_model_pci_enum_window();
+    // both stages may change NOTHING.  The disabled default root has fewer
+    // windows than the Q35 root, so select a real window and skip an empty
+    // root rather than indexing RNIL.
+    if o.nwin != 0 {
+        let claim_window = if o.nwin > 4 { o.wins[4] } else { o.wins[0] };
+        let mut k4a = [(0u64, 0u64); 8];
+        let n4a = f9b2_kids(tree, claim_window, &mut k4a);
+        pci::probe::pcibios_resource_survey(o, t, tree, &io, bus);
+        pci::probe::pcibios_allocate_rom_resources(o, t, tree);
+        let mut k4b = [(0u64, 0u64); 8];
+        let n4b = f9b2_kids(tree, claim_window, &mut k4b);
+        if n4b != n4a || k4b[..n4b] != k4a[..n4a] || tree.events() != ev_before {
+            panic_model_pci_enum_window();
+        }
     }
 }
 
@@ -20922,6 +21119,95 @@ fn f38_init_irq_penalty() {
     let list = unsafe { &*core::ptr::addr_of!(F38_LINK_LIST) };
     let penalty = unsafe { &mut *core::ptr::addr_of_mut!(F38_ISA_PENALTY) };
     link::irq_penalty_init(list, penalty);
+}
+
+/// The legacy PIRQ router selected by `pcibios_irq_init`.  The table
+/// address is retained with the selected live-device index so later IRQ
+/// consumers do not have to rediscover or trust a printed name.
+struct F39PirqState {
+    table_addr: usize,
+    router: Option<pci::irq::PirqRouter>,
+}
+static mut F39_PIRQ_STATE: F39PirqState = F39PirqState {
+    table_addr: 0,
+    router: None,
+};
+
+fn f7b_io_apic_assign_pci_irqs() -> bool {
+    let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+    tables.mp_irq_entries != 0
+        && !unsafe { *core::ptr::addr_of!(F7B_IOAPIC_DISABLED) }
+        && tables.io_apic_irqs != 0
+}
+
+fn f39_pirq_table_at(addr: usize) -> Option<pci::irq::PirqTable<'static>> {
+    if unsafe { rd32(addr) } != u32::from_le_bytes(*b"$PIR") {
+        return None;
+    }
+    let size = unsafe { rd16(addr + 6) } as usize;
+    if size < pci::irq::PIRQ_HEADER_LEN
+        || size % pci::irq::PIRQ_SLOT_LEN != 0
+        || addr + size > 0x10_0000
+    {
+        return None;
+    }
+    // SAFETY: the caller bounds each candidate to the identity-mapped
+    // BIOS window [0xf0000, 0x100000), and size was checked above.
+    let bytes = unsafe { core::slice::from_raw_parts(addr as *const u8, size) };
+    pci::irq::PirqTable::parse(bytes)
+}
+
+fn f39_find_pirq_table() -> Option<(usize, pci::irq::PirqTable<'static>)> {
+    let mut addr = 0xf0000usize;
+    while addr < 0x10_0000 - pci::irq::PIRQ_HEADER_LEN {
+        if let Some(table) = f39_pirq_table_at(addr) {
+            return Some((addr, table));
+        }
+        addr += 16;
+    }
+    None
+}
+
+fn panic_model_pirq_legacy() -> ! {
+    record(|co| co.bytes(b"FERRINUX-PANIC-MODEL: pirq legacy routing out of model"));
+    halt_forever()
+}
+
+/// `pcibios_irq_init` for the non-ACPI legacy path.  Selection and the
+/// published router are real state transitions; with IO-APIC assignment
+/// active, pinned `pcibios_fixup_irqs` returns before legacy lookup.
+fn f39_pirq_init() {
+    let Some((addr, table)) = f39_find_pirq_table() else {
+        return;
+    };
+    let (o, _, _) = f9_pci_objects();
+    let Some(router) = pci::irq::select_router(o, &table) else {
+        return;
+    };
+    unsafe {
+        let state = &mut *core::ptr::addr_of_mut!(F39_PIRQ_STATE);
+        state.table_addr = addr;
+        state.router = Some(router);
+    }
+    let published = unsafe { &*core::ptr::addr_of!(F39_PIRQ_STATE) };
+    if published.table_addr != addr || published.router != Some(router) {
+        panic_model_pirq_legacy();
+    }
+    let d = o.devs[o.dev_order[router.slot]];
+    record(|co| {
+        dev_prefix(co, o.domain as u64, o.busnr, d.devfn);
+        co.bytes(router.name);
+        co.bytes(b" IRQ router [");
+        co.hex(d.vendor as u64, 4);
+        co.byte(b':');
+        co.hex(d.device as u64, 4);
+        co.byte(b']');
+    });
+    if !f7b_io_apic_assign_pci_irqs() {
+        // The legacy lookup/fixup operation is not implemented yet;
+        // do not turn its absence into a successful route.
+        panic_model_pirq_legacy();
+    }
 }
 
 fn mb38f_interrupt_link_window() {
@@ -21248,9 +21534,11 @@ fn mb39f_l4_initcall_window(zp: usize) {
     if !unsafe { &*core::ptr::addr_of!(MB36F_ROOT) }.ready {
         panic_model_l4_initcall_window();
     }
-    record(|co| {
-        co.bytes(b"ACPI: bus type USB registered");
-    });
+    if !f13_acpi_disabled() {
+        record(|co| {
+            co.bytes(b"ACPI: bus type USB registered");
+        });
+    }
     record(|co| {
         co.bytes(b"usbcore: registered new interface driver usbfs");
     });
@@ -21300,12 +21588,14 @@ fn mb39f_l4_initcall_window(zp: usize) {
     // x86_init.pci.init = pci_acpi_init (boot.c:1671, ACPI-enabled
     // fact above); acpi_noirq is 0 on this VM family (any acpi=
     // deviation shifts earlier windows before this one is reachable).
-    record(|co| {
-        co.bytes(b"PCI: Using ACPI for IRQ routing");
-    });
-    // acpi_irq_penalty_init runs after the link list has been registered
-    // and before any probe-era acpi_pci_link_allocate call.
-    f38_init_irq_penalty();
+    if !f13_acpi_noirq() {
+        record(|co| {
+            co.bytes(b"PCI: Using ACPI for IRQ routing");
+        });
+        // acpi_irq_penalty_init runs after the link list has been registered
+        // and before any probe-era acpi_pci_link_allocate call.
+        f38_init_irq_penalty();
+    }
     // e820__reserve_resources_late (e820.c:1178-1229) over the LIVE
     // kernel e820 table; reserve_region_with_split (silent here — its
     // resource-tree leg is a recorded shadow obligation).
@@ -21409,6 +21699,7 @@ impl pci::vgaarb::VgaCfg for VgaConf1 {
 
 /// Emit the golden L251-L254 window (see the header comment).
 fn mb40f_vgaarb_window(zp: usize) {
+    let disabled = f13_acpi_disabled();
     // screen_info field offsets (include/uapi/linux/screen_info.h).
     const SI_ORIG_VIDEO_ISVGA: usize = 0x0f; // u8 (:23)
     const SI_LFB_BASE: usize = 0x18; // u32 (:30)
@@ -21514,7 +21805,10 @@ fn mb40f_vgaarb_window(zp: usize) {
 
     // ---- Endstate gates: object census + LIVE-fact consistency
     // (golden witness: ONE legacy boot device at 0000:00:01.0).
-    if arb.count != 1 || arb.decode_count != 1 || arb.nevts != 3 {
+    if !disabled && (arb.count != 1 || arb.decode_count != 1 || arb.nevts != 3) {
+        panic_model_vgaarb_window();
+    }
+    if disabled && (arb.count == 0 || arb.decode_count == 0 || arb.default.is_none()) {
         panic_model_vgaarb_window();
     }
     let dflt = match arb.default {
@@ -21522,8 +21816,21 @@ fn mb40f_vgaarb_window(zp: usize) {
         None => panic_model_vgaarb_window(),
     };
     let v = arb.list[dflt];
-    if v.devfn != 0x08 || v.bus != bus || v.domain != domain {
+    if v.bus != bus || v.domain != domain {
+        panic_model_vgaarb_window();
+    }
+    if !disabled && v.devfn != 0x08 {
         panic_model_vgaarb_window(); // golden identity 0000:00:01.0
+    }
+    if disabled {
+        let vga_class = o.devs.iter().any(|d| {
+            d.used
+                && d.devfn == v.devfn
+                && pci::vgaarb::pci_is_vga_class(((d.class >> 8) & 0xffff) as u16)
+        });
+        if !vga_class {
+            panic_model_vgaarb_window();
+        }
     }
     if !v.registered
         || v.is_firmware_default
@@ -22923,17 +23230,28 @@ fn f9_pci_state() -> (
     }
 }
 
-/// Instantiate the two compile-time resource roots
-/// (ioport_resource/iomem_resource, kernel/resource.c:35-48) in the
-/// payload tree. C has them as statics; the payload materializes
-/// them before the FIRST live claim — since F.VTc that is the f7
-/// con_init cell's `request_resource(&ioport_resource, "vga+"
-/// 0x3C0-0x3DF)` (vgacon.c:275-285), so `mb25_console_announce`
-/// calls this immediately
-/// before its walk (previously the mb35 conf1 leg was the first
-/// claimer and instantiated them there). Idempotent; the ids land in
-/// [`F9_IOPORT_ROOT`] and `tree.iomem_root` (the
-/// `__request_resource` :1338 global).
+// Instantiate the two compile-time resource roots
+// (ioport_resource/iomem_resource, kernel/resource.c:35-48) in the
+// payload tree. C has them as statics; the payload materializes
+// them before the FIRST live claim — since F.VTc that is the f7
+// con_init cell's `request_resource(&ioport_resource, "vga+"
+// 0x3C0-0x3DF)` (vgacon.c:275-285), so `mb25_console_announce`
+// calls this immediately
+// before its walk (previously the mb35 conf1 leg was the first
+// claimer and instantiated them there). Idempotent; the ids land in
+// [`F9_IOPORT_ROOT`] and `tree.iomem_root` (the
+// `__request_resource` :1338 global).
+/// CPUID `x86_phys_bits`, used by setup.c for `iomem_resource.end`.
+fn f9_iomem_end() -> u64 {
+    let (eax, _, _, _) = cpuid_leaf(0x80000008);
+    let phys_bits = eax & 0xff;
+    if phys_bits == 0 || phys_bits >= 64 {
+        panic_model_device_probe();
+    }
+    (1u64 << phys_bits) - 1
+}
+
+/// Instantiate the I/O and memory resource roots on first use.
 fn f9_ensure_resource_roots() {
     let (_, tree) = f9_pci_state();
     if unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) } != resource::NIL {
@@ -22950,7 +23268,7 @@ fn f9_ensure_resource_roots() {
     unsafe { core::ptr::addr_of_mut!(F9_IOPORT_ROOT).write(ioport_root) };
     let iomem_root = tree.new_resource(
         0,
-        u64::MAX,
+        f9_iomem_end(),
         b"PCI mem",
         resource::IORESOURCE_MEM,
         resource::IORES_DESC_NONE,
@@ -24466,6 +24784,10 @@ fn mb42f_pnp_resource_window(zp: usize) {
         }
     }
 
+    if f13_acpi_disabled() {
+        record(|co| co.bytes(b"pnp: PnP ACPI: disabled"));
+        return;
+    }
     let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
     let root = acpi_root();
     let pic_mode = f15b_irq_model() == F15bIrqModel::Pic;
@@ -26177,38 +26499,6 @@ fn mb44f_rpc_pci_run(zp: usize) {
     }
     let domain = root.domain;
     let bus_start = root.bus_start;
-    let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
-    let mut pci0: Option<&str> = None;
-    for e in ns.iter() {
-        if e.kind != aml::Kind::Device {
-            continue;
-        }
-        if let Some(h) = mb38f_child(ns, e.path_str(), "_HID") {
-            if let Some(v) = h.int() {
-                let s = devices::eisa_id_to_string(v as u32);
-                if s == *b"PNP0A08" || s == *b"PNP0A03" {
-                    pci0 = Some(e.path_str());
-                    break;
-                }
-            }
-        }
-    }
-    let pci0 = match pci0 {
-        Some(p) => p,
-        None => panic_model_rpc_pci_run(),
-    };
-    let crs = match mb38f_child(ns, pci0, "_CRS") {
-        Some(x) if x.kind == aml::Kind::Buf => match x.buf() {
-            Some(b) => b,
-            None => panic_model_rpc_pci_run(),
-        },
-        _ => panic_model_rpc_pci_run(),
-    };
-    let rlist = match resources::walk_resources(crs) {
-        Ok(l) => l,
-        Err(_) => panic_model_rpc_pci_run(),
-    };
-
     #[derive(Clone, Copy)]
     struct Mb44fWin {
         kind: resources::ResType,
@@ -26223,27 +26513,90 @@ fn mb44f_rpc_pci_run(zp: usize) {
         window: false,
     }; 16];
     let mut nwin = 0usize;
-    for d in rlist.iter() {
-        if d.kind == resources::ResType::Bus {
-            continue; // the acpi_dev_get_resources type-mask leg
-        }
-        let end = d.min + d.len - 1;
-        if d.kind == resources::ResType::Io && d.min == 0xCF8 && end == 0xCFF {
-            continue; // resource_is_pcicfg_ioport (acpi.c:495-513)
-        }
-        if d.kind != resources::ResType::Io && d.kind != resources::ResType::Memory {
-            panic_model_rpc_pci_run(); // QNC/vendor descriptors
-        }
-        if nwin >= wins.len() {
+    if f13_acpi_disabled() {
+        // With ACPI disabled there is no host-bridge _HID/_CRS to walk.
+        // pcibios_scan_root() instead installed the live default I/O and
+        // memory resources; dump those same PciObjects window slots.
+        let (o, _, _) = f9_pci_objects();
+        let (_, tree) = f9_pci_state();
+        if !o.ready || o.nwin == 0 || o.nwin > wins.len() {
             panic_model_rpc_pci_run();
         }
-        wins[nwin] = Mb44fWin {
-            kind: d.kind,
-            start: d.min,
-            end,
-            window: !d.consumer,
+        for k in 0..o.nwin {
+            let rid = o.wins[k];
+            let s = match tree.slot(rid) {
+                Some(s) => s,
+                None => panic_model_rpc_pci_run(),
+            };
+            let kind = if s.flags & resource::IORESOURCE_IO != 0 {
+                resources::ResType::Io
+            } else if s.flags & resource::IORESOURCE_MEM != 0 {
+                resources::ResType::Memory
+            } else {
+                panic_model_rpc_pci_run();
+            };
+            wins[nwin] = Mb44fWin {
+                kind,
+                start: s.start,
+                end: s.end,
+                window: s.flags & resource::IORESOURCE_WINDOW != 0,
+            };
+            nwin += 1;
+        }
+    } else {
+        let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+        let mut pci0: Option<&str> = None;
+        for e in ns.iter() {
+            if e.kind != aml::Kind::Device {
+                continue;
+            }
+            if let Some(h) = mb38f_child(ns, e.path_str(), "_HID") {
+                if let Some(v) = h.int() {
+                    let s = devices::eisa_id_to_string(v as u32);
+                    if s == *b"PNP0A08" || s == *b"PNP0A03" {
+                        pci0 = Some(e.path_str());
+                        break;
+                    }
+                }
+            }
+        }
+        let pci0 = match pci0 {
+            Some(p) => p,
+            None => panic_model_rpc_pci_run(),
         };
-        nwin += 1;
+        let crs = match mb38f_child(ns, pci0, "_CRS") {
+            Some(x) if x.kind == aml::Kind::Buf => match x.buf() {
+                Some(b) => b,
+                None => panic_model_rpc_pci_run(),
+            },
+            _ => panic_model_rpc_pci_run(),
+        };
+        let rlist = match resources::walk_resources(crs) {
+            Ok(l) => l,
+            Err(_) => panic_model_rpc_pci_run(),
+        };
+        for d in rlist.iter() {
+            if d.kind == resources::ResType::Bus {
+                continue; // the acpi_dev_get_resources type-mask leg
+            }
+            let end = d.min + d.len - 1;
+            if d.kind == resources::ResType::Io && d.min == 0xCF8 && end == 0xCFF {
+                continue; // resource_is_pcicfg_ioport (acpi.c:495-513)
+            }
+            if d.kind != resources::ResType::Io && d.kind != resources::ResType::Memory {
+                panic_model_rpc_pci_run(); // QNC/vendor descriptors
+            }
+            if nwin >= wins.len() {
+                panic_model_rpc_pci_run();
+            }
+            wins[nwin] = Mb44fWin {
+                kind: d.kind,
+                start: d.min,
+                end,
+                window: !d.consumer,
+            };
+            nwin += 1;
+        }
     }
     // probe.c "Coalesce contiguous windows" (the same model mb37f
     // runs — the mb37f print above proves the firmware list carries
@@ -26315,6 +26668,39 @@ fn mb44f_rpc_pci_run(zp: usize) {
             co.byte(b']');
         });
         idx += 1;
+    }
+
+    // Run the final-fixup phase before the caller's CLS fold.  The
+    // passive-release write and Natoma state are performed by the PCI
+    // crate over the same live devices and conf1 backend.
+    let io = pci::PciIo {
+        rin: pci_io_in,
+        rout: pci_io_out,
+    };
+    {
+        let (o, _, _) = f9_pci_objects();
+        let (t, _) = f9_pci_state();
+        let first = t.nprints();
+        if pci::probe::pci_apply_final_fixups(o, t, &io).is_err() {
+            panic_model_rpc_pci_run();
+        }
+        for k in first..t.nprints() {
+            match t.prints()[k] {
+                Some(pci::PciPrint::PassiveRelease { name, name_len }) => {
+                    record(|co| {
+                        f9b2_name_prefix(co, &name[..name_len as usize]);
+                        co.bytes(b"PIIX3: Enabling Passive Release");
+                    });
+                }
+                Some(pci::PciPrint::LimitPciTransfers { name, name_len }) => {
+                    record(|co| {
+                        f9b2_name_prefix(co, &name[..name_len as usize]);
+                        co.bytes(b"Limiting direct PCI/PCI transfers");
+                    });
+                }
+                _ => panic_model_rpc_pci_run(),
+            }
+        }
     }
 
     // ---- leg 3: pci_apply_final_quirks — the for_each_pci_dev
@@ -28009,6 +28395,10 @@ fn f13_acpi_disabled() -> bool {
 
 fn f13_acpi_pci_disabled() -> bool {
     F13_ACPI_PCI_DISABLED.load(core::sync::atomic::Ordering::SeqCst)
+}
+
+fn f13_acpi_noirq() -> bool {
+    F13_ACPI_NOIRQ.load(core::sync::atomic::Ordering::SeqCst)
 }
 
 fn f13_disable_acpi() {

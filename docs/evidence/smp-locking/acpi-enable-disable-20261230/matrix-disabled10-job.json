@@ -1,0 +1,23 @@
+{
+  "id": "0d3ef364ff40",
+  "state": "passed",
+  "started": 1798623409.099354,
+  "head": "54e39bf80ce7d9a39ed35d0928d021dfaf756db5",
+  "snapshot": "live",
+  "why": "Run the enabled Q35 matrix for disabled PCI candidate",
+  "work": "Run all 20 enabled-boot comparisons on the immutable disabled-pci10 image",
+  "resume": "Inspect raw matrix logs and completeness validation, then address the level-6 disabled-path gate",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh disabled-pci10-q35-20261230",
+  "log": "/tmp/opencode/disabled-pci10-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3933723,
+  "exit": 0,
+  "ended": 1798623424.4658706,
+  "delivered_at": 1798623424.64013
+}

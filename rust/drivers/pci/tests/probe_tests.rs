@@ -349,6 +349,7 @@ fn tag(p: &PciPrint) -> &'static str {
         PciPrint::ExtTagsEnabled { .. } => "ExtTagsEnabled",
         PciPrint::VideoRomShadow { .. } => "VideoRomShadow",
         PciPrint::QuirkClaimed { .. } => "QuirkClaimed",
+        PciPrint::Piix4Resource { .. } => "Piix4Resource",
         _ => "other",
     }
 }
@@ -359,7 +360,8 @@ fn pname(p: &PciPrint) -> &[u8] {
         | PciPrint::DevResource { name, name_len, .. }
         | PciPrint::ExtTagsEnabled { name, name_len }
         | PciPrint::VideoRomShadow { name, name_len, .. }
-        | PciPrint::QuirkClaimed { name, name_len, .. } => &name[..*name_len as usize],
+        | PciPrint::QuirkClaimed { name, name_len, .. }
+        | PciPrint::Piix4Resource { name, name_len, .. } => &name[..*name_len as usize],
         _ => &[],
     }
 }
@@ -1289,7 +1291,7 @@ fn f9b2_fixup_match_matrix() {
         (b"00:1f.2".as_slice(), dev(0x8086, 0x2922, 0x010601)),
         (b"00:1f.3".as_slice(), dev(0x8086, 0x2930, 0x0c0500)),
     ];
-    assert_eq!(HEADER_FIXUPS.len(), 14);
+    assert_eq!(HEADER_FIXUPS.len(), 16);
     assert_eq!(ICH7_LPC_DECLARED[11], 0x2918); // this VM's LPC
     assert_eq!(ICH7_LPC_DECLARED[12], 0x3a16); // ICH10_1
     let mut total = 0usize;
@@ -1404,4 +1406,222 @@ fn f9c1_host_bridge_native_bits_osc_owner() {
     o2.host_bridge_osc_owner(0xbf);
     assert!(o2.native_pme && o2.native_aer && o2.native_ltr && o2.native_dpc);
     assert!(o2.native_pcie_hotplug && o2.native_shpc_hotplug);
+}
+
+/// probe.c:2122-2163: legacy IDE mode replaces the sized BARs with the
+/// fixed primary/secondary I/O pairs.  Both progif gates and a non-IDE
+/// control are exercised through the real setupDevice caller.
+#[test]
+fn f9b2_legacy_ide_fixed_bars() {
+    let ranges = [
+        (0x1f0, 0x1f7),
+        (0x3f6, 0x3f6),
+        (0x170, 0x177),
+        (0x376, 0x376),
+    ];
+    let cases = [
+        (0x010180, [true, true, true, true]),
+        (0x010181, [false, false, true, true]),
+        (0x010184, [true, true, false, false]),
+        (0x010185, [false, false, false, false]),
+        (0x010600, [false, false, false, false]),
+    ];
+    for (class24, enabled) in cases {
+        install();
+        present(0x08, 0x8086, 0x7010, class24, 0);
+        let mut t = PciTable::NEW;
+        t.raw_pci_ops = RawOps::Conf1;
+        let mut tree = ResourceTree::NEW;
+        let mut o = PciObjects::NEW;
+        let l0 = get(0x08, 0);
+        assert_eq!(
+            pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x08, l0),
+            Ok(())
+        );
+
+        let count = enabled.iter().filter(|v| **v).count();
+        assert_eq!(t.nprints(), 1 + count, "class {class24:#x}");
+        for (idx, (start, end)) in ranges.iter().enumerate() {
+            let r = o.devs[0].res[idx];
+            if !enabled[idx] {
+                assert_eq!(r.rid, RNIL, "class {class24:#x} BAR {idx}");
+                continue;
+            }
+            let flags = resource::IORESOURCE_IO | resource::IORESOURCE_PCI_FIXED;
+            assert_eq!((r.start, r.end, r.flags), (*start, *end, flags));
+            let sl = tree.slot(r.rid).unwrap();
+            assert_eq!((sl.start, sl.end, sl.flags), (*start, *end, flags));
+            assert_eq!(tree.parent(r.rid), RNIL);
+            assert_eq!(tree.name(r.rid), b"0000:00:01.0");
+        }
+
+        let mut print_idx = 1;
+        for (idx, (start, end)) in ranges.iter().enumerate() {
+            if !enabled[idx] {
+                continue;
+            }
+            match t.prints()[print_idx].unwrap() {
+                PciPrint::DevResource {
+                    res_name,
+                    res_name_len,
+                    start: s,
+                    end: e,
+                    flags,
+                    legacy_ide,
+                    ..
+                } => {
+                    assert_eq!(pname(&t.prints()[print_idx].unwrap()), b"0000:00:01.0");
+                    assert_eq!(
+                        &res_name[..res_name_len as usize],
+                        format!("BAR {idx}").as_bytes()
+                    );
+                    assert_eq!((s, e), (*start, *end));
+                    assert_eq!(
+                        flags,
+                        resource::IORESOURCE_IO | resource::IORESOURCE_PCI_FIXED
+                    );
+                    assert!(legacy_ide);
+                }
+                other => panic!("class {class24:#x} print {print_idx}: got {}", tag(&other)),
+            }
+            print_idx += 1;
+        }
+    }
+}
+
+/// quirks.c:831-860: PIIX4 claims its two real regions and emits the
+/// register-driven devres prints without claiming those print-only legs.
+#[test]
+fn f9b2_piix4_acpi_claims_and_devres() {
+    install();
+    let devfn = 0xf8usize;
+    present(devfn, 0x8086, 0x7113, 0x068000, 0);
+    for reg in [0x5c, 0x60, 0x64, 0x68, 0x6c, 0x70, 0x74, 0x78, 0x7c] {
+        put(devfn, reg, 0, 0);
+    }
+    put(devfn, 0x40, 0x0000_0601, 0); // ACPI word 0x0601 -> 0x0600
+    put(devfn, 0x90, 0x0000_0701, 0); // SMB word 0x0701 -> 0x0700
+    put(devfn, 0x60, 0x0068_0040, 0); // devres B: enabled, 16-byte PIO
+    put(devfn, 0x5c, 1 << 29, 0); // enable devres E/F pair
+    put(devfn, 0x6c, 0x00a0_00a0, 0); // devres F: enabled, 4 MiB MMIO
+
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    o.wins[0] = tree.new_resource(0, 0xffff, b"PCI IO", resource::IORESOURCE_IO, 0);
+    o.nwin = 1;
+    let l0 = get(devfn, 0);
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, devfn as u8, l0),
+        Ok(())
+    );
+    pci_fixup_device_header(&mut o, &mut t, &mut tree, &io(), 0, 0, devfn as u8);
+    assert_eq!(o.fixups_run, 1);
+    assert!(NRES >= PCI_BRIDGE_RESOURCES + 2);
+
+    let acpi = o.devs[0].res[PCI_BRIDGE_RESOURCES];
+    let smb = o.devs[0].res[PCI_BRIDGE_RESOURCES + 1];
+    assert_eq!((acpi.start, acpi.end), (0x0600, 0x063f));
+    assert_eq!((smb.start, smb.end), (0x0700, 0x070f));
+    for r in [acpi, smb] {
+        assert_eq!(r.flags, resource::IORESOURCE_IO);
+        assert_eq!(tree.parent(r.rid), o.wins[0]);
+        assert_eq!(tree.name(r.rid), b"0000:00:1f.0");
+    }
+
+    assert_eq!(t.nprints(), 5);
+    for (idx, label, start, end) in [
+        (1, b"PIIX4 ACPI".as_slice(), 0x0600, 0x063f),
+        (2, b"PIIX4 SMB".as_slice(), 0x0700, 0x070f),
+    ] {
+        match t.prints()[idx].unwrap() {
+            PciPrint::QuirkClaimed {
+                label: got,
+                label_len,
+                start: s,
+                end: e,
+                ..
+            } => {
+                assert_eq!(&got[..label_len as usize], label);
+                assert_eq!((s, e), (start, end));
+            }
+            other => panic!("print {idx}: got {}", tag(&other)),
+        }
+    }
+    for (idx, label, start, end, memory) in [
+        (3, b"PIIX4 devres B".as_slice(), 0x40, 0x4f, false),
+        (
+            4,
+            b"PIIX4 devres F".as_slice(),
+            0x0080_0000,
+            0x00bf_ffff,
+            true,
+        ),
+    ] {
+        match t.prints()[idx].unwrap() {
+            PciPrint::Piix4Resource {
+                label: got,
+                label_len,
+                start: s,
+                end: e,
+                memory: is_mem,
+                ..
+            } => {
+                assert_eq!(pname(&t.prints()[idx].unwrap()), b"0000:00:1f.0");
+                assert_eq!(&got[..label_len as usize], label);
+                assert_eq!((s, e), (start, end));
+                assert_eq!(is_mem, memory);
+            }
+            other => panic!("print {idx}: got {}", tag(&other)),
+        }
+    }
+}
+
+/// Final-phase passive-release and Natoma operations: the ISA config
+/// byte changes, the shared problem bit is set once, and a second pass
+/// does not duplicate either print.
+#[test]
+fn f9b2_final_quirks_passive_and_natoma() {
+    install();
+    present(0x00, 0x8086, 0x1237, 0x060000, 0);
+    present(0x08, 0x8086, 0x7000, 0x060100, 0);
+    put(0x08, 0x82, 0, 0x00ff_0000); // writable DLC byte at 0x82
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    for (slot, devfn) in [(0usize, 0x00u8), (1usize, 0x08u8)] {
+        let l0 = get(devfn as usize, 0);
+        assert_eq!(
+            pci_setup_device(&mut o, &mut t, &mut tree, &io(), slot, 0, devfn, l0),
+            Ok(())
+        );
+    }
+    o.ndev = 2;
+    o.dev_order[0] = 0;
+    o.dev_order[1] = 1;
+    t.clear_prints();
+    let ioref = io();
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &ioref), Ok(()));
+    assert!(o.apply_final_quirks);
+    assert_eq!(o.final_fixups_run, 2);
+    assert_eq!(o.pci_pci_problems, PCIPCI_NATOMA);
+    assert_eq!(get(0x08, 0x82) & (2 << 16), 2 << 16);
+    assert_eq!(t.nprints(), 2);
+    match t.prints()[0].unwrap() {
+        PciPrint::PassiveRelease { name, name_len } => {
+            assert_eq!(&name[..name_len as usize], b"0000:00:01.0");
+        }
+        other => panic!("passive print: got {}", tag(&other)),
+    }
+    match t.prints()[1].unwrap() {
+        PciPrint::LimitPciTransfers { name, name_len } => {
+            assert_eq!(&name[..name_len as usize], b"0000:00:00.0");
+        }
+        other => panic!("Natoma print: got {}", tag(&other)),
+    }
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &ioref), Ok(()));
+    assert_eq!(t.nprints(), 2);
+    assert_eq!(o.pci_pci_problems, PCIPCI_NATOMA);
 }
