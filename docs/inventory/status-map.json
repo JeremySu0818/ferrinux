@@ -187,6 +187,7 @@
         "docs/evidence/smp-locking/netlink-lowat-20261231/",
         "docs/evidence/smp-locking/netlink-misc-20261231/",
         "docs/evidence/smp-locking/netlink-bsdcompat-20261231/",
+        "docs/evidence/smp-locking/netlink-sndbuf-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/",
         "docs/evidence/smp-locking/pci-uevent-20261230/"
       ]

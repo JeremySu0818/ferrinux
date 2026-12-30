@@ -220,6 +220,15 @@ impl UeventListener {
     }
 }
 
+/// `sk_setsockopt(SO_SNDBUF)` normalization for the initial pinned
+/// `sysctl_wmem_max`. The signed input is first converted to `u32`, then the
+/// result is clamped before the pinned doubling and minimum.
+fn normalize_sndbuf(value: i32) -> i32 {
+    let value = (value as u32).min(crate::netlink::SYSCTL_WMEM_MAX) as i32;
+    let value = value.min(i32::MAX / 2);
+    (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
+}
+
 impl NetlinkSockets {
     /// `kobject_uevent_init`/`uevent_net_init`: create the kernel socket
     /// for NETLINK_KOBJECT_UEVENT. No userspace listener is invented here.
@@ -324,6 +333,8 @@ impl NetlinkSockets {
             reuseaddr: false,
             reuseport: false,
             rcvlowat: 1,
+            sndbuf: NETLINK_SNDBUF as i32,
+            userlocks: 0,
             linger_on: false,
             linger_time: 0,
             bound: false,
@@ -552,9 +563,10 @@ impl NetlinkSockets {
         if !socket.bound {
             self.user_bind(fd, SockAddrNl::kernel())?;
         }
-        // netlink_sendmsg checks the default send buffer after autobind and
-        // before allocating/copying the skb.
-        if packet_len > NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE {
+        // netlink_sendmsg checks the socket's send buffer after autobind and
+        // before allocating/copying the skb. Normalization keeps this positive.
+        let send_buffer = self.user_sockets[index].expect("bound sender").sndbuf;
+        if packet_len > (send_buffer - NETLINK_SNDBUF_RESERVE as i32) as usize {
             return Err(EMSGSIZE);
         }
         let sender_portid = self.user_sockets[index].expect("bound sender").portid;
@@ -798,6 +810,7 @@ impl NetlinkSockets {
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
             crate::netlink::SO_RCVLOWAT => Ok(socket.rcvlowat),
             crate::netlink::SO_SNDLOWAT => Ok(1),
+            crate::netlink::SO_SNDBUF => Ok(socket.sndbuf),
             // The pinned generic get branch leaves its zeroed union unchanged.
             crate::netlink::SO_BSDCOMPAT => Ok(0),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
@@ -944,6 +957,10 @@ impl NetlinkSockets {
                     return Err(EOPNOTSUPP);
                 }
                 socket.reuseport = false;
+            }
+            crate::netlink::SO_SNDBUF => {
+                socket.sndbuf = normalize_sndbuf(value);
+                socket.userlocks |= crate::netlink::SOCK_SNDBUF_LOCK;
             }
             crate::netlink::SO_RCVLOWAT => {
                 socket.rcvlowat = if value < 0 {

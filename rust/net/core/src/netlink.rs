@@ -14,6 +14,7 @@ pub const SOL_SOCKET: u32 = 1;
 pub const SO_REUSEADDR: u32 = 2;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
+pub const SO_SNDBUF: u32 = 7;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -37,6 +38,13 @@ pub const SOCK_RAW: u32 = 3;
 pub const SOCK_DGRAM: u32 = 2;
 pub const SOCK_TYPE_MASK: u32 = 0xf;
 pub const SOCK_MAX: u32 = 11;
+/// `SOCK_SNDBUF_LOCK` from the pinned UAPI.
+pub const SOCK_SNDBUF_LOCK: u8 = 1;
+/// `SOCK_MIN_SNDBUF` on x86_64: `2 * (2048 + ALIGN(232, 64))`.
+pub const SOCK_MIN_SNDBUF: i32 = 4_608;
+/// Initial `sysctl_wmem_max`; runtime netns sysctl mutation remains a separate
+/// obligation.
+pub const SYSCTL_WMEM_MAX: u32 = 4 << 20;
 pub const SOCK_CLOEXEC: u32 = 0x8_0000;
 pub const SOCK_NONBLOCK: u32 = 0x800;
 
@@ -217,6 +225,10 @@ pub struct UserNetlinkSocket {
     pub reuseaddr: bool,
     pub reuseport: bool,
     pub rcvlowat: i32,
+    /// `sk_sndbuf` in bytes, including the pinned doubling/minimum rules.
+    pub sndbuf: i32,
+    /// `sk_userlocks`; `SOCK_SNDBUF_LOCK` is set by `SO_SNDBUF`.
+    pub userlocks: u8,
     pub linger_on: bool,
     /// `sk_lingertime` in jiffies; disabling linger does not clear it.
     pub linger_time: u64,

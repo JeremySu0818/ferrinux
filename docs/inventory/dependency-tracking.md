@@ -277,6 +277,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   options, sysfs, allocation-failure injection, randomized CRNG parity, listener
   RCU lifecycle, and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
+- The `SO_SNDBUF` follow-up adds per-socket send-buffer and user-lock state,
+  pinned initial-`wmem_max` normalization, and the live send-limit check. Image
+  `34318890…` passes `xtask verify`; the complete normalized differential is
+  `DIFF-PASS` at 8,661 bytes per side, including the small-buffer `EMSGSIZE`
+  and raised-buffer successful receive controls. Workspace job `19db0c771fe4`
+  passed 2,372 tests with no failures or ignored cases; matrix job `0de21b121ea6`
+  passed 20/20 with one attempt per boot. Runtime netns sysctl mutation,
+  write-space wakeup behavior, `SO_RCVBUF`, force variants, and other socket/SMP
+  gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-sndbuf-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

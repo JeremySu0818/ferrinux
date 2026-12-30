@@ -199,6 +199,17 @@ differential is `DIFF-PASS` at 7,444 bytes per side. Corrected matrix job
 `83f4d0b70d31` passed 20/20 with one attempt per boot. No persistent socket state or privilege rule was
 added. Evidence: `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
 
+The `SO_SNDBUF` follow-up adds per-socket `sk_sndbuf`/`sk_userlocks` state,
+pinned initial-`wmem_max` normalization, and the live per-socket send-limit
+check. Image `34318890…` passes `xtask verify`; the complete normalized live
+differential is `DIFF-PASS` at 8,661 bytes per side, including the small-buffer
+`EMSGSIZE` and raised-buffer successful receive controls. Workspace job
+`19db0c771fe4` passed 2,372 tests with no failures or ignored cases; matrix job
+`0de21b121ea6` passed 20/20 with one attempt per boot. Runtime netns
+`wmem_max`/`wmem_default` mutation, write-space wakeup behavior, `SO_RCVBUF`,
+force variants, and general socket/SMP gates remain open. Evidence:
+`docs/evidence/smp-locking/netlink-sndbuf-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

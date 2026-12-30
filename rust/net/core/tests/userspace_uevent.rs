@@ -809,6 +809,74 @@ fn bsdcompat_option_is_the_pinned_noop_with_zero_read() {
 }
 
 #[test]
+fn sndbuf_option_normalizes_and_drives_send_limit() {
+    let (mut sockets, mut table) = initialized();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let receiver = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    sockets.user_bind(receiver, address(100, 0)).unwrap();
+    assert_eq!(
+        sockets.user_socket_option(sender, SOL_SOCKET, SO_SNDBUF),
+        Ok(212_992)
+    );
+    for (value, expected) in [
+        (0, 4_608),
+        (1, 4_608),
+        (2_305, 4_610),
+        (4_096, 8_192),
+        (4_194_304, 8_388_608),
+        (4_194_305, 8_388_608),
+        (-1, 8_388_608),
+        (i32::MIN, 8_388_608),
+        (i32::MAX, 8_388_608),
+    ] {
+        assert_eq!(
+            sockets.user_set_socket_option(sender, SOL_SOCKET, SO_SNDBUF, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(sender, SOL_SOCKET, SO_SNDBUF),
+            Ok(expected)
+        );
+    }
+
+    assert_eq!(
+        sockets.user_set_socket_option(sender, SOL_SOCKET, SO_SNDBUF, 0),
+        Ok(())
+    );
+    let packet = vec![0x5a; 8192];
+    let destination = address(100, 0);
+    assert_eq!(
+        sockets.user_sendmsg(sender, destination, &packet, &mut table),
+        Err(EMSGSIZE)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(sender, SOL_SOCKET, SO_SNDBUF, 8192),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(sender, SOL_SOCKET, SO_SNDBUF),
+        Ok(16_384)
+    );
+    assert_eq!(
+        sockets.user_sendmsg(sender, destination, &packet, &mut table),
+        Ok(8192)
+    );
+    let received = sockets.user_recvmsg(receiver, 8192, MSG_DONTWAIT).unwrap();
+    assert_eq!(received.return_len, 8192);
+    assert_eq!(received.message.as_bytes(), packet.as_slice());
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(
+        sockets.user_set_socket_option(sender, 999, SO_SNDBUF, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets
