@@ -1,0 +1,6 @@
+MATRIX-VALIDATION: PASS
+  20/20 comparisons DIFF-PASS
+  8/8 final boots reached the model with completion markers and no model panic
+  image identity: 5dc8322dec602633292b8709c4fa9539c5d957ecfccb18dda44d1399b901a9d8
+  staged Rust/tool/test input IDs match the matrix launch (11/11 entries)
+  retained non-final attempt logs: 1 (permitted reg512 PIT flake; attempt 2 passed)

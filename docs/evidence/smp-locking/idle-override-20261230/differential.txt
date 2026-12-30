@@ -1,0 +1,37 @@
+nomwait: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-nomwait-20261230T025452Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-nomwait-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 idle=nomwait acpi_apic_instance=2', 'ACPI: Shall use APIC/MADT table 2']
+  rust observations=['Command line: console=ttyS0 panic=-1 idle=nomwait acpi_apic_instance=2', 'ACPI: Shall use APIC/MADT table 2']
+  completion=True model_panic=False image_ok=True
+poll-order: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-poll-order-20261230T025452Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-poll-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 idle=poll acpi_apic_instance=2', 'process: using polling idle threads', 'ACPI: Shall use APIC/MADT table 2']
+  rust observations=['Command line: console=ttyS0 panic=-1 idle=poll acpi_apic_instance=2', 'process: using polling idle threads', 'ACPI: Shall use APIC/MADT table 2']
+  completion=True model_panic=False image_ok=True
+reverse: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-reverse-20261230T025517Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-reverse-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 acpi_apic_instance=2 idle=poll', 'ACPI: Shall use APIC/MADT table 2', 'process: using polling idle threads']
+  rust observations=['Command line: console=ttyS0 panic=-1 acpi_apic_instance=2 idle=poll', 'ACPI: Shall use APIC/MADT table 2', 'process: using polling idle threads']
+  completion=True model_panic=False image_ok=True
+invalid: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-invalid-20261230T025517Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-invalid-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 idle=foo acpi_apic_instance=foo', "Malformed early option 'idle'", "Malformed early option 'acpi_apic_instance'"]
+  rust observations=['Command line: console=ttyS0 panic=-1 idle=foo acpi_apic_instance=foo', "Malformed early option 'idle'", "Malformed early option 'acpi_apic_instance'"]
+  completion=True model_panic=False image_ok=True
+bare: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-bare-20261230T025528Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-bare-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 idle acpi_apic_instance=2', "Malformed early option 'idle'", 'ACPI: Shall use APIC/MADT table 2']
+  rust observations=['Command line: console=ttyS0 panic=-1 idle acpi_apic_instance=2', "Malformed early option 'idle'", 'ACPI: Shall use APIC/MADT table 2']
+  completion=True model_panic=False image_ok=True
+repeated: DIFF-PASS
+  reference=/tmp/opencode/idle-override-qemu/idle-ref-repeated-20261230T025528Z.log
+  rust=/tmp/opencode/idle-override-qemu/idle-rust-final-repeated-20261230T025645Z.log
+  reference observations=['Command line: console=ttyS0 panic=-1 idle= idle=poll idle=nomwait acpi_apic_instance=2', "Malformed early option 'idle'", 'process: using polling idle threads', 'ACPI: Shall use APIC/MADT table 2']
+  rust observations=['Command line: console=ttyS0 panic=-1 idle= idle=poll idle=nomwait acpi_apic_instance=2', "Malformed early option 'idle'", 'process: using polling idle threads', 'ACPI: Shall use APIC/MADT table 2']
+  completion=True model_panic=False image_ok=True
+ALL IDLE DIFFERENTIALS PASS

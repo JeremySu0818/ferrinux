@@ -3,11 +3,11 @@
 //! `acpi_processor_alloc_pdc`, `acpi_processor_eval_pdc`,
 //! `acpi_processor_set_pdc`.
 //!
-//! Recorded absences: `arch_acpi_set_proc_cap_bits`'s
-//! Intel flag computation (the caller supplies the arch
-//! bits), the `acpi_evaluate_object` AML dispatch (the
-//! caller supplies the eval leg), and
-//! `acpi_early_processor_set_pdc`'s namespace walk.
+//! The x86 vendor gate and raw CPUID capability-bit computation are provided
+//! here; the caller supplies processed feature words and idle state.
+//! Recorded absences: full `boot_cpu_data` filtering/forced caps, Xen
+//! sanitization, the `acpi_evaluate_object` AML dispatch (the caller supplies
+//! the eval leg), and `acpi_early_processor_set_pdc`'s namespace walk.
 
 /// `ACPI_PDC_REVISION_ID` (acpi/processor.h).
 pub const ACPI_PDC_REVISION_ID: u32 = 0x1;

@@ -13910,6 +13910,19 @@ fn cmdline_copy(zp: usize, buf: &mut [u8]) -> usize {
 /// distinction `iommu_setup`'s :113-114 branch consumes; absent yields
 /// None. Exact key match (early_param strcmp's the key — NOT a
 /// substring like cmdline_has).
+fn f20_word_param<'a>(word: &'a [u8], name: &[u8]) -> Option<(&'a [u8], bool)> {
+    if word.len() < name.len() || &word[..name.len()] != name {
+        return None;
+    }
+    if word.len() == name.len() {
+        return Some((&[], true));
+    }
+    if word[name.len()] == b'=' {
+        return Some((&word[name.len() + 1..], false));
+    }
+    None
+}
+
 fn f20_cmdline_param<'a>(cmdline: &'a [u8], name: &[u8]) -> Option<(&'a [u8], bool)> {
     let mut pos = 0usize;
     while pos < cmdline.len() {
@@ -13918,13 +13931,8 @@ fn f20_cmdline_param<'a>(cmdline: &'a [u8], name: &[u8]) -> Option<(&'a [u8], bo
             pos += 1;
         }
         let word = &cmdline[start..pos];
-        if word.len() >= name.len() && &word[..name.len()] == name {
-            if word.len() == name.len() {
-                return Some((&[], true));
-            }
-            if word[name.len()] == b'=' {
-                return Some((&word[name.len() + 1..], false));
-            }
+        if let Some(param) = f20_word_param(word, name) {
+            return Some(param);
         }
         while pos < cmdline.len() && cmdline[pos] == b' ' {
             pos += 1;
@@ -27267,14 +27275,15 @@ fn f13_arch_has_pdc() -> bool {
     acpi_parse::processor_pdc::arch_has_acpi_pdc(&f16b_vendor())
 }
 
-/// `arch_acpi_set_proc_cap_bits` for the default idle policy.  EST is
-/// CPUID.1:ECX[7], ACPI is CPUID.1:EDX[22], HWP is CPUID.6:EAX[7], and
-/// MWAIT is CPUID.1:ECX[3] in the pinned feature-word layout.
+/// `arch_acpi_set_proc_cap_bits` over the live boot CPUID and idle override.
+/// EST is CPUID.1:ECX[7], ACPI is CPUID.1:EDX[22], HWP is CPUID.6:EAX[7],
+/// and MWAIT is CPUID.1:ECX[3] in the pinned feature-word layout.
 fn f13_arch_pdc_bits() -> u32 {
     let (_, _, ecx1, edx1) = cpuid_leaf(1);
-    // The idle override is still unimplemented; pass the default no-override
-    // value and keep `IDLE_NOMWAIT` open rather than claiming that leg.
-    acpi_parse::processor_pdc::arch_pdc_bits(ecx1, edx1, cpuid_leaf(6).0, false)
+    let idle_nomwait = unsafe {
+        (*core::ptr::addr_of!(IDLE_STATE)).boot_option_idle_override == kernel_idle::IDLE_NOMWAIT
+    };
+    acpi_parse::processor_pdc::arch_pdc_bits(ecx1, edx1, cpuid_leaf(6).0, idle_nomwait)
 }
 
 /// `acpi_processor_set_pdc`: evaluate the real `_PDC` method when the x86
@@ -31259,6 +31268,10 @@ static mut F15_RSDP_ADDR: u64 = 0;
 /// `acpi_apic_instance` (tables.c:39), including the signed early-param value.
 static mut ACPI_APIC_INSTANCE: i32 = 0;
 
+/// `boot_option_idle_override` and `cpu_idle_force_poll`, owned by the early
+/// `idle=` parser and read by the ACPI capability/C-state consumers.
+static mut IDLE_STATE: kernel_idle::IdleState = kernel_idle::IdleState::new();
+
 /// A validated initrd table copied to stable memblock-owned storage.
 /// `used` mirrors `acpi_initrd_installed`: an override can be consumed only
 /// once, even if a later table has the same identity.
@@ -31504,32 +31517,62 @@ fn f15a_acpi_table_initrd_scan(zp: usize) {
     }
 }
 
-/// Parse the early `acpi_apic_instance` parameter at the same position as
-/// Linux's `parse_early_param`: before the NX/APIC reports and before any
-/// ACPI table consumer.  A malformed value warns and leaves the old value;
-/// a valid value updates the signed global and emits the pinned notice.
-fn f15_parse_apic_instance(zp: usize) {
+/// Parse the early `acpi_apic_instance` and `idle` parameters in one
+/// command-line-order pass at Linux's `parse_early_param` position.  Each
+/// malformed value warns and leaves its previous state; valid values update
+/// state and emit the pinned diagnostics before any ACPI table consumer.
+fn f15_parse_early_options(zp: usize) {
     let mut buf = [0u8; COMMAND_LINE_SIZE];
     let len = cmdline_copy(zp, &mut buf);
-    let Some((value, bare)) = f20_cmdline_param(&buf[..len], b"acpi_apic_instance") else {
-        return;
-    };
-    if bare {
-        record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
-        return;
-    }
-    let value = match acpi_parse::tables::parse_kstrtoint(value) {
-        Ok(value) => value,
-        Err(_) => {
-            record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
-            return;
+    let mut pos = 0usize;
+    while pos < len {
+        while pos < len && buf[pos] == b' ' {
+            pos += 1;
         }
-    };
-    unsafe { core::ptr::addr_of_mut!(ACPI_APIC_INSTANCE).write(value) };
-    f21_record_notice(|co| {
-        co.bytes(b"ACPI: Shall use APIC/MADT table ");
-        co.dec_signed(value);
-    });
+        if pos == len {
+            break;
+        }
+        let start = pos;
+        while pos < len && buf[pos] != b' ' {
+            pos += 1;
+        }
+        let word = &buf[start..pos];
+        if let Some((value, bare)) = f20_word_param(word, b"acpi_apic_instance") {
+            if bare {
+                record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
+                continue;
+            }
+            let value = match acpi_parse::tables::parse_kstrtoint(value) {
+                Ok(value) => value,
+                Err(_) => {
+                    record_warn(|co| co.bytes(b"Malformed early option 'acpi_apic_instance'"));
+                    continue;
+                }
+            };
+            unsafe { core::ptr::addr_of_mut!(ACPI_APIC_INSTANCE).write(value) };
+            f21_record_notice(|co| {
+                co.bytes(b"ACPI: Shall use APIC/MADT table ");
+                co.dec_signed(value);
+            });
+            continue;
+        }
+        if let Some((value, bare)) = f20_word_param(word, b"idle") {
+            let input = if bare { None } else { Some(value) };
+            let action = unsafe { &mut *core::ptr::addr_of_mut!(IDLE_STATE) }.apply(input);
+            match action {
+                Ok(kernel_idle::IdleAction::Poll) => {
+                    record(|co| co.bytes(b"process: using polling idle threads"));
+                }
+                Ok(kernel_idle::IdleAction::None) => {}
+                Err(kernel_idle::IdleError::Invalid) => {
+                    record_warn(|co| co.bytes(b"Malformed early option 'idle'"));
+                }
+                Err(kernel_idle::IdleError::PollOverflow) => {
+                    panic_model_f15b(b"idle-poll-overflow", 0);
+                }
+            }
+        }
+    }
 }
 
 /// `check_multiple_madt` (tables.c:358-375), immediately after the initrd
@@ -32036,9 +32079,9 @@ fn mb5c_memory_accounting(zp: usize) {
         // D4/D10; trigger: the page-table unit reconciles reservation
         // semantics explicitly).
 
-        // --- early ACPI instance parameter (tables.c:774-786), before
-        // the NX/APIC reports and before every ACPI table consumer.
-        f15_parse_apic_instance(zp);
+        // --- early ACPI instance and idle parameters, before the NX/APIC
+        // reports and before every ACPI table consumer.
+        f15_parse_early_options(zp);
 
         // --- F.16a: x86_report_nx + apic_setup_apic_calls
         // (setup.c:994/:996 — after the RAM-map print :975, before

@@ -12,9 +12,9 @@ permitted `flag512` PIT retry).  Evidence is in
 
 The following remain open:
 
-1. The `idle=nomwait` early-option path and its effect on idle routine
-   selection.  The payload currently passes the default no-override value to
-   the capability helper; it does not claim that leg.
+1. Actual idle-routine selection and scheduler use of the poll override remain
+   open.  Early `idle=` parsing/state and the `_PDC` input are implemented;
+   this does not claim `select_idle_routine` or `mwait_idle` execution.
 2. `acpi_early_processor_set_pdc` namespace walking and the `_OSC`-to-`_PDC`
    fallback across processor/device objects.
 3. The complete `boot_cpu_data` feature-word filtering/forced-capability path

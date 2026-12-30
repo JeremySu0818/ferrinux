@@ -47,6 +47,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   Xen handling, the missing-selected-MADT UP/MPS fallback, and production
   outgoing-CPU RCU remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/pdc-vendor-20261230/`.
+- The idle-override candidate implements the pinned enum values, ordered early
+  parsing, poll state, and `_PDC`/`_CST` consumers.  Workspace job
+  `14f5f39d5580` passes 2,206 tests, release ACPI tests pass 273, six pinned
+  early-diagnostic differentials pass, and payload matrix job `4706c947725f`
+  passes 20/20 DIFF-PASS on image `5dc8322…` (one permitted `reg512` PIT
+  retry).  Actual idle-routine selection, scheduler poll execution, full
+  feature/Xen handling,
+  missing-MADT fallback, and production RCU remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/idle-override-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

@@ -1,0 +1,23 @@
+{
+  "id": "14f5f39d5580",
+  "state": "passed",
+  "started": 1798599420.7251256,
+  "head": "c82418499c482d4efb23cd3161121a92de306d7a",
+  "snapshot": "live",
+  "why": "Run the idle-override full workspace gate",
+  "work": "Preserve idle differential evidence and update idle obligations while the workspace and release checks run",
+  "resume": "Inspect workspace raw log and input identity, run the final payload matrix, preserve evidence, and commit the verified idle-override fix with scheduling gates open",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/idle-override-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/idle-override-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2838072,
+  "exit": 0,
+  "ended": 1798599435.7617867,
+  "delivered_at": 1798599436.0638816
+}

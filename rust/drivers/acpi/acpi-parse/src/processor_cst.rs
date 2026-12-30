@@ -15,7 +15,7 @@ pub const ACPI_STATE_C3: u32 = 3;
 pub const ACPI_ADR_SPACE_FIXED_HARDWARE: u8 = 0x7f;
 pub const ACPI_CSTATE_HALT: u32 = 2;
 pub const ACPI_CSTATE_FFH: u32 = 1;
-pub const IDLE_NOMWAIT: u8 = 3;
+pub use kernel_idle::{IDLE_HALT, IDLE_NOMWAIT, IDLE_NO_OVERRIDE, IDLE_POLL};
 
 /// A minimal `union acpi_object` for `_CST` parsing.
 #[derive(Clone, Copy, Debug, PartialEq)]

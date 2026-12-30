@@ -31,6 +31,8 @@ slub = { path = "../../../../mm/slub" }
 # Early RCU per-CPU initialization and AP online publication (kernel/rcu).
 rcu = { path = "../../../../kernel/rcu" }
 task = { path = "../../../../kernel/task" }
+# Idle boot override shared with the ACPI processor consumers.
+kernel-idle = { path = "../../../../kernel/idle" }
 # M-B.19b.3: the vmalloc node layer (mm/vmalloc.c mirror; rust/vmalloc
 # — design §3.19 M-B.19): vmap_init_nodes over the large-kmalloc path.
 vmalloc = { path = "../../../../mm/vmalloc" }

@@ -78,3 +78,26 @@ fn validation_legs() {
     };
     assert_eq!(acpi_processor_evaluate_cst(Some(&bad), 0, |_, _, _| false).unwrap_err(), -14);
 }
+
+#[test]
+fn idle_nomwait_is_value_two_not_poll() {
+    let p = pkg(vec![state(
+        reg_buf(ACPI_ADR_SPACE_FIXED_HARDWARE, 0),
+        ACPI_STATE_C1,
+        100,
+        10,
+    )]);
+
+    // pinned enum idle_boot_override: NO_OVERRIDE=0, HALT=1,
+    // NOMWAIT=2, POLL=3.  Use literals so this regression does not inherit
+    // the constant under test.
+    let nomwait = acpi_processor_evaluate_cst(Some(&p), 2, |_, _, _| false).expect("cst");
+    let nomwait_c1 = nomwait.states[0].expect("c1");
+    let poll = acpi_processor_evaluate_cst(Some(&p), 3, |_, _, _| false).expect("cst");
+    let poll_c1 = poll.states[0].expect("c1");
+    assert_eq!(
+        (nomwait_c1.entry_method, poll_c1.entry_method),
+        (ACPI_CSTATE_HALT, ACPI_CSTATE_FFH)
+    );
+    assert_eq!(&nomwait_c1.desc[..nomwait_c1.desc_len], b"ACPI HLT");
+}

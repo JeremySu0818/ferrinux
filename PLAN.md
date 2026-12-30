@@ -20,18 +20,17 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after the `_PDC` candidate
+## Current milestone after the idle-override candidate
 
-Keep `smp` active/`recheck`.  Commit `0e9ba1d0` has 2,199 workspace tests and
-matrix `29f182ec8959` 20/20; commit `da7797b3` has 2,201 tests and
-matrix `92a69727d62d` 20/20 on image `cd93a5b3…`.  The failed `18405dbe2813`
-capture and independent retries are preserved.  The `_PDC` candidate passed
-workspace `cbd6db3ee1eb` (2,202 tests) and matrix `6688012c89c5` (20/20 on
-`f49da826…`; one permitted `flag512` PIT retry).  Idle, namespace, feature/Xen,
-and missing-MADT/RCU gates stay open.  Evidence:
-`docs/evidence/smp-locking/pdc-vendor-20261230/`.  Next implement the
-missing-selected-MADT fallback or
-establish a real production vmalloc/XArray/SLUB producer with explicit CPU
+Keep `smp` active/`recheck`.  The idle candidate passed workspace `14f5f39d5580`
+(2,206 tests), release ACPI tests (273), six pinned early differentials, and
+matrix `4706c947725f` (20/20 on image `5dc8322…`, one permitted `reg512` PIT
+retry).  Actual idle execution, quoted `next_arg` forms/name equivalence,
+full feature/Xen handling, and missing-MADT/RCU gates stay open.  Earlier
+initrd, duplicate-MADT, and `_PDC` evidence remains under
+`docs/evidence/smp-locking/`.  Next implement pinned `next_arg` quoting and
+name equivalence with differential controls, then the missing-selected-MADT
+fallback or a real production vmalloc/XArray/SLUB producer with explicit CPU
 ownership and stable callback storage; never substitute a synthetic callback
 or force a result.
 

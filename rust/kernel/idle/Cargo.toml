@@ -1,0 +1,11 @@
+[package]
+name = "kernel-idle"
+version = "0.0.0"
+edition = "2021"
+description = "Ferrinux idle boot-override state and early-option semantics"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+bench = false

@@ -4,29 +4,29 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Local commit `0e9ba1d0` completed the initrd scan: 2,199 workspace tests,
-standard/equal-revision pinned differentials, image `a107e845…`, and matrix
-`29f182ec8959` 20/20 (permitted `reg256` PIT retry).  The failed `18405dbe2813`
-capture and two independent retries are preserved.
+Verified local units:
+- `0e9ba1d0`: initrd scan, 2,199 tests, matrix `29f182ec8959` 20/20 (one
+  `reg256` PIT retry); failed `18405dbe2813` and retries are preserved.
+- `da7797b3`: duplicate MADT handling, 2,201 tests, matrix `92a69727d62d`
+  20/20; the missing-selected-MADT UP/MPS fallback remains open.
+- `c8241849`: `_PDC` Intel/Centaur gating and raw capability bits, 2,202 tests,
+  matrix `6688012c89c5` 20/20; idle execution, namespace, and feature/Xen gates
+  remain open.
 
-Local commit `da7797b3` adds strict early parsing, instance-aware lookup,
-and the post-scan duplicate probe.  It passed 2,201 workspace tests and matrix
-`92a69727d62d` 20/20 on image `cd93a5b3…`.  The missing-selected-MADT UP/MPS
-fallback remains open.  Evidence: `docs/evidence/smp-locking/duplicate-madt-20261230/`
-and `docs/evidence/smp-locking/initrd-scan-20261230/`.
+The idle-override fix adds exact override values, ordered early parsing/state,
+and `_PDC`/`_CST` consumers.  Workspace `14f5f39d5580` passed 2,206 tests,
+release ACPI tests passed 273, six pinned early differentials passed, and
+matrix `4706c947725f` passed 20/20 on image `5dc8322…` (one `reg512` PIT
+retry).  Evidence: `docs/evidence/smp-locking/idle-override-20261230/`,
+`duplicate-madt-20261230/`, `initrd-scan-20261230/`, and
+`pdc-vendor-20261230/` under `docs/evidence/smp-locking/`.
 
-The `_PDC` fix corrects Intel/Centaur gating and raw capability bits.  Workspace
-`cbd6db3ee1eb` passed 2,202 tests; matrix `6688012c89c5` passed 20/20 on image
-`f49da826…` (one `flag512` PIT retry).  Idle/namespace/full-feature/Xen and
-missing-MADT/RCU gates remain open.  Evidence:
-`docs/evidence/smp-locking/pdc-vendor-20261230/`.
-
-Open: bounded IDA pool/model/domain, per-HID lifetime, malformed copied-blob
-parity, production outgoing-CPU `call_rcu`, uncompressed sentinel, general AML,
-scheduler/IRQ, `maxcpus>4`, missing-selected-MADT fallback, lifetime, and
-duplicate `-acpitable`.  Prior units: `8795dbdf`, `c5375c9a`, `e174e400`,
-`a6d611d8`.  Next: implement the missing-selected-MADT fallback or establish a
-real secondary-CPU allocation caller; never substitute a synthetic producer.
+Open: quoted `next_arg` forms, idle execution/scheduler poll, IDA pool/domain,
+per-HID/malformed/lifetime, production `call_rcu`, uncompressed sentinel,
+general AML/scheduler/IRQ, `maxcpus>4`, missing-MADT fallback, and duplicate
+`-acpitable`.  Prior: `8795dbdf`, `c5375c9a`, `e174e400`, `a6d611d8`.  Next:
+implement `next_arg` quoting/name equivalence, then missing-MADT fallback or a
+real production allocation caller; never substitute a synthetic producer.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130

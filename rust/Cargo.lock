@@ -25,6 +25,7 @@ name = "acpi-parse"
 version = "0.0.0"
 dependencies = [
  "idr",
+ "kernel-idle",
  "rcu",
  "resource",
  "task",
@@ -244,6 +245,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernel-idle"
+version = "0.0.0"
+
+[[package]]
 name = "kernel-syscall"
 version = "0.0.0"
 
@@ -292,6 +297,7 @@ dependencies = [
  "irq-matrix",
  "kernel-exit",
  "kernel-firmware",
+ "kernel-idle",
  "kernel-syscall",
  "kernel-tail",
  "kobject",

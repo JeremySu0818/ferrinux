@@ -1,0 +1,23 @@
+{
+  "id": "4706c947725f",
+  "state": "passed",
+  "started": 1798599425.26244,
+  "head": "c82418499c482d4efb23cd3161121a92de306d7a",
+  "snapshot": "live",
+  "why": "Run the idle-override normal payload matrix",
+  "work": "Preserve idle differential and workspace evidence while disposable VMs boot",
+  "resume": "Inspect all 20 comparisons, retries, raw logs, and input identity, preserve the matrix, refresh state, and commit the verified idle-override fix with scheduling gates open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh idle-override-final-20261230",
+  "log": "/tmp/opencode/idle-override-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2842865,
+  "exit": 0,
+  "ended": 1798599620.8002734,
+  "delivered_at": 1798599621.0005748
+}

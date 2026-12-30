@@ -13,6 +13,7 @@ bench = false
 [dependencies]
 resource = { path = "../../../kernel/resource" }
 idr = { path = "../../../lib/idr" }
+kernel-idle = { path = "../../../kernel/idle" }
 
 [dev-dependencies]
 rcu = { path = "../../../kernel/rcu" }
