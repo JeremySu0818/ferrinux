@@ -1014,6 +1014,48 @@ fn lockfilter_option_enforces_locked_transition() {
 }
 
 #[test]
+fn select_err_queue_option_tracks_valbool_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_SELECT_ERR_QUEUE),
+        Ok(0)
+    );
+    for (value, expected) in [(1, 1), (2, 1), (0, 0), (-1, 1)] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_SELECT_ERR_QUEUE, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_SELECT_ERR_QUEUE),
+            Ok(expected)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_SELECT_ERR_QUEUE)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [1, 0, 0, 0, 0, 0, 0, 0]);
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(other, SOL_SOCKET, SO_SELECT_ERR_QUEUE),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_SELECT_ERR_QUEUE, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

@@ -1,0 +1,23 @@
+{
+  "id": "46f440117a97",
+  "state": "passed",
+  "started": 1798671262.3200648,
+  "head": "a1f7df9a2a6c9cd80b18b5ce20282c7bf1ad2ea3",
+  "snapshot": "live",
+  "why": "Build candidate image for bounded SO_SELECT_ERR_QUEUE",
+  "work": "Verify the image and run the live option-45 differential",
+  "resume": "Inspect build exit, image hash, record, and inputs before ACK",
+  "command": "cargo run --locked -p xtask -- build --milestone netlink-selecterr-20261231 --record /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-selecterr-20261231/build-record.json",
+  "log": "/tmp/opencode/selecterr-build-wrapper.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 618712,
+  "exit": 0,
+  "ended": 1798671276.228495,
+  "delivered_at": 1798671276.3787656
+}

@@ -1,0 +1,7 @@
+# build job: 46f440117a97 (exit 0)
+# candidate image: 464faadbc2591eea0c822289344944f5e497863fdb9fbe44cdfaf81f26128e51
+# HEAD, reference pin, and staged inputs match the workspace receipt
+:100644 100644 cac9962a2d4a9479c070434e516473999f7b1b6a c317ae29b4cfd2d9f17d1c297a6de84060efad71 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 7ac12818b6df166814893e4fe12ec5e1be055672 877f1f8a4384972319af24193de72f0161c04eee M	rust/net/core/src/netlink.rs
+:100644 100644 1f0146d0f1fd502973350be9826f0b996cfe8a9a 06ab14e5dd1a65b6eb5febdd2604a15095c3a58a M	rust/net/core/src/uevent.rs
+:100644 100644 296716f8356c82183543942a65c68eb3049952b4 19e5236906a83c630f85ff15afa80b41105743dc M	rust/net/core/tests/userspace_uevent.rs

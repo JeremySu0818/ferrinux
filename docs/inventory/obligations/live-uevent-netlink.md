@@ -356,6 +356,17 @@ side. Matrix job `0173c4e45e68` passed 20/20 with no retries. Filter attachment,
 detachment, and their locking effects remain open.
 Evidence: `docs/evidence/smp-locking/netlink-lockfilter-20261231/`.
 
+The bounded `SO_SELECT_ERR_QUEUE` follow-up adds per-socket flag state and
+generic set/get routing with pinned `valbool`, short-length, and fault behavior.
+Focused net-core tests pass 70/70 in debug and release; workspace job
+`b84a22c6e999` passed 2,395 tests with no failures or ignored cases. The
+preserved pre-change differential is intentionally `DIFF-FAIL`. Image
+`464faadbc259…` passes `xtask verify`; the complete live differential is
+`DIFF-PASS` at 619 bytes per side. Matrix job `51c2c3136872` passed 20/20 with
+no retries. Error-queue selection, delivery, and `EPOLLPRI` behavior remain open,
+along with the other gates.
+Evidence: `docs/evidence/smp-locking/netlink-selecterr-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

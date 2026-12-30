@@ -18,23 +18,23 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket SO_LOCK_FILTER completion
+## Current milestone: bounded socket SO_SELECT_ERR_QUEUE completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `25741ba1` completed SO_BUF_LOCK.
-The SO_LOCK_FILTER candidate image `d6105e25…` passes `xtask verify`; workspace
-`ea9d47043646` passed 2,394 tests; live DIFF-PASS is 666 bytes per side; matrix
-`0173c4e45e68` passed 20/20 with no retries. Next evaluate another unblocked
-socket option without assuming credentials, allocator behavior, or scheduler
-support. Filter attachment/detachment, buffer-lock enforcement, other
-`sk_userlocks` producers, priority ancillary delivery, exact receive-memory
-accounting, general socket/sysfs, allocation failure, listener RCU, CRNG, and
-remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY` still needs live
-credentials.
+Commit `a1f7df9a` completed SO_LOCK_FILTER. The SO_SELECT_ERR_QUEUE candidate
+image `464faadbc259…` passes `xtask verify`; workspace `b84a22c6e999` passed
+2,395 tests; live DIFF-PASS is 619 bytes per side; matrix `51c2c3136872` passed
+20/20 with no retries. Next evaluate another unblocked socket option without
+assuming credentials, allocator behavior, or scheduler support. Error-queue
+selection/delivery (including EPOLLPRI), filter attachment/detachment, buffer-lock
+enforcement, other `sk_userlocks` producers, priority ancillary delivery, exact
+receive-memory accounting, general socket/sysfs, allocation failure, listener
+RCU, CRNG, and remaining SMP/RCU/IRQ/online gates stay open. `SO_PRIORITY`
+still needs live credentials.
 
 ## Dependency closure
 

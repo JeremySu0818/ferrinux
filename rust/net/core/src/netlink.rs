@@ -19,6 +19,7 @@ pub const SO_RXQ_OVFL: u32 = 40;
 pub const SO_WIFI_STATUS: u32 = 41;
 pub const SO_NOFCS: u32 = 43;
 pub const SO_LOCK_FILTER: u32 = 44;
+pub const SO_SELECT_ERR_QUEUE: u32 = 45;
 pub const SO_BUF_LOCK: u32 = 72;
 pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
@@ -271,6 +272,8 @@ pub struct UserNetlinkSocket {
     pub rcvpriority: bool,
     /// `SOCK_FILTER_LOCKED`, controlled by `SO_LOCK_FILTER`.
     pub filter_locked: bool,
+    /// `SOCK_SELECT_ERR_QUEUE`, controlled by `SO_SELECT_ERR_QUEUE`.
+    pub select_err_queue: bool,
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,

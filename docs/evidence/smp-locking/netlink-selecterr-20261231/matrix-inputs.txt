@@ -1,0 +1,11 @@
+# matrix job: 51c2c3136872 (exit 0; 20/20 DIFF-PASS; no retries)
+# image: 464faadbc2591eea0c822289344944f5e497863fdb9fbe44cdfaf81f26128e51
+# environment: TMPDIR=/tmp/opencode pinned QEMU 11.1.4 q35 qemu64 smp=4
+# launch inputs: build-inputs.txt and workspace-inputs.txt (four changed Rust inputs)
+# raw boots: 8 final logs; comparisons: 20; all reached completion on attempt 1
+# validator: MATRIX-VALIDATE-PASS; matrix-validation.txt preserves the result
+782282d952fe9ddefcb4a3a844bd30a1123f6e6fa60072769924857bafaa3c09  docs/evidence/smp-locking/netlink-selecterr-20261231/matrix-logs.tar.gz
+:100644 100644 cac9962a2d4a9479c070434e516473999f7b1b6a c317ae29b4cfd2d9f17d1c297a6de84060efad71 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 7ac12818b6df166814893e4fe12ec5e1be055672 877f1f8a4384972319af24193de72f0161c04eee M	rust/net/core/src/netlink.rs
+:100644 100644 1f0146d0f1fd502973350be9826f0b996cfe8a9a 06ab14e5dd1a65b6eb5febdd2604a15095c3a58a M	rust/net/core/src/uevent.rs
+:100644 100644 296716f8356c82183543942a65c68eb3049952b4 19e5236906a83c630f85ff15afa80b41105743dc M	rust/net/core/tests/userspace_uevent.rs

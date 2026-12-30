@@ -399,6 +399,7 @@ impl NetlinkSockets {
             rcvmark: false,
             rcvpriority: false,
             filter_locked: false,
+            select_err_queue: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -1048,6 +1049,7 @@ impl NetlinkSockets {
             crate::netlink::SO_RCVMARK => Ok(socket.rcvmark as i32),
             crate::netlink::SO_RCVPRIORITY => Ok(socket.rcvpriority as i32),
             crate::netlink::SO_LOCK_FILTER => Ok(socket.filter_locked as i32),
+            crate::netlink::SO_SELECT_ERR_QUEUE => Ok(socket.select_err_queue as i32),
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1342,6 +1344,7 @@ impl NetlinkSockets {
                 }
                 socket.filter_locked = value != 0;
             }
+            crate::netlink::SO_SELECT_ERR_QUEUE => socket.select_err_queue = value != 0,
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);

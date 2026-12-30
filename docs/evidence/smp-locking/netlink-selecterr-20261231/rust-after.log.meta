@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (464faadbc2591eea0c822289344944f5e497863fdb9fbe44cdfaf81f26128e51)
+# initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-selecterr-20261231/probe-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-SELECT-ERR-QUEUE:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T22:55:06+00:00
