@@ -1358,3 +1358,54 @@ fn shared_free_fast_path_pushes_to_main() {
     assert_eq!(shared.percpu_sheaves_on_cpu(a, 0).unwrap().0, main);
     assert_eq!(shared.slab_observation_on_cpu(a, 941).unwrap().0, 1);
 }
+
+#[test]
+fn deferred_cache_is_resolved_from_the_slab() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (owner, _, objects) = setup_with_objects(&mut state, &mut model, 903, 2);
+    let stale = state.registry.insert(test_cache("old")).unwrap();
+    state.registry.get_mut(stale).unwrap().size = 0;
+    defer_free(&mut state, stale, objects[1]).unwrap();
+    assert_eq!(
+        run_deferred_work(&mut state, &mut model, &[ZONE_DMA]),
+        Ok((1, 0))
+    );
+    assert_eq!(slabmem::cache_id(&model, 903).unwrap(), owner);
+    assert_eq!(slabmem::inuse(&model, 903).unwrap(), 1);
+    assert_eq!(slabmem::freelist_head(&model, 903).unwrap(), 1);
+}
+
+#[test]
+fn deferred_post_commit_error_does_not_retry_a_returned_object() {
+    for shared in [false, true] {
+        let mut model = seeded_model();
+        let mut state = SlubState::new();
+        let (a, _, objects) = setup_with_objects(&mut state, &mut model, 903, 1);
+        state.registry.get_mut(a).unwrap().min_partial = 0;
+        // Fault injection: list removal fails after the successful pair CAS.
+        state.node_lists[a as usize]
+            .remove_partial(&mut model, 903)
+            .unwrap();
+        slabmem::set_on_partial(&mut model, 903, true).unwrap();
+        defer_free(&mut state, a, objects[0]).unwrap();
+        let expected = Err(SlabError::SlabNotFound(903));
+        if shared {
+            let slub = SharedSlub::new(state, model);
+            assert_eq!(slub.run_deferred_work(&[ZONE_DMA]), expected);
+            assert_eq!(slub.pending_len(), 0);
+            assert_eq!(slub.run_deferred_work(&[ZONE_DMA]), Ok((0, 0)));
+        } else {
+            assert_eq!(
+                run_deferred_work(&mut state, &mut model, &[ZONE_DMA]),
+                expected
+            );
+            assert_eq!(slabmem::inuse(&model, 903).unwrap(), 0);
+            assert_eq!(state.deferred[0].pending_len(), 0);
+            assert_eq!(
+                run_deferred_work(&mut state, &mut model, &[ZONE_DMA]),
+                Ok((0, 0))
+            );
+        }
+    }
+}

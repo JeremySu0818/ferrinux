@@ -52,8 +52,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use crate::free::{can_free_to_pcs, free_to_pcs};
 use crate::rcu::RcuKind;
 use crate::sheaf::{
-    __slab_free, cache_snapshot, virt_to_slab, DetachedFreelist, SlabFreeState, SlubState,
-    NR_POSSIBLE_CPUS,
+    __slab_free_with_commit, cache_snapshot, virt_to_slab, DetachedFreelist, SlabFreeState,
+    SlubState, NR_POSSIBLE_CPUS,
 };
 use crate::slab::{object_index, SlabError};
 
@@ -202,6 +202,8 @@ impl DeferredWork {
         let state = unsafe { &mut *self.state.get() };
         assert!(state.delivery_active, "delivery finish without an owner");
         self.work.finish();
+        state.object_delivery_pending = false;
+        state.sheaf_delivery_pending = false;
         state.delivery_active = false;
     }
 
@@ -222,6 +224,8 @@ impl DeferredWork {
         // SAFETY: `_guard` holds the queue lock for this access.
         let state = unsafe { &mut *self.state.get() };
         assert!(state.delivery_active, "delivery release without an owner");
+        state.object_delivery_pending = false;
+        state.sheaf_delivery_pending = false;
         state.delivery_active = false;
     }
 
@@ -517,10 +521,38 @@ fn run_deferred_work_inner(
 pub fn deliver_object(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
-    cache_id: u32,
+    _cache_id: u32,
     object: u64,
 ) -> Result<(), SlabError> {
+    free_deferred_object(state, model, object, &mut false)
+}
+
+pub(crate) fn deliver_queued_object(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    cpu: usize,
+    object: u64,
+) -> Result<(), SlabError> {
+    let mut committed = false;
+    let result = free_deferred_object(state, model, object, &mut committed);
+    // Once the pair exchange publishes the object, even a later list
+    // or discard error cannot give it back to the delivery owner.
+    if committed {
+        state.deferred[cpu].finish_object_delivery();
+    }
+    result
+}
+
+fn free_deferred_object(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    object: u64,
+    committed: &mut bool,
+) -> Result<(), SlabError> {
     let base_pfn = virt_to_slab(model, object)?;
+    // The queue holds the object start, not an embedded llist_node.
+    // As in deferred_percpu_work_fn the slab supplies the live layout.
+    let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
     let s = cache_snapshot(state, cache_id)?;
     let obj_idx = object_index(base_pfn, s.size, object)?;
     // `set_freepointer(s, x, NULL)`: the llist link must not survive into
@@ -528,7 +560,7 @@ pub fn deliver_object(
     crate::slabmem::set_freepointer(model, base_pfn, s.size, s.offset, obj_idx, -1)?;
     let mut chain = [0u32; crate::slab::MAX_OBJS_PER_SLAB];
     chain[0] = obj_idx;
-    __slab_free(
+    __slab_free_with_commit(
         state,
         model,
         DetachedFreelist {
@@ -537,6 +569,7 @@ pub fn deliver_object(
             chain,
             chain_len: 1,
         },
+        committed,
     )
 }
 
@@ -552,19 +585,10 @@ fn deferred_percpu_work_fn(
 ) -> Result<(usize, usize), SlabError> {
     state.deferred[cpu].begin_object_batch();
     let mut object_count = 0usize;
-    while let Some((cache_id, object)) = state.deferred[cpu].take_object_for_delivery() {
-        let result = deliver_object(state, model, cache_id, object);
-        match result {
-            Ok(()) => {
-                state.deferred[cpu].finish_object_delivery();
-                object_count += 1;
-            }
-            // The current entry and the rest of the owned batch remain
-            // queued for the next delivery; completed frees stay done.
-            Err(err) => return Err(err),
-        }
+    while let Some((_, object)) = state.deferred[cpu].take_object_for_delivery() {
+        deliver_queued_object(state, model, cpu, object)?;
+        object_count += 1;
     }
-    // The `rcu_sheaves` leg (slub.c:6550-6552): newest first.
     let mut sheaf_count = 0usize;
     while let Some((cache_id, sheaf_id)) = state.deferred[cpu].take_sheaf_for_delivery() {
         deliver_sheaf(state, cache_id, sheaf_id)?;

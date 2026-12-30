@@ -126,3 +126,19 @@ at logical length and observe the consumed prefix on overflow. Single-BSP
 config access, one inline request buffer and polling remain bounded. Full
 DMA, subsequent SCSI traffic, retry quirks, concurrent hotplug, IRQ and
 probe cleanup, other routers and hardware timing remain open.
+
+## SLUB delivery
+
+At 17d72445 three host regressions failed. A stale queued stride rejected
+a valid object, a successor could retire a prior claim, and a failed
+partial-list removal left the object queued after the successful freelist
+exchange. Both delivery loops now use slab_cache (mm/slub.c:6527-6538)
+and retire committed objects under exclusive access even on error.
+Pre-commit failures keep the object. The queue still stores object starts
+outside the slab. Host fault injection checks ownership, without repairing
+the deliberately inconsistent list or proving live SMP or RCU progress.
+
+RUN-slub passed 2,322 tests. The slub crate passed 400 release tests,
+fmt and Clippy. Image cdf28d45 passed verify, 20 Q35 comparisons without
+retries and the PC comparison above. See slub-results.tar.gz and use
+control.trace and control.serial from pc-results.tar.gz for compare.py.

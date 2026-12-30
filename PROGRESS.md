@@ -15,8 +15,9 @@ untracked records are preserved in the two archives indexed in the review.
 PCI config/PIRQ and PIIX probe, timing and packet repairs passed 2,319
 tests, 74 release cases, verify and Q35 20/20. PC matched both IDENTIFY
 blocks and SET FEATURES. See the same review README for limits.
-Type 2 lacks IRQ0 cfg and a general fault path. Next test SLUB deferred
-cache ownership before set_freepointer and retry after owner handoff.
+Type 2 lacks IRQ0 cfg and a general fault path. SLUB ownership and retry
+passed 2,322 workspace tests, 400 release tests, verify, PC and Q35 20/20.
+Next trace IRQ delivery and CPU offline through RCU. Full review still open.
 Prior CPU, netlink and ACPI evidence remains under docs/evidence/smp-locking/.
 General socket/sysfs, heterogeneous AP, full RCU/IRQ/online, missing MADT,
 type-2 and the other SMP gates remain open.

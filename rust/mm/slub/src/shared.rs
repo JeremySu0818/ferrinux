@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use crate::cache::KmemCache;
 use crate::defer::{
     defer_free_on_cpu as defer_free_on_cpu_impl,
-    defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl, deliver_object as deliver_object_impl,
+    defer_rcu_sheaf_on_cpu as defer_rcu_sheaf_on_cpu_impl, deliver_queued_object,
     deliver_sheaf as deliver_sheaf_impl,
 };
 use crate::free::try_free_to_pcs;
@@ -992,7 +992,7 @@ impl<'a> SharedSlub<'a> {
                     let state = unsafe { &*self.state.get() };
                     state.deferred[cpu].take_object_for_delivery()
                 };
-                let Some((cache_id, object)) = entry else {
+                let Some((_, object)) = entry else {
                     break;
                 };
                 {
@@ -1001,14 +1001,7 @@ impl<'a> SharedSlub<'a> {
                     // for this single production free operation.
                     let state = unsafe { &mut *self.state.get() };
                     let model = unsafe { &mut *self.model.get() };
-                    deliver_object_impl(state, model, cache_id, object)?;
-                }
-                {
-                    let _guard = self.read_guard();
-                    // SAFETY: `_guard` excludes whole-state mutation while
-                    // the completed entry is retired from the owned batch.
-                    let state = unsafe { &*self.state.get() };
-                    state.deferred[cpu].finish_object_delivery();
+                    deliver_queued_object(state, model, cpu, object)?;
                 }
                 object_count += 1;
             }

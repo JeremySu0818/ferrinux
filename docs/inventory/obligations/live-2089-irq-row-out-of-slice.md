@@ -33,3 +33,7 @@ of the oracle (never silently dropped):
   no-free-continue behavior, but the `WARN_ONCE` announcement
   itself awaits the diagnostic reporting substrate (cross-
   cutting, 2088 style).
+
+[Deferred ownership tests](../../evidence/smp-locking/review-85-20261230/README.md)
+cover stale cache identity, retry and retirement after publication.
+Actual IRQ dispatch and the objects_by_rcu leg remain open.

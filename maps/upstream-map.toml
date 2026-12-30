@@ -1145,3 +1145,11 @@ symbols = ["piix_set_timings", "ata_set_mode", "ata_sff_hsm_move", "pirq_find_ro
 rust = ["rust/drivers/ata/src/pata.rs", "rust/drivers/ata/src/lib.rs", "rust/drivers/pci/src/irq.rs", "rust/drivers/pci/src/probe.rs"]
 status = "partial-model"
 evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md"]
+
+[[unit]]
+id = "slub-deferred-delivery"
+upstream = ["mm/slub.c"]
+symbols = ["deferred_percpu_work_fn", "__slab_free"]
+rust = ["rust/mm/slub/src/defer.rs", "rust/mm/slub/src/shared.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md"]

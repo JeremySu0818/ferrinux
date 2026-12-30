@@ -41,3 +41,30 @@ fn sheaf_finish_requires_a_claimed_entry() {
     assert!(work.take_sheaf_for_delivery().is_none());
     work.finish_delivery();
 }
+
+#[test]
+fn failed_owner_cannot_leave_a_claim_for_the_next_delivery() {
+    let work = DeferredWork::new();
+    work.llist_add(1, 2).unwrap();
+    work.llist_add_sheaf(3, 4).unwrap();
+    assert!(work.begin_delivery());
+    work.begin_object_batch();
+    assert_eq!(work.take_object_for_delivery(), Some((1, 2)));
+    assert_eq!(work.take_sheaf_for_delivery(), Some((3, 4)));
+    work.rearm_delivery();
+    work.finish_irq_work();
+    work.release_delivery();
+    assert!(work.begin_delivery());
+    work.begin_object_batch();
+    for finish in [
+        DeferredWork::finish_object_delivery,
+        DeferredWork::finish_sheaf_delivery,
+    ] {
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| finish(&work))).is_err());
+    }
+    assert_eq!(work.take_object_for_delivery(), Some((1, 2)));
+    work.finish_object_delivery();
+    assert_eq!(work.take_sheaf_for_delivery(), Some((3, 4)));
+    work.finish_sheaf_delivery();
+    work.finish_delivery();
+}
