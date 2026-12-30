@@ -314,6 +314,7 @@ impl NetlinkSockets {
             protocol,
             kind: base_kind,
             nonblocking: kind & SOCK_NONBLOCK != 0,
+            oob_inline: false,
             bound: false,
             portid: 0,
             groups: 0,
@@ -777,6 +778,7 @@ impl NetlinkSockets {
             crate::netlink::SO_TYPE => Ok(socket.kind as i32),
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
+            crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
             _ => Err(ENOPROTOOPT),
         }
@@ -859,6 +861,27 @@ impl NetlinkSockets {
             sink.write(&result.message.as_bytes()[..result.copied])?;
         }
         Ok(result)
+    }
+
+    /// Set one of the bounded generic socket options.  `SO_OOBINLINE` stores
+    /// the C boolean normalization (`value != 0`) without changing netlink's
+    /// existing `MSG_OOB` rejection path.
+    pub fn user_set_socket_option(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_OOBINLINE {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        socket.oob_inline = value != 0;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
     }
 
     /// Model a group subscription for a userspace netlink socket. The

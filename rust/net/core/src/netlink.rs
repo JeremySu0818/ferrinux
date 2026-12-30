@@ -13,6 +13,7 @@ pub const AF_NETLINK: u32 = 16;
 pub const SOL_SOCKET: u32 = 1;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
+pub const SO_OOBINLINE: u32 = 10;
 pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
@@ -180,6 +181,7 @@ pub struct UserNetlinkSocket {
     pub protocol: u32,
     pub kind: u32,
     pub nonblocking: bool,
+    pub oob_inline: bool,
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,

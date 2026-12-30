@@ -430,6 +430,50 @@ fn success_ack_follows_broadcast_and_overrun_precedes_data() {
 }
 
 #[test]
+fn oob_inline_option_tracks_boolean_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_OOBINLINE),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_OOBINLINE, 1),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_OOBINLINE),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_OOBINLINE, 0),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_OOBINLINE),
+        Ok(0)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_OOBINLINE, 2),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_OOBINLINE),
+        Ok(1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_OOBINLINE, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_identity_options_are_reported_without_changing_state() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

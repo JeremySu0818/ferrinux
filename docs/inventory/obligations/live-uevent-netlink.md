@@ -135,6 +135,15 @@ Evidence is in `docs/evidence/smp-locking/netlink-socket-identity-20261231/`.
 Other socket options, sysfs, allocation-failure injection, and listener RCU
 lifecycle remain open.
 
+The `SO_OOBINLINE` follow-up adds a per-socket boolean with normalized set/get
+transitions through the shared getsockopt and setsockopt paths. Image `a148343b…`
+passes `xtask verify`; workspace job `013cebb067ba` passes 2,362 tests with no
+failures or ignored cases; the combined normalized live differential is
+`DIFF-PASS`. Matrix job `195211bff77d` passed 20/20 with one attempt per boot.
+Evidence is in
+`docs/evidence/smp-locking/netlink-oob-20261231/`. Other socket options, sysfs,
+allocation-failure injection, and listener RCU lifecycle remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

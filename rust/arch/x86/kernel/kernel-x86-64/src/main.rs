@@ -38318,6 +38318,24 @@ impl InitSyscallSink {
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
+        if level == net_core::netlink::SOL_SOCKET && optname == net_core::netlink::SO_OOBINLINE {
+            if optlen < 4 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if !init_user_range(optval as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the four-byte option value was checked above; the init
+            // task is the only active task and the pointer may be unaligned.
+            let value = unsafe { optval.read_unaligned() } as i32;
+            // SAFETY: the sole BSP init syscall owner; this option changes only
+            // the socket's boolean state and does not reenter a callback.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            return match netlinks.user_set_socket_option(fd, level, optname, value) {
+                Ok(()) => 0,
+                Err(error) => i64::from(error),
+            };
+        }
         if level != net_core::netlink::SOL_NETLINK {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }
