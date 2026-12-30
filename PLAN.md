@@ -20,10 +20,10 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after 0e9ba1d0
+## Current milestone after da7797b3
 
 Keep `smp` active/`recheck`.  Commit `0e9ba1d0` has 2,199 workspace tests and
-matrix `29f182ec8959` 20/20; the duplicate-MADT candidate has 2,201 tests and
+matrix `29f182ec8959` 20/20; commit `da7797b3` has 2,201 tests and
 matrix `92a69727d62d` 20/20 on image `cd93a5b3…`.  The failed `18405dbe2813`
 capture and independent retries are preserved.  The missing-selected-MADT
 UP/MPS fallback remains open.  Evidence: `docs/evidence/smp-locking/duplicate-madt-20261230/`

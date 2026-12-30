@@ -9,7 +9,7 @@ standard/equal-revision pinned differentials, image `a107e845…`, and matrix
 `29f182ec8959` 20/20 (permitted `reg256` PIT retry).  The failed `18405dbe2813`
 capture and two independent retries are preserved.
 
-The duplicate-MADT candidate adds strict early parsing, instance-aware lookup,
+Local commit `da7797b3` adds strict early parsing, instance-aware lookup,
 and the post-scan duplicate probe.  It passed 2,201 workspace tests and matrix
 `92a69727d62d` 20/20 on image `cd93a5b3…`.  The missing-selected-MADT UP/MPS
 fallback remains open.  Evidence: `docs/evidence/smp-locking/duplicate-madt-20261230/`

@@ -39,7 +39,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
-- The duplicate-MADT candidate implements strict early `acpi_apic_instance`
+- Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes
   20/20 DIFF-PASS on image `cd93a5b3…`; default and malformed controls match.
