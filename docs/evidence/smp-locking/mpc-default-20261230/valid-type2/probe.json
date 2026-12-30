@@ -1,0 +1,23 @@
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "b311c815486bc8640466f3f0e1c07b72f70ad1871cc5217dc277a58935a66255",
+  "elf_sha256": "877adc8052d0748e2a070836ffafd56f26b7b41b6dbc5e2c4d95accdf1c91f16",
+  "initrd": "/home/jeremy/ferrinux/docs/evidence/smp-locking/late-mpc-20261230/noioapic-all-enabled.cpio",
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "smp": 4,
+  "breakpoint": "0x103a410",
+  "physical_mode_verified": true,
+  "gdb_dump_verified": true,
+  "mpf_verified": true,
+  "mpf_base": "0xf66c0",
+  "feature1": 2,
+  "modified_checksum": "0x59",
+  "mpc_base": "0xf66d0",
+  "mpc_length": 208,
+  "original_mpf": "5f4d505fd0660f0001045b0000000000",
+  "modified_mpf": "5f4d505fd0660f000104590200000000",
+  "default_line_seen": true,
+  "completion_seen": false,
+  "panic_seen": true,
+  "log": "/tmp/opencode/mpc-default2-rust7/rust.log"
+}

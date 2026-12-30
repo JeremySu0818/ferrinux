@@ -1,0 +1,23 @@
+{
+  "id": "ee6e5e73dddf",
+  "state": "passed",
+  "started": 1798612123.7168467,
+  "head": "255ad4cd8183ad372423ae869bf4f797884d345d",
+  "snapshot": "live",
+  "why": "Build the default MPC candidate",
+  "work": "Run default MPF differential probes and inspect downstream topology/IRQ gates",
+  "resume": "Inspect the payload build, then run the default MPF probes",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-default-work-20261230 --record build-record-mpc-default-work-20261230.json",
+  "log": "/tmp/opencode/mpc-default-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3380626,
+  "exit": 0,
+  "ended": 1798612137.128978,
+  "delivered_at": 1798612137.2504404
+}

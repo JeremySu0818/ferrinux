@@ -30,6 +30,8 @@ struct MockIoapic {
     eois: Vec<u32>,
     /// Count of `io_apic_sync` dummy data-window reads.
     data_reads: usize,
+    /// Warnings and the number of MMIO writes already issued at each warning.
+    warnings: Vec<(&'static [u8], usize)>,
     /// When set, every RTE READ also shows the remote-IRR bit (the
     /// `IrrStuck` leg).
     sticky_irr: bool,
@@ -45,6 +47,7 @@ impl MockIoapic {
             writes: Vec::new(),
             eois: Vec::new(),
             data_reads: 0,
+            warnings: Vec::new(),
             sticky_irr: false,
         }
     }
@@ -84,6 +87,9 @@ impl IoApicAccess for MockIoapic {
     }
     fn data_read(&mut self) {
         self.data_reads += 1;
+    }
+    fn log_warn(&mut self, message: &'static [u8]) {
+        self.warnings.push((message, self.writes.len()));
     }
 }
 
@@ -243,9 +249,15 @@ fn enable_mp_table_extint_and_disagree_legs() {
         t.enable_io_apic(&mut io).unwrap(),
         I8259Discovery::MpTableExtint { pin: 2, apic: 0 }
     );
-    // The payload does NOT adopt the MP-table values at this pin
-    // (recorded boundary): ioapic_i8259 stays { -1, -1 }.
-    assert_eq!((t.ioapic_i8259_pin, t.ioapic_i8259_apic), (-1, -1));
+    // The fallback warns before clear_IO_APIC and adopts the table values.
+    assert_eq!((t.ioapic_i8259_pin, t.ioapic_i8259_apic), (2, 0));
+    assert_eq!(
+        io.warnings,
+        [(
+            b"ExtINT not setup in hardware but reported by MP table".as_slice(),
+            0
+        )]
+    );
 
     // (b) hardware pin 1 vs table pin 2: the disagree leg.
     let mut io = MockIoapic::q35();
@@ -417,6 +429,10 @@ fn mps_bus_bitmap_and_irq_type_wire_values() {
     assert!(!tables.bus_not_pci(0));
     assert!(tables.mp_bus_info(1, *b"ISA   "));
     assert!(tables.bus_not_pci(1));
+    // CONFIG_EISA is disabled in the pinned build: EISA takes the unknown
+    // warning path but still sets the non-PCI bit before that warning.
+    assert!(!tables.mp_bus_info(2, *b"EISA  "));
+    assert!(tables.bus_not_pci(2));
     tables
         .mp_register_ioapic(&mut io, 0, 0xFEC0_0000, 0)
         .unwrap();

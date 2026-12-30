@@ -1,0 +1,22 @@
+{
+  "qemu_exit": 99,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd": "/home/jeremy/ferrinux/docs/evidence/smp-locking/late-mpc-20261230/noioapic-all-enabled.cpio",
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "smp": 4,
+  "breakpoint": "0xffffffff835e98e0",
+  "physical_mode_verified": true,
+  "gdb_dump_verified": true,
+  "mpf_verified": true,
+  "mpf_base": "0xf66c0",
+  "feature1": 5,
+  "modified_checksum": "0x56",
+  "mpc_base": "0xf66d0",
+  "mpc_length": 208,
+  "original_mpf": "5f4d505fd0660f0001045b0000000000",
+  "modified_mpf": "5f4d505fd0660f000104560500000000",
+  "default_line_seen": true,
+  "completion_seen": true,
+  "panic_seen": false,
+  "log": "/tmp/opencode/mpc-default5-reference/reference.log"
+}

@@ -56,18 +56,28 @@ table with the pinned hex/ASCII layout and `(____ptrval____)` prefix.  Final
 workspace job `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed
 verification; matrix job `8ae9866bc59f` passed 20/20 on all eight boots.  The
 four-vCPU reference and Rust probes emit the same 13 rows and reach orderly
-shutdown.  This closes the tested unknown-entry dump path only; default and
-malformed MPC handling and full warning stack/register dumps remain open.
+shutdown.  This closes the tested unknown-entry dump path only; malformed MPC
+handling and full warning stack/register dumps remain open.
+
+The default-MPS and no-explicit-IRQ implementation in
+`docs/evidence/smp-locking/mpc-default-20261230/` derives CPU, bus, IO-APIC,
+IRQ, ELCR, and SCI state through the live callers.  Final build job
+`02bc7131d53f` verified image `36b3bdf0…`; `workspace9.log.gz` passed 2,242
+tests.  Final matrix job `b0ce23ba22df` passed 20/20 on all eight boots.  Type-1/
+3/4/5/6/7, no-IRQ, and normal controls match the reference sequences and reach
+orderly shutdown.  Type 2 remains an observed reference/Rust mismatch;
+malformed MPC extents, other configurations, and the remaining SMP gates stay
+open.
 
 The following remain open:
 
-1. Complete the late MPC state machine beyond the verified valid-entry and
-   final-unknown-entry dump paths: default-configuration construction and
-   failure cleanup at `setup.c:1241-1242`.  Processor registration, bus,
-   IO-APIC/IRQ ownership, and the no-IO-APIC MPS path are implemented for the
-   tested Q35 input; the early header caller, late MPS disable, early
-   boot-APIC registration, UP topology, and IRQ2 cascade remain partial for
-   the other configurations.
+1. Complete the late MPC state machine beyond the verified valid-entry,
+   final-unknown-entry dump, and tested default/no-IRQ paths: failure cleanup
+   at `setup.c:1241-1242` and the remaining configurations.  Processor
+   registration, bus, IO-APIC/IRQ ownership, and the no-IO-APIC MPS path are
+   implemented for the tested Q35 inputs; the early header caller, late MPS
+   disable, early boot-APIC registration, UP topology, and IRQ2 cascade remain
+   partial for the other configurations.
 2. Complete the full warning stack/register-dump behavior and the remaining
    missing-selected-MADT UP/MPS fallback, MSI, and proc/sysfs verification.
    The two-MADT `acpi_apic_instance=3` counterexample now reaches one-CPU UP/PIC
@@ -79,9 +89,11 @@ The following remain open:
    state, diagnostic ordering, and runtime named-integer writes are implemented
    and host-tested; their replacement full payload matrix passed with complete
    raw logs.
-3. Differential-test malformed MPC extents and unknown entries beyond the
-   verified final-entry case.  The current bounded errors are deliberate
-   safe-boundary behavior, not a claim of C out-of-bounds/read/dump parity.
+3. Resolve the default type-2 mismatch (the pinned `setup_IO_APIC` NULL
+   dereference versus Rust `timer-no-pin`) and differential-test malformed MPC
+   extents and unknown entries beyond the verified final-entry case.  The
+   current bounded errors are deliberate safe-boundary behavior, not a claim of
+   C out-of-bounds/read/dump parity.
 4. Establish a real production outgoing-CPU XArray/SLUB `call_rcu` producer;
    no synthetic callback or host-only probe closes that gate.
 

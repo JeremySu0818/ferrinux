@@ -1,0 +1,29 @@
+Final matrix job b0ce23ba22df input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 255ad4cd8183ad372423ae869bf4f797884d345d.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh mpc-default-final9-20261230
+Raw runner log: matrix9-job.log (SHA-256 b88e4cf35f988f3f93ecdc0bc4ce3af20dcd248a8149295de43ad1d09a086d19).
+Result: MATRIX pass=20 fail=0; all eight boots reached model on attempt 1.
+Validation: matrix9-validation.txt records 20/20 DIFF-PASS and completion/no-panic checks for every raw boot log.
+Complete raw directory: matrix9-final/.
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256 36b3bdf0ccd399d7f3f2b955d8b4923f121ffdb2f57267ad42f9c36fd1ffa7ed
+Every matrix .meta file records this image hash, QEMU 11.1.4, q35/qemu64,
+smp=4, the expected initramfs, and qemu_exit=99.
+
+Staged inputs:
+- rust/arch/x86/kernel/apic/src/ioapic.rs
+  SHA-256 39882faaea88d6bf9aa4f71435490a76b8732341f745792fae56ddc6bad8e56b
+- rust/arch/x86/kernel/apic/tests/ioapic_tests.rs
+  SHA-256 36a60e90a9a057b92df11ef7a45ec3827b295f6570561b092c02caea33cf016a
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  SHA-256 f53d1947b91e588e9b0ed44d93c83999d691365852ac78c4a8e16dc07387cf46
+- rust/arch/x86/kernel/mpparse/src/lib.rs
+  SHA-256 03e63d7baa72ec92d5ca3506f2cbe88708d9e8f9a37ba5bdf04c45834c7eca7f
+- rust/arch/x86/kernel/mpparse/tests/default_mpc.rs
+  SHA-256 155ef13f614ae779dd3bb199efa6b5437d9d2f3a569a0ec2b94def0469e51109
+
+This is the final matrix evidence; the separate default/no-IRQ and normal-control
+probes are preserved in their own directories.

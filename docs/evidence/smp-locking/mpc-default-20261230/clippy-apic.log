@@ -1,0 +1,4 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on shared package cache
+    Checking apic v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/apic)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s

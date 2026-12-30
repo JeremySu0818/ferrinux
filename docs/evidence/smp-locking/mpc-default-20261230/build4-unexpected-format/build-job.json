@@ -1,0 +1,23 @@
+{
+  "id": "0afe395b9e31",
+  "state": "passed",
+  "started": 1798612574.2896395,
+  "head": "255ad4cd8183ad372423ae869bf4f797884d345d",
+  "snapshot": "live",
+  "why": "Rebuild with ExtINT fallback adoption",
+  "work": "Run default MPF and no-IRQ differentials, then inspect timer consumers",
+  "resume": "Inspect the rebuilt image and run the default MPF probes",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-default-work4-20261230 --record build-record-mpc-default-work4-20261230.json",
+  "log": "/tmp/opencode/mpc-default-build4-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3396654,
+  "exit": 0,
+  "ended": 1798612589.442203,
+  "delivered_at": 1798612589.6483762
+}

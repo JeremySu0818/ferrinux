@@ -1,0 +1,107 @@
+    Blocking waiting for file lock on build directory
+   Compiling apic v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/apic)
+    Finished `release` profile [optimized] target(s) in 9.63s
+     Running unittests src/lib.rs (target/release/deps/apic-3bad2abefb27a3a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/apic_setup_tests.rs (target/release/deps/apic_setup_tests-505ef7031e855fad)
+
+running 9 tests
+test extnmi_all_and_none_legs ... ok
+test golden_bsp_sequence_and_state ... ok
+test ioapic_disabled_enables_extint_on_bsp ... ok
+test focus_bit_survives_the_spiv_rewrites ... ok
+test irr_is_read_from_its_distinct_register ... ok
+test stale_isr_gets_one_eoi_per_bit ... ok
+test unmasked_lvt0_reset_enables_extint ... ok
+test non_bsp_cpu_always_masks_lvt0_and_nmi ... ok
+test lapic_version_and_maxlvt_decode_lvr ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f11c_vector_tests.rs (target/release/deps/f11c_vector_tests-a38a8eddc55d96f1)
+
+running 4 tests
+test empty_mask_produces_invalid ... ok
+test activate_reserved_lands_the_first_real_allocations ... ok
+test era2_first_free_is_below_the_legacy_run ... ok
+test free_cycle_reuses_the_released_vector ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f21_wakeup_tests.rs (target/release/deps/f21_wakeup_tests-bc2e2e6d47acbadb)
+
+running 4 tests
+test non_integrated_apic_sends_init_but_no_startup ... ok
+test wakeup_via_init_golden_trace_is_faithful ... ok
+test icr_idle_wait_is_bounded_and_faithful ... ok
+test wakeup_via_init_error_arms_report_status_and_stop_the_loop ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f7b_live2_tests.rs (target/release/deps/f7b_live2_tests-4e29dd6d073ba245)
+
+running 10 tests
+test era2_setup_io_apic_irqs_replays_through_the_crate ... ok
+test io_apic_irqs_mask_arms ... ok
+test golden_pin_to_entry_map_and_unconnected_pins ... ok
+test modern_apic_truth_table ... ok
+test pin_2_irq_legacy_maps_the_golden_pins ... ok
+test mp_irqdomain_create_raises_dynirq_base ... ok
+test sync_arb_ids_live_leg_is_skipped_and_the_dead_leg_is_faithful ... ok
+test golden_probe_builds_the_fifteen_entry_mp_irqs ... ok
+test x86_vector_activate_pinned_ok_with_zero_change_and_loud_err_arms ... ok
+test cascade_pin_entry_refuses_with_einval_model ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f7c_rte_tests.rs (target/release/deps/f7c_rte_tests-dbca72dbfeda16d1)
+
+running 7 tests
+test activate_deactivate_write_orders ... ok
+test add_pin_list_legs ... ok
+test mp_flag_decode_legs ... ok
+test modify_irq_mask_unmask_legs ... ok
+test preconfigure_entry_legs ... ok
+test rte_assemble_bit_layout ... ok
+test spurious_interrupt_legs ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ioapic_resources.rs (target/release/deps/ioapic_resources-65c1ceda750940e3)
+
+running 2 tests
+test setup_names_and_flags ... ok
+test windows_and_insert ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ioapic_tests.rs (target/release/deps/ioapic_tests-c140d13e323e7be1)
+
+running 14 tests
+test clear_irr_stuck_is_an_error ... ok
+test clear_pin_legs_smi_skip_unmasked_and_irr ... ok
+test dead_register_probe ... ok
+test enable_io_apic_q35_golden_clears_all ... ok
+test enable_mp_table_extint_and_disagree_legs ... ok
+test enable_scan_finds_hardware_extint ... ok
+test find_isa_irq_q35_golden ... ok
+test gsi_range_overlap_is_refused ... ok
+test isa_irq_vector_goldens ... ok
+test lapic_setup_esr_golden_sequence ... ok
+test lapic_setup_esr_small_maxlvt_skips_clears ... ok
+test mp_save_irq_suppresses_only_exact_duplicates ... ok
+test mps_bus_bitmap_and_irq_type_wire_values ... ok
+test q35_register_geometry ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests apic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

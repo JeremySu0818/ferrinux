@@ -1,0 +1,20 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffff835e98e0
+
+Thread 1 hit Breakpoint 1, 0xffffffff835e98e0 in mpparse_get_smp_config ()
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+MPF_INJECTION_VERIFIED {"mpf_verified": true, "mpf_base": "0xf66c0", "feature1": 1, "modified_checksum": "0x5a", "mpc_base": "0xf66d0", "mpc_length": 208, "original_mpf": "5f4d505fd0660f0001045b0000000000", "modified_mpf": "5f4d505fd0660f0001045a0100000000"}
+sending: Qqemu.PhyMemMode:0
+received: "OK"
+SCI_DESC irq=9 desc=0xffff888003ccd400 common=0xffff888003ccd400 state=0x1d030000 status=0x0 chip=0xffffffff830e4160 name=b'IO-APIC'
+SCI_LEVEL irqd=False legacy=False
+
+Thread 1 hit Breakpoint -1, 0xffffffff813a7ec0 in __setup_irq ()
+[Inferior 1 (process 1) detached]

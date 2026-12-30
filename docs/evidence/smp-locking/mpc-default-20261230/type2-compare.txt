@@ -1,0 +1,10 @@
+REFERENCE_LINES 18 RUST_LINES 18
+SEQUENCE_MATCH False
+--- reference
++++ rust
+@@ -15,4 +15,4 @@
+ CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+ ACPI: setting ELCR to 0200 (from 0c00)
+ ExtINT not setup in hardware but reported by MP table
+-Kernel panic - not syncing: Attempted to kill the idle task!
++FERRINUX-PANIC-MODEL: irq substrate timer-no-pin out of model 0x0

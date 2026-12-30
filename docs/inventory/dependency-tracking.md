@@ -100,7 +100,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   late caller and handles the no-IO-APIC ACPI-LAPIC/MPS path, including live
   MPS IRQ/PnP/request state.  Workspace job `2c0138d6fc7c` passes 2,232 tests,
   and normal matrix job `f6a86c918480` passes 20/20 on the first attempt for
-  all eight boots on image `e147c9e1…`.  Unknown/default/malformed MPC paths,
+  all eight boots on image `e147c9e1…`.  Malformed MPC paths beyond tested default/no-IRQ cases,
   repeated warnings, hot-add/RCU/uevent, and the other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/late-mpc-20261230/`.
@@ -109,7 +109,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   workspace job `ba4307754bca` passes 2,234 tests, and matrix job `5690d58c78d0`
   passes 20/20 on image `7044a554…` with all eight boots on attempt 1.  Stable
   warning identities and once-only state are verified; full C warning stack/
-  register dumps, unknown/default/malformed MPC paths, hot-add/RCU/uevent, and
+  register dumps, malformed MPC paths beyond tested default/no-IRQ cases, hot-add/RCU/uevent, and
   the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/repeated-warnings-20261230/`.
 - Local commit `7c8f8613` implements the late-MPC unknown-entry dump, formats
@@ -117,9 +117,18 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `f24adde8b1b9` passes 2,236 tests, and matrix job `8ae9866bc59f` passes 20/20
   on image `f64f3108…` with all eight boots on attempt 1.  The four-vCPU
   reference and Rust probes emit the same 13 rows and reach orderly shutdown;
-  default/malformed MPC paths, full warning stack/register dumps, hot-add/RCU/
-  uevent, and the other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  malformed MPC paths beyond the tested default/no-IRQ cases, full warning
+  stack/register dumps, hot-add/RCU/uevent, and the other SMP gates remain open;
+  `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/mpc-unknown-20261230/`.
+- The default-MPS/no-IRQ candidate derives CPU, bus, IO-APIC, IRQ, ELCR, and SCI
+  state through the live callers.  Final build job `02bc7131d53f` verified image
+  `36b3bdf0…`; `workspace9.log.gz` passed 2,242 tests.  Final matrix job
+  `b0ce23ba22df` passed 20/20 on all eight boots.  Type-1/3/4/5/6/7, no-IRQ,
+  and normal controls match the reference sequences and shut down; type 2
+  remains an observed mismatch, and malformed MPC extents, full warning traces,
+  hot-add/RCU/uevent, and other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/mpc-default-20261230/`.
 - Local commit `da7797b3` implements strict early `acpi_apic_instance`
   parsing, instance-aware lookup, and the post-scan duplicate probe.  Its
   workspace exercise passes 2,201 tests, and matrix job `92a69727d62d` passes

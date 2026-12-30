@@ -1,0 +1,30 @@
+Final payload build job 02bc7131d53f input receipt — 2026-12-30
+
+Job state: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 255ad4cd8183ad372423ae869bf4f797884d345d.
+Command: cargo run --locked -p xtask -- build --milestone mpc-default-final-20261230 --record build-record-mpc-default-final-20261230.json
+Raw log: build9-job.log (219 lines, SHA-256 9b0f2a2c386b00b57b55d8e2a8ca21bde50fa7476f4b6e74834f0be7ed339669).
+Build record: build9-record.json (SHA-256 ab238c31fc43644f1b05892f93423c85957a522f305903193ae4f1f32aac2ae3).
+
+Staged inputs (git diff --quiet confirmed no unstaged changes in these paths;
+no other unstaged Rust/tool/test inputs were present):
+- rust/arch/x86/kernel/apic/src/ioapic.rs
+  SHA-256 39882faaea88d6bf9aa4f71435490a76b8732341f745792fae56ddc6bad8e56b
+- rust/arch/x86/kernel/apic/tests/ioapic_tests.rs
+  SHA-256 36a60e90a9a057b92df11ef7a45ec3827b295f6570561b092c02caea33cf016a
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  SHA-256 f53d1947b91e588e9b0ed44d93c83999d691365852ac78c4a8e16dc07387cf46
+- rust/arch/x86/kernel/mpparse/src/lib.rs
+  SHA-256 03e63d7baa72ec92d5ca3506f2cbe88708d9e8f9a37ba5bdf04c45834c7eca7f
+- rust/arch/x86/kernel/mpparse/tests/default_mpc.rs
+  SHA-256 155ef13f614ae779dd3bb199efa6b5437d9d2f3a569a0ec2b94def0469e51109
+
+Artifacts:
+- dist/ferrinux-mb1-x86_64.bin
+  SHA-256 36b3bdf0ccd399d7f3f2b955d8b4923f121ffdb2f57267ad42f9c36fd1ffa7ed
+- rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+  SHA-256 f91b6e0e86dadd4047db7221fab15181aa6a21a338865fc80c94b3959c2ce547
+
+The raw log records release compilation, payload objcopy, ABI checks, image
+round-trip, and the same image hash above. This is build evidence only, not a
+boot or differential pass.

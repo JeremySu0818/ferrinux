@@ -436,3 +436,190 @@ pub fn walk_late_mpc<O: LateMpcOps + ?Sized>(
     }
     Ok(LateMpcOutcome::Complete)
 }
+
+/// The boot CPU fields consumed by `construct_default_ISA_mptable`.
+///
+/// Linux stores family, model and stepping in `__u8` fields.  The caller
+/// performs the CPUID decode and the conversion to those field widths; the
+/// feature flag is the live `CPUID.1:EDX` capability word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BootCpuInfo {
+    pub family: u8,
+    pub model: u8,
+    pub stepping: u8,
+    pub feature_flag: u32,
+}
+
+impl BootCpuInfo {
+    /// `boot_cpu_data.x86 << 8 | boot_cpu_data.x86_model << 4 |
+    /// boot_cpu_data.x86_stepping`, including the C integer-promotion and
+    /// bitwise-OR semantics for every possible `__u8` field value.
+    pub fn cpu_feature(self) -> u32 {
+        (u32::from(self.family) << 8) | (u32::from(self.model) << 4) | u32::from(self.stepping)
+    }
+}
+
+/// Ordered diagnostics emitted while constructing a default MPS table.
+/// Hardware operations and table registration remain callbacks; this enum
+/// only identifies the pinned log site and its severity to the caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefaultMpcEvent {
+    UnknownStandardConfiguration(u8),
+    IsaPciElcrFallback,
+    ElcrInvalid,
+    UsingElcr,
+}
+
+/// Architecture operations needed by the default MPS constructors.
+///
+/// `apply_default` is deliberately separate from [`LateMpcOps::apply`]: the
+/// default constructor calls `MP_processor_info` directly, while an explicit
+/// MPC walk skips processor entries when `acpi_lapic` is set.  `ioapic_id`
+/// reads the same zero-initialized static `ioapics[]` slot as
+/// `mpc_ioapic_id(0)`, even when no IO-APIC has been registered.
+pub trait DefaultMpcOps: LateMpcOps {
+    fn apply_default(&mut self, entry: MpcEntry) -> Result<(), Self::Error>;
+    fn ioapic_id(&self, index: usize) -> u8;
+    fn elcr_trigger(&mut self, irq: u8) -> bool;
+    fn log(&mut self, event: DefaultMpcEvent);
+}
+
+/// `construct_default_ioirq_mptable` (mpparse.c:255-323).
+///
+/// The final ExtINT entry intentionally inherits `irqflag` from the last
+/// loop iteration, as the C local `intsrc` does.  ELCR sanity checks use
+/// short-circuit evaluation and are only performed for default type 5.
+pub fn construct_default_ioirq_mptable<O: DefaultMpcOps + ?Sized>(
+    default_type: u8,
+    ops: &mut O,
+) -> Result<(), O::Error> {
+    const MP_INT: u8 = 0;
+    const MP_EXTINT: u8 = 3;
+    const IRQ_DEFAULT: u16 = 0;
+    const IRQ_LEVEL_ACTIVE_HIGH: u16 = 0x0c | 0x01;
+
+    let mut intsrc = IntSrcEntry {
+        irq_type: MP_INT,
+        irq_flags: IRQ_DEFAULT,
+        src_bus: 0,
+        src_bus_irq: 0,
+        dst_apic: ops.ioapic_id(0),
+        dst_irq: 0,
+    };
+    let mut elcr_fallback = false;
+
+    if default_type == 5 {
+        ops.log(DefaultMpcEvent::IsaPciElcrFallback);
+        // Keep the C || short-circuit order: a set reserved IRQ stops the
+        // sanity probe before the remaining ELCR reads.
+        if ops.elcr_trigger(0) || ops.elcr_trigger(1) || ops.elcr_trigger(2) || ops.elcr_trigger(13)
+        {
+            ops.log(DefaultMpcEvent::ElcrInvalid);
+        } else {
+            ops.log(DefaultMpcEvent::UsingElcr);
+            elcr_fallback = true;
+        }
+    }
+
+    for irq in 0u8..16 {
+        // Type 2 leaves IRQ0 and IRQ13 unconnected; every type leaves IRQ2
+        // unconnected.  This is the C case-2 fallthrough to default.
+        if default_type == 2 && (irq == 0 || irq == 13) {
+            continue;
+        }
+        if irq == 2 {
+            continue;
+        }
+
+        if elcr_fallback {
+            intsrc.irq_flags = if ops.elcr_trigger(irq) {
+                IRQ_LEVEL_ACTIVE_HIGH
+            } else {
+                IRQ_DEFAULT
+            };
+        }
+        intsrc.src_bus_irq = irq;
+        intsrc.dst_irq = if irq != 0 { irq } else { 2 };
+        ops.apply_default(MpcEntry::IntSrc(intsrc))?;
+    }
+
+    intsrc.irq_type = MP_EXTINT;
+    intsrc.src_bus_irq = 0;
+    intsrc.dst_irq = 0;
+    ops.apply_default(MpcEntry::IntSrc(intsrc))?;
+    Ok(())
+}
+
+/// `construct_ioapic_table` (mpparse.c:326-366), including the unknown-type
+/// fallthrough and the optional PCI bus for default types greater than 4.
+pub fn construct_ioapic_table<O: DefaultMpcOps + ?Sized>(
+    default_type: u8,
+    ops: &mut O,
+) -> Result<(), O::Error> {
+    let bus_type = match default_type {
+        1 | 5 => *b"ISA   ",
+        2 | 6 | 3 => *b"EISA  ",
+        _ => {
+            ops.log(DefaultMpcEvent::UnknownStandardConfiguration(default_type));
+            *b"ISA   "
+        }
+    };
+    ops.apply_default(MpcEntry::Bus(BusEntry {
+        bus_id: 0,
+        bus_type,
+    }))?;
+    if default_type > 4 {
+        ops.apply_default(MpcEntry::Bus(BusEntry {
+            bus_id: 1,
+            bus_type: *b"PCI   ",
+        }))?;
+    }
+
+    ops.apply_default(MpcEntry::IoApic(IoApicEntry {
+        apic_id: 2,
+        apic_version: if default_type > 4 { 0x10 } else { 0x01 },
+        flags: 0x01,          // MPC_APIC_USABLE
+        address: 0xfec0_0000, // IO_APIC_DEFAULT_PHYS_BASE
+    }))?;
+    construct_default_ioirq_mptable(default_type, ops)
+}
+
+/// `construct_default_ISA_mptable` (mpparse.c:371-407).
+///
+/// Processor registration is direct and ordered before bus/IO-APIC/IRQ
+/// construction.  The two local-interrupt entries are emitted after the
+/// IO-APIC and ISA IRQ entries, with broadcast destination `0xff`.
+pub fn construct_default_isa_mptable<O: DefaultMpcOps + ?Sized>(
+    default_type: u8,
+    cpu: BootCpuInfo,
+    ops: &mut O,
+) -> Result<(), O::Error> {
+    const CPU_ENABLED: u8 = 1;
+    const MP_EXTINT: u8 = 3;
+    const MP_NMI: u8 = 1;
+    const MP_APIC_ALL: u8 = 0xff;
+
+    for apic_id in 0u8..2 {
+        ops.apply_default(MpcEntry::Processor(ProcessorEntry {
+            apic_id,
+            apic_version: if default_type > 4 { 0x10 } else { 0x01 },
+            flags: CPU_ENABLED,
+            cpu_feature: cpu.cpu_feature(),
+            feature_flag: cpu.feature_flag,
+        }))?;
+    }
+
+    construct_ioapic_table(default_type, ops)?;
+
+    for (irq_type, dst_lint) in [(MP_EXTINT, 0), (MP_NMI, 1)] {
+        ops.apply_default(MpcEntry::LintSrc(LintSrcEntry {
+            irq_type,
+            irq_flags: 0,
+            src_bus: 0,
+            src_bus_irq: 0,
+            dst_apic: MP_APIC_ALL,
+            dst_lint,
+        }))?;
+    }
+    Ok(())
+}

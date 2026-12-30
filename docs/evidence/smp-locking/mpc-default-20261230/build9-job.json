@@ -1,0 +1,23 @@
+{
+  "id": "02bc7131d53f",
+  "state": "passed",
+  "started": 1798613704.2864835,
+  "head": "255ad4cd8183ad372423ae869bf4f797884d345d",
+  "snapshot": "live",
+  "why": "Build the final comment-only payload",
+  "work": "Run final payload verification, matrix, and local commit review",
+  "resume": "Inspect the final image and complete the local commits",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-default-final-20261230 --record build-record-mpc-default-final-20261230.json",
+  "log": "/tmp/opencode/mpc-default-build9-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3455168,
+  "exit": 0,
+  "ended": 1798613718.337069,
+  "delivered_at": 1798613718.5107496
+}

@@ -1,0 +1,23 @@
+{
+  "id": "7f397e6ff3e1",
+  "state": "passed",
+  "started": 1798612261.6467016,
+  "head": "255ad4cd8183ad372423ae869bf4f797884d345d",
+  "snapshot": "live",
+  "why": "Rebuild with early MADT LAPIC registration",
+  "work": "Re-run default type 1 and type 5 MPF differentials and check normal ACPI topology",
+  "resume": "Inspect the rebuilt image and run the default MPF probes",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-default-work2-20261230 --record build-record-mpc-default-work2-20261230.json",
+  "log": "/tmp/opencode/mpc-default-build2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3385417,
+  "exit": 0,
+  "ended": 1798612279.4421816,
+  "delivered_at": 1798612279.6456907
+}

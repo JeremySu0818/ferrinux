@@ -1,0 +1,48 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running unittests src/lib.rs (target/release/deps/mpparse-2dad217f78b1a72a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/default_mpc.rs (target/release/deps/default_mpc-ea320eb770a259bd)
+
+running 6 tests
+test default_type_five_uses_elcr_and_preserves_final_extint_flags ... ok
+test default_type_two_skips_isa_0_2_and_13_and_uses_eisa ... ok
+test unknown_default_type_logs_and_falls_through_to_isa ... ok
+test invalid_elcr_sanity_short_circuits_and_disables_fallback ... ok
+test default_irq_reads_zero_initialized_ioapic_slot ... ok
+test default_type_one_uses_live_cpu_and_ordered_isa_entries ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hexdump.rs (target/release/deps/hexdump-514e586e41b0d9e7)
+
+running 2 tests
+test hex_dump_handles_empty_and_oversize_rows_explicitly ... ok
+test hex_dump_rows_match_pinned_format ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mps.rs (target/release/deps/mps-caf28d9e5c9b730d)
+
+running 6 tests
+test entry_walk_is_bounded_and_reports_unknown_entries ... ok
+test floating_pointer_accepts_both_specs_and_checks_in_c_order ... ok
+test late_walk_applies_entries_in_order_and_stops_after_dump ... ok
+test mpc_header_validation_preserves_errors ... ok
+test late_walk_propagates_truncation_and_callback_failure ... ok
+test q35_header_and_all_entries_match_the_c_oracle ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mpparse
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

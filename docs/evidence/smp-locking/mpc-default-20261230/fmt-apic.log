@@ -1,0 +1,103 @@
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/src/ioapic_resources.rs:30:
+         return None;
+     }
+     let mut res: [Option<IoApicRes>; MAX_IOAPICS_RES] = [None; MAX_IOAPICS_RES];
+-    for (i, entry) in res.iter_mut().take(nr_ioapics.min(MAX_IOAPICS_RES)).enumerate() {
++    for (i, entry) in res
++        .iter_mut()
++        .take(nr_ioapics.min(MAX_IOAPICS_RES))
++        .enumerate()
++    {
+         let mut name = [0u8; IOAPIC_RESOURCE_NAME_SIZE];
+         format_name(i, &mut name);
+         *entry = Some(IoApicRes {
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/src/ioapic_resources.rs:68:
+ 
+ /// The `io_apic_init_mappings` start/end fill: each
+ /// IOAPIC window is 4 KiB at `mpc_ioapic_addr(i)`.
+-pub fn ioapic_fill_windows(
+-    res: &mut [Option<IoApicRes>; MAX_IOAPICS_RES],
+-    addrs: &[u64],
+-) {
++pub fn ioapic_fill_windows(res: &mut [Option<IoApicRes>; MAX_IOAPICS_RES], addrs: &[u64]) {
+     for (i, addr) in addrs.iter().enumerate() {
+         if let Some(r) = &mut res[i] {
+             r.start = *addr;
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/src/ioapic_resources.rs:97:
+             .iter()
+             .rposition(|&b| b != 0)
+             .map_or(0, |i| i + 1);
+-        let rid = tree.new_resource(entry.start, entry.end, &entry.name[..n], entry.flags, IORES_DESC_NONE);
++        let rid = tree.new_resource(
++            entry.start,
++            entry.end,
++            &entry.name[..n],
++            entry.flags,
++            IORES_DESC_NONE,
++        );
+         if rid == NIL || tree.insert_resource(iomem_root, rid) != 0 {
+             if rid != NIL {
+                 tree.free_resource(rid);
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/tests/f21_wakeup_tests.rs:9:
+ //! Run: `cargo test -p apic --test f21_wakeup_tests`.
+ 
+ use apic::apicdef::{
+-    APIC_DM_INIT, APIC_DM_STARTUP, APIC_ESR, APIC_ICR, APIC_ICR2, APIC_ICR_BUSY,
+-    APIC_INT_ASSERT, APIC_INT_LEVELTRIG, apic_integrated, get_apic_maxlvt, get_apic_version,
++    apic_integrated, get_apic_maxlvt, get_apic_version, APIC_DM_INIT, APIC_DM_STARTUP, APIC_ESR,
++    APIC_ICR, APIC_ICR2, APIC_ICR_BUSY, APIC_INT_ASSERT, APIC_INT_LEVELTRIG,
+ };
+ use apic::{safe_apic_wait_icr_idle, wakeup_secondary_cpu_via_init, WakeupOutcome};
+ 
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/tests/f21_wakeup_tests.rs:66:
+ 
+     let mut apic = MockApic::new();
+     let mut delays: Vec<u32> = Vec::new();
+-    let out = wakeup_secondary_cpu_via_init(
+-        &mut apic,
+-        1,
+-        0x9000,
+-        true,
+-        0,
+-        |us| delays.push(us),
+-    );
++    let out = wakeup_secondary_cpu_via_init(&mut apic, 1, 0x9000, true, 0, |us| delays.push(us));
+     assert_eq!(
+         out,
+         WakeupOutcome {
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/tests/f21_wakeup_tests.rs:101:
+             // INIT-assert pair.
+             (APIC_ESR, 0),
+             (APIC_ICR2, 1 << 24),
+-            (APIC_ICR, APIC_INT_LEVELTRIG | APIC_INT_ASSERT | APIC_DM_INIT),
++            (
++                APIC_ICR,
++                APIC_INT_LEVELTRIG | APIC_INT_ASSERT | APIC_DM_INIT
++            ),
+             // INIT-deassert pair.
+             (APIC_ICR2, 1 << 24),
+             (APIC_ICR, APIC_INT_LEVELTRIG | APIC_DM_INIT),
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/tests/f21_wakeup_tests.rs:202:
+         writes,
+         vec![
+             (APIC_ICR2, 1 << 24),
+-            (APIC_ICR, APIC_INT_LEVELTRIG | APIC_INT_ASSERT | APIC_DM_INIT),
++            (
++                APIC_ICR,
++                APIC_INT_LEVELTRIG | APIC_INT_ASSERT | APIC_DM_INIT
++            ),
+             (APIC_ICR2, 1 << 24),
+             (APIC_ICR, APIC_INT_LEVELTRIG | APIC_DM_INIT),
+         ]
+Diff in /home/jeremy/ferrinux/rust/arch/x86/kernel/apic/tests/ioapic_resources.rs:10:
+     let res = ioapic_setup_resources(2).expect("res");
+     assert_eq!(&res[0].as_ref().unwrap().name[..8], b"IOAPIC 0");
+     assert_eq!(&res[1].as_ref().unwrap().name[..8], b"IOAPIC 1");
+-    assert_eq!(res[0].as_ref().unwrap().flags, IORESOURCE_MEM | resource::IORESOURCE_BUSY);
++    assert_eq!(
++        res[0].as_ref().unwrap().flags,
++        IORESOURCE_MEM | resource::IORESOURCE_BUSY
++    );
+     assert!(res[2].is_none());
+ }
+ 

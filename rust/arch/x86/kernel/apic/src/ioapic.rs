@@ -86,6 +86,11 @@ pub trait IoApicAccess {
     /// (posting sync after an IOAPIC write).
     fn data_read(&mut self);
 
+    /// Emit a pinned `pr_warn` at the operation's current position.  Hardware
+    /// mocks may ignore diagnostics; the payload records them on the same
+    /// console path as the other boot warnings.
+    fn log_warn(&mut self, _message: &'static [u8]) {}
+
     /// `__ioapic_read_entry` (io_apic.c:289-297).
     fn read_entry(&mut self, pin: u8) -> (u32, u32) {
         let lo = self.read_reg(IOAPIC_RTE_BASE + 2 * pin);
@@ -271,7 +276,8 @@ pub enum I8259Discovery {
     HardwareExtint { pin: i32, apic: i32 },
     /// The MP table reports an ExtINT source the hardware does not
     /// have — upstream's pr_warn "ExtINT not setup in hardware but
-    /// reported by MP table" (io_apic.c:1307-1311).
+    /// reported by MP table" (io_apic.c:1307-1311).  The table values are
+    /// adopted into `ioapic_i8259` before the clear sweep.
     MpTableExtint { pin: i32, apic: i32 },
     /// Hardware and MP table disagree — upstream's
     /// "MP-table and IO APIC disagree about the i8259 connection"
@@ -419,14 +425,14 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
     }
 
     /// `MP_bus_info`: set the bus bit before decoding the six-byte type.
-    /// ISA and EISA are non-PCI; PCI clears the bit.  Unknown types leave
-    /// the bit set and return `false` so the caller can issue the pinned
-    /// warning instead of silently accepting the entry.
+    /// ISA and PCI are recognized here.  The pinned configuration has
+    /// `CONFIG_EISA` disabled, so the C EISA `else if` is compiled out and
+    /// EISA takes the unknown-bus warning while retaining the non-PCI bit.
+    /// Unknown types likewise return `false` for the caller's warning.
     pub fn mp_bus_info(&mut self, bus: u8, bus_type: [u8; 6]) -> bool {
         let isa = bus_type[..3] == *b"ISA";
         let pci = bus_type[..3] == *b"PCI";
-        let eisa = bus_type[..4] == *b"EISA";
-        let known = isa || pci || eisa;
+        let known = isa || pci;
         self.set_bus_not_pci(bus, !pci);
         known
     }
@@ -864,21 +870,27 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         }
 
         // :1304-1311 the MP-table ExtINT lookup + the "trust the MP
-        // table if nothing is setup in the hardware" fallback (whose
-        // upstream leg ALSO pr_warns — the payload treats any
-        // discovery beyond `None` as an explicit out-of-model leg,
-        // since the RTE programming that consumes it lands with the
-        // vector-programming era).
+        // table if nothing is setup in the hardware" fallback.  The
+        // warning and adoption happen before clear_IO_APIC, and later
+        // consumers observe the adopted pin/APIC state.
         let i8259_pin = self.find_isa_irq_pin(0, MP_EXTINT);
         let i8259_apic = self.find_isa_irq_apic(0, MP_EXTINT);
+        let mut mp_fallback = false;
+        if self.ioapic_i8259_pin == -1 && i8259_pin >= 0 {
+            io.log_warn(b"ExtINT not setup in hardware but reported by MP table");
+            self.ioapic_i8259_pin = i8259_pin;
+            self.ioapic_i8259_apic = i8259_apic;
+            mp_fallback = true;
+        }
 
-        // :1313-1316 the hardware-vs-MP-table disagreement leg.
+        // :1313-1316 the hardware-vs-MP-table disagreement leg, after the
+        // fallback has adopted the table values just as in C.
         let disagree = (self.ioapic_i8259_apic != i8259_apic || self.ioapic_i8259_pin != i8259_pin)
             && i8259_pin >= 0
             && self.ioapic_i8259_pin >= 0;
 
         // :1318 — clear_IO_APIC() runs unconditionally after the
-        // discovery.
+        // discovery and fallback.
         self.clear_io_apic(io)?;
 
         if disagree {
@@ -887,11 +899,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         if let Some((pin, apic)) = hw {
             return Ok(I8259Discovery::HardwareExtint { pin, apic });
         }
-        if self.ioapic_i8259_pin == -1 && i8259_pin >= 0 {
-            // The :1307-1311 fallback branch: upstream ADOPTS the
-            // MP-table values; the payload surfaces the leg (and the
-            // pr_warn it carries) as an explicit boundary instead of
-            // adopting it at this pin.
+        if mp_fallback {
             return Ok(I8259Discovery::MpTableExtint {
                 pin: i8259_pin,
                 apic: i8259_apic,

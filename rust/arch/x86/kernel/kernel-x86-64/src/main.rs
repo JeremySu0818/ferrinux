@@ -1512,6 +1512,10 @@ impl apic::ioapic::IoApicAccess for F7bIoApic {
         // `io_apic_sync`: the bare data-window readl (no index).
         unsafe { rd32(self.base + 0x10) };
     }
+
+    fn log_warn(&mut self, message: &'static [u8]) {
+        record_warn(|co| co.bytes(message));
+    }
 }
 
 /// `outb_pic`/`inb` + the PIT-derived `udelay` (channel 0 free-runs
@@ -1804,6 +1808,10 @@ fn f15_early_acpi_process_madt() -> bool {
     if addr_ovr != 0 {
         panic_model_f15b(b"lapic-addr-ovr", 0);
     }
+    // early_acpi_parse_madt_lapic_addr_ovr registers the MADT LAPIC address
+    // before early_acpi_process_madt sets acpi_lapic.  This also publishes the
+    // boot APIC before a late default-MPS processor enumeration.
+    f16e_register_lapic_address(u64::from(lapic_addr));
     unsafe {
         (*core::ptr::addr_of_mut!(F15B_STATE)).acpi_lapic = true;
         (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = true;
@@ -2677,10 +2685,10 @@ fn f7b_init_irq() {
 }
 
 /// `enable_IO_APIC` (io_apic.c:1272-1320): the ExtINT RTE scan, the
-/// MP-table fallback + disagree legs (every non-golden discovery is
-/// explicit out-of-model — the virtual-wire consumers are the
-/// recorded F.8 legs) and `clear_IO_APIC`'s mask-all sweep with the
-/// per-pin read-back state gate.
+/// MP-table fallback + disagree legs, and `clear_IO_APIC`'s mask-all sweep
+/// with the per-pin read-back state gate.  The MP-table fallback adopts its
+/// pin/APIC and emits the pinned warning; hardware/disagreement virtual-wire
+/// consumers remain explicit out-of-model legs.
 fn f7b_enable_io_apic() {
     let tables = unsafe { &mut *core::ptr::addr_of_mut!(F7B_TABLES) };
     // enable_IO_APIC returns before touching any RTE when no IOAPIC was
@@ -2694,20 +2702,17 @@ fn f7b_enable_io_apic() {
         Ok(d) => d,
         Err(err) => panic_model_irq_substrate(b"clear-ioapic", err as u64),
     };
-    match disc {
-        apic::ioapic::I8259Discovery::None => {}
+    let expected_i8259 = match disc {
+        apic::ioapic::I8259Discovery::None => (-1, -1),
+        apic::ioapic::I8259Discovery::MpTableExtint { pin, apic } => (pin, apic),
         apic::ioapic::I8259Discovery::HardwareExtint { pin, apic } => {
             panic_model_irq_substrate(b"i8259-hw-extint", ((pin as u64) << 32) | apic as u64)
         }
-        apic::ioapic::I8259Discovery::MpTableExtint { pin, apic: _ } => {
-            panic_model_irq_substrate(b"i8259-mp-extint", pin as u64)
-        }
         apic::ioapic::I8259Discovery::Disagree => panic_model_irq_substrate(b"i8259-disagree", 0),
-    }
-    // The golden ioapic_i8259 = { -1, -1 } (io_apic.c:1270): set only
-    // by a discovery, which the match above already excluded —
-    // asserted anyway as the state gate.
-    if (tables.ioapic_i8259_pin, tables.ioapic_i8259_apic) != (-1, -1) {
+    };
+    // The fallback adopts the MP-table values before clear_IO_APIC; verify
+    // that the live state is exactly the discovery's adopted pair.
+    if (tables.ioapic_i8259_pin, tables.ioapic_i8259_apic) != expected_i8259 {
         panic_model_irq_substrate(
             b"i8259-state",
             ((tables.ioapic_i8259_pin as u64) << 32) | tables.ioapic_i8259_apic as u64,
@@ -2819,9 +2824,8 @@ fn f7b_check_timer() -> (i64, i64, i64, i64, u64) {
         }
     }
 
-    // The golden path is pin1 != -1 (the ExtINT-fallback and panic
-    // legs B-29-4 stay unreachable here — a missing timer override
-    // reroutes the whole era).
+    // A missing direct timer pin is a real failure.  The ExtINT fallback can
+    // supply apic2/pin2, but it does not make a missing pin1 valid.
     if pin1 == -1 {
         panic_model_irq_substrate(b"timer-no-pin", 0);
     }
@@ -8911,11 +8915,10 @@ fn mb29_apic_hpet_window(zp: usize) {
     // read-back gate); pin1/apic1 from the live mp_irqs decode
     // (find_isa_irq_pin/find_isa_irq_apic, io_apic.c:635-663, golden
     // override 0→2); apic2/pin2 = the live ioapic_i8259, which the
-    // enable_IO_APIC scan proved { -1, -1 } (io_apic.c:1270); vector
-    // = the legacy direct assignment ISA_IRQ_VECTOR(0), cross-gated
-    // against the live matrix allocation. The announce-era constants
-    // are retired; pin1 != -1 is gated (ExtINT-fallback legs B-29-4
-    // stay unreachable). The POST-print legs (find_irq_entry/
+    // enable_IO_APIC scan adopts from hardware or the MP table (io_apic.c:1270-1311);
+    // vector = the legacy direct assignment ISA_IRQ_VECTOR(0), cross-gated
+    // against the live matrix allocation. The announce-era constants are
+    // retired; pin1 != -1 is gated. The POST-print legs (find_irq_entry/
     // irq_is_level, the de/activate RTE cycle, the vector_irq
     // install and timer_irq_works) run below the print (F.7c).
     let (apic1, pin1, apic2, pin2, vector) = if up_no_config {
@@ -9118,8 +9121,24 @@ fn mb29_apic_hpet_window(zp: usize) {
         }
     }
 
-    // The boot verification pass (silent on success): the derived
-    // values vs the golden-recorded constants (§10; drift = panic).
+    // check_timer prints the raw live MP-table lookups before its pin2
+    // fixup.  Default MPS and the no-explicit-IRQ fallback legitimately
+    // adopt an ExtINT pin/APIC, so validate all four values against those
+    // live lookups rather than the ACPI-only (-1, -1) golden pair.
+    let expected_timer = if up_no_config {
+        (-1, -1, -1, -1)
+    } else {
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        (
+            i64::from(tables.find_isa_irq_apic(0, apic::ioapic::MP_INT)),
+            i64::from(tables.find_isa_irq_pin(0, apic::ioapic::MP_INT)),
+            i64::from(tables.find_isa_irq_apic(0, apic::ioapic::MP_EXTINT)),
+            i64::from(tables.find_isa_irq_pin(0, apic::ioapic::MP_EXTINT)),
+        )
+    };
+
+    // The boot verification pass (silent on success): the derived values
+    // against the live registry and MP-table expectations (drift = panic).
     // F.6a: the clocksource pins read the REAL registry slot.
     let csh = cs_reg.slot_view(b"hpet");
     if ACPI_CA_VERSION != 0x2026_0408
@@ -9142,7 +9161,7 @@ fn mb29_apic_hpet_window(zp: usize) {
             & clocksource::framework::CLOCK_SOURCE_VALID_FOR_HRES
             == 0
         || (!up_no_config
-            && (vector != 0x30 || (apic1, pin1, apic2, pin2) != (0, 2, -1, -1)))
+            && (vector != 0x30 || (apic1, pin1, apic2, pin2) != expected_timer))
     {
         panic_model_apic_hpet_window();
     }
@@ -9540,6 +9559,11 @@ fn f16e_register_lapic_address(address: u64) {
     }
     unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).lapic_address = address };
 
+    // early_cpu_init establishes the topology shifts before any firmware
+    // LAPIC enumeration.  Initialize them on first consumption so this early
+    // registration cannot place APIC IDs with zero domain shifts.
+    f16d3_init_topology_domains();
+
     // apic_set_fixmap(true) reads the boot APIC and calls
     // topology_register_boot_apic only in xAPIC mode.  Do not hold the F16E
     // mutable reference across the MMIO/topology consumer.
@@ -9607,8 +9631,8 @@ fn f16e_print_mpc_header(table: &mpparse::MpcTable<'_>) {
 
 /// `mpparse_parse_early_smp_config` (setup.c:1199), after the early ACPI MADT
 /// transition.  The early `acpi_lapic` guard suppresses MPS on the normal
-/// selected-MADT path.  The late MPC caller runs at setup.c:1242; default
-/// configuration and the remaining UP fallback work stay explicitly open.
+/// selected-MADT path.  The late MPC caller runs at setup.c:1242 and owns the
+/// default configuration and remaining UP fallback work.
 fn f16e_parse_early_smp_config() {
     let (found, mpf_found, base, acpi_lapic) = unsafe {
         let st = &*core::ptr::addr_of!(F16E_STATE);
@@ -9682,36 +9706,70 @@ struct F16eLateMpcOps {
     base: u64,
 }
 
+impl F16eLateMpcOps {
+    /// Apply one processor entry.  Explicit MPC walks suppress this operation
+    /// when ACPI already supplied LAPIC state; the default constructor calls
+    /// `MP_processor_info` directly and therefore sets `from_default`.
+    fn apply_processor(&mut self, processor: mpparse::ProcessorEntry, from_default: bool) {
+        let acpi_lapic = unsafe { (*core::ptr::addr_of!(F15B_STATE)).acpi_lapic };
+        if from_default || !acpi_lapic {
+            let enabled = processor.flags & F16E_CPU_ENABLED != 0;
+            let (is_bsp, has_apic_base) = f16e_processor_topology_flags();
+            let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
+            f16d3_topology_register_apic(
+                st,
+                u32::from(processor.apic_id),
+                F16D3_CPU_ACPIID_INVALID,
+                enabled,
+                is_bsp,
+                has_apic_base,
+            );
+            if enabled {
+                record(|co| {
+                    co.bytes(b"Processor #");
+                    co.dec_width(u64::from(processor.apic_id), 0);
+                    if processor.flags & F16E_CPU_BOOTPROCESSOR != 0 {
+                        co.bytes(b" (Bootup-CPU)");
+                    }
+                });
+                unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).num_procs += 1 };
+            }
+        }
+    }
+}
+
+/// Decode the boot CPU fields used by the default MPS processor entries.
+/// Linux stores these fields as `__u8`; the extended family/model decode is
+/// performed before the same narrowing conversion.
+fn f16e_boot_cpu_info() -> mpparse::BootCpuInfo {
+    let (eax, _ebx, _ecx, edx) = cpuid_leaf(1);
+    let base_family = (eax >> 8) & 0xf;
+    let family = if base_family == 0xf {
+        base_family + ((eax >> 20) & 0xff)
+    } else {
+        base_family
+    };
+    let base_model = (eax >> 4) & 0xf;
+    let model = if family >= 6 {
+        base_model | (((eax >> 16) & 0xf) << 4)
+    } else {
+        base_model
+    };
+    mpparse::BootCpuInfo {
+        family: family as u8,
+        model: model as u8,
+        stepping: (eax & 0xf) as u8,
+        feature_flag: edx,
+    }
+}
+
 impl mpparse::LateMpcOps for F16eLateMpcOps {
     type Error = apic::ioapic::IoApicError;
 
     fn apply(&mut self, entry: mpparse::MpcEntry) -> Result<(), Self::Error> {
         match entry {
             mpparse::MpcEntry::Processor(processor) => {
-                let acpi_lapic = unsafe { (*core::ptr::addr_of!(F15B_STATE)).acpi_lapic };
-                if !acpi_lapic {
-                    let enabled = processor.flags & F16E_CPU_ENABLED != 0;
-                    let (is_bsp, has_apic_base) = f16e_processor_topology_flags();
-                    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
-                    f16d3_topology_register_apic(
-                        st,
-                        u32::from(processor.apic_id),
-                        F16D3_CPU_ACPIID_INVALID,
-                        enabled,
-                        is_bsp,
-                        has_apic_base,
-                    );
-                    if enabled {
-                        record(|co| {
-                            co.bytes(b"Processor #");
-                            co.dec_width(u64::from(processor.apic_id), 0);
-                            if processor.flags & F16E_CPU_BOOTPROCESSOR != 0 {
-                                co.bytes(b" (Bootup-CPU)");
-                            }
-                        });
-                        unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).num_procs += 1 };
-                    }
-                }
+                self.apply_processor(processor, false);
             }
             mpparse::MpcEntry::Bus(bus) => {
                 let known = unsafe { &mut *core::ptr::addr_of_mut!(F7B_TABLES) }
@@ -9818,6 +9876,55 @@ impl mpparse::LateMpcOps for F16eLateMpcOps {
     }
 }
 
+impl mpparse::DefaultMpcOps for F16eLateMpcOps {
+    fn apply_default(&mut self, entry: mpparse::MpcEntry) -> Result<(), Self::Error> {
+        match entry {
+            mpparse::MpcEntry::Processor(processor) => self.apply_processor(processor, true),
+            _ => <Self as mpparse::LateMpcOps>::apply(self, entry)?,
+        }
+        Ok(())
+    }
+
+    fn ioapic_id(&self, index: usize) -> u8 {
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        if index >= tables.ioapics.len() {
+            panic_model_f16(b"mps-default-ioapic-index", index as u64);
+        }
+        // mpc_ioapic_id reads the static ioapics[] slot, whose zero-initialized
+        // id is observable even before a registration populates it.
+        tables.ioapics[index].id
+    }
+
+    fn elcr_trigger(&mut self, irq: u8) -> bool {
+        let port = i8259::PIC_ELCR1 + u16::from(irq >> 3);
+        // SAFETY: early boot is single-threaded and this is the same ELCR
+        // port read performed by ELCR_trigger in the pinned C operation.
+        (unsafe { inb_masked(port) } >> (irq & 7)) & 1 != 0
+    }
+
+    fn log(&mut self, event: mpparse::DefaultMpcEvent) {
+        match event {
+            mpparse::DefaultMpcEvent::UnknownStandardConfiguration(default_type) => {
+                record_err(|co| {
+                    co.bytes(b"???\nUnknown standard configuration ");
+                    co.dec_width(u64::from(default_type), 0);
+                });
+            }
+            mpparse::DefaultMpcEvent::IsaPciElcrFallback => {
+                record(|co| {
+                    co.bytes(b"ISA/PCI bus type with no IRQ information... falling back to ELCR");
+                });
+            }
+            mpparse::DefaultMpcEvent::ElcrInvalid => {
+                record_err(|co| co.bytes(b"ELCR contains invalid data... not using ELCR"));
+            }
+            mpparse::DefaultMpcEvent::UsingElcr => {
+                record(|co| co.bytes(b"Using ELCR to identify PCI interrupts"));
+            }
+        }
+    }
+}
+
 /// `mpparse_parse_smp_config` (setup.c:1242), after `acpi_boot_init` and
 /// before `init_apic_mappings`/`topology_init_possible_cpus`.
 fn f16e_parse_late_smp_config() {
@@ -9843,37 +9950,47 @@ fn f16e_parse_late_smp_config() {
         co.dec_width(u64::from(mpf.specification), 0);
     });
     if mpf.feature1 != 0 {
-        // construct_default_ISA_mptable is a separate, currently open
-        // operation; do not turn it into a synthetic processor/IO-APIC set.
-        panic_model_f16(b"mps-default-config", u64::from(mpf.feature1));
-    }
-    if mpf.physptr == 0 {
-        panic_model_f16(b"mps-null-physptr", 0);
-    }
-    let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
-    let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
-    let bytes = f16e_physical_bytes(u64::from(mpf.physptr), mpc_len);
-    let table = match mpparse::MpcTable::parse(bytes) {
-        Ok(value) => value,
-        Err(error) => {
-            f16e_mpc_error(error, bytes);
-            return;
+        record(|co| {
+            co.bytes(b"Default MP configuration #");
+            co.dec_width(u64::from(mpf.feature1), 0);
+        });
+        let cpu = f16e_boot_cpu_info();
+        let mut ops = F16eLateMpcOps {
+            bytes: &[],
+            base: 0,
+        };
+        if let Err(error) = mpparse::construct_default_isa_mptable(mpf.feature1, cpu, &mut ops) {
+            panic_model_f16(b"mps-default-ioapic", error as u64);
         }
-    };
-    f16e_print_mpc_header(&table);
+    } else {
+        if mpf.physptr == 0 {
+            panic_model_f16(b"mps-null-physptr", 0);
+        }
+        let header = f16e_physical_bytes(u64::from(mpf.physptr), 6);
+        let mpc_len = u16::from_le_bytes([header[4], header[5]]) as usize;
+        let bytes = f16e_physical_bytes(u64::from(mpf.physptr), mpc_len);
+        let table = match mpparse::MpcTable::parse(bytes) {
+            Ok(value) => value,
+            Err(error) => {
+                f16e_mpc_error(error, bytes);
+                return;
+            }
+        };
+        f16e_print_mpc_header(&table);
 
-    let mut ops = F16eLateMpcOps {
-        bytes,
-        base: u64::from(mpf.physptr),
-    };
-    match mpparse::walk_late_mpc(&table, &mut ops) {
-        Ok(_) => {}
-        Err(mpparse::LateMpcError::Parse(error)) => {
-            f16e_mpc_error(error, bytes);
-            return;
-        }
-        Err(mpparse::LateMpcError::Ops(error)) => {
-            panic_model_f16(b"mps-late-ioapic", error as u64);
+        let mut ops = F16eLateMpcOps {
+            bytes,
+            base: u64::from(mpf.physptr),
+        };
+        match mpparse::walk_late_mpc(&table, &mut ops) {
+            Ok(_) => {}
+            Err(mpparse::LateMpcError::Parse(error)) => {
+                f16e_mpc_error(error, bytes);
+                return;
+            }
+            Err(mpparse::LateMpcError::Ops(error)) => {
+                panic_model_f16(b"mps-late-ioapic", error as u64);
+            }
         }
     }
 
@@ -9892,9 +10009,28 @@ fn f16e_parse_late_smp_config() {
         return;
     }
     if unsafe { (*core::ptr::addr_of!(F7B_TABLES)).mp_irq_entries } == 0 {
-        // check_physptr's default-IRQ construction is deliberately not
-        // replaced by an invented identity map.
-        panic_model_f16(b"mps-default-irq", 0);
+        // check_physptr's no-explicit-IRQ fallback: register the ISA bus and
+        // construct the default low-16 IRQ entries through the same live MPS
+        // operations as the default-configuration constructor.
+        record_err(|co| {
+            co.bytes(
+                b"BIOS bug, no explicit IRQ entries, using default mptable. (tell your hw vendor)",
+            );
+        });
+        let mut ops = F16eLateMpcOps {
+            bytes: &[],
+            base: 0,
+        };
+        let bus = mpparse::MpcEntry::Bus(mpparse::BusEntry {
+            bus_id: 0,
+            bus_type: *b"ISA   ",
+        });
+        if let Err(error) = <F16eLateMpcOps as mpparse::LateMpcOps>::apply(&mut ops, bus) {
+            panic_model_f16(b"mps-default-irq", error as u64);
+        }
+        if let Err(error) = mpparse::construct_default_ioirq_mptable(0, &mut ops) {
+            panic_model_f16(b"mps-default-irq", error as u64);
+        }
     }
     if !acpi_lapic {
         record(|co| {
@@ -12539,6 +12675,9 @@ struct F16d3State {
     /// set_cpu_cap(X86_FEATURE_XTOPOLOGY) (topology_ext.c:130) — the
     /// cpu_parse_topology shift-comparison FW_BUG era consumes it.
     xtopology: bool,
+    /// Whether the early CPUID domain producers have already run.  Early
+    /// LAPIC registration needs these shifts before the later topology walk.
+    domains_initialized: bool,
     /// parse_topology CPUID.1:EBX preset / leaf-0x0b subleaf-0 x2apic
     /// id (the mismatch pr_warn_once leg's baseline).
     initial_apicid: u32,
@@ -12576,6 +12715,7 @@ impl F16d3State {
             err_once_apicid: false,
             warn_once_cpulimit: false,
             xtopology: false,
+            domains_initialized: false,
             initial_apicid: F16D3_BAD_APICID,
             err_once_xtopotype: false,
             warn_once_xapicid: false,
@@ -13013,16 +13153,28 @@ fn f16d3_num_phys_nodes(root: &AcpiRoot) -> usize {
     1
 }
 
+fn f16d3_init_topology_domains() {
+    f16d3_topology_init_possible_cpus_inner(None, true);
+}
+
 fn f16d3_topology_init_possible_cpus(zp: usize) {
+    f16d3_topology_init_possible_cpus_inner(Some(zp), false);
+}
+
+fn f16d3_topology_init_possible_cpus_inner(zp: Option<usize>, domains_only: bool) {
     // smp_parse legs that would move nr_cpu_ids/restrict_to_up are
-    // unmodeled: fail loud rather than silently size differently.
-    for (tok, ord) in [
-        (b"nr_cpus=".as_slice(), 0u64),
-        (b"nosmp".as_slice(), 1),
-        (b"noapic".as_slice(), 2),
-    ] {
-        if cmdline_has(zp, tok) {
-            panic_model_f16(b"f16d3-cmdline", ord);
+    // unmodeled: fail loud rather than silently size differently.  The early
+    // domain-only pass has no command-line pointer; the full pass retains the
+    // original gate below.
+    if let Some(zp) = zp {
+        for (tok, ord) in [
+            (b"nr_cpus=".as_slice(), 0u64),
+            (b"nosmp".as_slice(), 1),
+            (b"noapic".as_slice(), 2),
+        ] {
+            if cmdline_has(zp, tok) {
+                panic_model_f16(b"f16d3-cmdline", ord);
+            }
         }
     }
 
@@ -13030,87 +13182,94 @@ fn f16d3_topology_init_possible_cpus(zp: usize) {
     // threaded early boot, interrupts off.
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
 
-    // ---- (1) the shift producers (early cpu detect equivalent) ----
-    let (lvl0, ebx0, ecx0, edx0) = cpuid_leaf(0);
-    // The vendor string is EBX:EDX:ECX (NOT the EBX:ECX:EDX hypervisor
-    // order of f16d2_sig_at).
-    let mut vend = [0u8; 12];
-    vend[0..4].copy_from_slice(&ebx0.to_le_bytes());
-    vend[4..8].copy_from_slice(&edx0.to_le_bytes());
-    vend[8..12].copy_from_slice(&ecx0.to_le_bytes());
-    // fake_topology preset (topology_common.c:126-133 + :25-33).
-    f16d3_set_dom(st, F16D3_SMT, 0, 1);
-    f16d3_set_dom(st, F16D3_CORE, 0, 1);
-    if lvl0 >= 1 {
-        if &vend != b"AuthenticAMD" && &vend != b"HygonGenuine" {
-            panic_model_f16(b"f16d3-vendor", ebx0 as u64);
-        }
-        let ext_raw = cpuid_leaf(0x8000_0000).0;
-        let ext_max = if ext_raw & 0xffff_0000 == 0x8000_0000 {
-            ext_raw
-        } else {
-            0
-        };
-        // X86_FEATURE_AMD_HTR_CORES (parse_topology_amd:179-182):
-        // 0x80000026:EBX[31] family — unmodeled cpu-type decode.
-        if ext_max >= 0x8000_0026 && cpuid_leaf(0x8000_0026).1 >> 31 != 0 {
-            panic_model_f16(b"f16d3-htr", 0);
-        }
-        // parse_topology preset (topology_common.c:144-147):
-        // "Preset Initial APIC ID from CPUID leaf 1". C's
-        // ebx1_nproc_shift preset (:160) feeds only the parse_legacy
-        // families (Intel/Centaur — this era refuses other vendors),
-        // so it is not carried; noted with the vendor sentinel.
-        st.initial_apicid = (cpuid_leaf(1).1 >> 24) & 0xff;
-        // cpu_parse_topology_ext (topology_ext.c:135-144) in C order:
-        // leaf 0x1F and 0x80000026 are NOT modeled (fail loud if a
-        // fixture ever makes one parseable — the f16d3-xtopo probe
-        // on this fixture's first spot boot PROVED neither is
-        // parseable here: the sentinel reported the FIRST accepted
-        // leg as 0xb, the leg the reference kernel walks). Leaf 0xB
-        // is THE FIXTURE ARM, implemented literally.
-        let mut xtopo = false;
-        if lvl0 >= 0x1f && f16d3_subleaf0_parses(0x1f) {
-            panic_model_f16(b"f16d3-xtopo", 0x1f);
-        }
-        if ext_max >= 0x8000_0026 && f16d3_subleaf0_parses(0x8000_0026) {
-            panic_model_f16(b"f16d3-xtopo", 0x8000_0026);
-        }
-        if lvl0 >= 0xb {
-            xtopo = f16d3_parse_topology_leaf(st, 0xb);
-            // set_cpu_cap(X86_FEATURE_XTOPOLOGY) (:130) — state.
-            st.xtopology = xtopo;
-        }
-        // parse_8000_0008 (topology_amd.c:14-46) — only when the ext
-        // leg produced nothing (C's `!ext && !parse_8000_0008`
-        // short-circuit).
-        let mut have_shifts = xtopo;
-        if !xtopo && ext_max >= 0x8000_0008 {
-            let ecx8 = cpuid_leaf(0x8000_0008).2;
-            let mut sft = (ecx8 >> 12) & 0xf;
-            if sft == 0 {
-                sft = f16d3_get_count_order((ecx8 & 0xff) + 1);
+    if !st.domains_initialized {
+        // ---- (1) the shift producers (early cpu detect equivalent) ----
+        let (lvl0, ebx0, ecx0, edx0) = cpuid_leaf(0);
+        // The vendor string is EBX:EDX:ECX (NOT the EBX:ECX:EDX hypervisor
+        // order of f16d2_sig_at).
+        let mut vend = [0u8; 12];
+        vend[0..4].copy_from_slice(&ebx0.to_le_bytes());
+        vend[4..8].copy_from_slice(&edx0.to_le_bytes());
+        vend[8..12].copy_from_slice(&ecx0.to_le_bytes());
+        // fake_topology preset (topology_common.c:126-133 + :25-33).
+        f16d3_set_dom(st, F16D3_SMT, 0, 1);
+        f16d3_set_dom(st, F16D3_CORE, 0, 1);
+        if lvl0 >= 1 {
+            if &vend != b"AuthenticAMD" && &vend != b"HygonGenuine" {
+                panic_model_f16(b"f16d3-vendor", ebx0 as u64);
             }
-            // topology_update_dom(SMT, 0, 1) (the preset already
-            // holds 0/1 — the update is identity here, kept literal).
-            st.dom_shifts[F16D3_SMT] = 0;
-            st.dom_ncpus[F16D3_SMT] = 1;
-            f16d3_set_dom(st, F16D3_CORE, sft, (ecx8 & 0xff) + 1);
-            have_shifts = true;
-        }
-        // C: `if (!ext && !0008) return;` — the parse_8000_001e /
-        // parse_fam10h_node_id legs run ONLY once a shift source has
-        // populated the domains (topology_amd.c:197-206). Features =
-        // 0x80000001:ECX 22/19, gated on the leaf being ADVERTISED.
-        if have_shifts && ext_max >= 0x8000_0001 {
-            let ecx1 = cpuid_leaf(0x8000_0001).2;
-            if ecx1 & (1 << 22) != 0 {
-                panic_model_f16(b"f16d3-topoext", u64::from(ecx1));
+            let ext_raw = cpuid_leaf(0x8000_0000).0;
+            let ext_max = if ext_raw & 0xffff_0000 == 0x8000_0000 {
+                ext_raw
+            } else {
+                0
+            };
+            // X86_FEATURE_AMD_HTR_CORES (parse_topology_amd:179-182):
+            // 0x80000026:EBX[31] family — unmodeled cpu-type decode.
+            if ext_max >= 0x8000_0026 && cpuid_leaf(0x8000_0026).1 >> 31 != 0 {
+                panic_model_f16(b"f16d3-htr", 0);
             }
-            if ecx1 & (1 << 19) != 0 {
-                panic_model_f16(b"f16d3-nodeid", u64::from(ecx1));
+            // parse_topology preset (topology_common.c:144-147):
+            // "Preset Initial APIC ID from CPUID leaf 1". C's
+            // ebx1_nproc_shift preset (:160) feeds only the parse_legacy
+            // families (Intel/Centaur — this era refuses other vendors),
+            // so it is not carried; noted with the vendor sentinel.
+            st.initial_apicid = (cpuid_leaf(1).1 >> 24) & 0xff;
+            // cpu_parse_topology_ext (topology_ext.c:135-144) in C order:
+            // leaf 0x1F and 0x80000026 are NOT modeled (fail loud if a
+            // fixture ever makes one parseable — the f16d3-xtopo probe
+            // on this fixture's first spot boot PROVED neither is
+            // parseable here: the sentinel reported the FIRST accepted
+            // leg as 0xb, the leg the reference kernel walks). Leaf 0xB
+            // is THE FIXTURE ARM, implemented literally.
+            let mut xtopo = false;
+            if lvl0 >= 0x1f && f16d3_subleaf0_parses(0x1f) {
+                panic_model_f16(b"f16d3-xtopo", 0x1f);
+            }
+            if ext_max >= 0x8000_0026 && f16d3_subleaf0_parses(0x8000_0026) {
+                panic_model_f16(b"f16d3-xtopo", 0x8000_0026);
+            }
+            if lvl0 >= 0xb {
+                xtopo = f16d3_parse_topology_leaf(st, 0xb);
+                // set_cpu_cap(X86_FEATURE_XTOPOLOGY) (:130) — state.
+                st.xtopology = xtopo;
+            }
+            // parse_8000_0008 (topology_amd.c:14-46) — only when the ext
+            // leg produced nothing (C's `!ext && !parse_8000_0008`
+            // short-circuit).
+            let mut have_shifts = xtopo;
+            if !xtopo && ext_max >= 0x8000_0008 {
+                let ecx8 = cpuid_leaf(0x8000_0008).2;
+                let mut sft = (ecx8 >> 12) & 0xf;
+                if sft == 0 {
+                    sft = f16d3_get_count_order((ecx8 & 0xff) + 1);
+                }
+                // topology_update_dom(SMT, 0, 1) (the preset already
+                // holds 0/1 — the update is identity here, kept literal).
+                st.dom_shifts[F16D3_SMT] = 0;
+                st.dom_ncpus[F16D3_SMT] = 1;
+                f16d3_set_dom(st, F16D3_CORE, sft, (ecx8 & 0xff) + 1);
+                have_shifts = true;
+            }
+            // C: `if (!ext && !0008) return;` — the parse_8000_001e /
+            // parse_fam10h_node_id legs run ONLY once a shift source has
+            // populated the domains (topology_amd.c:197-206). Features =
+            // 0x80000001:ECX 22/19, gated on the leaf being ADVERTISED.
+            if have_shifts && ext_max >= 0x8000_0001 {
+                let ecx1 = cpuid_leaf(0x8000_0001).2;
+                if ecx1 & (1 << 22) != 0 {
+                    panic_model_f16(b"f16d3-topoext", u64::from(ecx1));
+                }
+                if ecx1 & (1 << 19) != 0 {
+                    panic_model_f16(b"f16d3-nodeid", u64::from(ecx1));
+                }
             }
         }
+        st.domains_initialized = true;
+    }
+
+    if domains_only {
+        return;
     }
 
     // ---- (2) the silent boot-APIC stage (apic_read_boot_cpu_id +
@@ -29273,11 +29432,10 @@ fn f13_irq_sci(_irq: u32, _dev_id: usize) -> irq_core::IrqRet {
 /// IRQF_ONESHOT, "acpi", acpi_irq)` over the crate's
 /// `__setup_irq` first-action model — the F.11c `f11c_request_irq`
 /// shape with the SCI-specific state: desc 9 arrived from the F.7b
-/// pin loop with the MP/ACPI pin attrs (LEVEL, per the fixture's
-/// level-high pin 9), the reserved shutdown vector and CAN_RESERVE,
-/// so activation is the same legacy-family pair [`f11c_vector_
-/// activate`] + [`f11c_mp_activate`] and the RTE read-back gate
-/// expects LEVEL (not the i8042 edge pair).
+/// pin loop with the live MP/ACPI pin attrs, the reserved shutdown vector and
+/// CAN_RESERVE, so activation is the same legacy-family pair [`f11c_vector_
+/// activate`] + [`f11c_mp_activate`].  The RTE read-back gate checks the
+/// MP-derived trigger and polarity, which may be edge or level.
 fn f13_sci_setup_irq(irq: u32) -> i32 {
     // The payload has the sixteen preallocated legacy descriptors.  A
     // larger IRQ is an allocation failure for this model, not an out-of-bounds
@@ -29293,11 +29451,27 @@ fn f13_sci_setup_irq(irq: u32) -> i32 {
     if (desc.istate & (irq_core::istate::PENDING | irq_core::istate::REPLAY)) != 0 {
         panic_model_f13_acpi_events(b"sci-istate", u64::from(desc.istate));
     }
-    if desc.state & irq_core::irqd::LEVEL == 0 {
-        // The legacy PIC bind and the IO-APIC MP allocation both install the
-        // LEVEL attribute before this request.
-        panic_model_f13_acpi_events(b"sci-level", u64::from(desc.state));
-    }
+    // The MP pin loop installs the descriptor's trigger and polarity from
+    // the live table.  PIC-mode SCI requests may be edge-triggered too; the
+    // pinned default-MPS reference has IRQD_LEVEL clear for IRQ9.  Validate
+    // the actual attributes instead of requiring LEVEL unconditionally.
+    let expected_trigger = if pic_desc {
+        None
+    } else {
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        let map = match tables.pin_2_irq_legacy(0, irq as u8) {
+            Ok(Some(map)) => map,
+            Ok(None) => panic_model_f13_acpi_events(b"sci-map", u64::from(irq)),
+            Err(error) => panic_model_f13_acpi_events(b"sci-map-error", error as u64),
+        };
+        if map.gsi != irq {
+            panic_model_f13_acpi_events(b"sci-map-gsi", u64::from(map.gsi));
+        }
+        if (desc.state & irq_core::irqd::LEVEL != 0) != map.is_level {
+            panic_model_f13_acpi_events(b"sci-level", u64::from(desc.state));
+        }
+        Some((map.is_level, map.active_low))
+    };
     if !pic_desc && (desc.chip.name != b"IO-APIC" || desc.chip_data.is_none()) {
         panic_model_f13_acpi_events(b"sci-ioapic-chip", u64::from(irq));
     }
@@ -29358,8 +29532,10 @@ fn f13_sci_setup_irq(irq: u32) -> i32 {
         }
     } else {
         // The IO-APIC activation RTE read-back gate: the legacy identity map
-        // carries the fresh vector, LEVEL, active-HIGH, unmasked, physical
-        // destination 0.
+        // carries the fresh vector and the MP-derived trigger/polarity, with
+        // unmasked physical destination 0.  Both edge and level MPS entries
+        // are valid; the normal ACPI SCI remains level/high.
+        let (expected_level, expected_active_low) = expected_trigger.unwrap();
         let apicd = unsafe { &(*core::ptr::addr_of!(F7B_APICD))[irq as usize] };
         let mut io = f7c_io();
         let (lo, hi) = io.read_entry(irq as u8);
@@ -29367,8 +29543,8 @@ fn f13_sci_setup_irq(irq: u32) -> i32 {
         if want.vector() != apicd.hw_cfg_vector as u32
             || want.delivery_mode() != 0
             || want.dest_mode_logical()
-            || want.active_low()
-            || !want.is_level()
+            || want.active_low() != expected_active_low
+            || want.is_level() != expected_level
             || want.masked()
             || want.dest() != 0
         {
@@ -33624,9 +33800,10 @@ fn mb5c_memory_accounting(zp: usize) {
         // 9-line cluster (m4096 L69-L77 / defconfig L67-L75) lands
         // between the F.15b HPET line and the F.16d-1 PM-nosave
         // lines. Inputs are the LIVE CPUID/MADT/APIC-MMIO/MSR state;
-        // C's producers (early cpu detect shifts, the early
-        // register_lapic_address boot-id registration) are silent
-        // stages whose work runs here at first consumption.
+        // C's producers (early cpu detect shifts and the early
+        // register_lapic_address boot-id registration) are silent stages.
+        // Domain initialization is idempotent here; early registration has
+        // already run it on first consumption when required.
         f16d3_topology_init_possible_cpus(zp);
 
         // --- F.16d-1: e820__register_nosave_regions(max_pfn) +

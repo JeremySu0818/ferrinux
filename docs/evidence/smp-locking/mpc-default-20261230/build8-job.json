@@ -1,0 +1,23 @@
+{
+  "id": "735304e08aea",
+  "state": "passed",
+  "started": 1798613357.7800028,
+  "head": "255ad4cd8183ad372423ae869bf4f797884d345d",
+  "snapshot": "live",
+  "why": "Rebuild with pinned EISA bus decoding",
+  "work": "Recheck EISA diagnostics and rerun the full candidate gates",
+  "resume": "Inspect the rebuilt image and rerun default-type and matrix checks",
+  "command": "cargo run --locked -p xtask -- build --milestone mpc-default-work8-20261230 --record build-record-mpc-default-work8-20261230.json",
+  "log": "/tmp/opencode/mpc-default-build8-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3432917,
+  "exit": 0,
+  "ended": 1798613368.469159,
+  "delivered_at": 1798613368.6092157
+}

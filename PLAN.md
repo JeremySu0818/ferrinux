@@ -20,18 +20,15 @@ and next action in summaries; retrieval limits never limit verification.
 
 ## Current milestone: remaining MPS fallback and warning traces
 
-Keep `smp` active/`recheck`.  Committed `e551e6f2` adds independent
-`WARN_ON_ONCE` call-site state and the real missing-MADT second
-LAPIC/boot-APIC registration.  Committed `7c8f8613` implements the late-MPC unknown-entry dump:
-workspace `f24adde8b1b9` passed 2,236 tests; image `f64f3108…` passed
-verification; matrix `8ae9866bc59f` passed 20/20 (eight boots, attempt 1).
-The four-vCPU unknown-entry dump matches all 13 rows and shuts down.  Evidence:
-`docs/evidence/smp-locking/mpc-unknown-20261230/`; earlier warning, late-MPC,
-and rejected-probe evidence remain separate.
+Keep `smp` active/`recheck`.  Committed `e551e6f2` (warning state) and
+`7c8f8613` (unknown-entry dump) are verified; their workspace, matrix, and
+probe results are recorded in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Next complete MPC default/malformed paths, full pinned warning stack/register
-dumps, hot-add/RCU/uevent, and remaining MPC/MSI/proc gates.  Missing-MADT and
-disabled-CPU hot-add remain partial; never claim fallback completion.
+Next stage the final diff, run context review/check, and commit the verified
+default/no-IRQ unit locally.  The type-2 mismatch, malformed MPC extents, full
+warning stack/register dumps, hot-add/RCU/uevent, and remaining MPC/MSI/proc
+gates stay open.  Missing-MADT and disabled-CPU hot-add remain partial; never
+claim fallback completion.
 
 ## Dependency closure
 

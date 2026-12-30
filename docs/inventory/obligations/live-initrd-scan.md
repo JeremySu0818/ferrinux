@@ -34,7 +34,8 @@ The following remain open and must not be inferred from that result:
    warning identity at each repeated LAPIC/boot-APIC site and reaches orderly
    shutdown in the two-MADT `acpi_apic_instance=3` fixture; the valid control
    emits no warnings.  Full C warning stack/register dumps, complete UP/PIC
-   routing, default/malformed MPC behavior beyond the verified final-entry dump,
+   routing, the type-2 mismatch and malformed MPC behavior beyond the verified
+   final-entry/default/no-IRQ cases,
    and other parity gates remain open, so this is not a topology-only or
    full-fallback completion claim.
    Current reference and candidate logs are preserved in
