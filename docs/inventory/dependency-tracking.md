@@ -71,6 +71,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   sysfs, listener lifecycle and full RCU/IRQ/online gates remain open;
   `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
+- The PCI uevent unit captures normal-header subsystem IDs after the BARs and
+  attaches the final record after header fixups, then emits class/ID/subsystem/
+  slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`
+  passes workspace 2,277 tests and matrix `f50842f1d6ce` 20/20. Bridge/
+  CardBus/IOV, CPU/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/
+  sysfs and full RCU/IRQ/online gates remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/pci-uevent-20261230/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

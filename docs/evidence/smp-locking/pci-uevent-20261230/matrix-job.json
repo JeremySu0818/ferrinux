@@ -1,0 +1,23 @@
+{
+  "id": "f50842f1d6ce",
+  "state": "passed",
+  "started": 1798631801.8626912,
+  "head": "316989c8a247088b3be64c0e9ce770f9dcd15728",
+  "snapshot": "live",
+  "why": "Q35 matrix for PCI uevent MODALIAS",
+  "work": "Write the PCI partial-obligation record and compare lint diagnostics",
+  "resume": "Inspect PCI matrix logs, comparisons, attempts and image identity; then finish review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh pci-uevent-work-20261230",
+  "log": "/tmp/opencode/ferrinux-matrix-pci-uevent-work-20261230.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4105741,
+  "exit": 0,
+  "ended": 1798631816.6878376,
+  "delivered_at": 1798631816.860309
+}

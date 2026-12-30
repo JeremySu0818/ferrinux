@@ -58,7 +58,7 @@
 use crate::direct;
 use crate::{PciIo, PciPrint, PciTable, RawOps};
 use base::devcore::DeviceInit;
-use base::model::{BusType, ClassType, DeviceModel, Did, NONE};
+use base::model::{BusType, ClassType, DeviceModel, Did, NONE, PciUeventData};
 use kobject::KobjectTable;
 use resource::{ResourceTree, Rid, NIL as RNIL};
 
@@ -69,6 +69,8 @@ pub const PCI_COMMAND: u8 = 0x04;
 pub const PCI_STATUS: u8 = 0x06;
 pub const PCI_CLASS_REVISION: u8 = 0x08;
 pub const PCI_CLASS_PROG: u8 = 0x09;
+pub const PCI_SUBSYSTEM_VENDOR_ID: u8 = 0x2c;
+pub const PCI_SUBSYSTEM_ID: u8 = 0x2e;
 pub const PCI_CLASS_STORAGE_IDE: u16 = 0x0101;
 pub const PCI_HEADER_TYPE: u8 = 0x0e;
 pub const PCI_BASE_ADDRESS_0: u8 = 0x10;
@@ -146,9 +148,120 @@ pub static PCI_BUS_TYPE: BusType = BusType {
     driver_override: false,
     offline_fn: false,
     online_fn: false,
-    // pci_uevent needs the separate PciObjects class/ID/slot linkage.
-    uevent: None,
+    uevent: Some(pci_uevent),
 };
+
+/// A small no_std formatter for the PCI uevent variables. `%0*X` is a
+/// minimum width, so values wider than the requested width are not
+/// truncated.
+struct PciUeventFmt {
+    buf: [u8; 256],
+    len: usize,
+}
+
+impl PciUeventFmt {
+    fn new() -> Self {
+        Self {
+            buf: [0; 256],
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> Result<(), i32> {
+        if self.len + bytes.len() > self.buf.len() {
+            return Err(base::model::ENOMEM);
+        }
+        self.buf[self.len..self.len + bytes.len()].copy_from_slice(bytes);
+        self.len += bytes.len();
+        Ok(())
+    }
+
+    fn hex(&mut self, mut value: u32, width: usize) -> Result<(), i32> {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut digits = [0u8; 8];
+        let mut first = digits.len();
+        loop {
+            first -= 1;
+            digits[first] = HEX[(value & 0xf) as usize];
+            value >>= 4;
+            if value == 0 {
+                break;
+            }
+        }
+        let count = digits.len() - first;
+        for _ in 0..width.saturating_sub(count) {
+            self.push(b"0")?;
+        }
+        self.push(&digits[first..])
+    }
+
+    fn commit(&mut self, env: &mut kobject::UeventEnv) -> Result<(), i32> {
+        let ret = env.add(&self.buf[..self.len]);
+        self.len = 0;
+        if ret == 0 {
+            Ok(())
+        } else {
+            Err(ret)
+        }
+    }
+}
+
+fn pci_uevent_fill(data: PciUeventData, env: &mut kobject::UeventEnv) -> Result<(), i32> {
+    let mut f = PciUeventFmt::new();
+    f.push(b"PCI_CLASS=")?;
+    f.hex(data.class, 4)?;
+    f.commit(env)?;
+
+    f.push(b"PCI_ID=")?;
+    f.hex(u32::from(data.vendor), 4)?;
+    f.push(b":")?;
+    f.hex(u32::from(data.device), 4)?;
+    f.commit(env)?;
+
+    f.push(b"PCI_SUBSYS_ID=")?;
+    f.hex(u32::from(data.subsystem_vendor), 4)?;
+    f.push(b":")?;
+    f.hex(u32::from(data.subsystem_device), 4)?;
+    f.commit(env)?;
+
+    f.push(b"PCI_SLOT_NAME=")?;
+    f.push(&data.slot_name[..data.slot_name_len as usize])?;
+    f.commit(env)?;
+
+    f.push(b"MODALIAS=pci:v")?;
+    f.hex(u32::from(data.vendor), 8)?;
+    f.push(b"d")?;
+    f.hex(u32::from(data.device), 8)?;
+    f.push(b"sv")?;
+    f.hex(u32::from(data.subsystem_vendor), 8)?;
+    f.push(b"sd")?;
+    f.hex(u32::from(data.subsystem_device), 8)?;
+    f.push(b"bc")?;
+    f.hex((data.class >> 16) & 0xff, 2)?;
+    f.push(b"sc")?;
+    f.hex((data.class >> 8) & 0xff, 2)?;
+    f.push(b"i")?;
+    f.hex(data.class & 0xff, 2)?;
+    f.commit(env)?;
+    Ok(())
+}
+
+/// ≙ `pci_uevent()` (pci-driver.c:1611-1641), over the normal-header
+/// record captured by `pci_setup_device` and attached before device_add.
+fn pci_uevent(
+    model: &DeviceModel,
+    _tab: &KobjectTable,
+    did: Did,
+    env: &mut kobject::UeventEnv,
+) -> i32 {
+    let Some(data) = model.dev(did).and_then(|d| d.pci_uevent) else {
+        return base::model::ENODEV;
+    };
+    match pci_uevent_fill(data, env) {
+        Ok(()) => 0,
+        Err(error) => error,
+    }
+}
 
 /// probe.c:80-84 `struct class pcibus_class` (name "pci_bus" —
 /// the dev_printk prefix for the bus device when it has no
@@ -247,6 +360,8 @@ pub struct PciDevRec {
     pub devfn: u8,
     pub vendor: u16,
     pub device: u16,
+    pub subsystem_vendor: u16,
+    pub subsystem_device: u16,
     pub class: u32, // ≙ dev->class (upper 3 bytes), probe.c:2071
     pub revision: u8,
     pub hdr_type: u8, // FIELD_GET(PCI_HEADER_TYPE_MASK) :2038
@@ -268,6 +383,8 @@ pub const PCIDEV_ZERO: PciDevRec = PciDevRec {
     devfn: 0,
     vendor: 0,
     device: 0,
+    subsystem_vendor: 0,
+    subsystem_device: 0,
     class: 0,
     revision: 0,
     hdr_type: 0,
@@ -851,6 +968,31 @@ pub fn pci_setup_device(
         return Err(-5); // EIO: caller fails loud (never on q35)
     }
     pci_read_bases(o, t, tree, io, slot_i, bus, devfn);
+    // pci_subsystem_ids: the pinned normal-header leg reads these after
+    // the BARs and deliberately ignores config-read errors. Preserve the
+    // zero-initialized fields on failure instead of inventing an error.
+    let (rc, subsystem_vendor) = cfg_read(
+        t,
+        io,
+        bus as u32,
+        devfn as u32,
+        PCI_SUBSYSTEM_VENDOR_ID as u32,
+        2,
+    );
+    if rc == 0 {
+        o.devs[slot_i].subsystem_vendor = subsystem_vendor as u16;
+    }
+    let (rc, subsystem_device) = cfg_read(
+        t,
+        io,
+        bus as u32,
+        devfn as u32,
+        PCI_SUBSYSTEM_ID as u32,
+        2,
+    );
+    if rc == 0 {
+        o.devs[slot_i].subsystem_device = subsystem_device as u16;
+    }
     pci_legacy_ide_quirks(o, t, tree, io, slot_i, bus, devfn)
 }
 
@@ -2079,7 +2221,21 @@ pub fn pci_device_add(
     // main, dev_to_node legs — silent field ops).
     // :2771 pci_set_msi_domain (bus msi domain already the
     // default-domain state set by F.9b-1's init.c:30-33 leg).
-    // :2774-2775 device_add.
+    // :2774-2775 device_add. Attach only after header fixups and the
+    // other pre-publication legs, so pci_uevent observes the final record.
+    let pci = o.devs[slot_i];
+    model.set_pci_uevent(
+        did,
+        PciUeventData {
+            class: pci.class,
+            vendor: pci.vendor,
+            device: pci.device,
+            subsystem_vendor: pci.subsystem_vendor,
+            subsystem_device: pci.subsystem_device,
+            slot_name: pci.name,
+            slot_name_len: pci.name_len,
+        },
+    );
     let err = model.device_add(tab, did);
     if err != 0 {
         return err;

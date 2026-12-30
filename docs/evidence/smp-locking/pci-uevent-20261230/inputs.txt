@@ -1,0 +1,9 @@
+PCI uevent unit inputs
+Base: 316989c8a247088b3be64c0e9ce770f9dcd15728
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Workspace: RUN.log.gz (exit 0; 2277 passed)
+Tested Rust input identity: staged entries exactly match the final index; no unstaged Rust changes.
+Image: d56f5c5d34cd09f0e89ad62f88c57e5a9a9740f4261463dce2bc4513c15d460c
+Payload: 895917eb804ff7581287d280e798ad390fdbadfa52b0f55867dea84c063675a4
+Matrix job: f50842f1d6ce (exit 0; 20/20 DIFF-PASS; eight first-attempt completions)
+Raw matrix: matrix/; boot: boot.log and boot.log.meta; lint: clippy-*.log

@@ -1,0 +1,10 @@
+Normalized Clippy diagnostic comparison — PCI uevent
+
+Baseline: isolated git archive of HEAD 316989c8a247088b3be64c0e9ce770f9dcd15728.
+The ignored xtask-generated build_info_gen.rs was supplied only to make the
+baseline payload buildable; it is not staged or treated as implementation input.
+Current: staged PCI uevent snapshot.
+
+PCI baseline/current diagnostics: 2/2; drivers-base: 0/0; payload: 44/44.
+New or increased diagnostics: none; normalized multisets identical: true.
+The comparison ignores source line numbers but retains diagnostic text and path.

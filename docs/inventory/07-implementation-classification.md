@@ -67,6 +67,7 @@ implementation in `status-map.json`; they are recorded as
 | Component | Baseline | Class | Notes |
 |---|---|---|---|
 | raw kobject uevent environment + platform/single-HID MODALIAS + NETLINK_KOBJECT_UEVENT queues (2026-12-30) | lib/kobject_uevent.c:278-696,773-830 + drivers/base/core.c:2673-2797 + net/netlink/af_netlink.c:1417-1596 | PARTIAL MODEL+INTEGRATED (scoped to represented callers) — raw payloads, sequence/state legs, platform/single-HID aliases and group-1 queues are live; final image `ed25dcae…`, workspace 2,275 and matrix `08788e927025` 20/20. CPU/PCI/auxiliary and multi-ID ACPI/OF MODALIAS, general userspace socket/sysfs delivery, listener lifecycle and full RCU/IRQ/online remain open | `rust/lib/kobject`, `rust/drivers/base`, `rust/net/core/src/uevent.rs`, `docs/evidence/smp-locking/uevent-netlink-20261230/` |
+| PCI normal-header uevent and MODALIAS (2026-12-30) | drivers/pci/pci-driver.c:1611-1641 + drivers/pci/probe.c:2113-2121 | PARTIAL MODEL+INTEGRATED (normal header only) — subsystem IDs and all five PCI variables are live; image `d56f5c5d…`, workspace 2,277 and matrix `f50842f1d6ce` 20/20. Bridge/CardBus/IOV, CPU/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/sysfs and full RCU/IRQ/online remain open | `rust/drivers/pci`, `rust/drivers/base`, `docs/evidence/smp-locking/pci-uevent-20261230/` |
 
 ### Boot-log window units (early subsystem announcement windows)
 These units achieve byte-exact golden DIFF-PASS for line *windows* by

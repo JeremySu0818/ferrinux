@@ -176,6 +176,20 @@ const BLANK_PRES: PlatResRec = PlatResRec {
     tree_rid: resource::NIL,
 };
 
+/// PCI-specific data needed by `pci_uevent`. It is populated only from
+/// the normal-header probe record; other header types remain unsupported
+/// by the current geometry gate rather than receiving synthetic IDs.
+#[derive(Clone, Copy)]
+pub struct PciUeventData {
+    pub class: u32,
+    pub vendor: u16,
+    pub device: u16,
+    pub subsystem_vendor: u16,
+    pub subsystem_device: u16,
+    pub slot_name: [u8; 16],
+    pub slot_name_len: u8,
+}
+
 /// One device (≙ `struct device` + its `struct device_private`;
 /// the kref lives on the kobject slot).
 #[derive(Clone, Copy)]
@@ -218,6 +232,8 @@ pub struct DeviceRec {
     /// the platform_devid_ida leg — is a recorded later-unit
     /// obligation; nothing allocates it in this window).
     pub platform: bool,
+    /// ≙ the normal-header `pci_dev` fields consumed by `pci_uevent`.
+    pub pci_uevent: Option<PciUeventData>,
     pub pname: [u8; kobject::NAME_MAX],
     pub pname_len: u8,
     /// ≙ `dev->driver_override.name` ("" = unset; device_match_driver_override).
@@ -449,6 +465,7 @@ const ZERO_DEV: DeviceRec = DeviceRec {
     offline: false,
     offline_disabled: false,
     platform: false,
+    pci_uevent: None,
     pname: [0; kobject::NAME_MAX],
     pname_len: 0,
     override_len: 0,

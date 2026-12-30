@@ -10,7 +10,7 @@
 // PM->MSI->EXP cap chain, the ICH-LPC quirk registers.
 use base::model::DeviceModel;
 use base::BaseRegistry;
-use kobject::KobjectTable;
+use kobject::{KobjAction, KobjectTable};
 use pci::probe::*;
 use pci::*;
 use resource::{ResourceTree, Rid, NIL as RNIL};
@@ -272,6 +272,24 @@ impl World {
         }
         out
     }
+}
+
+#[derive(Default)]
+struct UeventCapture {
+    messages: Vec<Vec<u8>>,
+}
+
+fn capture_uevent(context: *mut (), message: &[u8]) -> i32 {
+    // SAFETY: the test owns this capture for the synchronous callback.
+    let capture = unsafe { &mut *(context as *mut UeventCapture) };
+    capture.messages.push(message.to_vec());
+    0
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 /// A full boot-era pipeline: postcore registrations, the root bus
@@ -1624,4 +1642,57 @@ fn f9b2_final_quirks_passive_and_natoma() {
     assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &ioref), Ok(()));
     assert_eq!(t.nprints(), 2);
     assert_eq!(o.pci_pci_problems, PCIPCI_NATOMA);
+}
+
+#[test]
+fn pci_probe_captures_subsystem_ids() {
+    install();
+    present(0x08, 0x1234, 0x1111, 0x030000, 0);
+    put(0x08, PCI_SUBSYSTEM_VENDOR_ID as usize, 0x9abc_5678, 0);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    let l0 = get(0x08, 0);
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x08, l0),
+        Ok(())
+    );
+    assert_eq!(o.devs[0].subsystem_vendor, 0x5678);
+    assert_eq!(o.devs[0].subsystem_device, 0x9abc);
+}
+
+#[test]
+fn pci_uevent_formats_a_live_device_payload() {
+    let mut boot = boot_all();
+    let slot = boot
+        .o
+        .devs
+        .iter()
+        .position(|d| d.used && d.vendor == 0x1234 && d.device == 0x1111)
+        .unwrap();
+    let did = boot.o.devs[slot].did;
+    let mut capture = UeventCapture::default();
+    // SAFETY: capture remains at a stable address for this synchronous test.
+    unsafe { boot.w.tab.set_uevent_broadcast(&mut capture, capture_uevent) };
+    assert_eq!(
+        boot.w
+            .tab
+            .kobject_uevent(boot.w.model.dev_kobj(did), KobjAction::Change),
+        0
+    );
+    let message = capture.messages.last().unwrap();
+    for expected in [
+        &b"PCI_CLASS=30000\0"[..],
+        &b"PCI_ID=1234:1111\0"[..],
+        &b"PCI_SUBSYS_ID=FFFF:FFFF\0"[..],
+        &b"PCI_SLOT_NAME=0000:00:01.0\0"[..],
+        &b"MODALIAS=pci:v00001234d00001111sv0000FFFFsd0000FFFFbc03sc00i00\0"[..],
+    ] {
+        assert!(
+            contains_bytes(message, expected),
+            "missing {expected:?} in {}",
+            String::from_utf8_lossy(message)
+        );
+    }
 }

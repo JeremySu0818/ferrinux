@@ -108,6 +108,12 @@ impl DeviceModel {
         d.acpi_hid_len = n as u8;
     }
 
+    /// Attach the normal-header PCI fields used by `pci_uevent` after
+    /// `device_initialize` and before `device_add` publishes the object.
+    pub fn set_pci_uevent(&mut self, did: Did, data: PciUeventData) {
+        self.devices[did as usize].pci_uevent = Some(data);
+    }
+
     /// Clear `ACPI_COMPANION(dev)` during `acpi_unbind_one` rollback.
     pub fn clear_acpi_companion(&mut self, did: Did) {
         let d = &mut self.devices[did as usize];

@@ -538,6 +538,14 @@ status = "partial model — raw environment construction, platform/single-HID MO
 evidence = ["docs/evidence/smp-locking/uevent-netlink-20261230/README.md", "docs/evidence/smp-locking/uevent-netlink-20261230/RUN-final2.log.gz", "docs/evidence/smp-locking/uevent-netlink-20261230/matrix-final2-inputs.txt", "docs/evidence/smp-locking/uevent-netlink-20261230/clippy-comparison.txt"]
 
 [[unit]]
+id = "pci-uevent"
+upstream = ["drivers/pci/pci-driver.c:1611-1641 (pci_uevent: PCI_CLASS, PCI_ID, PCI_SUBSYS_ID, PCI_SLOT_NAME and MODALIAS)", "drivers/pci/probe.c:2113-2121 (normal-header pci_subsystem_ids after BAR setup; read errors ignored)", "drivers/base/core.c:2727-2797 (dev_uevent bus callback dispatch)"]
+symbols = ["PciDevRec subsystem_vendor/subsystem_device capture", "DeviceModel::set_pci_uevent and DeviceRec::pci_uevent", "pci_uevent/PciUeventFmt and PCI_BUS_TYPE.uevent", "live kobject_uevent payload regression"]
+rust = ["rust/drivers/pci/src/probe.rs", "rust/drivers/pci/tests/probe_tests.rs", "rust/drivers/base/src/model.rs", "rust/drivers/base/src/devcore.rs"]
+status = "partial model — normal-header subsystem IDs and all five PCI uevent variables are implemented through live callers; image d56f5c5d…, workspace 2,277 tests and matrix f50842f1d6ce 20/20. Bridge/CardBus/IOV and other header-specific ID paths, CPU/auxiliary and multi-ID ACPI/OF MODALIAS, general socket/sysfs and full RCU/IRQ/online gates remain open"
+evidence = ["docs/evidence/smp-locking/pci-uevent-20261230/README.md", "docs/evidence/smp-locking/pci-uevent-20261230/RUN.log.gz", "docs/evidence/smp-locking/pci-uevent-20261230/inputs.txt", "docs/evidence/smp-locking/pci-uevent-20261230/clippy-comparison.txt"]
+
+[[unit]]
 id = "crate-time-timer"
 upstream = ["kernel/time/timer.c:61 (jiffies_64 = INITIAL_JIFFIES), :707-721 (do_timer: jiffies_64 += ticks; the calc_global_load tick leg is a recorded obligation), :135-160 (INITIAL_JIFFIES derivation)", "include/linux/jiffies.h:185-230 (time_after/time_before_eq signed-difference wrap macros), msecs_to_jiffies/clock_t bounds"]
 symbols = ["jiffies_64", "do_timer", "time_after", "time_before_eq", "INITIAL_JIFFIES"]
