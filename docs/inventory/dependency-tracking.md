@@ -440,6 +440,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   PHC binding, timestamp generation, and ancillary delivery remain open, along
   with the other gates. Evidence:
   `docs/evidence/smp-locking/netlink-timestamps-20261231/`.
+- The bounded `SO_INCOMING_CPU` follow-up adds signed per-socket state and
+  generic set/get routing with the pinned no-callback direct store and default.
+  Focused net-core tests pass 72/72 in debug and release; workspace job
+  `f2a57df3f18e` passed 2,397 tests with no failures or ignored cases. The
+  preserved pre-change differential is intentionally `DIFF-FAIL`. Image
+  `8d1c201e3997…` passes `xtask verify`; the complete live differential is
+  `DIFF-PASS` at 658 bytes per side. Matrix job `f6aee4098b02` passed 20/20
+  with no retries. Reuseport accounting and CPU selection/scheduling for
+  families with a reuseport callback remain open, along with the other gates.
+  Evidence: `docs/evidence/smp-locking/netlink-incoming-cpu-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

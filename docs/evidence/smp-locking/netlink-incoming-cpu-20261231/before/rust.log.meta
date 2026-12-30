@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (644de867ac90fd789904c57591698f6c51cf515b70353cd4c5fe81249be395a0)
+# initramfs: /tmp/opencode/incoming-cpu-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-INCOMING-CPU:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:05:38+00:00

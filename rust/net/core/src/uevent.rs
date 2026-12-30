@@ -435,6 +435,7 @@ impl NetlinkSockets {
             no_enobufs: false,
             state: crate::netlink::TCP_CLOSE,
             scm_credentials: false,
+            incoming_cpu: -1,
             max_pacing_rate: u64::MAX,
             pacing_rate: u64::MAX,
             pacing_status: crate::netlink::SK_PACING_NONE,
@@ -1078,6 +1079,7 @@ impl NetlinkSockets {
             crate::netlink::SO_TIMESTAMPNS_NEW => {
                 Ok((socket.rcv_tstamp_ns && socket.tstamp_new) as i32)
             }
+            crate::netlink::SO_INCOMING_CPU => Ok(socket.incoming_cpu),
             crate::netlink::SO_BUF_LOCK => Ok(i32::from(
                 socket.userlocks & crate::netlink::SOCK_BUF_LOCK_MASK,
             )),
@@ -1385,6 +1387,7 @@ impl NetlinkSockets {
             crate::netlink::SO_TIMESTAMPNS_NEW => {
                 set_timestamp_flags(&mut socket, true, true, value)
             }
+            crate::netlink::SO_INCOMING_CPU => socket.incoming_cpu = value,
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);

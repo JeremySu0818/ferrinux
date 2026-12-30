@@ -29,6 +29,7 @@ pub const SO_PASSCRED: u32 = 16;
 pub const SO_PASSPIDFD: u32 = 76;
 pub const SO_PASSRIGHTS: u32 = 83;
 pub const SO_MAX_PACING_RATE: u32 = 47;
+pub const SO_INCOMING_CPU: u32 = 49;
 pub const SO_DONTROUTE: u32 = 5;
 pub const SO_BROADCAST: u32 = 6;
 pub const SO_KEEPALIVE: u32 = 9;
@@ -314,6 +315,8 @@ pub struct UserNetlinkSocket {
     pub state: u32,
     /// `sk_scm_credentials`, controlled by `SO_PASSCRED`.
     pub scm_credentials: bool,
+    /// `sk_incoming_cpu`; AF_NETLINK has no reuseport callback.
+    pub incoming_cpu: i32,
     /// `sk_max_pacing_rate`, `sk_pacing_rate`, and `sk_pacing_status`.
     pub max_pacing_rate: u64,
     pub pacing_rate: u64,

@@ -38399,6 +38399,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_TIMESTAMPNS_OLD
                     | net_core::netlink::SO_TIMESTAMP_NEW
                     | net_core::netlink::SO_TIMESTAMPNS_NEW
+                    | net_core::netlink::SO_INCOMING_CPU
                     | net_core::netlink::SO_BUF_LOCK
                     | net_core::netlink::SO_OOBINLINE
                     | net_core::netlink::SO_REUSEADDR

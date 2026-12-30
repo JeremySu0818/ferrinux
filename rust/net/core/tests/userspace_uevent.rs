@@ -1137,6 +1137,52 @@ fn timestamp_options_follow_pinned_flag_transitions() {
 }
 
 #[test]
+fn incoming_cpu_option_preserves_signed_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_INCOMING_CPU),
+        Ok(-1)
+    );
+    for value in [0, 3, -1, i32::MAX, i32::MIN, 1] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_INCOMING_CPU, value),
+            Ok(())
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_INCOMING_CPU),
+            Ok(value)
+        );
+    }
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_INCOMING_CPU)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [1, 0, 0, 0, 0, 0, 0, 0]);
+    let other = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(other, SOL_SOCKET, SO_INCOMING_CPU),
+        Ok(-1)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_INCOMING_CPU, 0),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_INCOMING_CPU),
+        Ok(1)
+    );
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

@@ -1,0 +1,6 @@
+# workspace job: f2a57df3f18e (exit 0; 2397 passed; 392 result groups)
+# HEAD and reference pin match the raw log header; staged Rust inputs match its snapshot
+:100644 100644 be1c4b645208be13bb157333c7ba1d8608c50395 20818221cb62b27c6f1750d1d1c92b6830820029 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 07dc05eb883d8421983946ece1b972020a36fdc3 9141ed98d5c23ce6304730462d2f9e2095ea4dce M	rust/net/core/src/netlink.rs
+:100644 100644 076546a63d69b268fadce56d36ab9c103723b045 be5e9bbb17882942a3e842913a27f27a8e6825fd M	rust/net/core/src/uevent.rs
+:100644 100644 0038a868b8a99f0ccaa8721a74d6a2d80ed591f9 b295f0c9c57cf88461435a4c3a4d7ec3913a3eab M	rust/net/core/tests/userspace_uevent.rs

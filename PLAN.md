@@ -18,22 +18,24 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket timestamp option completion
+## Current milestone: bounded socket incoming CPU option completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `588e759f` completed SO_SELECT_ERR_QUEUE. Its image `464faadbc259…`
-passes `xtask verify`; workspace `b84a22c6e999` passed 2,395 tests; live
-DIFF-PASS is 619 bytes per side; matrix `51c2c3136872` passed 20/20 with no
-retries. The SO_TIMESTAMP/SO_TIMESTAMPNS candidate image `644de867ac90…` passes
+Commit `ef583a80` completed SO_TIMESTAMP/SO_TIMESTAMPNS. Its image
+`644de867ac90…` passes
 `xtask verify`; workspace `cf895a73034c` passed 2,396 tests; live DIFF-PASS is
-4,281 bytes per side; matrix `ac64910687cc` passed 20/20 with no retries. Next
-evaluate another unblocked socket option without assuming credentials,
-allocator behavior, or scheduler support. Global timestamp enablement,
-timestamping records, PHC binding, and ancillary delivery stay open, along with
+4,281 bytes per side; matrix `ac64910687cc` passed 20/20 with no retries. The
+SO_INCOMING_CPU candidate image `8d1c201e3997…` passes `xtask verify`; workspace
+`f2a57df3f18e` passed 2,397 tests; live DIFF-PASS is 658 bytes per side; matrix
+`f6aee4098b02` passed 20/20 with no retries. Next evaluate another unblocked
+socket option without assuming credentials, allocator behavior, or scheduler
+support. Reuseport accounting and CPU selection remain open. Global timestamp
+enablement, timestamping records, PHC binding, and ancillary delivery stay open,
+along with
 error-queue selection/delivery (including EPOLLPRI), filter attachment/detachment, buffer-lock
 enforcement, other `sk_userlocks` producers, priority ancillary delivery, exact
 receive-memory accounting, general socket/sysfs, allocation failure, listener
