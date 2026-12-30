@@ -38,11 +38,13 @@ Commit `128ce13b`: no-MCFG build `2ef604434591`, workspace `b9b285d86524`
 matches. Early removal and ACPI enable-fail mismatches remain. Type-2/other
 SMP gates open. Evidence: `docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/`.
 
-Disabled-PCI candidate `disabled-pci10-20261230`: workspace 2,256 tests,
-image `3ab31d87…`, Q35 matrix `0d3ef364ff40` 20/20.  Disabled PCI now reaches
-final passive-release/Natoma/CLS; level-6 disabled button/serial, RCU/uevent/
-online, early removal, and other SMP gates remain open.
+Disabled-PCI `disabled-pci10-20261230`: 2,256 tests, image `3ab31d87…`,
+matrix `0d3ef364ff40` 20/20; final quirks reached. Other SMP gates open.
 `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
+
+Uncommitted `piix-final3`: workspace `c4ee7c64d335` (2,265), image
+`f3044d5f…`; PC `/init`; matrix `500a69843afb` 20/20. Other gates open.
+Details: `docs/inventory/obligations/live-piix-pata.md`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296

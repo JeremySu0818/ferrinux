@@ -15,6 +15,9 @@
 
 #![no_std]
 
+mod i801_ids;
+pub use i801_ids::I801_ID_TABLE;
+
 /// `-ENODEV` (errno.h).
 pub const ENODEV: i32 = -19;
 /// `-EINVAL` (errno.h).
@@ -42,9 +45,19 @@ pub const PCI_INTERRUPT_PIN: u32 = 0x3d;
 pub const PCI_INTERRUPT_LINE: u32 = 0x3c;
 /// `FEATURE_IRQ` (i2c-i801.c:323).
 pub const FEATURE_IRQ: u32 = 1 << 4;
-/// `FEATURES_ICH5` (i2c-i801.c:999): PEC | BLOCK_BUFFER |
-/// BLOCK_PROC | I2C_BLOCK_READ | IRQ.
-pub const FEATURES_ICH5: u32 = 0x01 | 0x02 | 0x04 | 0x08 | FEATURE_IRQ;
+/// `FEATURE_HOST_NOTIFY` (i2c-i801.c:324).
+pub const FEATURE_HOST_NOTIFY: u32 = 1 << 5;
+/// `FEATURE_IDF` (i2c-i801.c:326).
+pub const FEATURE_IDF: u32 = 1 << 15;
+/// `FEATURE_TCO_SPT` (i2c-i801.c:327).
+pub const FEATURE_TCO_SPT: u32 = 1 << 16;
+/// `FEATURE_TCO_CNL` (i2c-i801.c:328).
+pub const FEATURE_TCO_CNL: u32 = 1 << 17;
+/// `FEATURES_ICH4`: PEC | BLOCK_BUFFER | HOST_NOTIFY.
+pub const FEATURES_ICH4: u32 = 0x01 | 0x02 | FEATURE_HOST_NOTIFY;
+/// `FEATURES_ICH5` (i2c-i801.c:998-999): ICH4 features plus
+/// BLOCK_PROC, I2C_BLOCK_READ and IRQ.
+pub const FEATURES_ICH5: u32 = FEATURES_ICH4 | 0x04 | 0x08 | FEATURE_IRQ;
 /// The ICH9 SMBus device ID (0x2930).
 pub const ICH9_DEVICE: u16 = 0x2930;
 
@@ -76,14 +89,6 @@ pub struct PciDeviceId {
     pub device: u16,
     pub driver_data: u32,
 }
-
-/// The i801 id table (i2c-i801.c:999+): the fixture's ICH9
-/// entry (FEATURES_ICH5).
-pub const I801_ID_TABLE: &[PciDeviceId] = &[PciDeviceId {
-    vendor: PCI_VENDOR_ID_INTEL,
-    device: ICH9_DEVICE,
-    driver_data: FEATURES_ICH5,
-}];
 
 /// `SMBHSTCFG` (i2c-i801.c:152): the host configuration register
 /// (PCI config offset).

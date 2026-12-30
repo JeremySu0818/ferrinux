@@ -1,0 +1,23 @@
+{
+  "id": "61e32cf01a01",
+  "state": "passed",
+  "started": 1798626903.077739,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "live",
+  "why": "Run the staged PIIX/ATA/network workspace gate in the live checkout",
+  "work": "Verify all workspace tests and exact staged inputs after the isolated snapshot lacked its context runner",
+  "resume": "Inspect the live workspace result, complete target checks and Q35 matrix, then review and commit the verified unit locally",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/acpi-enable-disable-20261230/RUN-piix-live.log.gz",
+  "log": "/tmp/opencode/piix-workspace-live-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3977671,
+  "exit": 0,
+  "ended": 1798626915.339095,
+  "delivered_at": 1798626915.4790432
+}

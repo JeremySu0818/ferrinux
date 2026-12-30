@@ -1,0 +1,23 @@
+{
+  "id": "722966bbfdf1",
+  "state": "passed",
+  "started": 1798627132.4416957,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "live",
+  "why": "Run the final Q35 20-check boot matrix",
+  "work": "Validate all 20 Q35 boot/comparison cells with the immutable final image and preserve every attempt",
+  "resume": "Inspect matrix completeness and raw logs, complete staged review, then commit the verified unit locally",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh piix-final-20261230",
+  "log": "/tmp/opencode/piix-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3988417,
+  "exit": 0,
+  "ended": 1798627147.572372,
+  "delivered_at": 1798627147.7726595
+}

@@ -726,6 +726,99 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
         }
     }
 
+    /// Map one already-selected MP source entry without replacing it
+    /// through `find_irq_entry` (which could select a different source
+    /// sharing the same destination pin).
+    fn map_pci_source_entry(
+        &self,
+        idx: usize,
+        ioapic: usize,
+    ) -> Result<Option<LegacyPinMap>, IoApicError> {
+        if idx >= self.mp_irq_entries || ioapic >= self.nr_ioapics {
+            return Ok(None);
+        }
+        let e = self.mp_irqs[idx];
+        if e.dstirq as u32 >= self.ioapics[ioapic].nr_entries {
+            return Ok(None);
+        }
+        let gsi = self.ioapics[ioapic].gsi_base + u32::from(e.dstirq);
+        let dynamic = !self.bus_not_pci(e.srcbus);
+        let virq = if dynamic { gsi } else { u32::from(e.srcbusirq) };
+        if !dynamic && virq == PIC_CASCADE_IR {
+            return Err(IoApicError::GsiRangeOverlap);
+        }
+        let (is_level, trig_warn) = self.irq_is_level(idx);
+        let (active_low, pol_warn) = self.irq_active_low(idx);
+        Ok(Some(LegacyPinMap {
+            virq,
+            gsi,
+            idx,
+            dynamic,
+            realloc: virq < 16,
+            is_level,
+            trig_warn,
+            active_low,
+            pol_warn,
+        }))
+    }
+
+    /// `IO_APIC_get_PCI_irq_vector` (io_apic.c:1068-1122).  The
+    /// returned `None` is the C `-1` lookup failure.  A selected dynamic
+    /// mapping beyond the legacy GSI range remains an explicit allocation
+    /// gap; it is never converted into a fabricated legacy IRQ.
+    pub fn io_apic_get_pci_irq_vector(
+        &self,
+        bus: u8,
+        slot: u8,
+        pin: u8,
+    ) -> Result<Option<u32>, IoApicError> {
+        if self.bus_not_pci(bus) {
+            return Ok(None);
+        }
+        let mut best: Option<(usize, usize)> = None;
+        for i in 0..self.mp_irq_entries {
+            let e = self.mp_irqs[i];
+            if bus != e.srcbus || e.irqtype != MP_INT || slot != ((e.srcbusirq >> 2) & 0x1f) {
+                continue;
+            }
+            let Some(ioapic) = (0..self.nr_ioapics)
+                .find(|&idx| self.ioapics[idx].id == e.dstapic || e.dstapic == MP_APIC_ALL)
+            else {
+                continue;
+            };
+            let Some(map) = self.map_pci_source_entry(i, ioapic)? else {
+                continue;
+            };
+            // The first lookup uses flags=0.  Positive legacy IRQs
+            // outside the IO-APIC mask are not candidates.
+            if map.virq > 0 && !self.io_apic_irq(map.virq) {
+                continue;
+            }
+            if pin == (e.srcbusirq & 3) {
+                best = Some((i, ioapic));
+                break;
+            }
+            if best.is_none() {
+                // Broken-MP-table fuzzy fallback: first all-but-pin
+                // match, retained until an exact pin match is found.
+                best = Some((i, ioapic));
+            }
+        }
+        let Some((idx, ioapic)) = best else {
+            return Ok(None);
+        };
+        let map = self
+            .map_pci_source_entry(idx, ioapic)?
+            .ok_or(IoApicError::DynamicAllocation)?;
+        if map.dynamic && (map.gsi >= 16 || !self.io_apic_irq(map.gsi)) {
+            return Err(IoApicError::DynamicAllocation);
+        }
+        if !map.dynamic && map.virq >= 16 {
+            return Err(IoApicError::DynamicAllocation);
+        }
+        Ok(Some(map.virq))
+    }
+
     /// `find_isa_irq_pin` (io_apic.c:635-647): the first `mp_irqs`
     /// entry on a not-PCI bus with `irqtype == ty` and
     /// `srcbusirq == irq` → its `dstirq`; else -1.

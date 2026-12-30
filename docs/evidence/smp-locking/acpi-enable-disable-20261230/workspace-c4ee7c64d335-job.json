@@ -1,0 +1,23 @@
+{
+  "id": "c4ee7c64d335",
+  "state": "passed",
+  "started": 1798627353.2841372,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "live",
+  "why": "Run the final initcall-order-correct workspace gate",
+  "work": "Reverify all tests after placing legacy e1000 probing before e1000e registration",
+  "resume": "Inspect the final receipt, verify the final3 image and rerun the Q35 matrix and staged review",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/acpi-enable-disable-20261230/RUN-piix-final3.log.gz",
+  "log": "/tmp/opencode/piix-workspace-final3-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3996632,
+  "exit": 0,
+  "ended": 1798627362.869654,
+  "delivered_at": 1798627363.0353305
+}

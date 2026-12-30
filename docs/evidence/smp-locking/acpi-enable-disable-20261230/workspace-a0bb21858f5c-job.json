@@ -1,0 +1,24 @@
+{
+  "id": "a0bb21858f5c",
+  "state": "failed",
+  "started": 1798626879.4599185,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "3c81fe5e7d55eb74ba89fd6d31ca2f48f5c347ea56af2a16dfcd9123723f19ac",
+  "why": "Run the staged PIIX/ATA/network workspace gate",
+  "work": "Verify all workspace tests and exact staged inputs for the live PIIX, PATA, e1000, IRQ, and i801 changes",
+  "resume": "Inspect the workspace result, run target Clippy/format checks and the Q35 matrix, then review and commit the verified unit locally",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/acpi-enable-disable-20261230/RUN-piix.log.gz",
+  "log": "/tmp/opencode/piix-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3977061,
+  "exit": 2,
+  "ended": 1798626879.694876,
+  "delivered_at": 1798626880.000458,
+  "matches_index": true
+}

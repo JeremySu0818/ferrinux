@@ -1,0 +1,15 @@
+{
+  "job": "28518d9f50ba",
+  "valid_for_final3": false,
+  "reason": "shared dist image changed during matrix; metadata contains multiple kernel hashes",
+  "hashes": {
+    "flag-2048.meta": "f3044d5f63eae7ed47d958047079ee9cdcc3f5a71bc0b43a8d49a63515526120",
+    "flag-256.meta": "7c3e86add5c21321ea3a7cea47ef43667a5b39211dcd3f8f102f82d49891a0d8",
+    "flag-4096.meta": "f3044d5f63eae7ed47d958047079ee9cdcc3f5a71bc0b43a8d49a63515526120",
+    "flag-512.meta": "7c3e86add5c21321ea3a7cea47ef43667a5b39211dcd3f8f102f82d49891a0d8",
+    "reg-2048.meta": "f3044d5f63eae7ed47d958047079ee9cdcc3f5a71bc0b43a8d49a63515526120",
+    "reg-256.meta": "7c3e86add5c21321ea3a7cea47ef43667a5b39211dcd3f8f102f82d49891a0d8",
+    "reg-4096.meta": "f3044d5f63eae7ed47d958047079ee9cdcc3f5a71bc0b43a8d49a63515526120",
+    "reg-512.meta": "7c3e86add5c21321ea3a7cea47ef43667a5b39211dcd3f8f102f82d49891a0d8"
+  }
+}

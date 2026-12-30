@@ -61,6 +61,26 @@ pub const DEFAULT_ITR: u32 = 3;
 pub const E1000_CTRL_RST: u32 = 0x0400_0000;
 /// `E1000_CTRL` register offset (BAR0).
 pub const E1000_CTRL: u32 = 0x00;
+/// `E1000_STATUS` (Device Status).
+pub const E1000_STATUS: u32 = 0x08;
+/// `E1000_IMC` (Interrupt Mask Clear).
+pub const E1000_IMC: u32 = 0x0d8;
+/// `E1000_RCTL` (Receive Control).
+pub const E1000_RCTL: u32 = 0x100;
+/// `E1000_TCTL` (Transmit Control).
+pub const E1000_TCTL: u32 = 0x400;
+/// `E1000_TCTL_PSP` (pad short packets).
+pub const E1000_TCTL_PSP: u32 = 0x08;
+/// `E1000_STATUS_PCI66`.
+pub const E1000_STATUS_PCI66: u32 = 0x0000_0800;
+/// `E1000_STATUS_BUS64`.
+pub const E1000_STATUS_BUS64: u32 = 0x0000_1000;
+/// `E1000_STATUS_PCIX_MODE`.
+pub const E1000_STATUS_PCIX_MODE: u32 = 0x0000_2000;
+/// `E1000_STATUS_PCIX_SPEED`.
+pub const E1000_STATUS_PCIX_SPEED: u32 = 0x0000_c000;
+/// `PCI_COMMAND_MASTER`.
+pub const PCI_COMMAND_MASTER: u32 = 1 << 2;
 /// `E1000_RAL(0)` (Receive Address Low) register offset (BAR0, regs.h:108).
 pub const E1000_RAL: u32 = 0x5400;
 /// `E1000_RAH(0)` (Receive Address High) register offset (BAR0, regs.h:110).
@@ -181,19 +201,20 @@ pub const E100_ID_TABLE: &[PciDeviceId] = &[
 
 /// e1000's id table (the 8254x family) — likewise no fixture
 /// match.
-pub const E1000_ID_TABLE: &[PciDeviceId] = &[
-    PciDeviceId {
-        vendor: PCI_VENDOR_ID_INTEL,
-        device: 0x2449,
-    },
-    PciDeviceId {
-        vendor: PCI_VENDOR_ID_INTEL,
-        device: 0x2457,
-    },
-    PciDeviceId {
-        vendor: PCI_VENDOR_ID_INTEL,
-        device: 0x27d0,
-    },
+macro_rules! intel_ids {
+    ($($device:expr),* $(,)?) => {
+        &[$(PciDeviceId {
+            vendor: PCI_VENDOR_ID_INTEL,
+            device: $device,
+        }),*]
+    };
+}
+
+pub const E1000_ID_TABLE: &[PciDeviceId] = intel_ids![
+    0x1000, 0x1001, 0x1004, 0x1008, 0x1009, 0x100c, 0x100d, 0x100e, 0x100f, 0x1010, 0x1011, 0x1012,
+    0x1013, 0x1014, 0x1015, 0x1016, 0x1017, 0x1018, 0x1019, 0x101a, 0x101d, 0x101e, 0x1026, 0x1027,
+    0x1028, 0x1075, 0x1076, 0x1077, 0x1078, 0x1079, 0x107a, 0x107b, 0x107c, 0x108a, 0x1099, 0x10b5,
+    0x2e6e,
 ];
 
 /// e1000e's id table (the 8257x/ICH9/PCH family).
@@ -279,8 +300,8 @@ impl OutLine {
 pub fn e100_init_module(reg: &mut PciDriverRegistry) -> Result<[OutLine; 2], i32> {
     let mut lines = [OutLine::from_slice(b""); 2];
     if ((1 << E100_DEBUG) - 1) & 0x1 != 0 {
-        lines[0] = OutLine::from_slice(b"Intel(R) PRO/100 Network Driver");
-        lines[1] = OutLine::from_slice(b"Copyright(c) 1999-2006 Intel Corporation");
+        lines[0] = OutLine::from_slice(b"e100: Intel(R) PRO/100 Network Driver");
+        lines[1] = OutLine::from_slice(b"e100: Copyright(c) 1999-2006 Intel Corporation");
     }
     reg.register(PciDriver {
         name: "e100",
@@ -299,8 +320,8 @@ pub fn e1000_init_module(reg: &mut PciDriverRegistry) -> Result<[OutLine; 2], i3
         probed: 0,
     })?;
     Ok([
-        OutLine::from_slice(b"Intel(R) PRO/1000 Network Driver"),
-        OutLine::from_slice(b"Copyright (c) 1999-2006 Intel Corporation."),
+        OutLine::from_slice(b"e1000: Intel(R) PRO/1000 Network Driver"),
+        OutLine::from_slice(b"e1000: Copyright (c) 1999-2006 Intel Corporation."),
     ])
 }
 
@@ -313,8 +334,8 @@ pub fn e1000e_init_module(reg: &mut PciDriverRegistry) -> Result<[OutLine; 2], i
         probed: 0,
     })?;
     Ok([
-        OutLine::from_slice(b"Intel(R) PRO/1000 Network Driver"),
-        OutLine::from_slice(b"Copyright(c) 1999 - 2015 Intel Corporation."),
+        OutLine::from_slice(b"e1000e: Intel(R) PRO/1000 Network Driver"),
+        OutLine::from_slice(b"e1000e: Copyright(c) 1999 - 2015 Intel Corporation."),
     ])
 }
 
@@ -333,6 +354,14 @@ pub trait ProbeIo {
     fn mmio_read(&self, off: u32) -> u32;
     /// `writel(val, mmio + off)` (BAR0).
     fn mmio_write(&mut self, off: u32, val: u32);
+}
+
+/// Additional operations needed by the legacy e1000 (82540/82544
+/// family) probe.  `port_write` is an absolute x86 I/O-port write; the
+/// payload supplies the BAR1 base in the port argument.
+pub trait LegacyProbeIo: ProbeIo {
+    fn port_write(&mut self, port: u16, val: u32);
+    fn sleep_ms(&mut self, ms: u32);
 }
 
 /// Walk the PCI capabilities list (config offset 0x34) to the
@@ -537,4 +566,167 @@ pub fn e1000e_probe_lines(
     let mac = read_mac_addr(io);
     let info = print_device_info_lines(width, &mac, "eth0", pci_name, device);
     Ok([itr_line, phc_line, info[0], info[1], info[2]])
+}
+
+/// Whether the pinned `e1000_is_need_ioport` table selects the legacy
+/// I/O mapping for this device.
+pub fn e1000_need_ioport(device: u16) -> bool {
+    matches!(
+        device,
+        0x100e
+            | 0x1015
+            | 0x1016
+            | 0x1017
+            | 0x101e
+            | 0x1013
+            | 0x1018
+            | 0x1078
+            | 0x1014
+            | 0x1076
+            | 0x107c
+            | 0x1077
+            | 0x1008
+            | 0x1009
+            | 0x100c
+            | 0x100d
+            | 0x100f
+            | 0x1011
+            | 0x1010
+            | 0x1012
+            | 0x101d
+    )
+}
+
+/// The reset portion of `e1000_reset_hw` used by the boot probe.  The
+/// legacy 82540/82544 family issues CTRL.RST through the indexed I/O
+/// window; other families use the MMIO CTRL register directly.
+pub fn e1000_reset_legacy(
+    io: &mut dyn LegacyProbeIo,
+    io_base: Option<u16>,
+    max_polls: u32,
+) -> Result<(), i32> {
+    io.mmio_write(E1000_IMC, 0xffff_ffff);
+    io.mmio_write(E1000_RCTL, 0);
+    io.mmio_write(E1000_TCTL, E1000_TCTL_PSP);
+    let _ = io.mmio_read(E1000_STATUS); // E1000_WRITE_FLUSH
+    io.sleep_ms(10);
+    let ctrl = io.mmio_read(E1000_CTRL);
+    if let Some(base) = io_base {
+        // e1000_write_reg_io: outl(register, io_base), then
+        // outl(value, io_base + 4).
+        let data = base.checked_add(4).ok_or(EINVAL)?;
+        io.port_write(base, E1000_CTRL);
+        io.port_write(data, ctrl | E1000_CTRL_RST);
+    } else {
+        io.mmio_write(E1000_CTRL, ctrl | E1000_CTRL_RST);
+    }
+    for _ in 0..max_polls {
+        if io.mmio_read(E1000_CTRL) & E1000_CTRL_RST == 0 {
+            return Ok(());
+        }
+    }
+    Err(ETIMEDOUT)
+}
+
+/// Legacy e1000 boot probe output.  The two lines are earned by the
+/// enable/reset/RAR0 operations above; no device identity or MAC is
+/// synthesized by the formatter.
+pub fn e1000_probe_lines(
+    io: &mut dyn LegacyProbeIo,
+    vendor: u16,
+    device: u16,
+    pci_name: &str,
+    io_base: Option<u16>,
+    max_polls: u32,
+) -> Result<[OutLine; 2], i32> {
+    if vendor != PCI_VENDOR_ID_INTEL || !E1000_ID_TABLE.iter().any(|id| id.device == device) {
+        return Err(ENODEV);
+    }
+    let need_ioport = e1000_need_ioport(device);
+    if need_ioport && io_base.is_none() {
+        return Err(EINVAL);
+    }
+    let (rc, command) = io.cfg_read(PCI_COMMAND, 2);
+    if rc != 0 {
+        return Err(EIO);
+    }
+    let enable = PCI_COMMAND_MEMORY | if need_ioport { PCI_COMMAND_IO } else { 0 };
+    if io.cfg_write(PCI_COMMAND, 2, command | enable) != 0 {
+        return Err(EIO);
+    }
+    let (rc, command) = io.cfg_read(PCI_COMMAND, 2);
+    if rc != 0 {
+        return Err(EIO);
+    }
+    if io.cfg_write(PCI_COMMAND, 2, command | PCI_COMMAND_MASTER) != 0 {
+        return Err(EIO);
+    }
+
+    // e1000_init_hw_struct calls e1000_get_bus_info before reset.
+    let status = io.mmio_read(E1000_STATUS);
+    let pcix = status & E1000_STATUS_PCIX_MODE != 0;
+    let speed = if !pcix {
+        if status & E1000_STATUS_PCI66 != 0 {
+            66
+        } else {
+            33
+        }
+    } else {
+        match status & E1000_STATUS_PCIX_SPEED {
+            0x0000_4000 => 100,
+            0x0000_8000 => 133,
+            _ => 66,
+        }
+    };
+    let width = if status & E1000_STATUS_BUS64 != 0 {
+        64
+    } else {
+        32
+    };
+
+    // The probe calls reset_hw before EEPROM setup and again from
+    // e1000_reset.  Keep both operations and their failure exits.
+    let reset_io_base = if need_ioport { io_base } else { None };
+    for _ in 0..2 {
+        e1000_reset_legacy(io, reset_io_base, max_polls)?;
+    }
+    let mac = read_mac_addr(&*io);
+
+    let mut first = [0u8; 128];
+    let mut n = 0usize;
+    append(&mut first, &mut n, b"e1000 ");
+    append(&mut first, &mut n, pci_name.as_bytes());
+    append(&mut first, &mut n, b" eth0: (PCI");
+    if pcix {
+        append(&mut first, &mut n, b"-X");
+    }
+    append(&mut first, &mut n, b":");
+    append_dec(&mut first, &mut n, speed);
+    append(&mut first, &mut n, b"MHz:");
+    append_dec(&mut first, &mut n, width);
+    append(&mut first, &mut n, b"-bit) ");
+    for byte in mac.iter() {
+        append_hex2(&mut first, &mut n, *byte);
+        append(&mut first, &mut n, b":");
+    }
+    n -= 1;
+    let first = OutLine {
+        bytes: first,
+        len: n,
+    };
+
+    let mut second = [0u8; 128];
+    let mut n = 0usize;
+    append(&mut second, &mut n, b"e1000 ");
+    append(&mut second, &mut n, pci_name.as_bytes());
+    append(
+        &mut second,
+        &mut n,
+        b" eth0: Intel(R) PRO/1000 Network Connection",
+    );
+    let second = OutLine {
+        bytes: second,
+        len: n,
+    };
+    Ok([first, second])
 }

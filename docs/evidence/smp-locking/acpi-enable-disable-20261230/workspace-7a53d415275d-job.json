@@ -1,0 +1,23 @@
+{
+  "id": "7a53d415275d",
+  "state": "passed",
+  "started": 1798627171.107553,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "live",
+  "why": "Reverify the final payload after lint-only lifetime cleanup",
+  "work": "Run the full workspace gate on the exact final staged source after removing the new lifetime lint",
+  "resume": "Inspect the fresh receipt, rebuild and rerun the final image matrix, then complete review and local commit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/acpi-enable-disable-20261230/RUN-piix-final2.log.gz",
+  "log": "/tmp/opencode/piix-workspace-final2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3989694,
+  "exit": 0,
+  "ended": 1798627178.391853,
+  "delivered_at": 1798627178.4994872
+}

@@ -24,6 +24,9 @@
 
 #![no_std]
 
+mod pata;
+pub use pata::*;
+
 /// `-ETIMEDOUT` (errno.h): the HBA reset poll deadline expired.
 pub const ETIMEDOUT: i32 = -110;
 /// `-EIO` (errno.h).
@@ -116,7 +119,7 @@ pub const PCI_CLASS: u32 = 0x0a;
 /// `IORESOURCE_MEM` (include/linux/ioport.h).
 pub const IORESOURCE_MEM: u64 = 0x200;
 /// `IORESOURCE_IO` (include/linux/ioport.h).
-pub const IORESOURCE_IO: u64 = 0x001;
+pub const IORESOURCE_IO: u64 = 0x0000_0100;
 
 /// `fls` (include/asm-generic/bitops/builtin-__fls.h): 1-based
 /// index of the most significant set bit (0 if v == 0).
@@ -347,13 +350,21 @@ impl AtaPortDesc {
     /// `ata_port_info(ap, "%cATA max %s %s\n", 'S', mode, desc)`
     /// (libata-core.c:6320-6324) — the rendered ataN line.
     pub fn info_line(&self, mode: &str) -> [u8; 192] {
+        self.info_line_with_type(mode, "SATA")
+    }
+
+    /// Render the same line with the port's actual cable type.  PATA
+    /// hosts use `PATA`; AHCI hosts retain the `SATA` wrapper above.
+    pub fn info_line_with_type(&self, mode: &str, kind: &str) -> [u8; 192] {
         let mut out = [0u8; 192];
         let mut n = 0usize;
         append(&mut out, &mut n, b"ata");
         let mut tmp = [0u8; 24];
         let ln = push_u32(&mut tmp, self.port_no + 1);
         append(&mut out, &mut n, &tmp[..ln]);
-        append(&mut out, &mut n, b": SATA max ");
+        append(&mut out, &mut n, b": ");
+        append(&mut out, &mut n, kind.as_bytes());
+        append(&mut out, &mut n, b" max ");
         append(&mut out, &mut n, mode.as_bytes());
         append(&mut out, &mut n, b" ");
         append(&mut out, &mut n, &self.desc[..self.desc_len]);
@@ -1431,6 +1442,17 @@ pub fn ata_atapi_command(
         out[i * 4..i * 4 + 4].copy_from_slice(&word.to_le_bytes());
     }
     Ok(out)
+}
+
+/// `atapi_fixup_inquiry` (libata-scsi.c:3040-3050), applied on
+/// successful standard INQUIRY completion.  ATAPI devices commonly
+/// report SCSI version zero; libata presents the MMC-5 response format
+/// to the midlayer instead of exposing that deviation.
+pub fn atapi_fixup_inquiry(data: &mut [u8], cdb: &[u8; 12]) {
+    if cdb[0] == SCSI_OP_INQUIRY && cdb[1] & 0x03 == 0 && data.len() >= 4 && data[2] == 0 {
+        data[2] = 0x05;
+        data[3] = 0x32;
+    }
 }
 
 /// `scsi_device_type` (drivers/scsi/scsi_common.c): the 17-char

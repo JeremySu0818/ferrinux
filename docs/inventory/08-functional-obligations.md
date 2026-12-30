@@ -43,6 +43,7 @@ separately. A matching message alone never closes an obligation.
 - [f22-23-mtrr-loop](obligations/1701-f22-23-mtrr-loop.md) · 1701–1736
 - [f24-pci-drivers](obligations/1737-f24-pci-drivers.md) · 1737–1778
 - [f25-drivers-net](obligations/1779-f25-drivers-net.md) · 1779–1835
+- [piix-pata](obligations/live-piix-pata.md) · bounded disabled-i440FX PATA/ATAPI, legacy e1000, IRQ, and i801 paths; unsupported variants and failure/async/full-driver gates remain open
 - [f26-tail](obligations/1836-f26-tail.md) · 1836–1883
 - [f11ab-serial](obligations/1884-f11ab-serial.md) · 1884–1943
 - [f11c-input](obligations/1944-f11c-input.md) · 1944–1992

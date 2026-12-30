@@ -1,0 +1,23 @@
+{
+  "id": "28518d9f50ba",
+  "state": "passed",
+  "started": 1798627189.7128522,
+  "head": "ea48e0b577d56493b178ccd073ddceeb7038a263",
+  "snapshot": "live",
+  "why": "Run the rebuilt final Q35 matrix",
+  "work": "Validate all 20 Q35 cells with image 7c3e86ad and preserve every raw attempt",
+  "resume": "Inspect matrix completeness, rerun staged review, then commit the verified unit locally",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh piix-final2-20261230",
+  "log": "/tmp/opencode/piix-matrix-final2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3993382,
+  "exit": 0,
+  "ended": 1798627384.120585,
+  "delivered_at": 1798627384.317482
+}

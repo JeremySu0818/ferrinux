@@ -522,3 +522,66 @@ fn mp_save_irq_suppresses_only_exact_duplicates() {
     assert!(tables.mp_save_irq(over_capacity).is_err());
     assert_eq!(tables.mp_irq_entries, 2);
 }
+
+fn pci_lookup_tables() -> MpTables<1, 8> {
+    let mut io = MockIoapic::q35();
+    let mut tables = MpTables::<1, 8>::new();
+    tables
+        .mp_register_ioapic(&mut io, 0, 0xFEC0_0000, 0)
+        .unwrap();
+    tables.setup_io_apic_irq_mask(16);
+    tables.ioapic_initialized = true;
+    tables.mp_bus_info(0, *b"PCI   ");
+    tables.mp_bus_info(1, *b"ISA   ");
+    tables
+}
+
+#[test]
+fn pci_irq_vector_exact_and_fuzzy_lookup() {
+    let mut tables = pci_lookup_tables();
+    tables
+        .mp_save_irq(MpIrq {
+            srcbus: 0,
+            srcbusirq: (3 << 2),
+            dstapic: 0,
+            dstirq: 11,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(tables.io_apic_get_pci_irq_vector(0, 3, 0), Ok(Some(11)));
+    assert_eq!(tables.io_apic_get_pci_irq_vector(0, 3, 1), Ok(Some(11)));
+    assert_eq!(tables.io_apic_get_pci_irq_vector(1, 3, 0), Ok(None));
+
+    let mut fuzzy = pci_lookup_tables();
+    fuzzy
+        .mp_save_irq(MpIrq {
+            srcbus: 0,
+            srcbusirq: (3 << 2) | 1,
+            dstapic: 0,
+            dstirq: 10,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(fuzzy.io_apic_get_pci_irq_vector(0, 3, 0), Ok(Some(10)));
+}
+
+#[test]
+fn pci_irq_vector_high_gsi_is_an_allocation_gap() {
+    let mut tables = pci_lookup_tables();
+    tables
+        .mp_save_irq(MpIrq {
+            srcbus: 0,
+            srcbusirq: (3 << 2),
+            dstapic: 0,
+            dstirq: 20,
+            irqtype: MP_INT,
+            irqflag: 0,
+        })
+        .unwrap();
+    assert_eq!(
+        tables.io_apic_get_pci_irq_vector(0, 3, 0),
+        Err(IoApicError::DynamicAllocation)
+    );
+}

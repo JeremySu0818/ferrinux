@@ -48,6 +48,9 @@ struct Emu16550 {
     /// every byte ever written to MCR (the loopback-leg order
     /// witness).
     mcr_writes: Vec<u8>,
+    /// Optional detected IRQ for the autodetection backend.  `None`
+    /// models a backend without a probe substrate.
+    probe_irq: Option<i32>,
 }
 
 impl Emu16550 {
@@ -65,6 +68,7 @@ impl Emu16550 {
             fifo_en: false,
             scr: 0,
             mcr_writes: Vec::new(),
+            probe_irq: None,
         }
     }
     fn dlab(&self) -> bool {
@@ -147,6 +151,15 @@ impl PortIo for Emu16550 {
             7 => self.scr = v,
             _ => {}
         }
+    }
+    fn probe_irq_on(&mut self) -> u64 {
+        match self.probe_irq {
+            Some(irq) if irq >= 0 && irq < 64 => 1u64 << irq,
+            _ => 0,
+        }
+    }
+    fn probe_irq_off(&mut self, _val: u64) -> Option<i32> {
+        self.probe_irq
     }
 }
 
@@ -392,6 +405,26 @@ fn autoconfig_irq_leg_fails_loud_when_reached() {
     }
 }
 
+/// A live legacy probe publishes the detected IRQ and MCR sequence.
+#[test]
+fn autoconfig_irq_detects_legacy_irq() {
+    let mut w = World::new();
+    let mut up = blank_port(0x3F8, 4, UPF_BOOT_AUTOCONF | UPF_SKIP_TEST | UPF_AUTO_IRQ);
+    let mut emu = Emu16550::new(0x3F8);
+    emu.probe_irq = Some(4);
+    serial8250_config_port(
+        &mut up,
+        UART_CONFIG_TYPE | UART_CONFIG_IRQ,
+        &mut emu,
+        &mut w.tree,
+        w.ioport_root,
+    )
+    .expect("legacy IRQ autodetection");
+    assert_eq!(up.port.ty, PORT_16550A);
+    assert_eq!(up.port.irq, 4);
+    assert!(emu.mcr_writes.contains(&(UART_MCR_OUT1 | UART_MCR_OUT2)));
+}
+
 // =====================================================================
 // §2 step 4: the pnp id-table decision
 // =====================================================================
@@ -632,7 +665,7 @@ fn serial_chain_reearns_golden_pair() {
         &PlatformDeviceInit {
             pname: b"serial8250",
             id: None,
-        id_auto: false,
+            id_auto: false,
             parent: NONE,
             companion: None,
             res: &[],

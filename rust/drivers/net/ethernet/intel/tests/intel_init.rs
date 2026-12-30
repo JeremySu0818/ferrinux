@@ -6,6 +6,9 @@ use drivers_net_intel::*;
 struct FakeIo {
     caps: [u8; 256],
     regs: [u32; 8192],
+    command: u32,
+    port_writes: Vec<(u16, u32)>,
+    sleeps: Vec<u32>,
 }
 
 impl FakeIo {
@@ -23,12 +26,21 @@ impl FakeIo {
         let mut regs = [0u32; 8192];
         regs[E1000_RAL as usize / 4] = 0x12005452;
         regs[E1000_RAH as usize / 4] = 0x00005634;
-        FakeIo { caps, regs }
+        FakeIo {
+            caps,
+            regs,
+            command: 0,
+            port_writes: Vec::new(),
+            sleeps: Vec::new(),
+        }
     }
 }
 
 impl ProbeIo for FakeIo {
     fn cfg_read(&mut self, reg: u32, len: u8) -> (i32, u32) {
+        if reg == PCI_COMMAND && len == 2 {
+            return (0, self.command);
+        }
         match len {
             1 => (0, self.caps.get(reg as usize).copied().unwrap_or(0) as u32),
             2 => {
@@ -46,7 +58,10 @@ impl ProbeIo for FakeIo {
             _ => (0, 0),
         }
     }
-    fn cfg_write(&mut self, _reg: u32, _len: u8, _val: u32) -> i32 {
+    fn cfg_write(&mut self, reg: u32, _len: u8, val: u32) -> i32 {
+        if reg == PCI_COMMAND {
+            self.command = val;
+        }
         0
     }
     fn mmio_read(&self, off: u32) -> u32 {
@@ -62,35 +77,59 @@ impl ProbeIo for FakeIo {
     }
 }
 
+impl LegacyProbeIo for FakeIo {
+    fn port_write(&mut self, port: u16, val: u32) {
+        self.port_writes.push((port, val));
+    }
+
+    fn sleep_ms(&mut self, ms: u32) {
+        self.sleeps.push(ms);
+    }
+}
+
 #[test]
 fn banners_register_all_three() {
     let mut reg = PciDriverRegistry::new();
     let e100 = e100_init_module(&mut reg).unwrap();
-    assert_eq!(e100[0].as_slice(), b"Intel(R) PRO/100 Network Driver");
+    assert_eq!(e100[0].as_slice(), b"e100: Intel(R) PRO/100 Network Driver");
     assert_eq!(
         e100[1].as_slice(),
-        b"Copyright(c) 1999-2006 Intel Corporation"
+        b"e100: Copyright(c) 1999-2006 Intel Corporation"
     );
     let e1000 = e1000_init_module(&mut reg).unwrap();
-    assert_eq!(e1000[0].as_slice(), b"Intel(R) PRO/1000 Network Driver");
+    assert_eq!(
+        e1000[0].as_slice(),
+        b"e1000: Intel(R) PRO/1000 Network Driver"
+    );
     assert_eq!(
         e1000[1].as_slice(),
-        b"Copyright (c) 1999-2006 Intel Corporation."
+        b"e1000: Copyright (c) 1999-2006 Intel Corporation."
     );
     let e1000e = e1000e_init_module(&mut reg).unwrap();
-    assert_eq!(e1000e[0].as_slice(), b"Intel(R) PRO/1000 Network Driver");
+    assert_eq!(
+        e1000e[0].as_slice(),
+        b"e1000e: Intel(R) PRO/1000 Network Driver"
+    );
     assert_eq!(
         e1000e[1].as_slice(),
-        b"Copyright(c) 1999 - 2015 Intel Corporation."
+        b"e1000e: Copyright(c) 1999 - 2015 Intel Corporation."
     );
     assert_eq!(reg.count, 3);
-    // e100/e1000 match no fixture device; e1000e matches 0x10d3.
+    // The PC's 82540EM is an e1000 device; the Q35 82575 is e1000e.
     let d = reg
         .drivers
         .iter()
         .flatten()
         .find(|d| d.name == "e100")
         .unwrap();
+    assert!(!PciDriverRegistry::matches(d, PCI_VENDOR_ID_INTEL, 0x10d3));
+    let d = reg
+        .drivers
+        .iter()
+        .flatten()
+        .find(|d| d.name == "e1000")
+        .unwrap();
+    assert!(PciDriverRegistry::matches(d, PCI_VENDOR_ID_INTEL, 0x100e));
     assert!(!PciDriverRegistry::matches(d, PCI_VENDOR_ID_INTEL, 0x10d3));
     let d = reg
         .drivers
@@ -139,4 +178,55 @@ fn e1000e_probe_rejects_non_hwts() {
         e1000e_probe_lines(&mut io, 0x1234, 0x10d3, "0000:00:02.0"),
         Err(ENODEV)
     );
+}
+
+#[test]
+fn e1000_legacy_probe_uses_io_reset_and_rar0() {
+    let mut io = FakeIo::e1000e();
+    let lines = e1000_probe_lines(
+        &mut io,
+        PCI_VENDOR_ID_INTEL,
+        0x100e,
+        "0000:00:03.0",
+        Some(0xc000),
+        100,
+    )
+    .unwrap();
+    assert_eq!(
+        lines[0].as_slice(),
+        b"e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) 52:54:00:12:34:56"
+    );
+    assert_eq!(
+        lines[1].as_slice(),
+        b"e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection"
+    );
+    assert_eq!(
+        io.command & (PCI_COMMAND_IO | PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER),
+        7
+    );
+    assert_eq!(io.sleeps, vec![10, 10]);
+    assert_eq!(io.port_writes.len(), 4);
+    assert_eq!(io.port_writes[0], (0xc000, E1000_CTRL));
+    assert_eq!(io.port_writes[1], (0xc004, E1000_CTRL_RST));
+    assert_eq!(io.port_writes[2], (0xc000, E1000_CTRL));
+    assert_eq!(io.port_writes[3], (0xc004, E1000_CTRL_RST));
+}
+
+#[test]
+fn e1000_legacy_probe_requires_io_window_before_mutation() {
+    let mut io = FakeIo::e1000e();
+    assert_eq!(
+        e1000_probe_lines(
+            &mut io,
+            PCI_VENDOR_ID_INTEL,
+            0x100e,
+            "0000:00:03.0",
+            None,
+            100,
+        )
+        .err(),
+        Some(EINVAL)
+    );
+    assert_eq!(io.command, 0);
+    assert!(io.port_writes.is_empty());
 }

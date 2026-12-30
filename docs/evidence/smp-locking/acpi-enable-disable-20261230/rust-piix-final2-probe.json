@@ -1,0 +1,11 @@
+{
+  "qemu_exit": 99,
+  "kernel_sha256": "7c3e86add5c21321ea3a7cea47ef43667a5b39211dcd3f8f102f82d49891a0d8",
+  "panic_model": false,
+  "completion_seen": true,
+  "machine": "pc",
+  "smp": 4,
+  "initrd": "/home/jeremy/ferrinux/docs/evidence/smp-locking/late-mpc-20261230/noioapic-all-enabled.cpio",
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "log": "/tmp/opencode/piix-final2-probe/rust.log"
+}

@@ -21392,6 +21392,30 @@ fn f38_alloc_msi() -> Option<u32> {
 /// registration.  The returned IRQ is the legacy/device IRQ; AHCI performs
 /// its distinct MSI allocation after this helper returns.
 fn f38_assign_prt(devfn: u32, pin: u8) -> Result<u32, ()> {
+    if f13_acpi_disabled() {
+        if !f7b_io_apic_assign_pci_irqs() || pin == 0 {
+            // The legacy `$PIR` lookup is a separate, still-open path;
+            // never substitute ACPI `_PRT` state for it.
+            return Err(());
+        }
+        let (bus, slot) = {
+            let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
+            let mut found = None;
+            for &slot_index in &objs.dev_order[..objs.ndev] {
+                let d = &objs.devs[slot_index];
+                if d.used && u32::from(d.devfn) == devfn {
+                    found = Some((objs.busnr, d.devfn >> 3));
+                    break;
+                }
+            }
+            found.ok_or(())?
+        };
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        return tables
+            .io_apic_get_pci_irq_vector(bus, slot, pin - 1)
+            .map_err(|_| ())?
+            .ok_or(());
+    }
     let entry = f38_prt_entry(devfn, pin)?;
     entry.validate_link_allocation().map_err(|_| ())?;
     let (gsi, triggering, polarity) = match entry.source {
@@ -25354,6 +25378,9 @@ fn mb42f_pnp_resource_window(zp: usize) {
         if err != 0 {
             panic_model_pnp_resource_window();
         }
+        if d.dev_name_str() == b"PNP0B00:00" {
+            F14A_CMOS_PLATFORM_PRESENT.store(true, core::sync::atomic::Ordering::SeqCst);
+        }
     }
     // Endstate gate: the fixture family's default-enumeration set
     // is PCI0 (PNP0A08), FWCF (QEMU0002), RTC_ (PNP0B00), HPET
@@ -26930,6 +26957,7 @@ fn mb45f_initramfs_keyring_workingset(
     if rd_img == 0 || rd_size == 0 {
         panic_model_initramfs_keyring_workingset();
     }
+    f14a_add_rtc_cmos();
     record(|co| {
         co.bytes(b"Unpacking initramfs...");
     });
@@ -27493,6 +27521,160 @@ impl drivers_tty::serial8250_port::PortIo for F11PortIo {
         // probed block).
         unsafe { outb(addr, val) }
     }
+    fn probe_irq_on(&mut self) -> u64 {
+        f11_probe_irq_on()
+    }
+    fn probe_irq_off(&mut self, val: u64) -> Option<i32> {
+        f11_probe_irq_off(val)
+    }
+    fn udelay(&mut self, us: u32) {
+        f11_udelay(us);
+    }
+}
+
+fn f11_udelay(us: u32) {
+    let mut ports = F7bPicPorts;
+    <F7bPicPorts as i8259::PicPortIo>::udelay(&mut ports, us);
+}
+
+fn f24_sleep_ms(ms: u32) {
+    let mut left = ms;
+    while left != 0 {
+        let chunk = left.min(100);
+        f11_udelay(chunk * 1000);
+        left -= chunk;
+    }
+}
+
+fn f24_pci_name(devfn: u8, buf: &mut [u8; 16]) -> &str {
+    let n = pci::probe::PciObjects::format_devname(0, 0, devfn, buf);
+    match core::str::from_utf8(&buf[..n]) {
+        Ok(name) => name,
+        Err(_) => panic_model_net(b"pci-name", u64::from(devfn)),
+    }
+}
+
+fn f24_record_irq_transform(driver: &str, pci_name: &str, pin: u8, irq: u32) {
+    record(|co| {
+        co.bytes(driver.as_bytes());
+        co.byte(b' ');
+        co.bytes(pci_name.as_bytes());
+        co.bytes(b": PCI->APIC IRQ transform: INT ");
+        co.byte(b'A' + pin - 1);
+        co.bytes(b" -> IRQ ");
+        co.dec_width(u64::from(irq), 0);
+    });
+}
+
+fn f11_hw_irq_pending(irq: usize) -> bool {
+    let desc = unsafe { &(*core::ptr::addr_of!(F7B_DESCS))[irq] };
+    if desc.chip.name == b"XT-PIC" {
+        let pic = unsafe { &*core::ptr::addr_of!(F7B_PIC) };
+        let mut ports = F7bPicPorts;
+        pic.irq_pending(&mut ports, irq as u32)
+    } else if desc.chip.name == b"IO-APIC" {
+        let mut io = f7c_io();
+        let (lo, _) = io.read_entry(irq as u8);
+        lo & apic::ioapic::RTE_REMOTE_IRR != 0
+    } else {
+        false
+    }
+}
+
+fn f11_probe_shutdown(desc: &mut irq_core::IrqDesc<apic::ioapic::MpChipData>, irq: usize) {
+    if desc.is_started() {
+        desc.depth += 1;
+        if !desc.irq_disabled() {
+            desc.state |= irq_core::irqd::IRQ_DISABLED;
+        }
+        irq_core::chip::mask_irq(desc);
+        desc.state &= !irq_core::irqd::IRQ_STARTED;
+    }
+    if desc.chip.name == b"IO-APIC" {
+        irq_core::manage::irq_domain_deactivate(
+            desc,
+            Some(f11c_mp_deactivate),
+            Some(f11c_vector_deactivate),
+        );
+    } else {
+        irq_core::manage::irq_domain_deactivate(desc, None, None);
+    }
+    let _ = irq;
+}
+
+/// `probe_irq_on` over the live legacy descriptor array.  Activation
+/// and startup are real operations; the delays and the final filter
+/// preserve the pinned two-pass probe sequence.
+fn f11_probe_irq_on() -> u64 {
+    for irq in 0..16usize {
+        let desc = f7b_desc(irq);
+        if desc.action.is_none() {
+            if !f7b_legacy_domain_activate(desc) {
+                panic_model_irq_substrate(b"probe-activate", irq as u64);
+            }
+            desc.istate |= irq_core::istate::AUTODETECT;
+            let (warn, _) = irq_core::chip::irq_startup(desc, false, false);
+            if warn {
+                panic_model_irq_substrate(b"probe-start", irq as u64);
+            }
+        }
+    }
+    f11_udelay(20_000);
+    for irq in 0..16usize {
+        let desc = f7b_desc(irq);
+        if desc.action.is_none() && desc.istate_has(irq_core::istate::AUTODETECT) {
+            desc.istate |= irq_core::istate::WAITING;
+            let (warn, _) = irq_core::chip::irq_startup(desc, false, false);
+            if warn {
+                panic_model_irq_substrate(b"probe-restart", irq as u64);
+            }
+        }
+    }
+    f11_udelay(100_000);
+    let mut mask = 0u64;
+    for irq in 0..16usize {
+        let desc = f7b_desc(irq);
+        if !desc.istate_has(irq_core::istate::AUTODETECT) {
+            continue;
+        }
+        if !desc.istate_has(irq_core::istate::WAITING) {
+            desc.istate &= !irq_core::istate::AUTODETECT;
+            f11_probe_shutdown(desc, irq);
+        } else if irq < 32 {
+            mask |= 1u64 << irq;
+        }
+    }
+    mask
+}
+
+/// `probe_irq_off`: observe pending hardware, perform the no-action
+/// pending/mask-ack leg, and retire every autodetect descriptor.
+fn f11_probe_irq_off(_val: u64) -> Option<i32> {
+    let mut found = 0i32;
+    let mut count = 0usize;
+    for irq in 0..16usize {
+        let desc = f7b_desc(irq);
+        if !desc.istate_has(irq_core::istate::AUTODETECT) {
+            continue;
+        }
+        if f11_hw_irq_pending(irq) || !desc.istate_has(irq_core::istate::WAITING) {
+            if count == 0 {
+                found = irq as i32;
+            }
+            count += 1;
+            desc.istate &= !irq_core::istate::WAITING;
+            desc.istate |= irq_core::istate::PENDING;
+            if irq_core::chip::mask_ack_irq(desc).is_err() {
+                panic_model_irq_substrate(b"probe-ack", irq as u64);
+            }
+        }
+        desc.istate &= !irq_core::istate::AUTODETECT;
+        f11_probe_shutdown(desc, irq);
+    }
+    if count > 1 {
+        found = -found;
+    }
+    Some(found)
 }
 
 /// Render a crate `SerialEvent` byte-exactly at the level-6 slot —
@@ -30691,16 +30873,30 @@ fn f11c_i8042_serio_run(zp: usize) {
         assert!(core.kbd_irq_registered && core.aux_irq_registered);
         assert_eq!(core.kbd_irq, 1);
         assert_eq!(core.aux_irq, 12);
-        assert_eq!(&core.kbd_firmware[..core.kbd_fw_len], b"PNP: PNP0303");
-        assert_eq!(&core.aux_firmware[..core.aux_fw_len], b"PNP: PNP0F13");
-
         let pnpst = unsafe { &*core::ptr::addr_of!(input::serio::i8042_pnp::I8042_PNP) };
-        assert_eq!(pnpst.data_reg, 0x60);
-        assert_eq!(pnpst.command_reg, 0x64);
-        assert_eq!(pnpst.kbd_devices, 1);
-        assert_eq!(pnpst.aux_devices, 1);
-        assert_eq!(&pnpst.kbd_name[..pnpst.kbd_name_len], b"PNP0303:KBD");
-        assert_eq!(&pnpst.aux_name[..pnpst.aux_name_len], b"PNP0f13:MOU");
+        if f13_acpi_disabled() {
+            // No PNP controller was registered: firmware IDs and PNP
+            // device state stay at their initialized zero values.
+            assert_eq!(core.kbd_fw_len, 0);
+            assert_eq!(core.aux_fw_len, 0);
+            assert_eq!(pnpst.data_reg, 0);
+            assert_eq!(pnpst.command_reg, 0);
+            assert_eq!(pnpst.kbd_irq, 0);
+            assert_eq!(pnpst.aux_irq, 0);
+            assert_eq!(pnpst.kbd_devices, 0);
+            assert_eq!(pnpst.aux_devices, 0);
+            assert_eq!(pnpst.kbd_name_len, 0);
+            assert_eq!(pnpst.aux_name_len, 0);
+        } else {
+            assert_eq!(&core.kbd_firmware[..core.kbd_fw_len], b"PNP: PNP0303");
+            assert_eq!(&core.aux_firmware[..core.aux_fw_len], b"PNP: PNP0F13");
+            assert_eq!(pnpst.data_reg, 0x60);
+            assert_eq!(pnpst.command_reg, 0x64);
+            assert_eq!(pnpst.kbd_devices, 1);
+            assert_eq!(pnpst.aux_devices, 1);
+            assert_eq!(&pnpst.kbd_name[..pnpst.kbd_name_len], b"PNP0303:KBD");
+            assert_eq!(&pnpst.aux_name[..pnpst.aux_name_len], b"PNP0f13:MOU");
+        }
 
         let kbd_idx = core.ports[input::serio::i8042::I8042_KBD_PORT_NO].serio;
         let aux_idx = core.ports[input::serio::i8042::I8042_AUX_PORT_NO].serio;
@@ -30750,13 +30946,21 @@ fn f11c_i8042_serio_run(zp: usize) {
 
         let ic = unsafe { &*core::ptr::addr_of!(F10B_INPUT) };
         let live = ic.devs.iter().filter(|d| d.used).count();
-        assert_eq!(live, 3, "Power Button + atkbd + psmouse live");
+        if f13_acpi_disabled() {
+            assert_eq!(live, 2, "atkbd + psmouse live without the button");
+        } else {
+            assert_eq!(live, 3, "Power Button + atkbd + psmouse live");
+        }
         let kbd_dev = ic
             .devs
             .iter()
             .find(|d| d.used && d.name[..d.name_len] == b"AT Translated Set 2 keyboard"[..])
             .expect("kbd input dev");
-        assert_eq!(kbd_dev.number, 1, "golden input1");
+        if f13_acpi_disabled() {
+            assert_eq!(kbd_dev.number, 0, "direct-probe input0");
+        } else {
+            assert_eq!(kbd_dev.number, 1, "golden input1");
+        }
         assert_eq!(kbd_dev.bustype, input::BUS_I8042);
         assert_eq!(kbd_dev.vendor, 0x0001);
         assert_eq!(kbd_dev.product, 1, "translated -> product 1");
@@ -30766,7 +30970,11 @@ fn f11c_i8042_serio_run(zp: usize) {
             .iter()
             .find(|d| d.used && d.name[..d.name_len] == b"ImExPS/2 Generic Explorer Mouse"[..])
             .expect("mouse input dev");
-        assert_eq!(mouse_dev.number, 3, "the input2 gap: golden input3");
+        if f13_acpi_disabled() {
+            assert_eq!(mouse_dev.number, 2, "direct-probe input2");
+        } else {
+            assert_eq!(mouse_dev.number, 3, "the input2 gap: golden input3");
+        }
         assert_eq!(mouse_dev.bustype, input::BUS_I8042);
         assert_eq!(mouse_dev.vendor, 0x0002);
         assert_eq!(mouse_dev.product, 6, "IMEX product 6");
@@ -30856,6 +31064,11 @@ fn f11c_i8042_serio_run(zp: usize) {
 /// SAFETY: single boot thread; the probe trampoline is the sole
 /// phase-1 writer, phase 2 continues it, the endstate gate reads.
 static mut F14A_CMOS: rtc_core::cmos::CmosDriver = rtc_core::cmos::CmosDriver::NEW;
+/// `cmos_rtc_platform_device_present`: set when the enabled ACPI
+/// enumeration creates the PNP0B00 platform device.  The x86 fallback
+/// in add_rtc_cmos registers only when this is false.
+static F14A_CMOS_PLATFORM_PRESENT: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 /// The model's RTC core (the `rtc_ida` device table + class/chrdev
 /// state, drivers/rtc/{class.c,core.c,dev.c}).
@@ -30939,6 +31152,54 @@ fn panic_model_f14a_rtc(what: &'static [u8], detail: u64) -> ! {
 /// dev_dbg lines) — recorded state, never an asserted number (the
 /// bsg major-251 line remains the separate PINED model documented
 /// at its render site).
+/// `add_rtc_cmos` (arch/x86/kernel/rtc.c:114-147): register the
+/// static fallback platform device when ACPI did not provide one.
+fn f14a_add_rtc_cmos() {
+    if F14A_CMOS_PLATFORM_PRESENT.load(core::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    // x86_platform.legacy.rtc is true on this x86-64 target.  The
+    // static resources are RTC_PORT(0)..RTC_PORT(1) and RTC_IRQ.
+    let resources = [
+        base::platform::PlatResDesc {
+            start: 0x70,
+            end: 0x71,
+            flags: resource::IORESOURCE_IO,
+        },
+        base::platform::PlatResDesc {
+            start: 8,
+            end: 8,
+            flags: resource::IORESOURCE_IRQ,
+        },
+    ];
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+    let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let iomem_root = tree.iomem_root;
+    let ioport_root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
+    let (_did, err) = base::platform::platform_device_register(
+        model,
+        tab,
+        tree,
+        iomem_root,
+        ioport_root,
+        &base::platform::PlatformDeviceInit {
+            pname: b"rtc_cmos",
+            id: None,
+            id_auto: false,
+            parent: base::model::NONE,
+            companion: None,
+            res: &resources,
+        },
+    );
+    if err != 0 {
+        panic_model_f14a_rtc(b"fallback-register", u64::from(err as u32));
+    }
+    record(|co| {
+        co.bytes(b"platform rtc_cmos: registered fallback platform RTC device");
+    });
+}
+
 fn f14a_rtc_init() {
     {
         let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
@@ -31042,24 +31303,34 @@ fn f14a_cmos_do_probe_phase1(
 
     // `info` (dev_get_platdata) is NULL on the ACPI platform
     // device ⇒ `acpi_cmos_wake_setup(dev)` (:1044).
-    let root = acpi_root();
-    let fadt_addr = acpi_find_table(&root, b"FACP");
-    if fadt_addr == 0 {
-        panic_model_f14a_rtc(b"no-fadt", 0);
-    }
-    let flen = unsafe { rd32(fadt_addr + 4) } as usize;
-    // SAFETY: the firmware-window note of the mb36f ACPI walk
-    // (identity-mapped low RAM, the table's own declared span).
-    let fslice: &'static [u8] =
-        unsafe { core::slice::from_raw_parts(fadt_addr as *const u8, flen) };
-    let fadt = match acpi_parse::fadt::Fadt::parse(fslice) {
-        Ok(f) => f,
-        Err(_) => panic_model_f14a_rtc(b"fadt-parse", 0),
+    let w = if f13_acpi_disabled() {
+        // acpi_cmos_wake_setup returns before reading FADT state.
+        rtc_core::cmos::WakeSetup {
+            day_alrm: 0,
+            mon_alrm: 0,
+            century: 0,
+            print_s4: false,
+        }
+    } else {
+        let root = acpi_root();
+        let fadt_addr = acpi_find_table(&root, b"FACP");
+        if fadt_addr == 0 {
+            panic_model_f14a_rtc(b"no-fadt", 0);
+        }
+        let flen = unsafe { rd32(fadt_addr + 4) } as usize;
+        // SAFETY: the firmware-window note of the mb36f ACPI walk
+        // (identity-mapped low RAM, the table's own declared span).
+        let fslice: &'static [u8] =
+            unsafe { core::slice::from_raw_parts(fadt_addr as *const u8, flen) };
+        let fadt = match acpi_parse::fadt::Fadt::parse(fslice) {
+            Ok(f) => f,
+            Err(_) => panic_model_f14a_rtc(b"fadt-parse", 0),
+        };
+        // `use_acpi_alarm_quirks()` (rtc-cmos.c:850-871): the DMI table
+        // — no q35/this-family entry (recorded; `use_acpi_alarm` stays
+        // false, the module param default). The wake_setup legs:
+        rtc_core::cmos::wake_setup(&fadt)
     };
-    // `use_acpi_alarm_quirks()` (rtc-cmos.c:850-871): the DMI table
-    // — no q35/this-family entry (recorded; `use_acpi_alarm` stays
-    // false, the module param default). The wake_setup legs:
-    let w = rtc_core::cmos::wake_setup(&fadt);
 
     // The dev_info prefix: `<driver name> <device name>: `.
     let dev_name = {
@@ -31082,7 +31353,7 @@ fn f14a_cmos_do_probe_phase1(
     // "RTC always wakes from S1/S2/S3, and often S4/STD"): the
     // can_wakeup + wakeup-source-attach state (base devcore; the
     // wakeup_source OBJECT's sysfs legs are the PM-era obligation).
-    if model.device_init_wakeup(did, true) != 0 {
+    if !f13_acpi_disabled() && model.device_init_wakeup(did, true) != 0 {
         panic_model_f14a_rtc(b"init-wakeup", 0);
     }
 
@@ -31489,7 +31760,7 @@ fn f14a_cmos_probe_phase2() {
     // status W1C'd, enable bit CLEAR. The rtc_handler body
     // (`pm_wakeup_event(dev, 0)`) is the fixed-event dispatch era —
     // the slot identity is the boot-era edge.
-    {
+    if !f13_acpi_disabled() {
         let pm1 = unsafe { &*core::ptr::addr_of!(F13_PM1) };
         let table = unsafe { &mut *core::ptr::addr_of_mut!(F10B_FIXED_EVENTS) };
         let ev = acpi_acpica::bitregs::ACPI_EVENT_RTC;
@@ -31679,9 +31950,17 @@ fn f14a_rtc_endstate() {
             cmos.iomem_rid != rtc_core::cmos::CmosDriver::NULL,
             "cmos_rtc.iomem"
         );
-        assert_eq!(cmos.address_space, 256, "the NVRAM heuristic");
+        if f13_acpi_disabled() {
+            assert_eq!(cmos.address_space, 128, "fallback NVRAM heuristic");
+        } else {
+            assert_eq!(cmos.address_space, 256, "the NVRAM heuristic");
+        }
         assert_eq!((cmos.day_alrm, cmos.mon_alrm), (0, 0), "FADT alarm flags");
-        assert_eq!(cmos.century, 50, "FADT century (the y3k leg)");
+        if f13_acpi_disabled() {
+            assert_eq!(cmos.century, 0, "ACPI-disabled century");
+        } else {
+            assert_eq!(cmos.century, 50, "FADT century (the y3k leg)");
+        }
         assert_eq!(cmos.rtc_idx, 0, "ida id");
         assert!(cmos.hpet_registered, "hpet_registered");
 
@@ -31724,10 +32003,14 @@ fn f14a_rtc_endstate() {
         let pdid = did_of_cmos();
         assert_eq!(rd.parent, pdid, "rtc0 hangs under PNP0B00:00");
         let pd = &model.devices[pdid as usize];
-        assert!(
-            pd.can_wakeup && pd.wakeup_ws,
-            "device_init_wakeup(dev, true)"
-        );
+        if f13_acpi_disabled() {
+            assert!(!pd.can_wakeup && !pd.wakeup_ws, "ACPI-disabled wake state");
+        } else {
+            assert!(
+                pd.can_wakeup && pd.wakeup_ws,
+                "device_init_wakeup(dev, true)"
+            );
+        }
     }
     // (3) The ioport tree: the rtc0 child NESTED under the
     // PNP0B00:00 firmware claim, flags = type(parent)|BUSY.
@@ -31740,18 +32023,26 @@ fn f14a_rtc_endstate() {
             tree.slot(pnp_rid).unwrap().start,
             tree.slot(pnp_rid).unwrap().end,
         );
-        assert_eq!((s, e), (0x70, 0x77), "the 8-port claim");
+        if f13_acpi_disabled() {
+            assert_eq!((s, e), (0x70, 0x71), "the fallback 2-port claim");
+        } else {
+            assert_eq!((s, e), (0x70, 0x77), "the 8-port claim");
+        }
         assert_eq!(
             tree.slot(pnp_rid).unwrap().flags,
             resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
             "__request_region_locked :1325-1326 flags"
         );
         let parent_rid = tree.parent(pnp_rid);
-        assert_eq!(
-            tree.name(parent_rid),
-            b"PNP0B00:00",
-            "descends into the firmware claim"
-        );
+        if f13_acpi_disabled() {
+            assert_eq!(tree.name(parent_rid), b"rtc_cmos", "fallback parent");
+        } else {
+            assert_eq!(
+                tree.name(parent_rid),
+                b"PNP0B00:00",
+                "descends into the firmware claim"
+            );
+        }
         // The rtc0 entry has NO children (nothing else claims the
         // RTC ports this boot).
         assert_eq!(tree.child(pnp_rid), resource::NIL, "rtc0 childless");
@@ -31778,19 +32069,23 @@ fn f14a_rtc_endstate() {
     {
         let table = unsafe { &*core::ptr::addr_of!(F10B_FIXED_EVENTS) };
         let slot = &table.slots[acpi_acpica::bitregs::ACPI_EVENT_RTC as usize];
-        assert!(slot.installed && slot.handler_id == F14A_RTC_FIXED_HANDLER_ID);
-        assert!(!slot.enabled, "acpi_rtc_event_setup's clear+disable net");
-        let pm1 = unsafe { &*core::ptr::addr_of!(F13_PM1) };
-        let sts = acpi_acpica::hw::register_read(
-            &mut F13Ports,
-            pm1,
-            acpi_acpica::bitregs::REG_PM1_STATUS,
-        );
-        assert_eq!(
-            sts & u64::from(acpi_acpica::bitregs::RTC_STATUS_BIT),
-            0,
-            "the W1C'd RTC status bit"
-        );
+        if f13_acpi_disabled() {
+            assert!(!slot.installed && !slot.enabled, "ACPI-disabled RTC event");
+        } else {
+            assert!(slot.installed && slot.handler_id == F14A_RTC_FIXED_HANDLER_ID);
+            assert!(!slot.enabled, "acpi_rtc_event_setup's clear+disable net");
+            let pm1 = unsafe { &*core::ptr::addr_of!(F13_PM1) };
+            let sts = acpi_acpica::hw::register_read(
+                &mut F13Ports,
+                pm1,
+                acpi_acpica::bitregs::REG_PM1_STATUS,
+            );
+            assert_eq!(
+                sts & u64::from(acpi_acpica::bitregs::RTC_STATUS_BIT),
+                0,
+                "the W1C'd RTC status bit"
+            );
+        }
     }
     // (6) The HPET RTC emulation: the registered handler slot, the
     // lazy delta/freq state, the flags==0 invariants, and the
@@ -31993,173 +32288,189 @@ fn mb46f_level6_device_run(zp: usize) {
     // power-button flag) are the window's (the fs-era scan, where
     // the baseline evaluates them).
     // SAFETY: single-CPU initcall era (the statics' notes).
-    let (btn_vid, btn_err) = {
-        let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
-        let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        base::drv::driver_register(model, tab, &F10B_BUTTON_DRIVER)
-    };
-    if btn_err != 0 || btn_vid == base::model::NONE {
-        panic_model_level6_device_run();
-    }
-    // Endstate gates (functional state, not the log): one bound
-    // button with the REAL input device and the ACPICA fixed-event
-    // slot -- the fixture family carries ONLY the fixed power
-    // button (FADT flags 0x84A5, bit5 SET: no sleep object).
-    {
-        // SAFETY: the probe above is the sole writer; read here.
-        let buttons = unsafe { &*core::ptr::addr_of!(F10B_BUTTONS) };
-        if buttons.n != 1 || !buttons.recs[0].used {
-            panic_model_level6_device_run();
-        }
-        let rec = buttons.recs[0];
-        if rec.btype != acpi_button::ACPI_BUTTON_TYPE_POWER
-            || rec.phys_str() != b"LNXPWRBN/button/input0"
-        {
-            panic_model_level6_device_run();
-        }
-        let input = unsafe { &*core::ptr::addr_of!(F10B_INPUT) };
-        let idev = &input.devs[rec.input_idx];
-        if !idev.used
-            || !idev.registered
-            || idev.number != 0
-            || idev.name_str() != b"Power Button"
-            || !idev.ev_has(input::EV_SYN)
-            || !idev.ev_has(input::EV_KEY)
-            || !idev.has_key(input::KEY_POWER)
-            || !idev.has_key(input::KEY_WAKEUP)
-            || idev.has_key(input::KEY_SLEEP)
-            || idev.bustype != input::BUS_HOST
-            || idev.product != acpi_button::ACPI_BUTTON_TYPE_POWER as u16
-        {
-            panic_model_level6_device_run();
-        }
-        let fev = unsafe { &*core::ptr::addr_of!(F10B_FIXED_EVENTS) };
-        if !fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].installed
-            || !fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].enabled
-            || fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].handler_id
-                != acpi_button::BUTTON_HANDLER_ID
-            || fev.slots[acpi_parse::fixed_events::ACPI_EVENT_SLEEP_BUTTON as usize].installed
-        {
-            panic_model_level6_device_run();
-        }
-        // F.13a/b endstate gates (design §5) at the post-button
-        // point — the LAST writer to the PM1/GPE state is this
-        // probe, so the live registers must now show the COMPLETE
-        // era endstate (differential vs the model tables).
-        {
-            let pm1 = unsafe { &*core::ptr::addr_of!(F13_PM1) };
-            let mut io = F13Ports;
-            // SCI_EN set (PM1_CNT bit0 — the same read `acpi_hw_
-            // get_mode` performs; the WRITEONLY mask does not
-            // cover bit0).
-            let cnt =
-                acpi_acpica::hw::register_read(&mut io, pm1, acpi_acpica::bitregs::REG_PM1_CONTROL);
-            if cnt & 1 == 0 {
-                panic_model_f13_acpi_events(b"end-sci-en", cnt);
-            }
-            // PM1e == GLOBAL(0x20) | POWER(0x100) derived FROM
-            // the fixed-event table, and PM1a_STS shows the boot
-            // seed minus exactly the W1C bits the era wrote
-            // (GLOBAL_LOCK_STATUS, POWER_BUTTON_STATUS) — the
-            // fixture's 0x0001 TIMER seed survives.
-            let pm1en =
-                acpi_acpica::hw::register_read(&mut io, pm1, acpi_acpica::bitregs::REG_PM1_ENABLE);
-            let mut want_en = 0u64;
-            for (i, slot) in fev.slots.iter().enumerate() {
-                if slot.installed && slot.enabled {
-                    want_en |= u64::from(acpi_acpica::bitregs::FIXED_EVENTS[i].enable_bit_mask);
-                }
-            }
-            let pm1sts =
-                acpi_acpica::hw::register_read(&mut io, pm1, acpi_acpica::bitregs::REG_PM1_STATUS);
-            let seed = unsafe { *core::ptr::addr_of!(F13_STS_SEED) };
-            let cleared = u64::from(
-                acpi_acpica::bitregs::FIXED_EVENTS
-                    [acpi_acpica::bitregs::ACPI_EVENT_GLOBAL as usize]
-                    .status_bit_mask
-                    | acpi_acpica::bitregs::FIXED_EVENTS
-                        [acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize]
-                        .status_bit_mask,
-            );
-            if pm1en != want_en || pm1sts != (seed & !cleared & !0x0800) {
-                panic_model_f13_acpi_events(b"end-pm1", (pm1en << 32) | pm1sts);
-            }
-            // SCI: acpi_sci_irq + the desc 9 action + zero SCIs
-            // fired through the golden boot.
-            let osl_state = unsafe { &*core::ptr::addr_of!(F13_OSL) };
-            if !osl_state.handler_installed || osl_state.acpi_sci_irq >= 16 {
-                panic_model_f13_acpi_events(b"end-sci-irq", u64::from(osl_state.acpi_sci_irq));
-            }
-            let sci_irq = osl_state.acpi_sci_irq;
-            let desc_sci = unsafe { &(*core::ptr::addr_of!(F7B_DESCS))[sci_irq as usize] };
-            if desc_sci.action.is_none()
-                || desc_sci.action.as_ref().unwrap().irq != sci_irq
-                || !desc_sci.is_started()
-                || !desc_sci.is_activated()
-                || desc_sci.irq_masked()
-                || desc_sci.irq_disabled()
-                || desc_sci.depth != 0
-            {
-                panic_model_f13_acpi_events(b"end-desc9", u64::from(desc_sci.state));
-            }
-            if unsafe { (*core::ptr::addr_of!(F13_SCI_CORE)).sci_count != 0 } {
-                // The golden boot fires NO SCI; a nonzero count
-                // means an event the byte contract cannot contain.
-                panic_model_f13_acpi_events(b"end-sci-count", 0);
-            }
-            // GPE endstate (differs vs the model): EN bytes match
-            // enable_for_run exactly (0x06 in reg0 for the fixture
-            // — derived, not pinned here), status all 0.
-            let st = unsafe { &*core::ptr::addr_of!(F13_GPE_STATE) };
-            let blk = &st.blocks[0];
-            for i in 0..blk.register_count {
-                let en = match acpi_acpica::hw::gpe_read(
-                    &mut io,
-                    blk.registers[i].enable_address.address,
-                    blk.registers[i].enable_address.space_id,
-                ) {
-                    Ok(v) => v,
-                    Err(_) => {
-                        panic_model_f13_acpi_events(b"end-gpe-en", u64::try_from(i).unwrap_or(0))
-                    }
-                };
-                let sts = match acpi_acpica::hw::gpe_read(
-                    &mut io,
-                    blk.registers[i].status_address.address,
-                    blk.registers[i].status_address.space_id,
-                ) {
-                    Ok(v) => v,
-                    Err(_) => {
-                        panic_model_f13_acpi_events(b"end-gpe-sts", u64::try_from(i).unwrap_or(0))
-                    }
-                };
-                if en != blk.registers[i].enable_for_run || sts != 0 {
-                    panic_model_f13_acpi_events(b"end-gpe", (u64::from(en) << 8) | u64::from(sts));
-                }
-            }
-            if !st.all_gpes_initialized || !st.blocks[0].initialized {
-                panic_model_f13_acpi_events(b"end-gpe-state", 0);
-            }
-            // Fixed-event dispatch counters: zero (nothing ever
-            // dispatched — `status ∧ enable == 0` throughout).
-            let fc = unsafe { &*core::ptr::addr_of!(F13_FIXED_COUNTERS) };
-            if fc.counts.iter().any(|&c| c != 0)
-                || unsafe { (*core::ptr::addr_of!(F13_GPE_STATE)).gpe_signal_count } != 0
-            {
-                panic_model_f13_acpi_events(b"end-dispatch", 0);
-            }
-        }
-        // The button binds the window's platform device (the
-        // companion leg that drove the match).
-        let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
-        let dv = match model.dev(rec.pdev) {
-            Some(dv) => *dv,
-            None => panic_model_level6_device_run(),
+    if !f13_acpi_disabled() {
+        let (btn_vid, btn_err) = {
+            let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+            let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+            base::drv::driver_register(model, tab, &F10B_BUTTON_DRIVER)
         };
-        if &dv.pname[..dv.pname_len as usize] != b"LNXPWRBN:00"
-            || &dv.acpi_hid[..dv.acpi_hid_len as usize] != b"LNXPWRBN"
-        {
+        if btn_err != 0 || btn_vid == base::model::NONE {
             panic_model_level6_device_run();
+        }
+        // Endstate gates (functional state, not the log): one bound
+        // button with the REAL input device and the ACPICA fixed-event
+        // slot -- the fixture family carries ONLY the fixed power
+        // button (FADT flags 0x84A5, bit5 SET: no sleep object).
+        {
+            // SAFETY: the probe above is the sole writer; read here.
+            let buttons = unsafe { &*core::ptr::addr_of!(F10B_BUTTONS) };
+            if buttons.n != 1 || !buttons.recs[0].used {
+                panic_model_level6_device_run();
+            }
+            let rec = buttons.recs[0];
+            if rec.btype != acpi_button::ACPI_BUTTON_TYPE_POWER
+                || rec.phys_str() != b"LNXPWRBN/button/input0"
+            {
+                panic_model_level6_device_run();
+            }
+            let input = unsafe { &*core::ptr::addr_of!(F10B_INPUT) };
+            let idev = &input.devs[rec.input_idx];
+            if !idev.used
+                || !idev.registered
+                || idev.number != 0
+                || idev.name_str() != b"Power Button"
+                || !idev.ev_has(input::EV_SYN)
+                || !idev.ev_has(input::EV_KEY)
+                || !idev.has_key(input::KEY_POWER)
+                || !idev.has_key(input::KEY_WAKEUP)
+                || idev.has_key(input::KEY_SLEEP)
+                || idev.bustype != input::BUS_HOST
+                || idev.product != acpi_button::ACPI_BUTTON_TYPE_POWER as u16
+            {
+                panic_model_level6_device_run();
+            }
+            let fev = unsafe { &*core::ptr::addr_of!(F10B_FIXED_EVENTS) };
+            if !fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].installed
+                || !fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].enabled
+                || fev.slots[acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize].handler_id
+                    != acpi_button::BUTTON_HANDLER_ID
+                || fev.slots[acpi_parse::fixed_events::ACPI_EVENT_SLEEP_BUTTON as usize].installed
+            {
+                panic_model_level6_device_run();
+            }
+            // F.13a/b endstate gates (design §5) at the post-button
+            // point — the LAST writer to the PM1/GPE state is this
+            // probe, so the live registers must now show the COMPLETE
+            // era endstate (differential vs the model tables).
+            {
+                let pm1 = unsafe { &*core::ptr::addr_of!(F13_PM1) };
+                let mut io = F13Ports;
+                // SCI_EN set (PM1_CNT bit0 — the same read `acpi_hw_
+                // get_mode` performs; the WRITEONLY mask does not
+                // cover bit0).
+                let cnt = acpi_acpica::hw::register_read(
+                    &mut io,
+                    pm1,
+                    acpi_acpica::bitregs::REG_PM1_CONTROL,
+                );
+                if cnt & 1 == 0 {
+                    panic_model_f13_acpi_events(b"end-sci-en", cnt);
+                }
+                // PM1e == GLOBAL(0x20) | POWER(0x100) derived FROM
+                // the fixed-event table, and PM1a_STS shows the boot
+                // seed minus exactly the W1C bits the era wrote
+                // (GLOBAL_LOCK_STATUS, POWER_BUTTON_STATUS) — the
+                // fixture's 0x0001 TIMER seed survives.
+                let pm1en = acpi_acpica::hw::register_read(
+                    &mut io,
+                    pm1,
+                    acpi_acpica::bitregs::REG_PM1_ENABLE,
+                );
+                let mut want_en = 0u64;
+                for (i, slot) in fev.slots.iter().enumerate() {
+                    if slot.installed && slot.enabled {
+                        want_en |= u64::from(acpi_acpica::bitregs::FIXED_EVENTS[i].enable_bit_mask);
+                    }
+                }
+                let pm1sts = acpi_acpica::hw::register_read(
+                    &mut io,
+                    pm1,
+                    acpi_acpica::bitregs::REG_PM1_STATUS,
+                );
+                let seed = unsafe { *core::ptr::addr_of!(F13_STS_SEED) };
+                let cleared = u64::from(
+                    acpi_acpica::bitregs::FIXED_EVENTS
+                        [acpi_acpica::bitregs::ACPI_EVENT_GLOBAL as usize]
+                        .status_bit_mask
+                        | acpi_acpica::bitregs::FIXED_EVENTS
+                            [acpi_parse::fixed_events::ACPI_EVENT_POWER_BUTTON as usize]
+                            .status_bit_mask,
+                );
+                if pm1en != want_en || pm1sts != (seed & !cleared & !0x0800) {
+                    panic_model_f13_acpi_events(b"end-pm1", (pm1en << 32) | pm1sts);
+                }
+                // SCI: acpi_sci_irq + the desc 9 action + zero SCIs
+                // fired through the golden boot.
+                let osl_state = unsafe { &*core::ptr::addr_of!(F13_OSL) };
+                if !osl_state.handler_installed || osl_state.acpi_sci_irq >= 16 {
+                    panic_model_f13_acpi_events(b"end-sci-irq", u64::from(osl_state.acpi_sci_irq));
+                }
+                let sci_irq = osl_state.acpi_sci_irq;
+                let desc_sci = unsafe { &(*core::ptr::addr_of!(F7B_DESCS))[sci_irq as usize] };
+                if desc_sci.action.is_none()
+                    || desc_sci.action.as_ref().unwrap().irq != sci_irq
+                    || !desc_sci.is_started()
+                    || !desc_sci.is_activated()
+                    || desc_sci.irq_masked()
+                    || desc_sci.irq_disabled()
+                    || desc_sci.depth != 0
+                {
+                    panic_model_f13_acpi_events(b"end-desc9", u64::from(desc_sci.state));
+                }
+                if unsafe { (*core::ptr::addr_of!(F13_SCI_CORE)).sci_count != 0 } {
+                    // The golden boot fires NO SCI; a nonzero count
+                    // means an event the byte contract cannot contain.
+                    panic_model_f13_acpi_events(b"end-sci-count", 0);
+                }
+                // GPE endstate (differs vs the model): EN bytes match
+                // enable_for_run exactly (0x06 in reg0 for the fixture
+                // — derived, not pinned here), status all 0.
+                let st = unsafe { &*core::ptr::addr_of!(F13_GPE_STATE) };
+                let blk = &st.blocks[0];
+                for i in 0..blk.register_count {
+                    let en = match acpi_acpica::hw::gpe_read(
+                        &mut io,
+                        blk.registers[i].enable_address.address,
+                        blk.registers[i].enable_address.space_id,
+                    ) {
+                        Ok(v) => v,
+                        Err(_) => panic_model_f13_acpi_events(
+                            b"end-gpe-en",
+                            u64::try_from(i).unwrap_or(0),
+                        ),
+                    };
+                    let sts = match acpi_acpica::hw::gpe_read(
+                        &mut io,
+                        blk.registers[i].status_address.address,
+                        blk.registers[i].status_address.space_id,
+                    ) {
+                        Ok(v) => v,
+                        Err(_) => panic_model_f13_acpi_events(
+                            b"end-gpe-sts",
+                            u64::try_from(i).unwrap_or(0),
+                        ),
+                    };
+                    if en != blk.registers[i].enable_for_run || sts != 0 {
+                        panic_model_f13_acpi_events(
+                            b"end-gpe",
+                            (u64::from(en) << 8) | u64::from(sts),
+                        );
+                    }
+                }
+                if !st.all_gpes_initialized || !st.blocks[0].initialized {
+                    panic_model_f13_acpi_events(b"end-gpe-state", 0);
+                }
+                // Fixed-event dispatch counters: zero (nothing ever
+                // dispatched — `status ∧ enable == 0` throughout).
+                let fc = unsafe { &*core::ptr::addr_of!(F13_FIXED_COUNTERS) };
+                if fc.counts.iter().any(|&c| c != 0)
+                    || unsafe { (*core::ptr::addr_of!(F13_GPE_STATE)).gpe_signal_count } != 0
+                {
+                    panic_model_f13_acpi_events(b"end-dispatch", 0);
+                }
+            }
+            // The button binds the window's platform device (the
+            // companion leg that drove the match).
+            let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
+            let dv = match model.dev(rec.pdev) {
+                Some(dv) => *dv,
+                None => panic_model_level6_device_run(),
+            };
+            if &dv.pname[..dv.pname_len as usize] != b"LNXPWRBN:00"
+                || &dv.acpi_hid[..dv.acpi_hid_len as usize] != b"LNXPWRBN"
+            {
+                panic_model_level6_device_run();
+            }
         }
     }
 
@@ -32352,24 +32663,36 @@ fn mb46f_level6_device_run(zp: usize) {
         {
             bad();
         }
-        // The port belongs to the pnp object, NOT the isa device
-        // (the ordering fact behind the "00:03:" report prefix).
-        let st = unsafe { &*core::ptr::addr_of!(MB42F_PNP) };
-        let pnp03 = match st.bus.devs[..st.bus.n].iter().find(|d| d.driver_bound) {
-            Some(d) => d,
-            None => panic_model_level6_device_run(),
-        };
-        if st.bus.devs[..st.bus.n]
-            .iter()
-            .filter(|d| d.driver_bound)
-            .count()
-            != 1
-            || pnp03.did != p0.dev
-            || pnp03.status != pnp::PNP_ATTACHED
-            || pnp03.drvdata != 0
-            || pnp03.capabilities & pnp::PNP_CONSOLE == 0
-        {
-            bad();
+        if f13_acpi_disabled() {
+            // The legacy serial device owns slot 0; PNP ACPI produced
+            // no device objects on this path.
+            if p0.dev != isa_did {
+                bad();
+            }
+            let st = unsafe { &*core::ptr::addr_of!(MB42F_PNP) };
+            if st.bus.n != 0 {
+                bad();
+            }
+        } else {
+            // The port belongs to the pnp object, NOT the isa device
+            // (the ordering fact behind the "00:03:" report prefix).
+            let st = unsafe { &*core::ptr::addr_of!(MB42F_PNP) };
+            let pnp03 = match st.bus.devs[..st.bus.n].iter().find(|d| d.driver_bound) {
+                Some(d) => d,
+                None => panic_model_level6_device_run(),
+            };
+            if st.bus.devs[..st.bus.n]
+                .iter()
+                .filter(|d| d.driver_bound)
+                .count()
+                != 1
+                || pnp03.did != p0.dev
+                || pnp03.status != pnp::PNP_ATTACHED
+                || pnp03.drvdata != 0
+                || pnp03.capabilities & pnp::PNP_CONSOLE == 0
+            {
+                bad();
+            }
         }
         // The uart_state link (state 0 ↔ slot 0) and pm ON.
         if drv.state[0].line != 0
@@ -32428,12 +32751,37 @@ fn mb46f_level6_device_run(zp: usize) {
                 bad();
             }
         }
-        // The ioport census: the PCI0 [0x0000-0x0CF7] window holds
-        // EXACTLY the RTC, the console-era "vga+" claim (re-homed
-        // by the window insertion), the surviving serial claim
-        // (IO|BUSY, "serial" — the only 8250 claim left; the three
-        // empty-port claims were released) and FWCFG.
-        {
+        if f13_acpi_disabled() {
+            // The default root has no PCI0 _CRS window.  Validate the
+            // live serial claim directly under ioport_resource and reject
+            // any unset resource left by the disabled scan.
+            let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
+            let iop = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
+            let mut serial = false;
+            let mut rid = tree.child(iop);
+            while rid != resource::NIL {
+                let sl = &tree.slots[rid as usize];
+                if sl.start == 0x3F8
+                    && sl.end == 0x3FF
+                    && sl.flags == resource::IORESOURCE_IO | resource::IORESOURCE_BUSY
+                    && tree.name(rid) == b"serial"
+                {
+                    serial = true;
+                }
+                if sl.flags & resource::IORESOURCE_UNSET != 0 {
+                    bad();
+                }
+                rid = sl.sibling;
+            }
+            if !serial {
+                bad();
+            }
+        } else {
+            // The ioport census: the PCI0 [0x0000-0x0CF7] window holds
+            // EXACTLY the RTC, the console-era "vga+" claim (re-homed
+            // by the window insertion), the surviving serial claim
+            // (IO|BUSY, "serial" — the only 8250 claim left; the three
+            // empty-port claims were released) and FWCFG.
             let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
             let iop = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
             let io16 = resource::IORESOURCE_IO | resource::IORESOURCE_IO_16BIT_ADDR;
@@ -35113,6 +35461,88 @@ fn panic_model_ahci(what: &'static [u8], detail: u64) -> ! {
 
 static mut F24_SCSI: drivers_ata::ScsiHostRegistry = drivers_ata::ScsiHostRegistry::new();
 
+/// Prepared PIIX channels and their originating PCI function.  The
+/// registration and asynchronous device-probe phases share this state.
+static mut F24_PIIX_REG: drivers_ata::PiiXProbeOutput = drivers_ata::PiiXProbeOutput::new();
+static mut F24_PIIX_DEVFN: u8 = 0;
+static mut F24_PIIX_DEVICES: drivers_ata::PiiXDeviceProbe = drivers_ata::PiiXDeviceProbe::new();
+
+fn f24_piix_active() -> bool {
+    unsafe { *core::ptr::addr_of!(F24_PIIX_DEVFN) != 0 }
+}
+
+fn f24_pata_io() -> F24PataIo {
+    let devfn = unsafe { *core::ptr::addr_of!(F24_PIIX_DEVFN) };
+    let (t, _tree) = f9_pci_state();
+    F24PataIo {
+        t: t as *mut _,
+        io: pci::PciIo {
+            rin: pci_io_in,
+            rout: pci_io_out,
+        },
+        devfn: u32::from(devfn),
+    }
+}
+
+/// Live conf1 + x86 port-I/O backend for the PIIX SFF implementation.
+struct F24PataIo {
+    t: *mut pci::PciTable,
+    io: pci::PciIo,
+    devfn: u32,
+}
+
+impl drivers_ata::PataIo for F24PataIo {
+    fn cfg_read(&mut self, reg: u32, len: u8) -> (i32, u32) {
+        // SAFETY: the same live conf1 table and function used by F24Io.
+        unsafe { pci::probe::cfg_read(&*self.t, &self.io, 0, self.devfn, reg, len) }
+    }
+
+    fn cfg_write(&mut self, reg: u32, len: u8, val: u32) -> i32 {
+        // SAFETY: as cfg_read.
+        unsafe { pci::probe::cfg_write(&mut *self.t, &self.io, 0, self.devfn, reg, len, val) }
+    }
+
+    fn in8(&mut self, port: u16) -> u8 {
+        (self.io.rin)(port, 1) as u8
+    }
+
+    fn out8(&mut self, port: u16, val: u8) {
+        (self.io.rout)(port, 1, u32::from(val));
+    }
+
+    fn in16(&mut self, port: u16) -> u16 {
+        (self.io.rin)(port, 2) as u16
+    }
+
+    fn out16(&mut self, port: u16, val: u16) {
+        (self.io.rout)(port, 2, u32::from(val));
+    }
+
+    fn in32(&mut self, port: u16) -> u32 {
+        (self.io.rin)(port, 4)
+    }
+
+    fn out32(&mut self, port: u16, val: u32) {
+        (self.io.rout)(port, 4, val);
+    }
+
+    fn udelay(&mut self, us: u32) {
+        f11_udelay(us);
+    }
+
+    fn ndelay(&mut self, ns: u32) {
+        if ns != 0 {
+            // The PIT backend has microsecond resolution.  Round the
+            // 400 ns SFF pause up rather than skipping the required wait.
+            f11_udelay(1);
+        }
+    }
+
+    fn sleep_ms(&mut self, ms: u32) {
+        f24_sleep_ms(ms);
+    }
+}
+
 /// The `ProbeIo` adapter over the F.9b-1 conf1 ops + physical
 /// MMIO for the AHCI BAR5 window.
 struct F24Io {
@@ -35164,7 +35594,105 @@ fn f24_pci_assign_irq(io: &mut F24Io) -> u32 {
         None => panic_model_ahci(b"msi-alloc", u64::from(legacy)),
     }
 }
+fn f24_piix_record(d: &pci::probe::PciDevRec) -> drivers_ata::PiiXDevice {
+    let mut bars = [drivers_ata::PataBar::ZERO; 5];
+    for (i, bar) in bars.iter_mut().enumerate() {
+        let res = d.res[i];
+        if res.flags != 0 {
+            *bar = drivers_ata::PataBar::new(
+                res.start,
+                res.end.wrapping_sub(res.start).wrapping_add(1),
+                res.flags,
+            );
+        }
+    }
+    drivers_ata::PiiXDevice {
+        vendor: d.vendor,
+        device: d.device,
+        class: (d.class >> 8) as u16,
+        prog_if: (d.class & 0xff) as u8,
+        bus: 0,
+        devfn: d.devfn,
+        irq: 0,
+        bars,
+    }
+}
+
+fn f24_piix_probe() {
+    let (mut dev, devfn) = {
+        // SAFETY: sole accessor at this era (BSP only).
+        let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
+        let mut found = None;
+        for &slot in &objs.dev_order[..objs.ndev] {
+            let d = &objs.devs[slot];
+            if d.used && (d.class >> 8) as u16 == drivers_ata::PCI_CLASS_STORAGE_IDE {
+                found = Some((f24_piix_record(d), d.devfn));
+                break;
+            }
+        }
+        match found {
+            Some(v) => v,
+            None => panic_model_ahci(b"device-absent", 0),
+        }
+    };
+    let (t, _tree) = f9_pci_state();
+    let mut io = F24PataIo {
+        t: t as *mut _,
+        io: pci::PciIo {
+            rin: pci_io_in,
+            rout: pci_io_out,
+        },
+        devfn: u32::from(devfn),
+    };
+    let (rc, irq) = drivers_ata::PataIo::cfg_read(&mut io, 0x3c, 1);
+    if rc != 0 {
+        panic_model_ahci(b"piix-irq-read", u64::from(rc as u32));
+    }
+    dev.irq = irq;
+    let scsi = unsafe { &mut *core::ptr::addr_of_mut!(F24_SCSI) };
+    match drivers_ata::piix_probe(&mut io, &dev, scsi) {
+        Ok(out) => {
+            for i in 0..out.n_lines {
+                let line = out.line(i).unwrap();
+                record(|co| {
+                    co.bytes(line.as_slice());
+                });
+            }
+            // SAFETY: the registration is published only after every
+            // fallible probe step has succeeded.
+            unsafe {
+                core::ptr::addr_of_mut!(F24_PIIX_REG).write(out);
+                core::ptr::addr_of_mut!(F24_PIIX_DEVFN).write(devfn);
+            }
+        }
+        Err(e) => panic_model_ahci(b"piix-probe", u64::from(e.unsigned_abs())),
+    }
+}
+
 fn f24_ahci_probe() {
+    let ahci = {
+        let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
+        objs.dev_order[..objs.ndev]
+            .iter()
+            .any(|&slot| objs.devs[slot].used && objs.devs[slot].devfn == 0xfa)
+    };
+    let piix = {
+        let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
+        objs.dev_order[..objs.ndev].iter().any(|&slot| {
+            let d = &objs.devs[slot];
+            d.used && (d.class >> 8) as u16 == drivers_ata::PCI_CLASS_STORAGE_IDE
+        })
+    };
+    match (ahci, piix) {
+        (true, false) => f24_ahci_probe_impl(),
+        (false, true) => f24_piix_probe(),
+        (false, false) => panic_model_ahci(b"device-absent", 0),
+        // Do not silently ignore one of two real storage controllers.
+        (true, true) => panic_model_ahci(b"multiple-controllers", 0),
+    }
+}
+
+fn f24_ahci_probe_impl() {
     // Find the AHCI device in the live scan: bus 0, devfn 0xfa
     // (device 31, function 2 — the F.9b-2 endstate gate pins the
     // six-device census by devfn; the BAR5 shape gate below pins
@@ -35296,6 +35824,34 @@ impl drivers_net_intel::ProbeIo for F24bIo {
     }
 }
 
+impl drivers_net_intel::LegacyProbeIo for F24bIo {
+    fn port_write(&mut self, port: u16, val: u32) {
+        (self.io.rout)(port, 4, val);
+    }
+
+    fn sleep_ms(&mut self, ms: u32) {
+        f24_sleep_ms(ms);
+    }
+}
+
+fn f24b_register_driver(
+    reg: &mut drivers_net_intel::PciDriverRegistry,
+    init: fn(
+        &mut drivers_net_intel::PciDriverRegistry,
+    ) -> Result<[drivers_net_intel::OutLine; 2], i32>,
+) {
+    match init(reg) {
+        Ok(lines) => {
+            for line in lines {
+                record(|co| {
+                    co.bytes(line.as_slice());
+                });
+            }
+        }
+        Err(e) => panic_model_net(b"register", u64::from(e.unsigned_abs())),
+    }
+}
+
 /// The Intel Ethernet registration era (e100/e1000/e1000e
 /// `*_init_module`, module_init device_initcalls) + the
 /// e1000e probe for the LIVE 00:02.0 device. Golden
@@ -35304,46 +35860,75 @@ impl drivers_net_intel::ProbeIo for F24bIo {
 fn f24b_net_init() {
     // SAFETY: sole accessor at this era (BSP only).
     let reg = unsafe { &mut *core::ptr::addr_of_mut!(F24B_DRIVERS) };
-    for init in [
-        drivers_net_intel::e100_init_module,
-        drivers_net_intel::e1000_init_module,
-        drivers_net_intel::e1000e_init_module,
-    ] {
-        match init(reg) {
-            Ok(lines) => {
-                for line in lines {
-                    record(|co| {
-                        co.bytes(line.as_slice());
-                    });
-                }
-            }
-            Err(e) => panic_model_net(b"register", u64::from(e.unsigned_abs())),
-        }
-    }
-    if reg.count != 3 {
-        panic_model_net(b"registry-count", reg.count as u64);
+    // A legacy e1000 probe belongs to its own initcall, before e1000e's
+    // registration.  With only an e1000e device, retain the Q35 order.
+    let legacy_first = {
+        let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
+        objs.dev_order[..objs.ndev].iter().any(|&slot| {
+            let d = &objs.devs[slot];
+            d.used
+                && d.vendor == drivers_net_intel::PCI_VENDOR_ID_INTEL
+                && drivers_net_intel::E1000_ID_TABLE
+                    .iter()
+                    .any(|id| id.device == d.device)
+        })
+    };
+    f24b_register_driver(reg, drivers_net_intel::e100_init_module);
+    f24b_register_driver(reg, drivers_net_intel::e1000_init_module);
+    if !legacy_first {
+        f24b_register_driver(reg, drivers_net_intel::e1000e_init_module);
     }
 
-    // The 00:02.0 device (devfn 0x10) from the live scan.
+    // Select the live Intel NIC by the pinned driver ID tables, not by
+    // the Q35 devfn.  A second matching NIC or an unsupported Intel
+    // network function is a loud boundary, never an ignored device.
     // SAFETY: sole accessor at this era (BSP only).
     let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
-    let mut found: Option<(u8, u16, u16, u64)> = None;
+    let mut found: Option<(u8, u16, u16, u64, u64, u64, bool)> = None;
     for &slot in &objs.dev_order[..objs.ndev] {
         let d = &objs.devs[slot];
-        if d.used && d.devfn == 0x10 {
-            found = Some((d.devfn, d.vendor, d.device, d.res[0].start));
-            break;
+        if !d.used || d.vendor != drivers_net_intel::PCI_VENDOR_ID_INTEL {
+            continue;
         }
+        let is_e1000e = drivers_net_intel::E1000E_ID_TABLE
+            .iter()
+            .any(|id| id.device == d.device);
+        let is_e1000 = drivers_net_intel::E1000_ID_TABLE
+            .iter()
+            .any(|id| id.device == d.device);
+        let is_network = (d.class >> 8) as u16 == 0x0200;
+        if !is_e1000e && !is_e1000 {
+            if is_network {
+                panic_model_net(b"device-identity", u64::from(d.device));
+            }
+            continue;
+        }
+        if found.is_some() {
+            panic_model_net(b"multiple-devices", 0);
+        }
+        found = Some((
+            d.devfn,
+            d.vendor,
+            d.device,
+            d.res[0].start,
+            d.res[1].start,
+            d.res[1].flags,
+            is_e1000e,
+        ));
     }
-    let (devfn, vendor, device, bar_start) = match found {
+    let (devfn, vendor, device, bar_start, io_bar_start, io_bar_flags, is_e1000e) = match found {
         Some(v) => v,
         None => panic_model_net(b"device-absent", 0),
     };
-    if vendor != drivers_net_intel::PCI_VENDOR_ID_INTEL
-        || !drivers_net_intel::E1000E_HWTS_IDS.contains(&device)
-    {
+    if is_e1000e && !drivers_net_intel::E1000E_HWTS_IDS.contains(&device) {
         panic_model_net(b"device-identity", u64::from(device));
     }
+    let io_base =
+        if io_bar_flags & resource::IORESOURCE_IO != 0 && io_bar_start <= u64::from(u16::MAX) {
+            Some(io_bar_start as u16)
+        } else {
+            None
+        };
     let (t, _tree) = f9_pci_state();
     let mut io = F24bIo {
         t: t as *mut _,
@@ -35354,6 +35939,8 @@ fn f24b_net_init() {
         devfn: u32::from(devfn),
         bar: bar_start,
     };
+    let mut name_buf = [0u8; 16];
+    let pci_name = f24_pci_name(devfn, &mut name_buf);
     {
         use drivers_net_intel::ProbeIo as _;
         let (rc, pin) = io.cfg_read(0x3d, 1);
@@ -35367,16 +35954,45 @@ fn f24b_net_init() {
         if io.cfg_write(0x3c, 1, irq) != 0 {
             panic_model_net(b"irq-line-write", u64::from(irq));
         }
-    }
-    match drivers_net_intel::e1000e_probe_lines(&mut io, vendor, device, "0000:00:02.0") {
-        Ok(lines) => {
-            for line in lines {
-                record(|co| {
-                    co.bytes(line.as_slice());
-                });
-            }
+        if f13_acpi_disabled() {
+            f24_record_irq_transform(
+                if is_e1000e { "e1000e" } else { "e1000" },
+                pci_name,
+                pin as u8,
+                irq,
+            );
         }
-        Err(e) => panic_model_net(b"probe", u64::from(e.unsigned_abs())),
+    }
+    if is_e1000e {
+        match drivers_net_intel::e1000e_probe_lines(&mut io, vendor, device, pci_name) {
+            Ok(lines) => {
+                for line in lines {
+                    record(|co| {
+                        co.bytes(line.as_slice());
+                    });
+                }
+            }
+            Err(e) => panic_model_net(b"probe", u64::from(e.unsigned_abs())),
+        }
+    } else {
+        match drivers_net_intel::e1000_probe_lines(
+            &mut io, vendor, device, pci_name, io_base, 100_000,
+        ) {
+            Ok(lines) => {
+                for line in lines {
+                    record(|co| {
+                        co.bytes(line.as_slice());
+                    });
+                }
+            }
+            Err(e) => panic_model_net(b"probe", u64::from(e.unsigned_abs())),
+        }
+    }
+    if legacy_first {
+        f24b_register_driver(reg, drivers_net_intel::e1000e_init_module);
+    }
+    if reg.count != 3 {
+        panic_model_net(b"registry-count", reg.count as u64);
     }
 }
 
@@ -35507,52 +36123,68 @@ fn f25b_cluster() {
         }
     }
 
-    // 3. i801_smbus: the 00:1f.3 probe (devfn 0xfb).
+    // 3. i801_smbus: probe only a function present in the complete
+    // pinned ID table.  Other SMBus devices belong to other drivers and
+    // do not make this initcall fail.
     // SAFETY: sole accessor at this era (BSP only).
     let objs = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
     let mut found: Option<(u8, u16, u16, u64)> = None;
     for &slot in &objs.dev_order[..objs.ndev] {
         let d = &objs.devs[slot];
-        if d.used && d.devfn == 0xfb {
+        if d.used
+            && drivers_i2c::I801_ID_TABLE
+                .iter()
+                .any(|id| id.vendor == d.vendor && id.device == d.device)
+        {
             found = Some((d.devfn, d.vendor, d.device, d.res[4].start));
             break;
         }
     }
-    let (devfn, vendor, device, bar4_start) = match found {
-        Some(v) => v,
-        None => panic_model_f25b(b"device-absent", 0),
-    };
-    let (t, _tree) = f9_pci_state();
-    let mut io = F25bIo {
-        t: t as *mut _,
-        io: pci::PciIo {
-            rin: pci_io_in,
-            rout: pci_io_out,
-        },
-        devfn: u32::from(devfn),
-        smb_base: bar4_start as u16,
-    };
-    // pci_assign_irq before probe (driver core), using the live _PRT
-    // entry rather than a fixture-specific GSI.
-    {
-        use drivers_i2c::ProbeIo as _;
-        let (rc, pin) = io.cfg_read(0x3d, 1); // PCI_INTERRUPT_PIN
-        if rc != 0 || pin == 0 || pin > 4 {
-            panic_model_f25b(b"irq-pin", u64::from(pin));
+    let mut i801_probed = false;
+    if let Some((devfn, vendor, device, bar4_start)) = found {
+        i801_probed = true;
+        if bar4_start > u64::from(u16::MAX) {
+            panic_model_f25b(b"smb-bar", bar4_start);
         }
-        let irq = match f38_assign_prt(io.devfn, pin as u8) {
-            Ok(irq) => irq,
-            Err(()) => panic_model_f25b(b"irq-prt", u64::from(pin)),
+        let (t, _tree) = f9_pci_state();
+        let mut io = F25bIo {
+            t: t as *mut _,
+            io: pci::PciIo {
+                rin: pci_io_in,
+                rout: pci_io_out,
+            },
+            devfn: u32::from(devfn),
+            smb_base: bar4_start as u16,
         };
-        if io.cfg_write(0x3c, 1, irq) != 0 {
-            panic_model_f25b(b"irq-line-write", u64::from(irq));
-        }
-        match drivers_i2c::i801_probe(&mut io, vendor, device, bar4_start, irq) {
-            Ok(line) => record(|co| {
-                co.bytes(b"i801_smbus 0000:00:1f.3: ");
-                co.bytes(line.as_bytes());
-            }),
-            Err(e) => panic_model_f25b(b"i801-probe", u64::from(e.unsigned_abs())),
+        let mut name_buf = [0u8; 16];
+        let pci_name = f24_pci_name(devfn, &mut name_buf);
+        // pci_assign_irq before probe (driver core), using the live
+        // routing state rather than a fixture-specific GSI.
+        {
+            use drivers_i2c::ProbeIo as _;
+            let (rc, pin) = io.cfg_read(0x3d, 1); // PCI_INTERRUPT_PIN
+            if rc != 0 || pin == 0 || pin > 4 {
+                panic_model_f25b(b"irq-pin", u64::from(pin));
+            }
+            let irq = match f38_assign_prt(io.devfn, pin as u8) {
+                Ok(irq) => irq,
+                Err(()) => panic_model_f25b(b"irq-prt", u64::from(pin)),
+            };
+            if io.cfg_write(0x3c, 1, irq) != 0 {
+                panic_model_f25b(b"irq-line-write", u64::from(irq));
+            }
+            if f13_acpi_disabled() {
+                f24_record_irq_transform("i801_smbus", pci_name, pin as u8, irq);
+            }
+            match drivers_i2c::i801_probe(&mut io, vendor, device, bar4_start, irq) {
+                Ok(line) => record(|co| {
+                    co.bytes(b"i801_smbus ");
+                    co.bytes(pci_name.as_bytes());
+                    co.bytes(b": ");
+                    co.bytes(line.as_bytes());
+                }),
+                Err(e) => panic_model_f25b(b"i801-probe", u64::from(e.unsigned_abs())),
+            }
         }
     }
 
@@ -35581,37 +36213,40 @@ fn f25b_cluster() {
         }
     }
 
-    // 5. The SPD probe (i2c_register_spd, i2c-smbus.c:369+):
-    // walk the DMI memory devices (the F.16c model, table order)
-    // for a common memory type — the type comes from DMI, not
-    // from an SMBus read.
-    let mut common_mem_type: u8 = 0;
-    let mut dimm_count: usize = 0;
-    {
-        // SAFETY: read-only DMI state (built in the F.16c era).
-        let st = unsafe { &*core::ptr::addr_of!(F16C_STATE) };
-        for i in 0..st.memdev_save_nr as usize {
-            let md = unsafe { &*st.memdev.wrapping_add(i) };
-            if md.size == 0 {
-                continue;
+    // 5. The SPD probe is an optional target of an i801 adapter.  With
+    // no matching adapter there is no adapter on which to instantiate
+    // SPD, and the DMI walk is not performed.
+    if i801_probed {
+        let mut common_mem_type: u8 = 0;
+        let mut dimm_count: usize = 0;
+        {
+            // SAFETY: read-only DMI state (built in the F.16c era).
+            let st = unsafe { &*core::ptr::addr_of!(F16C_STATE) };
+            for i in 0..st.memdev_save_nr as usize {
+                let md = unsafe { &*st.memdev.wrapping_add(i) };
+                if md.size == 0 {
+                    continue;
+                }
+                if md.mtype <= 0x02 {
+                    continue;
+                }
+                if common_mem_type == 0 {
+                    common_mem_type = md.mtype;
+                } else if md.mtype != common_mem_type {
+                    panic_model_f25b(b"spd-mixed", u64::from(md.mtype));
+                }
+                dimm_count += 1;
             }
-            if md.mtype <= 0x02 {
-                continue;
-            }
-            if common_mem_type == 0 {
-                common_mem_type = md.mtype;
-            } else if md.mtype != common_mem_type {
-                panic_model_f25b(b"spd-mixed", u64::from(md.mtype));
-            }
-            dimm_count += 1;
         }
-    }
-    if dimm_count != 0 && drivers_i2c::spd_mem_type_line(common_mem_type) == Some("not-supported") {
-        record(|co| {
-            co.bytes(b"i2c i2c-0: Memory type 0x");
-            co.hex(u64::from(common_mem_type), 2);
-            co.bytes(b" not supported yet, not instantiating SPD");
-        });
+        if dimm_count != 0
+            && drivers_i2c::spd_mem_type_line(common_mem_type) == Some("not-supported")
+        {
+            record(|co| {
+                co.bytes(b"i2c i2c-0: Memory type 0x");
+                co.hex(u64::from(common_mem_type), 2);
+                co.bytes(b" not supported yet, not instantiating SPD");
+            });
+        }
     }
 }
 
@@ -36295,6 +36930,24 @@ fn f27_bar_io() -> (F24Io, u64) {
 }
 
 fn f27a_port_probe() {
+    if f24_piix_active() {
+        let mut io = f24_pata_io();
+        let reg = unsafe { &*core::ptr::addr_of!(F24_PIIX_REG) };
+        let probe = match drivers_ata::piix_probe_ports(&mut io, &reg.ports, 100_000) {
+            Ok(probe) => probe,
+            Err(e) => panic_model_portprobe(b"piix-probe", u64::from(e.unsigned_abs())),
+        };
+        for i in 0..probe.n_lines {
+            let line = probe.line(i).unwrap();
+            record(|co| {
+                co.bytes(line.as_slice());
+            });
+        }
+        // SAFETY: the late probe publishes its device state only after
+        // every reset/IDENTIFY operation has succeeded.
+        unsafe { core::ptr::addr_of_mut!(F24_PIIX_DEVICES).write(probe) };
+        return;
+    }
     let (mut io, bar) = f27_bar_io();
     use drivers_ata::ProbeIo as _;
     let cap = io.mmio_read(drivers_ata::HOST_CAP);
@@ -36390,6 +37043,88 @@ fn panic_model_scsi(what: &'static [u8], detail: u64) -> ! {
 /// cdrom banner and the sg0 attach. Host number 2 = the
 /// per-port host for port 2 (ata_host_activate).
 fn f27b_scsi_sr_cdrom_sg() {
+    if f24_piix_active() {
+        let reg = unsafe { &*core::ptr::addr_of!(F24_PIIX_REG) };
+        let devices = unsafe { &*core::ptr::addr_of!(F24_PIIX_DEVICES) };
+        let mut selected = None;
+        for port_no in 0..2usize {
+            for devno in 0..2usize {
+                let state = devices.devices[port_no][devno];
+                if state.present && state.class == drivers_ata::PataDeviceClass::Atapi {
+                    if selected.is_some() {
+                        panic_model_scsi(b"multiple-atapi", 0);
+                    }
+                    selected = Some((port_no, devno));
+                }
+            }
+        }
+        let (port_no, devno) = match selected {
+            Some(v) => v,
+            None => panic_model_scsi(b"no-atapi", 0),
+        };
+        let port = reg.ports[port_no];
+        let host_no = port.host_no;
+        let mut io = f24_pata_io();
+        let mut inq_cdb = [0u8; 12];
+        inq_cdb[0] = drivers_ata::SCSI_OP_INQUIRY;
+        inq_cdb[4] = 36;
+        let mut inq_data = match drivers_ata::piix_atapi_command(
+            &mut io,
+            &port,
+            devno as u8,
+            &inq_cdb,
+            36,
+            100_000,
+        ) {
+            Ok(data) => data,
+            Err(e) => panic_model_scsi(b"inquiry", u64::from(e.unsigned_abs())),
+        };
+        drivers_ata::atapi_fixup_inquiry(&mut inq_data[..36], &inq_cdb);
+        let inq = match drivers_ata::parse_inquiry(&inq_data) {
+            Ok(inq) => inq,
+            Err(e) => panic_model_scsi(b"inquiry-parse", u64::from(e.unsigned_abs())),
+        };
+        if inq.dev_type != 5 {
+            panic_model_scsi(b"inquiry-drift", u64::from(inq.dev_type));
+        }
+        let line = drivers_ata::scsi_add_lun_line(host_no, 0, devno as u32, 0, &inq);
+        record(|co| {
+            co.bytes(line.as_slice());
+        });
+
+        let mut ms_cdb = [0u8; 12];
+        ms_cdb[0] = drivers_ata::SCSI_OP_MODE_SENSE_10;
+        ms_cdb[2] = 0x2a;
+        ms_cdb[8] = 128;
+        let ms_data = match drivers_ata::piix_atapi_command(
+            &mut io,
+            &port,
+            devno as u8,
+            &ms_cdb,
+            128,
+            100_000,
+        ) {
+            Ok(data) => data,
+            Err(e) => panic_model_scsi(b"mode-sense", u64::from(e.unsigned_abs())),
+        };
+        let line = match drivers_ata::sr_drive_status_line(host_no, 0, devno as u32, 0, &ms_data) {
+            Ok(line) => line,
+            Err(e) => panic_model_scsi(b"mode-sense-parse", u64::from(e.unsigned_abs())),
+        };
+        record(|co| {
+            co.bytes(line.as_slice());
+        });
+        record(|co| {
+            co.bytes(drivers_ata::cdrom_banner_line().as_slice());
+        });
+        record(|co| {
+            co.bytes(
+                drivers_ata::sg_attached_line(host_no, 0, devno as u32, 0, 0, inq.dev_type)
+                    .as_slice(),
+            );
+        });
+        return;
+    }
     let (mut io, bar) = f27_bar_io();
     use drivers_ata::ProbeIo as _;
     let cap = io.mmio_read(drivers_ata::HOST_CAP);
@@ -36408,7 +37143,7 @@ fn f27b_scsi_sr_cdrom_sg() {
     let mut inq_cdb = [0u8; 12];
     inq_cdb[0] = drivers_ata::SCSI_OP_INQUIRY;
     inq_cdb[4] = 36;
-    let inq_data = match drivers_ata::ata_atapi_command(
+    let mut inq_data = match drivers_ata::ata_atapi_command(
         &mut io,
         bar,
         2,
@@ -36423,6 +37158,7 @@ fn f27b_scsi_sr_cdrom_sg() {
             panic_model_scsi(b"inquiry", u64::from(e.unsigned_abs()));
         }
     };
+    drivers_ata::atapi_fixup_inquiry(&mut inq_data[..36], &inq_cdb);
     let inq = match drivers_ata::parse_inquiry(&inq_data) {
         Ok(v) => v,
         Err(e) => panic_model_scsi(b"inquiry-parse", u64::from(e.unsigned_abs())),
@@ -36432,8 +37168,8 @@ fn f27b_scsi_sr_cdrom_sg() {
         || &inq.model != b"QEMU DVD-ROM    "
         || &inq.rev != b"2.5+"
         || inq.pq != 0
-        || inq.ansi != 0
-        || !inq.ccs
+        || inq.ansi != 5
+        || inq.ccs
     {
         panic_model_scsi(b"inquiry-drift", u64::from(inq.dev_type));
     }

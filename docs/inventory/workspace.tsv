@@ -14,7 +14,7 @@ clockevents	rust/kernel/time/clockevents/Cargo.toml	yes	1
 clocksource	rust/kernel/time/clocksource/Cargo.toml	yes	2
 cmdline	rust/lib/cmdline/Cargo.toml	yes	1
 decompress-gz	rust/lib/decompress/Cargo.toml	yes	1
-drivers-ata	rust/drivers/ata/Cargo.toml	yes	2
+drivers-ata	rust/drivers/ata/Cargo.toml	yes	3
 drivers-base	rust/drivers/base/Cargo.toml	yes	10
 drivers-block-loop	rust/drivers/block/loop/Cargo.toml	yes	1
 drivers-hid	rust/drivers/hid/Cargo.toml	yes	1

@@ -99,6 +99,17 @@ pub const UART_PROBE_RSA: u32 = 1 << 0;
 pub trait PortIo {
     fn in8(&mut self, addr: u16) -> u8;
     fn out8(&mut self, addr: u16, val: u8);
+
+    /// Begin an interrupt autodetection pass.  The default backend has
+    /// no probe substrate; `probe_irq_off` returns `None` to keep that
+    /// distinct from Linux's valid negative (multiple-candidate) result.
+    fn probe_irq_on(&mut self) -> u64 {
+        0
+    }
+    fn probe_irq_off(&mut self, _val: u64) -> Option<i32> {
+        None
+    }
+    fn udelay(&mut self, _us: u32) {}
 }
 
 /// ≙ `serial_in(up, reg)` / `serial_out(up, reg, v)` for the
@@ -213,11 +224,7 @@ pub fn serial8250_config_port(
         autoconfig(up, io)?;
     }
     if up.port.ty != PORT_UNKNOWN && flags & UART_CONFIG_IRQ != 0 {
-        // :3153 `autoconfig_irq(up)` — provably unreachable on this
-        // family (design §2 step 7): the pnp-copied slot-0 flags
-        // carry NO UPF_AUTO_IRQ, and the isa slots that DO carry it
-        // never get a LIVE type. Explicit out-of-model.
-        return Err(TtyErr::AutoIrqLeg);
+        autoconfig_irq(up, io)?;
     }
     if up.port.ty == PORT_UNKNOWN {
         // :3157-3158 — nothing there: release the claimed region
@@ -326,6 +333,60 @@ fn tiocm_to_mcr(tiocm: u32) -> u8 {
         mcr |= UART_MCR_LOOP;
     }
     mcr
+}
+
+/// `autoconfig_irq` (8250_port.c:1232-1282): flush an initial probe,
+/// arm a second one, drive the UART interrupt path, and publish the
+/// detected IRQ.  `None` from the backend is an unsupported probe, not
+/// a negative multiple-candidate result.
+fn autoconfig_irq(up: &mut Uart8250Port, io: &mut dyn PortIo) -> Result<(), TtyErr> {
+    let fourport = up.port.flags & UPF_FOURPORT != 0;
+    let mut icp = 0u16;
+    let mut save_icp = 0u8;
+    if fourport {
+        icp = ((up.port.iobase & 0xfe0) | 0x1f) as u16;
+        save_icp = io.in8(icp);
+        io.out8(icp, 0x80);
+        let _ = io.in8(icp);
+    }
+
+    // Forget possible initially masked and pending IRQ state.
+    let initial = io.probe_irq_on();
+    if io.probe_irq_off(initial).is_none() {
+        return Err(TtyErr::AutoIrqLeg);
+    }
+    let save_mcr = in_mcr(up, io);
+    let save_ier = serial_in(up, io, UART_IER);
+    out_mcr(up, io, UART_MCR_OUT1 | UART_MCR_OUT2);
+
+    let irqs = io.probe_irq_on();
+    out_mcr(up, io, 0);
+    io.udelay(10);
+    if fourport {
+        out_mcr(up, io, UART_MCR_DTR | UART_MCR_RTS);
+    } else {
+        out_mcr(up, io, UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2);
+    }
+    serial_out(up, io, UART_IER, UART_IER_ALL_INTR);
+    // serial8250_clear_interrupts(port): LSR, RX, IIR, MSR.
+    let _ = serial_in(up, io, UART_LSR);
+    let _ = serial_in(up, io, 0);
+    let _ = serial_in(up, io, UART_IIR);
+    let _ = serial_in(up, io, UART_MSR);
+    serial_out(up, io, 0, 0xff); // UART_TX == UART_RX == 0
+    io.udelay(20);
+    let irq = match io.probe_irq_off(irqs) {
+        Some(irq) => irq,
+        None => return Err(TtyErr::AutoIrqLeg),
+    };
+
+    out_mcr(up, io, save_mcr);
+    serial_out(up, io, UART_IER, save_ier);
+    if fourport {
+        io.out8(icp, save_icp);
+    }
+    up.port.irq = if irq > 0 { irq as u32 } else { 0 };
+    Ok(())
 }
 
 /// `autoconfig` (8250_port.c:1085-1228) — the LIVE hardware probe,
