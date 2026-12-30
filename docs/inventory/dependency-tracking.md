@@ -207,8 +207,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/hotadd-scan-20261230/`.
 - Local commit `a87bf5bb` models the pinned `SYSTEM_RUNNING`
   predicate and emits the offline message only after a successful real removal
-  in that state.  Build `f68714078311` produced image `b95441e1…`; workspace
-  `f77f390edc45` passed 2,248 tests and matrix `84dd35790e58` passed 20/20.
+  in that state.  Restored build `457fde67a030` produced image `2a554534…`;
+  workspace `f77f390edc45` passed 2,248 tests and restored matrix `4de08ff55d06`
+  passed 20/20.
   The running remove/reinsert differential matches masks, QMP events, and both
   messages.  Early boot-time removal admission is mismatched (the reference
   retains CPU1 while Rust removes it and panics), and the complete system-state

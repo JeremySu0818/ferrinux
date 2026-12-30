@@ -1,0 +1,19 @@
+Restored artifact validation — image 2a554534477fbe19744e6cb5c66ad0d6c7999a290256a392f10a019a51b762b0
+
+The rejected early-notification ingress patch was reverted before this rebuild.
+Source blob: 4f63c3279351bf11453fc77ba2d7c977144dcb2d (unchanged from the
+committed offline-logging unit).
+
+Build job 457fde67a030 exited 0; raw log restore-build-job.log and build record
+restore-build-record.json are preserved.  The rebuilt image has a new hash; the
+older b95441e1… matrix is not reused as proof for this artifact.
+
+Image verification: cargo run --locked -p xtask -- verify
+dist/ferrinux-mb1-x86_64.bin exited 0 (restore-verify.log).
+Running differential: reference and restored Rust both emitted the offline and
+hot-add messages, matched masks and QMP events, and exited 0 (restore-remove-*.log).
+
+Fresh matrix job 4de08ff55d06 exited 0 with 20/20 DIFF-PASS and eight
+first-attempt complete boots; raw output is restore-matrix-final/ and its exact
+inputs are restore-matrix-inputs.txt.  The early out-of-model GPE/hotplug
+blocker and all other SMP gates remain open; smp stays active/recheck.

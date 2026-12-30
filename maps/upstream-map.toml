@@ -707,7 +707,7 @@ id = "offline-cleanup-logging"
 upstream = ["arch/x86/kernel/smpboot.c:1132-1138 (arch_cpuhp_cleanup_dead_cpu emits the offline message only for SYSTEM_RUNNING)", "kernel/cpu.c:360-374 (cpuhp_bp_sync_dead invokes the architecture cleanup after the AP dead report)", "init/main.c:1582-1596 (SYSTEM_FREEING_INITMEM to SYSTEM_RUNNING transition)", "drivers/acpi/scan.c:386-431 (ACPI hot-remove reaches the CPU offline path)"]
 symbols = ["payload F13_SYSTEM_RUNNING models the running predicate; f13_handle_notification emits the message only after successful remove_cpu in that state; rust_main publishes the predicate after mark_readonly and before run_init"]
 rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
-status = "partial model — the running remove/reinsert differential matches masks, QMP events, hot-add and offline messages; build f68714078311, workspace f77f390edc45 (2,248 tests), and matrix 84dd35790e58 (20/20) passed on image b95441e1…; early boot-time removal admission and its ACPI model panic, complete system-state enum, production outgoing-CPU RCU/uevent, and other SMP gates remain open"
+status = "partial model — the running remove/reinsert differential matches masks, QMP events, hot-add and offline messages; restored build 457fde67a030, workspace f77f390edc45 (2,248 tests), and restored matrix 4de08ff55d06 (20/20) passed on image 2a554534…; early boot-time removal admission and its ACPI model panic, complete system-state enum, production outgoing-CPU RCU/uevent, and other SMP gates remain open"
 evidence = ["docs/evidence/smp-locking/offline-log-20261230/README.md", "docs/evidence/smp-locking/offline-log-20261230/system-running-matrix-final/"]
 
 [[unit]]

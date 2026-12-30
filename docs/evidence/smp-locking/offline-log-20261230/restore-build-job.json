@@ -1,0 +1,23 @@
+{
+  "id": "457fde67a030",
+  "state": "passed",
+  "started": 1798619552.7599921,
+  "head": "90dca606b754c12479e0f6ee3f6601deb36fa369",
+  "snapshot": "live",
+  "why": "Rebuild the committed offline-logging source",
+  "work": "Restore the dist image identity after the rejected ingress experiment",
+  "resume": "Verify the restored image and preserve the rejected-attempt evidence",
+  "command": "cargo run --locked -p xtask -- build --milestone offline-log-restore-work --record build-record-offline-log-restore-work-20261230.json",
+  "log": "/tmp/opencode/offline-log-restore-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3719410,
+  "exit": 0,
+  "ended": 1798619566.3794785,
+  "delivered_at": 1798619566.5927894
+}

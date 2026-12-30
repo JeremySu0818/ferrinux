@@ -83,3 +83,16 @@ outgoing-CPU RCU callback migration/uevent, general hotplug transitions,
 scheduler/IRQ interleaving, MSI/proc/sysfs verification, full C warning
 stacks/register dumps, other MPS/MADT combinations, and the remaining SMP gates
 stay open.  No complete RCU or hot-add parity claim is made.
+
+## Restored artifact after rejected ingress experiment
+
+A rejected uncommitted ingress experiment was reverted.  Rebuilding the committed
+source produced image `2a554534477fbe19744e6cb5c66ad0d6c7999a290256a392f10a019a51b762b0`
+from the same source blob `4f63c327…`; its hash differs from the earlier image
+because the artifact was rebuilt.  `xtask verify` and the valid running
+remove/reinsert differential passed again on this image (`restore-verify.log`
+and `restore-remove-*.log`).  Fresh matrix job `4de08ff55d06` exited 0 with **20/20 DIFF-PASS**.  All eight
+boots completed on attempt 1 with no model panic, offline, or hot-add message;
+raw output is in `restore-matrix-final/`, with `restore-matrix-driver.log`,
+`restore-matrix-job.json`, and `restore-matrix-inputs.txt`.  The rejected ingress
+streams and diff are preserved separately in `../early-notify-gate-20261230/`.

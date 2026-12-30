@@ -1,0 +1,73 @@
+diff --git a/tmp/opencode/ingress-reconstruct/original.rs b/tmp/opencode/ingress-reconstruct/rejected.rs
+index 4f63c327..0f8594c8 100644
+--- a/tmp/opencode/ingress-reconstruct/original.rs
++++ b/tmp/opencode/ingress-reconstruct/rejected.rs
+@@ -19449,6 +19449,12 @@ fn mb36f_acpi_window(zp: usize) {
+         }
+     }
+ 
++    // bus.c:1441-1447 installs the root system notification handler after
++    // acpi_bus_init_irq and before the namespace scan publishes CPU objects.
++    unsafe {
++        F13_SYSTEM_NOTIFY_INSTALLED = true;
++    }
++
+     // ---- L181/L182 (pci_acpi_crs_quirks; iomem_resource.end from
+     // setup.c's phys_bits; the pci= user-precedence legs are gated
+     // above, and dmi_check_system(pci_crs_quirks) needs vendor/board
+@@ -27956,6 +27962,12 @@ static mut F13_NOTIFY_LEN: usize = 0;
+ /// latest drain's errors rather than turning them into a GPE evaluation error.
+ static mut F13_NOTIFY_LAST_ERROR: Option<F13NotificationError> = None;
+ static mut F13_NOTIFY_LAST_OST_ERROR: Option<AcpiErr> = None;
++/// `acpi_gbl_global_notify[ACPI_SYSTEM_HANDLER_LIST]`: installed by
++/// `acpi_bus_init` after `acpi_bus_init_irq` (bus.c:1441-1447).
++static mut F13_SYSTEM_NOTIFY_INSTALLED: bool = false;
++/// `acpi_device` publication for CPU namespace objects.  This is distinct
++/// from the CPU device and processor-driver binding state in F13_PROCESSOR_REG.
++static mut F13_CPU_ACPI_DEV_PRESENT: [bool; base::model::NCPUS] = [false; base::model::NCPUS];
+ /// The `system_state == SYSTEM_RUNNING` predicate used by
+ /// `arch_cpuhp_cleanup_dead_cpu` (smpboot.c:1137-1138).  The other system
+ /// states are not needed by this caller; the running transition is published
+@@ -28595,6 +28607,15 @@ impl exec::RegionOps for F13GpeRegions {
+         // possible/present topology yet.  Validate the actual namespace
+         // object, not the boot CPU count, before queueing its notification.
+         f13_cpu_entry(cpu, b"")?;
++        if value <= 0x7f {
++            // ACPICA ignores Notify with no global/local handler.  The root
++            // system handler also needs an attached acpi_device; device-list
++            // handlers are a separate obligation and are not inferred here.
++            let ready = unsafe { F13_SYSTEM_NOTIFY_INSTALLED && F13_CPU_ACPI_DEV_PRESENT[cpu] };
++            if !ready {
++                return Ok(());
++            }
++        }
+         if unsafe { F13_NOTIFY_LEN } >= F13_NOTIFY_CAPACITY {
+             return Err(AcpiErr::AmlPackageLimit);
+         }
+@@ -29070,6 +29091,14 @@ fn f13_processor_attached(namespace_cpu: usize) -> bool {
+ /// means ACPI_STA_DEFAULT (0xf); a present but disabled device is rejected by
+ /// `acpi_processor_add` before any mapping attempt.
+ fn f13_device_check(cpu: usize) -> Result<(), F13NotificationError> {
++    // acpi_bus_check_add publishes the acpi_device before evaluating _STA.
++    // Keep that object-publication state separate from processor binding.
++    f13_cpu_entry(cpu, b"")?;
++    if cpu < base::model::NCPUS {
++        unsafe {
++            F13_CPU_ACPI_DEV_PRESENT[cpu] = true;
++        }
++    }
+     let status = match f13_cpu_status(cpu, &mut []) {
+         Ok(status) => status,
+         Err(acpi_parse::HotplugStaError::NotFound) => 0x0f,
+@@ -29175,6 +29204,11 @@ fn f13_clear_processor_registration(cpu: usize) {
+         reg.cpu_devices[cpu] = false;
+         reg.bound[cpu] = false;
+     }
++    if cpu < base::model::NCPUS {
++        unsafe {
++            F13_CPU_ACPI_DEV_PRESENT[cpu] = false;
++        }
++    }
+     f13_clear_cpu_presence(cpu);
+ }
+ 

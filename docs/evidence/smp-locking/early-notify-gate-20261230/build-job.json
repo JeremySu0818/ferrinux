@@ -1,0 +1,23 @@
+{
+  "id": "82374b997982",
+  "state": "passed",
+  "started": 1798619485.299238,
+  "head": "90dca606b754c12479e0f6ee3f6601deb36fa369",
+  "snapshot": "live",
+  "why": "Build the early notification ingress candidate",
+  "work": "Rerun the early mask probe and running remove differential",
+  "resume": "Preserve the ingress candidate evidence and decide the next gate",
+  "command": "cargo run --locked -p xtask -- build --milestone early-notify-gate-work --record build-record-early-notify-gate-work-20261230.json",
+  "log": "/tmp/opencode/early-notify-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3716649,
+  "exit": 0,
+  "ended": 1798619498.405845,
+  "delivered_at": 1798619498.649657
+}
