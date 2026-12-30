@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (a9e4fa9c6eae8b96374f17fc411a730372f3ae688e46e72857d17f4ab31ec631)
+# initramfs: /tmp/opencode/rcvpriority-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-RCVPRIORITY:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T22:37:43+00:00

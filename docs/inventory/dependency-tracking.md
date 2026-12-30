@@ -391,6 +391,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   is `DIFF-PASS` at 540 bytes per side. Matrix job `3f48ba6866e6` passed 20/20
   with no retries. Mark behavior and the other gates remain open.
   Evidence: `docs/evidence/smp-locking/netlink-rcvmark-20261231/`.
+- The bounded `SO_RCVPRIORITY` follow-up adds per-socket boolean state and generic
+  set/get routing with pinned `valbool`, short-length, and fault behavior.
+  Focused net-core tests pass 67/67 in debug and release; workspace job
+  `d15e78036587` passed 2,392 tests with no failures or ignored cases. The
+  preserved pre-change differential is intentionally `DIFF-FAIL`. Image
+  `a9e4fa9c…` passes `xtask verify`; the complete live differential is
+  `DIFF-PASS` at 548 bytes per side. Matrix job `6273ee71f5d8` passed 20/20 with
+  no retries. Ancillary priority delivery and the other gates remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-rcvpriority-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

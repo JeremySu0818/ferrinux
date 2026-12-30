@@ -18,22 +18,23 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket SO_RCVMARK completion
+## Current milestone: bounded socket SO_RCVPRIORITY completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; their images, tests, differentials and
-matrices are indexed in `docs/evidence/smp-locking/`. Commit `072b2aa3`
-completed SO_NOFCS. The SO_RCVMARK candidate image `328130197e53…` passes
-`xtask verify`; workspace `b4b712f89b37` passed 2,391 tests; live DIFF-PASS is
-540 bytes per side; matrix `3f48ba6866e6` passed 20/20 with no retries.
-Mark behavior, exact receive-memory accounting, general socket/sysfs,
-allocation failure, listener RCU, CRNG, and remaining SMP/RCU/IRQ/online
-gates stay open. `SO_PRIORITY` still needs live credentials. Next evaluate
-`SO_RCVPRIORITY` or another unblocked option without assuming credentials,
-allocator behavior, or scheduler support.
+matrices are indexed in `docs/evidence/smp-locking/`. Commit `11b7fd3f`
+completed SO_RCVMARK; its verified image, workspace, differential and matrix
+are in `docs/evidence/smp-locking/netlink-rcvmark-20261231/`.
+The SO_RCVPRIORITY candidate image `a9e4fa9c…` passes `xtask verify`; workspace
+`d15e78036587` passed 2,392 tests; live DIFF-PASS is 548 bytes per side; matrix
+`6273ee71f5d8` passed 20/20 with no retries. Next evaluate another unblocked
+socket option without assuming credentials, allocator behavior, or scheduler
+support. Priority ancillary delivery, exact receive-memory accounting, general
+socket/sysfs, allocation failure, listener RCU, CRNG, and remaining SMP/RCU/IRQ/
+online gates stay open. `SO_PRIORITY` still needs live credentials.
 
 ## Dependency closure
 

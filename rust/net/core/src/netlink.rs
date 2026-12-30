@@ -19,6 +19,7 @@ pub const SO_RXQ_OVFL: u32 = 40;
 pub const SO_WIFI_STATUS: u32 = 41;
 pub const SO_NOFCS: u32 = 43;
 pub const SO_RCVMARK: u32 = 75;
+pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;
@@ -262,6 +263,8 @@ pub struct UserNetlinkSocket {
     pub nofcs: bool,
     /// `SOCK_RCVMARK`, controlled by `SO_RCVMARK`.
     pub rcvmark: bool,
+    /// `SOCK_RCVPRIORITY`, controlled by `SO_RCVPRIORITY`.
+    pub rcvpriority: bool,
     pub oob_inline: bool,
     pub reuseaddr: bool,
     pub reuseport: bool,
