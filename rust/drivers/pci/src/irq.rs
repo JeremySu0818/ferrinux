@@ -42,7 +42,7 @@ impl<'a> PirqTable<'a> {
             return None;
         }
         let size = le16(data, 6) as usize;
-        if size < PIRQ_HEADER_LEN || size % PIRQ_SLOT_LEN != 0 || size > data.len() {
+        if size < PIRQ_HEADER_LEN || !size.is_multiple_of(PIRQ_SLOT_LEN) || size > data.len() {
             return None;
         }
         let sum = data[..size]
@@ -148,6 +148,14 @@ pub fn select_router(o: &PciObjects, table: &PirqTable<'_>) -> Option<PirqRouter
     if o.domain != 0 {
         return None;
     }
+    // intel_router_probe refuses the entire platform on 440GX, even
+    // when firmware supplies an otherwise supported PIIX identity.
+    if o.dev_order[..o.ndev].iter().any(|&slot| {
+        let d = &o.devs[slot];
+        d.used && d.vendor == 0x8086 && matches!(d.device, 0x71a0 | 0x71a2)
+    }) {
+        return None;
+    }
     let vendor = table.rtr_vendor();
     if vendor != 0 {
         let wanted_bus = table.rtr_bus();
@@ -169,9 +177,11 @@ pub fn select_router(o: &PciObjects, table: &PirqTable<'_>) -> Option<PirqRouter
                     });
                 }
             }
+            // pirq_try_router falls back to the same device. Only the
+            // zero-vendor branch of pirq_find_router tries other slots.
+            return router_for_slot(o, slot);
         }
-        // A failed table-specific probe falls through to the normal
-        // live-device scan, as in pirq_try_router().
+        return None;
     }
     (0..o.ndev).find_map(|slot| router_for_slot(o, slot))
 }

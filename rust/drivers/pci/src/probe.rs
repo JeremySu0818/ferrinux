@@ -58,7 +58,7 @@
 use crate::direct;
 use crate::{PciIo, PciPrint, PciTable, RawOps};
 use base::devcore::DeviceInit;
-use base::model::{BusType, ClassType, DeviceModel, Did, NONE, PciUeventData};
+use base::model::{BusType, ClassType, DeviceModel, Did, PciUeventData, NONE};
 use kobject::KobjectTable;
 use resource::{ResourceTree, Rid, NIL as RNIL};
 
@@ -285,16 +285,29 @@ pub fn pcibus_class_init(model: &mut DeviceModel, tab: &mut KobjectTable) -> i32
 
 // --- config access ---------------------------------------------------------
 
+const PCIBIOS_BAD_REGISTER_NUMBER: i32 = 0x87;
+
+fn config_aligned(reg: u32, len: u8) -> bool {
+    matches!(len, 1 | 2 | 4) && reg & (u32::from(len) - 1) == 0
+}
+
 /// `pci_bus_read_config_*` via `bus->ops` (drivers/pci/access.c):
 /// route to the F.9b-1 raw ops selected on `PciTable`. Another
 /// selector is the honest -EINVAL (the caller's endstate gates
 /// pin Conf1 before any scan).
 pub fn cfg_read(t: &PciTable, io: &PciIo, bus: u32, devfn: u32, reg: u32, len: u8) -> (i32, u32) {
-    match t.raw_pci_ops {
+    if !config_aligned(reg, len) {
+        // The C wrapper leaves its out parameter untouched in this case.
+        return (PCIBIOS_BAD_REGISTER_NUMBER, 0);
+    }
+    let (rc, data) = match t.raw_pci_ops {
         RawOps::Conf1 => direct::conf1_read(io, 0, bus, devfn, reg, len),
         RawOps::Conf2 => direct::conf2_read(io, 0, bus, devfn, reg, len),
         _ => (-22, 0xffff_ffff),
-    }
+    };
+    // PCI_OP_READ assigns through a pointer of the requested width.
+    let mask = u32::MAX >> (32 - u32::from(len) * 8);
+    (rc, if rc == 0 { data & mask } else { mask })
 }
 
 /// `pci_bus_write_config_*` via `bus->ops->write`.
@@ -307,6 +320,9 @@ pub fn cfg_write(
     len: u8,
     val: u32,
 ) -> i32 {
+    if !config_aligned(reg, len) {
+        return PCIBIOS_BAD_REGISTER_NUMBER;
+    }
     match t.raw_pci_ops {
         RawOps::Conf1 => direct::conf1_write(io, 0, bus, devfn, reg, len, val),
         RawOps::Conf2 => direct::conf2_write(io, 0, bus, devfn, reg, len, val),
@@ -968,31 +984,10 @@ pub fn pci_setup_device(
         return Err(-5); // EIO: caller fails loud (never on q35)
     }
     pci_read_bases(o, t, tree, io, slot_i, bus, devfn);
-    // pci_subsystem_ids: the pinned normal-header leg reads these after
-    // the BARs and deliberately ignores config-read errors. Preserve the
-    // zero-initialized fields on failure instead of inventing an error.
-    let (rc, subsystem_vendor) = cfg_read(
-        t,
-        io,
-        bus as u32,
-        devfn as u32,
-        PCI_SUBSYSTEM_VENDOR_ID as u32,
-        2,
-    );
-    if rc == 0 {
-        o.devs[slot_i].subsystem_vendor = subsystem_vendor as u16;
-    }
-    let (rc, subsystem_device) = cfg_read(
-        t,
-        io,
-        bus as u32,
-        devfn as u32,
-        PCI_SUBSYSTEM_ID as u32,
-        2,
-    );
-    if rc == 0 {
-        o.devs[slot_i].subsystem_device = subsystem_device as u16;
-    }
+    // pci_subsystem_ids keeps PCI_SET_ERROR_RESPONSE on bus failure.
+    let read_id = |reg: u8| cfg_read(t, io, bus as u32, devfn as u32, reg as u32, 2).1 as u16;
+    o.devs[slot_i].subsystem_vendor = read_id(PCI_SUBSYSTEM_VENDOR_ID);
+    o.devs[slot_i].subsystem_device = read_id(PCI_SUBSYSTEM_ID);
     pci_legacy_ide_quirks(o, t, tree, io, slot_i, bus, devfn)
 }
 

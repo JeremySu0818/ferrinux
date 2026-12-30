@@ -29,7 +29,10 @@ pub const ATA_SRST: u8 = 1 << 2;
 pub const ATA_NIEN: u8 = 1 << 1;
 pub const ATA_DEVICE_OBS: u8 = (1 << 7) | (1 << 5);
 pub const ATA_DEV1: u8 = 1 << 4;
+const ATA_CMD_SET_FEATURES: u8 = 0xef;
+const ENOENT: i32 = -2;
 pub const ATA_BUSY: u8 = 1 << 7;
+const ATA_DRDY: u8 = 1 << 6;
 pub const ATA_DF: u8 = 1 << 5;
 pub const ATA_DRQ: u8 = 1 << 3;
 pub const ATA_ERR: u8 = 1;
@@ -52,7 +55,7 @@ pub const ATA_PIO4: u32 = 0x1f;
 pub const ATA_MWDMA12_ONLY: u32 = (1 << 1) | (1 << 2);
 pub const ATA_MWDMA2_ONLY: u32 = 1 << 2;
 pub const ATA_UDMA2: u32 = 0x7;
-pub const ATA_UDMA4: u32 = 0xf;
+pub const ATA_UDMA4: u32 = 0x1f;
 pub const ATA_UDMA5: u32 = 0x3f;
 pub const ATA_UDMA_MASK_40C: u32 = ATA_UDMA2;
 
@@ -164,7 +167,7 @@ fn controller(dev: &PiiXDevice) -> Result<Controller, i32> {
             cable: CablePolicy::Ich,
         },
         0x244a | 0x244b | 0x248a | 0x248b | 0x24c1 | 0x24ca | 0x24cb | 0x24db | 0x245b | 0x25a2
-        | 0x266f => Controller {
+        | 0x266f | 0x2850 => Controller {
             pio_mask: ATA_PIO4,
             mwdma_mask: ATA_MWDMA12_ONLY,
             udma_mask: ATA_UDMA5,
@@ -202,6 +205,7 @@ pub struct PiiXPort {
     pub mwdma_mask: u32,
     pub udma_mask: u32,
     pub cable_40: bool,
+    pub ich: bool,
     pub dummy: bool,
 }
 
@@ -219,6 +223,7 @@ impl PiiXPort {
             mwdma_mask: 0,
             udma_mask: 0,
             cable_40: true,
+            ich: false,
             dummy: true,
         }
     }
@@ -393,6 +398,30 @@ pub fn piix_probe(
         return Err(ENOMEM);
     }
 
+    // Check every port touched by the x86 backend before enabling decode.
+    // A secondary channel adds eight to the common BMDMA base.
+    for (i, &live) in present.iter().enumerate() {
+        if !live {
+            continue;
+        }
+        let cmd = dev.bars[2 * i];
+        let ctl = dev.bars[2 * i + 1];
+        let dma = dev.bars[4];
+        if cmd.flags & IORESOURCE_IO == 0
+            || cmd.len < 8
+            || cmd.start > u64::from(u16::MAX - ATA_REG_STATUS)
+            || ctl.flags & IORESOURCE_IO == 0
+            || ctl.start > u64::from(u16::MAX)
+            || (ctl.start | u64::from(ATA_PCI_CTL_OFS)) - ctl.start >= ctl.len
+            || (dma.present()
+                && (dma.flags & IORESOURCE_IO == 0
+                    || dma.len < 8 * (i as u64 + 1)
+                    || dma.start > u64::from(u16::MAX) - (8 * i as u64 + 7)))
+        {
+            return Err(EINVAL);
+        }
+    }
+
     let (rc, command) = io.cfg_read(PCI_COMMAND, 2);
     if rc != 0 {
         return Err(rc);
@@ -430,21 +459,11 @@ pub fn piix_probe(
         }
         let cmd_bar = dev.bars[i * 2];
         let ctl_bar = dev.bars[i * 2 + 1];
-        if cmd_bar.start > u64::from(u16::MAX)
-            || ctl_bar.start > u64::from(u16::MAX)
-            || (cmd_bar.flags & IORESOURCE_IO) == 0
-            || (ctl_bar.flags & IORESOURCE_IO) == 0
-        {
-            return Err(EINVAL);
-        }
         let cmd = cmd_bar.start as u16;
         // This is a bitwise OR in the pinned helper, not an addition.
         let ctl = ctl_bar.start as u16 | ATA_PCI_CTL_OFS;
         let bmdma = if dev.bars[4].present() {
             let base = dev.bars[4].start + 8 * i as u64;
-            if base > u64::from(u16::MAX) {
-                return Err(EINVAL);
-            }
             base as u16
         } else {
             0
@@ -492,6 +511,7 @@ pub fn piix_probe(
             mwdma_mask,
             udma_mask,
             cable_40,
+            ich: ctrl.cable == CablePolicy::Ich,
             dummy: false,
         };
     }
@@ -632,6 +652,23 @@ fn devchk(io: &mut dyn PataIo, port: &PiiXPort, device: u8) -> bool {
     io.in8(port.cmd + ATA_REG_NSECT) == 0x55 && io.in8(port.cmd + ATA_REG_LBAL) == 0xaa
 }
 
+// Read a non-LBA48 taskfile in ata_sff_tf_read order. The status read
+// acknowledges INTRQ even when the caller only needs the byte count.
+fn read_taskfile(io: &mut dyn PataIo, port: &PiiXPort) -> (u8, u8, u8, u8) {
+    let _ = io.in8(port.cmd + ATA_REG_STATUS);
+    let error = io.in8(port.cmd + ATA_REG_ERROR);
+    let nsect = io.in8(port.cmd + ATA_REG_NSECT);
+    let _ = io.in8(port.cmd + ATA_REG_LBAL);
+    let lbam = io.in8(port.cmd + ATA_REG_LBAM);
+    let lbah = io.in8(port.cmd + ATA_REG_LBAH);
+    let _ = io.in8(port.cmd + ATA_REG_DEVICE);
+    (error, nsect, lbam, lbah)
+}
+
+fn ata_ok(status: u8) -> bool {
+    status & (ATA_BUSY | ATA_DRDY | ATA_DF | ATA_DRQ | ATA_ERR) == ATA_DRDY
+}
+
 fn classify(
     io: &mut dyn PataIo,
     port: &PiiXPort,
@@ -639,12 +676,7 @@ fn classify(
     present: bool,
 ) -> (PataDeviceClass, u8, bool) {
     select_device(io, port, device);
-    let status = io.in8(port.cmd + ATA_REG_STATUS);
-    let error = io.in8(port.cmd + ATA_REG_ERROR);
-    let _nsect = io.in8(port.cmd + ATA_REG_NSECT);
-    let _lbal = io.in8(port.cmd + ATA_REG_LBAL);
-    let lbam = io.in8(port.cmd + ATA_REG_LBAM);
-    let lbah = io.in8(port.cmd + ATA_REG_LBAH);
+    let (error, _, lbam, lbah) = read_taskfile(io, port);
     let diagnostic = error == 0;
     if !(error == 0 || error == 1 || (device == 0 && error == 0x81)) {
         return (PataDeviceClass::None, error, false);
@@ -664,7 +696,7 @@ fn classify(
             class = PataDeviceClass::None;
         }
     }
-    if class == PataDeviceClass::Ata && status == 0 {
+    if raw_class == PataDeviceClass::Ata && io.in8(port.cmd + ATA_REG_STATUS) == 0 {
         class = PataDeviceClass::None;
     }
     (class, error, raw_class == PataDeviceClass::Unknown)
@@ -672,7 +704,7 @@ fn classify(
 
 struct ResetOutcome {
     classes: [PataDeviceClass; 2],
-    present: [bool; 2],
+    diagnostic: [bool; 2],
     unknown: [bool; 2],
 }
 
@@ -692,22 +724,51 @@ fn software_reset(
     // A missing master is a valid empty PATA channel.  Other readiness
     // failures remain visible to the caller.
     match wait_not_busy(io, port, max_polls) {
-        Ok(_) | Err(ENODEV) => {}
+        Ok(_) => {
+            if present[1] {
+                select_device(io, port, 1);
+                for _ in 0..2 {
+                    let nsect = io.in8(port.cmd + ATA_REG_NSECT);
+                    let lbal = io.in8(port.cmd + ATA_REG_LBAL);
+                    if (nsect, lbal) == (1, 1) {
+                        break;
+                    }
+                    io.sleep_ms(50);
+                }
+                match wait_not_busy(io, port, max_polls) {
+                    Ok(_) | Err(ENODEV) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            select_device(io, port, 0);
+            if present[1] {
+                select_device(io, port, 1);
+            }
+            if present[0] {
+                select_device(io, port, 0);
+            }
+        }
+        Err(ENODEV) => {}
         Err(e) => return Err(e),
     }
     let (class0, error0, unknown0) = classify(io, port, 0, present[0]);
-    let (class1, unknown1) = if error0 != 0x81 {
-        let (class, _, unknown) = classify(io, port, 1, present[1]);
-        (class, unknown)
+    let (class1, error1, unknown1) = if error0 != 0x81 {
+        classify(io, port, 1, present[1])
     } else {
-        (PataDeviceClass::None, false)
+        (PataDeviceClass::None, 1, false)
     };
-    // Postreset leaves the device control register at its normal value;
-    // polling commands below assert NIEN only while they own the channel.
-    io.out8(port.ctl, ATA_DEVCTL_OBS);
+    if class0 != PataDeviceClass::None {
+        select_device(io, port, 1);
+    }
+    if class1 != PataDeviceClass::None {
+        select_device(io, port, 0);
+    }
+    if class0 != PataDeviceClass::None || class1 != PataDeviceClass::None {
+        io.out8(port.ctl, ATA_DEVCTL_OBS);
+    }
     Ok(ResetOutcome {
         classes: [class0, class1],
-        present,
+        diagnostic: [error0 == 0, error1 == 0],
         unknown: [unknown0, unknown1],
     })
 }
@@ -717,23 +778,24 @@ fn load_taskfile(
     port: &PiiXPort,
     device: u8,
     command: u8,
-    byte_count: Option<(u8, u8)>,
+    [feature, nsect, lbam, lbah]: [u8; 4],
     max_polls: u32,
 ) -> Result<(), i32> {
+    wait_not_busy(io, port, max_polls)?;
     select_device(io, port, device);
     wait_not_busy(io, port, max_polls)?;
     io.out8(port.ctl, ATA_DEVCTL_OBS | ATA_NIEN);
-    io.out8(port.cmd + ATA_REG_ERROR, 0); // feature
-    io.out8(port.cmd + ATA_REG_NSECT, 0);
+    wait_not_busy(io, port, max_polls)?;
+    io.out8(port.cmd + ATA_REG_ERROR, feature);
+    io.out8(port.cmd + ATA_REG_NSECT, nsect);
     io.out8(port.cmd + ATA_REG_LBAL, 0);
-    let (lbam, lbah) = byte_count.unwrap_or((0, 0));
     io.out8(port.cmd + ATA_REG_LBAM, lbam);
     io.out8(port.cmd + ATA_REG_LBAH, lbah);
     io.out8(
         port.cmd + ATA_REG_DEVICE,
         ATA_DEVICE_OBS | if device == 0 { 0 } else { ATA_DEV1 },
     );
-    pause(io, port);
+    wait_not_busy(io, port, max_polls)?;
     io.out8(port.cmd + ATA_REG_COMMAND, command);
     pause(io, port);
     Ok(())
@@ -781,7 +843,7 @@ fn write_data32(io: &mut dyn PataIo, port: &PiiXPort, data: &[u8]) -> Result<(),
         }
         offset += count;
     }
-    pause(io, port);
+    let _ = io.in8(port.ctl); // ata_sff_sync after sending CDB
     Ok(())
 }
 
@@ -790,14 +852,15 @@ fn identify(
     port: &PiiXPort,
     device: u8,
     class: PataDeviceClass,
+    diagnostic: bool,
     max_polls: u32,
-) -> Result<[u8; 512], i32> {
+) -> Result<Option<[u8; 512]>, i32> {
     let command = match class {
         PataDeviceClass::Ata => ATA_CMD_ID_ATA,
         PataDeviceClass::Atapi => ATA_CMD_ID_ATAPI,
         _ => return Err(ENODEV),
     };
-    load_taskfile(io, port, device, command, None, max_polls)?;
+    load_taskfile(io, port, device, command, [0; 4], max_polls)?;
     let mut out = [0u8; 512];
     let mut offset = 0usize;
     for _ in 0..max_polls {
@@ -806,6 +869,18 @@ fn identify(
             io.udelay(1);
             continue;
         }
+        if status & ATA_DRQ == 0 && (diagnostic || status & (ATA_ERR | ATA_DF) == 0) {
+            // AC_ERR_NODEV_HINT becomes -ENOENT. The port, including
+            // its other device, survives. Acknowledge and thaw the SFF
+            // channel before the next IDENTIFY.
+            io.out8(port.ctl, ATA_DEVCTL_OBS | ATA_NIEN);
+            let _ = io.in8(port.cmd + ATA_REG_STATUS);
+            let _ = read_taskfile(io, port);
+            let _ = io.in8(port.cmd + ATA_REG_STATUS);
+            io.out8(port.ctl, ATA_DEVCTL_OBS);
+            wait_not_busy(io, port, max_polls)?;
+            return Ok(None);
+        }
         if status & (ATA_ERR | ATA_DF) != 0 {
             return Err(EIO);
         }
@@ -813,11 +888,31 @@ fn identify(
             while offset < out.len() {
                 read_data32(io, port, &mut out, &mut offset)?;
             }
-            let final_status = wait_not_busy(io, port, max_polls)?;
-            if final_status & (ATA_ERR | ATA_DF) != 0 {
-                return Err(EIO);
+            let _ = io.in8(port.ctl);
+            for _ in 0..max_polls {
+                let status = io.in8(port.cmd + ATA_REG_STATUS);
+                if status == 0xff {
+                    return Err(ENODEV);
+                }
+                if status & (ATA_BUSY | ATA_DRQ) != 0 {
+                    io.udelay(1);
+                    continue;
+                }
+                if !ata_ok(status) {
+                    return Err(EIO);
+                }
+                // ata_dev_read_id checks the command class before publication.
+                let config = u16::from_le_bytes([out[0], out[1]]);
+                let word83 = u16::from_le_bytes([out[166], out[167]]);
+                let ata = config & 0x8000 == 0;
+                if (class == PataDeviceClass::Ata && !ata && !crate::is_cfa(config, word83))
+                    || (class == PataDeviceClass::Atapi && ata)
+                {
+                    return Err(EINVAL);
+                }
+                return Ok(Some(out));
             }
-            return Ok(out);
+            return Err(ETIMEDOUT);
         }
         return Err(EIO);
     }
@@ -835,6 +930,194 @@ fn configure_identify(data: &[u8; 512], port: &PiiXPort) -> IdentifyData {
     id
 }
 
+#[derive(Clone, Copy)]
+struct TransferMode {
+    pio: u8,
+    xfer: u8,
+    iordy: bool,
+    ata: bool,
+}
+
+fn config(io: &mut dyn PataIo, reg: u32, len: u8) -> Result<u32, i32> {
+    let (rc, value) = io.cfg_read(reg, len);
+    if rc != 0 {
+        Err(rc)
+    } else {
+        Ok(value)
+    }
+}
+
+fn write_config(io: &mut dyn PataIo, reg: u32, len: u8, value: u32) -> Result<(), i32> {
+    let rc = io.cfg_write(reg, len, value);
+    if rc != 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
+}
+
+// ata_piix.c piix_set_timings. The BSP owns config space throughout
+// probe. Preserve the other drive's control and recovery fields.
+fn set_timings(
+    io: &mut dyn PataIo,
+    port: &PiiXPort,
+    dev: u8,
+    mode: TransferMode,
+    pio: u8,
+) -> Result<(), i32> {
+    let timing = [0, 0, 4, 9, 11][pio as usize];
+    let control = u32::from(pio >= 2)
+        | u32::from(mode.iordy) << 1
+        | u32::from(mode.ata) << 2
+        | u32::from(mode.pio < pio) << 3;
+    let reg = 0x40 + 2 * port.port_no;
+    let master = config(io, reg, 2)? | 0x4000;
+    if dev == 0 {
+        write_config(
+            io,
+            reg,
+            2,
+            (master & 0xccf0) | control | ((timing >> 2) << 12) | ((timing & 3) << 8),
+        )?;
+    } else {
+        let shift = 4 * port.port_no;
+        let slave = config(io, 0x44, 1)?;
+        write_config(io, reg, 2, (master & 0xff0f) | (control << 4))?;
+        write_config(io, 0x44, 1, (slave & !(15 << shift)) | (timing << shift))?;
+    }
+    if port.udma_mask != 0 {
+        let enable = config(io, 0x48, 1)?;
+        write_config(
+            io,
+            0x48,
+            1,
+            enable & !(1 << (2 * port.port_no + u32::from(dev))),
+        )?;
+    }
+    Ok(())
+}
+
+fn set_dma(io: &mut dyn PataIo, port: &PiiXPort, dev: u8, mode: TransferMode) -> Result<(), i32> {
+    if mode.xfer < 0x20 {
+        return Ok(());
+    }
+    if mode.xfer < 0x40 {
+        return set_timings(io, port, dev, mode, [0, 3, 4][(mode.xfer - 0x20) as usize]);
+    }
+    let index = 2 * port.port_no + u32::from(dev);
+    let udma = u32::from(mode.xfer - 0x40);
+    let enable = config(io, 0x48, 1)?;
+    let speed = udma.min(2 - (udma & 1));
+    let timing = config(io, 0x4a, 2)?;
+    write_config(
+        io,
+        0x4a,
+        2,
+        (timing & !(3 << (4 * index))) | (speed << (4 * index)),
+    )?;
+    if port.ich {
+        let clock = match udma {
+            5 => 0x1000,
+            3 | 4 => 1,
+            _ => 0,
+        };
+        let ideconf = config(io, 0x54, 2)?;
+        write_config(
+            io,
+            0x54,
+            2,
+            (ideconf & !(0x1001 << index)) | (clock << index),
+        )?;
+    }
+    write_config(io, 0x48, 1, enable | (1 << index))
+}
+
+fn serial(id: &[u8; 512]) -> [u8; 20] {
+    let mut bytes = [0; 20];
+    for (i, b) in bytes.iter_mut().enumerate() {
+        *b = id[20 + (i ^ 1)];
+    }
+    let mut n = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    while n > 0 && bytes[n - 1] == b' ' {
+        n -= 1;
+    }
+    bytes[n..].fill(0);
+    bytes
+}
+
+// ata_set_mode uses separate passes over the enabled devices. A second
+// IDENTIFY is private until ata_dev_same_device accepts model and serial.
+fn set_modes(
+    io: &mut dyn PataIo,
+    port: &PiiXPort,
+    devices: &mut [PiiXDeviceState; 2],
+    diagnostic: [bool; 2],
+    max_polls: u32,
+) -> Result<(), i32> {
+    let mut modes = [None; 2];
+    for (dev, state) in devices.iter().enumerate() {
+        if !state.present {
+            continue;
+        }
+        let mask = configure_identify(&state.identify, port).configured_mask;
+        let Some(pio) = (mask & 0x1f).checked_ilog2() else {
+            return Err(EINVAL);
+        };
+        let xfer = if let Some(u) = ((mask >> 12) & 0x3f).checked_ilog2() {
+            0x40 + u
+        } else if let Some(m) = ((mask >> 7) & 7).checked_ilog2() {
+            0x20 + m
+        } else {
+            8 + pio
+        };
+        let mode = TransferMode {
+            pio: pio as u8,
+            xfer: xfer as u8,
+            iordy: pio > 2 || state.identify[99] & 8 != 0,
+            ata: state.class == PataDeviceClass::Ata,
+        };
+        set_timings(io, port, dev as u8, mode, mode.pio)?;
+        modes[dev] = Some(mode);
+    }
+    for (dev, mode) in modes.iter().enumerate() {
+        if let Some(mode) = mode {
+            set_dma(io, port, dev as u8, *mode)?;
+        }
+    }
+    for (dev, state) in devices.iter_mut().enumerate() {
+        let Some(mode) = modes[dev] else {
+            continue;
+        };
+        if mode.iordy {
+            load_taskfile(
+                io,
+                port,
+                dev as u8,
+                ATA_CMD_SET_FEATURES,
+                [3, mode.xfer, 0, 0],
+                max_polls,
+            )?;
+            let status = wait_not_busy(io, port, max_polls)?;
+            if !ata_ok(status) {
+                return Err(EIO);
+            }
+            io.out8(port.ctl, ATA_DEVCTL_OBS);
+            wait_not_busy(io, port, max_polls)?;
+        }
+        let data = identify(io, port, dev as u8, state.class, diagnostic[dev], max_polls)?
+            .ok_or(ENOENT)?;
+        let old = crate::parse_identify(&state.identify);
+        let new = crate::parse_identify(&data);
+        if old.model[..old.model_len] != new.model[..new.model_len]
+            || serial(&state.identify) != serial(&data)
+        {
+            return Err(ENODEV);
+        }
+        state.identify = data;
+    }
+    Ok(())
+}
+
 /// Reset and identify the devices on prepared PIIX channels.  Boot probing
 /// is quiet after the initial identification line; a software reset does
 /// not set `ATA_EHI_DID_HARDRESET`, so no `configured for` line is emitted.
@@ -848,9 +1131,12 @@ pub fn piix_probe_ports(
         if port.dummy {
             continue;
         }
+        if port.port_no > 1 {
+            return Err(EINVAL);
+        }
         let ResetOutcome {
             classes,
-            present,
+            diagnostic,
             unknown,
         } = software_reset(io, &port, max_polls)?;
         for &is_unknown in unknown.iter() {
@@ -858,24 +1144,40 @@ pub fn piix_probe_ports(
                 out.push(unknown_device_line(port.port_no))?;
             }
         }
-        for device in 0..2u8 {
-            let class = classes[device as usize];
-            let mut state = PiiXDeviceState::empty();
-            state.class = class;
-            state.present = present[device as usize] && class != PataDeviceClass::None;
-            if class == PataDeviceClass::Ata || class == PataDeviceClass::Atapi {
-                state.identify = identify(io, &port, device, class, max_polls)?;
-                let id = configure_identify(&state.identify, &port);
-                let lines = crate::ata_dev_info_lines(port.port_no, &id);
-                out.push(lines[0])?;
-                if id.knobble {
-                    out.push(lines[1])?;
-                }
-                // `ata_dev_set_mode` is quiet for this boot soft reset;
-                // lines[2] is intentionally not emitted.
+        // libata-eh reads IDENTIFY in reverse to release PDIAG before
+        // configuring devices in forward order. Device checks at reset
+        // can respond for an empty slot and cannot establish presence.
+        for device in (0..2).rev() {
+            let class = classes[device];
+            if class == PataDeviceClass::None {
+                continue;
             }
-            out.devices[port_no][device as usize] = state;
+            if let Some(data) = identify(
+                io,
+                &port,
+                device as u8,
+                class,
+                diagnostic[device],
+                max_polls,
+            )? {
+                out.devices[port_no][device] = PiiXDeviceState {
+                    class,
+                    present: true,
+                    identify: data,
+                };
+            }
         }
+        for device in 0..2 {
+            let state = &out.devices[port_no][device];
+            if !state.present {
+                continue;
+            }
+            let mut id = configure_identify(&state.identify, &port);
+            id.is_atapi = state.class == PataDeviceClass::Atapi;
+            let lines = crate::device_info_lines(port.port_no, device as u8, &id);
+            out.push(lines[0])?;
+        }
+        set_modes(io, &port, &mut out.devices[port_no], diagnostic, max_polls)?;
     }
     Ok(out)
 }
@@ -908,93 +1210,44 @@ pub fn piix_atapi_command(
         port,
         device,
         ATA_CMD_PACKET,
-        Some((byte_count as u8, (byte_count >> 8) as u8)),
+        [0, 0, byte_count as u8, (byte_count >> 8) as u8],
         max_polls,
     )?;
-    // Wait for the device to request the CDB.
-    let mut status = 0u8;
-    let mut ready = false;
-    for _ in 0..max_polls {
-        status = io.in8(port.cmd + ATA_REG_STATUS);
-        if status & ATA_BUSY != 0 {
-            io.udelay(1);
-            continue;
-        }
-        if status & (ATA_ERR | ATA_DF) != 0 {
-            return Err(EIO);
-        }
-        if status & ATA_DRQ != 0 {
-            ready = true;
-            break;
-        }
-        if wire_len == 0 {
-            return Ok([0u8; 256]);
-        }
+    // HSM_ST_FIRST always sends a CDB, including ATAPI_PROT_NODATA.
+    let first = wait_not_busy(io, port, max_polls)?;
+    if first & (ATA_ERR | ATA_DF | ATA_DRQ) != ATA_DRQ {
         return Err(EIO);
-    }
-    if !ready {
-        return Err(ETIMEDOUT);
     }
     write_data32(io, port, cdb)?;
 
     let mut out = [0u8; 256];
-    let mut transferred = 0usize;
-    while transferred < wire_len {
-        let mut got_status = false;
-        for _ in 0..max_polls {
-            status = io.in8(port.cmd + ATA_REG_STATUS);
-            if status & ATA_BUSY != 0 {
-                io.udelay(1);
-                continue;
-            }
-            got_status = true;
-            break;
-        }
-        if !got_status {
-            return Err(ETIMEDOUT);
+    let mut transferred = 0;
+    loop {
+        let status = wait_not_busy(io, port, max_polls)?;
+        if transfer_len == 0 || status & ATA_DRQ == 0 {
+            // HSM_ST_LAST tests this same status, even for short replies.
+            return if ata_ok(status) { Ok(out) } else { Err(EIO) };
         }
         if status & (ATA_ERR | ATA_DF) != 0 {
             return Err(EIO);
         }
-        if status & ATA_DRQ == 0 {
-            if transferred == 0 {
-                return Err(EIO);
-            }
-            // `scsi_execute_cmd` zero-filled the request buffer before
-            // PACKET.  A device may return a short response and finish
-            // with DRQ clear; the untouched tail remains zero.
-            break;
-        }
-        // Read the ATAPI interrupt-reason and byte-count registers after
-        // the status read (which also clears the INTRQ latch).
-        let reason = io.in8(port.cmd + ATA_REG_NSECT);
-        let count = u16::from(io.in8(port.cmd + ATA_REG_LBAM))
-            | (u16::from(io.in8(port.cmd + ATA_REG_LBAH)) << 8);
-        if reason & 1 != 0 || count == 0 || count as usize > wire_len - transferred {
+        let (_, reason, lo, hi) = read_taskfile(io, port);
+        let bytes = usize::from(u16::from_le_bytes([lo, hi]));
+        if reason & 3 != 2 || bytes == 0 {
             return Err(EIO);
         }
-        // ATAPI_IO=0 means device-to-host for a read command.  All
-        // callers in this boot path are reads; reject a direction change.
-        if reason & 2 == 0 {
+
+        // __atapi_pio_bytes advances the scatterlist by the logical
+        // count, but subtracts the rounded bus transfer from this phase.
+        // Consume the available prefix before reporting excess data.
+        let count = bytes.min(transfer_len - transferred);
+        let end = transferred + count;
+        while transferred < end {
+            read_data32(io, port, &mut out[..end], &mut transferred)?;
+        }
+        if bytes > count.next_multiple_of(2) {
             return Err(EIO);
         }
-        let mut chunk = [0u8; 256];
-        let mut offset = 0usize;
-        while offset < count as usize {
-            read_data32(io, port, &mut chunk[..count as usize], &mut offset)?;
-        }
-        let take = count as usize;
-        if transferred + take > out.len() {
-            return Err(EIO);
-        }
-        out[transferred..transferred + take].copy_from_slice(&chunk[..take]);
-        transferred += take;
-        pause(io, port);
+        let _ = io.in8(port.ctl); // ata_sff_sync
     }
-    // Drain the final non-data status and preserve device errors.
-    let final_status = wait_not_busy(io, port, max_polls)?;
-    if final_status & (ATA_ERR | ATA_DF) != 0 {
-        return Err(EIO);
-    }
-    Ok(out)
 }

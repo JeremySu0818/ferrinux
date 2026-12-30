@@ -4,7 +4,7 @@ The range inventory covers 85 commits and 4,146 paths (69 kernel, 55 validation,
 11 build, 19 contracts, four guidance and 3,988 evidence). This is a partial
 review. Remaining work includes intermediate patches and the full call chains
 for SLUB/RCU, hotplug, AML, initrd, MPS/PIC, CPU capabilities, early options,
-PCI, ATA and other devices. Historical evidence does not verify those paths
+PCI, ATA and other devices beyond the cases below. Historical evidence does not verify those paths
 on this candidate.
 
 ## Netlink and init memory
@@ -96,3 +96,33 @@ type 5 ELCR short-circuit order. Type 2 still lacks an IRQ0 cfg. The pin
 reads cfg->vector at io_apic.c:2086, while f7b_check_timer stops with
 timer-no-cfg. Keep the external fault discrepancy open. The SLUB delivery
 claim flags and unwind guard still need a full concurrent caller review.
+
+## Legacy PC storage and PCI
+
+On c6af1393, before.log shows eight failed ATA cases. The first repair
+(a6e3609d, RUN-ata) passed Q35 but stopped on the empty secondary slave
+on PC. Linux treats the no-data IDENTIFY as a missing device and probes
+in reverse order before configuring forward (libata-eh.c:3317-3428).
+See before2.log for that case, explicit PIRQ slot fallback and the Intel
+440GX exclusion, before3.log for PCI alignment and failure responses.
+The bus read wrapper now returns all ones at the requested width, which
+pci_subsystem_ids retains. Unaligned calls have no valid output.
+
+Image ca9e0ae1 (RUN-piix) matched ten PC serial messages but missed SET
+FEATURES and the second IDENTIFY. See before4.log for host mode and swap
+failures. The final image 52fe29f2 (RUN-mode) passed 2,319 workspace tests,
+xtask verify and 20/20 Q35 checks on first attempts. Cargo fmt and Clippy
+passed for drivers-ata and pci with 74 tests in each profile.
+
+Extract pc-results.tar.gz and run python3 compare.py there. Both serial
+files reached orderly shutdown. On QEMU pc, qemu64, 2048 MiB, four CPUs
+and the same noioapic-all-enabled.cpio, pinned eed554fa and Rust matched
+the ten messages, first six commands from IDENTIFY, transfer mode fields
+and both 512-byte buffers. The original reference stdio capture truncated.
+The file-backed serial and IDE traces are the comparison inputs.
+
+The host tests distinguish bit 15 from removable bit 7, cap odd PIO reads
+at logical length and observe the consumed prefix on overflow. Single-BSP
+config access, one inline request buffer and polling remain bounded. Full
+DMA, subsequent SCSI traffic, retry quirks, concurrent hotplug, IRQ and
+probe cleanup, other routers and hardware timing remain open.

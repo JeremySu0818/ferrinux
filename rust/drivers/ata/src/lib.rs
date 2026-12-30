@@ -947,7 +947,7 @@ pub fn ata_xfer_mode_string(xfer_mask: u32) -> &'static str {
 /// Decode the IDENTIFY block (512 bytes, little-endian words):
 /// model id[27..46] (byte-swapped pairs), fw rev id[23..26],
 /// transfer masks via `ata_id_xfermask`. The ATAPI class is
-/// word 0 bit 7. `configured_mask` applies the ahci port
+/// word 0 bit 15 (bit 7 marks removable media). `configured_mask` applies the ahci port
 /// intersection (ATA_PIO4 / ATA_UDMA6, ahci.c board_ahci)
 /// and the `ata_dev_knobble` bridge-limits cap (ATA_UDMA5)
 /// for a non-SATA device on a SATA cable.
@@ -961,6 +961,7 @@ pub fn parse_identify(data: &[u8; 512]) -> IdentifyData {
         model[mlen + 1] = (v & 0xff) as u8;
         mlen += 2;
     }
+    mlen = model.iter().position(|&b| b == 0).unwrap_or(mlen);
     while mlen > 0 && model[mlen - 1] == b' ' {
         mlen -= 1;
     }
@@ -972,6 +973,7 @@ pub fn parse_identify(data: &[u8; 512]) -> IdentifyData {
         fw[flen + 1] = (v & 0xff) as u8;
         flen += 2;
     }
+    flen = fw.iter().position(|&b| b == 0).unwrap_or(flen);
     while flen > 0 && fw[flen - 1] == b' ' {
         flen -= 1;
     }
@@ -997,8 +999,13 @@ pub fn parse_identify(data: &[u8; 512]) -> IdentifyData {
         xfer_mask,
         configured_mask: configured,
         knobble,
-        is_atapi: (word(0) & 0x0080) != 0,
+        is_atapi: word(0) & 0x8000 != 0 && !is_cfa(word(0), word(83)),
     }
+}
+
+// ata_id_is_cfa accepts two traditional encodings and the CFA feature set.
+fn is_cfa(config: u16, command_set_2: u16) -> bool {
+    matches!(config, 0x848a | 0x844a) || command_set_2 & 0xc004 == 0x4004
 }
 
 /// The three device prints for an up port with a device:
@@ -1006,6 +1013,11 @@ pub fn parse_identify(data: &[u8; 512]) -> IdentifyData {
 /// `applying bridge limits` (SATA-cable ATAPI knobble) +
 /// `configured for <mode>`.
 pub fn ata_dev_info_lines(port_no: u32, id: &IdentifyData) -> [ProbeLine; 3] {
+    device_info_lines(port_no, 0, id)
+}
+
+fn device_info_lines(port_no: u32, device: u8, id: &IdentifyData) -> [ProbeLine; 3] {
+    let prefix = [b'.', b'0', b'0' + device, b':', b' '];
     let mut b = [0u8; 192];
     let mut n = 0usize;
     append(&mut b, &mut n, b"ata");
@@ -1014,7 +1026,7 @@ pub fn ata_dev_info_lines(port_no: u32, id: &IdentifyData) -> [ProbeLine; 3] {
         let ln = push_u32(&mut tmp, port_no + 1);
         append(&mut b, &mut n, &tmp[..ln]);
     }
-    append(&mut b, &mut n, b".00: ");
+    append(&mut b, &mut n, &prefix);
     if id.is_atapi {
         append(&mut b, &mut n, b"ATAPI: ");
     } else {
@@ -1039,7 +1051,8 @@ pub fn ata_dev_info_lines(port_no: u32, id: &IdentifyData) -> [ProbeLine; 3] {
         let ln = push_u32(&mut tmp, port_no + 1);
         append(&mut b2, &mut n, &tmp[..ln]);
     }
-    append(&mut b2, &mut n, b".00: applying bridge limits");
+    append(&mut b2, &mut n, &prefix);
+    append(&mut b2, &mut n, b"applying bridge limits");
     let line2 = ProbeLine::from_slice(&b2[..n]);
 
     let mut b3 = [0u8; 192];
@@ -1050,7 +1063,8 @@ pub fn ata_dev_info_lines(port_no: u32, id: &IdentifyData) -> [ProbeLine; 3] {
         let ln = push_u32(&mut tmp, port_no + 1);
         append(&mut b3, &mut n, &tmp[..ln]);
     }
-    append(&mut b3, &mut n, b".00: configured for ");
+    append(&mut b3, &mut n, &prefix);
+    append(&mut b3, &mut n, b"configured for ");
     append(
         &mut b3,
         &mut n,

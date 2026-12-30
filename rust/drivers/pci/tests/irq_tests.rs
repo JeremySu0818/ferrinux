@@ -83,3 +83,45 @@ fn router_selection_uses_live_device_order() {
     o.devs[0].device = 0xffff;
     assert!(select_router(&o, &fallback).is_none());
 }
+
+fn two_routers() -> PciObjects {
+    let mut o = PciObjects::NEW;
+    o.ndev = 2;
+    for i in 0..2 {
+        o.dev_order[i] = i;
+        o.devs[i] = pci::probe::PciDevRec {
+            used: true,
+            devfn: 8 * i as u8,
+            vendor: 0x8086,
+            device: 0x7110,
+            ..PCIDEV_ZERO
+        };
+    }
+    o
+}
+
+#[test]
+fn explicit_router_never_falls_back_to_another_slot() {
+    let mut o = two_routers();
+    let mut bytes = table();
+    bytes[14..16].copy_from_slice(&0xffffu16.to_le_bytes());
+    let sum = bytes.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    bytes[31] = bytes[31].wrapping_sub(sum);
+    let t = PirqTable::parse(&bytes).unwrap();
+    assert_eq!(select_router(&o, &t).unwrap().slot, 1);
+    o.devs[1].devfn = 16;
+    assert!(select_router(&o, &t).is_none());
+}
+
+#[test]
+fn intel_440gx_excludes_the_piix_router() {
+    let mut o = two_routers();
+    let bytes = table();
+    let t = PirqTable::parse(&bytes).unwrap();
+    for id in [0x71a0, 0x71a2] {
+        o.devs[0].device = id;
+        assert!(select_router(&o, &t).is_none());
+    }
+    o.devs[0].vendor = 0x1234;
+    assert_eq!(select_router(&o, &t).unwrap().slot, 1);
+}

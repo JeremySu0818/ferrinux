@@ -71,7 +71,7 @@ fn parse_identify_golden() {
         data[2 * i] = (v & 0xff) as u8;
         data[2 * i + 1] = (v >> 8) as u8;
     };
-    word(0, 0x0080); // ATAPI class
+    word(0, 0x8580); // ATAPI CD-ROM with removable media
                      // Model "QEMU DVD-ROM" (byte-swapped pairs, space-padded
                      // to the full 40-byte field like real IDENTIFY data).
     let mut model_full = [b' '; 40];

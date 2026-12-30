@@ -5,6 +5,10 @@ const SECONDARY: u16 = 0x170;
 
 struct Channel {
     selected: usize,
+    phantom: bool,
+    changed_serial: bool,
+    modes: Vec<u8>,
+    ids: Vec<(usize, u8)>,
     shadow: [[u8; 8]; 2],
     present: [bool; 2],
     identify: [[u8; 512]; 2],
@@ -13,6 +17,9 @@ struct Channel {
     identify_active: bool,
     packet_active: bool,
     expect_cdb: bool,
+    cdb_status: u8,
+    completion: u8,
+    packet_reads: Vec<u16>,
     cdb: Vec<u8>,
 }
 
@@ -20,6 +27,10 @@ impl Channel {
     fn new(present: [bool; 2]) -> Self {
         Self {
             selected: 0,
+            phantom: false,
+            changed_serial: false,
+            modes: Vec::new(),
+            ids: Vec::new(),
             shadow: [[0; 8]; 2],
             present,
             identify: [[0; 512]; 2],
@@ -28,6 +39,9 @@ impl Channel {
             identify_active: false,
             packet_active: false,
             expect_cdb: false,
+            cdb_status: 0x48,
+            completion: 0x40,
+            packet_reads: Vec::new(),
             cdb: Vec::new(),
         }
     }
@@ -53,6 +67,9 @@ impl Channel {
                 self.shadow[device][7] = 0;
             }
         }
+        if self.phantom {
+            self.shadow[1][1] = 0;
+        }
         self.selected = 0;
         self.identify_active = false;
         self.packet_active = false;
@@ -64,12 +81,12 @@ impl Channel {
     fn finish_if_done(&mut self) {
         if self.identify_active && self.data_pos >= 512 {
             self.identify_active = false;
-            self.shadow[self.selected][7] = 0x40;
+            self.shadow[self.selected][7] = self.completion;
             self.shadow[self.selected][1] = 0;
         }
         if self.packet_active && self.data_pos >= self.data.len() {
             self.packet_active = false;
-            self.shadow[self.selected][7] = 0x40;
+            self.shadow[self.selected][7] = self.completion;
             self.shadow[self.selected][1] = 0;
         }
     }
@@ -96,6 +113,7 @@ impl Channel {
 struct FakePata {
     command: u32,
     iocfg: u32,
+    writes: Vec<(u32, u8, u32)>,
     channels: [Channel; 2],
 }
 
@@ -106,6 +124,7 @@ impl FakePata {
         Self {
             command: 0,
             iocfg: 0,
+            writes: Vec::new(),
             channels: [Channel::new([false, false]), secondary],
         }
     }
@@ -129,6 +148,7 @@ impl PataIo for FakePata {
     }
 
     fn cfg_write(&mut self, reg: u32, _len: u8, val: u32) -> i32 {
+        self.writes.push((reg, _len, val));
         if reg == PCI_COMMAND {
             self.command = val;
         }
@@ -151,10 +171,13 @@ impl PataIo for FakePata {
         if offset > 7 {
             return 0xff;
         }
-        if !channel.present[channel.selected] && (offset == 2 || offset == 3) {
+        if !channel.phantom && !channel.present[channel.selected] && (offset == 2 || offset == 3) {
             return 0xff;
         }
         channel.finish_if_done();
+        if channel.packet_active {
+            channel.packet_reads.push(port - base);
+        }
         if channel.packet_active && (offset == 2 || offset == 4 || offset == 5) {
             let remaining = channel.data.len() - channel.data_pos;
             return match offset {
@@ -198,16 +221,29 @@ impl PataIo for FakePata {
         if offset == 7 {
             match val {
                 ATA_CMD_ID_ATA | ATA_CMD_ID_ATAPI => {
+                    channel.ids.push((channel.selected, val));
+                    if channel.phantom && channel.selected == 1 {
+                        channel.shadow[1][7] = 0;
+                        return;
+                    }
                     channel.data = channel.identify[channel.selected].to_vec();
+                    if channel.changed_serial && channel.ids.len() > 1 {
+                        channel.data[21] = b'X';
+                    }
                     channel.data_pos = 0;
                     channel.identify_active = true;
                     channel.shadow[channel.selected][7] = 0x48;
                     channel.shadow[channel.selected][1] = 0;
                 }
+                0xef => {
+                    assert_eq!(channel.shadow[channel.selected][1], 3);
+                    channel.modes.push(channel.shadow[channel.selected][2]);
+                    channel.shadow[channel.selected][7] = 0x50;
+                }
                 ATA_CMD_PACKET => {
                     channel.cdb.clear();
                     channel.expect_cdb = true;
-                    channel.shadow[channel.selected][7] = 0x48;
+                    channel.shadow[channel.selected][7] = channel.cdb_status;
                 }
                 _ => {
                     channel.shadow[channel.selected][1] = 0x04;
@@ -311,7 +347,7 @@ fn put_word(data: &mut [u8; 512], index: usize, value: u16) {
 
 fn identify_response() -> [u8; 512] {
     let mut data = [0u8; 512];
-    put_word(&mut data, 0, 0x0080);
+    put_word(&mut data, 0, 0x8580);
     let mut model = [b' '; 40];
     model[..12].copy_from_slice(b"QEMU DVD-ROM");
     for i in 0..20 {
@@ -469,4 +505,185 @@ fn missing_bars_are_not_a_successful_host() {
     let mut scsi = ScsiHostRegistry::new();
     assert_eq!(piix_probe(&mut io, &dev, &mut scsi).err(), Some(ENODEV));
     assert_eq!(io.command, 0);
+}
+
+fn packet_fixture() -> (FakePata, PiiXPort, [u8; 12]) {
+    let mut io = FakePata::new();
+    let reg = piix_probe(&mut io, &piix_device(), &mut ScsiHostRegistry::new()).unwrap();
+    let mut cdb = [0; 12];
+    cdb[0] = SCSI_OP_INQUIRY;
+    cdb[4] = 36;
+    (io, reg.ports[1], cdb)
+}
+
+#[test]
+fn packet_requires_cdb_even_without_data() {
+    let (mut io, port, _) = packet_fixture();
+    io.channels[1].cdb_status = 0x40;
+    assert_eq!(
+        piix_atapi_command(&mut io, &port, 0, &[0; 12], 0, 10).err(),
+        Some(EIO)
+    );
+    assert!(io.channels[1].cdb.is_empty());
+}
+
+#[test]
+fn packet_terminal_status_and_retry() {
+    let (mut io, port, cdb) = packet_fixture();
+    for status in [0, 0x48, 0x41, 0x60] {
+        io.channels[1].completion = status;
+        assert_eq!(
+            piix_atapi_command(&mut io, &port, 0, &cdb, 36, 10).err(),
+            Some(EIO),
+            "{status:#x}"
+        );
+        assert_eq!(io.channels[1].data_pos, 36);
+        io.channels[1].completion = 0x50;
+        assert_eq!(
+            &piix_atapi_command(&mut io, &port, 0, &cdb, 36, 10).unwrap()[..36],
+            inquiry_response()
+        );
+    }
+}
+
+#[test]
+fn packet_odd_padding_is_not_request_memory() {
+    let (mut io, port, mut cdb) = packet_fixture();
+    cdb[4] = 35;
+    let data = piix_atapi_command(&mut io, &port, 0, &cdb, 35, 10).unwrap();
+    assert_eq!(io.channels[1].shadow[0][4], 36);
+    assert_eq!(io.channels[1].data_pos, 36);
+    assert_eq!(io.channels[1].packet_reads, [7, 7, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(&data[..35], &inquiry_response()[..35]);
+    assert!(data[35..].iter().all(|&b| b == 0));
+}
+
+#[test]
+fn packet_excess_is_reported_after_consuming_request() {
+    let (mut io, port, cdb) = packet_fixture();
+    assert_eq!(
+        piix_atapi_command(&mut io, &port, 0, &cdb, 32, 10).err(),
+        Some(EIO)
+    );
+    assert_eq!(io.channels[1].data_pos, 32);
+}
+
+#[test]
+fn identify_checks_completion_and_packet_type() {
+    let (mut io, port, _) = packet_fixture();
+    io.channels[1].completion = 0;
+    let ports = [PiiXProbeOutput::new().ports[0], port];
+    assert_eq!(piix_probe_ports(&mut io, &ports, 10).err(), Some(EIO));
+    io.channels[1].completion = 0x40;
+    put_word(&mut io.channels[1].identify[0], 0, 0x0080);
+    assert_eq!(piix_probe_ports(&mut io, &ports, 10).err(), Some(EINVAL));
+}
+
+#[test]
+fn secondary_device_keeps_its_identity() {
+    let (mut io, port, _) = packet_fixture();
+    io.channels[1].present[1] = true;
+    io.channels[1].identify[1] = identify_response();
+    put_word(&mut io.channels[1].identify[1], 0, 0x8500);
+    let probe = piix_probe_ports(&mut io, &[PiiXProbeOutput::new().ports[0], port], 10).unwrap();
+    assert!(probe.devices[1][1].present);
+    assert_eq!(
+        probe.line(1).unwrap().as_slice(),
+        b"ata2.01: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100"
+    );
+}
+
+#[test]
+fn identify_class_and_c_string_boundaries() {
+    let mut raw = identify_response();
+    put_word(&mut raw, 0, 0x0080);
+    assert!(!parse_identify(&raw).is_atapi);
+    put_word(&mut raw, 0, 0x8500);
+    put_word(&mut raw, 29, 0x2000);
+    put_word(&mut raw, 23, 0x3200);
+    let id = parse_identify(&raw);
+    assert!(id.is_atapi);
+    assert_eq!(&id.model[..id.model_len], b"QEMU");
+    assert_eq!(&id.fw_rev[..id.fw_len], b"2");
+}
+
+#[test]
+fn invalid_taskfile_extent_never_reaches_io() {
+    let mut io = FakePata::new();
+    let mut dev = piix_device();
+    dev.bars[2].start = 0xfffc;
+    assert_eq!(
+        piix_probe(&mut io, &dev, &mut ScsiHostRegistry::new()).err(),
+        Some(EINVAL)
+    );
+    assert_eq!(io.command, 0);
+}
+
+#[test]
+fn phantom_secondary_is_probed_before_master_and_skipped() {
+    let (mut io, port, _) = packet_fixture();
+    io.channels[1].phantom = true;
+    let probe = piix_probe_ports(&mut io, &[PiiXProbeOutput::new().ports[0], port], 10).unwrap();
+    assert_eq!(
+        io.channels[1].ids,
+        [
+            (1, ATA_CMD_ID_ATA),
+            (0, ATA_CMD_ID_ATAPI),
+            (0, ATA_CMD_ID_ATAPI)
+        ]
+    );
+    assert!(!probe.devices[1][1].present);
+    assert!(probe.devices[1][0].present);
+    assert_eq!(probe.n_lines, 2);
+}
+
+#[test]
+fn piix3_programs_host_before_revalidating_mwdma() {
+    let (mut io, port, _) = packet_fixture();
+    let id = &mut io.channels[1].identify[0];
+    put_word(id, 49, 0x0900);
+    put_word(id, 63, 7);
+    put_word(id, 64, 3);
+    let ports = [PiiXProbeOutput::new().ports[0], port];
+    piix_probe_ports(&mut io, &ports, 10).unwrap();
+    assert_eq!(io.channels[1].modes, [0x22]);
+    assert_eq!(&io.writes[2..], [(0x42, 2, 0x6303), (0x42, 2, 0x6303)]);
+    assert_eq!(io.channels[1].ids, [(0, ATA_CMD_ID_ATAPI); 2]);
+}
+
+#[test]
+fn reject_device_swap_on_revalidation() {
+    let (mut io, port, _) = packet_fixture();
+    io.channels[1].changed_serial = true;
+    assert_eq!(
+        piix_probe_ports(&mut io, &[PiiXProbeOutput::new().ports[0], port], 10).err(),
+        Some(ENODEV)
+    );
+}
+
+#[test]
+fn ich66_and_ich8_expose_their_full_host_masks() {
+    for (device, mask) in [(0x2411, 0x1f), (0x2850, 0x3f)] {
+        let mut io = FakePata::new();
+        io.iocfg = 0xf0;
+        let mut dev = piix_device();
+        dev.device = device;
+        let reg = piix_probe(&mut io, &dev, &mut ScsiHostRegistry::new()).unwrap();
+        assert_eq!(reg.ports[1].udma_mask, mask);
+    }
+}
+
+#[test]
+fn ich_udma_clock_and_device_bits_follow_selected_slot() {
+    let mut io = FakePata::new();
+    io.iocfg = 0xf0;
+    let mut dev = piix_device();
+    dev.device = 0x2850;
+    let reg = piix_probe(&mut io, &dev, &mut ScsiHostRegistry::new()).unwrap();
+    put_word(&mut io.channels[1].identify[0], 49, 0x0900);
+    piix_probe_ports(&mut io, &reg.ports, 10).unwrap();
+    assert_eq!(io.channels[1].modes, [0x45]);
+    assert!(io
+        .writes
+        .ends_with(&[(0x4a, 2, 0x100), (0x54, 2, 0x40f0), (0x48, 1, 4)]));
 }

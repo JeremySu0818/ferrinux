@@ -25,3 +25,7 @@ Open obligations:
   type-2, and the other active `smp` gates remain open.
 
 Evidence is under `docs/evidence/smp-locking/acpi-enable-disable-20261230/`.
+
+The [PC review](../../evidence/smp-locking/review-85-20261230/README.md)
+covers PIRQ selection, config error values, PIIX timings, mode revalidation
+and PACKET transfer bounds. DMA execution and complete recovery remain open.

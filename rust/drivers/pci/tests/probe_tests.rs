@@ -1536,7 +1536,9 @@ fn f9b2_piix4_acpi_claims_and_devres() {
     );
     pci_fixup_device_header(&mut o, &mut t, &mut tree, &io(), 0, 0, devfn as u8);
     assert_eq!(o.fixups_run, 1);
-    assert!(NRES >= PCI_BRIDGE_RESOURCES + 2);
+    const {
+        assert!(NRES >= PCI_BRIDGE_RESOURCES + 2);
+    }
 
     let acpi = o.devs[0].res[PCI_BRIDGE_RESOURCES];
     let smb = o.devs[0].res[PCI_BRIDGE_RESOURCES + 1];
@@ -1674,7 +1676,11 @@ fn pci_uevent_formats_a_live_device_payload() {
     let did = boot.o.devs[slot].did;
     let mut capture = UeventCapture::default();
     // SAFETY: capture remains at a stable address for this synchronous test.
-    unsafe { boot.w.tab.set_uevent_broadcast(&mut capture, capture_uevent) };
+    unsafe {
+        boot.w
+            .tab
+            .set_uevent_broadcast(&mut capture, capture_uevent)
+    };
     assert_eq!(
         boot.w
             .tab
@@ -1694,5 +1700,29 @@ fn pci_uevent_formats_a_live_device_payload() {
             "missing {expected:?} in {}",
             String::from_utf8_lossy(message)
         );
+    }
+}
+
+#[test]
+fn failed_bus_reads_return_width_specific_error_values() {
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf2;
+    for (width, value) in [(1, 0xff), (2, 0xffff), (4, u32::MAX)] {
+        assert_eq!(
+            cfg_read(&t, &io(), 0, 0x80, 0x2c, width),
+            (PCIBIOS_DEVICE_NOT_FOUND, value)
+        );
+    }
+}
+
+#[test]
+fn misaligned_config_access_is_rejected_before_address_selection() {
+    install();
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    for (offset, width) in [(1, 2), (2, 4)] {
+        assert_eq!(cfg_read(&t, &io(), 0, 8, offset, width).0, 0x87);
+        assert_eq!(cfg_write(&mut t, &io(), 0, 8, offset, width, 0), 0x87);
+        assert_eq!(CF8.with(|c| c.get()), 0);
     }
 }
