@@ -48,6 +48,7 @@ list	rust/lib/list/Cargo.toml	yes	1
 llist	rust/lib/llist/Cargo.toml	yes	1
 memblock	rust/mm/memblock/Cargo.toml	yes	5
 mmap	rust/mm/mmap/Cargo.toml	no	3
+mpparse	rust/arch/x86/kernel/mpparse/Cargo.toml	yes	1
 net-core	rust/net/core/Cargo.toml	yes	3
 pci	rust/drivers/pci/Cargo.toml	yes	3
 percpu	rust/mm/percpu/Cargo.toml	yes	2

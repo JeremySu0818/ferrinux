@@ -13,6 +13,7 @@
         "rust/arch/x86/kernel/e820/",
         "tools/oracle/e820/",
         "rust/arch/x86/kernel/bootparam/",
+        "rust/arch/x86/kernel/mpparse/",
         "tools/oracle/bootparam/",
         "rust/mm/memblock/",
         "rust/arch/x86/boot/compressed/",
@@ -94,7 +95,8 @@
         "tests/golden/ferrinux-mb8-reg.meta",
         "tests/golden/ferrinux-mb8-flag-2048.log",
         "tests/golden/ferrinux-mb8-flag-2048.meta",
-        "docs/evidence/mb24-boot-mid-window-20261218/"
+        "docs/evidence/mb24-boot-mid-window-20261218/",
+        "docs/evidence/smp-locking/mps-parser-20261230/"
       ]
     },
     "drivers": {

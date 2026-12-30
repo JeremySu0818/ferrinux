@@ -1,0 +1,23 @@
+{
+  "id": "ef4aa624017f",
+  "state": "passed",
+  "started": 1798601373.3690667,
+  "head": "a5b3848e5af5ad524ecc2da18d01a27862450638",
+  "snapshot": "live",
+  "why": "Run the MPS parser full workspace gate",
+  "work": "Preserve the C oracle and prepare the payload build while the exact staged Rust snapshot is tested",
+  "resume": "Inspect the workspace raw log and input identity, run release/target checks and the payload matrix, preserve evidence, and commit only the parser/scan unit with early/late MPC fallback open",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/mps-parser-20261230/workspace.log.gz",
+  "log": "/tmp/opencode/mps-parser-workspace-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2904622,
+  "exit": 0,
+  "ended": 1798601381.5120227,
+  "delivered_at": 1798601381.617878
+}

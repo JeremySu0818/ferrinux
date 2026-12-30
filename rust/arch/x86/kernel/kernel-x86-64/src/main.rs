@@ -8777,10 +8777,6 @@ impl F16eState {
 
 static mut F16E_STATE: F16eState = F16eState::new();
 
-/// `SMP_MAGIC_IDENT` (asm/mpspec_def.h:15).
-const SMP_MAGIC_IDENT: u32 =
-    (('_' as u32) << 24) | (('P' as u32) << 16) | (('M' as u32) << 8) | ('_' as u32);
-
 /// One `smp_scan_config` pass (mpparse.c:556-597): 16-byte stride;
 /// on match: the state facts + the print + the two reservations,
 /// then break (the C `if (ret) break;`). Returns whether this pass
@@ -8796,19 +8792,13 @@ fn f16e_smp_scan_config(reserved: &mut memblock::RegionList, base0: u64, length0
     let mut base = base0;
     let mut length = length0;
     while length > 0 {
-        // SAFETY: identity-mapped low 1 MiB; pure reads.
-        let sig = unsafe { rd32(base as usize) };
-        let mut sum = 0u8;
-        if sig == SMP_MAGIC_IDENT && unsafe { rd8(base as usize + 8) } == 1 {
-            for k in 0..16u64 {
-                sum = sum.wrapping_add(unsafe { rd8((base + k) as usize) });
-            }
-        }
-        if sig == SMP_MAGIC_IDENT
-            && unsafe { rd8(base as usize + 8) } == 1
-            && sum == 0
-            && matches!(unsafe { rd8(base as usize + 9) }, 1 | 4)
-        {
+        // SAFETY: identity-mapped low 1 MiB; the parser reads exactly the
+        // 16-byte floating pointer and performs the pinned predicate order.
+        let mpf = unsafe {
+            let bytes = core::slice::from_raw_parts(base as *const u8, mpparse::MPF_LEN);
+            mpparse::MpfIntel::parse(bytes)
+        };
+        if let Ok(mpf) = mpf {
             st.smp_found_config = true;
             st.mpf_found = true;
             st.mpf_base = base;
@@ -8820,7 +8810,7 @@ fn f16e_smp_scan_config(reserved: &mut memblock::RegionList, base0: u64, length0
                 co.byte(b']');
             });
             let _ = reserved.add(base, 16); // memblock_reserve(fp)
-            let physptr = unsafe { rd32(base as usize + 4) };
+            let physptr = mpf.physptr;
             if physptr != 0 {
                 // smp_reserve_memory: get_mpc_size = mpc->length
                 // (u16 @4, mpspec_def.h), NO cap.

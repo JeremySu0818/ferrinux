@@ -1,0 +1,23 @@
+{
+  "id": "04de7cf77ab5",
+  "state": "passed",
+  "started": 1798601415.311233,
+  "head": "a5b3848e5af5ad524ecc2da18d01a27862450638",
+  "snapshot": "live",
+  "why": "Run the MPS parser normal payload matrix",
+  "work": "Preserve the MPS oracle and complete staged review while disposable VMs boot the verified image",
+  "resume": "Inspect all 20 comparisons, raw logs, retries, image and input identity, preserve the matrix, refresh state, and commit only the verified parser/scan unit with MPC fallback open",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh mps-parser-20261230",
+  "log": "/tmp/opencode/mps-parser-matrix-driver.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2909703,
+  "exit": 0,
+  "ended": 1798601429.927828,
+  "delivered_at": 1798601430.07836
+}

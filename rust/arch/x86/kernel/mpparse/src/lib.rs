@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![no_std]
+//! Intel Multiprocessor Specification floating-pointer and configuration-table
+//! parsing, mirroring `arch/x86/kernel/mpparse.c` and
+//! `arch/x86/include/asm/mpspec_def.h` at the pinned Linux revision.
+//!
+//! The parser is deliberately allocation-free.  A [`MpcTable`] borrows the
+//! caller's stable physical-memory slice; its entry iterator never reads past
+//! the declared table extent.  Malformed extents are reported instead of being
+//! turned into a successful configuration.
+
+/// The 16-byte `mpf_intel` floating pointer.
+pub const MPF_LEN: usize = 16;
+/// The fixed `mpc_table` header, before configuration entries.
+pub const MPC_HEADER_LEN: usize = 44;
+
+/// The 8-bit sum used by `mpf_checksum` and the MPC checksum.
+pub fn checksum(bytes: &[u8]) -> u8 {
+    let mut sum = 0u8;
+    for byte in bytes {
+        sum = sum.wrapping_add(*byte);
+    }
+    sum
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+/// Errors from the floating-pointer predicate.  The order is the same as
+/// `smp_scan_config`: signature, paragraph length, checksum, specification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpfError {
+    Truncated,
+    BadSignature,
+    BadLength,
+    BadChecksum,
+    BadSpecification,
+}
+
+/// A validated `struct mpf_intel` value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MpfIntel {
+    pub physptr: u32,
+    pub length: u8,
+    pub specification: u8,
+    pub feature1: u8,
+    pub feature2: u8,
+    pub feature3: u8,
+    pub feature4: u8,
+    pub feature5: u8,
+}
+
+impl MpfIntel {
+    /// Parse the 16-byte floating pointer.  Bytes beyond the structure are
+    /// ignored, just as the C scanner reads a structure at the current address.
+    pub fn parse(bytes: &[u8]) -> Result<Self, MpfError> {
+        if bytes.len() < MPF_LEN {
+            return Err(MpfError::Truncated);
+        }
+        if &bytes[..4] != b"_MP_" {
+            return Err(MpfError::BadSignature);
+        }
+        if bytes[8] != 1 {
+            return Err(MpfError::BadLength);
+        }
+        if checksum(&bytes[..MPF_LEN]) != 0 {
+            return Err(MpfError::BadChecksum);
+        }
+        if bytes[9] != 1 && bytes[9] != 4 {
+            return Err(MpfError::BadSpecification);
+        }
+        Ok(Self {
+            physptr: read_u32(bytes, 4),
+            length: bytes[8],
+            specification: bytes[9],
+            feature1: bytes[11],
+            feature2: bytes[12],
+            feature3: bytes[13],
+            feature4: bytes[14],
+            feature5: bytes[15],
+        })
+    }
+}
+
+/// Errors from MPC validation or its bounded entry walk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpcError {
+    Truncated,
+    BadSignature,
+    BadLength,
+    BadChecksum,
+    BadSpecification,
+    NullLapic,
+    UnknownEntry {
+        offset: usize,
+        entry_type: u8,
+    },
+    TruncatedEntry {
+        offset: usize,
+        needed: usize,
+        remaining: usize,
+    },
+}
+
+/// One processor entry (`struct mpc_cpu`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcessorEntry {
+    pub apic_id: u8,
+    pub apic_version: u8,
+    pub flags: u8,
+    pub cpu_feature: u32,
+    pub feature_flag: u32,
+}
+
+/// One bus entry (`struct mpc_bus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BusEntry {
+    pub bus_id: u8,
+    pub bus_type: [u8; 6],
+}
+
+/// One I/O APIC entry (`struct mpc_ioapic`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IoApicEntry {
+    pub apic_id: u8,
+    pub apic_version: u8,
+    pub flags: u8,
+    pub address: u32,
+}
+
+/// One interrupt-source entry (`struct mpc_intsrc`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntSrcEntry {
+    pub irq_type: u8,
+    pub irq_flags: u16,
+    pub src_bus: u8,
+    pub src_bus_irq: u8,
+    pub dst_apic: u8,
+    pub dst_irq: u8,
+}
+
+/// One local-interrupt-source entry (`struct mpc_lintsrc`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LintSrcEntry {
+    pub irq_type: u8,
+    pub irq_flags: u16,
+    pub src_bus: u8,
+    pub src_bus_irq: u8,
+    pub dst_apic: u8,
+    pub dst_lint: u8,
+}
+
+/// A configuration entry with its upstream type and decoded fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpcEntry {
+    Processor(ProcessorEntry),
+    Bus(BusEntry),
+    IoApic(IoApicEntry),
+    IntSrc(IntSrcEntry),
+    LintSrc(LintSrcEntry),
+}
+
+/// A validated `struct mpc_table` and its declared extent.
+#[derive(Clone, Copy, Debug)]
+pub struct MpcTable<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> MpcTable<'a> {
+    /// Validate `smp_check_mpc` and retain exactly the declared table bytes.
+    ///
+    /// The C code assumes a mapped, well-formed table.  This safe boundary
+    /// reports a short or inconsistent extent rather than performing an
+    /// out-of-bounds read; callers must preserve the corresponding error.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, MpcError> {
+        if bytes.len() < 4 {
+            return Err(MpcError::Truncated);
+        }
+        if &bytes[..4] != b"PCMP" {
+            return Err(MpcError::BadSignature);
+        }
+        if bytes.len() < 6 {
+            return Err(MpcError::Truncated);
+        }
+        let length = read_u16(bytes, 4) as usize;
+        if length < MPC_HEADER_LEN {
+            return Err(MpcError::BadLength);
+        }
+        if length > bytes.len() {
+            return Err(MpcError::Truncated);
+        }
+        if checksum(&bytes[..length]) != 0 {
+            return Err(MpcError::BadChecksum);
+        }
+        if bytes[6] != 1 && bytes[6] != 4 {
+            return Err(MpcError::BadSpecification);
+        }
+        if read_u32(bytes, 36) == 0 {
+            return Err(MpcError::NullLapic);
+        }
+        Ok(Self {
+            bytes: &bytes[..length],
+        })
+    }
+
+    /// The declared table length, including the fixed header.
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    pub fn specification(&self) -> u8 {
+        self.bytes[6]
+    }
+
+    pub fn oem(&self) -> &[u8] {
+        &self.bytes[8..16]
+    }
+
+    pub fn product_id(&self) -> &[u8] {
+        &self.bytes[16..28]
+    }
+
+    pub fn lapic(&self) -> u32 {
+        read_u32(self.bytes, 36)
+    }
+
+    /// Iterate configuration entries in their original order.
+    ///
+    /// Unknown types and entries extending beyond the declared extent are
+    /// errors and terminate the walk.  This makes the C parser's
+    /// `smp_dump_mptable`/short-read boundary explicit instead of silently
+    /// accepting a partial configuration.
+    pub fn entries(&self) -> MpcEntries<'a> {
+        MpcEntries {
+            bytes: self.bytes,
+            offset: MPC_HEADER_LEN,
+            done: false,
+        }
+    }
+}
+
+/// Bounded iterator over the MPC configuration-entry area.
+pub struct MpcEntries<'a> {
+    bytes: &'a [u8],
+    offset: usize,
+    done: bool,
+}
+
+impl<'a> Iterator for MpcEntries<'a> {
+    type Item = Result<MpcEntry, MpcError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done || self.offset >= self.bytes.len() {
+            return None;
+        }
+        let offset = self.offset;
+        let entry_type = self.bytes[offset];
+        let size = match entry_type {
+            0 => 20,
+            1..=4 => 8,
+            _ => {
+                self.done = true;
+                return Some(Err(MpcError::UnknownEntry { offset, entry_type }));
+            }
+        };
+        let remaining = self.bytes.len() - offset;
+        if remaining < size {
+            self.done = true;
+            return Some(Err(MpcError::TruncatedEntry {
+                offset,
+                needed: size,
+                remaining,
+            }));
+        }
+        self.offset += size;
+        let p = &self.bytes[offset..offset + size];
+        let entry = match entry_type {
+            0 => MpcEntry::Processor(ProcessorEntry {
+                apic_id: p[1],
+                apic_version: p[2],
+                flags: p[3],
+                cpu_feature: read_u32(p, 4),
+                feature_flag: read_u32(p, 8),
+            }),
+            1 => {
+                let mut bus_type = [0u8; 6];
+                bus_type.copy_from_slice(&p[2..8]);
+                MpcEntry::Bus(BusEntry {
+                    bus_id: p[1],
+                    bus_type,
+                })
+            }
+            2 => MpcEntry::IoApic(IoApicEntry {
+                apic_id: p[1],
+                apic_version: p[2],
+                flags: p[3],
+                address: read_u32(p, 4),
+            }),
+            3 => MpcEntry::IntSrc(IntSrcEntry {
+                irq_type: p[1],
+                irq_flags: read_u16(p, 2),
+                src_bus: p[4],
+                src_bus_irq: p[5],
+                dst_apic: p[6],
+                dst_irq: p[7],
+            }),
+            4 => MpcEntry::LintSrc(LintSrcEntry {
+                irq_type: p[1],
+                irq_flags: read_u16(p, 2),
+                src_bus: p[4],
+                src_bus_irq: p[5],
+                dst_apic: p[6],
+                dst_lint: p[7],
+            }),
+            _ => unreachable!(),
+        };
+        Some(Ok(entry))
+    }
+}

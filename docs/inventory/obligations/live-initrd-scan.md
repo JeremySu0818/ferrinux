@@ -37,6 +37,9 @@ The following remain open and must not be inferred from that result:
    stack trace, so a topology-only shortcut is not parity.  Current reference
    and candidate logs are preserved in
    `docs/evidence/smp-locking/duplicate-madt-20261230/missing-current-*`.
+   The shared MPS parsing primitives are recorded separately in
+   [live-mpparse.md](live-mpparse.md); their presence does not close this
+   fallback or the malformed-MPC parity gap.
 
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not

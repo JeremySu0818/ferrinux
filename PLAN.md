@@ -20,16 +20,18 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after the early-options candidate
+## Current milestone after the MPS parser candidate
 
-Keep `smp` active/`recheck`.  The early-options candidate passed workspace
-`01bf1b942b12` (2,211 tests), release tests (278), 11 final early-option
-controls, and matrix `dc1542a63b89` (20/20 on image `dab1dd5b…`).  Earlier
-idle/`next_arg` results and evidence remain under `docs/evidence/smp-locking/`.
-The B-39-1 iommu gate, actual idle execution, other early consumers, full
-feature/Xen handling, and missing-MADT/RCU gates stay open.  Next implement the
-missing-selected-MADT fallback or a real production vmalloc/XArray/SLUB
-producer with explicit CPU ownership and stable callback storage; never
+Keep `smp` active/`recheck`.  The MPS parser/scan candidate passed workspace
+`ef4aa624017f` (2,215 tests), release tests (4), and matrix `04de7cf77ab5`
+(20/20 on image `095f921e…`, all boots on attempt 1).  Earlier units and
+evidence remain under `docs/evidence/smp-locking/`.
+
+Next connect the MPC header/entry model to the real early and late
+`mpparse_get_smp_config` callers, then implement the missing-selected-MADT
+UP/MPS fallback or a real production vmalloc/XArray/SLUB producer with explicit
+CPU ownership and stable callback storage.  Malformed-MPC parity, idle
+execution, full feature/Xen handling, and other SMP gates stay open; never
 substitute a synthetic callback or force a result.
 
 ## Dependency closure

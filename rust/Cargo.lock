@@ -308,6 +308,7 @@ dependencies = [
  "kobject",
  "list",
  "memblock",
+ "mpparse",
  "net-core",
  "pci",
  "percpu",
@@ -363,6 +364,10 @@ dependencies = [
  "memblock",
  "slub",
 ]
+
+[[package]]
+name = "mpparse"
+version = "0.0.0"
 
 [[package]]
 name = "net-core"
