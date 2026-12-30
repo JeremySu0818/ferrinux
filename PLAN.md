@@ -24,8 +24,8 @@ Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
 ACPI and partial platform/PCI uevent verified; full RCU/uevent/online open.
-Next: CPU/auxiliary and multi-ID MODALIAS, general socket/sysfs, early removal,
-type-2, production RCU, MPC/MSI/proc. `smp` recheck.
+Next: CPU capability producer/canonicalization, auxiliary MODALIAS, socket,
+early removal, type-2, production RCU, MPC/MSI/proc. `smp` recheck.
 
 ## Dependency closure
 
