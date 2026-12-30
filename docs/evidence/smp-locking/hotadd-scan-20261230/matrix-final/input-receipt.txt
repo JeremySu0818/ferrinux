@@ -1,0 +1,15 @@
+Initial processor-scan matrix input receipt — 2026-12-30
+
+Job be7c1a42cb9e: passed; exit 0; snapshot live; origin /home/jeremy/ferrinux.
+Tested HEAD: 0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh hotadd-scan-final-20261230
+Raw runner log: job.log (9 lines, SHA-256
+29029fc70969a1a8367e567f6c9d72f3bbb774574cd00f56a9e675ccaf22f9ba).
+Metadata: job.json. Validation: validation.txt. Raw output: raw/.
+
+Staged Rust input:
+- rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+  blob 81c136f2cfc82d95855e6eef5071e06b3694e368
+
+Image SHA-256 71a20ee15a91c4ec7aa7649d7116afe4a5493a0903cadd06aa7f757fc2a9d4c6.
+ELF SHA-256 be2f1205169003e6ac85043a1c4d778150252bb928069e9c1133013a72dbda40.

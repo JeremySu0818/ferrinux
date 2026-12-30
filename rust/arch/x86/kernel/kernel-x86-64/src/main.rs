@@ -29083,6 +29083,20 @@ fn f13_device_check(cpu: usize) -> Result<(), F13NotificationError> {
     f13_attempt_hotadd(cpu)
 }
 
+/// Run the processor half of `acpi_scan_init`'s namespace walk.  Present CPU
+/// devices were registered by `cpu_dev_init`; an offline-capable entry takes
+/// the real hot-add path instead of being silently omitted.
+fn f13_scan_processor_devices() {
+    for cpu in 0..base::model::NCPUS {
+        if f13_cpu_entry(cpu, b"").is_err() {
+            continue;
+        }
+        if f13_device_check(cpu).is_err() {
+            panic_model_f13_acpi_events(b"initial-processor-scan", cpu as u64);
+        }
+    }
+}
+
 fn f13_cpu_invoke(cpu: usize, method: &[u8], args: &mut [exec::ArgVal<'_>]) -> AcpiResult<()> {
     let entry = f13_cpu_entry(cpu, method)?;
     let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
@@ -34379,6 +34393,10 @@ fn mb5c_memory_accounting(zp: usize) {
         // exactly as acpi_pci_link_add does; design
         // boot-mid-window-slice.md §19 + f9-pci-notes.md §11).
         mb38f_interrupt_link_window();
+        // acpi_scan_init registers the processor handler after the link
+        // handler and then walks the namespace.  Attach only entries that
+        // do not already have a present CPU device.
+        f13_scan_processor_devices();
 
         // --- M-B.39-F: the level-4 initcall window (golden L233-L250
         // — the iommu/SCSI/USB/pps/ptp/ALSA/NetLabel cluster plus the

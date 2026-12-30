@@ -1,0 +1,23 @@
+{
+  "id": "1a84465a0f02",
+  "state": "passed",
+  "started": 1798617767.6959064,
+  "head": "0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed",
+  "snapshot": "live",
+  "why": "Build the initial processor-scan candidate",
+  "work": "Inspect the build and rerun disabled-CPU3 and normal controls",
+  "resume": "Preserve the hot-add differential evidence",
+  "command": "cargo run --locked -p xtask -- build --milestone hotadd-scan-work --record build-record-hotadd-scan-work-20261230.json",
+  "log": "/tmp/opencode/hotadd-scan-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3646215,
+  "exit": 0,
+  "ended": 1798617783.6302688,
+  "delivered_at": 1798617783.8266065
+}

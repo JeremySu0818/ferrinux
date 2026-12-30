@@ -1,0 +1,23 @@
+Initial processor-scan Q35 matrix validation — 2026-12-30
+
+Job be7c1a42cb9e: passed, exit 0, snapshot live, HEAD
+0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed.
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh hotadd-scan-final-20261230
+Runner log: job.log (SHA-256
+29029fc70969a1a8367e567f6c9d72f3bbb774574cd00f56a9e675ccaf22f9ba).
+Metadata: job.json. Complete raw output: raw/.
+
+Tested image: dist/ferrinux-mb1-x86_64.bin
+SHA-256: 71a20ee15a91c4ec7aa7649d7116afe4a5493a0903cadd06aa7f757fc2a9d4c6
+
+Independent raw-file checks:
+- 20/20 comparison files contain a DIFF-PASS verdict.
+- 8/8 boots reached `FERRINUX-INIT: done, requesting orderly shutdown`.
+- 8/8 raw boot logs contain neither `FERRINUX-PANIC-MODEL` nor `Kernel panic`.
+- 8/8 attempts records say `attempts=1 final=reached-model`.
+- 8/8 metadata files name QEMU 11.1.4, q35/qemu64, smp=4, qemu_exit=99,
+  and the tested image SHA-256 above.
+
+The separate disabled-CPU3 and all-enabled differentials are preserved under
+`after/` with their comparisons.  Production outgoing-CPU RCU/uevent and the
+other SMP gates remain open.

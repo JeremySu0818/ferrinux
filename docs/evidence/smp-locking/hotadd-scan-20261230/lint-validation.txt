@@ -1,0 +1,17 @@
+Initial processor-scan lint and image verification — 2026-12-30
+
+`cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin` passed on
+image 71a20ee15a91c4ec7aa7649d7116afe4a5493a0903cadd06aa7f757fc2a9d4c6.
+Raw output: verify.log (SHA-256
+5393e8a2a7b1220d9d28124d0b00eb6b84dcb4fe815e87880e892cce227c980f).
+
+The correct target lint command passed from rust/:
+  cargo clippy --locked -p kernel-x86-64 --target x86_64-unknown-none --all-targets
+Raw log: clippy.log (SHA-256
+680b2192cb13323bedbb557807926aab9e742dbe371ff9ec10f914cb091065a3).
+It has the same 34-warning multiset as the prior UP-fallback target baseline.
+
+An initial invocation from the repository root could not resolve the package;
+its log is preserved as `clippy-root-attempt.log` (SHA-256
+0c0a74de01c8cd09e472b3a9b1bf4dda083447cc62e31ba8913040bd46e7bae0).  It is
+not counted as a code or lint failure of the candidate.

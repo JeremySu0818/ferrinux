@@ -1,0 +1,19 @@
+Initial processor-scan build validation — 2026-12-30
+
+Job 1a84465a0f02: passed, exit 0, snapshot live, HEAD
+0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed.
+Command: cargo run --locked -p xtask -- build --milestone hotadd-scan-work --record build-record-hotadd-scan-work-20261230.json
+Raw log: job.log (SHA-256
+5484af15be3d764473c117bb9856155bc6e898d98974631c27bae5a10d540005).
+Build record: build-record.json (SHA-256
+74667b62fae5b71ad151775cfb1279e627859af0a25313b7e4411324918f567d).
+Metadata: job.json.
+
+The complete raw log was inspected.  It reports the existing warning baseline,
+a byte-exact decompression round trip, and no build error.  Artifact identity:
+- image: 71a20ee15a91c4ec7aa7649d7116afe4a5493a0903cadd06aa7f757fc2a9d4c6
+- payload: f88c586211d6292cb2fb6c823c70305470c36a774d7d4b82c3a476c27fb455b5
+- ELF: be2f1205169003e6ac85043a1c4d778150252bb928069e9c1133013a72dbda40
+
+The tested staged main.rs blob is 81c136f2cfc82d95855e6eef5071e06b3694e368.
+Boot differential and the full Q35 matrix remain pending.

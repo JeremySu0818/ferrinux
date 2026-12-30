@@ -1,0 +1,20 @@
+Initial processor-scan workspace validation — 2026-12-30
+
+Job 79ae230b5f38: passed, exit 0, snapshot live, HEAD
+0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed.
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/hotadd-scan-20261230/workspace.log.gz
+Job log: workspace-job.log (SHA-256
+ae929d9e5735ac15c27bdca4800cf48b5f236362cd1be917a193c502cbf25924).
+Original compressed log: workspace.log.gz (SHA-256
+ca3afab7dd52990c18da2990a0602a44660801dcd81ef8559769544f86c6d7a2).
+
+Raw log inspection:
+- Base HEAD and pinned Linux revision match the job and checkout.
+- The staged snapshot matches the current index exactly: main.rs blob
+  81c136f2cfc82d95855e6eef5071e06b3694e368.
+- 384 test-result blocks parse to 2,248 passed, 0 failed, 0 ignored.
+- The raw log ends with Exit 0; no unstaged or untracked Rust/tools/tests
+  inputs were present at inspection.
+
+The original log is staged for review.  Boot differential and the full Q35
+matrix remain separate gates.

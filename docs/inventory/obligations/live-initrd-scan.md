@@ -53,6 +53,13 @@ The following remain open and must not be inferred from that result:
    failure remains open; full non-Q35 parity is not claimed.  Evidence:
    `docs/evidence/smp-locking/firmware-desc-pc-20261230/`.
 
+7. Initial processor-scan hot-add completion.  The new namespace caller attaches
+   offline-capable CPU3 through the real mapping/registration/binding path;
+   disabled and all-enabled controls match 15 and 14 selected observations and
+   the Q35 matrix passes 20/20.  Production outgoing-CPU RCU/uevent, full online
+   transition, scheduler/IRQ interleaving, and other SMP gates remain open.
+   Evidence: `docs/evidence/smp-locking/hotadd-scan-20261230/`.
+
 Fresh full matrix job `29f182ec8959` passed 20/20 DIFF-PASS on image
 `a107e845…`; its raw evidence is in `matrix-consumed-retry/`.  It does not
 close any of the items above.

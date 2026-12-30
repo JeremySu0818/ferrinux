@@ -1,0 +1,23 @@
+{
+  "id": "be7c1a42cb9e",
+  "state": "passed",
+  "started": 1798617836.5363002,
+  "head": "0fc4b402660f7082e3bb00ccfd9066f3a78ef2ed",
+  "snapshot": "live",
+  "why": "Run the initial processor-scan QEMU matrix",
+  "work": "Inspect all 20 comparisons and preserve remaining hot-add/RCU gaps",
+  "resume": "Complete the partial hot-add unit review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh hotadd-scan-final-20261230",
+  "log": "/tmp/opencode/hotadd-scan-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3652310,
+  "exit": 0,
+  "ended": 1798617852.3404572,
+  "delivered_at": 1798617852.5312812
+}

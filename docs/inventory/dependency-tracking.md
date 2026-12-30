@@ -197,6 +197,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   but the later `device-probe window out of model` failure remains open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/firmware-desc-pc-20261230/`.
+- The initial processor-scan unit supplies the missing namespace caller after
+  the interrupt-link window.  Build `1a84465a0f02` produced image `71a20ee1…`;
+  workspace `79ae230b5f38` passed 2,248 tests and matrix `be7c1a42cb9e` passed
+  20/20.  Disabled CPU3 matches all 15 selected observations including the
+  hot-add event; the all-enabled control matches all 14 and emits no event.
+  Production outgoing-CPU RCU/uevent, full online transition, scheduler/IRQ
+  interleaving, and other SMP gates remain open; `smp` stays `recheck`.  Evidence:
+  `docs/evidence/smp-locking/hotadd-scan-20261230/`.
 - Local commit `8795dbdf` adds the XArray-backed IDA with real per-HID
   allocation and pinned range/lifecycle regressions.  Its final workspace
   exercise passes 2,195
