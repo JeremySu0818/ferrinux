@@ -1,8 +1,8 @@
 # No-MADT/no-MPS fallback probe — 2026-12-30
 
-Status: partial unit implemented and differentially verified; local commit is
-pending.  `smp` remains active/`recheck`, and no full SMP or byte-exact full-log
-parity claim is made.
+Status: partial unit committed as `3c273ee2` and differentially verified.
+`smp` remains active/`recheck`; no full SMP or byte-exact full-log parity claim
+is made.
 
 ## Decisive input and ownership
 

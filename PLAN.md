@@ -23,11 +23,11 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Committed `356a0eb3`, `a058869b`, `ae87268d`, `f657ad36`, and `2cd7fc45`
-implement MPS/UP fallback units. Next resolve the type-2 raw NULL-dereference
-mismatch, missing-MADT completeness, malformed MPC/header and physical-map
-cases, warning traces, hot-add/RCU/uevent, and MPC/MSI/proc gates. `smp` stays
-active/`recheck`; disabled-CPU hot-add remains partial; never claim completion.
+Committed MPS/UP units through `3c273ee2`. Next resolve the type-2 raw NULL
+dereference, other missing-MADT/MPS combinations, malformed MPC/header and
+physical-map cases, warning traces, hot-add/RCU/uevent, and MPC/MSI/proc gates.
+`smp` stays active/`recheck`; disabled-CPU hot-add remains partial; never claim
+completion.
 
 ## Dependency closure
 

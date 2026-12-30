@@ -160,7 +160,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   the normal control match.  Missing-MADT completeness, the type-2 raw mismatch,
   physical-map cases, and other SMP gates remain open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/mpc-up-fallback-20261230/`.
-- The no-MPS/no-selected-MADT empty-scan unit preserves the pinned false state
+- Local commit `3c273ee2` preserves the pinned false state for the no-MPS/no-selected-MADT empty scan
   instead of raising `mp-absent`.  Build `fe3f9a3596b8` produced image `68a6722b…`;
   workspace `cfaf8137e66a` passed 2,246 tests, matrix `e72d17d3a77a` passed 20/20,
   and the injected 19-observation comparison plus the 17-observation valid-MADT
