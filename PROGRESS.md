@@ -19,7 +19,7 @@ Committed `a9fd8023`: late MPC/no-IO-APIC path; workspace `2c0138d6fc7c`
 (2,232 tests), matrix `f6a86c918480` (20/20), image `e147c9e1…`; disabled CPU3
 hot-add remains open.  Evidence: `docs/evidence/smp-locking/late-mpc-20261230/`.
 
-The repeated-warning implementation is verified and ready for its local commit.
+Committed unit `e551e6f2` implements repeated LAPIC/topology warning state.
 It adds independent `WARN_ON_ONCE` call-site state and the real missing-MADT
 second LAPIC/boot-APIC registration.  Final workspace job `ba4307754bca` passed
 2,234 tests; payload image `7044a554…` passed verification; matrix `5690d58c78d0`

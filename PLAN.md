@@ -20,8 +20,8 @@ and next action in summaries; retrieval limits never limit verification.
 
 ## Current milestone: full warning traces and remaining MPS fallback
 
-Keep `smp` active/`recheck`.  The repeated-warning implementation adds
-independent `WARN_ON_ONCE` call-site state and the real missing-MADT second
+Keep `smp` active/`recheck`.  Committed `e551e6f2` adds independent
+`WARN_ON_ONCE` call-site state and the real missing-MADT second
 LAPIC/boot-APIC registration.  Final workspace job `ba4307754bca` passed 2,234
 tests; payload image `7044a554…` passed verification; matrix `5690d58c78d0`
 passed 20/20 (eight boots, attempt 1).  Evidence:

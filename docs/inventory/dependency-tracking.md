@@ -104,8 +104,8 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   repeated warnings, hot-add/RCU/uevent, and the other SMP gates remain open;
   `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/late-mpc-20261230/`.
-- The repeated-warning implementation adds independent `WARN_ON_ONCE` state
-  and the real missing-MADT second LAPIC/boot-APIC registration.  Final
+- Local commit `e551e6f2` adds independent `WARN_ON_ONCE` state and the real
+  missing-MADT second LAPIC/boot-APIC registration.  Final
   workspace job `ba4307754bca` passes 2,234 tests, and matrix job `5690d58c78d0`
   passes 20/20 on image `7044a554…` with all eight boots on attempt 1.  Stable
   warning identities and once-only state are verified; full C warning stack/
