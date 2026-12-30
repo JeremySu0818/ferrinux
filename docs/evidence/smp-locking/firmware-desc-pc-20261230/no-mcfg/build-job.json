@@ -1,0 +1,23 @@
+{
+  "id": "2ef604434591",
+  "state": "passed",
+  "started": 1798619996.7621586,
+  "head": "4bf3c1c9cb6f6e86f8b58f2c49dcb7e6d03641c3",
+  "snapshot": "live",
+  "why": "Build the no-MCFG PCI candidate",
+  "work": "Run the non-Q35 pc differential and PCI regressions",
+  "resume": "Preserve the no-MCFG candidate evidence and verify Q35 controls",
+  "command": "cargo run --locked -p xtask -- build --milestone pc-no-mcfg-work --record build-record-pc-no-mcfg-work-20261230.json",
+  "log": "/tmp/opencode/pc-no-mcfg-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3737836,
+  "exit": 0,
+  "ended": 1798620009.9881096,
+  "delivered_at": 1798620010.2120402
+}

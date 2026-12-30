@@ -1,0 +1,24 @@
+No-MCFG candidate validation — image 765958b3058a31d5d8173d69ff6bf82ad873e1b12afef881d06965bedd6eafae
+
+Build job 2ef604434591 exited 0; raw log build-job.log and build-record.json are
+preserved.  Workspace job b9b285d86524 exited 0 with 2249 passed, 0 failed, and
+0 ignored across 384 result rows; all four staged Rust inputs are listed in
+workspace-inputs.txt.
+
+The new host regression arch_init_distinguishes_absent_and_empty_mcfg passes,
+as do all PCI crate tests (15 access, 10 probe, and 8 vgaarb tests).  PCI and
+kernel-target Clippy pass (pci-clippy.log and kernel-clippy.log), and package
+formatting passes.  xtask verify passes (verify.log).
+
+The relocated-MPC pc probe now emits PCI: Using configuration type 1 for base
+access and no ECAM records on both kernels.  Rust then stops at
+FERRINUX-PANIC-MODEL: acpi events enable-fail out of model 0x2, while the
+reference reports ACPI enable failure, disables ACPI, and continues to orderly
+shutdown.  Raw receipts are reference/, rust/, and compare.txt.  Full pc parity
+and the ACPI-disabled lineage remain open.
+
+Fresh Q35 matrix job 084e53887b3d exited 0 with 20/20 DIFF-PASS and eight
+first-attempt complete boots; raw output is matrix-final/ and its exact inputs
+are matrix-inputs.txt.  No gate was weakened and no ACPI-disabled state was
+fabricated; the ACPI enable-fail blocker and all other SMP gates remain open;
+smp remains active/recheck.

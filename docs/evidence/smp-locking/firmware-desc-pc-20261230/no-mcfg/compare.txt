@@ -1,0 +1,22 @@
+Non-Q35 no-MCFG probe — 2026-12-30
+
+Reference kernel SHA-256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Rust image SHA-256: 765958b3058a31d5d8173d69ff6bf82ad873e1b12afef881d06965bedd6eafae
+Rust ELF SHA-256: 95c365b7af14bfea35ba523aba027ffa147ae627af2cd1155f66f31893e6945f
+Both probes relocated the valid 208-byte MPC table from 0xf66d0 to 0xf6ff0,
+crossed 0xf7000, and verified the MPF pointer/checksum and BIOS reserve cover.
+
+Reference: qemu_exit=99, completion_seen=true.  It prints
+`PCI: Using configuration type 1 for base access`, has no ECAM records, reports
+`ACPI Error: Hardware did not enter ACPI mode` / `ACPI: Unable to enable ACPI`
+and later `ACPI: Interpreter disabled.`, then reaches orderly shutdown.
+
+Rust: qemu_exit=0, completion_seen=false.  The no-MCFG change now also prints
+`PCI: Using configuration type 1 for base access` and emits no ECAM records,
+but the next transition is
+`FERRINUX-PANIC-MODEL: acpi events enable-fail out of model 0x2` instead of the
+reference's ACPI-disabled continuation.
+
+The absent-MCFG operation is therefore improved, but full `pc` parity is still
+open at the ACPI enable-failure/disable lineage.  No gate was weakened and no
+ACPI-disabled state or later output was fabricated.

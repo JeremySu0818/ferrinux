@@ -528,7 +528,9 @@ pub struct ArchInit<'a> {
     pub ioport_root: resource::Rid,
     pub bios_year: i32,
     pub is_e820_reserved: fn(u64, u64) -> bool,
-    pub mcfg_entries: &'a [McfgEntry],
+    /// `None` means no MCFG table; `Some(&[])` means a present table with
+    /// zero entries, which takes the distinct `McfgNoEntries` leg.
+    pub mcfg_entries: Option<&'a [McfgEntry]>,
     /// `mcfg->header.oem_id == "SGI"` (acpi_mcfg_valid_entry :604).
     pub oem_sgi: bool,
     /// `mcfg->header.revision` (:608).

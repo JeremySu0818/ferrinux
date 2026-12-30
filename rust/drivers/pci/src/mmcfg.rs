@@ -274,7 +274,7 @@ pub fn pci_mmcfg_early_init(
     io: &PciIo,
     bios_year: i32,
     is_e820: fn(u64, u64) -> bool,
-    mcfg_entries: &[McfgEntry],
+    mcfg_entries: Option<&[McfgEntry]>,
     oem_sgi: bool,
     header_revision: u32,
 ) {
@@ -289,7 +289,9 @@ pub fn pci_mmcfg_early_init(
         // :720 acpi_table_parse(ACPI_SIG_MCFG, pci_parse_mcfg) —
         // a missing table makes pci_parse_mcfg never run (the
         // payload searched the live RSDT/XSDT):
-        let _ = t.pci_parse_mcfg(mcfg_entries, oem_sgi, header_revision, bios_year);
+        if let Some(entries) = mcfg_entries {
+            let _ = t.pci_parse_mcfg(entries, oem_sgi, header_revision, bios_year);
+        }
     }
     __pci_mmcfg_init(t, true, bios_year, is_e820); // :721
                                                    // :722 set_apei_filter() — CONFIG_ACPI_APEI fn-pointer leg, zero

@@ -1,0 +1,23 @@
+{
+  "id": "b9b285d86524",
+  "state": "passed",
+  "started": 1798620076.5942163,
+  "head": "4bf3c1c9cb6f6e86f8b58f2c49dcb7e6d03641c3",
+  "snapshot": "live",
+  "why": "Run the no-MCFG PCI workspace gate",
+  "work": "Inspect all test counts and exact staged PCI and payload inputs",
+  "resume": "Preserve the workspace receipt and complete the no-MCFG review",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/workspace.log.gz",
+  "log": "/tmp/opencode/pc-no-mcfg-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3740976,
+  "exit": 0,
+  "ended": 1798620086.770367,
+  "delivered_at": 1798620087.0228214
+}

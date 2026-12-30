@@ -1,0 +1,18 @@
+Base: 4bf3c1c9cb6f6e86f8b58f2c49dcb7e6d03641c3
+Reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Workspace job: b9b285d86524 (exit 0)
+Workspace command: cd rust && cargo test --workspace --locked
+Results: 384 test-result rows; 2249 passed; 0 failed; 0 ignored; Exit 0
+Raw workspace log SHA-256: 9b97137cf74bb04bfec7394f3e28c25d683100c1046908d51c8460e9c217a4e0
+Staged inputs:
+:100644 100644 4f63c3279351bf11453fc77ba2d7c977144dcb2d 00d6be812f39fd6102af1409eb783c47c8ee2177 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 c2d1abc5adc15fccd7a87f7e0ed55d8571803c78 87160c9baec403db1cef292fd168735e2c23b2e7 M	rust/drivers/pci/src/lib.rs
+:100644 100644 363bb0b7daeb7c93c54e73791bf5174d3f85ed2c da0d905179a79ae1310e4a91169906830e47d304 M	rust/drivers/pci/src/mmcfg.rs
+:100644 100644 9f32c3a3bc1f5861fb7adf5036d5547c5871dc01 b30aab849fcf9e87abe579fceb05b90ed8485c57 M	rust/drivers/pci/tests/access_tests.rs
+Candidate image: dist/ferrinux-mb1-x86_64.bin
+Candidate image SHA-256: 765958b3058a31d5d8173d69ff6bf82ad873e1b12afef881d06965bedd6eafae
+Build record SHA-256: b79bb5b4516f9e3f77587d8cc519a2da802e0e633ca307d27dea0ef1cba61899
+Image verification log SHA-256: 934a49684e3462d6512f55d34e4c81faad7e842b32a852aee6327c875cfa1437
+The workspace log and job receipt are preserved beside this file.  The pc
+probe still has the separate ACPI enable-fail blocker; no full pc parity is
+claimed.

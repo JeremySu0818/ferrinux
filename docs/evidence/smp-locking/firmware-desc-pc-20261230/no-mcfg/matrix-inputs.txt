@@ -1,0 +1,25 @@
+Matrix job: 084e53887b3d (exit 0, live snapshot, HEAD 4bf3c1c9cb6f6e86f8b58f2c49dcb7e6d03641c3)
+Command: env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh pc-no-mcfg-q35-20261230
+Candidate image: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Candidate image SHA-256: 765958b3058a31d5d8173d69ff6bf82ad873e1b12afef881d06965bedd6eafae
+Build record: build-record.json
+Build record SHA-256: b79bb5b4516f9e3f77587d8cc519a2da802e0e633ca307d27dea0ef1cba61899
+Staged Rust inputs:
+  rust/arch/x86/kernel/kernel-x86-64/src/main.rs blob 00d6be812f39fd6102af1409eb783c47c8ee2177
+  rust/drivers/pci/src/lib.rs blob 87160c9baec403db1cef292fd168735e2c23b2e7
+  rust/drivers/pci/src/mmcfg.rs blob da0d905179a79ae1310e4a91169906830e47d304
+  rust/drivers/pci/tests/access_tests.rs blob b30aab849fcf9e87abe579fceb05b90ed8485c57
+Initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+Initramfs SHA-256: 702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64
+QEMU SHA-256: 30e4df64e659597827b767a67e6442fbab6f76e20040484027c6917b71f8eb08
+Golden inputs:
+  tests/golden/reference-m256-boot.log SHA-256 4300842b350c4d95c98da371d6108c043db070ccd2bda9244bc60f8fbf2840d2
+  tests/golden/reference-m512-boot.log SHA-256 ac4b98d74d69295a36c68c7da3420581b1d9d1f42bfab0a0d19848874b294027
+  tests/golden/reference-defconfig-boot.log SHA-256 d168fef6dd155e9a0eebc46b72858b906f61edd4a3f37667bc173a931a41bbde
+  tests/golden/reference-m4096-boot.log SHA-256 79e04d3a0788afa12c71dd3601489ae3d6a4eb0c3e6eb7cbf34f65ce0d77d140
+Raw driver log: matrix-driver.log
+Raw matrix output: matrix-final/ (20 cmp-*.txt files, eight logs and metadata, attempts and runner receipts)
+Result inspected before ACK: 20/20 DIFF-PASS; eight first-attempt boots reached
+FERRINUX-INIT: done, requesting orderly shutdown; no model panic, offline, or
+hot-add message; all metadata names the candidate image hash above and qemu_exit=99.

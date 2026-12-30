@@ -1,0 +1,23 @@
+{
+  "id": "084e53887b3d",
+  "state": "passed",
+  "started": 1798620110.9425375,
+  "head": "4bf3c1c9cb6f6e86f8b58f2c49dcb7e6d03641c3",
+  "snapshot": "live",
+  "why": "Run the no-MCFG candidate Q35 matrix",
+  "work": "Audit all 20 comparisons and eight complete boot logs",
+  "resume": "Preserve the Q35 matrix receipt and complete the partial no-MCFG review",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh pc-no-mcfg-q35-20261230",
+  "log": "/tmp/opencode/pc-no-mcfg-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3745608,
+  "exit": 0,
+  "ended": 1798620126.4583685,
+  "delivered_at": 1798620126.6604445
+}

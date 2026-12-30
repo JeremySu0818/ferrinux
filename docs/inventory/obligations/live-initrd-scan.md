@@ -49,9 +49,11 @@ The following remain open and must not be inferred from that result:
 
 6. Non-Q35 initial descriptor and device-probe paths.  The firmware-derived
    descriptor check accepts the six-table `pc` shape and its MPS/APIC prefix
-   matches 18 observations, but the later `device-probe window out of model`
-   failure remains open; full non-Q35 parity is not claimed.  Evidence:
-   `docs/evidence/smp-locking/firmware-desc-pc-20261230/`.
+   matches 18 observations.  The no-MCFG candidate now emits the direct type-1
+   line and no ECAM records, but the later ACPI `enable-fail` remains; full
+   non-Q35 parity and the ACPI-disabled lineage are not claimed.  Evidence:
+   `docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/` and
+   `docs/evidence/smp-locking/firmware-desc-pc-20261230/pc-probe/`.
 
 7. Initial processor-scan hot-add completion.  The new namespace caller attaches
    offline-capable CPU3 through the real mapping/registration/binding path;

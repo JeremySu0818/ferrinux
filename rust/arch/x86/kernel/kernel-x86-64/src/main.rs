@@ -18485,40 +18485,42 @@ fn mb35_device_probe_window(zp: usize) {
     // other ring shape is drift (fail loud, B-35-1).
     let root = acpi_root();
     let mcfg = acpi_find_table(&root, b"MCFG");
-    if mcfg == 0 {
-        panic_model_device_probe(); // no MCFG → no ECAM lines in golden
-    }
-    let mlen = unsafe { rd32(mcfg + 4) } as usize;
-    if mlen < 44 || acpi_checksum(mcfg, mlen) != 0 {
-        panic_model_device_probe();
-    }
-    let nent = (mlen - 44) / 16;
-    if nent == 0 || nent > 8 {
-        // empty MCFG (the crate's McfgNoEntries leg prints a line
-        // the golden lacks) or more entries than the crate's
-        // NREGION=8: out of model either way.
-        panic_model_device_probe();
-    }
+    let mcfg_present = mcfg != 0;
+    let mut nent = 0usize;
     let mut mcfg_entries = [pci::McfgEntry {
         address: 0,
         pci_segment: 0,
         start_bus: 0,
         end_bus: 0,
     }; 8];
-    for (i, slot) in mcfg_entries.iter_mut().take(nent).enumerate() {
-        let e = mcfg + 44 + i * 16;
-        *slot = pci::McfgEntry {
-            address: unsafe { rd64(e) },
-            pci_segment: unsafe { rd16(e + 8) },
-            start_bus: unsafe { rd8(e + 10) },
-            end_bus: unsafe { rd8(e + 11) },
-        };
+    let mut oem_sgi = false;
+    let mut header_revision = 0u32;
+    if mcfg_present {
+        let mlen = unsafe { rd32(mcfg + 4) } as usize;
+        if mlen < 44 || acpi_checksum(mcfg, mlen) != 0 {
+            panic_model_device_probe();
+        }
+        nent = (mlen - 44) / 16;
+        if nent == 0 || nent > 8 {
+            // A present but empty table takes the crate's McfgNoEntries
+            // leg; more entries than NREGION=8 are out of model.
+            panic_model_device_probe();
+        }
+        for (i, slot) in mcfg_entries.iter_mut().take(nent).enumerate() {
+            let e = mcfg + 44 + i * 16;
+            *slot = pci::McfgEntry {
+                address: unsafe { rd64(e) },
+                pci_segment: unsafe { rd16(e + 8) },
+                start_bus: unsafe { rd8(e + 10) },
+                end_bus: unsafe { rd8(e + 11) },
+            };
+        }
+        // acpi_mcfg_valid_entry facts from the live header (:601-616):
+        // oem_id "SGI" (struct acpi_table_header: revision u8 @8,
+        // oem_id[6] @10).
+        oem_sgi = unsafe { (rd8(mcfg + 10), rd8(mcfg + 11), rd8(mcfg + 12)) } == (b'S', b'G', b'I');
+        header_revision = unsafe { rd8(mcfg + 8) } as u32;
     }
-    // acpi_mcfg_valid_entry facts from the live header (:601-616):
-    // oem_id "SGI" (struct acpi_table_header: revision u8 @8,
-    // oem_id[6] @10).
-    let oem_sgi = unsafe { (rd8(mcfg + 10), rd8(mcfg + 11), rd8(mcfg + 12)) } == (b'S', b'G', b'I');
-    let header_revision = unsafe { rd8(mcfg + 8) } as u32;
 
     // pci_find_bios (arch/x86/pci/pcbios.c): the $PCI BIOS32
     // signature scan, 16-byte steps through 0xE0000..0xFFFFF with
@@ -18572,13 +18574,21 @@ fn mb35_device_probe_window(zp: usize) {
             ioport_root,
             bios_year: year as i32,
             is_e820_reserved: pci_e820_reserved,
-            mcfg_entries: &mcfg_entries[..nent],
+            mcfg_entries: if mcfg_present {
+                Some(&mcfg_entries[..nent])
+            } else {
+                None
+            },
             oem_sgi,
             header_revision,
             bios_found: false, // the scan above: a genuine $PCI panics
         },
     );
 
+    let expected_prints = if mcfg_present { 3 } else { 1 };
+    if t.nprints() != expected_prints {
+        panic_model_device_probe();
+    }
     // The golden lines L162-L164, rendered from the ring in
     // upstream emission order (L162 pci_mmconfig_add :113, L163
     // is_mmconf_reserved :486-489 + the :540 method string, L164
@@ -18586,11 +18596,9 @@ fn mb35_device_probe_window(zp: usize) {
     // gate: a >= 2016 DMI year (the E820 leg skipped), a conf2/
     // type-2 probe, the PCI_HAS_IO_ECS extended line and the
     // Fatal-no-config line all land here as drift and fail loud.
-    if t.nprints() != 3 {
-        panic_model_device_probe(); // ring-shape drift (year/type-2/ECS legs)
-    }
-    match (t.prints()[0], t.prints()[1], t.prints()[2]) {
+    match (mcfg_present, t.prints()[0], t.prints()[1], t.prints()[2]) {
         (
+            true,
             Some(pci::PciPrint::EcamAdded(a)),
             Some(pci::PciPrint::EcamReservedAs(r, meth)),
             Some(pci::PciPrint::DirectInitType(sel)),
@@ -18642,6 +18650,12 @@ fn mb35_device_probe_window(zp: usize) {
             assert_eq!(sel, 1, "golden: conf1 (type 1) selected");
             assert_eq!(typ, 1, "pci_arch_init returns the probe type");
         }
+        (false, Some(pci::PciPrint::DirectInitType(1)), _, _) => {
+            record(|co| {
+                co.bytes(b"PCI: Using configuration type 1 for base access");
+            });
+            assert_eq!(typ, 1, "pci_arch_init returns the probe type");
+        }
         _ => panic_model_device_probe(), // out-of-model print shape
     }
 
@@ -18650,30 +18664,39 @@ fn mb35_device_probe_window(zp: usize) {
     // selectors, the probe facts and the LIVE ioport_resource
     // children.
     assert_eq!(t.raw_pci_ops, pci::RawOps::Conf1, "direct.c:294");
-    assert_eq!(t.raw_pci_ext_ops, pci::RawOps::Mmcfg, "mmcfg :694");
+    if mcfg_present {
+        assert_eq!(t.raw_pci_ext_ops, pci::RawOps::Mmcfg, "mmcfg :694");
+    } else {
+        assert_eq!(t.raw_pci_ext_ops, pci::RawOps::None, "no MCFG extended ops");
+    }
     assert!(t.port_cf9_safe, "direct.c:292");
     assert!(!t.known_bridge, ":340-372 legacy probe table empty");
     assert!(!t.pci_bios_present, "no $PCI on SeaBIOS");
     assert!(t.msi_default_domain, "init.c:30-33 default domain");
     assert!(!t.mmcfg_arch_init_failed, "mmconfig_64.c:133-145 mapped");
-    let max_bus = mcfg_entries[..nent]
-        .iter()
-        .map(|e| e.end_bus as i32)
-        .max()
-        .unwrap();
-    assert_eq!(t.pcibios_last_bus, max_bus, ":690-693 last bus");
-    assert_eq!(t.nregions(), nent, "one ECAM region per MCFG entry");
-    for (r, e) in t.regions[..nent].iter().zip(&mcfg_entries[..nent]) {
-        assert!(r.used);
-        assert_eq!(
-            (r.address, r.segment, r.start_bus, r.end_bus),
-            (e.address, e.pci_segment, e.start_bus, e.end_bus),
-            "sorted list == live MCFG (single segment)"
-        );
-        // pci_mmconfig_alloc :89-91 (PCI_MMCFG_BUS_OFFSET = bus<<20):
-        assert_eq!(r.res_start, e.address + ((e.start_bus as u64) << 20));
-        assert_eq!(r.res_end, e.address + (((e.end_bus as u64) + 1) << 20) - 1);
-        assert!(r.mapped, "arch-map leg ran");
+    if mcfg_present {
+        let max_bus = mcfg_entries[..nent]
+            .iter()
+            .map(|e| e.end_bus as i32)
+            .max()
+            .unwrap();
+        assert_eq!(t.pcibios_last_bus, max_bus, ":690-693 last bus");
+        assert_eq!(t.nregions(), nent, "one ECAM region per MCFG entry");
+        for (r, e) in t.regions[..nent].iter().zip(&mcfg_entries[..nent]) {
+            assert!(r.used);
+            assert_eq!(
+                (r.address, r.segment, r.start_bus, r.end_bus),
+                (e.address, e.pci_segment, e.start_bus, e.end_bus),
+                "sorted list == live MCFG (single segment)"
+            );
+            // pci_mmconfig_alloc :89-91 (PCI_MMCFG_BUS_OFFSET = bus<<20):
+            assert_eq!(r.res_start, e.address + ((e.start_bus as u64) << 20));
+            assert_eq!(r.res_end, e.address + (((e.end_bus as u64) + 1) << 20) - 1);
+            assert!(r.mapped, "arch-map leg ran");
+        }
+    } else {
+        assert_eq!(t.pcibios_last_bus, -1, "no MCFG last bus");
+        assert_eq!(t.nregions(), 0, "no MCFG regions");
     }
     assert_eq!(t.events(), 0, "no out-of-model PCI events");
     assert_eq!(tree.events(), 0, "no resource misuse legs");
@@ -18777,10 +18800,11 @@ All kprobes are optimized if possible.",
     // firmware state vs the pinned VM golden (§16; drift = fail
     // loud) — now over the parsed MCFG entries that fed the crate
     // (the region-field gates above prove the objects match).
-    if mcfg_entries[0].address != 0xb000_0000
-        || mcfg_entries[0].pci_segment != 0
-        || mcfg_entries[0].start_bus != 0
-        || mcfg_entries[0].end_bus != 0xff
+    if mcfg_present
+        && (mcfg_entries[0].address != 0xb000_0000
+            || mcfg_entries[0].pci_segment != 0
+            || mcfg_entries[0].start_bus != 0
+            || mcfg_entries[0].end_bus != 0xff)
     {
         panic_model_device_probe();
     }

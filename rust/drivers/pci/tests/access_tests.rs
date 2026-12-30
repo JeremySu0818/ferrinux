@@ -501,7 +501,7 @@ fn arch_init_full_q35() {
             ioport_root: root,
             bios_year: -1,
             is_e820_reserved: e820,
-            mcfg_entries: &entries,
+            mcfg_entries: Some(&entries),
             oem_sgi: false,
             header_revision: 0,
             bios_found: false,
@@ -538,6 +538,65 @@ fn arch_init_full_q35() {
         vec![(0xCF8, 0xCFF, b"PCI conf1".to_vec())]
     );
     assert_eq!(t.events(), 0);
+}
+
+#[test]
+fn arch_init_distinguishes_absent_and_empty_mcfg() {
+    let e820: fn(u64, u64) -> bool = |_, _| false;
+
+    reset_emu();
+    let io1 = io();
+    q35_bus0();
+    let mut t = PciTable::NEW;
+    let mut tree = ResourceTree::NEW;
+    let root = ioport_root(&mut tree);
+    let typ = pci_arch_init(
+        &mut t,
+        &mut tree,
+        ArchInit {
+            io: &io1,
+            ioport_root: root,
+            bios_year: -1,
+            is_e820_reserved: e820,
+            mcfg_entries: None,
+            oem_sgi: false,
+            header_revision: 0,
+            bios_found: false,
+        },
+    );
+    assert_eq!(typ, 1);
+    assert_eq!(t.nprints(), 1);
+    assert!(matches!(t.prints()[0], Some(PciPrint::DirectInitType(1))));
+    assert_eq!(t.raw_pci_ops, RawOps::Conf1);
+    assert_eq!(t.raw_pci_ext_ops, RawOps::None);
+    assert_eq!(t.pcibios_last_bus, -1);
+    assert_eq!(t.nregions(), 0);
+    assert!(!t.mmcfg_arch_init_failed);
+
+    reset_emu();
+    let io2 = io();
+    q35_bus0();
+    let mut t = PciTable::NEW;
+    let mut tree = ResourceTree::NEW;
+    let root = ioport_root(&mut tree);
+    let typ = pci_arch_init(
+        &mut t,
+        &mut tree,
+        ArchInit {
+            io: &io2,
+            ioport_root: root,
+            bios_year: -1,
+            is_e820_reserved: e820,
+            mcfg_entries: Some(&[]),
+            oem_sgi: false,
+            header_revision: 0,
+            bios_found: false,
+        },
+    );
+    assert_eq!(typ, 1);
+    assert_eq!(t.nprints(), 2);
+    assert!(matches!(t.prints()[0], Some(PciPrint::McfgNoEntries)));
+    assert!(matches!(t.prints()[1], Some(PciPrint::DirectInitType(1))));
 }
 
 /// mmconfig-shared.c:340-372 — the hostbridge probe leg: 5 reads on
