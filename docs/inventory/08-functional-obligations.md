@@ -54,6 +54,7 @@ separately. A matching message alone never closes an obligation.
 - [sheaf-prefill-representation](obligations/live-2091-sheaf-prefill-representation.md) · oversize storage, pfmemalloc state, barn-prefix ownership, and Maple Tree cleanup remain open
 - [main-batch-post-commit](obligations/live-2092-main-batch-post-commit.md) · post-commit partial-free ownership, retry, and lock restoration remain open
 - [shared-lock](obligations/live-shared-lock.md) · SharedSlub CAS lock repair is partially verified; real SMP/IRQ gates remain open
+- [hot-add-device-check](obligations/live-hotadd-device-check.md) · bounded event-1 device-check and topology failure handling verified; successful hot-add/RCU/SMP gates remain open
 - [pool-release](obligations/live-pool-release.md) · direct pool release, outstanding objects, stale slots, and failure-atomic teardown remain open
 - [krealloc-copy](obligations/live-krealloc-copy.md) · replacement cleanup after a model copy failure and old-object free failures remain open
 - [vma-split](obligations/live-vma-split.md) · backed VMA split rollback, temporary-object cleanup, and failure atomicity remain open

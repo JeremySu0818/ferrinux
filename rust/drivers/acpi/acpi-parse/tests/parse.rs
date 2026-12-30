@@ -71,6 +71,13 @@ fn namespace_count_and_structure_all_sizes() {
         assert_eq!(n(Kind::Device), 35);
         assert_eq!(n(Kind::Method), 80);
         assert_eq!(n(Kind::Processor), 4);
+        for (cpu, proc_id) in [(0, 0), (1, 1), (2, 2), (3, 3)] {
+            assert_eq!(
+                ns.find(&format!("_SB_.CPUS.C{cpu:03}")).unwrap().aux,
+                proc_id,
+                "Processor ProcID for CPU {cpu}"
+            );
+        }
         assert_eq!(n(Kind::Region), 7);
         assert_eq!(n(Kind::Field), 24, "named fields (ACPICA nodes)");
         assert_eq!(n(Kind::Int), 60);

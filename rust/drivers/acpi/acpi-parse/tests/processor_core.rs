@@ -53,6 +53,16 @@ fn x2apic_uid_match() {
 }
 
 #[test]
+fn mat_entry_checks_identity_and_enabled_state() {
+    let enabled = lapic(3, 3, 1);
+    assert_eq!(map_mat_entry(&enabled, false, 3), 3);
+    assert_eq!(map_mat_entry(&enabled, false, 2), PHYS_CPUID_INVALID);
+    assert_eq!(map_mat_entry(&lapic(3, 3, 0), false, 3), PHYS_CPUID_INVALID);
+    assert_eq!(map_mat_entry(&enabled[..7], false, 3), PHYS_CPUID_INVALID);
+    assert_eq!(map_mat_entry(&[0, 1], false, 3), PHYS_CPUID_INVALID);
+}
+
+#[test]
 fn map_cpuid_legs() {
     assert_eq!(acpi_map_cpuid(PHYS_CPUID_INVALID, 0, 1, &[]), 0);
     assert_eq!(acpi_map_cpuid(PHYS_CPUID_INVALID, 1, 1, &[]), -22);

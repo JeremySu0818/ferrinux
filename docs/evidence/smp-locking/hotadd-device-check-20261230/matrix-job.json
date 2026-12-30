@@ -1,0 +1,23 @@
+{
+  "id": "ad8666fbff91",
+  "state": "passed",
+  "started": 1798589456.0895233,
+  "head": "5413710df85b86182d176ca10815f564ab3dd957",
+  "snapshot": "live",
+  "why": "final 20-check QEMU matrix for bounded CPU hot-add repair",
+  "work": "update hot-add evidence and review remaining SMP gaps",
+  "resume": "inspect matrix job, all 20 comparisons, image identity, then commit verified unit",
+  "command": "bash tools/tests/run_matrix.sh hotadd-device-check-final-20261230",
+  "log": "/tmp/opencode/ferrinux-smp-repro/matrix-hotadd-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2548674,
+  "exit": 0,
+  "ended": 1798589470.7884898,
+  "delivered_at": 1798589470.9533792
+}

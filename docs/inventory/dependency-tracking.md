@@ -23,7 +23,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 | discard | recheck | reclaim smp | __slab_free, barn flush and shrink. Retest flagged and plain caches, failed detach, page reuse and counters through actual callers. | docs/evidence/grace-cycle/README.md |
 | grace | recheck | smp task | kernel/rcu, SLUB and XArray. Replace injected progress with real quiescence and test a reader spanning enqueue. | docs/evidence/grace-cycle/README.md |
 | task | recheck | smp | task_struct storage, current-task access and the per-task rcu_read_lock_nesting + rcu_read_unlock_special fields. The per-task state prerequisite of the grace row's G-2/G-3 reader machinery; establish task identity, migration-safe fields and reader nesting transitions through real callers. | docs/evidence/grace-cycle/README.md |
-| smp | recheck | - | SlubState, CPU sheaves, node lists and freelist. Exercise real IRQ exclusion, lock ordering, CPU migration and atomic retries. | docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/README.md |
+| smp | recheck | - | SlubState, CPU sheaves, node lists and freelist. Exercise real IRQ exclusion, lock ordering, CPU migration and atomic retries. | docs/evidence/smp-locking/hotadd-device-check-20261230/README.md |
 | irq | recheck | smp reclaim | kfree_nolock and deferred_percpu_work. Connect irq_work delivery, drain object and RCU queues, test requeue and contention. | docs/evidence/irq/README.md |
 | workers | recheck | smp | kernel/workqueue and delayed_vfree_work. Demonstrate queued per-CPU execution, cancellation and completion before teardown. | docs/evidence/workers-bound/README.md |
 | offline | recheck | smp | CPUHP_SLUB_DEAD and slub_cpu_dead. Register lifecycle callbacks and exercise __pcs_flush_all_cpu with populated sheaves. | docs/evidence/offline-cpuhp/README.md |
@@ -39,6 +39,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
 
 ## Audit basis
 
+- Bounded CPU hot-add device-check handling now admits DSDT firmware slots,
+  resolves `_MAT`/MADT identity and topology mapping failures, and matches the
+  reference `_OST` source 1/status 0 plus LAPIC diagnostic without growing the
+  native topology. Workspace job `846f25b9597c` passes 2,175 tests, release
+  affected crates pass 265 tests, and matrix job `ad8666fbff91` passes 20/20
+  on image `b57d2ab8…`. Successful hot-add registration/online transition,
+  permanent live RCU production, online-capable possible-but-not-present
+  topology, and the other SMP gates remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/hotadd-device-check-20261230/README.md`.
 - Post-eject `_STA` now distinguishes ACPICA short-buffer integer repair from
   package/oversized-buffer externalization overflow, and package results no
   longer expose a dropped interpreter-slot index. The staged candidate passes

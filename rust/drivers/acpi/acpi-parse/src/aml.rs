@@ -794,15 +794,19 @@ fn term<'a>(
         let (segs, nseg, rooted, parents) = name_segments(raw);
         let saved = *plen;
         join_path(path, plen, &segs, nseg, rooted, parents)?;
-        ns.push(&path[..*plen], kind, 0, 0, &[])?;
-        match op {
-            op::PROCESSOR => {
-                // ProcID Byte, Address Dword, AccessWidth Byte.
-                if *i + 6 > end {
-                    return Err(AcpiErr::AmlTruncated);
-                }
-                *i += 6;
+        let mut aux = 0u64;
+        if op == op::PROCESSOR {
+            // ProcID Byte, Address Dword, AccessWidth Byte.  Preserve
+            // ProcID: processor hot-add uses it to validate _MAT/MADT.
+            if *i + 6 > end {
+                return Err(AcpiErr::AmlTruncated);
             }
+            aux = u64::from(b[*i]);
+            *i += 6;
+        }
+        ns.push(&path[..*plen], kind, aux, 0, &[])?;
+        match op {
+            op::PROCESSOR => {}
             op::POWERRES => {
                 // SystemContext Byte, ResourceOffset Word, BitWidth Byte.
                 if *i + 4 > end {

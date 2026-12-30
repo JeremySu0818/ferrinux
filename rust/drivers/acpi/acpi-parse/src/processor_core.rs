@@ -2,11 +2,10 @@
 //! pinned v7.3.9): the MADT subtable walk, `acpi_get_phys_id`,
 //! `acpi_map_cpuid`, `acpi_get_cpuid`.
 //!
-//! Recorded absences: the `_MAT` (memory-affinity) fallback
-//! (`map_mat_entry`) — the MADT leg is the live one on the
-//! q35 fixture; GICC/RINTC/CorePIC/GICD arms (ARM/RISC-V/
-//! LoongArch, x86-irrelevant); `get_madt_table()` caching
-//! (the caller supplies the table bytes).
+//! The `_MAT` decoder is available for callers that evaluate that object;
+//! GICC/RINTC/CorePIC/GICD arms (ARM/RISC-V/LoongArch, x86-irrelevant)
+//! and `get_madt_table()` caching (the caller supplies the table bytes)
+//! remain recorded absences.
 
 pub const PHYS_CPUID_INVALID: u32 = u32::MAX;
 pub const ACPI_MADT_ENABLED: u32 = 1;
@@ -98,8 +97,38 @@ pub fn map_madt_entry(madt: &[u8], device_declaration: bool, acpi_id: u32) -> u3
     PHYS_CPUID_INVALID
 }
 
+/// Decode one `_MAT` buffer as a MADT subtable (`map_mat_entry` in
+/// processor_core.c:234-267).  The caller has already evaluated `_MAT`;
+/// this function performs the type-specific identity checks and returns
+/// `PHYS_CPUID_INVALID` for a missing, malformed, disabled, or mismatched
+/// entry.  The x86 fixture uses the local-APIC leg; the other existing legs
+/// are retained so the fallback has the same identity contract.
+pub fn map_mat_entry(mat: &[u8], device_declaration: bool, acpi_id: u32) -> u32 {
+    if mat.len() < 2 {
+        return PHYS_CPUID_INVALID;
+    }
+    let len = mat[1] as usize;
+    if len < 2 || len > mat.len() {
+        return PHYS_CPUID_INVALID;
+    }
+    let entry = &mat[..len];
+    match entry[0] {
+        MADT_TYPE_LOCAL_APIC if len >= 8 => {
+            map_lapic_id(entry, acpi_id).unwrap_or(PHYS_CPUID_INVALID)
+        }
+        MADT_TYPE_LOCAL_X2APIC if len >= 16 => {
+            map_x2apic_id(entry, device_declaration, acpi_id).unwrap_or(PHYS_CPUID_INVALID)
+        }
+        MADT_TYPE_LOCAL_SAPIC if len >= 16 => {
+            map_lsapic_id(entry, device_declaration, acpi_id).unwrap_or(PHYS_CPUID_INVALID)
+        }
+        _ => PHYS_CPUID_INVALID,
+    }
+}
+
 /// `acpi_get_phys_id()` (processor_core.c:270-280) over the
-/// MADT leg only (`map_mat_entry` is a recorded absence).
+/// MADT leg only (`map_mat_entry` is supplied by the caller when `_MAT`
+/// is available).
 pub fn acpi_get_phys_id(madt: &[u8], device_declaration: bool, acpi_id: u32) -> u32 {
     map_madt_entry(madt, device_declaration, acpi_id)
 }

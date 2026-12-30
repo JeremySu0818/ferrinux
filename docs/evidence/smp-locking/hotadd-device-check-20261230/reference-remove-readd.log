@@ -1,0 +1,112 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798589330, 'microseconds': 336806}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '1', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798589330, 'microseconds': 359067}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[2]/lapic'}}
+event {'timestamp': {'seconds': 1798589330, 'microseconds': 364126}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '1', 'slot-type': 'CPU'}}}
+after-del {'return': [{'thread-id': 2535788, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 2535792, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}, {'thread-id': 2535794, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[4]', 'cpu-index': 3, 'target': 'x86_64'}]}
+qemu-rc -6
+qemu-stderr 
+serial [    0.019574] ACPI: Early table checksum verification disabled
+serial [    0.020624] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+serial [    0.020886] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.021970] ACPI: FACP 0x000000007FFE223C 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022563] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022601] ACPI: FACS 0x000000007FFE0000 000040
+serial [    0.022628] ACPI: APIC 0x000000007FFE2330 000090 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022636] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022643] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022650] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.022697] ACPI: Reserving FACP table memory at [mem 0x7ffe223c-0x7ffe232f]
+serial [    0.022712] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+serial [    0.022715] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+serial [    0.022717] ACPI: Reserving APIC table memory at [mem 0x7ffe2330-0x7ffe23bf]
+serial [    0.022719] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+serial [    0.022722] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+serial [    0.022724] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+serial [    0.026386] ACPI: PM-Timer IO Port: 0x608
+serial [    0.026738] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+serial [    0.027329] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+serial [    0.027463] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+serial [    0.027486] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+serial [    0.027632] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+serial [    0.027635] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+serial [    0.027734] ACPI: Using ACPI (MADT) for SMP configuration information
+serial [    0.027757] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+serial [    0.028072] CPU topo: Max. logical packages:   1
+serial [    0.028113] CPU topo: Max. logical nodes:      1
+serial [    0.028118] CPU topo: Num. nodes per package:  1
+serial [    0.028255] CPU topo: Max. logical dies:       1
+serial [    0.028259] CPU topo: Max. dies per package:   1
+serial [    0.028281] CPU topo: Max. threads per core:   1
+serial [    0.028458] CPU topo: Num. cores per package:     4
+serial [    0.028465] CPU topo: Num. threads per package:   4
+serial [    0.028469] CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+serial [    0.060093] setup_percpu: NR_CPUS:64 nr_cpumask_bits:4 nr_cpu_ids:4 nr_node_ids:1
+serial [    0.081229] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+serial [    0.096209] rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+serial [    0.155640] ACPI: Core revision 20260408
+serial [    0.400219] smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+serial [    0.413452] smp: Bringing up secondary CPUs ...
+serial [    0.418430] .... node  #0, CPUs:      #1 #2 #3
+serial [    0.615249] smp: Brought up 1 node, 4 CPUs
+serial [    0.661498] mtrr: your CPUs had inconsistent fixed MTRR settings
+serial [    0.661544] mtrr: your CPUs had inconsistent variable MTRR settings
+serial [    0.661585] mtrr: your CPUs had inconsistent MTRRdefType settings
+serial [    0.661622] mtrr: probably your BIOS does not setup all CPUs.
+serial [    0.668489] ACPI: Added _OSI(Module Device)
+serial [    0.668508] ACPI: Added _OSI(Processor Device)
+serial [    0.668512] ACPI: Added _OSI(Processor Aggregator Device)
+serial [    0.683284] ACPI: 1 ACPI AML tables successfully acquired and loaded
+serial [    0.693472] ACPI: \_SB_: platform _OSC: OS support mask [002a7eee]
+serial [    0.697007] ACPI: Interpreter enabled
+serial [    0.698080] ACPI: PM: (supports S0 S3 S4 S5)
+serial [    0.698104] ACPI: Using IOAPIC for interrupt routing
+serial [    0.700639] ACPI: Enabled 2 GPEs in block 00 to 3F
+serial [    0.719656] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+serial [    0.739491] ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+serial [    0.739836] ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+serial [    0.740084] ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+serial [    0.740692] ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+serial [    0.740962] ACPI: PCI: Interrupt link LNKE configured for IRQ 10
+serial [    0.741245] ACPI: PCI: Interrupt link LNKF configured for IRQ 10
+serial [    0.741501] ACPI: PCI: Interrupt link LNKG configured for IRQ 11
+serial [    0.741736] ACPI: PCI: Interrupt link LNKH configured for IRQ 11
+serial [    0.741808] ACPI: PCI: Interrupt link GSIA configured for IRQ 16
+serial [    0.741844] ACPI: PCI: Interrupt link GSIB configured for IRQ 17
+serial [    0.741877] ACPI: PCI: Interrupt link GSIC configured for IRQ 18
+serial [    0.741907] ACPI: PCI: Interrupt link GSID configured for IRQ 19
+serial [    0.741937] ACPI: PCI: Interrupt link GSIE configured for IRQ 20
+serial [    0.741968] ACPI: PCI: Interrupt link GSIF configured for IRQ 21
+serial [    0.741997] ACPI: PCI: Interrupt link GSIG configured for IRQ 22
+serial [    0.742026] ACPI: PCI: Interrupt link GSIH configured for IRQ 23
+serial [    0.748828] ACPI: bus type USB registered
+serial [    0.778889] ACPI: IRQ 4 override to edge(!), high(!)
+serial [    0.779783] pnp: PnP ACPI: found 4 devices
+serial [    0.845287] ACPI: button: Power Button [PWRF]
+serial [    0.860205] ACPI: bus type drm_connector registered
+serial [    0.875439] ACPI: \_SB_.GSIA: Enabled at IRQ 16
+serial [    0.892897] ACPI: \_SB_.GSIG: Enabled at IRQ 22
+serial HALT-INIT: ready
+serial [    1.468610] smpboot: CPU 1 is now offline
+Traceback (most recent call last):
+  File "/tmp/opencode/ferrinux-smp-repro/qmp_remove_readd_clean.py", line 48, in <module>
+    print('device-add', send({'execute': 'device_add', 'arguments': {
+                        ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        'driver': 'qemu64-x86_64-cpu', 'id': 'cpu-new', 'core-id': 1,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        'thread-id': 0, 'socket-id': 0,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    }}))
+    ^^^
+  File "/tmp/opencode/ferrinux-smp-repro/qmp_remove_readd_clean.py", line 28, in send
+    msg = json.loads(line)
+  File "/usr/lib/python3.14/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib/python3.14/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)

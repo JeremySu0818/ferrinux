@@ -1,0 +1,3 @@
+state size=1592 cpus=0 nr=1568 selector=1576 command=1584 transition=1536
+F16 size=1192 possible=1064 present=1072 primary=1080 assigned=1024 cpuid=0 cpu_to=256
+rec size=24 present=16 online=17 hotpluggable=18 arch=0 inserting=19 removing=20 fw=21 event=8 status=12

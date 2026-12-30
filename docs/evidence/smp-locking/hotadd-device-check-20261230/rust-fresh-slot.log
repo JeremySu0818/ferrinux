@@ -1,0 +1,94 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+state-before-online {'return': '01135b00: 0x00000007 0x00000000\r\n'}
+state-before-possible {'return': '0113e9f8: 0x00000007 0x00000000\r\n'}
+state-before-present {'return': '0113ea00: 0x00000007 0x00000000\r\n'}
+state-before-hotplug-count {'return': '0113e5a8: 0x00000003 0x00000000\r\n'}
+state-before-cpu3-arch {'return': '0113dfd0: 0x00000000 0x00000000\r\n'}
+state-before-cpu3-flags {'return': '0113dfe0: 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00\r\n'}
+hotpluggable-before {'return': [{'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[3]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[2]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[0]', 'type': 'qemu64-x86_64-cpu'}]}
+device-add {'return': {}}
+event {'timestamp': {'seconds': 1798589386, 'microseconds': 231513}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'device': 'cpu-new', 'source': 1, 'status': 0, 'slot': '3', 'slot-type': 'CPU'}}}
+cpus-after-add {'return': [{'thread-id': 2540118, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 2540119, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 2540120, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}, {'thread-id': 2540122, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/peripheral/cpu-new', 'cpu-index': 3, 'target': 'x86_64'}]}
+hotpluggable-after-add {'return': [{'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/peripheral/cpu-new', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[3]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[2]', 'type': 'qemu64-x86_64-cpu'}, {'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'vcpus-count': 1, 'qom-path': '/machine/unattached/device[0]', 'type': 'qemu64-x86_64-cpu'}]}
+state-after-online {'return': '01135b00: 0x00000007 0x00000000\r\n'}
+state-after-possible {'return': '0113e9f8: 0x00000007 0x00000000\r\n'}
+state-after-present {'return': '0113ea00: 0x00000007 0x00000000\r\n'}
+state-after-hotplug-count {'return': '0113e5a8: 0x00000003 0x00000000\r\n'}
+state-after-cpu3-arch {'return': '0113dfd0: 0x00000000 0x00000000\r\n'}
+state-after-cpu3-flags {'return': '0113dfe0: 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00\r\n'}
+event {'timestamp': {'seconds': 1798589391, 'microseconds': 228398}, 'event': 'SHUTDOWN', 'data': {'guest': False, 'reason': 'host-qmp-quit'}}
+qemu-rc 0
+qemu-stderr 
+serial [    0.003022] ACPI: Early table checksum verification disabled
+serial [    0.003392] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+serial [    0.003685] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004015] ACPI: FACP 0x000000007FFE223C 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004530] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004627] ACPI: FACS 0x000000007FFE0000 000040
+serial [    0.004656] ACPI: APIC 0x000000007FFE2330 000090 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004689] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004720] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004749] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+serial [    0.004890] ACPI: Reserving FACP table memory at [mem 0x7ffe223c-0x7ffe232f]
+serial [    0.004932] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+serial [    0.004961] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+serial [    0.004986] ACPI: Reserving APIC table memory at [mem 0x7ffe2330-0x7ffe23bf]
+serial [    0.005011] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+serial [    0.005036] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+serial [    0.005061] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+serial [    0.006595] ACPI: PM-Timer IO Port: 0x608
+serial [    0.006835] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+serial [    0.007571] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+serial [    0.007977] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+serial [    0.008023] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+serial [    0.008051] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+serial [    0.008124] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+serial [    0.008423] ACPI: Using ACPI (MADT) for SMP configuration information
+serial [    0.008571] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+serial [    0.009586] CPU topo: Max. logical packages:   1
+serial [    0.009747] CPU topo: Max. logical nodes:      1
+serial [    0.009843] CPU topo: Num. nodes per package:  1
+serial [    0.010168] CPU topo: Max. logical dies:       1
+serial [    0.010380] CPU topo: Max. dies per package:   1
+serial [    0.010555] CPU topo: Max. threads per core:   1
+serial [    0.010734] CPU topo: Num. cores per package:     3
+serial [    0.010906] CPU topo: Num. threads per package:   3
+serial [    0.011035] CPU topo: Allowing 3 present CPUs plus 0 hotplug CPUs
+serial [    0.094720] ACPI: Core revision 20260408
+serial [    0.270884] smp: Brought up 1 node, 3 CPUs
+serial [    0.287974] ACPI: Added _OSI(Module Device)
+serial [    0.288093] ACPI: Added _OSI(Processor Device)
+serial [    0.288208] ACPI: Added _OSI(Processor Aggregator Device)
+serial [    0.291399] ACPI: 1 ACPI AML tables successfully acquired and loaded
+serial [    0.293448] ACPI: \_SB_: platform _OSC: OS support mask [002a7eee]
+serial [    0.293993] ACPI: Interpreter enabled
+serial [    0.294422] ACPI: PM: (supports S0 S3 S4 S5)
+serial [    0.294772] ACPI: Using IOAPIC for interrupt routing
+serial [    0.295758] ACPI: Enabled 2 GPEs in block 00 to 3F
+serial [    0.296568] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+serial [    0.312495] ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+serial [    0.313719] ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+serial [    0.314178] ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+serial [    0.314550] ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+serial [    0.314951] ACPI: PCI: Interrupt link LNKE configured for IRQ 10
+serial [    0.315301] ACPI: PCI: Interrupt link LNKF configured for IRQ 10
+serial [    0.315686] ACPI: PCI: Interrupt link LNKG configured for IRQ 11
+serial [    0.316114] ACPI: PCI: Interrupt link LNKH configured for IRQ 11
+serial [    0.316320] ACPI: PCI: Interrupt link GSIA configured for IRQ 16
+serial [    0.316419] ACPI: PCI: Interrupt link GSIB configured for IRQ 17
+serial [    0.316669] ACPI: PCI: Interrupt link GSIC configured for IRQ 18
+serial [    0.316747] ACPI: PCI: Interrupt link GSID configured for IRQ 19
+serial [    0.316878] ACPI: PCI: Interrupt link GSIE configured for IRQ 20
+serial [    0.316971] ACPI: PCI: Interrupt link GSIF configured for IRQ 21
+serial [    0.317058] ACPI: PCI: Interrupt link GSIG configured for IRQ 22
+serial [    0.317166] ACPI: PCI: Interrupt link GSIH configured for IRQ 23
+serial [    0.318677] ACPI: bus type USB registered
+serial [    0.338305] ACPI: IRQ 4 override to edge(!), high(!)
+serial [    0.338722] pnp: PnP ACPI: found 4 devices
+serial [    0.352949] ACPI: button: Power Button [PWRF]
+serial [    0.356314] ACPI: bus type drm_connector registered
+serial [    0.469809] ACPI: \_SB_.GSIA: Enabled at IRQ 16
+serial [    0.472855] ACPI: \_SB_.GSIG: Enabled at IRQ 22
+serial HALT-INIT: ready
+serial [    0.813747] ACPI: Unable to map lapic to logical cpu number

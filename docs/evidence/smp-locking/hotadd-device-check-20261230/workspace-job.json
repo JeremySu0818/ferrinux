@@ -1,0 +1,23 @@
+{
+  "id": "846f25b9597c",
+  "state": "passed",
+  "started": 1798589410.6172736,
+  "head": "5413710df85b86182d176ca10815f564ab3dd957",
+  "snapshot": "live",
+  "why": "workspace exercise for bounded CPU hot-add notification repair",
+  "work": "review staged diff and release-profile affected crates",
+  "resume": "inspect workspace job, raw log, input identity; then run final QEMU matrix",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/hotadd-device-check-20261230/RUN.log.gz",
+  "log": "/tmp/opencode/ferrinux-smp-repro/workspace-hotadd-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d3c7d57d8ffemRwNtq3rduH1m8"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2540723,
+  "exit": 0,
+  "ended": 1798589422.6760087,
+  "delivered_at": 1798589422.8658516
+}

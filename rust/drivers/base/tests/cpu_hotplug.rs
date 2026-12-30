@@ -161,6 +161,22 @@ fn pres_register_read_write_and_event_clear() {
 }
 
 #[test]
+fn sync_read_does_not_grow_native_topology_for_firmware_slots() {
+    let mut hotplug = hotplug();
+    hotplug.sync_read(CPU_SELECTOR_OFFSET_WR, 2);
+    hotplug.sync_read(CPU_FLAGS_OFFSET_RW, 1);
+
+    assert!(!hotplug.cpus[2].present);
+    assert!(!hotplug.cpus[2].online);
+    assert_eq!(hotplug.read(CPU_FLAGS_OFFSET_RW, 8), 0);
+
+    // The same operation remains live for a native possible CPU.
+    hotplug.sync_read(CPU_SELECTOR_OFFSET_WR, 1);
+    hotplug.sync_read(CPU_FLAGS_OFFSET_RW, 0);
+    assert!(!hotplug.cpus[1].present);
+}
+
+#[test]
 fn remove_rejects_non_hotpluggable_cpu_before_mutation() {
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     reset_rcu();

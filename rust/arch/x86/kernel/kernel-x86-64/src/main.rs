@@ -26265,6 +26265,10 @@ enum F13NotificationError {
     Aml(AcpiErr),
     Cpu(base::cpudev::CpuHotplugError),
     UnsupportedEvent(u32),
+    /// A successful LAPIC lookup still needs the hot-add registration and
+    /// online transition.  Stop before committing it rather than reporting
+    /// a partial operation as success.
+    HotaddUnsupported,
 }
 
 impl From<AcpiErr> for F13NotificationError {
@@ -26877,6 +26881,9 @@ fn f13_cpu_from_path(path: &str) -> AcpiResult<usize> {
         };
         cpu = cpu * 16 + usize::from(digit);
     }
+    if cpu >= base::model::NCPUS {
+        return Err(AcpiErr::AmlBadName);
+    }
     Ok(cpu)
 }
 
@@ -26930,8 +26937,11 @@ impl exec::RegionOps for F13GpeRegions {
     }
     fn notify(&mut self, path: &str, value: u64) -> AcpiResult<()> {
         let cpu = f13_cpu_from_path(path)?;
-        let hotplug = unsafe { &*core::ptr::addr_of!(F13_HOTPLUG) };
-        if cpu >= hotplug.nr_cpus || unsafe { F13_NOTIFY_LEN } >= F13_NOTIFY_CAPACITY {
+        // The DSDT can declare a hotplug slot which is not in the native
+        // possible/present topology yet.  Validate the actual namespace
+        // object, not the boot CPU count, before queueing its notification.
+        f13_cpu_entry(cpu, b"")?;
+        if unsafe { F13_NOTIFY_LEN } >= F13_NOTIFY_CAPACITY {
             return Err(AcpiErr::AmlPackageLimit);
         }
         let len = unsafe { F13_NOTIFY_LEN };
@@ -26982,6 +26992,190 @@ fn f13_cpu_entry(cpu: usize, method: &[u8]) -> AcpiResult<&'static aml::NsEntry<
     let path = core::str::from_utf8(&path[..n]).map_err(|_| AcpiErr::AmlBadName)?;
     let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
     ns.find(path).ok_or(AcpiErr::AmlNotInit)
+}
+
+/// Evaluate an integer-valued processor property through the same AML
+/// caller and output-buffer conventions as `_STA`.
+fn f13_cpu_eval_integer(cpu: usize, method: &[u8]) -> AcpiResult<u64> {
+    let entry = f13_cpu_entry(cpu, method)?;
+    if entry.kind == aml::Kind::Int {
+        return entry.int().ok_or(AcpiErr::AmlOperandType);
+    }
+    if entry.kind != aml::Kind::Method {
+        return Err(AcpiErr::AmlOperandType);
+    }
+    let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+    let mut regs = F13GpeRegions;
+    let mut out = [0u8; 24];
+    let evaluated = exec::eval_method_with(entry, &mut [], ns, &mut regs, &mut out);
+    let value = acpi_parse::hotplug_sta_value(evaluated, &out);
+    let cleanup = regs.release_all();
+    value.and_then(|value| cleanup.map(|()| value))
+}
+
+/// The Processor declaration's `proc_id`, or a Device declaration's `_UID`.
+/// The boolean records the declaration form used by `acpi_get_phys_id`.
+fn f13_cpu_identity(cpu: usize) -> AcpiResult<(u32, bool)> {
+    let entry = f13_cpu_entry(cpu, b"")?;
+    match entry.kind {
+        aml::Kind::Processor => Ok((entry.aux as u32, false)),
+        aml::Kind::Device => {
+            let uid = f13_cpu_entry(cpu, b"_UID")?;
+            match uid.kind {
+                aml::Kind::Int => Ok((uid.int().ok_or(AcpiErr::AmlOperandType)? as u32, true)),
+                aml::Kind::Method => Ok((f13_cpu_eval_integer(cpu, b"_UID")? as u32, true)),
+                _ => Err(AcpiErr::AmlOperandType),
+            }
+        }
+        _ => Err(AcpiErr::AmlOperandType),
+    }
+}
+
+/// The installed MADT as a slice over the identity-mapped firmware window.
+/// Invalid or missing tables have the same invalid-physical-ID result as
+/// `get_madt_table()` returning NULL in the pinned caller.
+fn f13_madt_slice() -> Option<&'static [u8]> {
+    let root = acpi_root();
+    let addr = acpi_find_table(&root, b"APIC");
+    if addr == 0 {
+        return None;
+    }
+    let len = unsafe { rd32(addr + 4) } as usize;
+    if len < 44 || acpi_checksum(addr, len) != 0 {
+        return None;
+    }
+    // SAFETY: ACPI table addresses in this payload are identity-mapped;
+    // len is the table's own validated header span, as in the F.15a walk.
+    Some(unsafe { core::slice::from_raw_parts(addr as *const u8, len) })
+}
+
+/// Resolve `acpi_get_phys_id`: try the evaluated `_MAT` subtable first and
+/// fall back to MADT when that object is absent, malformed, or cannot be
+/// evaluated.  A successful `_MAT` evaluation is not allowed to hide an
+/// output-buffer overflow as a ordinary evaluation failure.
+fn f13_cpu_phys_id(cpu: usize, acpi_id: u32, device_declaration: bool) -> AcpiResult<u32> {
+    let mut phys_id = acpi_parse::processor_core::PHYS_CPUID_INVALID;
+    if let Ok(entry) = f13_cpu_entry(cpu, b"_MAT") {
+        match entry.kind {
+            aml::Kind::Buf => {
+                if let Some(bytes) = entry.buf() {
+                    phys_id = acpi_parse::processor_core::map_mat_entry(
+                        bytes,
+                        device_declaration,
+                        acpi_id,
+                    );
+                }
+            }
+            aml::Kind::Method => {
+                let ns: &aml::Namespace<'static> = unsafe { &*core::ptr::addr_of!(MB36F_NS) };
+                let mut regs = F13GpeRegions;
+                let mut out = [0u8; 64];
+                let evaluated = exec::eval_method_with(entry, &mut [], ns, &mut regs, &mut out);
+                let cleanup = regs.release_all();
+                match evaluated {
+                    Ok(exec::OutVal::Buf(n)) => {
+                        cleanup?;
+                        phys_id = acpi_parse::processor_core::map_mat_entry(
+                            &out[..n],
+                            device_declaration,
+                            acpi_id,
+                        );
+                    }
+                    Ok(_) => cleanup?,
+                    Err(AcpiErr::AmlReturnBufferOverflow) => {
+                        return Err(AcpiErr::AmlReturnBufferOverflow);
+                    }
+                    Err(_) => cleanup?,
+                }
+            }
+            _ => {}
+        }
+    }
+    if !acpi_parse::processor_core::invalid_phys_cpuid(phys_id) {
+        return Ok(phys_id);
+    }
+    let Some(madt) = f13_madt_slice() else {
+        return Ok(phys_id);
+    };
+    Ok(acpi_parse::processor_core::acpi_get_phys_id(
+        madt,
+        device_declaration,
+        acpi_id,
+    ))
+}
+
+/// The non-mutating part of `topology_hotplug_apic` (topology.c:372-391).
+/// All failure checks precede C's first state write, so this exactly owns
+/// the mapping-failure path.  A successful lookup is deliberately not
+/// committed here: hot-add registration/online transition remains a separate
+/// operation and must not be inferred from a successful lookup.
+fn f16d3_hotplug_apic_lookup(st: &F16d3State, apic_id: u32) -> Result<usize, i32> {
+    if apic_id >= F16D3_MAX_LOCAL_APIC {
+        return Err(-22); // -EINVAL
+    }
+    if apic_id >= F16D3_APIC_CAP {
+        panic_model_f16(b"f16d3-hotplug-cap", u64::from(apic_id));
+    }
+    if !f16d3_test_bit(&st.apic_maps[F16D3_SMT], apic_id) {
+        return Err(-19); // -ENODEV
+    }
+    if st.nr_assigned_cpus > F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-hotplug-cpurange", st.nr_assigned_cpus as u64);
+    }
+    for cpu in 0..st.nr_assigned_cpus {
+        if st.cpuid_to_apicid[cpu] == apic_id {
+            return Ok(cpu);
+        }
+    }
+    Err(-28) // -ENOSPC
+}
+
+fn f13_info_unable_map_lapic() {
+    record(|co| co.bytes(b"ACPI: Unable to map lapic to logical cpu number"));
+}
+
+/// Attempt the processor hot-add identity/mapping portion.  An invalid
+/// physical ID or a failed `acpi_map_cpu` is an attach failure which
+/// `acpi_bus_attach` suppresses; only the latter has the pinned informational
+/// diagnostic.  A successful mapping is not reported as a completed hot-add.
+fn f13_attempt_hotadd(cpu: usize) -> Result<(), F13NotificationError> {
+    let (acpi_id, device_declaration) = f13_cpu_identity(cpu)?;
+    let phys_id = f13_cpu_phys_id(cpu, acpi_id, device_declaration)?;
+    if acpi_parse::processor_core::invalid_phys_cpuid(phys_id) {
+        return Ok(());
+    }
+    let mapped = {
+        let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
+        f16d3_hotplug_apic_lookup(st, phys_id)
+    };
+    if mapped.is_err() {
+        f13_info_unable_map_lapic();
+        return Ok(());
+    }
+    Err(F13NotificationError::HotaddUnsupported)
+}
+
+/// `acpi_scan_device_check` for a processor notification.  Missing `_STA`
+/// means ACPI_STA_DEFAULT (0xf); a present but disabled device is rejected by
+/// `acpi_processor_add` before any mapping attempt.
+fn f13_device_check(cpu: usize) -> Result<(), F13NotificationError> {
+    let status = match f13_cpu_status(cpu, &mut []) {
+        Ok(status) => status,
+        Err(acpi_parse::HotplugStaError::NotFound) => 0x0f,
+        Err(acpi_parse::HotplugStaError::Aml(error)) => return Err(error.into()),
+    };
+    const PRESENT: u64 = 0x01;
+    const ENABLED: u64 = 0x02;
+    const FUNCTIONING: u64 = 0x08;
+    if status & (PRESENT | FUNCTIONING) == 0 || status & ENABLED == 0 {
+        return Ok(());
+    }
+    let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
+    if model.cpus.get(cpu).is_some_and(|rec| rec.used) {
+        // The scan handler is already attached.
+        return Ok(());
+    }
+    f13_attempt_hotadd(cpu)
 }
 
 fn f13_cpu_invoke(cpu: usize, method: &[u8], args: &mut [exec::ArgVal<'_>]) -> AcpiResult<()> {
@@ -27092,11 +27286,32 @@ fn f13_cpu_post_eject(cpu: usize) -> AcpiResult<()> {
 }
 
 fn f13_handle_notification(note: &mut F13Notification) -> Result<(), F13NotificationError> {
+    if note.event == 1 {
+        // ACPI_NOTIFY_DEVICE_CHECK has no in-progress _OST call.  The
+        // device-check phase is followed by the single final _OST used by
+        // acpi_device_hotplug (source 1, status 0 after a suppressed attach
+        // failure).
+        return match note.phase {
+            0 => {
+                f13_device_check(note.cpu)?;
+                note.phase = 4;
+                Ok(())
+            }
+            4 => {
+                if let Err(error) = f13_invoke_ost(note.cpu, note.event, 0) {
+                    note.ost_error = Some(error);
+                }
+                note.phase = 5;
+                Ok(())
+            }
+            _ => Err(AcpiErr::AmlBadParameter.into()),
+        };
+    }
     if note.event != 3 && note.event != 0x103 {
-        // Insertion and other notification classes are separate open
-        // obligations; never report them as a successful removal.  Both
-        // ACPI_NOTIFY_EJECT_REQUEST and ACPI_OST_EC_OSPM_EJECT use the
-        // removal path in acpi_generic_hotplug_event.
+        // Other notification classes are separate open obligations; never
+        // report them as a successful removal.  Both ACPI_NOTIFY_EJECT_REQUEST
+        // and ACPI_OST_EC_OSPM_EJECT use the removal path in
+        // acpi_generic_hotplug_event.
         return Err(F13NotificationError::UnsupportedEvent(note.event));
     }
     match note.phase {

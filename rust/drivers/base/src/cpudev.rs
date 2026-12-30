@@ -407,7 +407,12 @@ impl CpuHotplugState {
         match offset {
             CPU_SELECTOR_OFFSET_WR => self.selector = value as usize,
             CPU_FLAGS_OFFSET_RW => {
-                if let Some(rec) = self.cpus.get_mut(self.selector) {
+                // A DSDT may name a firmware hotplug slot outside the
+                // native possible-CPU range.  It is not a topology record;
+                // raw PRES reads still serve AML, but do not grow this model.
+                let selector = self.selector;
+                let nr_cpus = self.nr_cpus;
+                if let Some(rec) = self.cpus.get_mut(selector).filter(|_| selector < nr_cpus) {
                     rec.present = value & 1 != 0;
                     rec.inserting = value & 2 != 0;
                     rec.removing = value & 4 != 0;

@@ -4,28 +4,29 @@
 in `../ferrinux-ref/linux`. **Active ID `smp`** blocks `workers` and stays
 **recheck**.
 
-Continue on main. RCU barrier and SLUB callback queues remain separate. Scoped
-CPU-unwind, deferred-queue, CPUHP and offline-owner repairs pass focused tests;
-latest verified workspace 2173, SLUB 395+395, tooling 40. Hotplug+STA image
-`7d454300…` and matrix `389b717ee37a` passed 20/20. Evidence:
-`docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/`.
+Continue on main. RCU barrier and SLUB callback queues remain separate. The
+bounded event-1 hot-add device-check repair passes workspace job `846f25b9597c`
+(2175 tests, 0 failed/ignored), release affected crates (265 tests), and matrix
+job `ad8666fbff91` (20/20, all boots attempt 1). Image `b57d2ab8…` is verified;
+fresh-slot reference/Rust both emit `_OST` source 1/status 0 and the LAPIC
+diagnostic, while possible/present/online masks remain `0x7`. Normal removal
+still emits 132 then 0. Evidence:
+`docs/evidence/smp-locking/hotadd-device-check-20261230/`.
 
-Insertion re-add aborts in QEMU; fresh-slot add passes. The disabled-LAPIC
-repair now boots and removes `SMP=3,maxcpus=4` with three present CPUs; the
-four-CPU control also passes. Its workspace exercise passed 2173 tests and its
-QEMU matrix passed 20/20 (`3daec03158e0`). Online-capable possible-but-not-present topology and
-permanent live RCU production remain open. A disposable XArray probe proved
-two real `xa_node_free` callbacks migrate unchanged from CPU 1 to CPU 0 during
-QMP removal, but its probe-only changes are not production evidence; see
-`docs/evidence/smp-locking/hotplug-xarray-probe-20261230/` and
-`docs/evidence/smp-locking/topology-disabled-lapic-20261230/`.
-General AML, insertion/online transitions, scheduler/IRQ interleaving,
-`maxcpus>4`, and W+X parity also remain open.
+A successful topology lookup remains the explicit `HotaddUnsupported` boundary:
+hot-add registration/_PDC/driver binding and online transition are not claimed.
+Insertion re-add aborts inside QEMU in both disposable controls before a
+`device_add` response. Permanent live RCU production, online-capable
+possible-but-not-present topology, general AML, scheduler/IRQ interleaving,
+`maxcpus>4`, and W+X parity remain open. The earlier disposable XArray probe
+proved two real `xa_node_free` callbacks migrate from CPU 1 to CPU 0, but is not
+production evidence; see `docs/evidence/smp-locking/hotplug-xarray-probe-20261230/`.
 
 Blocked workers on smp <RCU/node-tree/workqueue, scheduler/IRQ/migration,
-non-pair readers>. Next: finish topology verification and a permanent real RCU
-producer through a live production caller; registry/descriptor lifetime
-separate. Keep stale handles/VMA/partial release open.
+non-pair readers>. Next: complete the final evidence review and local commit,
+then integrate a permanent real RCU producer through a live production caller;
+registry/descriptor lifetime separate. Keep stale handles/VMA/partial release
+open.
 
 ```sh
 python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130
