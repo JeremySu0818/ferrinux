@@ -1,0 +1,234 @@
+#![no_std]
+#![no_main]
+
+use core::arch::asm;
+
+const AF_NETLINK: u16 = 16;
+const NETLINK_KOBJECT_UEVENT: u32 = 15;
+const SYS_WRITE: u64 = 1;
+const SYS_CLOSE: u64 = 3;
+const SYS_SOCKET: u64 = 41;
+const SYS_SENDTO: u64 = 44;
+const SYS_RECVFROM: u64 = 45;
+const SYS_BIND: u64 = 49;
+const SYS_GETSOCKOPT: u64 = 55;
+const SOL_SOCKET: u64 = 1;
+const SO_ERROR: u32 = 4;
+const SO_TYPE: u32 = 3;
+const SO_PROTOCOL: u32 = 38;
+const SO_DOMAIN: u32 = 39;
+const SYS_REBOOT: u64 = 169;
+const SYS_IOPL: u64 = 172;
+const MSG_DONTWAIT: i32 = 0x40;
+const RESTART: u64 = 0x4321fedc;
+const LEN: usize = 4096;
+
+#[repr(C)]
+struct SockAddrNl {
+    family: u16,
+    pad: u16,
+    pid: u32,
+    groups: u32,
+}
+
+#[inline(never)]
+unsafe fn syscall1(nr: u64, a1: u64) -> i64 {
+    let ret: i64;
+    asm!("syscall", inlateout("rax") nr as i64 => ret, in("rdi") a1, lateout("rcx") _, lateout("r11") _, options(nostack));
+    ret
+}
+
+#[inline(never)]
+unsafe fn syscall3(nr: u64, a1: u64, a2: u64, a3: u64) -> i64 {
+    let ret: i64;
+    asm!("syscall", inlateout("rax") nr as i64 => ret, in("rdi") a1, in("rsi") a2, in("rdx") a3, lateout("rcx") _, lateout("r11") _, options(nostack));
+    ret
+}
+
+#[inline(never)]
+unsafe fn syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> i64 {
+    let ret: i64;
+    asm!("syscall", inlateout("rax") nr as i64 => ret, in("rdi") a1, in("rsi") a2, in("rdx") a3, in("r10") a4, in("r8") a5, in("r9") a6, lateout("rcx") _, lateout("r11") _, options(nostack));
+    ret
+}
+
+fn write_bytes(bytes: &[u8]) {
+    let mut off = 0;
+    while off < bytes.len() {
+        let n = unsafe { syscall3(SYS_WRITE, 1, bytes.as_ptr().add(off) as u64, (bytes.len() - off) as u64) };
+        if n <= 0 { break; }
+        off += n as usize;
+    }
+}
+
+fn write_str(s: &str) { write_bytes(s.as_bytes()); }
+
+fn print_i64(value: i64) {
+    let mut buf = [0u8; 32];
+    let mut n = 0;
+    let mut v = value;
+    if v < 0 {
+        buf[n] = b'-';
+        n += 1;
+        v = -v;
+    }
+    let mut digits = [0u8; 24];
+    let mut d = 0;
+    loop {
+        digits[d] = b'0' + (v % 10) as u8;
+        d += 1;
+        v /= 10;
+        if v == 0 { break; }
+    }
+    while d != 0 {
+        d -= 1;
+        buf[n] = digits[d];
+        n += 1;
+    }
+    write_bytes(&buf[..n]);
+}
+
+fn field(name: &str, value: i64) {
+    write_str(name);
+    print_i64(value);
+    write_str("\n");
+}
+
+fn shutdown() -> ! {
+    unsafe { syscall1(SYS_IOPL, 3); }
+    unsafe { syscall6(SYS_REBOOT, 0xfee1dead, 0x28121969, RESTART, 0, 0, 0); }
+    loop { unsafe { asm!("cli", "hlt", options(noreturn)); } }
+}
+
+#[no_mangle]
+pub extern "C" fn _start() -> ! {
+    write_str("NETLINK-LARGE:start\n");
+    let mut receiver = unsafe { syscall6(SYS_SOCKET, AF_NETLINK as u64, 3, NETLINK_KOBJECT_UEVENT as u64, 0, 0, 0) };
+    let sender = unsafe { syscall6(SYS_SOCKET, AF_NETLINK as u64, 3, NETLINK_KOBJECT_UEVENT as u64, 0, 0, 0) };
+    field("RECEIVER_SOCKET=", receiver);
+    field("SENDER_SOCKET=", sender);
+    if receiver < 0 || sender < 0 { shutdown(); }
+
+    let mut receiver_addr = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 100, groups: 1 };
+    let mut sender_addr = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 200, groups: 0 };
+    field("RECEIVER_BIND=", unsafe { syscall6(SYS_BIND, receiver as u64, &mut receiver_addr as *mut _ as u64, 12, 0, 0, 0) });
+    field("SENDER_BIND=", unsafe { syscall6(SYS_BIND, sender as u64, &mut sender_addr as *mut _ as u64, 12, 0, 0, 0) });
+
+    let mut option_value = [0u8; 4];
+    let mut option_len: i32 = 4;
+    let type_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_TYPE as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_TYPE_RC=", type_rc);
+    field("SO_TYPE_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_TYPE_LEN=", option_len as i64);
+    option_value = [0u8; 4];
+    option_len = 4;
+    let protocol_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_PROTOCOL as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_PROTOCOL_RC=", protocol_rc);
+    field("SO_PROTOCOL_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_PROTOCOL_LEN=", option_len as i64);
+    option_value = [0u8; 4];
+    option_len = 4;
+    let domain_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_DOMAIN as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_DOMAIN_RC=", domain_rc);
+    field("SO_DOMAIN_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_DOMAIN_LEN=", option_len as i64);
+    option_value = [0u8; 4];
+    option_len = 4;
+    let option_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_RC=", option_rc);
+    field("SO_ERROR_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_ERROR_LEN=", option_len as i64);
+    option_len = -1;
+    let negative_len_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_NEGATIVE_RC=", negative_len_rc);
+    field("SO_ERROR_NEGATIVE_LEN=", option_len as i64);
+    let bad_len_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, 1, 0) };
+    field("SO_ERROR_BAD_LEN_RC=", bad_len_rc);
+
+    let mut packet = [0u8; LEN];
+    let mut received = [0u8; LEN];
+    for (i, byte) in packet.iter_mut().enumerate() { *byte = (i % 251) as u8; }
+    let mut destination = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 100, groups: 0 };
+    let sent = unsafe { syscall6(SYS_SENDTO, sender as u64, packet.as_ptr() as u64, LEN as u64, 0, &mut destination as *mut _ as u64, 12) };
+    field("LARGE_SEND=", sent);
+
+    let mut source = SockAddrNl { family: 0, pad: 0, pid: 0, groups: 0 };
+    let mut source_len: i32 = 12;
+    let received_rc = unsafe { syscall6(SYS_RECVFROM, receiver as u64, received.as_mut_ptr() as u64, LEN as u64, MSG_DONTWAIT as u64, &mut source as *mut _ as u64, &mut source_len as *mut _ as u64) };
+    field("LARGE_RECV=", received_rc);
+    field("LARGE_SOURCE_FAMILY=", source.family as i64);
+    field("LARGE_SOURCE_PID=", source.pid as i64);
+    field("LARGE_SOURCE_GROUPS=", source.groups as i64);
+    field("LARGE_SOURCE_LEN=", source_len as i64);
+    field("LARGE_FIRST=", received[0] as i64);
+    field("LARGE_LAST=", received[LEN - 1] as i64);
+    let mut matches = received_rc == LEN as i64;
+    for i in 0..LEN { matches &= received[i] == packet[i]; }
+    field("LARGE_MATCH=", matches as i64);
+
+    packet[0..4].copy_from_slice(&(1024u32).to_le_bytes());
+    packet[4..6].copy_from_slice(&0x10u16.to_le_bytes());
+    packet[6..8].copy_from_slice(&1u16.to_le_bytes());
+    packet[8..12].copy_from_slice(&0x1234u32.to_le_bytes());
+    let mut kernel_destination = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 0, groups: 0 };
+    for _ in 0..512 {
+        let _ = unsafe { syscall6(SYS_SENDTO, sender as u64, packet.as_ptr() as u64, 1024, MSG_DONTWAIT as u64, &mut kernel_destination as *mut _ as u64, 12) };
+    }
+    option_value = [0u8; 4];
+    option_len = 4;
+    let overflow_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_OVERFLOW_RC=", overflow_rc);
+    field("SO_ERROR_OVERFLOW_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_ERROR_OVERFLOW_LEN=", option_len as i64);
+    option_value = [0u8; 4];
+    option_len = 4;
+    let cleared_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_CLEARED_RC=", cleared_rc);
+    field("SO_ERROR_CLEARED_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_ERROR_CLEARED_LEN=", option_len as i64);
+    let drain_rc = unsafe { syscall6(SYS_RECVFROM, receiver as u64, received.as_mut_ptr() as u64, LEN as u64, MSG_DONTWAIT as u64, 0, 0) };
+    field("DRAIN_AFTER_CLEAR=", (drain_rc > 0) as i64);
+
+    let close_rc = unsafe { syscall6(SYS_CLOSE, receiver as u64, 0, 0, 0, 0, 0) };
+    field("CLOSE_OLD_RC=", close_rc);
+    receiver = unsafe { syscall6(SYS_SOCKET, AF_NETLINK as u64, 3, NETLINK_KOBJECT_UEVENT as u64, 0, 0, 0) };
+    field("SHORT_SOCKET=", receiver);
+    let mut short_addr = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 101, groups: 1 };
+    let short_bind_rc = unsafe { syscall6(SYS_BIND, receiver as u64, &mut short_addr as *mut _ as u64, 12, 0, 0, 0) };
+    field("SHORT_BIND_RC=", short_bind_rc);
+
+    for _ in 0..512 {
+        let _ = unsafe { syscall6(SYS_SENDTO, sender as u64, packet.as_ptr() as u64, 1024, MSG_DONTWAIT as u64, &mut kernel_destination as *mut _ as u64, 12) };
+    }
+    option_value = [0xau8; 4];
+    option_len = 2;
+    let short_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_SHORT_RC=", short_rc);
+    field("SO_ERROR_SHORT_VALUE=", u32::from_le_bytes(option_value) as i64);
+    field("SO_ERROR_SHORT_LEN=", option_len as i64);
+
+    let close_short_rc = unsafe { syscall6(SYS_CLOSE, receiver as u64, 0, 0, 0, 0, 0) };
+    field("CLOSE_SHORT_RC=", close_short_rc);
+    receiver = unsafe { syscall6(SYS_SOCKET, AF_NETLINK as u64, 3, NETLINK_KOBJECT_UEVENT as u64, 0, 0, 0) };
+    let mut fault_addr = SockAddrNl { family: AF_NETLINK, pad: 0, pid: 102, groups: 1 };
+    let fault_bind_rc = unsafe { syscall6(SYS_BIND, receiver as u64, &mut fault_addr as *mut _ as u64, 12, 0, 0, 0) };
+    field("FAULT_BIND_RC=", fault_bind_rc);
+    for _ in 0..512 {
+        let _ = unsafe { syscall6(SYS_SENDTO, sender as u64, packet.as_ptr() as u64, 1024, MSG_DONTWAIT as u64, &mut kernel_destination as *mut _ as u64, 12) };
+    }
+    option_len = 4;
+    let bad_value_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, 1, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_BAD_VALUE_RC=", bad_value_rc);
+    field("SO_ERROR_BAD_VALUE_LEN=", option_len as i64);
+    option_value = [0u8; 4];
+    option_len = 4;
+    let after_fault_rc = unsafe { syscall6(SYS_GETSOCKOPT, receiver as u64, SOL_SOCKET, SO_ERROR as u64, option_value.as_mut_ptr() as u64, &mut option_len as *mut _ as u64, 0) };
+    field("SO_ERROR_AFTER_FAULT_RC=", after_fault_rc);
+    field("SO_ERROR_AFTER_FAULT_VALUE=", i32::from_le_bytes(option_value) as i64);
+    field("SO_ERROR_AFTER_FAULT_LEN=", option_len as i64);
+    write_str("NETLINK-LARGE:done\n");
+    shutdown()
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { shutdown() }

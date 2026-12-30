@@ -430,6 +430,35 @@ fn success_ack_follows_broadcast_and_overrun_precedes_data() {
 }
 
 #[test]
+fn socket_identity_options_are_reported_without_changing_state() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_TYPE),
+        Ok(SOCK_DGRAM as i32)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_PROTOCOL),
+        Ok(NETLINK_KOBJECT_UEVENT as i32)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_DOMAIN),
+        Ok(AF_NETLINK as i32)
+    );
+    assert_eq!(sockets.user_socket_option(fd, SOL_SOCKET, SO_ERROR), Ok(0));
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_TYPE),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn socket_error_is_positive_cleared_and_precedes_queued_receive() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

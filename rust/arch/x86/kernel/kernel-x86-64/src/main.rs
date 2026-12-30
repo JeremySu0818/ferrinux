@@ -38340,7 +38340,7 @@ impl InitSyscallSink {
         }
     }
 
-    /// `sk_getsockopt` for the bounded `SO_ERROR` operation.  The option length
+    /// `sk_getsockopt` for the bounded generic socket options.  The option length
     /// is imported first; the pending error is then taken before the value copy,
     /// so a value-copy fault still clears the error but does not write `optlen`.
     fn get_socket_option(
@@ -38364,13 +38364,13 @@ impl InitSyscallSink {
         if len < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
-        if level != net_core::netlink::SOL_SOCKET || optname != net_core::netlink::SO_ERROR {
+        if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }
         // SAFETY: the sole BSP init syscall owner; taking the error does not
         // reenter a callback or retain a borrow across the user copy.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let error = match netlinks.user_socket_error(fd) {
+        let error = match netlinks.user_socket_option(fd, level, optname) {
             Ok(error) => error,
             Err(error) => return i64::from(error),
         };

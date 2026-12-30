@@ -763,6 +763,25 @@ impl NetlinkSockets {
         Ok(())
     }
 
+    /// Read one of the bounded generic socket identity options.  `SO_ERROR`
+    /// retains its clear-on-read behavior; the other options only inspect the
+    /// existing socket record and never alter listener state.
+    pub fn user_socket_option(&mut self, fd: u32, level: u32, optname: u32) -> Result<i32, i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        match optname {
+            crate::netlink::SO_TYPE => Ok(socket.kind as i32),
+            crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
+            crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
+            crate::netlink::SO_ERROR => self.user_socket_error(fd),
+            _ => Err(ENOPROTOOPT),
+        }
+    }
+
     /// Return and clear the pending socket error for `SO_ERROR`. Linux reports
     /// the positive errno and atomically clears `sk_err`; an unbound socket or
     /// one without a pending error returns zero.

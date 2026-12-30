@@ -126,6 +126,15 @@ matrix job `bffc70f3cc82` passes 20/20. Evidence is in
 `docs/evidence/smp-locking/netlink-so-error-20261231/`. Other socket options,
 sysfs, allocation-failure injection, and listener RCU lifecycle remain open.
 
+The socket identity follow-up adds `SO_TYPE`, `SO_PROTOCOL`, and `SO_DOMAIN`
+reads from the existing netlink socket record through the same getsockopt copy
+path. Image `ee387f96…` passes `xtask verify`; workspace job `c4aaee39248e`
+passes 2,361 tests with no failures or ignored cases; the combined normalized
+live differential is `DIFF-PASS`; matrix job `ec56035ba1ea` passes 20/20.
+Evidence is in `docs/evidence/smp-locking/netlink-socket-identity-20261231/`.
+Other socket options, sysfs, allocation-failure injection, and listener RCU
+lifecycle remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

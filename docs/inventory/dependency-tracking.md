@@ -190,6 +190,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   sysfs, allocation-failure injection, randomized CRNG parity, listener RCU
   lifecycle, and other SMP gates remain open. Evidence:
   `docs/evidence/smp-locking/netlink-so-error-20261231/`.
+- The socket identity follow-up adds `SO_TYPE`, `SO_PROTOCOL`, and `SO_DOMAIN`
+  reads from the existing netlink socket record through the shared getsockopt
+  path. Image `ee387f96…` passes `xtask verify`; workspace job `c4aaee39248e`
+  passes 2,361 tests with no failures or ignored cases; the combined normalized
+  live differential is `DIFF-PASS`; matrix job `ec56035ba1ea` passes 20/20.
+  Other socket options, sysfs, allocation-failure injection, randomized CRNG
+  parity, listener RCU lifecycle, and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-socket-identity-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`
