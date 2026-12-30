@@ -20,13 +20,13 @@ first. Repeat targeted lookups as needed without preloading ledgers or inventori
 Keep pin, task, invariants, evidence paths, blockers and next action in summaries.
 Retrieval limits never limit verification or implementation.
 
-## Current milestone after `c5375c9a`
+## Current milestone after `e174e400`
 
-Keep `smp` active/`recheck`. Establish a real pinned vmalloc/XArray mutation in
-the payload's per-CPU `VmapBlockQueue`, with explicit CPU ownership and stable
-callback storage, then observe migration through the production ACPI offline
-caller. No synthetic callback or implicit online transition; all other gates
-stay open.
+Keep `smp` active/`recheck`. The XArray ownership fix is committed, but a real
+payload vmalloc/XArray producer is still missing. Next independently trace the
+W+X mismatch from `mark_readonly` through the live page-table walk; do not force
+`wx = 0` or suppress the diagnostic. Preserve the permanent producer and all
+other gates until separately verified.
 
 ## Dependency closure
 
