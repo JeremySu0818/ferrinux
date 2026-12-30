@@ -2,9 +2,9 @@
 //! Netlink userspace ABI records used by the bounded uevent socket path.
 //!
 //! The structures are C-layout records at the syscall boundary.  The
-//! no_std net core itself remains unsafe-free; the payload adapter is the
+//! no_std net core keeps this boundary safe; the payload adapter is the
 //! only place that reads and writes these records in identity-mapped user
-//! memory.
+//! memory. Raw owned-message block management is confined to `owned.rs`.
 
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;

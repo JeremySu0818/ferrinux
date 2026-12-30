@@ -26221,6 +26221,94 @@ impl net_core::BootMem for F12aBootMem<'_> {
     }
 }
 
+// The netlink owned-message allocator uses the same live buddy/SLUB owners as
+// the early-boot memory model.  It is published only after the post-boot
+// zonelist and kobject uevent initialization have made those owners usable.
+// Until then allocation returns null; no early caller can mistake that for a
+// successful allocation.
+static PAYLOAD_ALLOC_READY: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+struct PayloadGlobalAlloc;
+
+#[global_allocator]
+static PAYLOAD_GLOBAL_ALLOC: PayloadGlobalAlloc = PayloadGlobalAlloc;
+
+// SAFETY: GlobalAlloc callers provide a valid layout for alloc and a pointer
+// returned by this allocator with the same layout for dealloc.  The payload is
+// single-threaded at the init syscall boundary; the atomic ready flag only
+// publishes initialization, it does not serialize concurrent allocator use.
+unsafe impl core::alloc::GlobalAlloc for PayloadGlobalAlloc {
+    unsafe fn alloc(&self, layout: core::alloc::Layout) -> *mut u8 {
+        if !PAYLOAD_ALLOC_READY.load(core::sync::atomic::Ordering::Acquire)
+            || layout.size() == 0
+            || layout.size() > u32::MAX as usize
+            || layout.align() > core::mem::align_of::<usize>()
+        {
+            return core::ptr::null_mut();
+        }
+        // SAFETY: the ready flag is set only after MB11_OBJ_MODEL,
+        // MB13E_SLUB_STATE, and F13_ZONELIST have completed initialization.
+        // The init task is the sole allocator user at this boundary.
+        let (model, state, zonelist) = unsafe {
+            (
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>(),
+                &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE),
+                &*core::ptr::addr_of!(F13_ZONELIST),
+            )
+        };
+        if zonelist.len == 0 {
+            return core::ptr::null_mut();
+        }
+        match slub::kmalloc_api::kmalloc(
+            state,
+            model,
+            zonelist.as_slice(),
+            layout.size() as u32,
+            slub::sheaf::GFP_KERNEL,
+        ) {
+            Ok(Some(addr)) => addr as *mut u8,
+            Ok(None) => core::ptr::null_mut(),
+            Err(_) => panic_model_netfam(b"netlink-alloc", 0),
+        }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: core::alloc::Layout) {
+        if ptr.is_null() || layout.size() == 0 {
+            return;
+        }
+        if !PAYLOAD_ALLOC_READY.load(core::sync::atomic::Ordering::Acquire) {
+            panic_model_netfam(b"netlink-dealloc-early", 0);
+        }
+        // SAFETY: as in alloc, these are the live sole allocator owners.  The
+        // pointer/layout validity is the GlobalAlloc caller's contract.
+        let (model, state, zonelist) = unsafe {
+            (
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>(),
+                &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE),
+                &*core::ptr::addr_of!(F13_ZONELIST),
+            )
+        };
+        if zonelist.len == 0 {
+            panic_model_netfam(b"netlink-dealloc-zonelist", 0);
+        }
+        let addr = ptr as u64;
+        let cache_id = match slub::sheaf::virt_to_slab(model, addr) {
+            Ok(base_pfn) => match slub::slabmem::cache_id(model, base_pfn) {
+                Ok(id) => id,
+                Err(_) => panic_model_netfam(b"netlink-dealloc-cache", 0),
+            },
+            Err(slub::slab::SlabError::SlabNotFound(_)) => 0,
+            Err(_) => panic_model_netfam(b"netlink-dealloc-slab", 0),
+        };
+        if slub::large::kfree(state, model, zonelist.as_slice(), cache_id, addr).is_err() {
+            panic_model_netfam(b"netlink-dealloc-free", 0);
+        }
+    }
+}
+
 /// The F.12a window (design docs/design/f12a-inet-init-window.md):
 /// the golden L264-L272 family produced by the net-core crate's
 /// FUNCTIONAL `inet_init` (af_inet.c:2113 — proto_register x4, the
@@ -36623,6 +36711,9 @@ fn f_kobject_uevent_init() -> i32 {
     if let Err(error) = netlinks.uevent_init() {
         return error;
     }
+    // The live buddy/SLUB owners and the retained zonelist are ready at this
+    // postcore initcall.  Publish the allocator only after uevent_init succeeds.
+    PAYLOAD_ALLOC_READY.store(true, core::sync::atomic::Ordering::Release);
     // SAFETY: the unused token is reserved for this callback forever.
     // Do not retain a mutable borrow of the socket table across syscalls.
     static mut TOKEN: () = ();

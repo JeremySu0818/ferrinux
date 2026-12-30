@@ -174,6 +174,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   membership controls are `DIFF-PASS`; matrix job `f53b594e939f` passes 20/20.
   General socket/sysfs, large datagrams, randomized CRNG parity and other SMP
   gates remain open. Evidence: `docs/evidence/smp-locking/netlink-recvfrom-20261231/`.
+- The owned-large-datagram follow-up adds fallible reference-counted storage and
+  uses one owned image for send parsing, multicast, unicast, and ACK copies. Image
+  `2c624772…` passes `xtask verify`; workspace job `059ba5188b8e` passes 2,359
+  tests with no failures or ignored cases; the exact 4,096-byte live differential
+  is `DIFF-PASS`; matrix job `c69009b5ee06` passes 20/20 with one attempt per boot.
+  General socket/sysfs, large-allocation fallback/allocation-failure injection,
+  randomized CRNG parity, listener RCU lifecycle, and other SMP gates remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-large-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

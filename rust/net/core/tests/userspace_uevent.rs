@@ -702,7 +702,7 @@ fn explicit_unicast_preserves_raw_bytes_and_sender_portid() {
 }
 
 #[test]
-fn explicit_unicast_missing_peer_and_large_storage_are_not_success() {
+fn explicit_unicast_missing_peer_after_owned_copy_is_refused() {
     let (mut sockets, mut table) = initialized();
     let sender = sockets
         .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
@@ -715,11 +715,96 @@ fn explicit_unicast_missing_peer_and_large_storage_are_not_success() {
     );
     assert_eq!(table.uevent_seqnum(), 0);
     let large = vec![0u8; UEVENT_MESSAGE_SIZE + 1];
+    // Linux allocates and copies the skb before netlink_unicast looks up the
+    // destination.  A missing peer is therefore ECONNREFUSED, not the old
+    // artificial inline-storage ENOMEM.
     assert_eq!(
         sockets.user_sendmsg(sender, address(999, 0), &large, &mut table),
-        Err(ENOMEM)
+        Err(ECONNREFUSED)
     );
     assert_eq!(table.uevent_seqnum(), 0);
+}
+
+#[test]
+fn large_unicast_preserves_bytes_and_peek_lifetime() {
+    let (mut sockets, mut table) = initialized();
+    let receiver = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(receiver, address(100, 0)).unwrap();
+    sockets.user_bind(sender, address(200, 0)).unwrap();
+    let packet: Vec<u8> = (0..UEVENT_MESSAGE_SIZE + 517)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 0), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(sockets.uevent_queued(100), 1);
+
+    let peek = sockets
+        .user_recvmsg(receiver, 32, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!(peek.copied, 32);
+    assert_eq!(peek.return_len, packet.len());
+    assert!(peek.truncated);
+    assert_eq!(peek.message.as_bytes(), &packet[..]);
+    assert_eq!(sockets.uevent_queued(100), 1);
+
+    let received = sockets
+        .user_recvmsg(receiver, packet.len(), MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!(received.return_len, packet.len());
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+    assert_eq!(sockets.uevent_queued(100), 0);
+
+    // The peek clone owns a reference independently of the queue and of the
+    // original send message.  It remains readable after both are released.
+    let retained = peek.message.clone();
+    drop(peek);
+    sockets.user_close(sender).unwrap();
+    sockets.user_close(receiver).unwrap();
+    assert_eq!(retained.as_bytes(), &packet[..]);
+}
+
+#[test]
+fn large_multicast_clones_keep_each_listener_payload_alive() {
+    let (mut sockets, mut table) = initialized();
+    let destination = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let observer = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let sender = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    sockets.user_bind(destination, address(100, 2)).unwrap();
+    sockets.user_bind(observer, address(101, 2)).unwrap();
+    sockets.user_bind(sender, address(200, 2)).unwrap();
+    let packet: Vec<u8> = (0..UEVENT_MESSAGE_SIZE + 129)
+        .map(|index| (index % 239) as u8)
+        .collect();
+    assert_eq!(
+        sockets.user_sendmsg(sender, address(100, 2), &packet, &mut table),
+        Ok(packet.len())
+    );
+    assert_eq!(sockets.uevent_queued(100), 1);
+    assert_eq!(sockets.uevent_queued(101), 1);
+    assert_eq!(sockets.uevent_queued(200), 0);
+    assert_eq!(sockets.uevent_message(100, 0), Some(&packet[..]));
+    assert_eq!(sockets.uevent_message(101, 0), Some(&packet[..]));
+
+    sockets.user_close(observer).unwrap();
+    let received = sockets
+        .user_recvmsg(destination, packet.len(), MSG_DONTWAIT)
+        .unwrap();
+    assert_eq!(received.message.as_bytes(), &packet[..]);
+    assert_eq!(received.message.portid, 200);
+    assert_eq!(received.message.groups, 2);
 }
 
 #[test]

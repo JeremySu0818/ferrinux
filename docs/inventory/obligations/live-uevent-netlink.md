@@ -75,10 +75,9 @@ retry). The bounded autobind follow-up retries unique negative port IDs with
 safe wraparound and normalizes invalid public rover state; image `853d27db…`
 passes `xtask verify`, workspace job `8edcbd94ca62` passes 2,354 tests, and
 live autobind/unicast is `DIFF-PASS`; matrix job `52bdd7b3213e` passes 20/20.
-Larger user datagram storage and
-randomized autobind CRNG parity remain open. Large datagrams also need an owned
-allocation/lifetime design: `BootMem` exists, but `NetlinkSockets` has no
-allocator owner.
+Randomized autobind CRNG parity remains open. The earlier inline-only
+large-datagram limitation is superseded by the owned-storage unit below;
+large-allocation fallback and listener lifecycle gates remain open.
 
 The getname follow-up adds syscall 51/52 routing and the pinned local/peer
 address and `move_addr_to_user` length semantics. Image `f2b49b01…` passes
@@ -108,6 +107,16 @@ source-address copying through the shared `move_addr_to_user` helper. Image
 tests; the complete recvfrom transcript and prior sendto/getname/autobind/
 membership controls are `DIFF-PASS`; matrix job `f53b594e939f` passes 20/20.
 Evidence is in `docs/evidence/smp-locking/netlink-recvfrom-20261231/`.
+
+The owned-large-datagram follow-up keeps small messages inline and adds fallible,
+reference-counted owned storage for larger messages, with one allocate/copy before
+multicast, unicast, kernel input, and ACK handling. Image `2c624772…` passes
+`xtask verify`; workspace job `059ba5188b8e` passes 2,359 tests with no failures
+or ignored cases; the exact 4,096-byte live differential is `DIFF-PASS`; matrix
+job `c69009b5ee06` passes 20/20 with one attempt per boot. Evidence is in
+`docs/evidence/smp-locking/netlink-large-20261231/`. This does not close
+allocation-failure injection, vmalloc fallback, full skb/congestion behavior, or
+listener RCU lifecycle.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and

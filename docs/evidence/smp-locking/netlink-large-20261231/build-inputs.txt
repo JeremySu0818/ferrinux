@@ -1,0 +1,6 @@
+:100644 100644 1d298ac5 84c5a66c M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 daa9bb53 ea429111 M	rust/net/core/src/lib.rs
+:100644 100644 6f7c95d9 9bdc8954 M	rust/net/core/src/netlink.rs
+:000000 100644 00000000 cad05415 A	rust/net/core/src/owned.rs
+:100644 100644 71a5ef17 0a155bb4 M	rust/net/core/src/uevent.rs
+:100644 100644 59db95f6 040635da M	rust/net/core/tests/userspace_uevent.rs

@@ -18,8 +18,8 @@
 //! mm/page_alloc.c:alloc_pages_exact over the live buddy OBJECT
 //! model + mm/util.c:kvmalloc_array over the live SLUB); logging
 //! through [`BootLog`] (a formatted line per `pr_info`). The crate
-//! is `no_std` and unsafe-free: all span access goes through the
-//! seam.
+//! is `no_std`; unsafe raw-block management is confined to `owned.rs`, and
+//! all boot-span access otherwise goes through the seam.
 //!
 //! Explicit recorded OUT-OF-MODEL legs (silent on the golden family,
 //! consumed by later units — never falsely reported): the proto/
@@ -36,8 +36,12 @@
 //! socket syscalls remain unimplemented.
 
 #![no_std]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![warn(clippy::all)]
+
+extern crate alloc;
+
+mod owned;
 
 pub mod af_inet;
 pub mod af_unix;

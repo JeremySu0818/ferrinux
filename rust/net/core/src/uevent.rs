@@ -5,18 +5,19 @@
 //! of the kernel socket, listener group subscriptions, and queued delivery.
 //! The bounded userspace path implements socket/bind/connect/sendmsg/recvmsg/close
 //! for requests to the kernel uevent socket.  The send input accepts both a
-//! contiguous slice and a validated scattered message source.  General socket
-//! families, large datagram storage, and blocking waits remain separate runtime
-//! obligations.
+//! contiguous slice and a validated scattered message source. General socket
+//! families and blocking waits remain separate runtime obligations; large
+//! messages use the owned storage in `owned.rs`.
 
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, MessageSink, MessageSource, SliceMessage, SockAddrNl,
-    UserNetlinkSocket, AF_NETLINK, AF_UNSPEC, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
+    UserNetlinkSocket, AF_NETLINK, AF_UNSPEC, EFAULT, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC,
     NETLINK_ADD_MEMBERSHIP, NETLINK_DROP_MEMBERSHIP, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE,
     NLM_F_ACK, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
     SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
+use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
 
 pub const NETLINK_KOBJECT_UEVENT: u32 = 15;
@@ -59,7 +60,7 @@ pub const ENOPROTOOPT: i32 = -92;
 /// The result of a userspace receive. `message` retains the complete queued
 /// payload while `copied` and `return_len` describe the caller-visible copy
 /// and syscall return value separately. An empty blocking wait is unsupported.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct UserRecv {
     pub message: UeventMessage,
     pub copied: usize,
@@ -80,15 +81,26 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     ])
 }
 
-/// One owned raw uevent or userspace-datagram payload.  The length is separate
-/// from the inline storage so a queued message never exposes uninitialized
-/// trailing bytes.  `portid` is the sender visible in recvmsg's source address.
-#[derive(Clone, Copy, Debug)]
+// The inline variant is deliberate: bounded uevent messages avoid heap
+// allocation, while only larger messages pay for owned storage.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug)]
+enum MessageStorage {
+    Inline { bytes: [u8; UEVENT_MESSAGE_SIZE] },
+    Shared(SharedMessageRef),
+}
+
+/// One owned raw uevent or userspace-datagram payload.  Small messages retain
+/// the original inline representation.  Larger messages own a fallibly
+/// allocated, reference-counted buffer, so broadcast and peek clones keep the
+/// bytes alive until their final owner is released.  `portid` is the sender
+/// visible in recvmsg's source address.
+#[derive(Clone, Debug)]
 pub struct UeventMessage {
     pub portid: u32,
     pub groups: u32,
     len: usize,
-    bytes: [u8; UEVENT_MESSAGE_SIZE],
+    storage: MessageStorage,
 }
 
 impl UeventMessage {
@@ -96,7 +108,9 @@ impl UeventMessage {
         portid: 0,
         groups: 0,
         len: 0,
-        bytes: [0; UEVENT_MESSAGE_SIZE],
+        storage: MessageStorage::Inline {
+            bytes: [0; UEVENT_MESSAGE_SIZE],
+        },
     };
 
     pub fn new(bytes: &[u8]) -> Result<Self, i32> {
@@ -104,24 +118,83 @@ impl UeventMessage {
     }
 
     pub fn new_from(portid: u32, groups: u32, bytes: &[u8]) -> Result<Self, i32> {
-        if bytes.len() > UEVENT_MESSAGE_SIZE {
-            return Err(ENOMEM);
-        }
-        let mut message = Self::ZERO;
-        message.portid = portid;
-        message.groups = groups;
-        message.bytes[..bytes.len()].copy_from_slice(bytes);
-        message.len = bytes.len();
+        Self::new_from_source(portid, groups, &SliceMessage::new(bytes))
+    }
+
+    /// Copy a validated source into owned storage before it is published.
+    /// The shared header and byte buffer use fallible allocation; an error
+    /// drops the partial message and releases any allocation already made.
+    /// No user pointer crosses this safe boundary.
+    pub fn new_from_source(
+        portid: u32,
+        groups: u32,
+        packet: &dyn MessageSource,
+    ) -> Result<Self, i32> {
+        let mut message = Self::new_owned(portid, groups, packet.len())?;
+        packet.copy_to(0, message.as_bytes_mut())?;
         Ok(message)
     }
 
+    fn new_owned(portid: u32, groups: u32, len: usize) -> Result<Self, i32> {
+        if len <= UEVENT_MESSAGE_SIZE {
+            return Ok(Self {
+                portid,
+                groups,
+                len,
+                storage: MessageStorage::Inline {
+                    bytes: [0; UEVENT_MESSAGE_SIZE],
+                },
+            });
+        }
+        let shared = SharedMessageRef::new(len).ok_or(ENOMEM)?;
+        Ok(Self {
+            portid,
+            groups,
+            len,
+            storage: MessageStorage::Shared(shared),
+        })
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.len]
+        let len = self.len;
+        match &self.storage {
+            MessageStorage::Inline { bytes } => &bytes[..len],
+            MessageStorage::Shared(shared) => shared.as_bytes(),
+        }
+    }
+
+    /// Mutate only the unique owner used by the constructors and ACK builder.
+    /// Clones share immutable storage and cannot call this method.
+    fn as_bytes_mut(&mut self) -> &mut [u8] {
+        let len = self.len;
+        match &mut self.storage {
+            MessageStorage::Inline { bytes } => &mut bytes[..len],
+            MessageStorage::Shared(shared) => shared.as_bytes_mut(),
+        }
+    }
+}
+
+impl MessageSource for UeventMessage {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn validate(&self) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn copy_to(&self, offset: usize, out: &mut [u8]) -> Result<(), i32> {
+        let bytes = self.as_bytes();
+        if offset > bytes.len() || out.len() > bytes.len() - offset {
+            return Err(EFAULT);
+        }
+        out.copy_from_slice(&bytes[offset..offset + out.len()]);
+        Ok(())
     }
 }
 
 /// A userspace listener subscription and its bounded receive queue.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct UeventListener {
     pub portid: u32,
     /// Bitmask of subscribed groups; bit 0 is group 1.
@@ -133,11 +206,11 @@ pub struct UeventListener {
 }
 
 impl UeventListener {
-    pub const fn new(portid: u32, groups: u32) -> Self {
+    pub fn new(portid: u32, groups: u32) -> Self {
         Self {
             portid,
             groups,
-            queue: [UeventMessage::ZERO; UEVENT_QUEUE_LEN],
+            queue: core::array::from_fn(|_| UeventMessage::ZERO),
             pending_error: None,
             head: 0,
             len: 0,
@@ -445,7 +518,7 @@ impl NetlinkSockets {
 
     /// Send a validated contiguous or scattered message source to the kernel
     /// uevent socket.  Headers and bounded callback/ACK copies may cross any
-    /// iovec boundary; no userspace pointer enters this unsafe-free crate.
+    /// iovec boundary; no userspace pointer enters the safe netlink boundary.
     pub fn user_sendmsg_scattered(
         &mut self,
         fd: u32,
@@ -472,24 +545,21 @@ impl NetlinkSockets {
         if packet_len > NETLINK_SNDBUF - NETLINK_SNDBUF_RESERVE {
             return Err(EMSGSIZE);
         }
+        let sender_portid = self.user_sockets[index].expect("bound sender").portid;
+        let owned =
+            UeventMessage::new_from_source(sender_portid, group_mask(destination_group), packet)?;
         if destination.groups != 0 {
-            self.user_multicast_scattered(fd, destination.pid, destination_group, packet)?;
+            self.user_multicast_scattered(destination.pid, &owned)?;
             if destination.pid != 0 {
-                return self.user_unicast_scattered(
-                    fd,
-                    destination.pid,
-                    group_mask(destination_group),
-                    packet,
-                );
+                return self.user_unicast_scattered(destination.pid, &owned);
             }
         } else if destination.pid != 0 {
-            return self.user_unicast_scattered(
-                fd,
-                destination.pid,
-                group_mask(destination_group),
-                packet,
-            );
+            return self.user_unicast_scattered(destination.pid, &owned);
         }
+        // The owned skb-like image is the source for all later parsing and
+        // ACK copies.  In particular, a user copy fault happens before any
+        // multicast, unicast, callback, sequence, or ACK side effect.
+        let packet = &owned;
 
         let mut offset = 0usize;
         while packet_len.saturating_sub(offset) >= NLMSG_HDRLEN {
@@ -552,24 +622,10 @@ impl NetlinkSockets {
     /// netlink_sendmsg; per-listener overflow state remains observable.
     fn user_multicast_scattered(
         &mut self,
-        fd: u32,
         destination_portid: u32,
-        group: u32,
-        packet: &dyn MessageSource,
+        message: &UeventMessage,
     ) -> Result<(), i32> {
-        let packet_len = packet.len();
-        if packet_len > UEVENT_MESSAGE_SIZE {
-            return Err(ENOMEM);
-        }
-        let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
-        packet.copy_to(0, &mut bytes[..packet_len])?;
-        let index = self.find_user_socket(fd).ok_or(EBADF)?;
-        let sender_portid = self.user_sockets[index]
-            .expect("socket slot checked")
-            .portid;
-        let message =
-            UeventMessage::new_from(sender_portid, group_mask(group), &bytes[..packet_len])?;
-        self.user_broadcast(message, destination_portid, sender_portid);
+        self.user_broadcast(message.clone(), destination_portid, message.portid);
         Ok(())
     }
 
@@ -596,35 +652,20 @@ impl NetlinkSockets {
                 continue;
             }
             let tail = (listener.head + listener.len) % UEVENT_QUEUE_LEN;
-            listener.queue[tail] = message;
+            listener.queue[tail] = message.clone();
             listener.len += 1;
         }
         self.uevent_dropped += dropped;
     }
 
-    /// Route one explicit user-to-user unicast datagram.  The existing inline
-    /// queue owns raw messages up to UEVENT_MESSAGE_SIZE; larger user datagram
-    /// storage remains an open obligation and returns ENOMEM rather than a
-    /// fabricated successful delivery.
+    /// Route one explicit user-to-user unicast datagram through the owned
+    /// message prepared by `user_sendmsg_scattered`.
     fn user_unicast_scattered(
         &mut self,
-        fd: u32,
         portid: u32,
-        groups: u32,
-        packet: &dyn MessageSource,
+        message: &UeventMessage,
     ) -> Result<usize, i32> {
-        let packet_len = packet.len();
-        if packet_len > UEVENT_MESSAGE_SIZE {
-            return Err(ENOMEM);
-        }
-        let mut bytes = [0u8; UEVENT_MESSAGE_SIZE];
-        packet.copy_to(0, &mut bytes[..packet_len])?;
-        let index = self.find_user_socket(fd).ok_or(EBADF)?;
-        let sender_portid = self.user_sockets[index]
-            .expect("socket slot checked")
-            .portid;
-        let message = UeventMessage::new_from(sender_portid, groups, &bytes[..packet_len])?;
-        self.uevent_unicast(portid, message)
+        self.uevent_unicast(portid, message.clone())
     }
 
     fn uevent_unicast(&mut self, portid: u32, message: UeventMessage) -> Result<usize, i32> {
@@ -672,8 +713,24 @@ impl NetlinkSockets {
         } else {
             request_len
         };
-        let mut reply = UeventMessage::ZERO;
         let len = NLMSG_HDRLEN + 4 + ((echoed + 3) & !3);
+        let mut reply = match UeventMessage::new_owned(portid, 0, len) {
+            Ok(reply) => reply,
+            Err(_) => {
+                // netlink_ack reports allocation failure through sk_err rather
+                // than replacing the original send result.
+                if let Some(listener) = self
+                    .uevent_listeners
+                    .iter_mut()
+                    .flatten()
+                    .find(|l| l.portid == portid)
+                {
+                    listener.pending_error = Some(ENOBUFS);
+                    self.uevent_dropped += 1;
+                }
+                return Ok(());
+            }
+        };
         let Some(listener) = self
             .uevent_listeners
             .iter_mut()
@@ -682,24 +739,25 @@ impl NetlinkSockets {
         else {
             return Ok(());
         };
-        if len > reply.bytes.len() || listener.len == UEVENT_QUEUE_LEN {
+        if listener.len == UEVENT_QUEUE_LEN {
             listener.pending_error = Some(ENOBUFS);
             self.uevent_dropped += 1;
             return Ok(());
         }
-        reply.len = len;
-        reply.bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
-        reply.bytes[4..6].copy_from_slice(&NLMSG_ERROR.to_le_bytes());
-        if error == 0 {
-            reply.bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
+        {
+            let bytes = reply.as_bytes_mut();
+            bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
+            bytes[4..6].copy_from_slice(&NLMSG_ERROR.to_le_bytes());
+            if error == 0 {
+                bytes[6..8].copy_from_slice(&NLM_F_CAPPED.to_le_bytes());
+            }
+            bytes[8..12].copy_from_slice(&request_header[8..12]);
+            bytes[12..16].copy_from_slice(&portid.to_le_bytes());
+            bytes[16..20].copy_from_slice(&error.to_le_bytes());
+            // Success echoes the header; errors echo the complete request.  A
+            // source fault is returned before the reply is published.
+            packet.copy_to(offset, &mut bytes[20..20 + echoed])?;
         }
-        reply.bytes[8..12].copy_from_slice(&request_header[8..12]);
-        reply.bytes[12..16].copy_from_slice(&portid.to_le_bytes());
-        reply.bytes[16..20].copy_from_slice(&error.to_le_bytes());
-        // The capacity check above bounds this copy.  Success echoes the
-        // header; errors echo the complete request.  A source fault is
-        // returned before the reply is published to the listener queue.
-        packet.copy_to(offset, &mut reply.bytes[20..20 + echoed])?;
         listener.queue[(listener.head + listener.len) % UEVENT_QUEUE_LEN] = reply;
         listener.len += 1;
         Ok(())
@@ -729,7 +787,7 @@ impl NetlinkSockets {
         }
         let listener = front.ok_or(EAGAIN)?;
         let message = if flags & MSG_PEEK != 0 {
-            listener.queue[listener.head]
+            listener.queue[listener.head].clone()
         } else {
             self.uevent_pop(socket.portid).ok_or(EAGAIN)?
         };
@@ -820,7 +878,7 @@ impl NetlinkSockets {
                 continue;
             }
             let tail = (listener.head + listener.len) % UEVENT_QUEUE_LEN;
-            listener.queue[tail] = message;
+            listener.queue[tail] = message.clone();
             listener.len += 1;
             delivered = true;
         }
@@ -894,7 +952,7 @@ impl NetlinkSockets {
         if listener.len == 0 {
             return None;
         }
-        let message = listener.queue[listener.head];
+        let message = core::mem::replace(&mut listener.queue[listener.head], UeventMessage::ZERO);
         listener.head = (listener.head + 1) % UEVENT_QUEUE_LEN;
         listener.len -= 1;
         if listener.len == 0 {
