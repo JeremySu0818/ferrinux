@@ -390,6 +390,17 @@ no retries. Reuseport accounting and CPU selection/scheduling for families with
 a reuseport callback remain open, along with the other gates.
 Evidence: `docs/evidence/smp-locking/netlink-incoming-cpu-20261231/`.
 
+The bounded `SO_PEERNAME` follow-up adds the peer-address result and dedicated
+getsockopt routing with the pinned 12-byte length limit and fault ordering.
+Focused net-core tests pass 73/73 in debug and release; workspace job
+`1f6116e446a0` passed 2,398 tests with no failures or ignored cases. The
+preserved pre-change differential is intentionally `DIFF-FAIL`. Image
+`954f61fede7f…` passes `xtask verify`; the complete live differential is
+`DIFF-PASS` at 648 bytes per side. Matrix job `56042293decb` passed 20/20 with
+no retries. LSM/security hooks, other socket families, and general socket
+behavior remain open, along with the other gates.
+Evidence: `docs/evidence/smp-locking/netlink-peername-20261231/`.
+
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
 socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return

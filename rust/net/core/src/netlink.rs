@@ -24,6 +24,7 @@ pub const SO_BUF_LOCK: u32 = 72;
 pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
+pub const SO_PEERNAME: u32 = 28;
 pub const SO_ACCEPTCONN: u32 = 30;
 pub const SO_PASSCRED: u32 = 16;
 pub const SO_PASSPIDFD: u32 = 76;
@@ -108,6 +109,15 @@ impl SockAddrNl {
             groups: 1,
         }
     }
+}
+
+/// A peer-name result and the number of bytes the caller may copy.  The
+/// SO_PEERNAME ABI rejects lengths greater than the 12-byte netlink record;
+/// shorter and zero lengths are copied as prefixes without padding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserPeerName {
+    pub address: SockAddrNl,
+    pub copy_len: usize,
 }
 
 /// `struct linger` at the socket-option ABI boundary.

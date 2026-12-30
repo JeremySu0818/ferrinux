@@ -1183,6 +1183,29 @@ fn incoming_cpu_option_preserves_signed_state() {
 }
 
 #[test]
+fn peer_name_option_preserves_address_and_length_rules() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    let option = sockets.user_peer_name_option(fd, 12).unwrap();
+    assert_eq!(option.address, address(0, 0));
+    assert_eq!(option.copy_len, 12);
+    for (input_len, expected) in [(4, 4), (0, 0)] {
+        let option = sockets.user_peer_name_option(fd, input_len).unwrap();
+        assert_eq!(option.address, address(0, 0));
+        assert_eq!(option.copy_len, expected);
+    }
+    assert_eq!(sockets.user_peer_name_option(fd, 13), Err(EINVAL));
+    assert_eq!(sockets.user_peer_name_option(fd, -1), Err(EINVAL));
+    assert_eq!(sockets.user_connect(fd, address(123, 1)), Ok(()));
+    let option = sockets.user_peer_name_option(fd, 12).unwrap();
+    assert_eq!(option.address, address(123, 1));
+    assert_eq!(option.copy_len, 12);
+    assert_eq!(sockets.user_peer_name_option(999, 12), Err(ENOTCONN));
+}
+
+#[test]
 fn lowat_options_follow_pinned_normalization_and_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

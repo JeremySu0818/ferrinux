@@ -12,11 +12,12 @@
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
-    UserMembershipList, UserNetlinkSocket, UserSocketOption, AF_NETLINK, AF_UNSPEC, EFAULT,
-    LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK,
-    NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NETLINK_NO_ENOBUFS, NLMSGERR_ATTR_MSG, NLMSG_ERROR,
-    NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST,
-    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
+    UserMembershipList, UserNetlinkSocket, UserPeerName, UserSocketOption, AF_NETLINK, AF_UNSPEC,
+    EFAULT, LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP,
+    NETLINK_CAP_ACK, NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NETLINK_NO_ENOBUFS,
+    NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS,
+    NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW,
+    SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -56,6 +57,7 @@ pub const EMFILE: i32 = -24;
 pub const ENODATA: i32 = -61;
 pub const EMSGSIZE: i32 = -90;
 pub const ENOTSOCK: i32 = -88;
+pub const ENOTCONN: i32 = -107;
 pub const EOPNOTSUPP: i32 = -95;
 pub const EPROTONOSUPPORT: i32 = -93;
 pub const ESOCKTNOSUPPORT: i32 = -94;
@@ -583,6 +585,24 @@ impl NetlinkSockets {
                 groups: socket.groups,
             })
         }
+    }
+
+    /// Resolve `SO_PEERNAME` through the netlink peer getname operation.  The
+    /// pinned branch maps a negative getname result to ENOTCONN and rejects an
+    /// input length greater than the 12-byte address record with EINVAL.
+    pub fn user_peer_name_option(&self, fd: u32, input_len: i32) -> Result<UserPeerName, i32> {
+        if input_len < 0 {
+            return Err(EINVAL);
+        }
+        let address = self.user_getname(fd, true).map_err(|_| ENOTCONN)?;
+        let name_len = core::mem::size_of::<SockAddrNl>() as i32;
+        if name_len < input_len {
+            return Err(EINVAL);
+        }
+        Ok(UserPeerName {
+            address,
+            copy_len: input_len as usize,
+        })
     }
 
     /// Return the pinned `NETLINK_LIST_MEMBERSHIPS` snapshot.  The safe

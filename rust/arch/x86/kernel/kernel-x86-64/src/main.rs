@@ -38585,6 +38585,41 @@ impl InitSyscallSink {
         if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }
+        if optname == net_core::netlink::SO_PEERNAME {
+            // SAFETY: the sole BSP init syscall owner; peer getname only reads
+            // socket state and does not reenter a callback.
+            let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+            let option = match netlinks.user_peer_name_option(fd, len) {
+                Ok(option) => option,
+                Err(error) => return i64::from(error),
+            };
+            let copied = option.copy_len;
+            if copied != 0 {
+                if !init_user_range(optval as usize, copied) {
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: `option.address` is an initialized 12-byte C record,
+                // `copied` is at most its size, the destination extent was
+                // checked immediately before the copy, and the user mapping is
+                // disjoint from the kernel stack.
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        (&option.address as *const SockAddrNl).cast::<u8>(),
+                        optval,
+                        copied,
+                    )
+                };
+            }
+            // SO_PEERNAME writes the imported length only after a successful
+            // value copy.  Overlong and fault exits leave it unchanged.
+            if !init_user_range(optlen as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the length field was checked again immediately before
+            // this unaligned write; the imported value is preserved on success.
+            unsafe { optlen.write_unaligned(len) };
+            return 0;
+        }
         // SAFETY: the sole BSP init syscall owner; resolving the option does not
         // reenter a callback or retain a borrow across the user copy.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };

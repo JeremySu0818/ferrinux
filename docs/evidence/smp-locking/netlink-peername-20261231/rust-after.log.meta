@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (954f61fede7fa3174b4548b1e4488028f6e32aff09a8b326ff766f352228207d)
+# initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-peername-20261231/probe-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-PEERNAME:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:13:28+00:00
