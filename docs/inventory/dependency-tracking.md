@@ -232,6 +232,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   passes 20/20. Other socket options, sysfs, allocation-failure injection,
   randomized CRNG parity, listener RCU lifecycle, and other SMP gates remain
   open. Evidence: `docs/evidence/smp-locking/netlink-linger-20261231/`.
+- The boolean-flags follow-up adds independent `SO_BROADCAST` and `SO_KEEPALIVE`
+  state with the pinned four-byte `valbool` normalization and shared get/set
+  copy ordering. Image `5dee9e12…` passes `xtask verify`; workspace job
+  `6e02d516a637` passes 2,368 tests with no failures or ignored cases; the
+  complete normalized differential is `DIFF-PASS` at 4,578 bytes per side;
+  matrix job `5d102f025210` passes 20/20. These are state-only claims: netlink
+  broadcast delivery, keepalive timers, other socket options, sysfs,
+  allocation-failure injection, randomized CRNG parity, listener RCU lifecycle,
+  and other SMP gates remain open. Evidence:
+  `docs/evidence/smp-locking/netlink-flags-20261231/`.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

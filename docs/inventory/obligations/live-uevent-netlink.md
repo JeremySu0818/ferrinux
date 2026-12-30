@@ -164,6 +164,15 @@ per boot. Evidence is in `docs/evidence/smp-locking/netlink-linger-20261231/`.
 Other socket options, sysfs, allocation-failure injection, and listener RCU
 lifecycle remain open.
 
+The boolean-flags follow-up adds independent `SO_BROADCAST` and `SO_KEEPALIVE`
+state with the pinned four-byte `valbool` normalization and shared get/set copy
+ordering. Image `5dee9e12…` passes `xtask verify`; workspace job `6e02d516a637`
+passes 2,368 tests with no failures or ignored cases; the complete normalized
+live differential is `DIFF-PASS` at 4,578 bytes per side. Matrix job
+`5d102f025210` passed 20/20 with one attempt per boot. These are state-only
+claims: netlink broadcast
+delivery and keepalive timer behavior remain open.
+
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
 device-type variables, sysfs uevent show/store and synthetic events, general

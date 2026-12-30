@@ -316,6 +316,8 @@ impl NetlinkSockets {
             protocol,
             kind: base_kind,
             nonblocking: kind & SOCK_NONBLOCK != 0,
+            broadcast: false,
+            keepalive: false,
             oob_inline: false,
             reuseaddr: false,
             reuseport: false,
@@ -784,6 +786,8 @@ impl NetlinkSockets {
             crate::netlink::SO_TYPE => Ok(socket.kind as i32),
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
+            crate::netlink::SO_BROADCAST => Ok(socket.broadcast as i32),
+            crate::netlink::SO_KEEPALIVE => Ok(socket.keepalive as i32),
             crate::netlink::SO_OOBINLINE => Ok(socket.oob_inline as i32),
             crate::netlink::SO_REUSEADDR => Ok(socket.reuseaddr as i32),
             crate::netlink::SO_REUSEPORT => Ok(socket.reuseport as i32),
@@ -898,11 +902,11 @@ impl NetlinkSockets {
         Ok(result)
     }
 
-    /// Set one of the bounded generic socket options.  `SO_OOBINLINE` and
-    /// `SO_REUSEADDR` store the C boolean normalization (`value != 0`) without
-    /// changing netlink's existing `MSG_OOB` rejection or port-ID collision
-    /// rules.  This model has no INET socket producer, so enabling
-    /// `SO_REUSEPORT` returns `EOPNOTSUPP`; zero remains accepted.
+    /// Set one of the bounded generic socket options.  The boolean options
+    /// store the C normalization (`value != 0`) without changing netlink's
+    /// existing `MSG_OOB` rejection, port-ID collision, broadcast-delivery, or
+    /// keepalive-timer rules.  This model has no INET socket producer, so
+    /// enabling `SO_REUSEPORT` returns `EOPNOTSUPP`; zero remains accepted.
     pub fn user_set_socket_option(
         &mut self,
         fd: u32,
@@ -917,6 +921,8 @@ impl NetlinkSockets {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
         match optname {
+            crate::netlink::SO_BROADCAST => socket.broadcast = value != 0,
+            crate::netlink::SO_KEEPALIVE => socket.keepalive = value != 0,
             crate::netlink::SO_OOBINLINE => socket.oob_inline = value != 0,
             crate::netlink::SO_REUSEADDR => socket.reuseaddr = value != 0,
             crate::netlink::SO_REUSEPORT => {

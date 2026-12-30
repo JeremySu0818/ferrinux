@@ -38350,7 +38350,9 @@ impl InitSyscallSink {
         if level == net_core::netlink::SOL_SOCKET
             && matches!(
                 optname,
-                net_core::netlink::SO_OOBINLINE
+                net_core::netlink::SO_BROADCAST
+                    | net_core::netlink::SO_KEEPALIVE
+                    | net_core::netlink::SO_OOBINLINE
                     | net_core::netlink::SO_REUSEADDR
                     | net_core::netlink::SO_REUSEPORT
             )
