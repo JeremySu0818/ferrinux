@@ -23,11 +23,10 @@ and next action in summaries; retrieval limits never limit verification.
 Keep `smp` active/`recheck`; prior warning/unknown-entry results and evidence
 are in `PROGRESS.md` and `docs/evidence/smp-locking/`.
 
-Committed MPS/UP/ACPI units through `3717843f`. Next: type-2 raw NULL
-dereference, other MPS/MPC combinations, non-Q35 device-probe failures,
-physical-map cases, warning traces, production RCU/uevent and full online
-transition, and MPC/MSI/proc gates. `smp` stays active/`recheck`; never claim
-completion.
+Committed through `a87bf5bb`. Next: early CPU-removal/SCI deferral (reference
+retains CPU1; Rust removes it and panics), then type-2, other MPS/MPC, non-Q35,
+physical-map, warning, production RCU/uevent/full-online, and MPC/MSI/proc gates.
+`smp` stays active/`recheck`; never claim completion.
 
 ## Dependency closure
 

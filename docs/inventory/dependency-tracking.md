@@ -205,7 +205,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   Production outgoing-CPU RCU/uevent, full online transition, scheduler/IRQ
   interleaving, and other SMP gates remain open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/hotadd-scan-20261230/`.
-- The offline cleanup logging candidate models the pinned `SYSTEM_RUNNING`
+- Local commit `a87bf5bb` models the pinned `SYSTEM_RUNNING`
   predicate and emits the offline message only after a successful real removal
   in that state.  Build `f68714078311` produced image `b95441e1…`; workspace
   `f77f390edc45` passed 2,248 tests and matrix `84dd35790e58` passed 20/20.

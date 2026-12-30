@@ -35,9 +35,11 @@ matrix `b0ce23ba22df` 20/20.  Type-1/3/4/5/6/7/no-IRQ/normal controls match;
 type 2 mismatch and other SMP gates stay open.  Evidence:
 `docs/evidence/smp-locking/mpc-default-20261230/`.
 
-Committed MPS/UP/ACPI units through `3717843f`; tests/matrices passed. Type-2,
-MPS/MPC, physical-map, non-Q35 device-probe, and production RCU/uevent gaps
-remain open; see `docs/evidence/smp-locking/hotadd-scan-20261230/`.
+Committed `a87bf5bb`: offline logging passed build `f68714078311`, workspace
+`f77f390edc45` (2,248 tests), matrix `84dd35790e58` (20/20), image `b95441e1…`;
+masks/QMP/messages match. Early removal mismatches (reference keeps CPU1; Rust
+removes and panics). Other SMP gates open. Evidence:
+`docs/evidence/smp-locking/offline-log-20261230/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:288-407 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9930-10043 rust/arch/x86/kernel/mpparse/tests/default_mpc.rs:1-120
