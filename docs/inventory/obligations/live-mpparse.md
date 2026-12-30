@@ -9,7 +9,7 @@ the scan's signature/length/checksum/specification order and reservation
 behavior.  The early `f16e_parse_early_smp_config` caller now uses the MPC
 header parser at `setup.c:1199`; its normal and missing-instance controls and
 header differential are in `docs/evidence/smp-locking/mps-early-20261230/`.
-The current candidate also clears MPS on a missing selected MADT, reuses
+Committed `f6a58168` also clears MPS on a missing selected MADT, reuses
 early boot-APIC registration, selects one-CPU UP topology, performs the IRQ2
 cascade request, and implements PIC SCI/GSI registration, PIC resource and
 legacy-IRQ paths, live `_PIC`/`_PRT` evaluation, and dynamic IRQ/MSI

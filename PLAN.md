@@ -18,17 +18,18 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: PIC/UP interrupt and MPS integration
+## Current milestone: late MPC and UP fallback
 
-Keep `smp` active/`recheck`.  The uncommitted candidate adds PIC/UP IRQ and
-live `_PIC`/`_PRT` handling.  `workspace-final2-20261230.log.gz` passed 2,228
-tests; final build `c316a2aff578` verified image `abd8dcaf…`; final3 matrix
+Keep `smp` active/`recheck`.  `f6a58168` commits the PIC/UP IRQ and live
+`_PIC`/`_PRT` work.  `workspace-final2-20261230.log.gz` passed 2,228 tests;
+final build `c316a2aff578` verified image `abd8dcaf…`; final3 matrix
 `661839538a6a` passed 20/20 with QEMU 11.1.4 (eight boots, attempt 1; all raw
 logs complete).  Evidence is under
 `docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.  The truncated
 final2 capture and successful diagnostic are preserved separately.
 
-Next implement repeated LAPIC/topology warnings and the remaining MPC/MSI/proc/
+Next connect late MPC entries through `mpparse_get_smp_config`/`smp_read_mpc`,
+then implement repeated LAPIC/topology warnings and the remaining MPC/MSI/proc/
 RCU gates.  The missing-MADT control remains partial; never substitute a
 synthetic producer or claim completion.
 

@@ -13,26 +13,26 @@ Verified local units:
   matrix `6688012c89c5` 20/20; idle execution, namespace, and feature/Xen gates
   remain open.
 
-Local unit `297d7e69` and the early MPS integration are committed.  The
-current uncommitted PIC/UP candidate adds real PIC SCI/GSI registration,
-PIC resource and legacy-IRQ paths, `_PRT` evaluation, and dynamic IRQ/MSI
-allocation.  Final build `c316a2aff578` verified image `abd8dcaf…`; final3
-matrix `661839538a6a` passed 20/20 with QEMU 11.1.4 (eight boots, attempt 1;
-all raw logs complete).  Evidence is in
+Local units `297d7e69` and `f6a58168` are committed.  The latter adds PIC
+SCI/GSI registration, PIC resource and legacy-IRQ paths, `_PRT` evaluation,
+and dynamic IRQ/MSI allocation.  Final build `c316a2aff578` verified image
+`abd8dcaf…`; final3 matrix `661839538a6a` passed 20/20 with QEMU 11.1.4
+(eight boots, attempt 1; all raw logs complete).  Evidence is in
 `docs/evidence/smp-locking/mps-pic-20261230/final3-matrix/`.  The truncated
 final2 capture and successful diagnostic are preserved separately.  Workspace
 `workspace-final2-20261230.log.gz` passed 2,228 tests.  The missing-MADT
 control remains partial.
 
-Open: repeated `register_lapic_address`/topology warnings, late MPC entries,
-malformed-MPC parity, full MSI delivery and proc/sysfs verification,
+Open: late MPC entries through the real late caller, repeated
+`register_lapic_address`/topology warnings, malformed-MPC parity, full MSI
+delivery and proc/sysfs verification,
 production RCU/uevent, idle execution, IDA/lifetime, uncompressed sentinel,
 AML/scheduler/IRQ, `maxcpus>4`, and duplicate `-acpitable`.  Prior:
 `8795dbdf`, `c5375c9a`, `e174e400`.  Next: complete those gates; never
 substitute a synthetic producer or claim fallback completion.
 
 ```sh
-python3 tools/tests/context.py smp kernel/rcu/tree.c:4523-4571 rust/kernel/rcu/src/gp.rs:3170-3260 rust/kernel/rcu/tests/offline_tests.rs:62-130
+python3 tools/tests/context.py smp arch/x86/kernel/mpparse.c:189-243 rust/arch/x86/kernel/mpparse/src/lib.rs:213-332 rust/arch/x86/kernel/mpparse/tests/mps.rs:49-168
 ```
 
 Jobs: docs/engineering/job-delivery.md.
