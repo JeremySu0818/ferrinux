@@ -37,13 +37,13 @@ matrix `0d3ef364ff40` 20/20; final quirks reached. Other SMP gates open.
 Committed `96fc6b4e`: workspace `c4ee7c64d335` (2,265), image `f3044d5f…`;
 PC `/init`; matrix `500a69843afb` 20/20.
 
-Early admission: image `58250b01…`; matrix `3796b3c2e2bd` 20/20.
-SLUB RCU bridge: image `21ac9765…`; matrix `4a0ac5e7ab6d` 20/20.
+Early: image `58250b01…`; matrix `3796b3c2e2bd` 20/20.
+SLUB bridge: image `21ac9765…`; matrix `4a0ac5e7ab6d` 20/20.
 Uevent/MODALIAS: partial platform/PCI transport;
 images `ed25dcae…`, `d56f5c5d…`; ws 2,275/2,277 and matrices
 `08788e927025`/`f50842f1d6ce` 20/20. CPU/auxiliary and multi-ID ACPI/OF
-MODALIAS, general socket/sysfs, RCU/IRQ/online, early timing and type-2 remain
-open.  `docs/evidence/smp-locking/`.
+MODALIAS, socket/sysfs, RCU/IRQ interleaving and type-2 remain open;
+running differential matches on `d56f5c5d…`.  `docs/evidence/smp-locking/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/smpboot.c:1349-1372 rust/mm/slub/src/cpuhp.rs:562-665 rust/drivers/base/tests/cpu_hotplug.rs:177-296

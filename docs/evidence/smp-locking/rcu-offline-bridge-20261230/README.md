@@ -56,3 +56,13 @@ SMP/IRQ interleavings, production netlink uevent/MODALIAS, complete online/IRQ
 handoff, the unsafe type-2 raw-NULL upstream mismatch, uncontrolled early-boot
 timing, and the other MPS/MADT/SMP obligations.  The bridge does not close those
 gates.
+
+## Post-uevent running check — 2026-12-30
+
+On image `d56f5c5d34cd…`, the running `repro_remove_state.py` differential
+again matches the pinned reference: possible `0x7`, present `0x7 -> 0x5 -> 0x7`,
+online `0x7 -> 0x5`, QMP remove/re-add events, and both offline and hot-add
+messages.  Timing differs and is not normalized.  Raw logs are
+`post-pci-{reference,rust}-{qmp,serial}.log`; `post-pci-inputs.txt` records the
+image, payload and scope.  This is only a running remove/reinsert check: full
+SMP/IRQ/RCU interleaving and successful hot-add remain open.

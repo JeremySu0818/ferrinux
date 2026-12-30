@@ -1,0 +1,6 @@
+Post-uevent running remove/reinsert check
+Image: d56f5c5d34cd09f0e89ad62f88c57e5a9a9740f4261463dce2bc4513c15d460c
+Reference: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+Rust payload: /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+Result: possible 0x7; present 0x7 -> 0x5 -> 0x7; online 0x7 -> 0x5; QMP remove/re-add events and offline/hot-add messages match. Timing differs and is not normalized.
+Scope: running remove/reinsert only; full SMP/IRQ/RCU interleaving and successful hot-add remain open.
