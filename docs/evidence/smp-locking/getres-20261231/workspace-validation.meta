@@ -1,0 +1,8 @@
+# staged-input getres workspace exercise
+# raw log: docs/evidence/smp-locking/getres-20261231/workspace.log.gz
+# base: 1b8e9aaebb0a232e9c8ddd3a0ea1810a65a14b7d
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# input records exactly match git diff --cached --raw --no-abbrev -- rust tools tests
+# 398 result groups; 2429 passed; 0 failed; 0 ignored; exit 0
+# workspace log sha256: 149228ac6e6da04d043e967e4341b6ba0a1c66b72e57b97869ccbe2476afe558
+# result: WORKSPACE-EVIDENCE-VALIDATE-PASS

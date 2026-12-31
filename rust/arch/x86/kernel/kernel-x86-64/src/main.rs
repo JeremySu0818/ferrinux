@@ -39238,6 +39238,12 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     fn egid(&self) -> u32 {
         f_current_cred().egid
     }
+    fn suid(&self) -> u32 {
+        f_current_cred().suid
+    }
+    fn sgid(&self) -> u32 {
+        f_current_cred().sgid
+    }
 
     fn iopl(&mut self, level: u64) -> i64 {
         // `sys_iopl` (kernel/sys.c:4020-4045): the init task is
@@ -39292,13 +39298,17 @@ pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
         return -i64::from(kernel_syscall::EFAULT);
     }
     let mut iopl_out = u32::MAX;
-    let rc = kernel_syscall::dispatch(
+    let rc = kernel_syscall::dispatch_with_fallible_user_write(
         a[0],
         [a[1], a[2], a[3], a[4], a[5], a[6]],
         &mut InitSyscallSink,
         &mut |p, bytes| {
+            if !access_ok(p as usize, bytes.len()) || !init_user_range(p as usize, bytes.len()) {
+                return -(kernel_syscall::EFAULT as i64);
+            }
             // SAFETY: identity-mapped user buffer.
             unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len()) };
+            0
         },
         &mut iopl_out,
     );

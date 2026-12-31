@@ -1,0 +1,8 @@
+# getres matrix job 0dc3023e25a9; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/getres-20261231/matrix-logs.tar.gz
+# archive sha256: 9c0d1daf6d798de0f93be87c3f9bfdf1f5ccb9c13bf267554381040bf2c9079c
+# extracted root: /tmp/opencode/matrix-getres
+# expected image: 3aab7e189bf316f2f0d4414c1b8c963fb617b2d321c2ea18342b3e5cb96cdd4d
+# validator: docs/evidence/smp-locking/getres-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS

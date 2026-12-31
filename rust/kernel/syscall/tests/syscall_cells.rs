@@ -530,6 +530,12 @@ impl SyscallSink for NonzeroIds {
     fn egid(&self) -> u32 {
         1003
     }
+    fn suid(&self) -> u32 {
+        1004
+    }
+    fn sgid(&self) -> u32 {
+        1005
+    }
 }
 
 #[test]
@@ -587,4 +593,86 @@ fn id_syscalls_use_the_credential_producer() {
         ),
         0x040506
     );
+}
+
+fn word(bytes: &[u8]) -> u32 {
+    u32::from_le_bytes(bytes.try_into().unwrap())
+}
+
+fn copy_user(destination: *mut u8, bytes: &[u8]) -> i64 {
+    // SAFETY: the test passes pointers into its own initialized arrays.
+    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len()) };
+    0
+}
+
+#[test]
+fn getres_syscalls_write_current_ids() {
+    let mut sink = NonzeroIds;
+    let mut iopl_out = u32::MAX;
+    let mut uid = [0u8; 12];
+    let uid_ptrs = [0, 1, 2].map(|i| uid.as_mut_ptr().wrapping_add(i * 4) as u64);
+    let rc = dispatch_with_fallible_user_write(
+        SYS_GETRESUID,
+        [uid_ptrs[0], uid_ptrs[1], uid_ptrs[2], 0, 0, 0],
+        &mut sink,
+        &mut |p, bytes| copy_user(p, bytes),
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(
+        [word(&uid[0..4]), word(&uid[4..8]), word(&uid[8..12])],
+        [1000, 1002, 1004]
+    );
+
+    let mut gid = [0u8; 12];
+    let gid_ptrs = [0, 1, 2].map(|i| gid.as_mut_ptr().wrapping_add(i * 4) as u64);
+    let rc = dispatch_with_fallible_user_write(
+        SYS_GETRESGID,
+        [gid_ptrs[0], gid_ptrs[1], gid_ptrs[2], 0, 0, 0],
+        &mut sink,
+        &mut |p, bytes| copy_user(p, bytes),
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(
+        [word(&gid[0..4]), word(&gid[4..8]), word(&gid[8..12])],
+        [1001, 1003, 1005]
+    );
+}
+
+#[test]
+fn getres_faults_preserve_order_and_partial_writes() {
+    let mut sink = NonzeroIds;
+    let mut iopl_out = u32::MAX;
+    for (nr, expected) in [
+        (SYS_GETRESUID, [1000, 1002, 1004]),
+        (SYS_GETRESGID, [1001, 1003, 1005]),
+    ] {
+        for fail_index in 0..3 {
+            let mut bytes = [0xaa_u8; 12];
+            let ptrs = [0, 1, 2].map(|i| bytes.as_mut_ptr().wrapping_add(i * 4) as u64);
+            let fail_ptr = ptrs[fail_index] as *mut u8;
+            let rc = dispatch_with_fallible_user_write(
+                nr,
+                [ptrs[0], ptrs[1], ptrs[2], 0, 0, 0],
+                &mut sink,
+                &mut |p, data| {
+                    if p == fail_ptr {
+                        return -(EFAULT as i64);
+                    }
+                    copy_user(p, data)
+                },
+                &mut iopl_out,
+            );
+            assert_eq!(rc, -(EFAULT as i64));
+            for i in 0..3 {
+                let want = if i < fail_index {
+                    expected[i]
+                } else {
+                    0xaaaaaaaa
+                };
+                assert_eq!(word(&bytes[i * 4..(i + 1) * 4]), want);
+            }
+        }
+    }
 }

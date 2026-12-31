@@ -54,7 +54,9 @@ pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
 pub const SYS_SETRESUID: u64 = 117;
+pub const SYS_GETRESUID: u64 = 118;
 pub const SYS_SETRESGID: u64 = 119;
+pub const SYS_GETRESGID: u64 = 120;
 pub const SYS_GETGID: u64 = 104;
 pub const SYS_GETPPID: u64 = 110;
 pub const SYS_GETTID: u64 = 186;
@@ -201,6 +203,12 @@ pub trait SyscallSink {
     fn egid(&self) -> u32 {
         0
     }
+    fn suid(&self) -> u32 {
+        0
+    }
+    fn sgid(&self) -> u32 {
+        0
+    }
 
     /// Orderly shutdown (reboot RESTART / POWER_OFF).
     fn shutdown(&mut self) -> !;
@@ -222,6 +230,38 @@ pub fn dispatch(
     args: [u64; 6],
     sink: &mut dyn SyscallSink,
     user_write: &mut dyn FnMut(*mut u8, &[u8]),
+    iopl_out: &mut u32,
+) -> i64 {
+    let mut adapter = |ptr: *mut u8, bytes: &[u8]| -> i64 {
+        user_write(ptr, bytes);
+        0
+    };
+    dispatch_with_fallible_user_write(nr, args, sink, &mut adapter, iopl_out)
+}
+
+/// Write a real/effective/saved ID triplet in order, stopping at the first
+/// callback fault so earlier user writes remain visible.
+fn write_id_triplet(
+    args: &[u64; 6],
+    values: [u32; 3],
+    user_write: &mut dyn FnMut(*mut u8, &[u8]) -> i64,
+) -> i64 {
+    for (index, value) in values.into_iter().enumerate() {
+        let rc = user_write(args[index] as *mut u8, &value.to_le_bytes());
+        if rc != 0 {
+            return rc;
+        }
+    }
+    0
+}
+
+/// Dispatch with a fallible user-copy callback.  A nonzero callback result is
+/// returned immediately, preserving the ordered partial-write contract.
+pub fn dispatch_with_fallible_user_write(
+    nr: u64,
+    args: [u64; 6],
+    sink: &mut dyn SyscallSink,
+    user_write: &mut dyn FnMut(*mut u8, &[u8]) -> i64,
     iopl_out: &mut u32,
 ) -> i64 {
     match nr {
@@ -276,7 +316,10 @@ pub fn dispatch(
             }
             let mut uts = [0u8; UTSNAME_SIZE];
             build_utsname(&mut uts);
-            user_write(args[0] as *mut u8, &uts);
+            let rc = user_write(args[0] as *mut u8, &uts);
+            if rc != 0 {
+                return rc;
+            }
             0
         }
         SYS_GETPID => 1,
@@ -292,6 +335,12 @@ pub fn dispatch(
         // Effective IDs come from the same credential producer.
         SYS_GETEUID => sink.euid() as i64,
         SYS_GETEGID => sink.egid() as i64,
+        SYS_GETRESUID => {
+            write_id_triplet(&args, [sink.uid(), sink.euid(), sink.suid()], user_write)
+        }
+        SYS_GETRESGID => {
+            write_id_triplet(&args, [sink.gid(), sink.egid(), sink.sgid()], user_write)
+        }
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
         SYS_IOPL => {
