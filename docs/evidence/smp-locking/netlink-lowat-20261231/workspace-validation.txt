@@ -1,0 +1,8 @@
+groups=392
+passed=2369
+failed=0
+ignored=0
+exit=0
+input_identities_match=true
+workspace_log_sha256=6e648e470c272ff0524fb8b48c6fdad6f55afa128bd4c2d9d7b83c6414f6d807
+WORKSPACE-EVIDENCE-VALIDATE-PASS
