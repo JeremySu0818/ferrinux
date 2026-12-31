@@ -86,7 +86,7 @@ symbols = ["memblock_add", "memblock_add_range", "memblock_remove", "memblock_is
 rust = ["rust/mm/memblock/src/"]
 status = "implemented"
 kconfig = ["CONFIG_ARCH_KEEP_MEMBLOCK"]
-evidence = ["docs/evidence/mb5c-trim-oracle-20261217/", "docs/evidence/mb8-reservation-flows-20261217/", "docs/evidence/zone-memmap", "tools/oracle/reservation-flows/", "tools/oracle/zone-memmap/", "tools/oracle/initrd-relocate/", "docs/evidence/smp-locking/memblock-trim-20261231/", "docs/evidence/smp-locking/memblock-region-growth-20261231/"]
+evidence = ["docs/evidence/mb5c-trim-oracle-20261217/", "docs/evidence/mb8-reservation-flows-20261217/", "docs/evidence/zone-memmap", "tools/oracle/reservation-flows/", "tools/oracle/zone-memmap/", "tools/oracle/initrd-relocate/", "docs/evidence/smp-locking/memblock-trim-20261231/", "docs/evidence/smp-locking/memblock-region-growth-20261231/", "docs/evidence/smp-locking/memblock-pfn-up-20270101/"]
 
 [[unit]]
 id = "crate-buddy"

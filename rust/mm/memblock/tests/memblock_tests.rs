@@ -228,6 +228,14 @@ fn pfn_helpers() {
     assert_eq!(pfn_down(0xfff), 0);
     assert_eq!(pfn_down(0x1000), 1);
     assert_eq!(pfn_down(0x1fff), 1);
+    // PFN_UP uses modular unsigned arithmetic in C (include/linux/pfn.h:10):
+    // debug and release builds must both wrap without panicking near u64::MAX.
+    assert_eq!(
+        pfn_up(u64::MAX - (memblock::PAGE_SIZE - 1)),
+        u64::MAX >> memblock::PAGE_SHIFT
+    );
+    assert_eq!(pfn_up(u64::MAX - (memblock::PAGE_SIZE - 2)), 0);
+    assert_eq!(pfn_up(u64::MAX), 0);
 }
 
 #[test]

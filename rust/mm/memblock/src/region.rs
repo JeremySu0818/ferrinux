@@ -105,10 +105,10 @@ pub const MEMBLOCK_RSRV_HUGETLB: u32 = 0x80;
 pub const MEMBLOCK_ALLOC_ANYWHERE: u64 = u64::MAX;
 
 /// `PFN_UP(x)` — first page index whose page can contain byte `x`
-/// (arch/x86/include/asm/page.h: `#define PFN_UP(x) (((x) + PAGE_SIZE - 1) >> PAGE_SHIFT)`).
+/// (include/linux/pfn.h: `#define PFN_UP(x) (((x) + PAGE_SIZE - 1) >> PAGE_SHIFT)`).
 #[inline]
 pub const fn pfn_up(x: u64) -> u64 {
-    (x + PAGE_SIZE - 1) >> PAGE_SHIFT
+    x.wrapping_add(PAGE_SIZE - 1) >> PAGE_SHIFT
 }
 
 /// `PFN_DOWN(x)` — page index containing byte `x`
