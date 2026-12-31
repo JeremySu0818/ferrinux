@@ -1465,7 +1465,7 @@ pub struct Fixup {
     pub device: u16,
     pub class: u32,
     pub class_shift: u32,
-    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI
+    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI, 8 = VIA
 }
 
 pub const FIXUP_VIDEO: u8 = 0;
@@ -1474,8 +1474,11 @@ pub const FIXUP_PIIX4_ACPI: u8 = 2;
 pub const FIXUP_ICH4_LPC: u8 = 5;
 pub const FIXUP_ICH6_LPC: u8 = 6;
 pub const FIXUP_ALI7101_ACPI: u8 = 7;
+pub const FIXUP_VT82C586_ACPI: u8 = 8;
 pub const PCI_VENDOR_ID_AL: u16 = 0x10b9;
+pub const PCI_VENDOR_ID_VIA: u16 = 0x1106;
 pub const ALI7101_ACPI_DECLARED: [u16; 1] = [0x7101];
+pub const VT82C586_ACPI_DECLARED: [u16; 1] = [0x3040];
 pub const PIIX4_ACPI_DECLARED: [u16; 2] = [0x7113, 0x719b];
 pub const ICH4_LPC_DECLARED: [u16; 10] = [
     0x2410, 0x2420, 0x2440, 0x244c, 0x2480, 0x248c, 0x24c0, 0x24cc, 0x24d0, 0x25a1,
@@ -1494,16 +1497,16 @@ pub const ICH7_LPC_DECLARED: [u16; 13] = [
 ];
 /// The model's bounded HEADER section: the video CLASS entry first, then
 /// the vendor/device groups in quirks.c declaration order (ALI M7101,
-/// PIIX4, ICH4, ICH6, ICH7). Other upstream sections remain outside this model; the
-/// exact IDs do not overlap in the golden device set.
-pub const HEADER_FIXUPS: [Fixup; 29] = {
+/// PIIX4, ICH4, ICH6, ICH7, VIA VT82C586). Other upstream sections remain
+/// outside this model; the exact IDs do not overlap in the golden device set.
+pub const HEADER_FIXUPS: [Fixup; 30] = {
     let mut tab = [Fixup {
         vendor: 0,
         device: 0,
         class: 0,
         class_shift: 0,
         hook: 0,
-    }; 29];
+    }; 30];
     tab[0] = Fixup {
         vendor: 0xffff, // (u16)PCI_ANY_ID
         device: 0xffff,
@@ -1568,6 +1571,18 @@ pub const HEADER_FIXUPS: [Fixup; 29] = {
             class: 0xffff_ffff, // (u32)PCI_ANY_ID (non-class DECLARE)
             class_shift: 0,
             hook: FIXUP_ICH7_LPC,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < VT82C586_ACPI_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: PCI_VENDOR_ID_VIA,
+            device: VT82C586_ACPI_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_VT82C586_ACPI,
         };
         i += 1;
         k += 1;
@@ -1844,6 +1859,35 @@ fn quirk_ali7101_acpi(
         PCI_BRIDGE_RESOURCES + 1,
         b"ali7101 SMB",
     );
+}
+
+/// ≙ `quirk_vt82c586_acpi` (quirks.c:1023-1029): revision bit 0x10 enables
+/// the 256-byte ACPI region at 0x48 through the shared region operation.
+#[allow(clippy::too_many_arguments)]
+fn quirk_vt82c586_acpi(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    if o.devs[slot_i].revision & 0x10 != 0 {
+        quirk_io_region(
+            o,
+            t,
+            tree,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            0x48,
+            256,
+            PCI_BRIDGE_RESOURCES,
+            b"vt82c586 ACPI",
+        );
+    }
 }
 
 /// ≙ `piix4_io_quirk` (quirks.c:773-797).  This leg prints only; it
@@ -2287,6 +2331,7 @@ pub fn pci_fixup_device_header(
             match f.hook {
                 FIXUP_VIDEO => pci_fixup_video(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ALI7101_ACPI => quirk_ali7101_acpi(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_VT82C586_ACPI => quirk_vt82c586_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH4_LPC => quirk_ich4_lpc_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH6_LPC => quirk_ich6_lpc(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH7_LPC => quirk_ich7_lpc(o, t, tree, io, slot_i, bus, devfn),
@@ -3455,6 +3500,16 @@ mod tests {
         rin: fn(u16, u8) -> u32,
         fault: Option<(u32, u8)>,
     ) -> (PciObjects, PciTable, ResourceTree) {
+        run_ich_case_for_vendor_revision(vendor, device_id, 0, rin, fault)
+    }
+
+    fn run_ich_case_for_vendor_revision(
+        vendor: u16,
+        device_id: u16,
+        revision: u8,
+        rin: fn(u16, u8) -> u32,
+        fault: Option<(u32, u8)>,
+    ) -> (PciObjects, PciTable, ResourceTree) {
         FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
         let mut objects = PciObjects::NEW;
         let mut device = PCIDEV_ZERO;
@@ -3462,6 +3517,7 @@ mod tests {
         device.devfn = 0x08;
         device.vendor = vendor;
         device.device = device_id;
+        device.revision = revision;
         device.class = 0x0601_0000;
         device.name[..12].copy_from_slice(b"0000:00:01.0");
         device.name_len = 12;
@@ -3532,6 +3588,34 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn via82c586_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc148, 2) => 0x0600,
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn via82c586_revision_and_region_error_preserve_claim() {
+        let disabled = run_ich_case_for_vendor_revision(0x1106, 0x3040, 0x00, via82c586_in, None);
+        assert_eq!(disabled.0.fixups_run, 1);
+        assert_eq!(ich_claims(&disabled.1), Vec::new());
+        let normal = run_ich_case_for_vendor_revision(0x1106, 0x3040, 0x10, via82c586_in, None);
+        let expected = Vec::from([(b"vt82c586 ACPI".to_vec(), 0x600, 0x6ff)]);
+        assert_eq!(normal.0.fixups_run, 1);
+        assert_eq!(ich_claims(&normal.1), expected);
+        let resource = normal.0.devs[0].res[PCI_BRIDGE_RESOURCES];
+        assert_eq!((resource.start, resource.end), (0x600, 0x6ff));
+        assert_eq!(normal.2.parent(resource.rid), normal.0.wins[0]);
+        let error =
+            run_ich_case_for_vendor_revision(0x1106, 0x3040, 0x10, via82c586_in, Some((0x48, 2)));
+        assert_eq!(error.0.fixups_run, 1);
+        assert_eq!(
+            ich_claims(&error.1),
+            Vec::from([(b"vt82c586 ACPI".to_vec(), 0xff00, 0xffff)])
+        );
     }
 
     fn ali7101_in(port: u16, len: u8) -> u32 {

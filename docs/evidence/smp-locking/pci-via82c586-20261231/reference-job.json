@@ -1,0 +1,23 @@
+{
+  "id": "3f03a9a8cc3f",
+  "state": "failed",
+  "started": 1798695510.5499034,
+  "head": "37f30528ce5efc2ea6cbdb4671418603779847eb",
+  "snapshot": "live",
+  "why": "Capture pinned VIA VT82C586 enabled claim",
+  "work": "Prepare the VIA Rust regression evidence while the reference VM is stopped",
+  "resume": "Inspect the pinned VIA claim and preserve raw evidence before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-via82c586-normal-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-via82c586-normal --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-via82c586-normal-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1766631,
+  "exit": 4,
+  "ended": 1798695512.9419982,
+  "delivered_at": 1798695513.0479887
+}

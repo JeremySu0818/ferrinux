@@ -623,9 +623,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   (2,487 tests) and final Q35 matrix job `b219aa5c9df4` (20/20, no retries).
   The bounded ALI M7101 LPC declaration is verified on image `7df711f0…` with
   workspace job `21a1daf9c3da` (2,487 tests) and final Q35 matrix job
-  `caeb0dd56909` (20/20, no retries). Other ICH variants and header fixups
-  (including Asus SMBus) and other configuration/header paths remain open;
-  `smp` stays `recheck`. Evidence:
+  `caeb0dd56909` (20/20, no retries). The bounded VIA VT82C586 LPC declaration
+  is verified on image `37e6e33d…` with workspace job `5f570cf6cc95` (2,487
+  tests) and final Q35 matrix job `bad3ef7d63de` (20/20, no retries). Other ICH
+  variants and header fixups (including Asus SMBus, VT82C686, VT8235) and other
+  configuration/header paths remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/pci-command-error-20261231/`,
   `docs/evidence/smp-locking/pci-capability-error-20261231/`,
   `docs/evidence/smp-locking/pci-video-error-20261231/`,
@@ -635,8 +637,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/pci-piix4-error-20261231/`,
   `docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/`,
   `docs/evidence/smp-locking/pci-ich-error-20261231/`,
-  `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`, and
-  `docs/evidence/smp-locking/pci-ali7101-20261231/`.
+  `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`,
+  `docs/evidence/smp-locking/pci-ali7101-20261231/`, and
+  `docs/evidence/smp-locking/pci-via82c586-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

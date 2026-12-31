@@ -1309,7 +1309,7 @@ fn f9b2_fixup_match_matrix() {
         (b"00:1f.2".as_slice(), dev(0x8086, 0x2922, 0x010601)),
         (b"00:1f.3".as_slice(), dev(0x8086, 0x2930, 0x0c0500)),
     ];
-    assert_eq!(HEADER_FIXUPS.len(), 29);
+    assert_eq!(HEADER_FIXUPS.len(), 30);
     assert_eq!(ICH7_LPC_DECLARED[11], 0x2918); // this VM's LPC
     assert_eq!(ICH7_LPC_DECLARED[12], 0x3a16); // ICH10_1
     let mut total = 0usize;
@@ -1373,6 +1373,14 @@ fn f9b2_fixup_match_matrix() {
     assert_eq!(HEADER_FIXUPS[4].device, 0x2410);
     assert_eq!(HEADER_FIXUPS[14].device, 0x2640);
     assert_eq!(HEADER_FIXUPS[16].device, 0x27b8);
+    let via = HEADER_FIXUPS
+        .iter()
+        .find(|f| f.hook == FIXUP_VT82C586_ACPI)
+        .unwrap();
+    assert_eq!(via.vendor, PCI_VENDOR_ID_VIA);
+    assert!(via.matches(&dev(PCI_VENDOR_ID_VIA, 0x3040, 0x060100)));
+    assert!(!via.matches(&dev(0x8086, 0x3040, 0x060100)));
+    assert_eq!(HEADER_FIXUPS[29].device, 0x3040);
 }
 
 /// F.9c-1: `pci_init_host_bridge` native-control defaults (all six

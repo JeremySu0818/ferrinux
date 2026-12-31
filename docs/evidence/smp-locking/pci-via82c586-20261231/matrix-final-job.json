@@ -1,0 +1,23 @@
+{
+  "id": "bad3ef7d63de",
+  "state": "passed",
+  "started": 1798695577.1393526,
+  "head": "37f30528ce5efc2ea6cbdb4671418603779847eb",
+  "snapshot": "live",
+  "why": "Run VIA VT82C586 declaration Q35 matrix",
+  "work": "Run payload lint and prepare the VIA differential record while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-via82c586-20261231-qemu bash tools/tests/run_matrix.sh pci-via82c586-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-via82c586-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1773441,
+  "exit": 0,
+  "ended": 1798695592.5551865,
+  "delivered_at": 1798695592.7469356
+}

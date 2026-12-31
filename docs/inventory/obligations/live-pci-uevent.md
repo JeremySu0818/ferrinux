@@ -117,8 +117,16 @@ shared word-error ranges and resource parentage. Image `7df711f0…`, workspace
 job `21a1daf9c3da` (2,487 tests), and final Q35 matrix job `caeb0dd56909`
 (20/20, no retries). Evidence: `docs/evidence/smp-locking/pci-ali7101-20261231/`.
 
+VIA VT82C586 follow-up: the revision-gated declaration and region claim are
+implemented through live dispatch. Controlled ID/class-injected pinned probes
+observed the enabled `0x600..0x6ff` claim and the `0xff00..0xffff` word-error
+claim; Rust regressions also cover the disabled-revision control and resource
+parentage. Image `37e6e33d…`, workspace job `5f570cf6cc95` (2,487 tests), and
+final Q35 matrix job `bad3ef7d63de` (20/20, no retries). Evidence:
+`docs/evidence/smp-locking/pci-via82c586-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
-other ICH variants and header fixups (including Asus SMBus), other
+other ICH variants and header fixups (including Asus SMBus, VT82C686, VT8235), other
 configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
