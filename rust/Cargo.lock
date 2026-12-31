@@ -374,6 +374,7 @@ version = "0.0.0"
 name = "net-core"
 version = "0.0.0"
 dependencies = [
+ "fs-core",
  "kobject",
  "time-timer",
 ]

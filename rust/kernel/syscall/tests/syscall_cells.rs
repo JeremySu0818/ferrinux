@@ -490,3 +490,49 @@ fn socket_syscalls_route_to_the_runtime_sink() {
         0
     );
 }
+
+struct NonzeroIds;
+
+impl SyscallSink for NonzeroIds {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested")
+    }
+    fn iopl(&mut self, _level: u64) -> i64 {
+        0
+    }
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested")
+    }
+    fn uid(&self) -> u32 {
+        1000
+    }
+    fn gid(&self) -> u32 {
+        1001
+    }
+    fn euid(&self) -> u32 {
+        1002
+    }
+    fn egid(&self) -> u32 {
+        1003
+    }
+}
+
+#[test]
+fn id_syscalls_use_the_credential_producer() {
+    let mut sink = NonzeroIds;
+    let mut iopl_out = u32::MAX;
+    for (nr, expected) in [
+        (SYS_GETUID, 1000),
+        (SYS_GETGID, 1001),
+        (SYS_GETEUID, 1002),
+        (SYS_GETEGID, 1003),
+    ] {
+        assert_eq!(
+            dispatch(nr, [0; 6], &mut sink, &mut |_, _| {}, &mut iopl_out),
+            expected
+        );
+    }
+}

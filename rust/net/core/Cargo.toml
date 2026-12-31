@@ -13,3 +13,4 @@ bench = false
 [dependencies]
 kobject = { path = "../../lib/kobject" }
 time-timer = { path = "../../kernel/time/timer" }
+fs-core = { path = "../../fs/core" }

@@ -45,6 +45,7 @@ mod owned;
 
 pub mod af_inet;
 pub mod af_unix;
+pub mod credential;
 pub mod families;
 pub mod genetlink;
 pub mod hash;

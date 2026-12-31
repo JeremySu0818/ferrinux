@@ -9,6 +9,7 @@
 //! families and blocking waits remain separate runtime obligations; large
 //! messages use the owned storage in `owned.rs`.
 
+use crate::credential::{capable, ns_capable, CAP_NET_ADMIN, CAP_NET_RAW};
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
@@ -20,6 +21,7 @@ use crate::netlink::{
     SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
+use fs_core::permission::{Cred, UserNamespace};
 use kobject::KobjectTable;
 
 pub const NETLINK_KOBJECT_UEVENT: u32 = 15;
@@ -44,6 +46,7 @@ pub const NETLINK_SNDBUF_RESERVE: usize = 32;
 const LINGER_MAX_SCHEDULE_TIMEOUT: u64 = i64::MAX as u64;
 
 pub const EPERM: i32 = -1;
+pub const EACCES: i32 = -13;
 pub const ENOMEM: i32 = -12;
 pub const EEXIST: i32 = -17;
 pub const ENODEV: i32 = -19;
@@ -462,6 +465,9 @@ impl NetlinkSockets {
             reuseaddr: false,
             reuseport: false,
             rcvlowat: 1,
+            priority: 0,
+            debug: false,
+            user_ns: UserNamespace::initial(),
             sndbuf: NETLINK_SNDBUF as i32,
             userlocks: 0,
             linger_on: false,
@@ -1117,6 +1123,8 @@ impl NetlinkSockets {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
         match optname {
+            crate::netlink::SO_DEBUG => Ok(socket.debug as i32),
+            crate::netlink::SO_PRIORITY => Ok(socket.priority as i32),
             crate::netlink::SO_TYPE => Ok(socket.kind as i32),
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
@@ -1471,6 +1479,58 @@ impl NetlinkSockets {
         if value < socket.pacing_rate {
             socket.pacing_rate = value;
         }
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `sk_set_prio_allowed` and `sock_set_priority`.  The signed range check
+    /// precedes capability fallback; an allowed value is stored as u32, so a
+    /// privileged negative input retains its bit pattern on get.
+    pub fn user_set_priority(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_PRIORITY {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        let allowed = (0..=6).contains(&value)
+            || ns_capable(cred, socket.user_ns, CAP_NET_RAW)
+            || ns_capable(cred, socket.user_ns, CAP_NET_ADMIN);
+        if !allowed {
+            return Err(EPERM);
+        }
+        socket.priority = value as u32;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `SO_DEBUG`: enabling requires `CAP_NET_ADMIN` in the initial namespace;
+    /// clearing is allowed for every credential and stores `valbool`.
+    pub fn user_set_debug(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_DEBUG {
+            return Err(ENOPROTOOPT);
+        }
+        if value != 0 && !capable(cred, CAP_NET_ADMIN) {
+            return Err(EACCES);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        socket.debug = value != 0;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }

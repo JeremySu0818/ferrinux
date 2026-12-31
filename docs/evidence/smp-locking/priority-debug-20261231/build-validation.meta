@@ -1,0 +1,7 @@
+# credential candidate build job f937efbd0e5a; reviewed before acknowledgement
+# raw log: build.log.gz; record: build-record.json
+# image: e0a8dabfe2247e3d934b1b787874d20a4230e53a770b0858f9070ced43a62c51
+# staged inputs include fs-core Cred/UserNamespace, net-core credential/socket changes,
+# kernel-syscall ID producer, x86 payload, and their new test targets
+# no unstaged Rust diff was present at review
+# runtime differential and matrix remain separate gates

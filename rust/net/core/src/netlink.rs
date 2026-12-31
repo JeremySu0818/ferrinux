@@ -6,11 +6,14 @@
 //! only place that reads and writes these records in identity-mapped user
 //! memory. Raw owned-message block management is confined to `owned.rs`.
 
+use fs_core::permission::UserNamespace;
+
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
 /// `SOL_SOCKET` and the bounded generic socket options from the pinned UAPI.
 pub const SOL_SOCKET: u32 = 1;
+pub const SO_DEBUG: u32 = 1;
 pub const SO_REUSEADDR: u32 = 2;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
@@ -52,6 +55,7 @@ pub const SO_TIMESTAMPNS_OLD: u32 = 35;
 pub const SO_TIMESTAMP_NEW: u32 = 63;
 pub const SO_TIMESTAMPNS_NEW: u32 = 64;
 pub const SO_LINGER: u32 = 13;
+pub const SO_PRIORITY: u32 = 12;
 pub const SO_RCVTIMEO_OLD: u32 = 20;
 pub const SO_SNDTIMEO_OLD: u32 = 21;
 pub const SO_RCVTIMEO_NEW: u32 = 66;
@@ -336,6 +340,11 @@ pub struct UserNetlinkSocket {
     pub reuseaddr: bool,
     pub reuseport: bool,
     pub rcvlowat: i32,
+    /// `sk_priority` as a u32 bit pattern and `SOCK_DBG`.
+    pub priority: u32,
+    pub debug: bool,
+    /// `sock_net(sk)->user_ns`; initial namespace at boot.
+    pub user_ns: UserNamespace,
     /// `sk_sndbuf` in bytes, including the pinned doubling/minimum rules.
     pub sndbuf: i32,
     /// `sk_userlocks`; `SOCK_SNDBUF_LOCK` is set by `SO_SNDBUF`.

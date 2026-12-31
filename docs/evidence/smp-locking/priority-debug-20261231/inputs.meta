@@ -1,0 +1,12 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# candidate image: e0a8dabfe2247e3d934b1b787874d20a4230e53a770b0858f9070ced43a62c51
+# build job: f937efbd0e5a (exit 0)
+# reference log: reference.log.gz
+# rust log: rust.log.gz
+# probe source: probe.rs; probe initramfs sha256: f778318fab76b5e2c45343e3f8de35b22d30ea16179b26987f148d3fc9819f43
+# qemu: QEMU 11.1.4; machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr; marker=SO-PRIORITY-DEBUG:done
+# comparison: DIFF-PASS; normalized transcript 1008 bytes per side
+# workspace: 397 groups, 2422 passed, 0 failed, 0 ignored
+# matrix job: 5488761a76d0; 20/20 DIFF-PASS; reg512 attempt 2 after PIT failure
+# matrix archive sha256: 71bad0d8b5b3e8f794d300e9593cef42b08bda0eed912c19b4678c8fa542a755

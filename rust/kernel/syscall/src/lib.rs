@@ -168,6 +168,21 @@ pub trait SyscallSink {
     fn close(&mut self, _fd: u64) -> i64 {
         -(ENOSYS as i64)
     }
+    /// Current real/effective IDs supplied by the task credential producer.
+    /// Defaults preserve the init-only host fixtures; the payload overrides them.
+    fn uid(&self) -> u32 {
+        0
+    }
+    fn gid(&self) -> u32 {
+        0
+    }
+    fn euid(&self) -> u32 {
+        0
+    }
+    fn egid(&self) -> u32 {
+        0
+    }
+
     /// Orderly shutdown (reboot RESTART / POWER_OFF).
     fn shutdown(&mut self) -> !;
     /// `iopl(level)` (kernel/sys.c:4020-4045): set the
@@ -247,11 +262,13 @@ pub fn dispatch(
         }
         SYS_GETPID => 1,
         SYS_GETTID => 1,
-        // The init task is root, with no parent.
-        SYS_GETUID | SYS_GETGID | SYS_GETPPID => 0,
-        // Init is effective root too, and is its
-        // own session/process-group leader (id 1).
-        SYS_GETEUID | SYS_GETEGID => 0,
+        SYS_GETUID => sink.uid() as i64,
+        SYS_GETGID => sink.gid() as i64,
+        // The init task has no parent.
+        SYS_GETPPID => 0,
+        // Effective IDs come from the same credential producer.
+        SYS_GETEUID => sink.euid() as i64,
+        SYS_GETEGID => sink.egid() as i64,
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
         SYS_IOPL => {

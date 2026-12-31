@@ -1,0 +1,8 @@
+# staged-input workspace exercise for the credential candidate
+# raw log: docs/evidence/smp-locking/priority-debug-20261231/workspace.log.gz
+# base: 7dd51ef907f64214bcf0da61025878c03384e483
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# input records exactly match git diff --cached --raw --no-abbrev -- rust
+# 397 result groups; 2422 passed; 0 failed; 0 ignored; Exit 0
+# workspace log sha256: beeb38fb32e55d564c4f522446e28f66520c2296fa3e369bbeb42ed093744948
+# result: WORKSPACE-EVIDENCE-VALIDATE-PASS

@@ -1,0 +1,9 @@
+# credential matrix job 5488761a76d0; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/priority-debug-20261231/matrix-logs.tar.gz
+# archive sha256: 71bad0d8b5b3e8f794d300e9593cef42b08bda0eed912c19b4678c8fa542a755
+# extracted root: /tmp/opencode/priority-debug-matrix-validation
+# expected image: e0a8dabfe2247e3d934b1b787874d20a4230e53a770b0858f9070ced43a62c51
+# validator: docs/evidence/smp-locking/priority-debug-20261231/validate_matrix.py
+# reg512 attempt 1 is a preserved PIT-calibration failure; attempt 2 reached the model
+# all other boots reached the model on attempt 1; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS

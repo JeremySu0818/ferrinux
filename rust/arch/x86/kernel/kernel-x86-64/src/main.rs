@@ -37979,6 +37979,15 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     halt_forever()
 }
 
+/// The boot init task's real credential and initial user namespace.  This is
+/// immutable until a credential-transition syscall is implemented; socket
+/// permission checks and ID syscalls share this producer.
+static F_CURRENT_CRED: fs_core::permission::Cred = fs_core::permission::Cred::root();
+
+fn f_current_cred() -> &'static fs_core::permission::Cred {
+    &F_CURRENT_CRED
+}
+
 /// Syscall dispatch sink: fd 1/2 writes go through the
 /// normal printk record path; reboot exits QEMU.
 struct InitSyscallSink;
@@ -38360,6 +38369,36 @@ impl InitSyscallSink {
         };
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
+        }
+        if level == net_core::netlink::SOL_SOCKET
+            && matches!(
+                optname,
+                net_core::netlink::SO_PRIORITY | net_core::netlink::SO_DEBUG
+            )
+        {
+            if optlen < 4 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if !init_user_range(optval as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the common four-byte value was checked above and may be
+            // unaligned.  The credential producer is immutable in this era.
+            let value = unsafe { optval.read_unaligned() } as i32;
+            // SAFETY: the sole BSP init syscall owner; only the selected
+            // socket's priority/debug state is changed after the credential
+            // check, with no callback reentry.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            let cred = f_current_cred();
+            return match optname {
+                net_core::netlink::SO_PRIORITY => netlinks
+                    .user_set_priority(fd, level, optname, value, cred)
+                    .map_or_else(i64::from, |()| 0),
+                net_core::netlink::SO_DEBUG => netlinks
+                    .user_set_debug(fd, level, optname, value, cred)
+                    .map_or_else(i64::from, |()| 0),
+                _ => i64::from(net_core::uevent::ENOPROTOOPT),
+            };
         }
         if level == net_core::netlink::SOL_SOCKET
             && matches!(
@@ -39137,6 +39176,19 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         unsafe { outb(ISA_DEBUG_EXIT_PORT, ISA_DEBUG_EXIT_VALUE) };
         halt_forever()
     }
+    fn uid(&self) -> u32 {
+        f_current_cred().uid
+    }
+    fn gid(&self) -> u32 {
+        f_current_cred().gid
+    }
+    fn euid(&self) -> u32 {
+        f_current_cred().fsuid
+    }
+    fn egid(&self) -> u32 {
+        f_current_cred().fsgid
+    }
+
     fn iopl(&mut self, level: u64) -> i64 {
         // `sys_iopl` (kernel/sys.c:4020-4045): the init task is
         // root (uid 0) in this era, so a valid level (0..=3)

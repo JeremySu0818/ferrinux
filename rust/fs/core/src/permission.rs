@@ -19,9 +19,27 @@ use super::{
     SB_RDONLY, S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK,
 };
 
+/// A bounded user-namespace identity.  The initial namespace is the only
+/// namespace producer currently connected to socket permission checks;
+/// additional namespace creation and mapping transitions remain obligations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserNamespace {
+    pub id: u32,
+    pub parent: Option<u32>,
+}
+
+impl UserNamespace {
+    pub const fn initial() -> Self {
+        Self {
+            id: 0,
+            parent: None,
+        }
+    }
+}
+
 /// `struct cred` value model (include/linux/cred.h):
-/// uids/gids, filesystem ids, capability bitmask and
-/// supplementary groups.
+/// uids/gids, filesystem ids, capability bitmask, supplementary groups,
+/// and the current user-namespace identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cred {
     pub uid: u32,
@@ -30,6 +48,8 @@ pub struct Cred {
     pub fsgid: u32,
     /// Capability bitmask (`CAP_*` numbers as bits).
     pub caps: u64,
+    /// Current user-namespace identity (initial namespace at boot).
+    pub user_ns: UserNamespace,
     pub groups: [u32; 16],
     pub ngroups: usize,
 }
@@ -42,6 +62,23 @@ impl Cred {
             fsuid: uid,
             fsgid: gid,
             caps: 0,
+            user_ns: UserNamespace::initial(),
+            groups: [0; 16],
+            ngroups: 0,
+        }
+    }
+
+    /// The boot init credential: root IDs and every valid capability bit in
+    /// the initial user namespace.  This is a producer for the bounded socket
+    /// permission path, not a general credential-transition implementation.
+    pub const fn root() -> Self {
+        Self {
+            uid: 0,
+            gid: 0,
+            fsuid: 0,
+            fsgid: 0,
+            caps: u64::MAX,
+            user_ns: UserNamespace::initial(),
             groups: [0; 16],
             ngroups: 0,
         }
