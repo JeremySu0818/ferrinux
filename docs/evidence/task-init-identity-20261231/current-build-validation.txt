@@ -1,0 +1,13 @@
+exit=0
+image_sha256=a023da74237b63485ae050405b0a510628d43184ffb317ce6bedafebfa62108d
+build_log_sha256=0a42b84301130515bcaf8f32c409e5163e11ecbdbf281987ea656800f5a5503e
+verify_log_sha256=dda07961d98e496a14aaaceceec0267d7dca4a06ae6678830dfea7e9ed40ad39
+boot_log_sha256=44a28d612480ac367c45fe9eac1c6472500823da80410f6bb78894c89cf500fa
+build_record_sha256=b810ce99ee4ea3197ab4f26859de11408d61016895e10d4fcf8ba73bb01f3f30
+staged_rust_inputs=rust/arch/x86/kernel/kernel-x86-64/src/main.rs,rust/kernel/task/src/lib.rs,rust/kernel/task/tests/init_identity.rs
+unstaged_rust_diff=empty
+xtask_verify=passed
+qemu_boot=RAN-TO-END
+qemu_completion_sentinel=present
+qemu_model_panic=absent
+CURRENT-BUILD-EVIDENCE-VALIDATE-PASS

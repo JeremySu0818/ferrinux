@@ -375,6 +375,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [syscall-exit](syscall-exit/README.md)
 - [syscall-identity](syscall-identity/README.md)
 - [task](task/)
+- [task-init-identity-20261231](task-init-identity-20261231/README.md)
 - [tbregistry](tbregistry/README.md)
 - [thermal-check](thermal-check/README.md)
 - [thermal-fix](thermal-fix/README.md)

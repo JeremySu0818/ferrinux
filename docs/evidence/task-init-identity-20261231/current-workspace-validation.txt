@@ -1,0 +1,9 @@
+job_exit=0
+groups=393
+passed=2411
+failed=0
+ignored=0
+raw_exit_markers=0
+unstaged_rust_diff=empty
+workspace_log_sha256=63b28760e05c8320a91194d2b8642cb84f1d52a09f70914f9a0a0fce05d16cd3
+CURRENT-WORKSPACE-EVIDENCE-VALIDATE-PASS

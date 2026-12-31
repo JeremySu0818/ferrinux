@@ -29,12 +29,14 @@
 //! The global pool + current slot mirror the oracle harness's
 //! `g_task_pool[]`/`g_cur_task` (tools/oracle/rcu/oracle_main.c):
 //! a single-threaded host model, the same recorded UnsafeCell
-//! global discipline as the rcu/xarray crates.
+//! global discipline as the rcu/xarray crates.  The payload's separately
+//! published init slot joins that current/RCU model only at its explicit boot
+//! creation transition; the idle roster and its PID metadata stay unchanged.
 
 #![no_std]
 #![allow(non_snake_case)]
 
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use list::ListHead;
 use rcu::reader;
 use rcu::slot::{Guard, Slot};
@@ -42,6 +44,39 @@ use rcu::slot::{Guard, Slot};
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
 /// `B <n>` boot takes 1..=NUM_TASKS.
 pub const NUM_TASKS: usize = 4;
+
+/// `TASK_COMM_LEN` from the pinned task ABI.  The userspace init identity
+/// keeps the complete array, including its terminating NUL and zero padding.
+pub const TASK_COMM_LEN: usize = 16;
+
+/// A snapshot of the userspace task identity used by syscall consumers.
+/// This is deliberately separate from the RCU oracle pool's `pid = id`
+/// metadata: those values describe harness slots, not a PID namespace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaskIdentity {
+    pub pid: i32,
+    pub comm: [u8; TASK_COMM_LEN],
+}
+
+impl TaskIdentity {
+    /// The NUL-terminated comm view used by `%s` formatting.
+    pub fn comm_bytes(&self) -> &[u8] {
+        let len = self
+            .comm
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(TASK_COMM_LEN);
+        &self.comm[..len]
+    }
+}
+
+/// Fail-loud states for the bounded init-task publisher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InitTaskError {
+    AlreadyCreated,
+    NotCreated,
+    Busy,
+}
 
 /// `union rcu_special` (sched.h:790-798, this pin's form): the
 /// four-u8 flag view `b` over the word view `s` of the SAME u32.
@@ -100,10 +135,14 @@ pub struct Task {
     /// tracked obligation), read by the rcupdate.h:183-era holdout
     /// macros the M-B.32 legs run faithfully.
     pub rcu_tasks_holdout: u8,
-    /// `pid` — the identity the corpus roster observes (the full
-    /// task_struct carries much more; tracked by the row's later
-    /// slices).
+    /// `pid` — the identity the corpus roster observes for idle slots, or
+    /// PID 1 for the separately published userspace init slot (the full
+    /// task_struct carries much more; tracked by the row's later slices).
     pub pid: i32,
+    /// `comm[TASK_COMM_LEN]`: the executable name, including NUL and zero
+    /// padding.  The RCU oracle does not read it; the userspace init publisher
+    /// and syscall consumers do.
+    pub comm: [u8; TASK_COMM_LEN],
 }
 
 impl Task {
@@ -118,6 +157,29 @@ impl Task {
             rcu_blocked_node: None,
             rcu_tasks_holdout: 0,
             pid: 0,
+            comm: [0; TASK_COMM_LEN],
+        }
+    }
+
+    /// `__set_task_comm`: copy at most `TASK_COMM_LEN - 1` bytes from the
+    /// first NUL-terminated string, then zero the complete remainder.  The
+    /// input is a byte slice so embedded NUL and overlong names have the same
+    /// defined behavior as the pinned C string operation.
+    pub fn set_comm(&mut self, buf: &[u8]) {
+        let len = buf
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(buf.len())
+            .min(TASK_COMM_LEN - 1);
+        self.comm = [0; TASK_COMM_LEN];
+        self.comm[..len].copy_from_slice(&buf[..len]);
+    }
+
+    /// Publish a copy rather than retaining a borrow into the global slot.
+    pub fn identity(&self) -> TaskIdentity {
+        TaskIdentity {
+            pid: self.pid,
+            comm: self.comm,
         }
     }
 
@@ -237,15 +299,50 @@ impl rcu::gp::RcuBlockedTask for Task {
 }
 
 static G_TASK_POOL: [Slot<Task>; NUM_TASKS] = [const { Slot::new(Task::new()) }; NUM_TASKS];
+
+// The userspace init task is not an RCU oracle slot.  Keeping it separate
+// avoids changing the corpus's CPU-indexed idle identities while giving the
+// payload a real task object for PID 1 and exec-time comm publication.
+static G_INIT_TASK: Slot<Task> = Slot::new(Task::new());
+// 0 = uncreated, 1 = creation claimed, 2 = published.  The creating state
+// prevents a concurrent exec reader from observing a half-initialized task.
+static G_INIT_STATE: AtomicU8 = AtomicU8::new(0);
+const INIT_UNCREATED: u8 = 0;
+const INIT_CREATING: u8 = 1;
+const INIT_PUBLISHED: u8 = 2;
+
 static G_CUR: AtomicUsize = AtomicUsize::new(0);
 static G_NR_TASKS: AtomicUsize = AtomicUsize::new(0);
 /// The modeled execution CPU for each task. This is scheduler metadata,
 /// not an additional task_struct field; the default is the BSP for every
 /// existing corpus and BSP caller.
 static G_TASK_CPU: [AtomicUsize; NUM_TASKS] = [const { AtomicUsize::new(0) }; NUM_TASKS];
+static G_INIT_CPU: AtomicUsize = AtomicUsize::new(0);
+
+fn init_published() -> bool {
+    G_INIT_STATE.load(Ordering::Acquire) == INIT_PUBLISHED
+}
+
+fn valid_task_id(id: usize) -> bool {
+    id < nr_tasks().max(1) || (id == NUM_TASKS && init_published())
+}
+
+/// Total task slots visible to RCU walks.  `nr_tasks()` remains the idle/oracle
+/// roster size; the published userspace init slot is an additional reader.
+pub fn task_count() -> usize {
+    nr_tasks().max(1) + usize::from(init_published())
+}
+
+fn cpu_slot(id: usize) -> &'static AtomicUsize {
+    if id == NUM_TASKS {
+        &G_INIT_CPU
+    } else {
+        &G_TASK_CPU[id]
+    }
+}
 
 fn entry_task(addr: u64) -> Guard<Task> {
-    for slot in &G_TASK_POOL {
+    for slot in G_TASK_POOL.iter().chain(core::iter::once(&G_INIT_TASK)) {
         // SAFETY: the static Task is initialized and in bounds. Compute
         // only the field address, never borrow the acting task in a scan.
         let entry = unsafe { &raw const (*slot.as_ptr()).rcu_node_entry };
@@ -257,7 +354,11 @@ fn entry_task(addr: u64) -> Guard<Task> {
 }
 
 pub fn task_mut(id: usize) -> Guard<Task> {
-    G_TASK_POOL[id].borrow()
+    if id == NUM_TASKS && init_published() {
+        G_INIT_TASK.borrow()
+    } else {
+        G_TASK_POOL[id].borrow()
+    }
 }
 pub fn cur_id() -> usize {
     G_CUR.load(Ordering::Acquire)
@@ -268,6 +369,15 @@ pub fn nr_tasks() -> usize {
 
 pub fn boot_task_pool(n: usize) {
     assert!((1..=NUM_TASKS).contains(&n), "task count out of range");
+    // A new boot invalidates the separate userspace identity as well.  Publish
+    // the invalid state before reusing its storage, so no reader can retain a
+    // stale init snapshot across a pool reboot.
+    G_INIT_STATE.store(INIT_UNCREATED, Ordering::Release);
+    G_INIT_CPU.store(0, Ordering::Release);
+    {
+        let mut init = G_INIT_TASK.borrow();
+        *init = Task::new();
+    }
     for (i, cell) in G_TASK_POOL.iter().enumerate() {
         G_TASK_CPU[i].store(0, Ordering::Release);
         let mut t = cell.borrow();
@@ -281,27 +391,103 @@ pub fn boot_task_pool(n: usize) {
     G_NR_TASKS.store(n, Ordering::Release);
 }
 
+/// Create the bounded userspace init task after the boot pool exists.  PID 1
+/// is required by the pinned `rest_init`/`alloc_pid` path; this is not a general
+/// PID-namespace allocator.  The creation claim and publication state make a
+/// failed borrow retryable without exposing a half-initialized task.  Successful
+/// publication also selects this slot as `current()` for the boot init task.
+pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
+    if nr_tasks() == 0 {
+        return Err(InitTaskError::NotCreated);
+    }
+    if G_INIT_STATE
+        .compare_exchange(
+            INIT_UNCREATED,
+            INIT_CREATING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
+        .is_err()
+    {
+        return Err(InitTaskError::AlreadyCreated);
+    }
+    let mut task = match G_INIT_TASK.try_borrow() {
+        Some(task) => task,
+        None => {
+            G_INIT_STATE.store(INIT_UNCREATED, Ordering::Release);
+            return Err(InitTaskError::Busy);
+        }
+    };
+    *task = Task::new();
+    task.rcu_node_entry.init();
+    task.pid = 1;
+    // INIT_TASK_COMM from include/linux/init_task.h.
+    task.set_comm(b"swapper");
+    let identity = task.identity();
+    drop(task);
+    G_INIT_STATE.store(INIT_PUBLISHED, Ordering::Release);
+    // The boot creator performs the initial current-task transition.  Later
+    // scheduler migration/context-switch operations remain separate gates.
+    G_CUR.store(NUM_TASKS, Ordering::Release);
+    Ok(identity)
+}
+
+/// Complete the exec-time `__set_task_comm(me, kbasename(filename), true)`
+/// transition for the already-created init task.  The filename is truncated at
+/// its first NUL before `kbasename` finds the last slash, just as in C.
+pub fn exec_init_task(filename: &[u8]) -> Result<TaskIdentity, InitTaskError> {
+    if G_INIT_STATE.load(Ordering::Acquire) != INIT_PUBLISHED {
+        return Err(InitTaskError::NotCreated);
+    }
+    let mut task = G_INIT_TASK.try_borrow().ok_or(InitTaskError::Busy)?;
+    let c_len = filename
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(filename.len());
+    let filename = &filename[..c_len];
+    let basename = filename
+        .rsplit(|&byte| byte == b'/')
+        .next()
+        .unwrap_or(filename);
+    task.set_comm(basename);
+    let identity = task.identity();
+    drop(task);
+    Ok(identity)
+}
+
+/// Snapshot the current userspace init identity for syscall consumers.  After
+/// creation, `current()` selects this same init slot; before creation the RCU
+/// oracle retains its idle-task current slot.  A busy slot is reported
+/// explicitly rather than being confused with an uncreated task.
+pub fn current_userspace_identity() -> Result<TaskIdentity, InitTaskError> {
+    if G_INIT_STATE.load(Ordering::Acquire) != INIT_PUBLISHED {
+        return Err(InitTaskError::NotCreated);
+    }
+    let task = G_INIT_TASK.try_borrow().ok_or(InitTaskError::Busy)?;
+    let identity = task.identity();
+    drop(task);
+    Ok(identity)
+}
+
 pub fn set_current(id: usize) {
-    assert!(id < nr_tasks().max(1), "task id out of range");
+    assert!(valid_task_id(id), "task id out of range");
     G_CUR.store(id, Ordering::Release);
 }
 
 /// Return the modeled execution CPU for a task. The mapping is explicit
 /// scheduler state; it does not alter the pinned RCU task fields.
 pub fn task_cpu(id: usize) -> usize {
-    assert!(id < nr_tasks().max(1), "task id out of range");
-    G_TASK_CPU[id].load(Ordering::Acquire)
+    assert!(valid_task_id(id), "task id out of range");
+    cpu_slot(id).load(Ordering::Acquire)
 }
 
 fn validate_cpu_mapping(id: usize, cpu: usize) {
-    assert!(id < nr_tasks().max(1), "task id out of range");
+    assert!(valid_task_id(id), "task id out of range");
     assert!(cpu < rcu::gp::RCU_MODEL_CPUS, "RCU CPU out of range");
-    let task = G_TASK_POOL[id]
-        .try_borrow()
-        .expect("task state busy during CPU mapping");
+    let task = task_mut(id);
     if task.rcu_read_lock_nesting > 0 {
         assert_eq!(
-            G_TASK_CPU[id].load(Ordering::Acquire),
+            cpu_slot(id).load(Ordering::Acquire),
             cpu,
             "active task CPU migration requires a context switch"
         );
@@ -312,7 +498,7 @@ fn validate_cpu_mapping(id: usize, cpu: usize) {
 /// CPU migration and hotplug transitions remain separate obligations.
 pub fn set_task_cpu(id: usize, cpu: usize) {
     validate_cpu_mapping(id, cpu);
-    G_TASK_CPU[id].store(cpu, Ordering::Release);
+    cpu_slot(id).store(cpu, Ordering::Release);
 }
 
 /// Switch the current task and its execution CPU with validated inputs.
@@ -321,7 +507,7 @@ pub fn set_task_cpu(id: usize, cpu: usize) {
 pub fn set_current_on_cpu(id: usize, cpu: usize) {
     validate_cpu_mapping(id, cpu);
     set_current(id);
-    G_TASK_CPU[id].store(cpu, Ordering::Release);
+    cpu_slot(id).store(cpu, Ordering::Release);
 }
 
 pub fn current_cpu() -> usize {
@@ -461,7 +647,7 @@ fn poll_grace_period_impl(
     }
     // Validate every active reader's own CPU before the first context
     // switch can mutate the blocked list or a per-CPU QS slot.
-    for i in 0..nr_tasks().max(1) {
+    for i in 0..task_count() {
         let cpu = task_cpu(i);
         let t = task_mut(i);
         if t.rcu_read_lock_nesting > 0 && online & (1u64 << cpu) == 0 {
@@ -469,7 +655,7 @@ fn poll_grace_period_impl(
         }
     }
     let target = *wait.get_or_insert_with(|| rcu::rcu_seq_snap(gp.state.gp_seq));
-    for i in 0..nr_tasks().max(1) {
+    for i in 0..task_count() {
         let context_cpu = task_cpu(i);
         let mut t = task_mut(i);
         if t.rcu_read_lock_nesting > 0 && t.rcu_blocked_node.is_none() {

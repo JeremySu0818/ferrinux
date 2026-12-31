@@ -17965,6 +17965,9 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
         panic_model_smpbringup();
     }
     task::boot_task_pool(ncpus);
+    if task::create_init_task().is_err() {
+        panic_model_smpbringup();
+    }
     for cpu in 0..ncpus {
         task::set_task_cpu(cpu, cpu);
     }
@@ -39440,6 +39443,12 @@ fn run_init() -> ! {
             Ok(r) => r,
             Err(_) => panic_model_netfam(b"init-stack", 0),
         };
+    // begin_new_exec publishes the actual initramfs basename only after the
+    // ELF and initial stack have been built successfully.  A failed parse or
+    // stack build therefore leaves the init task at INIT_TASK_COMM.
+    if task::exec_init_task(&file.name[..file.name_len]).is_err() {
+        panic_model_netfam(b"init-identity", 0);
+    }
     // Enable EFER.SCE (bit 0) so `syscall` works.
     wrmsr(0xc000_0080, unsafe { rdmsr_leg(0xc000_0080) } | 1);
     // Arm syscall/sysret: STAR (SYSCALL CS 0x10, SYSRET

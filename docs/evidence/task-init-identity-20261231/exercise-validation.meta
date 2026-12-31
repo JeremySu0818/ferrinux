@@ -1,0 +1,7 @@
+# staged-input exercise for the integrated current-task candidate
+# raw log: docs/evidence/task-init-identity-20261231/exercise.log.gz
+# base: 882d3597eda0ed071026e8f6889b7732c1a4599b
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# input records exactly match git diff --cached --raw -- rust
+# 393 result groups; 2411 passed; 0 failed; 0 ignored; Exit 0
+# exercise log sha256: 8d11753e449069366ffe96be7b7f3b17c799d5226ed5a768db382c630046b1ea

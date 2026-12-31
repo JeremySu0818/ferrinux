@@ -1,0 +1,8 @@
+groups=393
+passed=2411
+failed=0
+ignored=0
+exit=0
+input_identities_match=true
+exercise_log_sha256=8d11753e449069366ffe96be7b7f3b17c799d5226ed5a768db382c630046b1ea
+EXERCISE-EVIDENCE-VALIDATE-PASS

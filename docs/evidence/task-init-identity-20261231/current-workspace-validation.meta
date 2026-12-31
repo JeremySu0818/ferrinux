@@ -1,0 +1,7 @@
+# integrated-current workspace job b3dd90c1d4a4; reviewed before acknowledgement
+# raw log: current-workspace.log.gz
+# command: cargo test --manifest-path rust/Cargo.toml --workspace --locked
+# job record exit=0; no raw Exit code marker
+# 393 result groups; 2411 passed; 0 failed; 0 ignored
+# no unstaged Rust diff was present at review
+# applies to the integrated current()/RCU/CPU-mapping candidate

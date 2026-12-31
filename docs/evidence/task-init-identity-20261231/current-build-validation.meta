@@ -1,0 +1,9 @@
+# live integrated-current build job 286756bdf8da; reviewed before acknowledgement
+# raw log: current-build.log.gz; build record: current-build-record.json
+# image: a023da74237b63485ae050405b0a510628d43184ffb317ce6bedafebfa62108d
+# includes current() init-slot publication, RCU task_count, and init CPU mapping
+# staged Rust inputs: main.rs, task/src/lib.rs, task/tests/init_identity.rs
+# no unstaged Rust diff was present at review
+# xtask verify passed; raw log: current-verify.log.gz
+# pinned QEMU 11.1.4 boot reached RAN-TO-END; raw log: current-boot.log.gz and current-boot.log.meta.gz
+# full integrated workspace verification is tracked separately

@@ -1,0 +1,8 @@
+job=5fd29397054e
+exit=101
+head=882d3597eda0ed071026e8f6889b7732c1a4599b
+snapshot=b8fc0a8ef5705326a62f9572d4543aab6d7cf0143c628670a8d5311306454956
+matches_index=true
+command=cargo run -p xtask -- build --milestone task-init-identity --record /tmp/opencode/task-init-build-record.json
+cause=snapshot contains rust inputs but not the root Cargo.toml/xtask workspace; cargo could not find Cargo.toml
+result=no payload compilation or test ran; retry must use a live xtask invocation or a snapshot containing the build tooling
