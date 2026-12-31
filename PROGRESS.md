@@ -16,10 +16,11 @@ The bounded SO_INCOMING_NAPI_ID image `43d2512d9f4e…` passes `xtask verify`;
 workspace exercise passed 2,405 tests; live DIFF-PASS is 498 bytes per side;
 matrix passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/netlink-incoming-napi-20261231/`.
-SO_RCVTIMEO/SO_SNDTIMEO negative-second logging is blocked on a live
-current-task comm/PID and rate-limit producer. Next: evaluate that live
-producer and the credential/user-namespace producers required by remaining
-options; no approximation or general socket/SMP parity is claimed.
+SO_RCVTIMEO/SO_SNDTIMEO negative-second logging remains blocked: the task
+model has PID but no comm/exec producer, and net_ratelimit lacks persistent
+state, jiffies, and locking. Next: establish those live producers and
+credential/user-namespace state; no hard-coded log or general socket/SMP
+parity is claimed.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395
