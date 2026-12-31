@@ -73,9 +73,16 @@ response. Workspace job `c29070edc7c6` passed 2,486 tests, and final Q35 matrix
 job `f15cf810493c` passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-ide-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, the
-`quirk_io_region` read-error variant, other configuration-read error variants,
-CPU/auxiliary and multi-ID
+I/O region and layout follow-up: with `CONFIG_PCI_IOV` disabled, the Rust bridge
+resource index is corrected from 13 to 7 and `NRES` from 17 to 11. The pinned
+probe reached `pci_claim_resource` with `nr=7` after a forced region read error;
+the Rust regression observes the normal `0x40..0x7f` and error `0xffc0..0xffff`
+regions. Workspace job `7be440abbf4c` passed 2,487 tests, and final Q35 matrix
+job `7eca743643ff` passed 20/20 with no retries. Evidence:
+`docs/evidence/smp-locking/pci-quirk-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, other
+configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,

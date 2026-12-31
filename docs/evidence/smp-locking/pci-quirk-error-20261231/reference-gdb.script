@@ -1,0 +1,32 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $quirk = 0
+set $read_done = 0
+break *0xffffffff819710f0 if *(unsigned int*)($rdi + 0x38) == 0xf8 && $esi == 0x40
+commands
+  silent
+  printf "QUIRK_IO_REGION entered devfn=0xf8 port=0x40\n"
+  set $quirk = 1
+  continue
+end
+break *0xffffffff81945e80 if $quirk && !$read_done && $esi == 0xf8 && $edx == 0x40
+commands
+  silent
+  printf "QUIRK_REGION_READ forced-error\n"
+  set $read_done = 1
+  set *(unsigned short*)$rcx = 0xffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff8195a170 if $quirk && $read_done
+commands
+  silent
+  printf "PCI_QUIRK_CLAIM nr=%d\n", $esi
+  kill
+end
+continue

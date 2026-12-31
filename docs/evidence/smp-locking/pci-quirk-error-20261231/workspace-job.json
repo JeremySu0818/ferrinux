@@ -1,0 +1,23 @@
+{
+  "id": "7be440abbf4c",
+  "state": "passed",
+  "started": 1798693670.493977,
+  "head": "3b32c370ec880884587cc7e4ea4bb8bda0aac2df",
+  "snapshot": "live",
+  "why": "Run PCI I/O region error workspace gate",
+  "work": "Prepare the combined layout and region differential record while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-quirk-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-quirk-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1699799,
+  "exit": 0,
+  "ended": 1798693679.4092228,
+  "delivered_at": 1798693679.6446605
+}

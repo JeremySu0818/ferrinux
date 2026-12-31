@@ -1,0 +1,31 @@
+{
+  "verdict": "DIFF-PASS for pinned no-IOV resource layout and I/O region error response",
+  "reference": {
+    "kind": "pinned Linux v7.3.9 Q35 gdb fault injection with CONFIG_PCI_IOV disabled",
+    "log": "reference-gdb.log",
+    "script": "reference-gdb.script",
+    "config": "CONFIG_PCI_IOV is not set",
+    "bridge_resource_index": 7,
+    "region_read_error": true,
+    "claim_called": true,
+    "claim_index": 7
+  },
+  "rust": {
+    "kind": "host regression through quirk_io_region with Conf2 config reads",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "bridge_resource_index": 7,
+    "nres": 11,
+    "normal": {"start": "0x40", "end": "0x7f", "io": true, "prints": 0},
+    "error": {"start": "0xffc0", "end": "0xffff", "io": true, "prints": 0},
+    "before_error": {"start": "0", "end": "0", "io": false, "prints": 0}
+  },
+  "image_sha256": "5cacbff869592ada73df5aa52593c8ebd077ef7f38cffe923a6ced389c11e200",
+  "workspace_job": "7be440abbf4c",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "7eca743643ff",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "The no-IOV resource layout and quirk_io_region read-error path are covered. Other PCI config variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}

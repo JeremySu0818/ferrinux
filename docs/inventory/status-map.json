@@ -157,6 +157,7 @@
         "docs/evidence/smp-locking/pci-video-error-20261231/",
         "docs/evidence/smp-locking/pci-alloc-error-20261231/",
         "docs/evidence/smp-locking/pci-ide-error-20261231/",
+        "docs/evidence/smp-locking/pci-quirk-error-20261231/",
         "docs/evidence/smp-locking/kobject-link-20261231/"
       ]
     },
@@ -203,7 +204,8 @@
         "docs/evidence/smp-locking/pci-capability-error-20261231/",
         "docs/evidence/smp-locking/pci-video-error-20261231/",
         "docs/evidence/smp-locking/pci-alloc-error-20261231/",
-        "docs/evidence/smp-locking/pci-ide-error-20261231/"
+        "docs/evidence/smp-locking/pci-ide-error-20261231/",
+        "docs/evidence/smp-locking/pci-quirk-error-20261231/"
       ]
     },
     "security": {
@@ -296,6 +298,7 @@
         "docs/evidence/smp-locking/pci-video-error-20261231/",
         "docs/evidence/smp-locking/pci-alloc-error-20261231/",
         "docs/evidence/smp-locking/pci-ide-error-20261231/",
+        "docs/evidence/smp-locking/pci-quirk-error-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/RUN-slub.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-rcu.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-acpi-tty.log.gz",

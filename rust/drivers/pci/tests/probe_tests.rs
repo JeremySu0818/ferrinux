@@ -1758,3 +1758,11 @@ fn misaligned_config_access_is_rejected_before_address_selection() {
         assert_eq!(CF8.with(|c| c.get()), 0);
     }
 }
+
+#[test]
+fn resource_layout_matches_pinned_no_iov_configuration() {
+    assert_eq!(PCI_STD_RESOURCE_END, 5);
+    assert_eq!(PCI_ROM_RESOURCE, 6);
+    assert_eq!(PCI_BRIDGE_RESOURCES, 7);
+    assert_eq!(NRES, 11);
+}

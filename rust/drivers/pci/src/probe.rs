@@ -109,10 +109,10 @@ pub const ICH6_GPIO_EN: u8 = 0x10;
 pub const ICH_LPC_DECODES: [u8; 4] = [0x84, 0x88, 0x8c, 0x90];
 /// include/linux/pci.h PCI_ANY_ID.
 pub const PCI_ANY_ID: u32 = 0xffff_ffff;
-/// pci.h resource indices: STD 0..5, ROM 6, BRIDGE 13.
+/// pci.h resource indices: STD 0..5, ROM 6, BRIDGE 7 with CONFIG_PCI_IOV off.
 pub const PCI_STD_RESOURCE_END: usize = 5;
 pub const PCI_ROM_RESOURCE: usize = 6;
-pub const PCI_BRIDGE_RESOURCES: usize = 13;
+pub const PCI_BRIDGE_RESOURCES: usize = 7;
 pub const PCI_BRIDGE_RESOURCE_NUM: usize = 4;
 pub const NRES: usize = PCI_BRIDGE_RESOURCES + PCI_BRIDGE_RESOURCE_NUM;
 /// This-VM q35 bus-0 geometry: 6 devices (golden-verified).
@@ -1698,10 +1698,9 @@ fn quirk_io_region(
     res_idx: usize,
     label: &'static [u8],
 ) {
-    let (rc, region_w) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 2);
-    if rc != 0 {
-        return;
-    }
+    let (_, region_w) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 2);
+    // quirk_io_region ignores the read result; the wrapper's error response
+    // still participates in the alignment and resource-claim legs.
     let mut region = region_w as u16;
     region &= !(size as u16 - 1); // :668
     if region == 0 {
@@ -2997,6 +2996,67 @@ mod tests {
                 (Ok(()), 4, [0x1f0, 0x3f6, 0x170, 0x376]),
                 (Ok(()), 0, [0, 0, 0, 0]),
             )
+        );
+    }
+
+    fn quirk_in(port: u16, len: u8) -> u32 {
+        if port == 0xc140 && len == 2 {
+            0x0040
+        } else {
+            0
+        }
+    }
+
+    fn quirk_out(_port: u16, _len: u8, _value: u32) {}
+
+    fn run_quirk_case(fault: bool) -> (u64, u64, bool, usize) {
+        FAIL_READ.with(|cell| cell.set(if fault { (0x40, 2) } else { (u32::MAX, 0) }));
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut tree = ResourceTree::NEW;
+        let io = PciIo {
+            rin: quirk_in,
+            rout: quirk_out,
+        };
+        quirk_io_region(
+            &mut objects,
+            &mut table,
+            &mut tree,
+            &io,
+            0,
+            0,
+            0x08,
+            0x40,
+            64,
+            PCI_BRIDGE_RESOURCES,
+            b"test",
+        );
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let resource = objects.devs[0].res[PCI_BRIDGE_RESOURCES];
+        (
+            resource.start,
+            resource.end,
+            resource.flags & resource::IORESOURCE_IO != 0,
+            table.nprints(),
+        )
+    }
+
+    #[test]
+    fn io_region_preserves_read_error_response() {
+        let normal = run_quirk_case(false);
+        let error = run_quirk_case(true);
+        assert_eq!(
+            (normal, error),
+            ((0x40, 0x7f, true, 0), (0xffc0, 0xffff, true, 0),)
         );
     }
 }
