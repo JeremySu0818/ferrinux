@@ -44,7 +44,8 @@ and state after faults. The `0x5a`-filled get buffer remains `0x5a5a5a5a`
   the result. Supplemental workspace evidence validation is preserved in
   `workspace-validation.txt` and `workspace-validation.meta`. Q35 matrix job `e5544969a4a4` passed **20/20 DIFF-PASS** with one
   attempt per boot on image `1bd6a53d…`; all eight raw boot logs reached
-  completion without a model panic.
+  completion without a model panic. Supplemental matrix validation is preserved in
+  `matrix-validation.txt` and `matrix-validation.meta`.
 
 ## Remaining boundary
 
