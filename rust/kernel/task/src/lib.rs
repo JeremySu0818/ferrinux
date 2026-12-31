@@ -458,6 +458,59 @@ pub fn set_current_fsgid(gid: u32) -> Result<u32, CredentialError> {
     Ok(old.fsgid)
 }
 
+/// Validate the two `setregid` arguments and their independent permission
+/// rules.  The real GID may select the real or effective GID; the effective GID
+/// may additionally select the saved GID, unless the caller is capable.
+fn regid_permitted(old: &Cred, rgid: u32, egid: u32) -> Result<(), CredentialError> {
+    if old.user_ns.id != 0 {
+        return Err(CredentialError::InvalidId);
+    }
+    if (rgid != u32::MAX && !valid_initial_gid(rgid))
+        || (egid != u32::MAX && !valid_initial_gid(egid))
+    {
+        return Err(CredentialError::InvalidId);
+    }
+    if rgid != u32::MAX
+        && rgid != old.gid
+        && rgid != old.egid
+        && !ns_capable(old, old.user_ns, CAP_SETGID)
+    {
+        return Err(CredentialError::PermissionDenied);
+    }
+    if egid != u32::MAX
+        && egid != old.gid
+        && egid != old.egid
+        && egid != old.sgid
+        && !ns_capable(old, old.user_ns, CAP_SETGID)
+    {
+        return Err(CredentialError::PermissionDenied);
+    }
+    Ok(())
+}
+
+/// `__sys_setregid` with the pinned BSD-style real/effective/saved GID rules.
+/// The decision is repeated on the guarded credential before publication.
+pub fn set_current_regid(rgid: u32, egid: u32) -> Result<(), CredentialError> {
+    let old = current_cred().map_err(credential_error)?;
+    regid_permitted(&old, rgid, egid)?;
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    regid_permitted(&old, rgid, egid)?;
+    let mut new = old;
+    if rgid != u32::MAX {
+        new.gid = rgid;
+    }
+    if egid != u32::MAX {
+        new.egid = egid;
+    }
+    if rgid != u32::MAX || (egid != u32::MAX && egid != old.gid) {
+        new.sgid = new.egid;
+    }
+    new.fsgid = new.egid;
+    task.cred = new;
+    Ok(())
+}
+
 /// A snapshot of the userspace task identity used by syscall consumers.
 /// This is deliberately separate from the RCU oracle pool's `pid = id`
 /// metadata: those values describe harness slots, not a PID namespace.

@@ -1,0 +1,9 @@
+# setregid matrix job bba605391313; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/setregid-20261231/matrix-logs.tar.gz
+# archive sha256: 0c09f0529cc4ad2cbc5221e6f1d1432f500bf670b178f54c50139dd2776b8d61
+# extracted root: /tmp/opencode/matrix-setregid
+# expected image: bc6feb26c4c096ac1a4eb426dab2988947492472ee91637cd167f3d19dd2721c
+# validator: docs/evidence/smp-locking/setregid-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# tested inputs: HEAD e4ebacf45d7bec11ddf14af3dbb29eb3634804a1; live; no unstaged/untracked rust/tools/tests
+# result: MATRIX-VALIDATE-PASS

@@ -321,3 +321,66 @@ fn setfs_unprivileged_saved_real_and_denied() {
     assert_eq!(task::set_current_fsgid(u32::MAX), Ok(500));
     assert_eq!(task::current_cred().unwrap().fsgid, 500);
 }
+
+#[test]
+fn setregid_saved_real_and_atomic_denials() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+
+    assert_eq!(task::set_current_regid(100, 200), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (100, 200, 200, 200)
+    );
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_regid(u32::MAX, 300), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (100, 300, 300, 300)
+    );
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_uid(1000), Ok(()));
+    assert_eq!(task::current_cred().unwrap().caps, 0);
+    assert_eq!(task::set_current_regid(u32::MAX, 300), Ok(()));
+    assert_eq!(task::set_current_regid(100, u32::MAX), Ok(()));
+    assert_eq!(
+        task::set_current_regid(200, u32::MAX),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    assert_eq!(
+        task::set_current_regid(u32::MAX, 400),
+        Err(task::CredentialError::PermissionDenied)
+    );
+
+    assert_eq!(task::set_current_regid(u32::MAX, 100), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (100, 100, 300, 100)
+    );
+
+    assert_eq!(
+        task::set_current_regid(300, u32::MAX),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    assert_eq!(
+        task::set_current_regid(100, 200),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.gid, after.egid, after.sgid, after.fsgid),
+        (100, 100, 300, 100)
+    );
+
+    assert_eq!(task::set_current_regid(u32::MAX, u32::MAX), Ok(()));
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.gid, after.egid, after.sgid, after.fsgid),
+        (100, 100, 300, 100)
+    );
+}
