@@ -124,7 +124,9 @@
         "docs/evidence/smp-locking/exec-credentials-20261231/",
         "docs/evidence/smp-locking/iopl-transition-20261231/",
         "docs/evidence/smp-locking/ioperm-20261231/",
-        "docs/evidence/smp-locking/tss-copy-20261231/"
+        "docs/evidence/smp-locking/tss-copy-20261231/",
+        "docs/evidence/smp-locking/mark-rodata-start-20261231/",
+        "dist/build-record-mark-rodata-start-20261231.json"
       ]
     },
     "drivers": {

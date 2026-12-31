@@ -1416,3 +1416,12 @@ rust = ["rust/kernel/task/src/lib.rs (Task)", "rust/kernel/syscall/src/lib.rs (d
 status = "partial-model (init pgid/sid 0 inheritance, 32-bit pid_t lookup returning -ESRCH for unknown/negative PIDs, and uname(NULL) -EFAULT. Multi-task PID table, kthreadd, setsid/setpgid and UTS mutation remain open)"
 kconfig = ["CONFIG_X86_64"]
 evidence = ["docs/evidence/smp-locking/pid-uname-20261231/", "dist/build-record-pid-uname-20261231.json"]
+
+[[unit]]
+id = "x86-mark-rodata-bounds"
+upstream = ["arch/x86/mm/init_64.c:1359-1403", "arch/x86/mm/init.c:590,773", "arch/x86/mm/dump_pagetables.c:463"]
+symbols = ["mark_rodata_ro", "set_memory_ro", "set_memory_nx", "debug_checkwx"]
+rust = ["rust/arch/x86/mm/src/lib.rs (mark_rodata_ro, nx_remaining_huge_pages, check_w_x)", "rust/arch/x86/mm/tests/mm_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (mark_readonly)"]
+status = "partial-model (mark_rodata_ro bounds RO to [PFN_ALIGN(text_start), PFN_ALIGN(rodata_end)) and applies NX to pre-text direct-map pages and [PFN_ALIGN(text_end), PMD_ALIGN(image_end)) with zero W+X pages. General CPA, ftrace RO, and arbitrary virtual range splitting remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_STRICT_KERNEL_RWX"]
+evidence = ["docs/evidence/smp-locking/mark-rodata-start-20261231/", "dist/build-record-mark-rodata-start-20261231.json"]

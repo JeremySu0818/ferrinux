@@ -152,8 +152,10 @@ pub const fn split_count(ext: &RodataExtents) -> usize {
 /// `mark_rodata_ro` (init_64.c:1359): split every huge
 /// PD entry overlapping `[PFN_ALIGN(text_start),
 /// PMD_ALIGN(image_end))` and apply protections:
-/// read-only on `[text_start, rodata_end)`, NX on
-/// `[text_end, image_end)` (the `_brk_end` PMD leg),
+/// read-only on `[PFN_ALIGN(text_start), PFN_ALIGN(rodata_end))`,
+/// NX outside `[PFN_ALIGN(text_start), PFN_ALIGN(text_end))`
+/// (both direct-map pages below `PFN_ALIGN(text_start)` inside
+/// the first split PMD and `[PFN_ALIGN(text_end), PMD_ALIGN(image_end))`),
 /// except pages in `nx_exclude` (runtime working
 /// pages — boot stack, page-table backing — that
 /// upstream maps through separate non-NX mappings;
@@ -182,10 +184,12 @@ pub fn mark_rodata_ro(
             // Supervisor-only (no US): kernel pages
             // are not user-accessible.
             let mut flags = PTE_RW;
-            if phys < protect_end {
+            if phys >= protect_start && phys < protect_end {
                 flags &= !PTE_RW; // read-only
             }
-            if phys >= nx_start && !nx_exclude.iter().any(|&(lo, hi)| phys >= lo && phys < hi) {
+            if (phys < protect_start || phys >= nx_start)
+                && !nx_exclude.iter().any(|&(lo, hi)| phys >= lo && phys < hi)
+            {
                 flags |= PTE_NX;
             }
             flags
@@ -193,7 +197,7 @@ pub fn mark_rodata_ro(
     }
     let (g1, g2) = rodata_gap_extents(ext);
     MarkResult {
-        protect_kb: (protect_end - protect_start) >> 10,
+        protect_kb: protect_end.saturating_sub(protect_start) >> 10,
         text_rodata_gap: g1,
         rodata_data_gap: g2,
     }

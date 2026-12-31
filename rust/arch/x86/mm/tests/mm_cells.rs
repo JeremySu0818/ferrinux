@@ -78,6 +78,69 @@ fn mark_rodata_ro_protects_and_counts() {
 }
 
 #[test]
+fn mark_rodata_ro_preserves_rw_nx_below_text_start() {
+    // Non-2MiB-aligned text_start (e.g. uncompressed 1 MiB payload base
+    // 0x100000 inside PMD 0 = 0x0..0x200000): pages strictly below
+    // PFN_ALIGN(text_start) are direct-map RAM outside kernel text and
+    // must remain writable (RW) and non-executable (NX) so check_w_x
+    // still reports zero W+X pages.
+    let mut pd = huge_pd();
+    let mut pds = [[0u64; 512]; 1];
+    let ext = RodataExtents {
+        text_start: 0x100000,
+        text_end: 0x180000,
+        rodata_start: 0x180000,
+        rodata_end: 0x1a0000,
+        data_start: 0x1a0000,
+        image_end: 0x1f0000,
+    };
+    let r = mark_rodata_ro(&mut pd, &mut pds, &[0x12ee000], &ext, &[]);
+    assert_eq!(r.protect_kb, (0x1a0000 - 0x100000) >> 10);
+    // Low memory 0x0..0xff000 (indices 0..256): RW + NX, supervisor-only.
+    for idx in [0usize, 9, 255] {
+        assert_eq!(pds[0][idx] & PTE_RW, PTE_RW);
+        assert_eq!(pds[0][idx] & PTE_NX, PTE_NX);
+        assert_eq!(pds[0][idx] & PTE_USER, 0);
+    }
+    // Text 0x100000..0x17f000 (indices 256..384): RO + executable.
+    assert_eq!(pds[0][256] & PTE_RW, 0);
+    assert_eq!(pds[0][256] & PTE_NX, 0);
+    assert_eq!(pds[0][383] & PTE_RW, 0);
+    assert_eq!(pds[0][383] & PTE_NX, 0);
+    // Rodata 0x180000..0x19f000 (indices 384..416): RO + NX.
+    assert_eq!(pds[0][384] & PTE_RW, 0);
+    assert_eq!(pds[0][384] & PTE_NX, PTE_NX);
+    // Data 0x1a0000..0x1ff000 (indices 416..512): RW + NX.
+    assert_eq!(pds[0][416] & PTE_RW, PTE_RW);
+    assert_eq!(pds[0][416] & PTE_NX, PTE_NX);
+    // Remaining huge pages marked NX -> zero W+X pages across the table.
+    nx_remaining_huge_pages(&mut pd);
+    let mut tables: [Option<&[u64; 512]>; 512] = [None; 512];
+    tables[0] = Some(&pds[0]);
+    assert_eq!(check_w_x(&pd, &tables), 0);
+
+    // Unaligned text_start one byte past a 2 MiB boundary rounds up to
+    // 0x1001000 (PFN_ALIGN), leaving page 0x1000000 writable + NX while
+    // respecting nx_exclude if explicitly listed.
+    let mut pd2 = huge_pd();
+    let mut pds2 = [[0u64; 512]; 1];
+    let ext2 = RodataExtents {
+        text_start: 0x1000001,
+        text_end: 0x1010000,
+        rodata_start: 0x1010000,
+        rodata_end: 0x1020000,
+        data_start: 0x1020000,
+        image_end: 0x1040000,
+    };
+    let r2 = mark_rodata_ro(&mut pd2, &mut pds2, &[0x12ee000], &ext2, &[]);
+    assert_eq!(r2.protect_kb, (0x1020000 - 0x1001000) >> 10);
+    assert_eq!(pds2[0][0] & (PTE_RW | PTE_NX), PTE_RW | PTE_NX);
+    assert_eq!(pds2[0][1] & (PTE_RW | PTE_NX), 0);
+    assert_eq!(pds2[0][16] & (PTE_RW | PTE_NX), PTE_NX);
+    assert_eq!(pds2[0][32] & (PTE_RW | PTE_NX), PTE_RW | PTE_NX);
+}
+
+#[test]
 fn split_count_covers_image_pmds() {
     let ext = RodataExtents {
         text_start: 0x1000000,
