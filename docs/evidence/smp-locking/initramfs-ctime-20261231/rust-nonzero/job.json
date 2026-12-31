@@ -1,0 +1,23 @@
+{
+  "id": "58f194a82964",
+  "state": "passed",
+  "started": 1798701390.8572614,
+  "head": "197e9e830fd8d11f1c6634a9e8ea2132747f421f",
+  "snapshot": "live",
+  "why": "Boot Rust ctime nonzero metadata",
+  "work": "Run the nonzero full-stat archive on immutable image 7ddb22fa",
+  "resume": "Verify live ctime, uid/gid/mtime, and page blocks with timing tolerance",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/ctime-rust-nonzero-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/stat-metadata.cpio --tag ctime-rust-nonzero --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/ctime-rust-nonzero-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1944592,
+  "exit": 0,
+  "ended": 1798701392.9457781,
+  "delivered_at": 1798701393.048108
+}

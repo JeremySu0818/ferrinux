@@ -50,11 +50,12 @@ The following remain open and must not be inferred from that result:
    `nlink > 1` content sharing are implemented through archive-history lookup
    and firmware consumers. The init task now provides read-only `stat`/`open`/`read`
    for retained regular files with coordinated file/netlink descriptors. On image
-   `11f17e25…`, the hardlink probe matches the reference for path sets, shared
+   `7ddb22fa…`, the hardlink probe matches the reference for path sets, shared
    inode relations, link counts, sizes, and data; the file-plus-socket control
-   matches descriptor distinctness and reads. Full `struct stat` anonymous-
-   superblock device and ctime production, write/open modes, general path
-   resolution, non-regular VFS lifecycle, links outside the retained table, and full
+   matches descriptor distinctness and reads. Live ctime matches with timing
+   tolerance. Full `struct stat` anonymous-superblock device production,
+   write/open modes, general path resolution, non-regular VFS lifecycle, links
+   outside the retained table, and full
    rootfs/general parity remain open. Mid-body/partial-header truncation, other
    compression/concatenated streams, and no-init panic behavior also remain open;
    see the final READMEs for raw traces.

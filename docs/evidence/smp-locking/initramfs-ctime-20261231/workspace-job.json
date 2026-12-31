@@ -1,0 +1,23 @@
+{
+  "id": "09fdfbe53dc1",
+  "state": "passed",
+  "started": 1798701345.5963714,
+  "head": "197e9e830fd8d11f1c6634a9e8ea2132747f421f",
+  "snapshot": "live",
+  "why": "Run ctime workspace gate",
+  "work": "Run the staged Rust workspace tests for initramfs ctime",
+  "resume": "Inspect original workspace counts, skips, and staged-input identity before acknowledgement",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-ctime-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/initramfs-ctime-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1939716,
+  "exit": 0,
+  "ended": 1798701354.9888978,
+  "delivered_at": 1798701355.1372414
+}

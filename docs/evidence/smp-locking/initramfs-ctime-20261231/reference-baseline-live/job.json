@@ -1,0 +1,23 @@
+{
+  "id": "251ce7c559ee",
+  "state": "passed",
+  "started": 1798701372.7112322,
+  "head": "197e9e830fd8d11f1c6634a9e8ea2132747f421f",
+  "snapshot": "live",
+  "why": "Boot reference ctime baseline",
+  "work": "Observe live ctime on the original full-stat archive",
+  "resume": "Compare current ctime with Rust using timing tolerance and preserve dev DIFF-FAIL",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/ctime-reference-baseline-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/stat-full.cpio --tag ctime-reference-baseline --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/ctime-reference-baseline-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1943996,
+  "exit": 0,
+  "ended": 1798701374.9914458,
+  "delivered_at": 1798701375.1725533
+}

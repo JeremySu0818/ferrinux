@@ -15,6 +15,10 @@ fn hex8(v: u32) -> [u8; 8] {
     out
 }
 
+fn test_ctime() -> (i64, i64) {
+    (123, 456)
+}
+
 /// Build a newc archive from (name, mode, data) entries.
 fn build_archive(entries: &[(&[u8], u32, &[u8])]) -> Vec<u8> {
     build_archive_with_magic(entries, b"070701")
@@ -1071,10 +1075,12 @@ fn hardlink_metadata_updates_the_shared_inode() {
         Some(&[(123, 456, 789), (321, 654, 987)]),
     );
     let mut table = FwTable::new();
+    table.ctime_clock = Some(test_ctime);
     assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(2));
     for name in [b"a".as_slice(), b"b".as_slice()] {
         let file = table.find(name).unwrap();
         assert_eq!((file.uid, file.gid, file.mtime), (321, 654, 987));
+        assert_eq!((file.ctime_sec, file.ctime_nsec), (123, 456));
         assert_eq!(&archive[file.offset..file.offset + file.len], b"second");
     }
 }

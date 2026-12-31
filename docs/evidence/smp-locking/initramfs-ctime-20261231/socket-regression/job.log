@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/fd-probe.cpio
+[run_kernel] log:       /tmp/opencode/fd-ctime-qemu/fd-ctime-20261231T071649Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

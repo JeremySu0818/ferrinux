@@ -3249,6 +3249,15 @@ fn f7c_ktime_get() -> clockevents::Ktime {
     timekeeping::ktime_get(tkd, f6c_ticker_read())
 }
 
+/// Real-time producer for initramfs inode ctime. The timekeeper is initialized
+/// before populate_rootfs, and this callback is invoked only at inode mutations.
+fn initramfs_ctime() -> (i64, i64) {
+    // SAFETY: read-only view of the single boot CPU's timekeeper.
+    let tkd = unsafe { &*core::ptr::addr_of!(F6C_TK) };
+    let ts = timekeeping::ktime_get_real_ts64(tkd, f6c_ticker_read());
+    (ts.sec, ts.nsec)
+}
+
 /// `timekeeping_valid_for_hres()` (timekeeping.c:1953-1966): the
 /// bound clock's `CLOCK_SOURCE_VALID_FOR_HRES` flag — neither the
 /// jiffies clock (flags 0, jiffies.c:43) nor tsc-early (the F.6b
@@ -27454,6 +27463,7 @@ fn mb45f_initramfs_keyring_workingset(
         // SAFETY: sole accessor at this era (BSP only).
         let dst = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
         let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
+        table.ctime_clock = Some(initramfs_ctime);
         let src = unsafe { core::slice::from_raw_parts(rd_img as *const u8, rd_size as usize) };
         match kernel_firmware::unpack_initramfs(src, dst, table) {
             Ok(n) => {
@@ -38917,8 +38927,9 @@ impl InitSyscallSink {
         stat.blocks = kernel_syscall::simple_getattr_blocks(file.len) as i64;
         stat.atim = [u64::from(file.mtime), 0];
         stat.mtim = [u64::from(file.mtime), 0];
-        // The anonymous-superblock device allocator and inode ctime clock are
-        // separate producers and remain open; do not invent their values.
+        stat.ctim = [file.ctime_sec as u64, file.ctime_nsec as u64];
+        // The anonymous-superblock device allocator is a separate producer and
+        // remains open; do not invent its value.
         stat
     }
 

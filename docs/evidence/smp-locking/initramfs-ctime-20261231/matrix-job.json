@@ -1,0 +1,23 @@
+{
+  "id": "ddda47942cd9",
+  "state": "passed",
+  "started": 1798701409.9385107,
+  "head": "197e9e830fd8d11f1c6634a9e8ea2132747f421f",
+  "snapshot": "live",
+  "why": "Run ctime Q35 matrix",
+  "work": "Run all 20 Q35 checks against immutable image 7ddb22fa",
+  "resume": "Inspect every matrix result, retry, raw log, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-initramfs-ctime-20261231-qemu bash tools/tests/run_matrix.sh initramfs-ctime-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/initramfs-ctime-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1945584,
+  "exit": 0,
+  "ended": 1798701425.2291632,
+  "delivered_at": 1798701425.4307656
+}

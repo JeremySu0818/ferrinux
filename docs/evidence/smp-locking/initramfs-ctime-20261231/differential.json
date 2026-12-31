@@ -1,0 +1,48 @@
+{
+  "verdict": "BOUNDED-CTIME-DIFF-PASS; DEV-DIFF-FAIL; FULL-VFS-OPEN",
+  "image_sha256": "7ddb22fa116d5766cef6dd609f686e7ce2b7b64436c2cf3701c9767a0f6453e0",
+  "baseline": {
+    "archive_sha256": "e14ebc4c25756c537b125c7cc587447e1fe314ad0c8858c1e7142097597f6238",
+    "reference_job": "251ce7c559ee",
+    "rust_job": "d8d9818fbb21",
+    "matched_fields": ["nlink", "mode", "uid", "gid", "rdev", "size", "blksize", "blocks", "atim", "mtim"],
+    "ctim_seconds": [1798701372, 1798701372],
+    "ctim_nsec": [754999995, 390159561],
+    "timing_tolerance": "nanoseconds vary with execution; seconds match",
+    "remaining_diff": {"dev": "reference 3 versus Rust 0"}
+  },
+  "nonzero": {
+    "archive_sha256": "bb273db233c5f884757efb793f14fd715c83f7b2491661c7a1459c9c72cf2f06",
+    "reference_job": "adc77c6cb2c4",
+    "rust_job": "58f194a82964",
+    "uid": 123,
+    "gid": 456,
+    "mtime": 789,
+    "size": 4097,
+    "blocks": 16,
+    "ctim_seconds": [1798701390, 1798701390],
+    "matched": true,
+    "remaining_diff": {"dev": "reference 3 versus Rust 0"}
+  },
+  "regressions": {
+    "hardlink_job": "f1f5e91397fa",
+    "socket_job": "af7ccad26c52",
+    "result": "all probed hardlink and descriptor relations match"
+  },
+  "verification": {
+    "workspace_job": "09fdfbe53dc1",
+    "workspace_passed": 2515,
+    "workspace_result_groups": 410,
+    "workspace_failed": 0,
+    "workspace_ignored": 0,
+    "build_job": "9f02f510b7a0",
+    "verify": "xtask verify passed with byte-exact payload round-trip",
+    "matrix_job": "ddda47942cd9",
+    "matrix_passed": 20,
+    "matrix_retries": 0,
+    "firmware_tests": "28 passed in debug and release",
+    "syscall_tests": "14 passed in debug and release",
+    "net_core_suite": "passed including fd reservation"
+  },
+  "scope": "Bounded live inode ctime production and archive metadata. Anonymous-superblock dev remains DIFF-FAIL; write/open modes, general path resolution, non-regular VFS lifecycle, and full rootfs/general initramfs parity remain open."
+}

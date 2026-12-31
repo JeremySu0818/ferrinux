@@ -1,0 +1,23 @@
+{
+  "id": "3aa86d83b3c0",
+  "state": "passed",
+  "started": 1798700969.9988973,
+  "head": "1e73724569eb03682b7cf6e6d9c4cbbfd1d842d3",
+  "snapshot": "live",
+  "why": "Boot reference full stat probe",
+  "work": "Observe every pinned initramfs stat field",
+  "resume": "Compare full metadata with the current Rust producer and derive the next bounded fix",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/stat-full-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/stat-full.cpio --tag stat-full-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/stat-full-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1925326,
+  "exit": 0,
+  "ended": 1798700972.333838,
+  "delivered_at": 1798700972.5133936
+}

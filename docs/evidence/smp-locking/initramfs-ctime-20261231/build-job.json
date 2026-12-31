@@ -1,0 +1,23 @@
+{
+  "id": "9f02f510b7a0",
+  "state": "passed",
+  "started": 1798701345.595716,
+  "head": "197e9e830fd8d11f1c6634a9e8ea2132747f421f",
+  "snapshot": "live",
+  "why": "Build ctime candidate",
+  "work": "Build the live-clock initramfs ctime candidate and record artifact hashes",
+  "resume": "Verify xtask round-trip, compare live ctime with timing tolerance, and run a fresh Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-ctime-20261231 --record build-record-initramfs-ctime-20261231.json",
+  "log": "/tmp/opencode/initramfs-ctime-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1939704,
+  "exit": 0,
+  "ended": 1798701360.153376,
+  "delivered_at": 1798701360.3480985
+}

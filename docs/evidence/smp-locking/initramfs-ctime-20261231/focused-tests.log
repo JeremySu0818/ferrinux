@@ -1,0 +1,325 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running tests/firmware_cells.rs (target/debug/deps/firmware_cells-f1437d34aeeb90c4)
+
+running 28 tests
+test early_cpio_walk_uses_the_exact_directory_and_next_offset ... ok
+test failed_hardlink_removes_destination_and_skips_crc ... ok
+test clean_eof_after_complete_entry_is_accepted ... ok
+test compressed_boundary_uses_flush_buffer_diagnostic ... ok
+test symlink_name_diagnostic_is_distinguished ... ok
+test trailing_data_is_parsed_after_trailer ... ok
+test unterminated_name_retains_its_diagnostic_location ... ok
+test unaligned_nonzero_header_reports_broken_padding ... ok
+test crc_newc_archive_is_accepted_and_checksum_is_verified ... ok
+test hardlink_uses_source_path_current_inode_after_replacement ... ok
+test directories_are_not_candidates_and_dotdot_is_refused ... ok
+test fixture_shaped_archive_searches_miss ... ok
+test hardlink_metadata_updates_the_shared_inode ... ok
+test hardlink_replaces_existing_destination ... ok
+test hardlinks_share_content_and_empty_body_preserves_it ... ok
+test fw_path_candidates_in_upstream_order ... ok
+test hardlink_firmware_consumer_and_gzip_share_content ... ok
+test duplicate_regular_entries_replace_and_type_changes_remove ... ok
+test gzip_errors_keep_partial_output_and_pinned_messages ... ok
+test uncompressed_initramfs_is_accepted ... ok
+test zero_nlink_does_not_create_a_hardlink ... ok
+test malformed_archive_is_einval ... ok
+test ordinary_reused_header_identity_does_not_join_hardlink_group ... ok
+test concatenated_archives_and_prefixed_trailer_name_are_distinguished ... ok
+test malformed_header_states_are_preserved ... ok
+test hardlink_identity_requires_device_and_trailer_epoch ... ok
+test trailer_epochs_do_not_share_later_writes ... ok
+test nlink_one_replacement_updates_existing_hardlink_group ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/firmware_cells.rs (target/release/deps/firmware_cells-ba026809f63e3f14)
+
+running 28 tests
+test compressed_boundary_uses_flush_buffer_diagnostic ... ok
+test clean_eof_after_complete_entry_is_accepted ... ok
+test concatenated_archives_and_prefixed_trailer_name_are_distinguished ... ok
+test early_cpio_walk_uses_the_exact_directory_and_next_offset ... ok
+test directories_are_not_candidates_and_dotdot_is_refused ... ok
+test failed_hardlink_removes_destination_and_skips_crc ... ok
+test duplicate_regular_entries_replace_and_type_changes_remove ... ok
+test fixture_shaped_archive_searches_miss ... ok
+test fw_path_candidates_in_upstream_order ... ok
+test hardlink_firmware_consumer_and_gzip_share_content ... ok
+test hardlink_metadata_updates_the_shared_inode ... ok
+test hardlink_identity_requires_device_and_trailer_epoch ... ok
+test hardlink_replaces_existing_destination ... ok
+test gzip_errors_keep_partial_output_and_pinned_messages ... ok
+test hardlinks_share_content_and_empty_body_preserves_it ... ok
+test hardlink_uses_source_path_current_inode_after_replacement ... ok
+test malformed_header_states_are_preserved ... ok
+test nlink_one_replacement_updates_existing_hardlink_group ... ok
+test malformed_archive_is_einval ... ok
+test ordinary_reused_header_identity_does_not_join_hardlink_group ... ok
+test crc_newc_archive_is_accepted_and_checksum_is_verified ... ok
+test symlink_name_diagnostic_is_distinguished ... ok
+test trailer_epochs_do_not_share_later_writes ... ok
+test uncompressed_initramfs_is_accepted ... ok
+test unaligned_nonzero_header_reports_broken_padding ... ok
+test unterminated_name_retains_its_diagnostic_location ... ok
+test zero_nlink_does_not_create_a_hardlink ... ok
+test trailing_data_is_parsed_after_trailer ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/syscall_cells.rs (target/debug/deps/syscall_cells-a3631ed7646222a3)
+
+running 14 tests
+test file_syscalls_route_to_the_file_sink ... ok
+test getpid_and_unknown ... ok
+test exit_panics_for_init - should panic ... ok
+test getres_syscalls_write_current_ids ... ok
+test getres_faults_preserve_order_and_partial_writes ... ok
+test id_syscalls_use_the_credential_producer ... ok
+test init_identity_syscalls ... ok
+test iopl_sets_iopl_out_and_validates_level ... ok
+test nanosleep_dispatches_the_user_timespec_pointers ... ok
+test setreuid_dispatches_both_id_arguments ... ok
+test simple_getattr_blocks_counts_page_cache_pages ... ok
+test socket_syscalls_route_to_the_runtime_sink ... ok
+test uname_fills_identity ... ok
+test write_routes_to_sink ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/syscall_cells.rs (target/release/deps/syscall_cells-fe83a86dae01d8c3)
+
+running 14 tests
+test file_syscalls_route_to_the_file_sink ... ok
+test getpid_and_unknown ... ok
+test getres_faults_preserve_order_and_partial_writes ... ok
+test getres_syscalls_write_current_ids ... ok
+test id_syscalls_use_the_credential_producer ... ok
+test exit_panics_for_init - should panic ... ok
+test init_identity_syscalls ... ok
+test iopl_sets_iopl_out_and_validates_level ... ok
+test nanosleep_dispatches_the_user_timespec_pointers ... ok
+test setreuid_dispatches_both_id_arguments ... ok
+test simple_getattr_blocks_counts_page_cache_pages ... ok
+test socket_syscalls_route_to_the_runtime_sink ... ok
+test uname_fills_identity ... ok
+test write_routes_to_sink ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/busy_poll_options.rs (target/debug/deps/busy_poll_options-d7ab9d99b7f67b20)
+
+running 2 tests
+test budget_growth_capability_precedes_range_and_preserves_state ... ok
+test prefer_busy_poll_capability_and_boolean_normalization ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/credential_tests.rs (target/debug/deps/credential_tests-d749181435c9eddb)
+
+running 2 tests
+test initial_root_and_unprivileged_credentials_are_distinct ... ok
+test unmodeled_namespaces_and_capabilities_fail_closed ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f12a_net_cells.rs (target/debug/deps/f12a_net_cells-b9508d1193fc466a)
+
+running 5 tests
+test alloc_hash_branch_legs ... ok
+test inet_window_prints_the_golden_nine_in_order ... ok
+test registry_slots_and_list_orders ... ok
+test inet_window_init_loops_wrote_the_live_spans ... ok
+test zero_flag_only_for_hash_zero_sites ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/families_cells.rs (target/debug/deps/families_cells-4ad281486cbed2a3)
+
+running 4 tests
+test irc_helper_registers_once ... ok
+test p9_client_init_allocates_req_cache ... ok
+test seg6_and_ioam_register_genl_families ... ok
+test xfrm_init_creates_netlink_socket_once ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fd_reservation.rs (target/debug/deps/fd_reservation-4ede1bc837f5477d)
+
+running 1 test
+test reserved_file_descriptors_are_skipped_and_reused ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/genetlink_cells.rs (target/debug/deps/genetlink_cells-bac2377844a8a78e)
+
+running 6 tests
+test duplicate_name_is_eexist ... ok
+test genl_init_registers_nlctrl_at_id_16 ... ok
+test split_ops_same_cmd_different_capability_are_valid ... ok
+test unregister_removes_and_frees_id ... ok
+test validate_ops_rejects_bad_capability_and_duplicate_flags ... ok
+test taskstats_allocates_first_cyclic_id ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mark.rs (target/debug/deps/mark-a4dce8823c76fd05)
+
+running 1 test
+test mark_capability_bit_patterns_and_peer_preservation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/priority_debug.rs (target/debug/deps/priority_debug-b3fa1297795f785f)
+
+running 2 tests
+test debug_enable_requires_capability_but_clear_is_allowed ... ok
+test priority_range_capability_fallback_and_u32_roundtrip ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ratelimit.rs (target/debug/deps/ratelimit-1432ec88d304e83f)
+
+running 3 tests
+test burst_expiry_reset_and_notification ... ok
+test disabled_states_keep_their_distinct_results ... ok
+test concurrent_callers_cannot_overrun_the_burst ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rtnetlink.rs (target/debug/deps/rtnetlink-dded4282b4fa0e58)
+
+running 9 tests
+test burst_reset_preserves_event_order_and_dynamic_ack_queue ... ok
+test route_without_kernel_ack_uses_existing_user_datagram_queue ... ok
+test live_socket_caller_uses_explicit_credentials_and_route_dispatch ... ok
+test mac_then_invalid_xdp_commits_warns_and_echoes_error_ack ... ok
+test route_mac_writer_failures_preserve_the_previous_address ... ok
+test route_mac_writer_is_scoped_to_the_intel_ifindex ... ok
+test route_mac_writer_reads_back_before_registry_publication ... ok
+test success_is_capped_and_invalid_mac_has_no_partial_warning ... ok
+test unprivileged_route_request_is_denied_before_device_mutation ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/sndbuf_force.rs (target/debug/deps/sndbuf_force-abbf49bfba7338a0)
+
+running 1 test
+test sndbuf_force_capability_normalization_and_send_limit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/timeout_options.rs (target/debug/deps/timeout_options-2dc763e51e75957e)
+
+running 3 tests
+test timeout_clamp_threshold_matches_pin ... ok
+test timeout_set_get_rounding_and_validation ... ok
+test timeout_defaults_and_native_records ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/uevent_cells.rs (target/debug/deps/uevent_cells-56c9a862b5a868ac)
+
+running 2 tests
+test netlink_family_registration_is_a_real_socket_slot ... ok
+test uevent_socket_group_delivery_and_fifo ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/userspace_uevent.rs (target/debug/deps/userspace_uevent-5e3fb2114e6fc771)
+
+running 81 tests
+test acceptconn_option_reports_netlink_close_state ... ok
+test autobind_collision_uses_unique_negative_portids_and_reuse ... ok
+test autobind_normalizes_non_negative_rover_state ... ok
+test autobind_retries_an_occupied_negative_rover ... ok
+test autobind_wraparound_skips_an_occupied_boundary_candidate ... ok
+test broadcast_and_keepalive_options_track_boolean_state ... ok
+test bind_preserves_group_mask_and_unicast_keeps_destination_group ... ok
+test bsdcompat_option_is_the_pinned_noop_with_zero_read ... ok
+test broadcast_copies_remaining_skb_before_aligned_pull ... ok
+test busy_poll_option_preserves_nonnegative_state ... ok
+test cap_ack_option_tracks_valbool_without_group_allocation ... ok
+test buflock_option_preserves_mask_and_rejects_invalid_bits ... ok
+test cap_ack_caps_error_reply_and_clear_restores_it ... ok
+test cnx_advice_set_is_netlink_noop ... ok
+test combined_mask_uses_lowest_group_for_multicast_and_unicast ... ok
+test connect_autobinds_saves_destination_and_disconnect_resets ... ok
+test congestion_survives_error_clear_and_partial_receive_until_empty ... ok
+test connect_uses_ffs_for_group_metadata ... ok
+test congestion_wake_follows_a_fault_on_the_last_receive ... ok
+test devmem_dontneed_rejects_non_tcp_before_token_validation ... ok
+test connected_peer_mismatch_is_refused_but_matching_peer_is_allowed ... ok
+test devmem_unsupported_options_preserve_import_errors ... ok
+test control_and_malformed_messages_do_not_publish_and_receive_tracks_truncation ... ok
+test dont_route_and_no_check_options_track_boolean_state ... ok
+test explicit_collision_remains_eaddr_inuse ... ok
+test explicit_unicast_missing_peer_after_owned_copy_is_refused ... ok
+test explicit_multicast_excludes_sender_and_destination_with_group_metadata ... ok
+test explicit_unicast_preserves_raw_bytes_and_sender_portid ... ok
+test ext_ack_option_tracks_valbool_without_group_allocation ... ok
+test getname_reports_local_and_saved_peer_addresses ... ok
+test ext_ack_appends_size_error_tlv_and_preserves_cap_ack_control ... ok
+test group_two_membership_delivers_multicast_and_drop_stops_it ... ok
+test incoming_cpu_option_preserves_signed_state ... ok
+test incoming_napi_id_defaults_to_zero ... ok
+test header_counts_against_limit_and_error_returns_to_sender_only ... ok
+test invalid_scattered_source_has_no_autobind_or_sequence_side_effects ... ok
+test invalid_socket_bind_and_destination_inputs_are_not_success ... ok
+test large_scattered_remaining_skb_still_returns_a_gathered_error_ack ... ok
+test linger_option_preserves_record_and_timeout_state ... ok
+test large_multicast_clones_keep_each_listener_payload_alive ... ok
+test lockfilter_option_enforces_locked_transition ... ok
+test lowat_options_follow_pinned_normalization_and_errors ... ok
+test large_unicast_preserves_bytes_and_peek_lifetime ... ok
+test max_pacing_rate_option_tracks_64bit_state_and_clamps ... ok
+test membership_list_preserves_allocation_after_failed_bind ... ok
+test membership_updates_unbound_and_bound_group_masks ... ok
+test membership_list_tracks_group_storage_and_short_inputs ... ok
+test no_enobufs_enable_clears_congestion_but_preserves_pending_error ... ok
+test no_enobufs_option_tracks_valbool_without_group_allocation ... ok
+test nofcs_option_tracks_valbool_state ... ok
+test oob_inline_option_tracks_boolean_state ... ok
+test no_enobufs_suppresses_overrun_error_and_preserves_drops ... ok
+test passsec_option_tracks_valbool_state ... ok
+test peek_and_oob_preserve_the_head ... ok
+test peer_name_option_preserves_address_and_length_rules ... ok
+test rcvmark_option_tracks_valbool_state ... ok
+test rcvpriority_option_tracks_valbool_state ... ok
+test reserve_mem_option_preserves_unsupported_family_errors ... ok
+test rebinding_and_explicit_collision_have_distinct_results ... ok
+test reuse_options_follow_netlink_sockopt_rules ... ok
+test reuseaddr_does_not_change_netlink_portid_collision ... ok
+test rxq_ovfl_option_tracks_valbool_state ... ok
+test every_two_segment_split_preserves_multiple_record_boundaries ... ok
+test scattered_receive_copies_every_split_and_preserves_peek ... ok
+test scattered_receive_write_fault_preserves_only_peeked_datagram ... ok
+test sequence_append_failure_keeps_the_advanced_counter ... ok
+test scm_options_follow_netlink_credential_rules ... ok
+test select_err_queue_option_tracks_valbool_state ... ok
+test scattered_receive_truncates_and_handles_zero_capacity ... ok
+test send_buffer_limit_follows_autobind_and_precedes_parsing ... ok
+test scattered_send_matches_contiguous_when_header_is_split ... ok
+test socket_error_is_positive_cleared_and_precedes_queued_receive ... ok
+test userspace_request_reaches_group_one_and_close_reuses_fd ... ok
+test socket_type_and_nonblocking_receive ... ok
+test sndbuf_option_normalizes_and_drives_send_limit ... ok
+test success_ack_follows_broadcast_and_overrun_precedes_data ... ok
+test socket_identity_options_are_reported_without_changing_state ... ok
+test peekoff_option_is_unsupported_for_netlink ... ok
+test unsupported_family_options_preserve_pinned_errors ... ok
+test timestamp_options_follow_pinned_flag_transitions ... ok
+test wifi_status_option_tracks_valbool_state ... ok
+
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests net_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

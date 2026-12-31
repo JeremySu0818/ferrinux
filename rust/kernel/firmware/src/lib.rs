@@ -126,6 +126,9 @@ pub struct FwFile {
     pub gid: u32,
     /// Archive mtime in seconds; the pinned configuration preserves it.
     pub mtime: u32,
+    /// Inode ctime captured by the table's clock at the last mutation.
+    pub ctime_sec: i64,
+    pub ctime_nsec: i64,
     /// Unique current-inode identity within this table.  Hardlinks inherit this
     /// value; separately opened ordinary files never share it.
     pub inode_id: u64,
@@ -149,6 +152,8 @@ impl FwFile {
             uid: 0,
             gid: 0,
             mtime: 0,
+            ctime_sec: 0,
+            ctime_nsec: 0,
             inode_id: 0,
             nlink: 0,
             linked: false,
@@ -171,6 +176,10 @@ pub struct FwTable {
     /// unassigned `FwFile`; allocated identities are never reused by this
     /// bounded table, so slot reuse cannot merge unrelated files.
     pub next_inode_id: u64,
+    /// Optional real-time producer for inode ctime. Host fixtures leave this
+    /// unset; the init payload installs its live wall-clock reader before
+    /// unpacking so each mutation captures a fresh timestamp.
+    pub ctime_clock: Option<fn() -> (i64, i64)>,
 }
 
 impl FwTable {
@@ -182,6 +191,7 @@ impl FwTable {
             archive_len: 0,
             failure: None,
             next_inode_id: 1,
+            ctime_clock: None,
         }
     }
 
@@ -190,6 +200,10 @@ impl FwTable {
             .iter()
             .flatten()
             .find(|f| &f.name[..f.name_len] == name)
+    }
+
+    fn next_ctime(&self) -> (i64, i64) {
+        self.ctime_clock.map_or((0, 0), |clock| clock())
     }
 }
 
@@ -279,18 +293,46 @@ fn file_index(table: &FwTable, name: &[u8]) -> Option<usize> {
 /// the same path.  Type cleanup is independent of the entry's link count.
 fn remove_file(table: &mut FwTable, name: &[u8]) {
     if let Some(index) = file_index(table, name) {
+        let removed = table.files[index].unwrap();
+        let had_links = removed.nlink > 1;
         for i in index..table.n_files - 1 {
             table.files[i] = table.files[i + 1];
         }
         table.files[table.n_files - 1] = None;
         table.n_files -= 1;
+        if had_links {
+            let (ctime_sec, ctime_nsec) = table.next_ctime();
+            for i in 0..table.n_files {
+                if let Some(other) = table.files[i] {
+                    if same_inode(&other, &removed) {
+                        table.files[i] = Some(FwFile {
+                            ctime_sec,
+                            ctime_nsec,
+                            ..other
+                        });
+                    }
+                }
+            }
+        }
     }
     refresh_link_counts(table);
 }
 
 /// Publish one regular file, replacing an existing same-name entry just as
 /// the pinned O_TRUNC open does. A replacement does not consume a new slot.
-fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
+fn store_file(table: &mut FwTable, file: FwFile) -> Result<(), i32> {
+    store_file_with_ctime(table, file, None)
+}
+
+fn store_file_with_ctime(
+    table: &mut FwTable,
+    mut file: FwFile,
+    ctime: Option<(i64, i64)>,
+) -> Result<(), i32> {
+    let (ctime_sec, ctime_nsec) = match ctime {
+        Some(value) => value,
+        None => table.next_ctime(),
+    };
     if let Some(index) = file_index(table, &file.name[..file.name_len]) {
         let existing = table.files[index].unwrap();
         // O_TRUNC on an existing path changes its current inode, not just this
@@ -306,6 +348,8 @@ fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
                         uid: file.uid,
                         gid: file.gid,
                         mtime: file.mtime,
+                        ctime_sec,
+                        ctime_nsec,
                         ..other
                     });
                 }
@@ -319,6 +363,8 @@ fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
         file.inode_id = existing.inode_id;
         file.nlink = existing.nlink;
         file.linked = existing.linked;
+        file.ctime_sec = ctime_sec;
+        file.ctime_nsec = ctime_nsec;
         table.files[index] = Some(file);
         refresh_link_counts(table);
         return Ok(());
@@ -333,6 +379,8 @@ fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
     }
     file.nlink = 1;
     file.linked = false;
+    file.ctime_sec = ctime_sec;
+    file.ctime_nsec = ctime_nsec;
     table.files[table.n_files] = Some(file);
     table.n_files += 1;
     refresh_link_counts(table);
@@ -482,6 +530,7 @@ fn store_hardlink(
     let old = table.files[old_index].unwrap();
     let body_offset = file.offset;
     let body_len = file.len;
+    let (ctime_sec, ctime_nsec) = table.next_ctime();
     // fchown/fchmod and the final utime update the shared inode even when
     // the hardlink body is empty.
     for i in 0..table.n_files {
@@ -492,6 +541,8 @@ fn store_hardlink(
                     uid: file.uid,
                     gid: file.gid,
                     mtime: file.mtime,
+                    ctime_sec,
+                    ctime_nsec,
                     ..existing
                 });
             }
@@ -521,7 +572,9 @@ fn store_hardlink(
     file.inode_id = old.inode_id;
     file.nlink = old.nlink;
     file.linked = old.linked;
-    store_file(table, file)?;
+    file.ctime_sec = ctime_sec;
+    file.ctime_nsec = ctime_nsec;
+    store_file_with_ctime(table, file, Some((ctime_sec, ctime_nsec)))?;
     Ok(true)
 }
 
