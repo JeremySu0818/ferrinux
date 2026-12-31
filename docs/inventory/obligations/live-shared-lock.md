@@ -27,13 +27,16 @@ unwind regressions reproduced the resulting owner/depth mismatch. The guard now
 releases preemption only after a successful owner unlock; `Drop` retries the
 owner unlock and releases preemption only on success, leaving both intact for
 explicit recovery after a persistent failure. Both production call sites
-propagate the error. Focused debug/release tests pass 3/3, full SLUB debug and
-release suites pass 410/410 each, and debug workspace job `e0677dae2d1d` passed
-2,628 tests; release workspace job `96093a772e01` also passed 2,628 tests.
-The corrected payload builds and verifies as image `3cb55923…`; Q35 matrix job
-`15f68e55e514` passed **20/20 DIFF-PASS** with all boots on attempt 1. Payload
-target check passes with the same eight warnings; release Clippy retains the
-pre-existing `main.rs:41618` error. Evidence:
+propagate the error. Focused debug/release tests pass 3/3, the explicit unit
+target passes 4/4 in both profiles (required because `[lib] test = false`), and
+full SLUB integration suites pass 410/410 each. A writer-pending admission/drain
+regression and 25 stress iterations also pass. Debug workspace job `e0677dae2d1d`
+and release workspace job `96093a772e01` each passed 2,628 tests; admission debug
+workspace job `9d696fa372cb` also passed 2,628 tests, and admission release
+workspace job `462ea478436b` also passed 2,628 tests. The production image
+`3cb55923…` and
+its Q35 20/20 result remain applicable because only test code changed; no new
+payload build is claimed. Evidence:
 `docs/evidence/smp-locking/shared-lock-unlock-20270101/`.
 
 ## Evidence and remaining gates

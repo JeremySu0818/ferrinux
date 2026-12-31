@@ -1,0 +1,18 @@
+Base 4a38879c11d5a4b661763e46268b8370ebfa7f0e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged rust/mm/slub/src/shared.rs blob 6b8f5bb919614804760cd9f488ebc56aa51b311a
+Unstaged rust/tools/tests changes: none
+
+Debug integration job 963dd2d84b9f: exit 0; 410 passed; 0 failed; 0 ignored; 33 groups.
+Command cargo test --manifest-path rust/Cargo.toml --locked -p slub
+Raw log (archived): slub-debug-admission.log.gz
+Archive sha256: fa7f2b16cc99813f94d977a61fc2f28a699bc354e682da0bcd1b804940cac520
+
+Release integration job e8c58971d714: exit 0; 410 passed; 0 failed; 0 ignored; 33 groups.
+Command cargo test --manifest-path rust/Cargo.toml --locked --release -p slub
+Raw log (archived): slub-release-admission.log.gz
+Archive sha256: 34cfbb7980f5a581d3c952663ce7b68d13d82e6022c33f563484d1bcec833e05
+
+Explicit unit target (required because [lib] test = false): 4 passed in debug and
+4 passed in release; see unit-debug.log.gz and unit-release.log.gz. The 25 iteration
+admission/drain stress run is in admission-stress.log.gz.

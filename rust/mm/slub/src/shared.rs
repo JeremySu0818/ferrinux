@@ -1181,4 +1181,61 @@ mod tests {
         assert_eq!(lock.shared_owner(), UNLOCKED_OWNER);
         assert_eq!(cpu.preempt_depth(), 0);
     }
+
+    #[test]
+    fn writer_pending_drains_readers_before_new_reader_admission() {
+        use std::sync::mpsc::{channel, RecvTimeoutError};
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        let lock = Arc::new(SharedLock::new());
+        let main_reader = lock.read_acquire();
+        let (writer_ready_tx, writer_ready_rx) = channel();
+        let (writer_acquired_tx, writer_acquired_rx) = channel();
+        let (release_writer_tx, release_writer_rx) = channel();
+        let writer_lock = lock.clone();
+        let writer = std::thread::spawn(move || {
+            writer_ready_tx.send(()).unwrap();
+            let _guard = writer_lock.write_acquire();
+            writer_acquired_tx.send(()).unwrap();
+            release_writer_rx.recv().unwrap();
+        });
+        writer_ready_rx.recv().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while lock.state.load(Ordering::Acquire) & LOCK_PENDING == 0 {
+            assert!(Instant::now() < deadline, "writer did not publish pending");
+            std::thread::yield_now();
+        }
+
+        let (reader_ready_tx, reader_ready_rx) = channel();
+        let (reader_acquired_tx, reader_acquired_rx) = channel();
+        let reader_lock = lock.clone();
+        let reader = std::thread::spawn(move || {
+            reader_ready_tx.send(()).unwrap();
+            let _guard = reader_lock.read_acquire();
+            reader_acquired_tx.send(()).unwrap();
+        });
+        reader_ready_rx.recv().unwrap();
+        assert!(matches!(
+            reader_acquired_rx.recv_timeout(Duration::from_millis(50)),
+            Err(RecvTimeoutError::Timeout)
+        ));
+
+        drop(main_reader);
+        writer_acquired_rx
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap();
+        assert!(matches!(
+            reader_acquired_rx.recv_timeout(Duration::from_millis(50)),
+            Err(RecvTimeoutError::Timeout)
+        ));
+
+        release_writer_tx.send(()).unwrap();
+        writer.join().unwrap();
+        reader_acquired_rx
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap();
+        reader.join().unwrap();
+    }
 }

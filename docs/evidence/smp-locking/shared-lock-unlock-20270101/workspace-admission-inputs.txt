@@ -1,0 +1,16 @@
+Base 4a38879c11d5a4b661763e46268b8370ebfa7f0e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged rust/mm/slub/src/shared.rs blob 6b8f5bb919614804760cd9f488ebc56aa51b311a
+Unstaged rust/tools/tests changes: none
+
+Debug job 9d696fa372cb: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Command python3 tools/tests/context.py --exercise docs/evidence/smp-locking/shared-lock-unlock-20270101/workspace-admission.log.gz
+Raw log: workspace-admission.log.gz
+Raw log sha256: a84908f7ec90bc87cb32b890a6996a7ac8b44a851bfd2a3fb6078f021e176252
+Driver: workspace-admission-driver.log
+
+Release job 462ea478436b: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Command cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Raw log (archived): workspace-admission-release.log.gz
+Raw log sha256 (uncompressed): 11ff8459b44657b62718292151d7d93976b8f633639c211e8cf171370c6ce681
+Release archive sha256: 847b2a49f45663a7779aaa40d7b4b0863187dfa4be77cce40c1308663b49e3d9

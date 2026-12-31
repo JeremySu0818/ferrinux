@@ -21,6 +21,11 @@ guard and decremented depth to 0. The unwind form has the same defect.
 - `fixed-focused.log.gz`: all three focused tests pass in debug, including the
   normal-unlock control and both failure cases.
 - `fixed-release-focused.log.gz`: the same three focused tests pass in release.
+- `unit-debug.log.gz` and `unit-release.log.gz`: the explicit `[lib]` unit target passes
+  all four tests, including the new writer-pending admission/drain regression.
+  This target is required because `slub/Cargo.toml` has `[lib] test = false`.
+- `admission-debug.log.gz`, `admission-release.log.gz`, and `admission-stress.log.gz`:
+  the admission/drain case passes in both profiles and 25 stress iterations.
 - `clippy.log` and `fmt.log`: SLUB Clippy and formatting pass.
 - `launch-debug.log`, `launch-release.log`, and `launch-inputs.txt`: two initial
   job launches failed before tests because they used the repository-root
@@ -32,12 +37,15 @@ unlock. `Drop` retries owner unlock on unwind and releases preemption only if
 that retry succeeds; a persistent failure leaves owner and depth intact for the
 caller to recover. Both production call sites propagate unlock errors.
 
-Correct-manifest full SLUB jobs `1ded2e2835f4` (debug) and `b64bf0e98883`
+Correct-manifest integration jobs `963dd2d84b9f` (debug) and `e8c58971d714`
 (release) each passed **410 tests**, with zero ignored and no failure markers;
-raw logs and input identities are in `slub-debug-full.log.gz`,
-`slub-release-full.log.gz`, and `slub-inputs.txt`. Debug workspace job `e0677dae2d1d`
-passed **2,628 tests**; release workspace job `96093a772e01` also passed
-**2,628 tests**. The corrected payload builds and verifies as image
+raw logs and input identities are in `slub-debug-admission.log.gz`,
+`slub-release-admission.log.gz`, and `slub-admission-inputs.txt`. The earlier
+`1ded2e2835f4`/`b64bf0e98883` integration runs also passed 410/410. Debug
+workspace job `e0677dae2d1d` passed **2,628 tests**; release workspace job
+`96093a772e01` also passed **2,628 tests**. Admission-test workspace jobs
+`9d696fa372cb` (debug) and `462ea478436b` (release) each passed **2,628 tests**. The corrected
+payload builds and verifies as image
 `3cb559230594ffb51bd298c4c2a75201aa3c9912fc26a2b17d68519392c49915`
 (`build.log`, `verify.log.gz`, and `dist/build-record-shared-lock-unlock-20270101.json`).
 Q35 matrix job `15f68e55e514` passed **20/20 DIFF-PASS** on that image, with
