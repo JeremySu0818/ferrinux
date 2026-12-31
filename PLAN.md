@@ -29,9 +29,10 @@ Large `krealloc` growth is a bounded model increment, not closure: checked
 copies and owner release pass focused/native/workspace tests and the pinned-QEMU
 matrix 20/20; evidence: `docs/evidence/allocator-krealloc-large-20261231/`.
 No live `krealloc` caller or
-old-free/dual-error closure is claimed. The init/timeout producers are
-committed; next close reset/IRQ and credential producers. Do not assume
-credentials, allocator behavior, scheduler support, or blocking waits.
+old-free/dual-error closure is claimed. The init/timeout and initial credential
+producers are committed; next implement real credential transitions and
+deferred reset/IRQ behavior. Do not assume credentials, allocator behavior,
+scheduler support, or blocking waits.
 Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling remain
 open. All other socket, timestamp, ancillary, filter, buffer, allocator,
 listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates remain open.

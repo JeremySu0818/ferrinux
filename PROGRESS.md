@@ -21,9 +21,9 @@ and pinned-QEMU matrix 20/20 pass on image `47ad7b04…`; evidence:
 `docs/evidence/allocator-krealloc-large-20261231/`. This is model-only: no live
 `krealloc` caller/differential; old-free transaction and dual-error gates remain open.
 
-Init/timeout producers: `88d9b7b7`; reset/IRQ and credentials remain open;
-probe: docs/evidence/smp-locking/timeout-producer-20261231/.
-SO_PRIORITY/SO_DEBUG lack live credentials; no hard-coded log or parity is claimed.
+Init/timeout producers: `88d9b7b7`; credential options: `d866d7ae`;
+reset/IRQ and credential transitions remain open; probe: docs/evidence/smp-locking/timeout-producer-20261231/.
+No hard-coded log or parity is claimed.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395
