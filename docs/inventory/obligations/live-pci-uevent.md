@@ -110,6 +110,13 @@ including the `0xff80`/`0xfff0` error ranges. Image `41f62422…`, workspace job
 `2c5c102dfb32` (2,487 tests), and final Q35 matrix job `b219aa5c9df4` (20/20,
 no retries). Evidence: `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`.
 
+ALI M7101 follow-up: the vendor-specific declaration and both region claims
+are implemented through live dispatch. A controlled ID-injected pinned probe
+observed `0x600..0x63f` and `0x680..0x69f`; Rust regressions also cover the
+shared word-error ranges and resource parentage. Image `7df711f0…`, workspace
+job `21a1daf9c3da` (2,487 tests), and final Q35 matrix job `caeb0dd56909`
+(20/20, no retries). Evidence: `docs/evidence/smp-locking/pci-ali7101-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
 other ICH variants and header fixups (including Asus SMBus), other
 configuration-read error variants, CPU/auxiliary and multi-ID

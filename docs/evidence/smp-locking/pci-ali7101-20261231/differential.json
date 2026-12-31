@@ -1,0 +1,31 @@
+{
+  "verdict": "DIFF-PASS for the bounded ALI M7101 LPC declaration operation",
+  "reference": {
+    "kind": "controlled ID-injected pinned Linux v7.3.9 Q35 gdb probe",
+    "job": "1e572117c411",
+    "job_exit": 4,
+    "job_exit_reason": "intentional GDB kill after capture; not a passing reference suite",
+    "id_injected": "0x710110b9",
+    "region_inputs": {"0xe0": "0x0600", "0xe2": "0x0680"},
+    "claims": [["ali7101 ACPI", "0x600", "0x63f"], ["ali7101 SMB", "0x680", "0x69f"]]
+  },
+  "rust": {
+    "kind": "host regression through pci_fixup_device_header",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal_claims": [["ali7101 ACPI", "0x600", "0x63f"], ["ali7101 SMB", "0x680", "0x69f"]],
+    "resource_parent_checked": true,
+    "word_errors": {
+      "0xe0": [["ali7101 ACPI", "0xffc0", "0xffff"], ["ali7101 SMB", "0x680", "0x69f"]],
+      "0xe2": [["ali7101 ACPI", "0x600", "0x63f"], ["ali7101 SMB", "0xffe0", "0xffff"]]
+    }
+  },
+  "image_sha256": "7df711f0b948fb18f4cc4d093690070bb73a78f9171a2a494ec308f01defc27d",
+  "workspace_job": "21a1daf9c3da",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "caeb0dd56909",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Bounded ALI M7101 declaration and two region claims with controlled ID injection. The shared quirk_io_region error differential covers word errors; no ALI-specific Rust VM fault-injection differential, natural ALI hardware, other header fixups, general PCI parity, or full device parity is claimed."
+}

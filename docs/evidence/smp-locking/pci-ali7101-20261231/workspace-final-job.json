@@ -1,0 +1,23 @@
+{
+  "id": "21a1daf9c3da",
+  "state": "passed",
+  "started": 1798695372.3007865,
+  "head": "8706a944a9778b33b88931f1097bf326c8a4211f",
+  "snapshot": "live",
+  "why": "Rerun ALI workspace after comment correction",
+  "work": "Preserve the pre-comment receipt and prepare a fresh candidate image",
+  "resume": "Inspect fresh workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-ali7101-20261231/workspace-final.log.gz",
+  "log": "/tmp/opencode/pci-ali7101-workspace-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1759248,
+  "exit": 0,
+  "ended": 1798695380.4453127,
+  "delivered_at": 1798695380.550996
+}

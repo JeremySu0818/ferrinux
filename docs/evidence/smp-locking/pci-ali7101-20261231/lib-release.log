@@ -1,0 +1,25 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `release` profile [optimized] target(s) in 7.04s
+     Running unittests src/lib.rs (target/release/deps/pci-e960f40c85398ec3)
+
+running 14 tests
+test probe::tests::capability_read_errors_preserve_error_response_walk ... ok
+test probe::tests::ich4_declared_fixup_preserves_byte_error_claims ... ok
+test probe::tests::ich_acpi_byte_error_preserves_claim ... ok
+test probe::tests::io_region_preserves_read_error_response ... ok
+test probe::tests::ali7101_declared_fixup_preserves_region_error_responses ... ok
+test probe::tests::command_read_error_preserves_decode_restore_writes ... ok
+test probe::tests::ich_generic_dword_errors_preserve_decode_prints ... ok
+test probe::tests::legacy_ide_preserves_progif_error_response ... ok
+test probe::tests::ich6_declared_fixup_preserves_generic_error_ranges ... ok
+test probe::tests::piix4_acpi_res_a_read_error_preserves_devres_walk ... ok
+test probe::tests::piix4_devres_preserves_read_error_responses ... ok
+test probe::tests::ich_gpio_byte_error_preserves_claim ... ok
+test probe::tests::video_fixup_preserves_command_and_rom_error_responses ... ok
+test probe::tests::resource_allocation_preserves_command_and_rom_error_responses ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

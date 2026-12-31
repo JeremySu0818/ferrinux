@@ -1309,7 +1309,7 @@ fn f9b2_fixup_match_matrix() {
         (b"00:1f.2".as_slice(), dev(0x8086, 0x2922, 0x010601)),
         (b"00:1f.3".as_slice(), dev(0x8086, 0x2930, 0x0c0500)),
     ];
-    assert_eq!(HEADER_FIXUPS.len(), 28);
+    assert_eq!(HEADER_FIXUPS.len(), 29);
     assert_eq!(ICH7_LPC_DECLARED[11], 0x2918); // this VM's LPC
     assert_eq!(ICH7_LPC_DECLARED[12], 0x3a16); // ICH10_1
     let mut total = 0usize;
@@ -1361,10 +1361,18 @@ fn f9b2_fixup_match_matrix() {
             assert!(!matches[0].matches(&dev(0x10de, *id, 0x060100)));
         }
     }
-    assert_eq!(HEADER_FIXUPS[1].device, 0x7113);
-    assert_eq!(HEADER_FIXUPS[3].device, 0x2410);
-    assert_eq!(HEADER_FIXUPS[13].device, 0x2640);
-    assert_eq!(HEADER_FIXUPS[15].device, 0x27b8);
+    let ali = HEADER_FIXUPS
+        .iter()
+        .find(|f| f.hook == FIXUP_ALI7101_ACPI)
+        .unwrap();
+    assert_eq!(ali.vendor, PCI_VENDOR_ID_AL);
+    assert!(ali.matches(&dev(PCI_VENDOR_ID_AL, 0x7101, 0x060100)));
+    assert!(!ali.matches(&dev(0x8086, 0x7101, 0x060100)));
+    assert_eq!(HEADER_FIXUPS[1].device, 0x7101);
+    assert_eq!(HEADER_FIXUPS[2].device, 0x7113);
+    assert_eq!(HEADER_FIXUPS[4].device, 0x2410);
+    assert_eq!(HEADER_FIXUPS[14].device, 0x2640);
+    assert_eq!(HEADER_FIXUPS[16].device, 0x27b8);
 }
 
 /// F.9c-1: `pci_init_host_bridge` native-control defaults (all six

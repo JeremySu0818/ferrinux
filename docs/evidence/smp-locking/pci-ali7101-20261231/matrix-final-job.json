@@ -1,0 +1,23 @@
+{
+  "id": "f297b502b20f",
+  "state": "passed",
+  "started": 1798695302.3856294,
+  "head": "8706a944a9778b33b88931f1097bf326c8a4211f",
+  "snapshot": "live",
+  "why": "Run ALI M7101 declaration Q35 matrix",
+  "work": "Run payload lint and prepare the ALI differential record while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-ali7101-20261231-qemu bash tools/tests/run_matrix.sh pci-ali7101-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-ali7101-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1757576,
+  "exit": 0,
+  "ended": 1798695317.4276905,
+  "delivered_at": 1798695317.5752437
+}
