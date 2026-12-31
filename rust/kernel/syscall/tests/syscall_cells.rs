@@ -1030,16 +1030,18 @@ fn file_syscalls_route_to_the_file_sink() {
         ),
         7
     );
-    assert_eq!(
-        dispatch(
-            SYS_READ,
-            [7, byte.as_mut_ptr() as u64, 1, 0, 0, 0],
-            &mut sink,
-            &mut |_, _| {},
-            &mut iopl_out,
-        ),
-        6
-    );
+    for fd in [7, 0x1_0000_0007] {
+        assert_eq!(
+            dispatch(
+                SYS_READ,
+                [fd, byte.as_mut_ptr() as u64, 1, 0, 0, 0],
+                &mut sink,
+                &mut |_, _| {},
+                &mut iopl_out,
+            ),
+            6
+        );
+    }
     assert_eq!(
         dispatch(
             SYS_CLOSE,

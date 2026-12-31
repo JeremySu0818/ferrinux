@@ -1380,3 +1380,12 @@ rust = ["rust/kernel/syscall/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/sr
 status = "partial-model (init console and archive write validation. No full tty buffering, partial copy, VFS accounting or concurrent fd ownership)"
 kconfig = ["CONFIG_X86_64"]
 evidence = ["docs/evidence/smp-locking/write-null-20261231/", "dist/build-record-write-null-20261231.json"]
+
+[[unit]]
+id = "init-read-validation"
+upstream = ["fs/read_write.c:556-585,707-728", "arch/x86/include/asm/uaccess_64.h:98-107"]
+symbols = ["ksys_read", "vfs_read", "__access_ok"]
+rust = ["rust/kernel/syscall/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::read)", "rust/arch/x86/mm/src/lib.rs (access_ok)"]
+status = "partial-model (init archive read range validation and u32 fd narrowing. O_ACCMODE mode 3, partial copy across faults, console read, VFS accounting and concurrent fd ownership remain open)"
+kconfig = ["CONFIG_X86_64"]
+evidence = ["docs/evidence/smp-locking/read-range-20261231/", "dist/build-record-read-range-20261231.json"]

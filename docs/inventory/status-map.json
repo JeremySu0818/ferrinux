@@ -115,6 +115,7 @@
         "docs/evidence/smp-locking/init-elf-20261231/",
         "docs/evidence/smp-locking/elf-entry-20261231/",
         "docs/evidence/smp-locking/write-null-20261231/",
+        "docs/evidence/smp-locking/read-range-20261231/",
         "docs/evidence/smp-locking/init-stack-auxv-20261231/",
         "docs/evidence/smp-locking/secure-exec-auxv-20261231/",
         "docs/evidence/smp-locking/exec-credentials-20261231/",

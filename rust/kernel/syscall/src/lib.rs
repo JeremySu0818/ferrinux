@@ -429,7 +429,11 @@ pub fn dispatch_with_fallible_user_write(
 ) -> i64 {
     // entry_SYSCALL_64 sign extends eax before do_syscall_64.
     match nr as i32 as u64 {
-        SYS_READ => sink.read(args[0], args[1] as *mut u8, args[2] as usize),
+        SYS_READ => sink.read(
+            u64::from(args[0] as u32),
+            args[1] as *mut u8,
+            args[2] as usize,
+        ),
         SYS_OPEN => sink.open(args[0] as *const u8, args[1], args[2]),
         SYS_STAT => sink.stat(args[0] as *const u8, args[1] as *mut u8),
         SYS_WRITE => sink.write(

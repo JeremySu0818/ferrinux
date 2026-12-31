@@ -41039,16 +41039,21 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if open.flags & 3 == 1 {
             return -i64::from(kernel_syscall::EBADF);
         }
-        let file = Self::current_file(&open);
+        // vfs_read checks the requested range before filemap_read can
+        // shorten it to the available bytes, even at EOF.
+        if !access_ok(buf as usize, count) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
         if count == 0 {
             return 0;
         }
+        let file = Self::current_file(&open);
         let remaining = file.len.saturating_sub(open.pos);
         let take = count.min(remaining).min(net_core::netlink::MAX_RW_COUNT);
         if take == 0 {
             return 0;
         }
-        if !access_ok(buf as usize, take) || !init_user_write(buf as usize, take) {
+        if !init_user_write(buf as usize, take) {
             return -i64::from(kernel_syscall::EFAULT);
         }
         let Some(start) = file.offset.checked_add(open.pos) else {
