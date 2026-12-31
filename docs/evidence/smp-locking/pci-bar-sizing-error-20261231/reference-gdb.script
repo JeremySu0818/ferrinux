@@ -1,0 +1,28 @@
+set pagination off
+set confirm off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $target = 0
+break *0xffffffff8194a417 if $target
+commands
+  silent
+  printf "PCI_SETUP_RC=%d\n", $eax
+  kill
+end
+break *0xffffffff81946030 if $target && $esi == 0xf8
+commands
+  silent
+  printf "PCI_WRITE pos=%#x value=%#x\n", $edx, $ecx
+  continue
+end
+break *0xffffffff81945f20 if !$target && $esi == 0xf8 && $edx == 0x10
+commands
+  silent
+  set $target = 1
+  set *(unsigned int*)$rcx = 0xffffffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+continue

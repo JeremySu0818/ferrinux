@@ -1724,6 +1724,18 @@ fn setup_device_preserves_error_response_until_header_decision() {
 }
 
 #[test]
+fn size_bars_preserves_error_response() {
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf2;
+    let mut sizes = [0u32; 1];
+
+    // The pinned __pci_size_bars sequence continues through mask/read/restore
+    // and leaves the width-specific error response in the size slot.
+    pci_size_bars(&mut t, &io(), 0, 0x80, 0x10, 1, false, &mut sizes);
+    assert_eq!(sizes[0], u32::MAX);
+}
+
+#[test]
 fn failed_bus_reads_return_width_specific_error_values() {
     let mut t = PciTable::NEW;
     t.raw_pci_ops = RawOps::Conf2;

@@ -24,8 +24,18 @@ Workspace job `b45e41f2b551` passed 2,484 tests, and final Q35 matrix job
 `f47b229325b8` passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-setup-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, other
-configuration-read error variants, CPU/auxiliary and multi-ID ACPI/OF MODALIAS,
+BAR-sizing follow-up: the bounded `__pci_size_bars` error path is corrected on
+image `75f8060a…`. Read/write errors no longer skip mask/read/restore; the
+wrapper's width-specific error response is preserved. A gdb-forced reference
+BAR read returned `PCI_SETUP_RC=0` after the expected writes, and the Rust
+regression changed the size from `0` to `0xffffffff`. Workspace job
+`c411321a515b` passed 2,485 tests, and final Q35 matrix job `6c61cdb67d1e`
+passed 20/20 with no retries. Evidence:
+`docs/evidence/smp-locking/pci-bar-sizing-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, the separate
+`PCI_COMMAND` decode-error variant, other configuration-read error variants,
+CPU/auxiliary and multi-ID ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,
 listener teardown, allocation-failure injection, and full RCU/IRQ/online,

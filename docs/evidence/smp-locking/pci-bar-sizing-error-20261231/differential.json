@@ -1,0 +1,27 @@
+{
+  "verdict": "DIFF-PASS for the bounded BAR read-error sequence",
+  "reference": {
+    "setup_result": 0,
+    "log": "reference-gdb.log",
+    "sha256": "01c2a7e46660b1fa7603b699d17cec831ec3efab591a045ed4516582d648118a",
+    "observation": "The first BAR read error was followed by mask/restore writes and PCI_SETUP_RC=0."
+  },
+  "rust_before": {
+    "size": 0,
+    "log": "before.log",
+    "sha256": "a5eae4e94a3dabfaf6a59d5b9eace8878ba9bc65ba6238761613186dcd94ddeb"
+  },
+  "rust_after": {
+    "size": 4294967295,
+    "log": "after.log",
+    "sha256": "85d9068adb5dd85f92ebd75b30513c226b95e52ef4c9d6c195f37de48a382113"
+  },
+  "image_sha256": "75f8060ad2dc042321e0851fdb54ac759ec5e96084771973851f761fbf537615",
+  "workspace_job": "c411321a515b",
+  "workspace_passed": 2485,
+  "workspace_groups": 409,
+  "matrix_job": "6c61cdb67d1e",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "The reference probe forced the first BAR read error for devfn 0xf8 and observed the real mask/read/restore sequence. The Rust regression checks the corresponding error-response size. The separate PCI_COMMAND decode-error variant, other header types, and general PCI/SMP parity remain open."
+}

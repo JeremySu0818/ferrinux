@@ -1,0 +1,23 @@
+{
+  "id": "c411321a515b",
+  "state": "passed",
+  "started": 1798691481.5331666,
+  "head": "eee0fdc67814d2bdbc36ae9b3b19a1765548408d",
+  "snapshot": "live",
+  "why": "Run PCI BAR sizing error workspace gate",
+  "work": "Preserve BAR differential and final image evidence while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-bar-sizing-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-bar-sizing-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1624751,
+  "exit": 0,
+  "ended": 1798691491.6221304,
+  "delivered_at": 1798691491.7788503
+}

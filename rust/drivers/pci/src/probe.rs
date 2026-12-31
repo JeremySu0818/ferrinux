@@ -1014,7 +1014,7 @@ pub fn type_str_id(s: &[u8]) -> TypeStr {
 /// read / write-mask / read-size / restore, per BAR, under the
 /// caller's decode-disable window.
 #[allow(clippy::too_many_arguments)]
-fn pci_size_bars(
+pub fn pci_size_bars(
     t: &mut PciTable,
     io: &PciIo,
     bus: u8,
@@ -1030,15 +1030,12 @@ fn pci_size_bars(
         0xffff_ffff
     };
     for sz in sizes.iter_mut().take(count) {
-        let (rc, orig) = cfg_read(t, io, bus as u32, devfn as u32, pos as u32, 4);
-        if rc != 0 {
-            *sz = 0;
-            pos += 4;
-            continue;
-        }
+        // __pci_size_bars ignores read/write errors and uses the wrapper's
+        // width-specific error response throughout mask/read/restore.
+        let (_, orig) = cfg_read(t, io, bus as u32, devfn as u32, pos as u32, 4);
         cfg_write(t, io, bus as u32, devfn as u32, pos as u32, 4, mask);
-        let (rc, v) = cfg_read(t, io, bus as u32, devfn as u32, pos as u32, 4);
-        *sz = if rc == 0 { v } else { 0 };
+        let (_, v) = cfg_read(t, io, bus as u32, devfn as u32, pos as u32, 4);
+        *sz = v;
         cfg_write(t, io, bus as u32, devfn as u32, pos as u32, 4, orig);
         pos += 4;
     }

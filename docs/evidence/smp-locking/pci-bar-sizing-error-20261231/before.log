@@ -1,0 +1,24 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/probe_tests.rs (target/debug/deps/probe_tests-b9786533325d7ed1)
+
+running 1 test
+test size_bars_preserves_error_response ... FAILED
+
+failures:
+
+---- size_bars_preserves_error_response stdout ----
+
+thread 'size_bars_preserves_error_response' (1622519) panicked at drivers/pci/tests/probe_tests.rs:1735:5:
+assertion `left == right` failed
+  left: 0
+ right: 4294967295
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    size_bars_preserves_error_response
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pci --test probe_tests`
