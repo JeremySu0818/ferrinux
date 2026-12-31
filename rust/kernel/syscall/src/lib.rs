@@ -61,6 +61,24 @@ pub fn iopl_transition(level: u64, old: u32, rawio_capable: bool) -> Result<u32,
     Ok(level)
 }
 
+/// Validate the `prlimit64` target PID and resource order from
+/// `SYSCALL_DEFINE4(prlimit64)` (`kernel/sys.c:1753-1782`) and `do_prlimit`
+/// (`kernel/sys.c:1507-1510`): task lookup (`-ESRCH`) runs after importing
+/// `new_rlim` (`-EFAULT`) and precedes `resource >= RLIM_NLIMITS` (`-EINVAL`)
+/// and per-resource dispatch (`-ENOSYS` for unmodeled resources).
+pub fn prlimit64_validate_target(pid: i32, current_pid: i32, resource: u32) -> Result<(), i64> {
+    if pid != 0 && pid != current_pid {
+        return Err(-(ESRCH as i64));
+    }
+    if resource >= RLIM_NLIMITS {
+        return Err(-(EINVAL as i64));
+    }
+    if resource != RLIMIT_NPROC {
+        return Err(-(ENOSYS as i64));
+    }
+    Ok(())
+}
+
 pub const SYS_READ: u64 = 0;
 pub const SYS_WRITE: u64 = 1;
 pub const SYS_OPEN: u64 = 2;

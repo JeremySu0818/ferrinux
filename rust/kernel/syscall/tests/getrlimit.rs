@@ -27,15 +27,7 @@ impl SyscallSink for Sink {
     }
 
     fn prlimit64(&mut self, pid: i32, resource: u32, _new: *const u8, _old: *mut u8) -> i64 {
-        if resource >= RLIM_NLIMITS {
-            -(EINVAL as i64)
-        } else if resource != RLIMIT_NPROC {
-            -(ENOSYS as i64)
-        } else if pid != 0 && pid != 1 {
-            -(ESRCH as i64)
-        } else {
-            0
-        }
+        prlimit64_validate_target(pid, 1, resource).map_or_else(|err| err, |()| 0)
     }
 
     fn shutdown(&mut self) -> ! {
@@ -160,5 +152,75 @@ fn mutation_syscalls_route_resource_and_pid_checks() {
             &mut iopl_out,
         ),
         -(ESRCH as i64)
+    );
+}
+
+#[test]
+fn prlimit64_checks_pid_before_resource() {
+    let mut sink = Sink;
+    let mut iopl_out = u32::MAX;
+    // SYSCALL_DEFINE4(prlimit64) (kernel/sys.c:1753-1782): find_task_by_vpid
+    // (-ESRCH) precedes do_prlimit's resource >= RLIM_NLIMITS (-EINVAL) and
+    // per-resource dispatch.
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [99_999, 999, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(ESRCH as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [u64::from((-1i32) as u32), 999, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(ESRCH as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [99_999, 7, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(ESRCH as i64)
+    );
+    // Neighboring controls: valid pid still validates resource.
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [0, 999, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EINVAL as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [1, 999, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EINVAL as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [0, 7, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(ENOSYS as i64)
     );
 }

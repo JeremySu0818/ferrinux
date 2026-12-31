@@ -41725,16 +41725,6 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 Err(error) => return error,
             }
         };
-        if resource >= kernel_syscall::RLIM_NLIMITS {
-            return -(kernel_syscall::EINVAL as i64);
-        }
-        if resource != kernel_syscall::RLIMIT_NPROC {
-            return -(kernel_syscall::ENOSYS as i64);
-        }
-        // Only the current init task has a producer in this bounded model.
-        if pid != 0 && pid != 1 {
-            return -(kernel_syscall::ESRCH as i64);
-        }
         let actor = match task::current_cred() {
             Ok(cred) => cred,
             Err(_) => return -(kernel_syscall::EAGAIN as i64),
@@ -41743,6 +41733,11 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(task) => task,
             Err(_) => return -(kernel_syscall::EAGAIN as i64),
         };
+        // SYSCALL_DEFINE4(prlimit64) (kernel/sys.c:1753-1782): find_task_by_vpid
+        // (-ESRCH) precedes do_prlimit's resource validation (-EINVAL/-ENOSYS).
+        if let Err(error) = kernel_syscall::prlimit64_validate_target(pid, task.pid, resource) {
+            return error;
+        }
         let old_pair = match task.rlimit_nproc_pair() {
             Some(pair) => pair,
             None => return -(kernel_syscall::EAGAIN as i64),

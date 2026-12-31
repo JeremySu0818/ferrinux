@@ -1452,3 +1452,12 @@ rust = ["rust/net/core/src/rtnetlink.rs (rtnetlink_rcv_msg, route_sendmsg_scatte
 status = "partial-model (rtnetlink_rcv_msg enforces RTM_MAX=123, rtgenmsg 1-byte minimum length, and netlink_net_capable sender+opener file_cred CAP_NET_ADMIN with NETLINK_SKB_DST before rtnl_setlink/EOPNOTSUPP (14/14 live Linux match). Non-initial netns, RTM_GETLINK dumps, and rtnetlink_bind mroute caps remain open)"
 kconfig = ["CONFIG_NET"]
 evidence = ["docs/evidence/smp-locking/rtnetlink-caps-order-20270101/", "dist/build-record-rtnetlink-caps-order-20270101.json"]
+
+[[unit]]
+id = "prlimit64-pid-order"
+upstream = ["kernel/sys.c:1502-1565,1732-1795"]
+symbols = ["__do_sys_prlimit64", "do_prlimit"]
+rust = ["rust/kernel/syscall/src/lib.rs (prlimit64_validate_target)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::prlimit64)", "rust/kernel/syscall/tests/getrlimit.rs"]
+status = "partial-model (prlimit64 checks new_rlim copy_from_user (-EFAULT), then target PID lookup (-ESRCH) before resource >= RLIM_NLIMITS (-EINVAL) and unsupported resource (-ENOSYS); 14/14 + MUT=1 live Linux match. Non-NPROC resources, multi-task PID lookup, LSM hooks, and NPROC reservation geometry remain open)"
+kconfig = ["CONFIG_X86_64"]
+evidence = ["docs/evidence/smp-locking/prlimit64-order-20270101/", "dist/build-record-prlimit64-order-20270101.json"]

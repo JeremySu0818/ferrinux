@@ -11,14 +11,14 @@ TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35
 
 Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
 
-Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open/MM/e1000e/kobject/rtnetlink fixes: `a24149de…`..`d060accc…` verified.
-memblock pfn_up `4c1de80f…`: wrapping PFN_UP in debug/release, workspace 842f76659645 (2615), Q35 9351348119d8 20/20. Next fix prlimit64/bind.
+Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open/MM/e1000e/kobject/rtnetlink/memblock fixes: `a24149de…`..`4c1de80f…` verified.
+prlimit64 order `58f5079a…`: 14/14 PRL match Linux, workspace 7a176d8d5f99 (2616), Q35 da407496b0ae 20/20. Next fix netlink bind/protocol.
 Early loglevel `91e07a19…`: workspace/Q35 pass; full `loglevel=6` open.
 
 Other: cmdline, blacklist, init options, nosave/mem trim, VT8237, credentials/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
 
 ```sh
-python3 tools/tests/context.py smp kernel/sys.c:1716-1810 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:41655-41745 rust/kernel/syscall/src/lib.rs:550-600
+python3 tools/tests/context.py smp net/netlink/af_netlink.c:985-1080 rust/net/core/src/uevent.rs:580-660 rust/net/core/src/rtnetlink.rs:1-85
 ```
 
 Jobs: docs/engineering/job-delivery.md.
