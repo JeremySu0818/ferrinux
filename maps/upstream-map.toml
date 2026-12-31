@@ -1443,3 +1443,12 @@ rust = ["rust/lib/kobject/src/lib.rs (KobjectTable::sysfs_remove_link)", "rust/l
 status = "partial-model (sysfs_remove_link scans only active self.links[..self.nlinks] entries so unused LinkRec::ZERO tail slots cannot match empty root link names and panic. Full kernfs/sysfs backing and missing-parent WARN remain open)"
 kconfig = ["CONFIG_SYSFS"]
 evidence = ["docs/evidence/smp-locking/kobject-remove-link-bounds-20270101/", "dist/build-record-kobject-remove-link-bounds-20270101.json"]
+
+[[unit]]
+id = "rtnetlink-rcv-msg-caps-order"
+upstream = ["net/core/rtnetlink.c:7042-7070", "net/netlink/af_netlink.c:848-854,899-902,1884", "include/uapi/linux/rtnetlink.h:25,205-206", "include/net/rtnetlink.h:22-32"]
+symbols = ["rtnetlink_rcv_msg", "netlink_net_capable", "__netlink_ns_capable", "rtnl_msgtype_kind", "RTM_MAX"]
+rust = ["rust/net/core/src/rtnetlink.rs (rtnetlink_rcv_msg, route_sendmsg_scattered_with_dst, RTM_BASE, RTM_MAX)", "rust/net/core/src/uevent.rs (user_sendmsg_scattered_impl)", "rust/net/core/tests/rtnetlink.rs"]
+status = "partial-model (rtnetlink_rcv_msg enforces RTM_MAX=123, rtgenmsg 1-byte minimum length, and netlink_net_capable sender+opener file_cred CAP_NET_ADMIN with NETLINK_SKB_DST before rtnl_setlink/EOPNOTSUPP (14/14 live Linux match). Non-initial netns, RTM_GETLINK dumps, and rtnetlink_bind mroute caps remain open)"
+kconfig = ["CONFIG_NET"]
+evidence = ["docs/evidence/smp-locking/rtnetlink-caps-order-20270101/", "dist/build-record-rtnetlink-caps-order-20270101.json"]

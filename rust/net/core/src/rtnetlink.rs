@@ -24,7 +24,13 @@ use crate::uevent::{
 };
 use fs_core::permission::Cred;
 
+pub const RTM_BASE: u16 = 16;
+pub const RTM_NEWLINK: u16 = 16;
+pub const RTM_DELLINK: u16 = 17;
+pub const RTM_GETLINK: u16 = 18;
 pub const RTM_SETLINK: u16 = 19;
+/// `RTM_MAX = (((__RTM_MAX + 3) & ~3) - 1)` (`include/uapi/linux/rtnetlink.h:205-206`).
+pub const RTM_MAX: u16 = 123;
 pub const IFLA_ADDRESS: u16 = 1;
 pub const IFLA_BROADCAST: u16 = 2;
 pub const IFLA_IFNAME: u16 = 3;
@@ -66,6 +72,10 @@ const EIO: i32 = -5;
 const ENOSPC: i32 = -28;
 const NLA_TYPE_MASK: u16 = 0x3fff;
 const NLA_HDRLEN: usize = 4;
+/// `sizeof(struct rtgenmsg)` (`net/core/rtnetlink.c:7062`).
+const RTGENMSG_LEN: usize = 1;
+/// `RTNL_KIND_GET` (`include/net/rtnetlink.h:25`).
+const RTNL_KIND_GET: u16 = 2;
 const IFINFOMSG_LEN: usize = 16;
 const LINK_HEADER_LEN: usize = NLMSG_HDRLEN + IFINFOMSG_LEN;
 
@@ -792,24 +802,11 @@ fn do_setlink(
     finish_setlink(sockets, ifindex, 0, modified, now)
 }
 
-fn rtnl_setlink(
-    sockets: &mut NetlinkSockets,
-    index: usize,
-    message: &[u8],
-    cred: &Cred,
-    now: Option<u64>,
-) -> i32 {
+fn rtnl_setlink(sockets: &mut NetlinkSockets, message: &[u8], now: Option<u64>) -> i32 {
     let attrs = match parse_link_attrs(message) {
         Ok(attrs) => attrs,
         Err(error) => return error,
     };
-    let socket = match sockets.user_sockets.get(index).and_then(Option::as_ref) {
-        Some(socket) => socket,
-        None => return EBADF,
-    };
-    if !ns_capable(cred, socket.user_ns, CAP_NET_ADMIN) {
-        return EPERM;
-    }
     let ifm_index = i32::from_le_bytes([message[20], message[21], message[22], message[23]]);
     let ifindex = if ifm_index > 0 {
         ifm_index
@@ -829,6 +826,46 @@ fn rtnl_setlink(
     do_setlink(
         sockets, ifindex, ifm_index, ifm_flags, ifm_change, &attrs, now,
     )
+}
+
+/// `rtnetlink_rcv_msg` (`net/core/rtnetlink.c:7042-7070`): enforce `RTM_MAX`,
+/// the `sizeof(struct rtgenmsg)` minimum length check, and
+/// `netlink_net_capable(skb, CAP_NET_ADMIN)` (checking both sender and opener
+/// `file_cred` unless `NETLINK_SKB_DST` was set by an explicit destination)
+/// before invoking `rtnl_setlink` or returning `-EOPNOTSUPP`.
+fn rtnetlink_rcv_msg(
+    sockets: &mut NetlinkSockets,
+    index: usize,
+    request: &[u8],
+    msg_type: u16,
+    explicit_destination: bool,
+    cred: &Cred,
+    now: Option<u64>,
+) -> i32 {
+    if msg_type > RTM_MAX {
+        return EOPNOTSUPP;
+    }
+    if request.len() < NLMSG_HDRLEN + RTGENMSG_LEN {
+        return 0;
+    }
+    let socket = match sockets.user_sockets.get(index).and_then(Option::as_ref) {
+        Some(socket) => socket,
+        None => return EBADF,
+    };
+    let rtnl_kind = (msg_type - RTM_BASE) & 0x3;
+    if rtnl_kind != RTNL_KIND_GET {
+        let opener_ok =
+            explicit_destination || ns_capable(&socket.file_cred, socket.user_ns, CAP_NET_ADMIN);
+        let sender_ok = ns_capable(cred, socket.user_ns, CAP_NET_ADMIN);
+        if !(opener_ok && sender_ok) {
+            return EPERM;
+        }
+    }
+    if msg_type == RTM_SETLINK {
+        rtnl_setlink(sockets, request, now)
+    } else {
+        EOPNOTSUPP
+    }
 }
 
 /// Build the pinned `netlink_ack` wire image.  Errors echo the complete
@@ -908,6 +945,7 @@ fn route_sendmsg_inner(
     sockets: &mut NetlinkSockets,
     index: usize,
     packet: &UeventMessage,
+    explicit_destination: bool,
     cred: &Cred,
     now: Option<u64>,
 ) -> Result<usize, i32> {
@@ -936,11 +974,15 @@ fn route_sendmsg_inner(
         let kind = read_u16(bytes, offset + 4);
         let mut error = 0;
         if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
-            error = if kind == RTM_SETLINK {
-                rtnl_setlink(sockets, index, request, cred, now)
-            } else {
-                EOPNOTSUPP
-            };
+            error = rtnetlink_rcv_msg(
+                sockets,
+                index,
+                request,
+                kind,
+                explicit_destination,
+                cred,
+                now,
+            );
         }
         if flags & NLM_F_ACK != 0 || error != 0 {
             queue_ack(sockets, index, request, error)?;
@@ -962,7 +1004,20 @@ pub fn route_sendmsg_scattered(
     packet: &UeventMessage,
     cred: &Cred,
 ) -> Result<usize, i32> {
-    route_sendmsg_inner(sockets, index, packet, cred, None)
+    route_sendmsg_inner(sockets, index, packet, false, cred, None)
+}
+
+/// Send an owned route message while carrying `NETLINK_SKB_DST`
+/// (`explicit_destination`, `net/netlink/af_netlink.c:1884`) into
+/// `netlink_net_capable`.
+pub fn route_sendmsg_scattered_with_dst(
+    sockets: &mut NetlinkSockets,
+    index: usize,
+    packet: &UeventMessage,
+    explicit_destination: bool,
+    cred: &Cred,
+) -> Result<usize, i32> {
+    route_sendmsg_inner(sockets, index, packet, explicit_destination, cred, None)
 }
 
 /// Explicit-jiffies entry for architecture-independent callers and differential
@@ -975,7 +1030,7 @@ pub fn route_sendmsg_scattered_at(
     cred: &Cred,
     now: u64,
 ) -> Result<usize, i32> {
-    route_sendmsg_inner(sockets, index, packet, cred, Some(now))
+    route_sendmsg_inner(sockets, index, packet, false, cred, Some(now))
 }
 
 /// Receive the oldest route ACK with the same peek/truncation and unsupported

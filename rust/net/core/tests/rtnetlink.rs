@@ -463,3 +463,94 @@ fn route_mac_writer_is_scoped_to_the_intel_ifindex() {
         &[2, 0, 0, 0, 0, 11]
     );
 }
+
+#[test]
+fn rtnetlink_rcv_msg_checks_max_rtgenmsg_and_opener_cred_before_parse() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let root = Cred::root();
+    let unpriv = Cred::new(1000, 1000);
+    let fd_root = sockets
+        .user_socket_with_reserved_and_cred(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE, &[], root)
+        .unwrap();
+    let fd_unpriv = sockets
+        .user_socket_with_reserved_and_cred(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE, &[], unpriv)
+        .unwrap();
+    let mut kobj = KobjectTable::NEW;
+
+    let mut send_err = |fd: u32, explicit_dst: bool, bytes: &[u8], cred: &Cred| -> i32 {
+        assert_eq!(
+            sockets.user_sendmsg_scattered_with_cred_and_dst(
+                fd,
+                SockAddrNl::kernel(),
+                explicit_dst,
+                &SliceMessage::new(bytes),
+                &mut kobj,
+                cred,
+            ),
+            Ok(bytes.len())
+        );
+        let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+        i32::from_le_bytes(received.message.as_bytes()[16..20].try_into().unwrap())
+    };
+
+    let make_hdr = |len: usize, msg_type: u16, seq: u32| -> Vec<u8> {
+        let mut b = vec![0u8; len];
+        put32(&mut b, 0, len as u32);
+        put16(&mut b, 4, msg_type);
+        put16(&mut b, 6, NLM_F_REQUEST | NLM_F_ACK);
+        put32(&mut b, 8, seq);
+        b
+    };
+
+    // type > RTM_MAX (123) -> -EOPNOTSUPP even for unprivileged sender.
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(20, 124, 1), &unpriv),
+        -95
+    );
+    // nlmsg_len == 0 (< sizeof(struct rtgenmsg)) -> 0 even for unprivileged sender.
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(16, RTM_SETLINK, 2), &unpriv),
+        0
+    );
+    // Short RTM_SETLINK (17 bytes, 1 byte payload): -EPERM unpriv, -EINVAL priv.
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(17, RTM_SETLINK, 3), &unpriv),
+        EPERM
+    );
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(17, RTM_SETLINK, 4), &root),
+        EINVAL
+    );
+    // Malformed attribute on RTM_SETLINK: -EPERM unpriv before nlmsg_parse.
+    let mut bad_attr = make_hdr(36, RTM_SETLINK, 5);
+    put16(&mut bad_attr, 32, 2);
+    put16(&mut bad_attr, 34, 3);
+    assert_eq!(send_err(fd_root, false, &bad_attr, &unpriv), EPERM);
+    // Non-GET rtnetlink types (RTM_NEWLINK=16, RTM_DELLINK=17, RTM_MAX=123): -EPERM unpriv.
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(20, 16, 6), &unpriv),
+        EPERM
+    );
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(20, 17, 7), &unpriv),
+        EPERM
+    );
+    assert_eq!(
+        send_err(fd_root, false, &make_hdr(20, 123, 8), &unpriv),
+        EPERM
+    );
+
+    // Opener file_cred check (__netlink_ns_capable): fd_unpriv opened without
+    // CAP_NET_ADMIN is denied when sent by root without explicit msg_name,
+    // allowed when NETLINK_SKB_DST (explicit msg_name) is set, and returns 0
+    // for 16-byte empty payload before the capability check.
+    let valid = make_request(9, [2, 0, 0, 0, 0, 1], None);
+    assert_eq!(send_err(fd_unpriv, false, &valid, &root), EPERM);
+    assert_eq!(send_err(fd_unpriv, true, &valid, &root), 0);
+    assert_eq!(
+        send_err(fd_unpriv, false, &make_hdr(16, RTM_SETLINK, 10), &root),
+        0
+    );
+}

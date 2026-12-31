@@ -11,14 +11,14 @@ TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35
 
 Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
 
-Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open/MM/e1000e fixes: `a24149de…`..`9efe30a2…` verified.
-kobject link bounds `17b54a63…`: 24/24 kobject, workspace 44908f13943b (2614), Q35 7a2438ae30b3 20/20. Next fix rtnetlink_rcv_msg caps/order.
+Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open/MM/e1000e/kobject fixes: `a24149de…`..`17b54a63…` verified.
+rtnetlink caps/order `d060accc…`: 14/14 RTN match Linux, workspace 221c40ebbc22 (2615), Q35 f755c4f3be83 20/20. Next fix memblock pfn_up.
 Early loglevel `91e07a19…`: workspace/Q35 pass; full `loglevel=6` open.
 
 Other: cmdline, blacklist, init options, nosave/mem trim, VT8237, credentials/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
 
 ```sh
-python3 tools/tests/context.py smp net/core/rtnetlink.c:7040-7110 rust/net/core/src/rtnetlink.rs:695-795 rust/net/core/tests/rtnetlink.rs:1-100
+python3 tools/tests/context.py smp mm/memblock.c:1445-1495 rust/mm/memblock/src/region.rs:100-185 rust/mm/memblock/tests/memblock_tests.rs:215-275
 ```
 
 Jobs: docs/engineering/job-delivery.md.

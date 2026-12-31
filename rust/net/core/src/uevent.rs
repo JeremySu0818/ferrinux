@@ -1017,7 +1017,13 @@ impl NetlinkSockets {
                 Some(cred) => *cred,
                 None => task::current_cred().map_err(|_| EPERM)?,
             };
-            return crate::rtnetlink::route_sendmsg_scattered(self, index, &owned, &cred);
+            return crate::rtnetlink::route_sendmsg_scattered_with_dst(
+                self,
+                index,
+                &owned,
+                explicit_destination,
+                &cred,
+            );
         }
         // The owned skb-like image is the source for all later parsing and
         // ACK copies.  In particular, a user copy fault happens before any
