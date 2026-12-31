@@ -31,6 +31,29 @@ pub const RTM_GETLINK: u16 = 18;
 pub const RTM_SETLINK: u16 = 19;
 /// `RTM_MAX = (((__RTM_MAX + 3) & ~3) - 1)` (`include/uapi/linux/rtnetlink.h:205-206`).
 pub const RTM_MAX: u16 = 123;
+/// `RTNLGRP_IPV4_MROUTE_R` (`include/uapi/linux/rtnetlink.h:798`).
+pub const RTNLGRP_IPV4_MROUTE_R: u32 = 30;
+/// `RTNLGRP_IPV6_MROUTE_R` (`include/uapi/linux/rtnetlink.h:800`).
+pub const RTNLGRP_IPV6_MROUTE_R: u32 = 31;
+/// `RTNLGRP_MAX = __RTNLGRP_MAX - 1` (`include/uapi/linux/rtnetlink.h:819`).
+pub const RTNLGRP_MAX: u32 = 39;
+
+/// `rtnetlink_bind` (`net/core/rtnetlink.c:7171-7181`): subscribing to the
+/// multicast routing table groups (`RTNLGRP_IPV4_MROUTE_R` /
+/// `RTNLGRP_IPV6_MROUTE_R`) requires `CAP_NET_ADMIN` in the socket's network
+/// user namespace.
+pub fn rtnetlink_bind(
+    cred: &Cred,
+    user_ns: fs_core::permission::UserNamespace,
+    group: u32,
+) -> Result<(), i32> {
+    if matches!(group, RTNLGRP_IPV4_MROUTE_R | RTNLGRP_IPV6_MROUTE_R)
+        && !ns_capable(cred, user_ns, CAP_NET_ADMIN)
+    {
+        return Err(EPERM);
+    }
+    Ok(())
+}
 pub const IFLA_ADDRESS: u16 = 1;
 pub const IFLA_BROADCAST: u16 = 2;
 pub const IFLA_IFNAME: u16 = 3;

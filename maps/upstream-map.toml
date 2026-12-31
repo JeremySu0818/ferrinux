@@ -1461,3 +1461,12 @@ rust = ["rust/kernel/syscall/src/lib.rs (prlimit64_validate_target)", "rust/arch
 status = "partial-model (prlimit64 checks new_rlim copy_from_user (-EFAULT), then target PID lookup (-ESRCH) before resource >= RLIM_NLIMITS (-EINVAL) and unsupported resource (-ENOSYS); 14/14 + MUT=1 live Linux match. Non-NPROC resources, multi-task PID lookup, LSM hooks, and NPROC reservation geometry remain open)"
 kconfig = ["CONFIG_X86_64"]
 evidence = ["docs/evidence/smp-locking/prlimit64-order-20270101/", "dist/build-record-prlimit64-order-20270101.json"]
+
+[[unit]]
+id = "netlink-bind-protocol-isolation"
+upstream = ["net/netlink/af_netlink.c:989-1080,1680-1725,1774-1792,2123-2136", "net/core/rtnetlink.c:7171-7181,7218-7229", "include/uapi/linux/rtnetlink.h:739-820", "lib/kobject_uevent.c:773-781"]
+symbols = ["netlink_bind", "netlink_setsockopt", "netlink_getsockopt", "rtnetlink_bind", "RTNLGRP_IPV4_MROUTE_R", "RTNLGRP_IPV6_MROUTE_R", "RTNLGRP_MAX"]
+rust = ["rust/net/core/src/rtnetlink.rs (rtnetlink_bind, RTNLGRP_IPV4_MROUTE_R, RTNLGRP_IPV6_MROUTE_R, RTNLGRP_MAX)", "rust/net/core/src/netlink.rs (UserMembershipList, UserNetlinkSocket::groups_hi)", "rust/net/core/src/uevent.rs (UeventListener::protocol, user_bind_with_cred, user_setsockopt_with_cred, user_list_memberships)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::bind, InitSyscallSink::set_socket_option)"]
+status = "partial-model (per-protocol nl_table isolation for bind/autobind/unicast/broadcast/recv/close, NETLINK_ROUTE ngroups=RTNLGRP_MAX=39 with 8-byte LIST_MEMBERSHIPS and high-bit preservation on bind, and rtnetlink_bind CAP_NET_ADMIN enforcement for MROUTE_R groups 30/31; 20/20 live Linux match. Non-initial netns, rtnetlink event broadcast, and dynamic socket tables remain open)"
+kconfig = ["CONFIG_NET"]
+evidence = ["docs/evidence/smp-locking/netlink-bind-proto-20270101/", "dist/build-record-netlink-bind-proto-20270101.json"]

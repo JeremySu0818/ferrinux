@@ -554,3 +554,247 @@ fn rtnetlink_rcv_msg_checks_max_rtgenmsg_and_opener_cred_before_parse() {
         0
     );
 }
+
+#[test]
+fn rtnetlink_bind_isolates_protocol_and_enforces_mroute_caps_and_rtnlgrp_max() {
+    let mut sockets = NetlinkSockets::new();
+    sockets.uevent_init().unwrap();
+    let mut table = KobjectTable::NEW;
+
+    let u1 = sockets
+        .user_socket(
+            AF_NETLINK,
+            net_core::netlink::SOCK_DGRAM,
+            net_core::uevent::NETLINK_KOBJECT_UEVENT,
+        )
+        .unwrap();
+    let r1 = sockets
+        .user_socket(AF_NETLINK, net_core::netlink::SOCK_DGRAM, NETLINK_ROUTE)
+        .unwrap();
+    let r2 = sockets
+        .user_socket(AF_NETLINK, net_core::netlink::SOCK_DGRAM, NETLINK_ROUTE)
+        .unwrap();
+
+    // Separate nl_table[protocol]: uevent and route can both bind portid 100.
+    let a100 = SockAddrNl {
+        family: AF_NETLINK as u16,
+        pad: 0,
+        pid: 100,
+        groups: 1,
+    };
+    assert_eq!(sockets.user_bind(u1, a100), Ok(()));
+    assert_eq!(sockets.user_bind(r1, a100), Ok(()));
+    assert_eq!(
+        sockets.user_bind(
+            r2,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: 100,
+                groups: 0,
+            },
+        ),
+        Err(net_core::uevent::EADDRINUSE)
+    );
+    // Closing r1 leaves only u1 at portid 100: route unicast to 100 must fail
+    // with -ECONNREFUSED instead of injecting into the uevent socket.
+    sockets.user_close(r1).unwrap();
+    assert_eq!(
+        sockets.user_sendmsg(
+            r2,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: 100,
+                groups: 0,
+            },
+            b"hello",
+            &mut table,
+        ),
+        Err(net_core::uevent::ECONNREFUSED)
+    );
+    // Kobject uevent broadcasts only deliver to NETLINK_KOBJECT_UEVENT listeners.
+    let r2_name = sockets.user_getname(r2, false).unwrap();
+    assert_eq!(
+        sockets.user_bind(
+            r2,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: r2_name.pid,
+                groups: 1,
+            },
+        ),
+        Ok(())
+    );
+    assert_eq!(sockets.uevent_broadcast(b"add@/test\0"), 0);
+    assert_eq!(
+        sockets.user_recvmsg(r2, 512, MSG_DONTWAIT).unwrap_err(),
+        EAGAIN
+    );
+    assert!(sockets.user_recvmsg(u1, 512, MSG_DONTWAIT).is_ok());
+
+    // NETLINK_ROUTE has RTNLGRP_MAX (39) groups (8-byte LIST_MEMBERSHIPS);
+    // rebinding low 32 groups preserves bits 33..=39.
+    assert_eq!(
+        sockets.user_setsockopt(
+            r2,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_ADD_MEMBERSHIP,
+            39,
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_setsockopt(
+            r2,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_ADD_MEMBERSHIP,
+            40,
+        ),
+        Err(EINVAL)
+    );
+    let list = sockets
+        .user_list_memberships(r2, net_core::netlink::SOL_NETLINK, 8)
+        .unwrap();
+    assert_eq!(list.required_len, 8);
+    assert_eq!(list.copy_len, 8);
+    assert_eq!(u32::from_le_bytes(list.bytes[0..4].try_into().unwrap()), 1);
+    assert_eq!(
+        u32::from_le_bytes(list.bytes[4..8].try_into().unwrap()),
+        1u32 << 6
+    );
+    assert_eq!(
+        sockets.user_bind(
+            r2,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: r2_name.pid,
+                groups: 4,
+            },
+        ),
+        Ok(())
+    );
+    let list_after = sockets
+        .user_list_memberships(r2, net_core::netlink::SOL_NETLINK, 8)
+        .unwrap();
+    assert_eq!(
+        u32::from_le_bytes(list_after.bytes[0..4].try_into().unwrap()),
+        4
+    );
+    assert_eq!(
+        u32::from_le_bytes(list_after.bytes[4..8].try_into().unwrap()),
+        1u32 << 6
+    );
+    assert_eq!(
+        sockets.user_setsockopt(
+            u1,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_ADD_MEMBERSHIP,
+            33,
+        ),
+        Err(EINVAL)
+    );
+
+    // Unprivileged rtnetlink_bind enforces CAP_NET_ADMIN for RTNLGRP_IPV4_MROUTE_R
+    // (30) and RTNLGRP_IPV6_MROUTE_R (31) in both bind() and NETLINK_ADD_MEMBERSHIP,
+    // preserves group-array allocation on failure, checks bound pid mismatch before
+    // rtnetlink_bind, permits NETLINK_DROP_MEMBERSHIP, and does not restrict uevent.
+    sockets.user_close(r2).unwrap();
+    let unpriv = Cred::new(1000, 1000);
+    let r3 = sockets
+        .user_socket_with_reserved_and_cred(
+            AF_NETLINK,
+            net_core::netlink::SOCK_DGRAM,
+            NETLINK_ROUTE,
+            &[],
+            unpriv,
+        )
+        .unwrap();
+    let u2 = sockets
+        .user_socket_with_reserved_and_cred(
+            AF_NETLINK,
+            net_core::netlink::SOCK_DGRAM,
+            net_core::uevent::NETLINK_KOBJECT_UEVENT,
+            &[],
+            unpriv,
+        )
+        .unwrap();
+    let m4 = SockAddrNl {
+        family: AF_NETLINK as u16,
+        pad: 0,
+        pid: 0,
+        groups: 1u32 << 29,
+    };
+    let m6 = SockAddrNl {
+        family: AF_NETLINK as u16,
+        pad: 0,
+        pid: 0,
+        groups: 1u32 << 30,
+    };
+    assert_eq!(sockets.user_bind_with_cred(r3, m4, &unpriv), Err(EPERM));
+    let r3_list = sockets
+        .user_list_memberships(r3, net_core::netlink::SOL_NETLINK, 8)
+        .unwrap();
+    assert_eq!(r3_list.required_len, 8);
+    assert_eq!(r3_list.bytes, [0; 8]);
+    assert_eq!(sockets.user_bind_with_cred(r3, m6, &unpriv), Err(EPERM));
+    assert_eq!(
+        sockets.user_setsockopt_with_cred(
+            r3,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_ADD_MEMBERSHIP,
+            30,
+            &unpriv,
+        ),
+        Err(EPERM)
+    );
+    assert_eq!(
+        sockets.user_setsockopt_with_cred(
+            r3,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_ADD_MEMBERSHIP,
+            31,
+            &unpriv,
+        ),
+        Err(EPERM)
+    );
+    assert_eq!(
+        sockets.user_setsockopt_with_cred(
+            r3,
+            net_core::netlink::SOL_NETLINK,
+            net_core::netlink::NETLINK_DROP_MEMBERSHIP,
+            30,
+            &unpriv,
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_bind_with_cred(
+            r3,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: 300,
+                groups: 1,
+            },
+            &unpriv,
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        sockets.user_bind_with_cred(
+            r3,
+            SockAddrNl {
+                family: AF_NETLINK as u16,
+                pad: 0,
+                pid: 301,
+                groups: 1u32 << 29,
+            },
+            &unpriv,
+        ),
+        Err(EINVAL)
+    );
+    assert_eq!(sockets.user_bind_with_cred(u2, m4, &unpriv), Ok(()));
+}

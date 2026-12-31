@@ -220,9 +220,13 @@ impl MessageSource for UeventMessage {
 /// A userspace listener subscription and its bounded receive queue.
 #[derive(Clone, Debug)]
 pub struct UeventListener {
+    /// Netlink protocol table (`nl_table[protocol]`) owning this listener.
+    pub protocol: u32,
     pub portid: u32,
-    /// Bitmask of subscribed groups; bit 0 is group 1.
+    /// Bitmask of subscribed groups 1..=32; bit 0 is group 1.
     pub groups: u32,
+    /// Bitmask of subscribed groups 33..=64; bit 0 is group 33.
+    pub groups_hi: u32,
     queue: [UeventMessage; UEVENT_QUEUE_LEN],
     pending_error: Option<i32>,
     /// Mirror of the bound socket's `NETLINK_F_RECV_NO_ENOBUFS` flag.
@@ -235,9 +239,15 @@ pub struct UeventListener {
 
 impl UeventListener {
     pub fn new(portid: u32, groups: u32) -> Self {
+        Self::new_for_protocol(NETLINK_KOBJECT_UEVENT, portid, groups, 0)
+    }
+
+    pub fn new_for_protocol(protocol: u32, portid: u32, groups: u32, groups_hi: u32) -> Self {
         Self {
+            protocol,
             portid,
             groups,
+            groups_hi,
             queue: core::array::from_fn(|_| UeventMessage::ZERO),
             pending_error: None,
             no_enobufs: false,
@@ -334,12 +344,22 @@ fn set_timestamp_flags(socket: &mut UserNetlinkSocket, new: bool, ns: bool, valu
     }
 }
 
+/// Per-protocol `nl_table[protocol].groups` count (`af_netlink.c:2123`,
+/// `rtnetlink.c:7220`, `lib/kobject_uevent.c:777`).
+fn protocol_group_count(protocol: u32) -> u32 {
+    match protocol {
+        NETLINK_ROUTE => crate::rtnetlink::RTNLGRP_MAX,
+        _ => NETLINK_GROUP_COUNT,
+    }
+}
+
 /// `netlink_realloc_groups` publishes the protocol's group count before a
-/// caller can observe a later validation or bind failure.  The bounded uevent
-/// protocol has 32 slots; the existing inline mask is their storage.
+/// caller can observe a later validation or bind failure (`32` for uevent,
+/// `RTNLGRP_MAX = 39` for route).
 fn publish_group_storage(socket: &mut UserNetlinkSocket) {
-    if socket.ngroups < NETLINK_GROUP_COUNT {
-        socket.ngroups = NETLINK_GROUP_COUNT;
+    let target = protocol_group_count(socket.protocol);
+    if socket.ngroups < target {
+        socket.ngroups = target;
     }
 }
 
@@ -372,34 +392,33 @@ impl NetlinkSockets {
 
     /// Keep the listener's delivery-side flag in step with the bound socket.
     /// Binding does not itself clear an existing congestion transition.
-    fn sync_listener_no_enobufs(&mut self, portid: u32, enabled: bool) {
+    fn sync_listener_no_enobufs_for(&mut self, protocol: u32, portid: u32, enabled: bool) {
         if let Some(listener) = self
             .uevent_listeners
             .iter_mut()
             .flatten()
-            .find(|listener| listener.portid == portid)
+            .find(|listener| listener.protocol == protocol && listener.portid == portid)
         {
             listener.no_enobufs = enabled;
         }
     }
 
-    fn portid_in_use(&self, portid: u32) -> bool {
+    fn portid_in_use_for(&self, protocol: u32, portid: u32) -> bool {
         self.uevent_listeners
             .iter()
             .flatten()
-            .any(|listener| listener.portid == portid)
-            || self
-                .user_sockets
-                .iter()
-                .flatten()
-                .any(|socket| socket.bound && socket.portid == portid)
+            .any(|listener| listener.protocol == protocol && listener.portid == portid)
+            || self.user_sockets.iter().flatten().any(|socket| {
+                socket.bound && socket.protocol == protocol && socket.portid == portid
+            })
     }
 
     /// Deterministic bounded autobind: try TGID 1, then search unique negative
-    /// port IDs.  This models collision progress without claiming Linux CRNG
-    /// parity; the randomized entropy source remains an open obligation.
-    fn autobind_portid(&mut self) -> u32 {
-        if !self.portid_in_use(1) {
+    /// port IDs within `nl_table[protocol]`.  This models collision progress
+    /// without claiming Linux CRNG parity; the randomized entropy source
+    /// remains an open obligation.
+    fn autobind_portid_for(&mut self, protocol: u32) -> u32 {
+        if !self.portid_in_use_for(protocol, 1) {
             return 1;
         }
         loop {
@@ -415,7 +434,7 @@ impl NetlinkSockets {
             } else {
                 candidate - 1
             };
-            if !self.portid_in_use(candidate as u32) {
+            if !self.portid_in_use_for(protocol, candidate as u32) {
                 return candidate as u32;
             }
         }
@@ -548,6 +567,7 @@ impl NetlinkSockets {
             bound: false,
             portid: 0,
             groups: 0,
+            groups_hi: 0,
             ngroups: 0,
             cap_ack: false,
             ext_ack: false,
@@ -575,69 +595,77 @@ impl NetlinkSockets {
     }
 
     /// Bind a userspace socket to a port ID and group mask.  The first
-    /// autobind uses the init task's TGID (1).  If that ID is occupied, the
-    /// bounded deterministic rover searches unused negative port IDs;
-    /// explicit-port collisions still return EADDRINUSE.  Linux's randomized
-    /// CRNG selection remains a separate obligation.
+    /// autobind uses the init task's TGID (1).  If that ID is occupied in the
+    /// same protocol table, the bounded deterministic rover searches unused
+    /// negative port IDs; explicit-port collisions return EADDRINUSE.  Linux's
+    /// randomized CRNG selection remains a separate obligation.
     pub fn user_bind(&mut self, fd: u32, address: SockAddrNl) -> Result<(), i32> {
+        self.user_bind_with_cred(fd, address, &Cred::root())
+    }
+
+    /// Bind with an explicit caller credential, enforcing per-protocol
+    /// `nl_table[protocol]` isolation, `netlink_realloc_groups`, bound portid
+    /// matching, and `rtnetlink_bind` (`net/core/rtnetlink.c:7171-7181`) in
+    /// the order of `netlink_bind` (`net/netlink/af_netlink.c:989-1080`).
+    pub fn user_bind_with_cred(
+        &mut self,
+        fd: u32,
+        address: SockAddrNl,
+        cred: &Cred,
+    ) -> Result<(), i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
         if address.family != AF_NETLINK as u16 {
             return Err(EINVAL);
         }
-        // `__netlink_kernel_create` gives uevent 32 group slots.  Bind keeps
-        // the complete u32 mask; only the kobject producer is group-1-specific.
         let groups = address.groups;
         if groups != 0 {
             // netlink_bind allocates/publishes the group array before checking
-            // an already-bound port ID or attempting the actual bind.  Keep
-            // that state even when one of those later operations fails.
+            // an already-bound port ID, protocol bind hooks, or insertion.
+            // Keep that state even when one of those later operations fails.
             publish_group_storage(&mut socket);
             self.user_sockets[index] = Some(socket);
         }
-        if socket.bound {
-            if address.pid != socket.portid {
-                return Err(EINVAL);
+        if socket.bound && address.pid != socket.portid {
+            return Err(EINVAL);
+        }
+        if socket.protocol == NETLINK_ROUTE && groups != 0 {
+            for bit in 0..32u32 {
+                if groups & (1u32 << bit) != 0 {
+                    crate::rtnetlink::rtnetlink_bind(cred, socket.user_ns, bit + 1)?;
+                }
             }
-            if !self.uevent_set_groups(socket.portid, groups) {
+        }
+        if socket.bound {
+            if !self.set_groups_for_protocol(
+                socket.protocol,
+                socket.portid,
+                groups,
+                socket.groups_hi,
+            ) {
                 return Err(ESRCH);
             }
             socket.groups = groups;
             self.user_sockets[index] = Some(socket);
-            self.sync_listener_no_enobufs(socket.portid, socket.no_enobufs);
+            self.sync_listener_no_enobufs_for(socket.protocol, socket.portid, socket.no_enobufs);
             return Ok(());
         }
 
         let portid = if address.pid == 0 {
-            self.autobind_portid()
+            self.autobind_portid_for(socket.protocol)
         } else {
             address.pid
         };
-        let collision = self
-            .uevent_listeners
-            .iter()
-            .flatten()
-            .any(|listener| listener.portid == portid)
-            || self
-                .user_sockets
-                .iter()
-                .flatten()
-                .any(|other| other.bound && other.portid == portid);
-        if collision {
+        if self.portid_in_use_for(socket.protocol, portid) {
             return Err(EADDRINUSE);
         }
-        self.uevent_listen(portid, groups).map_err(|error| {
-            if error == EEXIST {
-                EADDRINUSE
-            } else {
-                error
-            }
-        })?;
+        self.listen_for_protocol(socket.protocol, portid, groups, socket.groups_hi)
+            .map_err(|error| if error == EEXIST { EADDRINUSE } else { error })?;
         socket.bound = true;
         socket.portid = portid;
         socket.groups = groups;
         self.user_sockets[index] = Some(socket);
-        self.sync_listener_no_enobufs(socket.portid, socket.no_enobufs);
+        self.sync_listener_no_enobufs_for(socket.protocol, socket.portid, socket.no_enobufs);
         Ok(())
     }
 
@@ -772,15 +800,17 @@ impl NetlinkSockets {
         }
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
-        if socket.ngroups > NETLINK_GROUP_COUNT {
+        if socket.ngroups > 64 {
             return Err(EOPNOTSUPP);
         }
         let required_len = membership_list_len(socket.ngroups);
         let copy_len = core::cmp::min(input_len as usize, required_len) & !3;
-        let mut bytes = [0u8; 4];
+        let mut raw = [0u8; 8];
+        raw[..4].copy_from_slice(&socket.groups.to_le_bytes());
+        raw[4..8].copy_from_slice(&socket.groups_hi.to_le_bytes());
+        let mut bytes = [0u8; 8];
         if copy_len != 0 {
-            let groups = socket.groups.to_le_bytes();
-            bytes[..copy_len].copy_from_slice(&groups[..copy_len]);
+            bytes[..copy_len].copy_from_slice(&raw[..copy_len]);
         }
         Ok(UserMembershipList {
             bytes,
@@ -808,7 +838,7 @@ impl NetlinkSockets {
 
     /// Add or drop one group membership without replacing the socket's port ID
     /// or receive queue.  An unbound socket retains the mask for `getname`; a
-    /// subsequent bind replaces it with the bind address's mask, as in Linux.
+    /// subsequent bind replaces only the low 32 bits of the mask, as in Linux.
     /// CAP_ACK, EXT_ACK and NO_ENOBUFS use the same common value import but do
     /// not allocate groups.
     pub fn user_setsockopt(
@@ -817,6 +847,19 @@ impl NetlinkSockets {
         level: u32,
         optname: u32,
         value: u32,
+    ) -> Result<(), i32> {
+        self.user_setsockopt_with_cred(fd, level, optname, value, &Cred::root())
+    }
+
+    /// `netlink_setsockopt` (`af_netlink.c:1680-1725`) with an explicit caller
+    /// credential for `rtnetlink_bind` on `NETLINK_ADD_MEMBERSHIP`.
+    pub fn user_setsockopt_with_cred(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: u32,
+        cred: &Cred,
     ) -> Result<(), i32> {
         self.check_socket_fd(fd)?;
         let membership = optname == NETLINK_ADD_MEMBERSHIP || optname == NETLINK_DROP_MEMBERSHIP;
@@ -844,11 +887,10 @@ impl NetlinkSockets {
             }
             self.user_sockets[index] = Some(socket);
             if optname == NETLINK_NO_ENOBUFS && socket.bound {
-                if let Some(listener) = self
-                    .uevent_listeners
-                    .iter_mut()
-                    .flatten()
-                    .find(|listener| listener.portid == socket.portid)
+                if let Some(listener) =
+                    self.uevent_listeners.iter_mut().flatten().find(|listener| {
+                        listener.protocol == socket.protocol && listener.portid == socket.portid
+                    })
                 {
                     listener.no_enobufs = socket.no_enobufs;
                     if socket.no_enobufs {
@@ -862,22 +904,39 @@ impl NetlinkSockets {
         }
         // The pinned operation reallocates the group array before validating
         // the group number.  Preserve that visible state on EINVAL as well as
-        // on a later subscription failure.
+        // on a later bind-hook or subscription failure.
         publish_group_storage(&mut socket);
         self.user_sockets[index] = Some(socket);
-        if value == 0 || value > NETLINK_GROUP_COUNT {
+        if value == 0 || value > socket.ngroups {
             return Err(EINVAL);
         }
-        let bit = 1u32 << (value - 1);
-        let groups = if optname == NETLINK_ADD_MEMBERSHIP {
-            socket.groups | bit
+        if optname == NETLINK_ADD_MEMBERSHIP && socket.protocol == NETLINK_ROUTE {
+            crate::rtnetlink::rtnetlink_bind(cred, socket.user_ns, value)?;
+        }
+        let (groups, groups_hi) = if value <= 32 {
+            let bit = 1u32 << (value - 1);
+            let lo = if optname == NETLINK_ADD_MEMBERSHIP {
+                socket.groups | bit
+            } else {
+                socket.groups & !bit
+            };
+            (lo, socket.groups_hi)
         } else {
-            socket.groups & !bit
+            let bit = 1u32 << (value - 33);
+            let hi = if optname == NETLINK_ADD_MEMBERSHIP {
+                socket.groups_hi | bit
+            } else {
+                socket.groups_hi & !bit
+            };
+            (socket.groups, hi)
         };
-        if socket.bound && !self.uevent_set_groups(socket.portid, groups) {
+        if socket.bound
+            && !self.set_groups_for_protocol(socket.protocol, socket.portid, groups, groups_hi)
+        {
             return Err(ESRCH);
         }
         socket.groups = groups;
+        socket.groups_hi = groups_hi;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }
@@ -890,7 +949,7 @@ impl NetlinkSockets {
         self.user_sockets[index] = None;
         self.route_acks[index] = None;
         if socket.bound {
-            self.uevent_unlisten(socket.portid);
+            self.unlisten_for_protocol(socket.protocol, socket.portid);
         }
         Ok(())
     }
@@ -1005,12 +1064,12 @@ impl NetlinkSockets {
         let owned =
             UeventMessage::new_from_source(sender_portid, group_mask(destination_group), packet)?;
         if destination.groups != 0 {
-            self.user_multicast_scattered(destination.pid, &owned)?;
+            self.user_multicast_scattered(socket.protocol, destination.pid, &owned)?;
             if destination.pid != 0 {
-                return self.user_unicast_scattered(destination.pid, &owned);
+                return self.user_unicast_scattered(socket.protocol, destination.pid, &owned);
             }
         } else if destination.pid != 0 {
-            return self.user_unicast_scattered(destination.pid, &owned);
+            return self.user_unicast_scattered(socket.protocol, destination.pid, &owned);
         }
         if socket.protocol == NETLINK_ROUTE {
             let cred = match cred {
@@ -1117,20 +1176,28 @@ impl NetlinkSockets {
         Ok(packet_len)
     }
 
-    /// Deliver a raw user multicast before the destination's unicast or
-    /// kernel-input leg.  The broadcast result is intentionally ignored, as in
-    /// netlink_sendmsg; per-listener overflow state remains observable.
+    /// Deliver a raw user multicast within `nl_table[protocol]` before the
+    /// destination's unicast or kernel-input leg.  The broadcast result is
+    /// intentionally ignored, as in netlink_sendmsg; per-listener overflow
+    /// state remains observable.
     fn user_multicast_scattered(
         &mut self,
+        protocol: u32,
         destination_portid: u32,
         message: &UeventMessage,
     ) -> Result<(), i32> {
-        self.user_broadcast(message.clone(), destination_portid, message.portid);
+        self.user_broadcast(
+            protocol,
+            message.clone(),
+            destination_portid,
+            message.portid,
+        );
         Ok(())
     }
 
     fn user_broadcast(
         &mut self,
+        protocol: u32,
         message: UeventMessage,
         destination_portid: u32,
         sender_portid: u32,
@@ -1140,7 +1207,8 @@ impl NetlinkSockets {
             let Some(listener) = slot else {
                 continue;
             };
-            if listener.groups & message.groups == 0
+            if listener.protocol != protocol
+                || listener.groups & message.groups == 0
                 || listener.portid == sender_portid
                 || listener.portid == destination_portid
             {
@@ -1158,20 +1226,28 @@ impl NetlinkSockets {
         self.uevent_dropped += dropped;
     }
 
-    /// Route one explicit user-to-user unicast datagram through the owned
-    /// message prepared by `user_sendmsg_scattered`.
+    /// Route one explicit user-to-user unicast datagram within
+    /// `nl_table[protocol]` through the owned message prepared by
+    /// `user_sendmsg_scattered`.
     fn user_unicast_scattered(
         &mut self,
+        protocol: u32,
         portid: u32,
         message: &UeventMessage,
     ) -> Result<usize, i32> {
-        self.uevent_unicast(portid, message.clone())
+        self.uevent_unicast(protocol, portid, message.clone())
     }
 
-    fn uevent_unicast(&mut self, portid: u32, message: UeventMessage) -> Result<usize, i32> {
+    fn uevent_unicast(
+        &mut self,
+        protocol: u32,
+        portid: u32,
+        message: UeventMessage,
+    ) -> Result<usize, i32> {
         let return_len = message.as_bytes().len();
         if self.user_sockets.iter().flatten().any(|socket| {
             socket.bound
+                && socket.protocol == protocol
                 && socket.portid == portid
                 && socket.connected
                 && socket.dst_portid != message.portid
@@ -1182,7 +1258,7 @@ impl NetlinkSockets {
             .uevent_listeners
             .iter_mut()
             .flatten()
-            .find(|listener| listener.portid == portid)
+            .find(|listener| listener.protocol == protocol && listener.portid == portid)
         else {
             return Err(ECONNREFUSED);
         };
@@ -1213,11 +1289,10 @@ impl NetlinkSockets {
     ) -> Result<(), i32> {
         let code = error.code;
         let ext_message = error.ext_message;
-        let sender = self
-            .user_sockets
-            .iter()
-            .flatten()
-            .find(|socket| socket.portid == portid);
+        let sender =
+            self.user_sockets.iter().flatten().find(|socket| {
+                socket.protocol == NETLINK_KOBJECT_UEVENT && socket.portid == portid
+            });
         let cap_ack = sender.is_some_and(|socket| socket.cap_ack);
         let ext_ack = sender.is_some_and(|socket| socket.ext_ack);
         let capped = code == 0 || cap_ack;
@@ -1246,7 +1321,7 @@ impl NetlinkSockets {
                     .uevent_listeners
                     .iter_mut()
                     .flatten()
-                    .find(|l| l.portid == portid)
+                    .find(|l| l.protocol == NETLINK_KOBJECT_UEVENT && l.portid == portid)
                 {
                     listener.pending_error = Some(ENOBUFS);
                     self.uevent_dropped += 1;
@@ -1258,7 +1333,7 @@ impl NetlinkSockets {
             .uevent_listeners
             .iter_mut()
             .flatten()
-            .find(|l| l.portid == portid)
+            .find(|l| l.protocol == NETLINK_KOBJECT_UEVENT && l.portid == portid)
         else {
             return Ok(());
         };
@@ -1506,12 +1581,9 @@ impl NetlinkSockets {
         if !socket.bound {
             return Ok(0);
         }
-        let Some(listener) = self
-            .uevent_listeners
-            .iter_mut()
-            .flatten()
-            .find(|listener| listener.portid == socket.portid)
-        else {
+        let Some(listener) = self.uevent_listeners.iter_mut().flatten().find(|listener| {
+            listener.protocol == socket.protocol && listener.portid == socket.portid
+        }) else {
             return Ok(0);
         };
         Ok(listener.pending_error.take().map_or(0, |error| -error))
@@ -1527,12 +1599,9 @@ impl NetlinkSockets {
         if !socket.bound {
             return;
         }
-        if let Some(listener) = self
-            .uevent_listeners
-            .iter_mut()
-            .flatten()
-            .find(|listener| listener.portid == socket.portid)
-        {
+        if let Some(listener) = self.uevent_listeners.iter_mut().flatten().find(|listener| {
+            listener.protocol == socket.protocol && listener.portid == socket.portid
+        }) {
             listener.receive_wake();
         }
     }
@@ -1550,12 +1619,9 @@ impl NetlinkSockets {
         if !socket.bound {
             return false;
         }
-        let Some(listener) = self
-            .uevent_listeners
-            .iter()
-            .flatten()
-            .find(|listener| listener.portid == socket.portid)
-        else {
+        let Some(listener) = self.uevent_listeners.iter().flatten().find(|listener| {
+            listener.protocol == socket.protocol && listener.portid == socket.portid
+        }) else {
             return false;
         };
         listener.pending_error.is_some()
@@ -1593,11 +1659,10 @@ impl NetlinkSockets {
         {
             return crate::rtnetlink::route_recvmsg(self, index, capacity, flags);
         }
-        let mut listener = self
-            .uevent_listeners
-            .iter_mut()
-            .flatten()
-            .find(|l| socket.bound && l.portid == socket.portid);
+        let mut listener =
+            self.uevent_listeners.iter_mut().flatten().find(|l| {
+                socket.bound && l.protocol == socket.protocol && l.portid == socket.portid
+            });
         if let Some(err) = listener.as_deref_mut().and_then(|l| l.pending_error.take()) {
             return Err(err);
         }
@@ -1611,7 +1676,8 @@ impl NetlinkSockets {
         let message = if flags & MSG_PEEK != 0 {
             listener.queue[listener.head].clone()
         } else {
-            self.uevent_pop(socket.portid).ok_or(EAGAIN)?
+            self.pop_for_protocol(socket.protocol, socket.portid)
+                .ok_or(EAGAIN)?
         };
         let full = message.as_bytes().len();
         let copied = core::cmp::min(capacity, full);
@@ -1985,40 +2051,51 @@ impl NetlinkSockets {
         Ok(())
     }
 
-    /// Model a group subscription for a userspace netlink socket. The
-    /// returned handle is the listener slot, not a fabricated port ID.
-    pub fn uevent_listen(&mut self, portid: u32, groups: u32) -> Result<u32, i32> {
+    fn listen_for_protocol(
+        &mut self,
+        protocol: u32,
+        portid: u32,
+        groups: u32,
+        groups_hi: u32,
+    ) -> Result<u32, i32> {
         if self
             .uevent_listeners
             .iter()
             .flatten()
-            .any(|l| l.portid == portid)
+            .any(|l| l.protocol == protocol && l.portid == portid)
         {
             return Err(EEXIST);
         }
         let Some(index) = self.uevent_listeners.iter().position(|slot| slot.is_none()) else {
             return Err(ENOMEM);
         };
-        self.uevent_listeners[index] = Some(UeventListener::new(portid, groups));
+        self.uevent_listeners[index] = Some(UeventListener::new_for_protocol(
+            protocol, portid, groups, groups_hi,
+        ));
         Ok(index as u32)
     }
 
+    /// Model a group subscription for a userspace `NETLINK_KOBJECT_UEVENT`
+    /// socket. The returned handle is the listener slot, not a fabricated
+    /// port ID.
+    pub fn uevent_listen(&mut self, portid: u32, groups: u32) -> Result<u32, i32> {
+        self.listen_for_protocol(NETLINK_KOBJECT_UEVENT, portid, groups, 0)
+    }
+
     /// `netlink_broadcast(..., portid=0, group=1, ...)` for one raw
-    /// payload. A full queue is recorded as a dropped delivery and is
-    /// reported as ENOBUFS when no other listener accepted the message.
+    /// payload on `NETLINK_KOBJECT_UEVENT`. A full queue is recorded as a
+    /// dropped delivery and is reported as ENOBUFS when no other listener
+    /// accepted the message.
     pub fn uevent_broadcast(&mut self, bytes: &[u8]) -> i32 {
         if self.uevent_socket.is_none() {
             return ENODEV;
         }
         // alloc_uevent_skb is lazy in the untagged broadcast loop: with
-        // no group-1 listener there is no allocation and the result is
+        // no group-1 uevent listener there is no allocation and the result is
         // ESRCH (normalized to success by the kobject caller).
-        if !self
-            .uevent_listeners
-            .iter()
-            .flatten()
-            .any(|listener| listener.groups & UEVENT_GROUP != 0)
-        {
+        if !self.uevent_listeners.iter().flatten().any(|listener| {
+            listener.protocol == NETLINK_KOBJECT_UEVENT && listener.groups & UEVENT_GROUP != 0
+        }) {
             return ESRCH;
         }
         let message = match UeventMessage::new(bytes) {
@@ -2032,7 +2109,7 @@ impl NetlinkSockets {
             let Some(listener) = slot else {
                 continue;
             };
-            if listener.groups & UEVENT_GROUP == 0 {
+            if listener.protocol != NETLINK_KOBJECT_UEVENT || listener.groups & UEVENT_GROUP == 0 {
                 continue;
             }
             if listener.len == UEVENT_QUEUE_LEN {
@@ -2056,27 +2133,37 @@ impl NetlinkSockets {
         }
     }
 
-    /// Change an existing subscription's group mask without replacing its
-    /// receive queue or port ID.
-    pub fn uevent_set_groups(&mut self, portid: u32, groups: u32) -> bool {
+    fn set_groups_for_protocol(
+        &mut self,
+        protocol: u32,
+        portid: u32,
+        groups: u32,
+        groups_hi: u32,
+    ) -> bool {
         if let Some(listener) = self
             .uevent_listeners
             .iter_mut()
             .flatten()
-            .find(|listener| listener.portid == portid)
+            .find(|listener| listener.protocol == protocol && listener.portid == portid)
         {
             listener.groups = groups;
+            listener.groups_hi = groups_hi;
             true
         } else {
             false
         }
     }
 
-    /// Remove a subscription and its queued messages during socket close.
-    pub fn uevent_unlisten(&mut self, portid: u32) -> bool {
+    /// Change an existing `NETLINK_KOBJECT_UEVENT` subscription's group mask
+    /// without replacing its receive queue or port ID.
+    pub fn uevent_set_groups(&mut self, portid: u32, groups: u32) -> bool {
+        self.set_groups_for_protocol(NETLINK_KOBJECT_UEVENT, portid, groups, 0)
+    }
+
+    fn unlisten_for_protocol(&mut self, protocol: u32, portid: u32) -> bool {
         let Some(index) = self.uevent_listeners.iter().position(|slot| {
             slot.as_ref()
-                .is_some_and(|listener| listener.portid == portid)
+                .is_some_and(|listener| listener.protocol == protocol && listener.portid == portid)
         }) else {
             return false;
         };
@@ -2084,21 +2171,28 @@ impl NetlinkSockets {
         true
     }
 
+    /// Remove a `NETLINK_KOBJECT_UEVENT` subscription and its queued messages
+    /// during socket close.
+    pub fn uevent_unlisten(&mut self, portid: u32) -> bool {
+        self.unlisten_for_protocol(NETLINK_KOBJECT_UEVENT, portid)
+    }
+
     pub fn uevent_queued(&self, portid: u32) -> usize {
         self.uevent_listeners
             .iter()
             .flatten()
-            .find(|listener| listener.portid == portid)
+            .find(|listener| {
+                listener.protocol == NETLINK_KOBJECT_UEVENT && listener.portid == portid
+            })
             .map_or(0, |listener| listener.len)
     }
 
-    /// Return a queued message in FIFO order without removing it.
+    /// Return a queued `NETLINK_KOBJECT_UEVENT` message in FIFO order without
+    /// removing it.
     pub fn uevent_message(&self, portid: u32, index: usize) -> Option<&[u8]> {
-        let listener = self
-            .uevent_listeners
-            .iter()
-            .flatten()
-            .find(|listener| listener.portid == portid)?;
+        let listener = self.uevent_listeners.iter().flatten().find(|listener| {
+            listener.protocol == NETLINK_KOBJECT_UEVENT && listener.portid == portid
+        })?;
         if index >= listener.len {
             return None;
         }
@@ -2106,13 +2200,12 @@ impl NetlinkSockets {
         Some(listener.queue[physical].as_bytes())
     }
 
-    /// Remove the oldest queued message for a listener.
-    pub fn uevent_pop(&mut self, portid: u32) -> Option<UeventMessage> {
+    fn pop_for_protocol(&mut self, protocol: u32, portid: u32) -> Option<UeventMessage> {
         let listener = self
             .uevent_listeners
             .iter_mut()
             .flatten()
-            .find(|listener| listener.portid == portid)?;
+            .find(|listener| listener.protocol == protocol && listener.portid == portid)?;
         if listener.len == 0 {
             return None;
         }
@@ -2123,6 +2216,11 @@ impl NetlinkSockets {
             listener.head = 0;
         }
         Some(message)
+    }
+
+    /// Remove the oldest queued message for a `NETLINK_KOBJECT_UEVENT` listener.
+    pub fn uevent_pop(&mut self, portid: u32) -> Option<UeventMessage> {
+        self.pop_for_protocol(NETLINK_KOBJECT_UEVENT, portid)
     }
 
     pub fn uevent_dropped(&self) -> usize {

@@ -2854,7 +2854,7 @@ fn membership_list_tracks_group_storage_and_short_inputs() {
     let initial = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
     assert_eq!(initial.required_len, 0);
     assert_eq!(initial.copy_len, 0);
-    assert_eq!(initial.bytes, [0; 4]);
+    assert_eq!(initial.bytes, [0; 8]);
 
     // A zero-group bind does not allocate the group array.
     sockets.user_bind(fd, address(100, 0)).unwrap();
@@ -2871,7 +2871,7 @@ fn membership_list_tracks_group_storage_and_short_inputs() {
     let after_invalid = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
     assert_eq!(after_invalid.required_len, 4);
     assert_eq!(after_invalid.copy_len, 4);
-    assert_eq!(after_invalid.bytes, [0; 4]);
+    assert_eq!(after_invalid.bytes, [0; 8]);
     assert_eq!(
         sockets.user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 33),
         Err(EINVAL)
@@ -2884,7 +2884,10 @@ fn membership_list_tracks_group_storage_and_short_inputs() {
         .user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 3)
         .unwrap();
     let groups = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
-    assert_eq!(u32::from_le_bytes(groups.bytes), 0b101);
+    assert_eq!(
+        u32::from_le_bytes(groups.bytes[..4].try_into().unwrap()),
+        0b101
+    );
     assert_eq!(groups.copy_len, 4);
     assert_eq!(groups.required_len, 4);
 
@@ -2895,12 +2898,15 @@ fn membership_list_tracks_group_storage_and_short_inputs() {
         .user_setsockopt(fd, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, 32)
         .unwrap();
     let high = sockets.user_list_memberships(fd, SOL_NETLINK, 4).unwrap();
-    assert_eq!(u32::from_le_bytes(high.bytes), 0x8000_0004);
+    assert_eq!(
+        u32::from_le_bytes(high.bytes[..4].try_into().unwrap()),
+        0x8000_0004
+    );
 
     let short = sockets.user_list_memberships(fd, SOL_NETLINK, 3).unwrap();
     assert_eq!(short.required_len, 4);
     assert_eq!(short.copy_len, 0);
-    assert_eq!(short.bytes, [0; 4]);
+    assert_eq!(short.bytes, [0; 8]);
     let empty = sockets.user_list_memberships(fd, SOL_NETLINK, 0).unwrap();
     assert_eq!(empty.required_len, 4);
     assert_eq!(empty.copy_len, 0);
@@ -2927,7 +2933,7 @@ fn membership_list_preserves_allocation_after_failed_bind() {
         .unwrap();
     assert_eq!(after_collision.required_len, 4);
     assert_eq!(after_collision.copy_len, 4);
-    assert_eq!(after_collision.bytes, [0; 4]);
+    assert_eq!(after_collision.bytes, [0; 8]);
 }
 
 #[test]

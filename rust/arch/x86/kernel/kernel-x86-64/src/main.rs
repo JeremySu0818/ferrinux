@@ -40700,8 +40700,9 @@ impl InitSyscallSink {
         };
         // SAFETY: the sole BSP init syscall owner; no callback is made while
         // changing the socket's subscription mask.
+        let cred = f_current_cred();
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        match netlinks.user_setsockopt(fd, level, optname, group) {
+        match netlinks.user_setsockopt_with_cred(fd, level, optname, group, &cred) {
             Ok(()) => 0,
             Err(error) => i64::from(error),
         }
@@ -40779,7 +40780,7 @@ impl InitSyscallSink {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the length field was checked again immediately before
-            // this unaligned write.  The bounded list result is at most four
+            // this unaligned write.  The bounded list result is at most eight
             // bytes, so the conversion is exact.
             unsafe { user_alias(optlen).write_unaligned(option.required_len as i32) };
             return result;
@@ -41356,10 +41357,11 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
         // SAFETY: checked mapped bytes, unaligned integer-only C record.
         let address = unsafe { user_alias(address).cast::<SockAddrNl>().read_unaligned() };
+        let cred = f_current_cred();
         // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         netlinks
-            .user_bind(fd, address)
+            .user_bind_with_cred(fd, address, &cred)
             .map_or_else(i64::from, |()| 0)
     }
 

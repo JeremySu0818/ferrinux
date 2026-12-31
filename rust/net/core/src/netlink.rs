@@ -366,13 +366,14 @@ pub struct UserTimeoutOption {
     pub len: usize,
 }
 
-/// The bounded `NETLINK_LIST_MEMBERSHIPS` result.  The registered uevent
-/// protocol has at most one 32-bit group word.  `copy_len` counts complete
-/// words that fit in the caller's input buffer; `required_len` is the aligned
-/// size that Linux writes back through `optlen`, including on a data fault.
+/// The bounded `NETLINK_LIST_MEMBERSHIPS` result.  Supports up to two 32-bit
+/// group words (64 groups, covering both `NETLINK_KOBJECT_UEVENT`'s 32 and
+/// `NETLINK_ROUTE`'s `RTNLGRP_MAX = 39`).  `copy_len` counts complete words
+/// that fit in the caller's input buffer; `required_len` is the aligned size
+/// that Linux writes back through `optlen`, including on a data fault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UserMembershipList {
-    pub bytes: [u8; 4],
+    pub bytes: [u8; 8],
     pub copy_len: usize,
     pub required_len: usize,
 }
@@ -437,8 +438,11 @@ pub struct UserNetlinkSocket {
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,
+    /// Upper 32 group bits (groups 33..=64, covering `RTNLGRP_MAX = 39`).
+    /// `bind()` replaces only the low 32 bits (`groups`), preserving this word.
+    pub groups_hi: u32,
     /// `nlk->ngroups`: zero before group storage is published, then 32 for
-    /// the registered uevent protocol.  This is distinct from the mask.
+    /// `NETLINK_KOBJECT_UEVENT` or `RTNLGRP_MAX` (39) for `NETLINK_ROUTE`.
     pub ngroups: u32,
     /// `NETLINK_F_CAP_ACK`, controlling error-ACK payload capping.
     pub cap_ack: bool,
