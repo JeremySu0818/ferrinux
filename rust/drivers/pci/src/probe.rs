@@ -1465,7 +1465,7 @@ pub struct Fixup {
     pub device: u16,
     pub class: u32,
     pub class_shift: u32,
-    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI, 8 = VIA, 9 = VT82C686
+    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI, 8 = VIA, 9 = VT82C686, 10 = VT8235
 }
 
 pub const FIXUP_VIDEO: u8 = 0;
@@ -1476,11 +1476,13 @@ pub const FIXUP_ICH6_LPC: u8 = 6;
 pub const FIXUP_ALI7101_ACPI: u8 = 7;
 pub const FIXUP_VT82C586_ACPI: u8 = 8;
 pub const FIXUP_VT82C686_ACPI: u8 = 9;
+pub const FIXUP_VT8235_ACPI: u8 = 10;
 pub const PCI_VENDOR_ID_AL: u16 = 0x10b9;
 pub const PCI_VENDOR_ID_VIA: u16 = 0x1106;
 pub const ALI7101_ACPI_DECLARED: [u16; 1] = [0x7101];
 pub const VT82C586_ACPI_DECLARED: [u16; 1] = [0x3040];
 pub const VT82C686_ACPI_DECLARED: [u16; 1] = [0x3057];
+pub const VT8235_ACPI_DECLARED: [u16; 1] = [0x3177];
 pub const PIIX4_ACPI_DECLARED: [u16; 2] = [0x7113, 0x719b];
 pub const ICH4_LPC_DECLARED: [u16; 10] = [
     0x2410, 0x2420, 0x2440, 0x244c, 0x2480, 0x248c, 0x24c0, 0x24cc, 0x24d0, 0x25a1,
@@ -1499,16 +1501,16 @@ pub const ICH7_LPC_DECLARED: [u16; 13] = [
 ];
 /// The model's bounded HEADER section: the video CLASS entry first, then
 /// the vendor/device groups in quirks.c declaration order (ALI M7101,
-/// PIIX4, ICH4, ICH6, ICH7, VIA VT82C586, VT82C686). Other upstream sections
-/// remain outside this model; the exact IDs do not overlap in the golden device set.
-pub const HEADER_FIXUPS: [Fixup; 31] = {
+/// PIIX4, ICH4, ICH6, ICH7, VIA VT82C586, VT82C686, VT8235). Other upstream
+/// sections remain outside this model; the exact IDs do not overlap in the golden device set.
+pub const HEADER_FIXUPS: [Fixup; 32] = {
     let mut tab = [Fixup {
         vendor: 0,
         device: 0,
         class: 0,
         class_shift: 0,
         hook: 0,
-    }; 31];
+    }; 32];
     tab[0] = Fixup {
         vendor: 0xffff, // (u16)PCI_ANY_ID
         device: 0xffff,
@@ -1597,6 +1599,18 @@ pub const HEADER_FIXUPS: [Fixup; 31] = {
             class: 0xffff_ffff,
             class_shift: 0,
             hook: FIXUP_VT82C686_ACPI,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < VT8235_ACPI_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: PCI_VENDOR_ID_VIA,
+            device: VT8235_ACPI_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_VT8235_ACPI,
         };
         i += 1;
         k += 1;
@@ -1942,6 +1956,46 @@ fn quirk_vt82c686_acpi(
         16,
         PCI_BRIDGE_RESOURCES + 2,
         b"vt82c686 SMB",
+    );
+}
+
+/// ≙ `quirk_vt8235_acpi` (quirks.c:1053-1058): the VT8235 PM and SMB regions
+/// are claimed in pinned order through the shared region operation.
+#[allow(clippy::too_many_arguments)]
+fn quirk_vt8235_acpi(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x88,
+        128,
+        PCI_BRIDGE_RESOURCES,
+        b"vt8235 PM",
+    );
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0xd0,
+        16,
+        PCI_BRIDGE_RESOURCES + 1,
+        b"vt8235 SMB",
     );
 }
 
@@ -2388,6 +2442,7 @@ pub fn pci_fixup_device_header(
                 FIXUP_ALI7101_ACPI => quirk_ali7101_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_VT82C586_ACPI => quirk_vt82c586_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_VT82C686_ACPI => quirk_vt82c686_acpi(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_VT8235_ACPI => quirk_vt8235_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH4_LPC => quirk_ich4_lpc_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH6_LPC => quirk_ich6_lpc(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH7_LPC => quirk_ich7_lpc(o, t, tree, io, slot_i, bus, devfn),
@@ -3644,6 +3699,49 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn vt8235_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc188, 2) => 0x0600,
+            (0xc1d0, 2) => 0x0680,
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn vt8235_declared_fixup_preserves_region_error_responses() {
+        let normal = run_ich_case_for_vendor(0x1106, 0x3177, vt8235_in, None);
+        let expected = Vec::from([
+            (b"vt8235 PM".to_vec(), 0x600, 0x67f),
+            (b"vt8235 SMB".to_vec(), 0x680, 0x68f),
+        ]);
+        assert_eq!(normal.0.fixups_run, 1);
+        assert_eq!(ich_claims(&normal.1), expected);
+        let pm = normal.0.devs[0].res[PCI_BRIDGE_RESOURCES];
+        let smb = normal.0.devs[0].res[PCI_BRIDGE_RESOURCES + 1];
+        assert_eq!(normal.2.parent(pm.rid), normal.0.wins[0]);
+        assert_eq!(normal.2.parent(smb.rid), normal.0.wins[0]);
+        for (reg, expected) in [
+            (
+                0x88,
+                Vec::from([
+                    (b"vt8235 PM".to_vec(), 0xff80, 0xffff),
+                    (b"vt8235 SMB".to_vec(), 0x680, 0x68f),
+                ]),
+            ),
+            (
+                0xd0,
+                Vec::from([
+                    (b"vt8235 PM".to_vec(), 0x600, 0x67f),
+                    (b"vt8235 SMB".to_vec(), 0xfff0, 0xffff),
+                ]),
+            ),
+        ] {
+            let error = run_ich_case_for_vendor(0x1106, 0x3177, vt8235_in, Some((reg, 2)));
+            assert_eq!(error.0.fixups_run, 1);
+            assert_eq!(ich_claims(&error.1), expected);
+        }
     }
 
     fn via82c686_in(port: u16, len: u8) -> u32 {

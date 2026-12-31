@@ -1,0 +1,17 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81945f20
+Breakpoint 2 at 0xffffffff81971480
+Breakpoint 3 at 0xffffffff81945e80
+Breakpoint 4 at 0xffffffff81241990
+PCI_ID_READ injected-VIA-8235
+VT8235_ACPI entered devfn=0xf8
+PCI_CLAIM resource=0x600-0x67f name=vt8235 PM
+PCI_CLAIM resource=0x680-0x68f name=vt8235 SMB
+[Inferior 1 (process 1) killed]

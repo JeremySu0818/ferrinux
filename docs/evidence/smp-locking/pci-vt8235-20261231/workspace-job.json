@@ -1,0 +1,23 @@
+{
+  "id": "08ab31924c1c",
+  "state": "passed",
+  "started": 1798695892.8560605,
+  "head": "b0efd254d0923e7df452f3bddf7590069b35e960",
+  "snapshot": "live",
+  "why": "Run VT8235 declaration workspace gate",
+  "work": "Prepare the VT8235 differential record and candidate image while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-vt8235-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-vt8235-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1788044,
+  "exit": 0,
+  "ended": 1798695900.344634,
+  "delivered_at": 1798695900.4464548
+}

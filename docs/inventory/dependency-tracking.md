@@ -628,9 +628,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   tests) and final Q35 matrix job `bad3ef7d63de` (20/20, no retries). The bounded
   VIA VT82C686 LPC declaration is verified on image `5f8d1204…` with workspace
   job `441995c4f950` (2,487 tests) and final Q35 matrix job `eac35b700c08`
-  (20/20, no retries). Other ICH variants and header fixups (including Asus
-  SMBus and VT8235) and other
-  configuration/header paths remain open; `smp` stays `recheck`. Evidence:
+  (20/20, no retries). The bounded VIA VT8235 LPC declaration is verified on
+  image `10cf69ef…` with workspace job `08ab31924c1c` (2,487 tests) and final
+  Q35 matrix job `c03a37028cb5` (20/20, no retries). Other ICH variants and
+  header fixups (including Asus SMBus) and other configuration/header paths
+  remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/pci-command-error-20261231/`,
   `docs/evidence/smp-locking/pci-capability-error-20261231/`,
   `docs/evidence/smp-locking/pci-video-error-20261231/`,
@@ -642,8 +644,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/pci-ich-error-20261231/`,
   `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`,
   `docs/evidence/smp-locking/pci-ali7101-20261231/`,
-  `docs/evidence/smp-locking/pci-via82c586-20261231/`, and
-  `docs/evidence/smp-locking/pci-via82c686-20261231/`.
+  `docs/evidence/smp-locking/pci-via82c586-20261231/`,
+  `docs/evidence/smp-locking/pci-via82c686-20261231/`, and
+  `docs/evidence/smp-locking/pci-vt8235-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

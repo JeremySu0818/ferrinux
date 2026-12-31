@@ -1,0 +1,28 @@
+{
+  "verdict": "DIFF-PASS for the bounded VIA VT8235 LPC declaration operation",
+  "reference": {
+    "kind": "controlled ID-injected pinned Linux v7.3.9 Q35 gdb probes",
+    "id_injected": "0x31771106",
+    "normal": {"job": "7b68739c257b", "exit": 4, "reason": "intentional GDB kill after capture", "claims": [["vt8235 PM", "0x600", "0x67f"], ["vt8235 SMB", "0x680", "0x68f"]]},
+    "smb_error": {"job": "c200d43d2827", "exit": 4, "reason": "intentional GDB kill after capture", "claims": [["vt8235 PM", "0x600", "0x67f"], ["vt8235 SMB", "0xfff0", "0xffff"]]}
+  },
+  "rust": {
+    "kind": "host regression through pci_fixup_device_header",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal_claims": [["vt8235 PM", "0x600", "0x67f"], ["vt8235 SMB", "0x680", "0x68f"]],
+    "resource_parent_checked": true,
+    "word_errors": {
+      "0x88": [["vt8235 PM", "0xff80", "0xffff"], ["vt8235 SMB", "0x680", "0x68f"]],
+      "0xd0": [["vt8235 PM", "0x600", "0x67f"], ["vt8235 SMB", "0xfff0", "0xffff"]]
+    }
+  },
+  "image_sha256": "10cf69efd00b2b4185755eb36e6a478fb014b80ba9d92c92dfa48446ca5bf3e3",
+  "workspace_job": "08ab31924c1c",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "c03a37028cb5",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Bounded VIA VT8235 declaration and two region claims with controlled ID injection. Natural VIA hardware, a VT8235-specific Rust VM fault-injection differential, other header fixups including Asus SMBus, and general PCI parity remain unclaimed."
+}

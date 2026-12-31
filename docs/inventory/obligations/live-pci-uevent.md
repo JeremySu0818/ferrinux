@@ -133,8 +133,15 @@ all three region errors. Image `5f8d1204…`, workspace job `441995c4f950`
 (2,487 tests), and final Q35 matrix job `eac35b700c08` (20/20, no retries).
 Evidence: `docs/evidence/smp-locking/pci-via82c686-20261231/`.
 
+VT8235 follow-up: the declaration and both PM/SMB claims are implemented through
+live dispatch. A controlled ID-injected pinned probe observed `0x600..0x67f`
+and `0x680..0x68f`; Rust regressions also cover both word-error ranges and
+resource parentage. Image `10cf69ef…`, workspace job `08ab31924c1c` (2,487
+tests), and final Q35 matrix job `c03a37028cb5` (20/20, no retries). Evidence:
+`docs/evidence/smp-locking/pci-vt8235-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
-other ICH variants and header fixups (including Asus SMBus and VT8235), other
+other ICH variants and header fixups (including Asus SMBus), other
 configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
