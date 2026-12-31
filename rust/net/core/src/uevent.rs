@@ -9,7 +9,7 @@
 //! families and blocking waits remain separate runtime obligations; large
 //! messages use the owned storage in `owned.rs`.
 
-use crate::credential::{capable, ns_capable, CAP_NET_ADMIN, CAP_NET_RAW};
+use crate::credential::{capable, ns_capable, CAP_NET_ADMIN, CAP_NET_RAW, CAP_SYS_ADMIN};
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
@@ -31,7 +31,10 @@ pub const UEVENT_GROUP: u32 = 1;
 /// own kobject producer emits only group 1.
 pub const NETLINK_GROUP_COUNT: u32 = 32;
 /// The pinned oversized-uevent extended-error string, including its NUL.
-const UEVENT_EXT_MSG: &[u8; 23] = b"uevent message too big\0";
+const UEVENT_EXT_MSG: &[u8] = b"uevent message too big\0";
+/// The pinned `uevent_net_rcv_skb` (`lib/kobject_uevent.c:757`) capability
+/// extended-error string, including its NUL.
+const UEVENT_CAP_EXT_MSG: &[u8] = b"missing CAP_SYS_ADMIN capability\0";
 /// First deterministic negative candidate; Linux's randomized range ends at
 /// -4097 and reserves -4096 as its rover sentinel.
 pub const AUTOBIND_ROVER_START: i32 = -4097;
@@ -86,7 +89,7 @@ pub struct UserRecv {
 #[derive(Clone, Copy, Debug)]
 struct AckError {
     code: i32,
-    ext_message: Option<&'static [u8; 23]>,
+    ext_message: Option<&'static [u8]>,
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {
@@ -430,7 +433,7 @@ impl NetlinkSockets {
     /// lowest available fd (the init task already owns fds 0, 1 and 2).
     /// Other protocol families and netlink protocols remain unsupported.
     pub fn user_socket(&mut self, family: u32, kind: u32, protocol: u32) -> Result<u32, i32> {
-        self.user_socket_impl(family, kind, protocol, None)
+        self.user_socket_impl(family, kind, protocol, None, Cred::root())
     }
 
     /// Create a socket while reserving descriptors owned by another init-task
@@ -443,7 +446,20 @@ impl NetlinkSockets {
         protocol: u32,
         reserved: &[u32],
     ) -> Result<u32, i32> {
-        self.user_socket_impl(family, kind, protocol, Some(reserved))
+        self.user_socket_impl(family, kind, protocol, Some(reserved), Cred::root())
+    }
+
+    /// Create a socket while recording the opener's credential (`sock->file->f_cred`)
+    /// for `__netlink_ns_capable` checks (`net/netlink/af_netlink.c:849-854`).
+    pub fn user_socket_with_reserved_and_cred(
+        &mut self,
+        family: u32,
+        kind: u32,
+        protocol: u32,
+        reserved: &[u32],
+        file_cred: Cred,
+    ) -> Result<u32, i32> {
+        self.user_socket_impl(family, kind, protocol, Some(reserved), file_cred)
     }
 
     fn user_socket_impl(
@@ -452,6 +468,7 @@ impl NetlinkSockets {
         kind: u32,
         protocol: u32,
         reserved: Option<&[u32]>,
+        file_cred: Cred,
     ) -> Result<u32, i32> {
         let allowed = SOCK_TYPE_MASK | SOCK_CLOEXEC | SOCK_NONBLOCK;
         if kind & !allowed != 0 {
@@ -521,6 +538,7 @@ impl NetlinkSockets {
             debug: false,
             mark: 0,
             user_ns: UserNamespace::initial(),
+            file_cred,
             sndbuf: NETLINK_SNDBUF as i32,
             userlocks: 0,
             linger_on: false,
@@ -627,6 +645,18 @@ impl NetlinkSockets {
     /// disconnects; AF_NETLINK autobinds if needed and saves the peer and the
     /// one-based group index, matching netlink_connect.
     pub fn user_connect(&mut self, fd: u32, address: SockAddrNl) -> Result<(), i32> {
+        self.user_connect_with_cred(fd, address, &Cred::root())
+    }
+
+    /// Connect with an explicit caller credential, enforcing
+    /// `netlink_allowed(sock, NL_CFG_F_NONROOT_SEND)` (`af_netlink.c:1109-1111`)
+    /// before autobinding whenever `nl_groups != 0 || nl_pid != 0`.
+    pub fn user_connect_with_cred(
+        &mut self,
+        fd: u32,
+        address: SockAddrNl,
+        cred: &Cred,
+    ) -> Result<(), i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
         if address.family == AF_UNSPEC as u16 {
@@ -638,6 +668,14 @@ impl NetlinkSockets {
         }
         if address.family != AF_NETLINK as u16 {
             return Err(EINVAL);
+        }
+        // Neither NETLINK_KOBJECT_UEVENT nor NETLINK_ROUTE sets
+        // NL_CFG_F_NONROOT_SEND, so connecting to a nonzero port ID or group
+        // requires CAP_NET_ADMIN in the socket's network user namespace.
+        if (address.groups != 0 || address.pid != 0)
+            && !ns_capable(cred, socket.user_ns, CAP_NET_ADMIN)
+        {
+            return Err(EPERM);
         }
         if !socket.bound {
             self.user_bind(fd, SockAddrNl::kernel())?;
@@ -882,12 +920,12 @@ impl NetlinkSockets {
         packet: &dyn MessageSource,
         kobj: &mut KobjectTable,
     ) -> Result<usize, i32> {
-        self.user_sendmsg_scattered_impl(fd, destination, packet, kobj, None)
+        self.user_sendmsg_scattered_impl(fd, destination, true, packet, kobj, None)
     }
 
-    /// Send with an explicit credential snapshot for route capability checks.
-    /// Existing uevent callers retain the original API; the payload uses this
-    /// entry so the credential is captured at the syscall boundary.
+    /// Send with an explicit credential snapshot for capability checks.
+    /// Existing callers retain the original API; the syscall boundary passes
+    /// whether `msg_name` was explicit via [`Self::user_sendmsg_scattered_with_cred_and_dst`].
     pub fn user_sendmsg_scattered_with_cred(
         &mut self,
         fd: u32,
@@ -896,13 +934,35 @@ impl NetlinkSockets {
         kobj: &mut KobjectTable,
         cred: &Cred,
     ) -> Result<usize, i32> {
-        self.user_sendmsg_scattered_impl(fd, destination, packet, kobj, Some(cred))
+        self.user_sendmsg_scattered_impl(fd, destination, true, packet, kobj, Some(cred))
+    }
+
+    /// Send with explicit caller credential and whether `msg_namelen != 0`
+    /// (`NETLINK_SKB_DST`, `af_netlink.c:1872-1889`).
+    pub fn user_sendmsg_scattered_with_cred_and_dst(
+        &mut self,
+        fd: u32,
+        destination: SockAddrNl,
+        explicit_destination: bool,
+        packet: &dyn MessageSource,
+        kobj: &mut KobjectTable,
+        cred: &Cred,
+    ) -> Result<usize, i32> {
+        self.user_sendmsg_scattered_impl(
+            fd,
+            destination,
+            explicit_destination,
+            packet,
+            kobj,
+            Some(cred),
+        )
     }
 
     fn user_sendmsg_scattered_impl(
         &mut self,
         fd: u32,
         destination: SockAddrNl,
+        explicit_destination: bool,
         packet: &dyn MessageSource,
         kobj: &mut KobjectTable,
         cred: Option<&Cred>,
@@ -918,6 +978,20 @@ impl NetlinkSockets {
             return Err(EINVAL);
         }
         let destination_group = group_index(destination.groups);
+        let effective_cred = match cred {
+            Some(cred) => *cred,
+            None => task::current_cred().unwrap_or_else(|_| Cred::root()),
+        };
+        // netlink_sendmsg (af_netlink.c:1881-1884): explicit destinations with
+        // nonzero group or port ID require netlink_allowed(NL_CFG_F_NONROOT_SEND)
+        // before autobind; connected destinations (msg_namelen == 0) were
+        // already authorized at connect().
+        if explicit_destination
+            && (destination_group != 0 || destination.pid != 0)
+            && !ns_capable(&effective_cred, socket.user_ns, CAP_NET_ADMIN)
+        {
+            return Err(EPERM);
+        }
         if !socket.bound {
             self.user_bind(fd, SockAddrNl::kernel())?;
         }
@@ -967,34 +1041,46 @@ impl NetlinkSockets {
             let mut error = 0;
             let mut ext_message = None;
             if flags & NLM_F_REQUEST != 0 && kind >= NLMSG_MIN_TYPE {
-                let mut gathered = [0u8; kobject::UEVENT_BUFFER_SIZE];
-                let mut message = [0u8; kobject::UEVENT_BUFFER_SIZE];
-                let appended = if remaining <= gathered.len() {
-                    // Import the complete remaining skb before changing the
-                    // sequence.  The closure is then an infallible kernel copy.
-                    packet.copy_to(offset, &mut gathered[..remaining])?;
-                    kobj.append_uevent_seqnum_from(remaining, &mut message, |dst| {
-                        dst.copy_from_slice(&gathered[..remaining]);
-                    })
+                // uevent_net_rcv_skb (lib/kobject_uevent.c:756-760) +
+                // __netlink_ns_capable (af_netlink.c:849-854): require
+                // CAP_SYS_ADMIN on the sender, and also on the socket opener
+                // unless NETLINK_SKB_DST (explicit destination) was set.
+                let opener_ok = explicit_destination
+                    || ns_capable(&socket.file_cred, socket.user_ns, CAP_SYS_ADMIN);
+                let sender_ok = ns_capable(&effective_cred, socket.user_ns, CAP_SYS_ADMIN);
+                if !(opener_ok && sender_ok) {
+                    error = EPERM;
+                    ext_message = Some(UEVENT_CAP_EXT_MSG);
                 } else {
-                    // The pinned size check fails before skb_copy_expand.  No
-                    // data copy is needed on this branch.
-                    kobj.append_uevent_seqnum_from(remaining, &mut message, |_| {})
-                };
-                match appended {
-                    Ok(end) => {
-                        let result = self.uevent_broadcast(&message[NLMSG_HDRLEN..end]);
-                        if !matches!(result, ESRCH | ENOBUFS) {
-                            error = result;
+                    let mut gathered = [0u8; kobject::UEVENT_BUFFER_SIZE];
+                    let mut message = [0u8; kobject::UEVENT_BUFFER_SIZE];
+                    let appended = if remaining <= gathered.len() {
+                        // Import the complete remaining skb before changing the
+                        // sequence.  The closure is then an infallible kernel copy.
+                        packet.copy_to(offset, &mut gathered[..remaining])?;
+                        kobj.append_uevent_seqnum_from(remaining, &mut message, |dst| {
+                            dst.copy_from_slice(&gathered[..remaining]);
+                        })
+                    } else {
+                        // The pinned size check fails before skb_copy_expand.  No
+                        // data copy is needed on this branch.
+                        kobj.append_uevent_seqnum_from(remaining, &mut message, |_| {})
+                    };
+                    match appended {
+                        Ok(end) => {
+                            let result = self.uevent_broadcast(&message[NLMSG_HDRLEN..end]);
+                            if !matches!(result, ESRCH | ENOBUFS) {
+                                error = result;
+                            }
                         }
-                    }
-                    Err(errno) => {
-                        error = errno;
-                        if errno == EINVAL {
-                            // append_uevent_seqnum_from returns EINVAL only for
-                            // the pinned UEVENT_BUFFER_SIZE overflow, whose
-                            // extended-error producer is this exact string.
-                            ext_message = Some(UEVENT_EXT_MSG);
+                        Err(errno) => {
+                            error = errno;
+                            if errno == EINVAL {
+                                // append_uevent_seqnum_from returns EINVAL only for
+                                // the pinned UEVENT_BUFFER_SIZE overflow, whose
+                                // extended-error producer is this exact string.
+                                ext_message = Some(UEVENT_EXT_MSG);
+                            }
                         }
                     }
                 }

@@ -41020,9 +41020,10 @@ impl InitSyscallSink {
         let result = {
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
             let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-            netlinks.user_sendmsg_scattered_with_cred(
+            netlinks.user_sendmsg_scattered_with_cred_and_dst(
                 fd,
                 destination,
+                raw_len != 0,
                 &packet,
                 kobj,
                 &f_current_cred(),
@@ -41306,14 +41307,16 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
 
     fn socket(&mut self, family: u64, kind: u64, protocol: u64) -> i64 {
         let (reserved, reserved_len) = Self::reserved_file_fds();
+        let cred = f_current_cred();
         // SAFETY: the init syscall runs on the BSP with exclusive access to
         // the boot netlink state; no other actor mutates it at this point.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        match netlinks.user_socket_with_reserved(
+        match netlinks.user_socket_with_reserved_and_cred(
             family as u32,
             kind as u32,
             protocol as u32,
             &reserved[..reserved_len],
+            cred,
         ) {
             Ok(fd) => fd as i64,
             Err(error) => error as i64,
@@ -41406,6 +41409,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             return i64::from(net_core::uevent::EINVAL);
         }
         let family = u16::from_le_bytes([raw[0], raw[1]]);
+        let cred = f_current_cred();
         // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         if family == net_core::netlink::AF_UNSPEC as u16 {
@@ -41416,7 +41420,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 groups: 0,
             };
             return netlinks
-                .user_connect(fd, unspecified)
+                .user_connect_with_cred(fd, unspecified, &cred)
                 .map_or_else(i64::from, |()| 0);
         }
         if family != net_core::netlink::AF_NETLINK as u16 {
@@ -41432,7 +41436,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             groups: u32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
         };
         netlinks
-            .user_connect(fd, address)
+            .user_connect_with_cred(fd, address, &cred)
             .map_or_else(i64::from, |()| 0)
     }
 
@@ -41502,9 +41506,10 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         let result = {
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
             let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-            netlinks.user_sendmsg_scattered_with_cred(
+            netlinks.user_sendmsg_scattered_with_cred_and_dst(
                 fd,
                 destination,
+                raw_len != 0,
                 &packet,
                 kobj,
                 &f_current_cred(),

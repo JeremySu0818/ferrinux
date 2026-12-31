@@ -6,7 +6,7 @@
 //! only place that reads and writes these records in identity-mapped user
 //! memory. Raw owned-message block management is confined to `owned.rs`.
 
-use fs_core::permission::UserNamespace;
+use fs_core::permission::{Cred, UserNamespace};
 
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;
@@ -421,6 +421,8 @@ pub struct UserNetlinkSocket {
     pub mark: u32,
     /// `sock_net(sk)->user_ns`; initial namespace at boot.
     pub user_ns: UserNamespace,
+    /// `sock->file->f_cred` captured at socket creation for `__netlink_ns_capable`.
+    pub file_cred: Cred,
     /// `sk_sndbuf` in bytes, including the pinned doubling/minimum rules.
     pub sndbuf: i32,
     /// `sk_userlocks`; `SOCK_SNDBUF_LOCK` is set by `SO_SNDBUF`.

@@ -254,7 +254,9 @@
         "docs/evidence/smp-locking/pci-vt8235-20261231/",
         "docs/evidence/smp-locking/pci-vt8237-20261231/",
         "docs/evidence/smp-locking/socket-boundary-20261231/",
-        "dist/build-record-socket-boundary-20261231.json"
+        "dist/build-record-socket-boundary-20261231.json",
+        "docs/evidence/smp-locking/netlink-nonroot-send-20261231/",
+        "dist/build-record-netlink-nonroot-send-20261231.json"
       ]
     },
     "security": {
