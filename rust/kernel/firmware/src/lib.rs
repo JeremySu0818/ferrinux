@@ -115,6 +115,20 @@ pub struct FwFile {
     pub name_len: usize,
     pub offset: usize,
     pub len: usize,
+    /// Archive identity used by `find_link` history.  It is not sufficient for
+    /// current VFS identity: ordinary entries can reuse it and a trailer starts
+    /// a new hash epoch.
+    pub ino: u32,
+    pub major: u32,
+    pub minor: u32,
+    pub mode: u32,
+    /// Unique current-inode identity within this table.  Hardlinks inherit this
+    /// value; separately opened ordinary files never share it.
+    pub inode_id: u64,
+    /// Number of retained regular paths linked to this inode.
+    pub nlink: u32,
+    /// Whether another retained regular path shares this inode.
+    pub linked: bool,
 }
 
 impl FwFile {
@@ -124,6 +138,13 @@ impl FwFile {
             name_len: 0,
             offset: 0,
             len: 0,
+            ino: 0,
+            major: 0,
+            minor: 0,
+            mode: 0,
+            inode_id: 0,
+            nlink: 0,
+            linked: false,
         }
     }
 }
@@ -139,6 +160,10 @@ pub struct FwTable {
     pub archive_len: usize,
     /// The first pinned parser error, including any name diagnostic location.
     pub failure: Option<InitramfsFailure>,
+    /// Allocator for current-inode identities.  Zero is reserved for an
+    /// unassigned `FwFile`; allocated identities are never reused by this
+    /// bounded table, so slot reuse cannot merge unrelated files.
+    pub next_inode_id: u64,
 }
 
 impl FwTable {
@@ -149,6 +174,7 @@ impl FwTable {
             checksum_error: false,
             archive_len: 0,
             failure: None,
+            next_inode_id: 1,
         }
     }
 
@@ -243,7 +269,7 @@ fn file_index(table: &FwTable, name: &[u8]) -> Option<usize> {
 }
 
 /// Remove a stale regular-file candidate when a later non-regular entry takes
-/// the same path. Hardlink identity is outside this bounded nlink == 1 path.
+/// the same path.  Type cleanup is independent of the entry's link count.
 fn remove_file(table: &mut FwTable, name: &[u8]) {
     if let Some(index) = file_index(table, name) {
         for i in index..table.n_files - 1 {
@@ -252,21 +278,227 @@ fn remove_file(table: &mut FwTable, name: &[u8]) {
         table.files[table.n_files - 1] = None;
         table.n_files -= 1;
     }
+    refresh_link_counts(table);
 }
 
 /// Publish one regular file, replacing an existing same-name entry just as
 /// the pinned O_TRUNC open does. A replacement does not consume a new slot.
-fn store_file(table: &mut FwTable, file: FwFile) -> Result<(), i32> {
+fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
     if let Some(index) = file_index(table, &file.name[..file.name_len]) {
+        let existing = table.files[index].unwrap();
+        // O_TRUNC on an existing path changes its current inode, not just this
+        // directory entry.  Current inode IDs, rather than archive numbers,
+        // identify all paths which must observe the new body.
+        for i in 0..table.n_files {
+            if let Some(other) = table.files[i] {
+                if same_inode(&other, &existing) {
+                    table.files[i] = Some(FwFile {
+                        offset: file.offset,
+                        len: file.len,
+                        ..other
+                    });
+                }
+            }
+        }
+        // Opening an existing path truncates its current inode; it does not
+        // replace that inode with the new header's identity.
+        file.ino = existing.ino;
+        file.major = existing.major;
+        file.minor = existing.minor;
+        file.mode = existing.mode;
+        file.inode_id = existing.inode_id;
+        file.nlink = existing.nlink;
+        file.linked = existing.linked;
         table.files[index] = Some(file);
+        refresh_link_counts(table);
         return Ok(());
     }
     if table.n_files >= FW_TABLE_MAX {
         return Err(ENOSPC);
     }
+    // A nonzero ID is inherited by a successful hardlink.  Ordinary new paths
+    // always receive a fresh ID, even when their newc header identity repeats.
+    if file.inode_id == 0 {
+        file.inode_id = alloc_inode_id(table)?;
+    }
+    file.nlink = 1;
+    file.linked = false;
     table.files[table.n_files] = Some(file);
     table.n_files += 1;
+    refresh_link_counts(table);
     Ok(())
+}
+
+fn same_file_type(a: u32, b: u32) -> bool {
+    (a ^ b) & 0o170000 == 0
+}
+
+fn same_inode(a: &FwFile, b: &FwFile) -> bool {
+    a.inode_id != 0 && a.inode_id == b.inode_id
+}
+
+fn alloc_inode_id(table: &mut FwTable) -> Result<u64, i32> {
+    let id = table.next_inode_id;
+    if id == 0 {
+        return Err(ENOMEM);
+    }
+    table.next_inode_id = id.checked_add(1).ok_or(ENOMEM)?;
+    Ok(id)
+}
+
+/// Recompute the retained regular-path relationship after every directory
+/// mutation.  The archive header's nlink is a hint for `maybe_link`, not the
+/// resulting inode's link count: a new file starts at one and each successful
+/// `init_link` adds one retained path.
+fn refresh_link_counts(table: &mut FwTable) {
+    for i in 0..table.n_files {
+        let Some(file) = table.files[i] else {
+            continue;
+        };
+        let mut nlink = 0u32;
+        for other in table.files[..table.n_files].iter().flatten() {
+            if same_inode(&file, other) {
+                nlink += 1;
+            }
+        }
+        table.files[i] = Some(FwFile {
+            nlink,
+            linked: nlink > 1,
+            ..file
+        });
+    }
+}
+
+/// Find the first prior hash identity after the most recent trailer.  The
+/// archive is the history owner, so no second fixed-capacity link table is
+/// needed.  A trailer calls `free_hash` in the pinned implementation and
+/// starts a new identity epoch.
+fn find_link_in_archive(
+    data: &[u8],
+    before: usize,
+    major: u32,
+    minor: u32,
+    ino: u32,
+    mode: u32,
+) -> Option<&[u8]> {
+    let mut pos = 0usize;
+    let mut candidate = None;
+    while pos < before {
+        while pos < before && data[pos] == 0 {
+            pos += 1;
+        }
+        if pos >= before {
+            break;
+        }
+        let header_end = match pos.checked_add(110) {
+            Some(end) if end <= before => end,
+            _ => return None,
+        };
+        if &data[pos..pos + 6] != b"070701" && &data[pos..pos + 6] != b"070702" {
+            return None;
+        }
+        let mut fields = [0u32; 13];
+        for (i, field) in fields.iter_mut().enumerate() {
+            *field = hex_field(data, pos + 6 + i * 8).ok()?;
+        }
+        let prior_mode = fields[1];
+        let prior_nlink = fields[4];
+        let filesize = fields[6] as usize;
+        let namesize = fields[11] as usize;
+        if namesize == 0 {
+            return None;
+        }
+        let name_start = header_end;
+        let name_end = name_start.checked_add(namesize)?;
+        if name_end > before || data[name_end - 1] != 0 {
+            return None;
+        }
+        let data_start = name_end.checked_add(3).map(|value| value & !3)?;
+        let data_end_unaligned = data_start.checked_add(filesize)?;
+        let data_end = data_end_unaligned.checked_add(3).map(|value| value & !3)?;
+        if data_end > before {
+            return None;
+        }
+        let raw_name = &data[name_start..name_end - 1];
+        if raw_name == b"TRAILER!!!" {
+            candidate = None;
+        } else if prior_nlink >= 2
+            && fields[0] == ino
+            && fields[7] == major
+            && fields[8] == minor
+            && same_file_type(prior_mode, mode)
+            && candidate.is_none()
+        {
+            candidate = Some(if raw_name.starts_with(b"./") {
+                &raw_name[2..]
+            } else {
+                raw_name
+            });
+        }
+        pos = data_end;
+    }
+    candidate
+}
+
+/// Store a regular entry with the pinned `maybe_link` outcome.  The pinned
+/// path cleans the destination with `clean_path(..., 0)` before `init_link`;
+/// a missing source then fails after that cleanup.  A successful link uses
+/// the source path's current inode, and an empty body preserves its contents.
+/// The boolean reports whether the body was copied (and therefore checksummed).
+fn store_hardlink(
+    table: &mut FwTable,
+    data: &[u8],
+    pos: usize,
+    mut file: FwFile,
+) -> Result<bool, i32> {
+    let Some(old_name) =
+        find_link_in_archive(data, pos, file.major, file.minor, file.ino, file.mode)
+    else {
+        // find_link inserted this identity even when no prior name matched.
+        store_file(table, file)?;
+        return Ok(true);
+    };
+    // maybe_link calls clean_path(collected, 0) before init_link.  This
+    // removes an existing destination even when the subsequent link fails.
+    remove_file(table, &file.name[..file.name_len]);
+    let Some(old_index) = file_index(table, old_name) else {
+        // init_link failed: no file is opened, no body is copied, and the
+        // destination remains removed.
+        return Ok(false);
+    };
+    if table.n_files >= FW_TABLE_MAX {
+        return Err(ENOSPC);
+    }
+    let old = table.files[old_index].unwrap();
+    let body_offset = file.offset;
+    let body_len = file.len;
+    if body_len == 0 {
+        file.offset = old.offset;
+        file.len = old.len;
+    } else {
+        for i in 0..table.n_files {
+            if let Some(existing) = table.files[i] {
+                if same_inode(&existing, &old) {
+                    table.files[i] = Some(FwFile {
+                        offset: body_offset,
+                        len: body_len,
+                        ..existing
+                    });
+                }
+            }
+        }
+    }
+    // init_link uses the source path's current inode, which may differ from
+    // the archive identity after an earlier path replacement.
+    file.ino = old.ino;
+    file.major = old.major;
+    file.minor = old.minor;
+    file.mode = old.mode;
+    file.inode_id = old.inode_id;
+    file.nlink = old.nlink;
+    file.linked = old.linked;
+    store_file(table, file)?;
+    Ok(true)
 }
 
 fn parse_cpio_newc_with_boundary(
@@ -396,20 +628,19 @@ fn parse_cpio_newc_with_boundary(
             f.name_len = name.len();
             f.offset = data_start;
             f.len = filesize;
-            if nlink == 1 {
+            f.ino = fields[0];
+            f.major = fields[7];
+            f.minor = fields[8];
+            f.mode = mode;
+            f.nlink = nlink;
+            let copy_body = if nlink < 2 {
                 store_file(table, f)?;
+                true
             } else {
-                // Hardlink identity is not modeled in this milestone. Keep
-                // the previous bounded path explicit rather than claiming
-                // replacement semantics for hardlinked entries.
-                if table.n_files >= FW_TABLE_MAX {
-                    return Err(ENOSPC);
-                }
-                table.files[table.n_files] = Some(f);
-                table.n_files += 1;
-            }
+                store_hardlink(table, data, pos, f)?
+            };
             count += 1;
-            if crc_present {
+            if crc_present && copy_body {
                 let actual_csum = data[data_start..data_end_unaligned]
                     .iter()
                     .fold(0u32, |sum, &byte| sum.wrapping_add(byte as u32));
@@ -420,9 +651,9 @@ fn parse_cpio_newc_with_boundary(
                     return Err(fail(table, InitramfsError::BadDataChecksum));
                 }
             }
-        } else if nlink == 1 {
-            // A later non-regular object removes a stale regular candidate
-            // at the same path. Hardlink type transitions remain open.
+        } else {
+            // clean_path removes a stale regular candidate whenever the new
+            // object has a different type, regardless of its link count.
             remove_file(table, name);
         }
         pos = data_end;
@@ -433,11 +664,15 @@ fn parse_cpio_newc_with_boundary(
 /// file table (`init/initramfs.c` do_start/do_header semantics: 110-byte
 /// header, hex fields, name NUL-terminated and 4-byte aligned, data 4-byte
 /// aligned). Directories, symlinks, and device nodes are skipped (only regular
-/// files are firmware candidates). CRC archives verify each regular file's
-/// data checksum while retaining the already written partial file on mismatch.
-/// Clean EOF after a complete entry is accepted. Pinned parser failures are
-/// retained in `table.failure`; malformed
-/// input returns `-EINVAL`, and a table overflow returns `-ENOSPC`.
+/// files are firmware candidates). Entries with `nlink >= 2` use archive-history
+/// hardlink identity; successful links share the source path's current inode,
+/// while failed links leave the destination removed and skip body processing.
+/// CRC archives verify each copied regular file's data checksum while retaining
+/// the already written partial file on mismatch. Clean EOF after a complete
+/// entry is accepted. Pinned parser failures are retained in `table.failure`;
+/// malformed input returns `-EINVAL`, and a table overflow returns `-ENOSPC`.
+/// Non-regular VFS lifecycle and links outside the retained regular-file table
+/// remain outside this bounded model.
 pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
     parse_cpio_newc_with_boundary(data, table, CpioBoundary::Raw)
 }

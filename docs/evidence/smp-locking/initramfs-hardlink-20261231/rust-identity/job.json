@@ -1,0 +1,23 @@
+{
+  "id": "07ce2a7dc1ca",
+  "state": "passed",
+  "started": 1798700363.1546261,
+  "head": "53ad414e385dd1c54d3e9c0e1f98dec4c78b1693",
+  "snapshot": "live",
+  "why": "Boot revised Rust hardlink probe",
+  "work": "Run the completion-marked hardlink probe on immutable image f021092c",
+  "resume": "Compare raw rootfs output with reference job 3bb166a17d52 and preserve the live DIFF-FAIL if it remains",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/hardlink-rust-identity-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/hardlink-probe.cpio --tag hardlink-rust-identity --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/hardlink-rust-identity-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1903311,
+  "exit": 0,
+  "ended": 1798700365.7147942,
+  "delivered_at": 1798700365.8704457
+}

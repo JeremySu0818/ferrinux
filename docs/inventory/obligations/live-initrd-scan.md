@@ -46,10 +46,15 @@ The following remain open and must not be inferred from that result:
    `docs/evidence/smp-locking/initramfs-trailing-20261231/`,
    `docs/evidence/smp-locking/initramfs-duplicate-20261231/`, and
    `docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/`.
-   Hardlink/inode identity and `nlink > 1` transitions, mid-body/partial-header
-   truncation, other compression/concatenated streams, no-init panic behavior,
-   and full rootfs/general parity remain open; see the final READMEs for raw
-   traces.
+   Bounded regular-file hardlink identity, current-inode relations and
+   `nlink > 1` content sharing are implemented through archive-history lookup
+   and firmware consumers. The live
+   rootfs `stat`/`open`/`read` producer remains open: the custom Rust boot returns
+   errors for every hardlink path while the pinned reference creates them. This
+   is a live rootfs DIFF-FAIL, not a parity claim. Non-regular VFS lifecycle and
+   any unobserved hardlink/path corner, mid-body/partial-header truncation, other
+   compression/concatenated streams, no-init panic behavior, and full rootfs/general
+   parity remain open; see the final READMEs for raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning

@@ -1,0 +1,23 @@
+{
+  "id": "fe055f608c01",
+  "state": "passed",
+  "started": 1798700282.8330824,
+  "head": "53ad414e385dd1c54d3e9c0e1f98dec4c78b1693",
+  "snapshot": "live",
+  "why": "Build hardlink identity candidate",
+  "work": "Build the revised initramfs hardlink candidate and record exact artifact hashes",
+  "resume": "Verify xtask round-trip and run a fresh Q35 matrix on the immutable new image",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-hardlink-identity-20261231 --record build-record-initramfs-hardlink-identity-20261231.json",
+  "log": "/tmp/opencode/initramfs-hardlink-identity-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1900818,
+  "exit": 0,
+  "ended": 1798700296.619682,
+  "delivered_at": 1798700296.7793472
+}

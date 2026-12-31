@@ -36,11 +36,13 @@ post-initial transition lines match; the initial geometry DIFF-FAIL remains open
 Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 PCI VT8235 `10cf69ef…`; initramfs gzip `969eb871…`
-(workspace `15c409668482` 2,498; Q35 `619c13ac267e` 20/20);
-route/deferred/RAR0 and `nanosleep` partial; large `krealloc`, runtime NAPI,
-netns busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
-kobject lifetime/names, and initramfs hardlink/truncation/decompression/no-init
-gates remain open.
+(workspace `15c409668482` 2,498; Q35 `619c13ac267e` 20/20).
+Bounded hardlink parser `f021092c…`: workspace `698bc60fe8d9` (2511), Q35
+`6cdcd283f638` (20/20); live rootfs `stat`/`open`/`read` remains DIFF-FAIL
+(reference `3bb166a17d52`, Rust `07ce2a7dc1ca`). Route/deferred/RAR0 and
+`nanosleep` are partial; large `krealloc`, runtime NAPI, netns busy-poll,
+route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs, kobject
+lifetime/names, and initramfs truncation/decompression/no-init gates remain open.
 
 ## Dependency closure
 

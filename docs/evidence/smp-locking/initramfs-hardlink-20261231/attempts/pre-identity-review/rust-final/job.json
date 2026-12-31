@@ -1,0 +1,23 @@
+{
+  "id": "58637f35c497",
+  "state": "passed",
+  "started": 1798699817.4793289,
+  "head": "53ad414e385dd1c54d3e9c0e1f98dec4c78b1693",
+  "snapshot": "live",
+  "why": "Boot final Rust hardlink probe",
+  "work": "Run the completion-marked hardlink probe on the fresh Rust candidate",
+  "resume": "Compare rootfs hardlink output with the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/hardlink-rust3-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/hardlink-probe.cpio --tag hardlink-rust3 --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/hardlink-rust3-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1888799,
+  "exit": 0,
+  "ended": 1798699819.7896273,
+  "delivered_at": 1798699819.8924522
+}

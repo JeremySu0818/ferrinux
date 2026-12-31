@@ -1,0 +1,23 @@
+{
+  "id": "5e4f971a6b04",
+  "state": "failed",
+  "started": 1798699709.3754723,
+  "head": "53ad414e385dd1c54d3e9c0e1f98dec4c78b1693",
+  "snapshot": "live",
+  "why": "Reboot pinned hardlink initramfs",
+  "work": "Run the corrected NUL-terminated hardlink probe on the pinned kernel",
+  "resume": "Inspect inode, link-count, size, and content output and preserve the raw boot log",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/hardlink-reference2-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/hardlink-probe.cpio --tag hardlink-reference2 --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/hardlink-reference2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1885834,
+  "exit": 4,
+  "ended": 1798699711.6030183,
+  "delivered_at": 1798699711.8043418
+}

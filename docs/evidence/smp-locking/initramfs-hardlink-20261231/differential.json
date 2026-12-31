@@ -1,0 +1,31 @@
+{
+  "verdict": "BOUNDED-PARSER-PASS; LIVE-ROOTFS-DIFF-FAIL",
+  "image_sha256": "f021092cd62728d1dcffa98b4ce7f2186151c7578c21e0b3c8362ff483046156",
+  "reference": {
+    "job": "3bb166a17d52",
+    "result": "passed with orderly shutdown",
+    "observed": {
+      "shared_group": ["second", "second", "second"],
+      "destination_group": ["new", "new"],
+      "replacement_group": ["last", "last"]
+    }
+  },
+  "rust": {
+    "job": "07ce2a7dc1ca",
+    "harness_result": "passed shutdown check",
+    "rootfs_result": "all probed paths returned ERROR; stat/open/read producer is missing",
+    "focused_tests": "27 passed in debug and release",
+    "build_job": "fe055f608c01",
+    "verify": "xtask verify passed with byte-exact payload round-trip",
+    "matrix_job": "6cdcd283f638",
+    "matrix_passed": 20,
+    "matrix_retries": 0,
+    "workspace_job": "698bc60fe8d9",
+    "workspace_passed": 2511,
+    "workspace_failed": 0,
+    "workspace_ignored": 0
+  },
+  "scope": "Bounded newc hardlink identity, current-inode relations, retained link counts, content sharing, destination cleanup, failed-link body handling, and firmware-consumer behavior. Live rootfs file syscalls, full VFS metadata/lifetime, and general initramfs parity remain open.",
+  "superseded_image": "edb19e976e0e4cd3034b539fdcefb05e7d3c8e574476270dc7130d402142efe2",
+  "superseded_receipts": "attempts/pre-identity-review/"
+}

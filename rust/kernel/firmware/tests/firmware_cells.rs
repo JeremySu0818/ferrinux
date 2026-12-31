@@ -71,6 +71,80 @@ fn build_archive_with_magic(entries: &[(&[u8], u32, &[u8])], magic: &[u8; 6]) ->
     out
 }
 
+#[derive(Clone, Copy)]
+struct LinkEntry<'a> {
+    name: &'a [u8],
+    mode: u32,
+    ino: u32,
+    major: u32,
+    minor: u32,
+    nlink: u32,
+    data: &'a [u8],
+}
+
+fn build_link_archive(entries: &[LinkEntry<'_>]) -> Vec<u8> {
+    build_link_archive_with_magic(entries, b"070701", None)
+}
+
+fn build_link_archive_with_magic(
+    entries: &[LinkEntry<'_>],
+    magic: &[u8; 6],
+    bad_checksum: Option<usize>,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        out.extend_from_slice(magic);
+        let mut check = if magic == b"070702" {
+            entry
+                .data
+                .iter()
+                .fold(0u32, |sum, &byte| sum.wrapping_add(byte as u32))
+        } else {
+            0
+        };
+        if bad_checksum == Some(index) {
+            check = check.wrapping_add(1);
+        }
+        let fields: [u32; 13] = [
+            entry.ino,
+            entry.mode,
+            0,
+            0,
+            entry.nlink,
+            0,
+            entry.data.len() as u32,
+            entry.major,
+            entry.minor,
+            0,
+            0,
+            (entry.name.len() + 1) as u32,
+            check,
+        ];
+        for field in fields {
+            out.extend_from_slice(&hex8(field));
+        }
+        out.extend_from_slice(entry.name);
+        out.push(0);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        out.extend_from_slice(entry.data);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+    }
+    out.extend_from_slice(magic);
+    for field in [1u32, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 11, 0] {
+        out.extend_from_slice(&hex8(field));
+    }
+    out.extend_from_slice(b"TRAILER!!!");
+    out.push(0);
+    while out.len() % 4 != 0 {
+        out.push(0);
+    }
+    out
+}
+
 fn trailer_header_offset(archive: &[u8]) -> usize {
     let name = archive
         .windows(b"TRAILER!!!".len())
@@ -487,6 +561,473 @@ fn duplicate_regular_entries_replace_and_type_changes_remove() {
     assert_eq!(recreated_table.n_files, 1);
     let file = recreated_table.find(b"x").unwrap();
     assert_eq!(&recreated[file.offset..file.offset + file.len], b"last");
+}
+
+#[test]
+fn hardlinks_share_content_and_empty_body_preserves_it() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 3,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 3,
+            nlink: 2,
+            data: b"second",
+        },
+        LinkEntry {
+            name: b"./empty",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 3,
+            nlink: 2,
+            data: b"",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(3));
+    assert_eq!(table.n_files, 3);
+    for name in [b"a".as_slice(), b"b".as_slice(), b"empty".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!(&archive[file.offset..file.offset + file.len], b"second");
+    }
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    let empty = table.find(b"empty").unwrap();
+    assert_eq!(a.inode_id, b.inode_id);
+    assert_eq!(a.inode_id, empty.inode_id);
+    for file in [a, b, empty] {
+        assert_eq!(file.nlink, 3);
+        assert!(file.linked);
+    }
+}
+
+#[test]
+fn hardlink_firmware_consumer_and_gzip_share_content() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./lib/firmware/a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./lib/firmware/b",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"second",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(2));
+    for name in [b"a".as_slice(), b"b".as_slice()] {
+        assert_eq!(
+            fw_get_filesystem_firmware(&table, &archive, name),
+            Ok(&b"second"[..])
+        );
+    }
+
+    let gz = gzip_stored(&archive);
+    let mut output = vec![0; archive.len()];
+    let mut gzip_table = FwTable::new();
+    unpack_initramfs(&gz, &mut output, &mut gzip_table).unwrap();
+    for name in [b"a".as_slice(), b"b".as_slice()] {
+        assert_eq!(
+            fw_get_filesystem_firmware(&gzip_table, &output, name),
+            Ok(&b"second"[..])
+        );
+    }
+}
+
+#[test]
+fn hardlink_replaces_existing_destination() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./old",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"old",
+        },
+        LinkEntry {
+            name: b"./x",
+            mode: REGULAR,
+            ino: 8,
+            major: 0,
+            minor: 0,
+            nlink: 1,
+            data: b"dest",
+        },
+        LinkEntry {
+            name: b"./x",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"new",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(3));
+    assert_eq!(table.n_files, 2);
+    for name in [b"old".as_slice(), b"x".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!(&archive[file.offset..file.offset + file.len], b"new");
+    }
+}
+
+#[test]
+fn nlink_one_replacement_updates_existing_hardlink_group() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"second",
+        },
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 1,
+            data: b"third",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(3));
+    assert_eq!(table.n_files, 2);
+    for name in [b"a".as_slice(), b"b".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!(&archive[file.offset..file.offset + file.len], b"third");
+    }
+}
+
+#[test]
+fn hardlink_identity_requires_device_and_trailer_epoch() {
+    let different_device = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 1,
+            minor: 0,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 0,
+            nlink: 2,
+            data: b"second",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&different_device, &mut table), Ok(2));
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    assert_eq!(&different_device[a.offset..a.offset + a.len], b"first");
+    assert_eq!(&different_device[b.offset..b.offset + b.len], b"second");
+
+    let first = build_link_archive(&[LinkEntry {
+        name: b"./a",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 2,
+        data: b"old",
+    }]);
+    let second = build_link_archive(&[LinkEntry {
+        name: b"./b",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 2,
+        data: b"new",
+    }]);
+    let mut combined = first;
+    combined.extend_from_slice(&second);
+    let mut epoch_table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&combined, &mut epoch_table), Ok(2));
+    let a = epoch_table.find(b"a").unwrap();
+    let b = epoch_table.find(b"b").unwrap();
+    assert_eq!(&combined[a.offset..a.offset + a.len], b"old");
+    assert_eq!(&combined[b.offset..b.offset + b.len], b"new");
+}
+
+#[test]
+fn zero_nlink_does_not_create_a_hardlink() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"old",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 0,
+            data: b"new",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(2));
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    assert_eq!(&archive[a.offset..a.offset + a.len], b"old");
+    assert_eq!(&archive[b.offset..b.offset + b.len], b"new");
+}
+
+#[test]
+fn hardlink_uses_source_path_current_inode_after_replacement() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./old",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"old",
+        },
+        LinkEntry {
+            name: b"./x",
+            mode: REGULAR,
+            ino: 8,
+            major: 0,
+            minor: 0,
+            nlink: 1,
+            data: b"dest",
+        },
+        LinkEntry {
+            name: b"./old",
+            mode: REGULAR,
+            ino: 9,
+            major: 0,
+            minor: 0,
+            nlink: 1,
+            data: b"replacement",
+        },
+        LinkEntry {
+            name: b"./new",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"last",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(4));
+    assert_eq!(table.n_files, 3);
+    for name in [b"old".as_slice(), b"new".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!(&archive[file.offset..file.offset + file.len], b"last");
+    }
+    let destination = table.find(b"x").unwrap();
+    assert_eq!(
+        &archive[destination.offset..destination.offset + destination.len],
+        b"dest"
+    );
+}
+
+#[test]
+fn ordinary_reused_header_identity_does_not_join_hardlink_group() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"a",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 1,
+            data: b"b",
+        },
+        LinkEntry {
+            name: b"./c",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"c",
+        },
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(3));
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    let c = table.find(b"c").unwrap();
+    assert_eq!(&archive[a.offset..a.offset + a.len], b"c");
+    assert_eq!(&archive[b.offset..b.offset + b.len], b"b");
+    assert_eq!(&archive[c.offset..c.offset + c.len], b"c");
+    assert_eq!(a.inode_id, c.inode_id);
+    assert_ne!(a.inode_id, b.inode_id);
+    assert_eq!(a.nlink, 2);
+    assert_eq!(b.nlink, 1);
+    assert_eq!(c.nlink, 2);
+}
+
+#[test]
+fn trailer_epochs_do_not_share_later_writes() {
+    let mut archive = build_link_archive(&[LinkEntry {
+        name: b"./a",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 2,
+        data: b"old",
+    }]);
+    archive.extend_from_slice(&build_link_archive(&[LinkEntry {
+        name: b"./b",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 2,
+        data: b"new",
+    }]));
+    archive.extend_from_slice(&build_link_archive(&[LinkEntry {
+        name: b"./c",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 2,
+        data: b"c",
+    }]));
+    archive.extend_from_slice(&build_link_archive(&[LinkEntry {
+        name: b"./b",
+        mode: REGULAR,
+        ino: 7,
+        major: 0,
+        minor: 0,
+        nlink: 1,
+        data: b"replacement",
+    }]));
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(4));
+    assert_eq!(table.n_files, 3);
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    let c = table.find(b"c").unwrap();
+    assert_eq!(&archive[a.offset..a.offset + a.len], b"old");
+    assert_eq!(&archive[b.offset..b.offset + b.len], b"replacement");
+    assert_eq!(&archive[c.offset..c.offset + c.len], b"c");
+    assert_ne!(a.inode_id, b.inode_id);
+    assert_ne!(a.inode_id, c.inode_id);
+    assert_ne!(b.inode_id, c.inode_id);
+    for file in [a, b, c] {
+        assert_eq!(file.nlink, 1);
+        assert!(!file.linked);
+    }
+}
+
+#[test]
+fn failed_hardlink_removes_destination_and_skips_crc() {
+    let archive = build_link_archive_with_magic(
+        &[
+            LinkEntry {
+                name: b"./a",
+                mode: REGULAR,
+                ino: 7,
+                major: 0,
+                minor: 0,
+                nlink: 2,
+                data: b"old",
+            },
+            LinkEntry {
+                name: b"./dest",
+                mode: REGULAR,
+                ino: 8,
+                major: 0,
+                minor: 0,
+                nlink: 1,
+                data: b"dest",
+            },
+            LinkEntry {
+                name: b"./a",
+                mode: 0o040000,
+                ino: 9,
+                major: 0,
+                minor: 0,
+                nlink: 1,
+                data: b"",
+            },
+            LinkEntry {
+                name: b"./dest",
+                mode: REGULAR,
+                ino: 7,
+                major: 0,
+                minor: 0,
+                nlink: 2,
+                data: b"new",
+            },
+        ],
+        b"070702",
+        Some(3),
+    );
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(3));
+    assert_eq!(table.n_files, 0);
+    assert!(table.find(b"a").is_none());
+    assert!(table.find(b"dest").is_none());
+    assert!(table.failure.is_none());
 }
 
 #[test]

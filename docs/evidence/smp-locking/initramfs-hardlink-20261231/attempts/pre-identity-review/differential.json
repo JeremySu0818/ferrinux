@@ -1,0 +1,27 @@
+{
+  "verdict": "BOUNDED-PARSER-PASS; LIVE-ROOTFS-DIFF-FAIL",
+  "image_sha256": "edb19e976e0e4cd3034b539fdcefb05e7d3c8e574476270dc7130d402142efe2",
+  "reference": {
+    "job": "3bb166a17d52",
+    "result": "passed with orderly shutdown",
+    "observed": {
+      "shared_group": ["second", "second", "second"],
+      "destination_group": ["new", "new"],
+      "replacement_group": ["last", "last"]
+    }
+  },
+  "rust": {
+    "job": "58637f35c497",
+    "harness_result": "passed shutdown check",
+    "rootfs_result": "all probed paths returned ERROR; stat/open/read producer is missing",
+    "focused_tests": "24 passed in debug and release",
+    "matrix_job": "19459c7cad99",
+    "matrix_passed": 20,
+    "matrix_retries": 0,
+    "workspace_job": "f50b6a6e8033",
+    "workspace_passed": 2508,
+    "workspace_failed": 0,
+    "workspace_ignored": 0
+  },
+  "scope": "Bounded newc hardlink identity, content sharing, destination cleanup, and firmware-consumer behavior. Live rootfs file syscalls and full VFS hardlink parity remain open."
+}

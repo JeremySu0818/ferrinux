@@ -1,0 +1,23 @@
+{
+  "id": "698bc60fe8d9",
+  "state": "passed",
+  "started": 1798700278.4665456,
+  "head": "53ad414e385dd1c54d3e9c0e1f98dec4c78b1693",
+  "snapshot": "live",
+  "why": "Run hardlink identity workspace gate",
+  "work": "Run the staged Rust workspace tests for current-inode hardlink identity",
+  "resume": "Inspect original workspace counts, skips, and staged-input identity before acknowledgement",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-hardlink-20261231/workspace-identity.log.gz",
+  "log": "/tmp/opencode/initramfs-hardlink-identity-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1898171,
+  "exit": 0,
+  "ended": 1798700287.8870862,
+  "delivered_at": 1798700287.9957519
+}
