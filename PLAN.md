@@ -18,20 +18,20 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket devmem-dontneed option completion
+## Current milestone: bounded socket incoming-napi option completion
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `b6f8dd30` completed the bounded SO_CNX_ADVICE unit. The bounded
-SO_DEVMEM_DONTNEED candidate image `5fb467368cf8…` passes `xtask verify`;
-workspace exercise passed 2,404 tests; live DIFF-PASS is 285 bytes per side;
+Commit `c5005732` completed the bounded SO_DEVMEM_DONTNEED unit. The bounded
+SO_INCOMING_NAPI_ID candidate image `43d2512d9f4e…` passes `xtask verify`;
+workspace exercise passed 2,405 tests; live DIFF-PASS is 498 bytes per side;
 matrix passed 20/20 with no retries. Next review and commit this unit, then
 evaluate another unblocked socket option without assuming credentials,
 allocator behavior, scheduler support, or implementing blocking waits. Runtime
-netns busy-poll sysctl mutation and actual scheduling remain open.
+NAPI assignment and netns busy-poll sysctl mutation/scheduling remain open.
 SO_RCVTIMEO/SO_SNDTIMEO negative-second logging remains blocked on live
 current-task comm/PID and rate-limit state. All other socket, credential,
 timestamp, ancillary, filter, buffer, allocator, listener-RCU, route-cache,

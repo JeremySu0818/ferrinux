@@ -514,6 +514,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   allocation, dmabuf fragment processing, and other socket families remain
   open.
   Evidence: `docs/evidence/smp-locking/netlink-devmem-dontneed-20261231/`.
+- The bounded `SO_INCOMING_NAPI_ID` follow-up adds the producer-free zero
+  default and post-import `ENOPROTOOPT` set routing. Focused net-core tests
+  pass 80/80 in debug and release; the workspace exercise passed 2,405 tests
+  with no failures or ignored cases. Image `43d2512d9f4e…` passes
+  `xtask verify`; the complete live differential is `DIFF-PASS` at 498 bytes
+  per side, and the pinned-QEMU matrix passed 20/20 with no retries. Runtime
+  NAPI assignment and other socket families remain open.
+  Evidence: `docs/evidence/smp-locking/netlink-incoming-napi-20261231/`.
 - `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Negative seconds require
   a zero transition and a rate-limited `pr_info` containing the current
   task's comm and PID. The current task model lacks that live producer and

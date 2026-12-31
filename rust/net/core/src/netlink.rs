@@ -35,6 +35,7 @@ pub const SO_PASSRIGHTS: u32 = 83;
 pub const SO_DEVMEM_DONTNEED: u32 = 80;
 pub const SO_MAX_PACING_RATE: u32 = 47;
 pub const SO_INCOMING_CPU: u32 = 49;
+pub const SO_INCOMING_NAPI_ID: u32 = 56;
 pub const SO_ZEROCOPY: u32 = 60;
 pub const SO_TXREHASH: u32 = 74;
 pub const SO_RESERVE_MEM: u32 = 73;

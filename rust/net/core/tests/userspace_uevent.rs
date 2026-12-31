@@ -1343,6 +1343,57 @@ fn devmem_dontneed_rejects_non_tcp_before_token_validation() {
 }
 
 #[test]
+fn incoming_napi_id_defaults_to_zero() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_INCOMING_NAPI_ID),
+        Ok(0)
+    );
+    let option = sockets
+        .user_socket_option_bytes(fd, SOL_SOCKET, SO_INCOMING_NAPI_ID)
+        .unwrap();
+    assert_eq!(option.len, 4);
+    assert_eq!(option.bytes, [0; 8]);
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, 7),
+        Ok(())
+    );
+    for value in [0, 1, -1, i32::MAX, i32::MIN] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_INCOMING_NAPI_ID, value),
+            Err(ENOPROTOOPT)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_INCOMING_NAPI_ID),
+            Ok(0)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_INCOMING_NAPI_ID, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_INCOMING_NAPI_ID),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(7)
+    );
+}
+
+#[test]
 fn unsupported_family_options_preserve_pinned_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

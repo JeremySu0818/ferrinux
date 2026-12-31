@@ -460,6 +460,15 @@ pinned-QEMU matrix passed 20/20 with no retries. TCP token allocation, dmabuf
 fragment processing, and other socket families remain open.
 Evidence: `docs/evidence/smp-locking/netlink-devmem-dontneed-20261231/`.
 
+The bounded `SO_INCOMING_NAPI_ID` follow-up adds the producer-free zero default
+and post-import `ENOPROTOOPT` set routing. Focused net-core tests pass 80/80
+in debug and release; the workspace exercise passed 2,405 tests with no
+failures or ignored cases. Image `43d2512d9f4e…` passes `xtask verify`; the
+complete live differential is `DIFF-PASS` at 498 bytes per side, and the
+pinned-QEMU matrix passed 20/20 with no retries. Runtime NAPI assignment and
+other socket families remain open.
+Evidence: `docs/evidence/smp-locking/netlink-incoming-napi-20261231/`.
+
 `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Their native 16-byte
 conversion helpers also require the negative-second zero transition and a
 rate-limited `pr_info` containing `current->comm` and `task_pid_nr(current)`.
