@@ -1,0 +1,5 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x103bdf0
+INDEXED_CONTROL original_index 0 new_index 7 original 0x7ffe223c copy 0x7ff00000 reset 0x501 0x31
+[Inferior 1 (process 1) exited with code 0143]

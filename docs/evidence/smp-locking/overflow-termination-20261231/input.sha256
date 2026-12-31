@@ -1,0 +1,4 @@
+51974e372111dbb855b20e80d345bcbc625d055f0e85b3f4704a52f59ffd46f7  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3  ../ferrinux-ref/initramfs-test.cpio.gz
+6f672a857896b77b7b61f5fb37704eb1bfa6a855cfa20df08b5ae2871c0acc5b  docs/evidence/smp-locking/overflow-termination-20261231/workspace-final2.log.gz

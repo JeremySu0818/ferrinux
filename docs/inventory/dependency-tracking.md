@@ -193,6 +193,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`,
   `docs/evidence/smp-locking/nofsgsbase-handler-20261231/`, and
   `docs/evidence/smp-locking/acpi-empty-handlers-20261231/`.
+  The overflow-termination follow-up on image `51974e37…` adds length-gated
+  indexed-FADT reset metadata and a real panic-timeout/emergency-restart path.
+  Build/verify, final workspace job `f145ebf399d7` (2,565 passed), release
+  focused tests, lint comparison, ten paired probes, and the live-FADT GDB
+  control pass; Q35 matrix job `25fc49748491` passed 20/20 and the indexed-second-FADT
+control also passed. Full panic
+  backtrace, non-System-IO/PCI reset-register producers, EFI/BIOS restart, and
+  `reboot=` modes remain open; `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/overflow-termination-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

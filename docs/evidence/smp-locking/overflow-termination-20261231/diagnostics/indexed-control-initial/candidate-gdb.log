@@ -1,0 +1,7 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x103bdf0
+Python Exception <class 'RuntimeError'>: no test copy window
+/tmp/opencode/indexed-fadt-gdb-probe/candidate.gdb:58: Error in sourced command file:
+Error occurred in Python: no test copy window
+[Inferior 1 (process 1) detached]

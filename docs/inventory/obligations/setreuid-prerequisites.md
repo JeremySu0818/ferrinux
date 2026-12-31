@@ -87,7 +87,15 @@ reports reference `7881` versus Rust `8029`; the trimmed region and pre-trim
 geometry remains unresolved. Workspace job `5c74051ec273` passed 2,532 tests,
 build/verify job `ee1e78f963c6` passed, and Q35 matrix job `e63b8a7c2f2f` passed
 20/20 with no retries. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`.
-User namespaces, general LSM/audit, other runtime NPROC/sysctl resources/PIDs,
+
+The next geometry review must compare the actual reserved-region identities,
+flags, and image extents at the pinned `fork_init` snapshot on both kernels.
+Repair missing real reservation producers or accounting before changing the
+NPROC estimate; do not synthesize a reservation or substitute a reference value.
+The preserved GDB logs show 39 reference reserved regions versus 13 Rust
+regions, including distinct per-CPU and metadata extents; those are producer
+questions, not a license to copy the reference list. User namespaces, general
+LSM/audit, other runtime NPROC/sysctl resources/PIDs,
 and full SMP parity remain open.
 
 User-namespace creation and ID mapping, credential-slab allocation, general

@@ -1,0 +1,3 @@
+candidate_image_sha256=51974e372111dbb855b20e80d345bcbc625d055f0e85b3f4704a52f59ffd46f7
+candidate_log_metadata_checked=10
+mismatches=[]

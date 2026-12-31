@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (51974e372111dbb855b20e80d345bcbc625d055f0e85b3f4704a52f59ffd46f7)
+# initramfs: /home/jeremy/ferrinux/../ferrinux-ref/initramfs-test.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 -- after=value
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=99 timeout=20s
+# date_utc: 2026-12-31T12:00:20+00:00

@@ -1,0 +1,10 @@
+HEAD 618a3c5f773bf97ae9b6d1670c21f99c73bb1c66
+
+staged:
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+rust/drivers/acpi/acpi-parse/src/fadt.rs
+rust/drivers/acpi/acpi-parse/tests/parse.rs
+
+unstaged:
+
+untracked:

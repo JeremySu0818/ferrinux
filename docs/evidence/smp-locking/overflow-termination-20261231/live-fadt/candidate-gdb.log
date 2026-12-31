@@ -1,0 +1,7 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x103bdf0
+CANDIDATE_TABLE_COUNT 7
+PATCH_CANDIDATE_FADT 0x7ffe223c 0xf4 0xcf9 0xf
+PATCHED_CANDIDATE_RESET 0x501 0x31
+[Inferior 1 (process 1) exited with code 0143]

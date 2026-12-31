@@ -7,7 +7,7 @@
 //! lines (L183 GPE block 00-3F, L189-195 bus resources).
 
 use acpi_parse::aml::{self, Elem, Kind, Namespace};
-use acpi_parse::fadt::{Fadt, MINOR_REVISION};
+use acpi_parse::fadt::{Fadt, GenericAddress, MINOR_REVISION};
 use acpi_parse::resources::{first_link_irq, walk_resources, ResType};
 use acpi_parse::tables;
 use acpi_parse::{checksum_ok, AcpiErr};
@@ -253,6 +253,11 @@ fn fadt_fixture_pins() {
     assert_eq!(f.gpe0_blk, 0x620);
     assert_eq!(f.gpe0_blk_len, 16);
     assert_eq!(f.flags, 0x84A5);
+    assert_ne!(f.flags & acpi_parse::fadt::ACPI_FADT_RESET_REGISTER, 0);
+    assert_eq!(f.reset_register.space_id, 1);
+    assert_eq!(f.reset_register.bit_width, 8);
+    assert_eq!(f.reset_register.address, 0x0cf9);
+    assert_eq!(f.reset_value, 0x0f);
     assert_eq!(f.boot_flags, 0x0002);
     assert!(!f.reduced_hardware);
     // Table is exactly 0xF4: no sleep_control GAS -> legacy PM1_CNT.
@@ -297,6 +302,47 @@ fn fadt_f14_fields_are_raw_length_gated() {
 }
 
 #[test]
+fn fadt_reset_fields_use_the_length_gated_copy() {
+    let mut t = vec![0u8; 0x114];
+    t[..4].copy_from_slice(b"FACP");
+    t[4..8].copy_from_slice(&0x114u32.to_le_bytes());
+    t[8] = 3;
+    t[0x70..0x74].copy_from_slice(&acpi_parse::fadt::ACPI_FADT_RESET_REGISTER.to_le_bytes());
+    t[0x74..0x80].copy_from_slice(&[1, 8, 0, 0, 0xf9, 0x0c, 0, 0, 0, 0, 0, 0]);
+    t[0x80] = 0x0f;
+
+    // Include both sides of every GAS byte boundary and the reset_value
+    // boundary.  The expected value is the same zero-filled copy ACPICA
+    // makes, not an all-or-nothing GAS presence decision.
+    for len in [0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7b, 0x7f, 0x80, 0x81] {
+        t[4..8].copy_from_slice(&(len as u32).to_le_bytes());
+        let f = Fadt::parse(&t).unwrap();
+        let mut bytes = [0u8; 12];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            if 0x74 + index < len {
+                *byte = t[0x74 + index];
+            }
+        }
+        let expected = GenericAddress {
+            space_id: bytes[0],
+            bit_width: bytes[1],
+            bit_offset: bytes[2],
+            access_width: bytes[3],
+            address: u64::from_le_bytes(bytes[4..12].try_into().unwrap()),
+        };
+        assert_eq!(
+            f.reset_register, expected,
+            "GAS at declared length {len:#x}"
+        );
+        assert_eq!(
+            f.reset_value,
+            if len > 0x80 { t[0x80] } else { 0 },
+            "reset_value at declared length {len:#x}"
+        );
+    }
+}
+
+#[test]
 fn fadt_offset_pins_synthetic() {
     fn put32(t: &mut [u8], off: usize, v: u32) {
         t[off..off + 4].copy_from_slice(&v.to_le_bytes());
@@ -317,6 +363,12 @@ fn fadt_offset_pins_synthetic() {
     t[0x5c] = 0x11; // gpe0 len (superseded by GAS below)
     t[0x6d] = 0xCD; // boot flags lo
     put32(&mut t, 0x70, 0xEF); // flags
+    t[0x74] = 2; // reset_register.space_id: PCI config
+    t[0x75] = 16;
+    t[0x76] = 3;
+    t[0x77] = 2;
+    t[0x78..0x80].copy_from_slice(&0xB6u64.to_le_bytes());
+    t[0x80] = 0xC7; // reset_value
     put32(&mut t, 0x8c, 0xB0); // Xdsdt low half (plain u64 @0x8c)
     put32(&mut t, 0x94 + 4, 0xB1); // xpm1a evt
     put32(&mut t, 0xac + 4, 0xB2); // xpm1a cnt
@@ -335,6 +387,17 @@ fn fadt_offset_pins_synthetic() {
     assert_eq!(f.gpe0_blk_len, 16, "GAS bit_width/8 supersedes legacy");
     assert_eq!(f.pm1a_evt_len, 0x21);
     assert_eq!(f.flags, 0xEF);
+    assert_eq!(
+        f.reset_register,
+        GenericAddress {
+            space_id: 2,
+            bit_width: 16,
+            bit_offset: 3,
+            access_width: 2,
+            address: 0xB6,
+        }
+    );
+    assert_eq!(f.reset_value, 0xC7);
     assert_eq!(f.boot_flags, 0xCD);
     assert!(f.has_sleep_control);
     let mut short = t[..0x74].to_vec();

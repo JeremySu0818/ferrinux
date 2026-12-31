@@ -1,0 +1,23 @@
+{
+  "id": "f145ebf399d7",
+  "state": "passed",
+  "started": 1798718353.3668938,
+  "head": "618a3c5f773bf97ae9b6d1670c21f99c73bb1c66",
+  "snapshot": "live",
+  "why": "Run formatted final overflow workspace gate",
+  "work": "Confirm the final formatted Rust snapshot and prepare image verification",
+  "resume": "Inspect final formatted workspace exit, raw counts, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/overflow-termination-20261231/workspace-final2.log.gz",
+  "log": "/tmp/opencode/overflow-termination-workspace-final2-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2466825,
+  "exit": 0,
+  "ended": 1798718363.5052783,
+  "delivered_at": 1798718363.6545188
+}

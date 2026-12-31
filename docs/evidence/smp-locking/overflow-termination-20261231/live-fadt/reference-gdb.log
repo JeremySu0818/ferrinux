@@ -1,0 +1,5 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff819846b0
+PATCH_REFERENCE_ACPI_GLOBAL
+[Inferior 1 (process 1) exited with code 0143]

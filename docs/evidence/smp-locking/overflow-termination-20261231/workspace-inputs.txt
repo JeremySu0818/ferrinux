@@ -1,0 +1,13 @@
+raw_log: docs/evidence/smp-locking/overflow-termination-20261231/workspace-final2.log.gz
+Base 618a3c5f773bf97ae9b6d1670c21f99c73bb1c66
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+:100644 100644 405dfd807f022b63d4cee5461657c313ea369c02 419a71443e8c78074e19f387bb25d2e0ac943595 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 e709402c177e36ba2b9097ee908d6a7e994c63cc 68cf2bdc50b0afd0bbb6988bcac29ef8a6453bd7 M	rust/drivers/acpi/acpi-parse/src/fadt.rs
+:100644 100644 473fcc5c0e36dabc5e34279e72df167d8e8787c5 5e04407448e4ece802184f719bc578aeabd71151 M	rust/drivers/acpi/acpi-parse/tests/parse.rs
+
+current_staged_raw_at_gate:
+:100644 100644 405dfd807f022b63d4cee5461657c313ea369c02 419a71443e8c78074e19f387bb25d2e0ac943595 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 e709402c177e36ba2b9097ee908d6a7e994c63cc 68cf2bdc50b0afd0bbb6988bcac29ef8a6453bd7 M	rust/drivers/acpi/acpi-parse/src/fadt.rs
+:100644 100644 473fcc5c0e36dabc5e34279e72df167d8e8787c5 5e04407448e4ece802184f719bc578aeabd71151 M	rust/drivers/acpi/acpi-parse/tests/parse.rs
+
+unstaged_or_untracked_rust_tools_tests_at_gate:

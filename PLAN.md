@@ -13,7 +13,7 @@ git -C ../ferrinux-ref/linux rev-parse HEAD
 
 Verify the pin in docs/provenance.md; recover missing checkouts from it.
 Run `python3 tools/tests/dependencies.py`; use [the index](docs/index.md).
-Verify claims against code, tests and raw logs. Read at most three supporting
+Verify claims against code, tests, logs. Read at most three supporting
 documents (120 lines each) per lookup, locate symbols first, and keep pin, task,
 invariants, evidence, blockers and next action in summaries.
 
@@ -22,7 +22,7 @@ invariants, evidence, blockers and next action in summaries.
 Keep `smp` active/`recheck`; earlier socket/netlink/MPC units remain partial;
 do not reopen completed MPC extent/unknown-entry work.
 
-Initial-namespace transitions through `setregid` pass on `bc6feb26…`; final2
+Initial `setregid` passes on `bc6feb26…`; final2
 `setreuid` image `13776c26…` passes workspace 2461 and its 42-line DIFF-PASS.
 The final NPROC milestone `c0304329…` adds flag-aware memblock accounting, a
 real brk arena/used-extent reservation, a pre-ACPI snapshot, and bounded NPROC
@@ -40,7 +40,7 @@ PCI VT8235 `10cf69ef…`; initramfs gzip `969eb871…`
 Ctime `7ddb22fa…`: workspace `09fdfbe53dc1` (2515), Q35 `ddda47942cd9`
 (20/20), build/verify `9f02f510b7a0`; hardlink, file/socket, uid/gid/mtime,
 block, and live-ctime differentials pass with timing tolerance. Route/deferred/
-RAR0 and `nanosleep` are partial; large `krealloc`, runtime NAPI, netns
+RAR0 and `nanosleep` partial; large `krealloc`, runtime NAPI, netns
 busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
@@ -57,8 +57,8 @@ python3 tools/tests/dependencies.py ID
 python3 tools/tests/dependencies.py --reopen ID
 ```
 
-Treat prior proof as historical. Reverify producers, state, errors, effects and
-logs through each consumer without closing original gates. In cycles keep a
+Prior proof is historical. Reverify producers, state, errors, effects and
+logs through consumers without closing gates. In cycles keep a
 viable entry active and repeat impact checks until every edge is resolved; close
 cycles together only after testing both directions. Partial work never discharges
 a gate.

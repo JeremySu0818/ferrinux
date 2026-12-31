@@ -16,11 +16,13 @@ passes build/verify, workspace job `9457fe0871c1` (**2,550 passed**, zero failed
 and zero ignored), and Q35 matrix job `af198058f495` (**20/20 DIFF-PASS**, all
 boots on attempt 1).  Eighteen normal paired probes, including seven quote forms,
 match unknown-option messages and successful termination; the `quiet` control separately remains a full-console
-DIFF-FAIL because its loglevel suppression is not implemented.  Three overflow
-probes match the exact panic messages but not termination: reference exits `4`,
-while the candidate reaches the timeout with `3` after `halt_forever`; they are
-message-level passes only.  The live GDB
-witness confirms the formatted extent and reserved-count/total release.
+DIFF-FAIL because its loglevel suppression is not implemented.  On that earlier
+image, three overflow probes matched the exact panic messages but not
+termination: reference exits `4`, while the candidate reaches the timeout with
+`3` after `halt_forever`; they are message-level passes only.  The live GDB
+witness confirms the formatted extent and reserved-count/total release.  The
+final bounded overflow-termination follow-up below supersedes that termination
+gap only for its tested Q35 System-IO path.
 
 The initial exec-stack follow-up on image
 `d52fbea4b767f10ea5030de476dca0e6605828c2bb9db54ae1e20cf1188b2160`
@@ -55,6 +57,18 @@ ignored) and Q35 matrix job `3a960265d580` (**20/20 DIFF-PASS**, no retries).
 Paired empty-value and nonempty controls match for both handlers. Evidence:
 `docs/evidence/smp-locking/acpi-empty-handlers-20261231/`.
 
+The overflow-termination follow-up on final image
+`51974e372111dbb855b20e80d345bcbc625d055f0e85b3f4704a52f59ffd46f7`
+adds length-gated FADT reset metadata, indexed-FADT selection, signed panic
+timeout handling, and a real emergency-restart path. Build/verify, final
+workspace job `f145ebf399d7` (**2,565 passed**, zero failed and zero ignored),
+release focused tests, lint comparison, ten paired probes, and the live-FADT
+GDB control pass. Q35 matrix job `25fc49748491` passed 20/20, and the
+indexed-second-FADT control also passed. Full
+panic backtrace, non-System-IO/PCI reset-register producers, EFI/BIOS restart,
+and `reboot=` mode handling remain open. Evidence:
+`docs/evidence/smp-locking/overflow-termination-20261231/`.
+
 The following remain open:
 
 1. Complete initial-stack auxv, filename/platform/random strings, and stack
@@ -64,10 +78,12 @@ The following remain open:
    suffix and ACPI empty-value rules are verified separately.
 3. Full per-message severity and debug-record parity, including `loglevel=6`;
    see [early loglevel](live-early-loglevel.md) for the replay producer.
-4. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
-   and the other recorded VFS, PM/VT8237, registry/`krealloc`, and SMP gates.
+4. Full panic backtrace and non-System-IO/EFI/BIOS restart parity, the initial
+   NPROC/reservation-geometry DIFF-FAIL, and the other recorded VFS,
+   PM/VT8237, registry/`krealloc`, and SMP gates.
 
 Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
+`docs/evidence/smp-locking/overflow-termination-20261231/`,
 `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`,
 `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`,
 `docs/evidence/smp-locking/nofsgsbase-handler-20261231/`, and

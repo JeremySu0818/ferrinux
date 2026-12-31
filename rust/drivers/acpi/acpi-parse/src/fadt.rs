@@ -55,6 +55,10 @@ pub const MONTH_ALARM: usize = 0x6B;
 pub const CENTURY: usize = 0x6C;
 pub const BOOT_FLAGS: usize = 0x6D;
 pub const FLAGS: usize = 0x70;
+/// `struct acpi_table_fadt.reset_register` (a 12-byte GAS).
+pub const RESET_REGISTER: usize = 0x74;
+/// `struct acpi_table_fadt.reset_value` (u8).
+pub const RESET_VALUE: usize = 0x80;
 pub const XFACTS: usize = 0x84;
 pub const XDSDT: usize = 0x8C;
 pub const XPM1A_EVT: usize = 0x94;
@@ -73,6 +77,53 @@ pub const MINOR_REVISION: usize = 131;
 /// address +4, total 12).
 const GAS_ADDRESS: usize = 4;
 const GAS_BITWIDTH: usize = 1;
+
+/// `ACPI_FADT_RESET_REGISTER` (actbl.h): the FADT RESET_REG flag.
+pub const ACPI_FADT_RESET_REGISTER: u32 = 1 << 10;
+pub const ACPI_ADR_SPACE_SYSTEM_MEMORY: u8 = 0;
+pub const ACPI_ADR_SPACE_SYSTEM_IO: u8 = 1;
+pub const ACPI_ADR_SPACE_PCI_CONFIG: u8 = 2;
+
+/// The byte-aligned `struct acpi_generic_address` layout from actbl.h.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GenericAddress {
+    pub space_id: u8,
+    pub bit_width: u8,
+    pub bit_offset: u8,
+    pub access_width: u8,
+    pub address: u64,
+}
+
+fn length_gated_byte(t: &[u8], offset: usize, table_len: usize) -> u8 {
+    if offset < table_len && offset < t.len() {
+        t[offset]
+    } else {
+        // acpi_tb_parse_fadt copies min(table.length, sizeof(FADT)) into a
+        // zero-initialized common FADT.  A short table therefore leaves the
+        // unwritten bytes zero rather than making a partial GAS invalid.
+        0
+    }
+}
+
+fn length_gated_gas(t: &[u8], at: usize, table_len: usize) -> GenericAddress {
+    let byte = |offset| length_gated_byte(t, offset, table_len);
+    GenericAddress {
+        space_id: byte(at),
+        bit_width: byte(at + 1),
+        bit_offset: byte(at + 2),
+        access_width: byte(at + 3),
+        address: u64::from_le_bytes([
+            byte(at + GAS_ADDRESS),
+            byte(at + GAS_ADDRESS + 1),
+            byte(at + GAS_ADDRESS + 2),
+            byte(at + GAS_ADDRESS + 3),
+            byte(at + GAS_ADDRESS + 4),
+            byte(at + GAS_ADDRESS + 5),
+            byte(at + GAS_ADDRESS + 6),
+            byte(at + GAS_ADDRESS + 7),
+        ]),
+    }
+}
 
 fn gas_addr(t: &[u8], at: usize) -> AcpiResult<u64> {
     le64(t, at + GAS_ADDRESS)
@@ -99,6 +150,11 @@ pub struct Fadt {
     /// acpi_gbl_FADT.Xdsdt after acpi_tb_select_address.
     pub dsdt_address: u64,
     pub flags: u32,
+    /// Raw RESET_REG GAS and value from the length-gated FADT copy.
+    /// `acpi_reboot` applies the revision and ACPI_FADT_RESET_REGISTER
+    /// gates before consuming them; a zero address is not a fabricated reset.
+    pub reset_register: GenericAddress,
+    pub reset_value: u8,
     pub boot_flags: u16,
     pub pm1a_evt_blk: u64,
     pub pm1a_evt_len: u8,
@@ -327,6 +383,8 @@ impl Fadt {
             header_checksum_ok: super::checksum_ok(fadt),
             dsdt_address: sel(DSDT, XDSDT, false)?,
             flags: le32(fadt, FLAGS)?,
+            reset_register: length_gated_gas(fadt, RESET_REGISTER, table_len as usize),
+            reset_value: length_gated_byte(fadt, RESET_VALUE, table_len as usize),
             boot_flags: le16(fadt, BOOT_FLAGS)?,
             pm1a_evt_blk: sel(PM1A_EVT_BLK, XPM1A_EVT, true)?,
             pm1a_evt_len: fadt[PM1_EVT_LEN],

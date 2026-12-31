@@ -1,0 +1,22 @@
+{
+  "id": "1239de6008d6",
+  "state": "launch-error",
+  "started": 1798718244.582133,
+  "head": "618a3c5f773bf97ae9b6d1670c21f99c73bb1c66",
+  "snapshot": "live",
+  "why": "Run overflow termination workspace gate",
+  "work": "Review FADT reset metadata and panic controls while the full workspace tests run",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "'env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/overflow-termination-20261231/workspace.log.gz'",
+  "log": "/tmp/opencode/overflow-termination-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "error": "[Errno 2] No such file or directory: 'env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/overflow-termination-20261231/workspace.log.gz'",
+  "ended": 1798718244.58665,
+  "delivered_at": 1798718244.7611427
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/overflow-termination-final-matrix-qemu/mxb-overflow-termination-final-20261231-reg256-20261231T120124Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

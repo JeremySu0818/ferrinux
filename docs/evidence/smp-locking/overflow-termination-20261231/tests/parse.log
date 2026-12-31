@@ -1,0 +1,25 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/parse.rs (target/release/deps/parse-cef433d875b1f00d)
+
+running 18 tests
+test fadt_fixture_pins ... ok
+test fadt_offset_pins_synthetic ... ok
+test first_link_irq_semantics ... ok
+test pirq_region_and_prq_fields ... ok
+test pci0_crs_descriptors_per_size ... ok
+test namespace_count_and_structure_all_sizes ... ok
+test rsdp_rsdt_walk_synthetic ... ok
+test link_crs_and_prs_first_irq ... ok
+test fadt_f14_fields_are_raw_length_gated ... ok
+test string_rev2_form ... ok
+test small_item_crs_legs ... ok
+test error_paths_fail_loud ... ok
+test fixtures_checksum_and_frame ... ok
+test fadt_reset_fields_use_the_length_gated_copy ... ok
+test pkglen_encoding_matches_acpica ... ok
+test pci_host_bridge_ids ... ok
+test sleep_state_packages ... ok
+test link_method_bodies_retained_verbatim ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

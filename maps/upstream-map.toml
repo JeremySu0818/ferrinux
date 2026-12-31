@@ -550,6 +550,15 @@ status = "partial-model (bounded unknown argv/env collection, real memblock prin
 evidence = ["rust/kernel/init/tests/unknown_tests.rs", "rust/lib/cmdline/tests/next_arg.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "docs/evidence/smp-locking/unknown-bootoptions-20261231/", "docs/evidence/smp-locking/init-stack-argv-envp-20261231/", "docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/", "docs/evidence/smp-locking/nofsgsbase-handler-20261231/", "docs/evidence/smp-locking/acpi-empty-handlers-20261231/", "dist/build-record-unknown-bootoptions-20261231.json", "dist/build-record-init-stack-argv-envp-20261231.json", "dist/build-record-nofsgsbase-handler-20261231.json", "dist/build-record-acpi-empty-handlers-20261231.json"]
 
 [[unit]]
+id = "boot-overflow-termination"
+upstream = ["init/main.c:1140-1143 (deferred panic_later call after console_init)", "kernel/panic.c:585-752 (vpanic timeout and emergency_restart branch)", "arch/x86/kernel/reboot.c:580-668 (native_machine_emergency_restart default ACPI/keyboard sequence)", "drivers/acpi/reboot.c:36-82 (acpi_reboot FADT gates and 15 ms delay)", "drivers/acpi/acpica/hwxface.c:32-69 (acpi_reset System-IO 8-bit write)", "include/acpi/actbl.h:199-256,274-297 (FADT/GAS layout and RESET_REGISTER flag)"]
+symbols = ["panic_later", "vpanic", "emergency_restart", "native_machine_emergency_restart", "acpi_reboot", "acpi_reset", "Fadt::reset_register"]
+rust = ["rust/drivers/acpi/acpi-parse/src/fadt.rs (length-gated GenericAddress/reset_value)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f5_check_panic_later, f5_installed_fadt, f5_acpi_reboot, f5_native_machine_emergency_restart)"]
+status = "partial-model (bounded Q35 System-IO overflow termination and panic-timeout controls are verified; full panic backtrace, other FADT address spaces, EFI/BIOS fallback, reboot= modes, and the general rewrite remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_ACPI"]
+evidence = ["docs/evidence/smp-locking/overflow-termination-20261231/"]
+
+[[unit]]
 id = "init-stack-auxv"
 upstream = ["fs/binfmt_elf.c:164-360 (create_elf_tables string order, arch alignment, and auxv sequence)", "fs/exec.c:1971-2014 (kernel_execve filename/envp/argv copy order)", "arch/x86/include/asm/elf.h:219-249,329-335 (x86-64 platform, HWCAP, and architecture auxv)", "include/uapi/linux/rseq.h:102-208 and include/linux/rseq.h:163-173 (rseq layout and allocation alignment)"]
 symbols = ["create_elf_tables", "build_initial_stack_with_aux", "f_initial_stack_aux", "rseq_aux"]

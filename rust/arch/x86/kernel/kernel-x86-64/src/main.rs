@@ -23708,6 +23708,9 @@ static mut F5_BLACKLIST_PARSED: bool = false;
 static mut F5_FALLBACK_CMDLINE: [u8; COMMAND_LINE_SIZE] = [0; COMMAND_LINE_SIZE];
 static mut F5_INIT_OPTIONS: init::unknown::InitOptions<'static> = init::unknown::InitOptions::new();
 static mut F5_UNKNOWN_PRINTED: bool = false;
+/// `panic_timeout` (kernel/panic.c), initialized from CONFIG_PANIC_TIMEOUT=0
+/// in the pinned defconfig and changed only by a successful `panic=` setter.
+static mut F5_PANIC_TIMEOUT: i32 = 0;
 static mut F_INIT_EXECUTE_COMMAND: Option<&'static [u8]> = None;
 static mut F_RAMDISK_EXECUTE_COMMAND: &[u8] = b"/init";
 static mut F_RAMDISK_EXECUTE_COMMAND_SET: bool = false;
@@ -23797,6 +23800,26 @@ fn f5_parse_boot_options(
         if value.is_none() && param == b"--" {
             after_dashes = Some(args.remaining());
             break;
+        }
+        if cmdline::parameq(param, b"panic") {
+            // core_param(panic, panic_timeout, int, 0644): parse_one handles
+            // this known parameter before unknown_bootoption.  A malformed or
+            // missing value is an error, not an unknown option, and does not
+            // overwrite the last successfully set timeout.
+            let panic_value = value.unwrap_or(b"");
+            // SAFETY: F5_PANIC_TIMEOUT has one early-boot writer; successful
+            // setters publish the value before the deferred panic consumer.
+            match acpi_parse::tables::parse_kstrtoint(panic_value) {
+                Ok(timeout) => unsafe { *core::ptr::addr_of_mut!(F5_PANIC_TIMEOUT) = timeout },
+                Err(_) => record_err(|co| {
+                    co.bytes(b"Booting kernel: `");
+                    co.bytes(panic_value);
+                    co.bytes(b"' invalid for parameter `");
+                    co.bytes(param);
+                    co.bytes(b"'");
+                }),
+            }
+            continue;
         }
         if cmdline::parameq(param, b"init") {
             if let Some(value) = value {
@@ -23925,6 +23948,145 @@ fn f5_print_unknown_bootoptions(
     f_memblock_phys_free(memory, reserved, address, len as u64);
 }
 
+/// Read the installed FADT used by ACPICA's `acpi_gbl_FADT` view.  The F.15a
+/// table lifecycle has already validated and reserved this descriptor before
+/// `console_init`; the identity-mapped extent remains owned by that lifecycle.
+fn f5_installed_fadt() -> Option<fadt::Fadt> {
+    // SAFETY: F15_LIST and F15_GLOBALS have one boot-time publisher and are
+    // not mutated during this read-only panic-path lookup.  ACPICA's reset
+    // path uses the indexed acpi_gbl_FADT, not an arbitrary duplicate FACP.
+    let (list, globals) = unsafe {
+        (
+            &*core::ptr::addr_of!(F15_LIST),
+            &*core::ptr::addr_of!(F15_GLOBALS),
+        )
+    };
+    let count = list.current_table_count as usize;
+    let index = usize::try_from(globals.fadt_index).ok()?;
+    if index >= count {
+        return None;
+    }
+    let table = &list.tables[index];
+    if &table.signature != b"FACP"
+        || table.address == 0
+        || table.length < fadt::RESET_REGISTER as u32
+    {
+        return None;
+    }
+    // SAFETY: F15a installed this descriptor with its header-declared extent
+    // in the identity-mapped firmware window.  No mutable reference outlives
+    // this parse, and the table is not modified during the panic path.
+    let bytes = unsafe {
+        core::slice::from_raw_parts(table.address as usize as *const u8, table.length as usize)
+    };
+    fadt::Fadt::parse(bytes).ok()
+}
+
+/// `acpi_reboot` for the System-IO reset register.  ACPICA deliberately uses
+/// an 8-bit port write here even when the FADT GAS carries another width.
+/// Other address-space producers and the EFI/BIOS fallback are not invented;
+/// the caller still performs its real keyboard-controller fallback attempts.
+fn f5_acpi_reboot() {
+    if f13_acpi_disabled() {
+        return;
+    }
+    let Some(fadt) = f5_installed_fadt() else {
+        return;
+    };
+    if fadt.revision < 2 || fadt.flags & fadt::ACPI_FADT_RESET_REGISTER == 0 {
+        return;
+    }
+    let register = fadt.reset_register;
+    if register.space_id == fadt::ACPI_ADR_SPACE_SYSTEM_IO && register.address != 0 {
+        // SAFETY: the FADT supplies the port and value.  x86's outb port
+        // operand is 16-bit, matching the C outb call after ACPICA's cast.
+        unsafe { outb(register.address as u16, fadt.reset_value) };
+    }
+    // acpi_reboot's 15 ms delay follows the address-space switch, including
+    // an unsupported/zero register, but not its early revision/flag returns.
+    f24_sleep_ms(15);
+}
+
+fn f5_kb_wait() {
+    for _ in 0..0x10000 {
+        // SAFETY: port 0x64 is the pinned keyboard-controller status port;
+        // the byte read has no Rust memory-safety precondition.
+        if unsafe { inb(0x64) } & 0x02 == 0 {
+            break;
+        }
+        f11_udelay(2);
+    }
+}
+
+fn f5_keyboard_restart() {
+    for _ in 0..10 {
+        f5_kb_wait();
+        f11_udelay(50);
+        // SAFETY: this is the pinned keyboard-controller reset pulse.
+        unsafe { outb(0x64, 0xfe) };
+        f11_udelay(50);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum F5RebootType {
+    Acpi,
+    Keyboard,
+    Efi,
+}
+
+/// Default `native_machine_emergency_restart` sequence through the producers
+/// available in this payload.  EFI and BIOS restart remain explicit open
+/// producers; reaching EFI must not become a fake success or debug-exit.
+fn f5_native_machine_emergency_restart() -> ! {
+    let original = F5RebootType::Acpi;
+    let mut current = original;
+    let mut attempt = 0;
+    // reboot_mode is REBOOT_COLD by default; native_machine_emergency_restart
+    // publishes that mode in the BIOS data area before trying the mechanisms.
+    // SAFETY: physical 0x472 is the identity-mapped BIOS warm-boot field and
+    // the payload uses the same direct physical-address window as the C code.
+    unsafe { core::ptr::write_volatile(0x472 as *mut u16, 0) };
+    loop {
+        match current {
+            F5RebootType::Acpi => {
+                f5_acpi_reboot();
+                current = F5RebootType::Keyboard;
+            }
+            F5RebootType::Keyboard => {
+                f5_keyboard_restart();
+                if attempt == 0 && original == F5RebootType::Acpi {
+                    attempt = 1;
+                    current = F5RebootType::Acpi;
+                } else {
+                    current = F5RebootType::Efi;
+                }
+            }
+            F5RebootType::Efi => {
+                // No EFI runtime reboot producer exists yet.  Halting is the
+                // honest failure result; ISA_DEBUG_EXIT is a different device
+                // and is reserved for orderly shutdown.
+                halt_forever()
+            }
+        }
+    }
+}
+
+fn f5_emergency_restart() -> ! {
+    printk_trigger_flush();
+    uart_drain();
+    f5_native_machine_emergency_restart()
+}
+
+fn f5_panic_delay(timeout: i32) {
+    let mut remaining_ms = (timeout as u64) * 1000;
+    while remaining_ms != 0 {
+        let chunk = remaining_ms.min(u32::MAX as u64);
+        f24_sleep_ms(chunk as u32);
+        remaining_ms -= chunk;
+    }
+}
+
 /// The deferred `panic_later` check immediately after `console_init()`.
 fn f5_check_panic_later() {
     let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
@@ -23943,6 +24105,26 @@ fn f5_check_panic_later() {
         co.bytes(b" vars at `");
         co.bytes(&bytes[..len]);
         co.bytes(b"'");
+    });
+    // SAFETY: the parser's sole boot-time writer completed before console_init.
+    let timeout = unsafe { *core::ptr::addr_of!(F5_PANIC_TIMEOUT) };
+    if timeout > 0 {
+        record_emerg(|co| {
+            co.bytes(b"Rebooting in ");
+            co.dec_signed(timeout);
+            co.bytes(b" seconds..");
+        });
+        f5_panic_delay(timeout);
+    }
+    if timeout != 0 {
+        f5_emergency_restart();
+    }
+    record_emerg(|co| {
+        co.bytes(b"---[ end Kernel panic - not syncing: Too many boot ");
+        co.bytes(later.kind.name_bytes());
+        co.bytes(b" vars at `");
+        co.bytes(&bytes[..len]);
+        co.bytes(b"' ]---");
     });
     halt_forever()
 }
