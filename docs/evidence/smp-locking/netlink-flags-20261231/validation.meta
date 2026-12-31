@@ -1,0 +1,10 @@
+# supplemental review of the recorded matrix; the job ID is unknown locally
+# no job polling, retry, or acknowledgement was performed
+# source archive: docs/evidence/smp-locking/netlink-flags-20261231/matrix-logs.tar.gz
+# archive sha256: c158a9ba996cce2020b8d3b70ee9af57cceb966292ddba6188f7af68000802b1
+# extracted root: /tmp/opencode/matrix-netlink-flags-5d102-validation
+# expected image: 5dee9e124696020c53f318c83a9f3726de44893c580996e4457173c8c3160757
+# build record image hash matches the expected image
+# build-inputs.txt and workspace-inputs.txt are identical (four changed Rust inputs)
+# validator: docs/evidence/smp-locking/netlink-incoming-napi-20261231/validate_matrix.py
+# result: MATRIX-VALIDATE-PASS; 20 comparisons, 8 final logs, all attempt 1

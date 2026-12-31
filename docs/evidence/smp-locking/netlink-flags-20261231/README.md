@@ -34,7 +34,8 @@ after faults. It retains the linger, reuse, identity, OOB, large-datagram, and
   the four changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt`
   preserve the result. Matrix job `5d102f025210` passed **20/20 DIFF-PASS** with
   one attempt per boot on image `5dee9e12…`; all eight raw boot logs reached
-  completion without a model panic.
+  completion without a model panic. Supplemental archive validation is preserved
+  in `matrix-validation.txt` and `validation.meta`.
 
 ## Reproduction
 
