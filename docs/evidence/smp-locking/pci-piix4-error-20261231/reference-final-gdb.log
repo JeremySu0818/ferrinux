@@ -1,0 +1,19 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81945f20
+Breakpoint 2 at 0xffffffff81970940
+Breakpoint 3 at 0xffffffff81945f20
+Breakpoint 4 at 0xffffffff81241990
+PCI_ID_READ injected-PIIX4
+PIIX4_IO_QUIRK entered devfn=0xf8 port=0x60
+PIIX4_DEVRES_READ forced-error
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres B base=0xfff0 end=0xffff
+[Inferior 1 (process 1) killed]

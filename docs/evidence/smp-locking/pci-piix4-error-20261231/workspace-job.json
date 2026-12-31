@@ -1,0 +1,23 @@
+{
+  "id": "f7c192fea3eb",
+  "state": "passed",
+  "started": 1798693940.5542822,
+  "head": "51f28eb714540f31bdb0a7a0488d6b38f9843e46",
+  "snapshot": "live",
+  "why": "Run PCI PIIX4 devres error workspace gate",
+  "work": "Prepare the PIIX4 differential record while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-piix4-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-piix4-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1710519,
+  "exit": 0,
+  "ended": 1798693948.9967573,
+  "delivered_at": 1798693949.1485941
+}

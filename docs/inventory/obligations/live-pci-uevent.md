@@ -81,8 +81,16 @@ regions. Workspace job `7be440abbf4c` passed 2,487 tests, and final Q35 matrix
 job `7eca743643ff` passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-quirk-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, other
-configuration-read error variants, CPU/auxiliary and multi-ID
+PIIX4 devres follow-up: `piix4_io_quirk` and `piix4_mem_quirk` now ignore their
+dword read results like the pinned path. An ID-injected reference probe printed
+`PIIX4 devres B base=0xfff0 end=0xffff`; the Rust regression observes the same
+I/O error range and the corresponding memory-error range. Workspace job
+`f7c192fea3eb` passed 2,487 tests, and final Q35 matrix job `1a5d22ae8803`
+passed 20/20 with no retries. Evidence: `docs/evidence/smp-locking/pci-piix4-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, the
+`quirk_piix4_acpi` `res_a` path, ICH paths, other configuration-read error
+variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,

@@ -610,13 +610,18 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `f15cf810493c` (20/20, no retries). The no-IOV resource layout and
   `quirk_io_region` read-error path are verified on image `5cacbff8…` with
   workspace job `7be440abbf4c` (2,487 tests) and final Q35 matrix job
-  `7eca743643ff` (20/20, no retries). Other configuration/header paths remain
-  open; `smp` stays `recheck`. Evidence: `docs/evidence/smp-locking/pci-command-error-20261231/`,
+  `7eca743643ff` (20/20, no retries). The PIIX4 devres read-error path is
+  verified on image `292b8297…` with workspace job `f7c192fea3eb` (2,487 tests)
+  and final Q35 matrix job `1a5d22ae8803` (20/20, no retries). The
+  `quirk_piix4_acpi` `res_a` path, ICH paths, and other configuration/header
+  paths remain open; `smp` stays `recheck`. Evidence:
+  `docs/evidence/smp-locking/pci-command-error-20261231/`,
   `docs/evidence/smp-locking/pci-capability-error-20261231/`,
   `docs/evidence/smp-locking/pci-video-error-20261231/`,
   `docs/evidence/smp-locking/pci-alloc-error-20261231/`,
-  `docs/evidence/smp-locking/pci-ide-error-20261231/`, and
-  `docs/evidence/smp-locking/pci-quirk-error-20261231/`.
+  `docs/evidence/smp-locking/pci-ide-error-20261231/`,
+  `docs/evidence/smp-locking/pci-quirk-error-20261231/`, and
+  `docs/evidence/smp-locking/pci-piix4-error-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

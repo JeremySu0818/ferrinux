@@ -1776,8 +1776,10 @@ fn piix4_io_quirk(
     port: u8,
     enable: u32,
 ) {
-    let (rc, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
-    if rc != 0 || devres & enable != enable {
+    let (_, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
+    // piix4_io_quirk ignores the read result; the wrapper's error response
+    // still enables the device-resource print leg.
+    if devres & enable != enable {
         return;
     }
     let mask = (devres >> 16) & 15;
@@ -1808,8 +1810,10 @@ fn piix4_mem_quirk(
     port: u8,
     enable: u32,
 ) {
-    let (rc, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
-    if rc != 0 || devres & enable != enable {
+    let (_, devres) = cfg_read(t, io, bus as u32, devfn as u32, port as u32, 4);
+    // piix4_mem_quirk ignores the read result; the wrapper's error response
+    // still enables the device-resource print leg.
+    if devres & enable != enable {
         return;
     }
     let mut base = devres & 0xffff_0000;
@@ -3057,6 +3061,95 @@ mod tests {
         assert_eq!(
             (normal, error),
             ((0x40, 0x7f, true, 0), (0xffc0, 0xffff, true, 0),)
+        );
+    }
+
+    fn piix4_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc160, 4) => (3 << 21) | 0x40,
+            (0xc16c, 4) => (1 << 7) | 0x0001_0000,
+            _ => 0,
+        }
+    }
+
+    fn piix4_out(_port: u16, _len: u8, _value: u32) {}
+
+    fn run_piix4_case(mem: bool, fault: bool) -> (usize, Option<(u64, u64)>) {
+        let (port, enable) = if mem { (0x6c, 1 << 7) } else { (0x60, 3 << 21) };
+        FAIL_READ.with(|cell| {
+            cell.set(if fault {
+                (u32::from(port), 4)
+            } else {
+                (u32::MAX, 0)
+            })
+        });
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let io = PciIo {
+            rin: piix4_in,
+            rout: piix4_out,
+        };
+        if mem {
+            piix4_mem_quirk(
+                &mut objects,
+                &mut table,
+                &io,
+                0,
+                0,
+                0x08,
+                b"test-mem",
+                port,
+                enable,
+            );
+        } else {
+            piix4_io_quirk(
+                &mut objects,
+                &mut table,
+                &io,
+                0,
+                0,
+                0x08,
+                b"test-io",
+                port,
+                enable,
+            );
+        }
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let last = table
+            .prints()
+            .iter()
+            .flatten()
+            .rev()
+            .find_map(|print| match print {
+                PciPrint::Piix4Resource { start, end, .. } => Some((*start, *end)),
+                _ => None,
+            });
+        (table.nprints(), last)
+    }
+
+    #[test]
+    fn piix4_devres_preserves_read_error_responses() {
+        let normal_io = run_piix4_case(false, false);
+        let error_io = run_piix4_case(false, true);
+        let normal_mem = run_piix4_case(true, false);
+        let error_mem = run_piix4_case(true, true);
+        assert_eq!(
+            (normal_io, error_io, normal_mem, error_mem),
+            (
+                (1, Some((0x40, 0x40))),
+                (1, Some((0xfff0, 0xffff))),
+                (1, Some((0x10000, 0x10000))),
+                (1, Some((0xffc0_0000, 0xffff_ffff))),
+            )
         );
     }
 }

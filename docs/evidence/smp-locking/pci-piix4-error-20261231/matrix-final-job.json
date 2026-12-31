@@ -1,0 +1,23 @@
+{
+  "id": "1a5d22ae8803",
+  "state": "passed",
+  "started": 1798693969.1767886,
+  "head": "51f28eb714540f31bdb0a7a0488d6b38f9843e46",
+  "snapshot": "live",
+  "why": "Run PCI PIIX4 devres error Q35 matrix",
+  "work": "Prepare the final PIIX4 evidence and inventory while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-piix4-error-20261231-qemu bash tools/tests/run_matrix.sh pci-piix4-error-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-piix4-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1714797,
+  "exit": 0,
+  "ended": 1798693984.738964,
+  "delivered_at": 1798693984.9170368
+}

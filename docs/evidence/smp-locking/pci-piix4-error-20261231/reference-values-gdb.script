@@ -1,0 +1,45 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $id_done = 0
+set $quirk = 0
+set $read_done = 0
+break *0xffffffff81945f20 if !$id_done && $esi == 0xf8 && $edx == 0x00
+commands
+  silent
+  printf "PCI_ID_READ injected-PIIX4\n"
+  set $id_done = 1
+  set *(unsigned int*)$rcx = 0x71138086
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0
+  continue
+end
+break *0xffffffff81970940 if *(unsigned int*)($rdi + 0x38) == 0xf8 && $edx == 0x60
+commands
+  silent
+  printf "PIIX4_IO_QUIRK entered devfn=0xf8 port=0x60\n"
+  set $quirk = 1
+  continue
+end
+break *0xffffffff81945f20 if $quirk && !$read_done && $esi == 0xf8 && $edx == 0x60
+commands
+  silent
+  printf "PIIX4_DEVRES_READ forced-error\n"
+  set $read_done = 1
+  set *(unsigned int*)$rcx = 0xffffffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81241990 if $quirk
+commands
+  silent
+  printf "PCI_INFO fmt=%s\n", $rsi
+  printf "PCI_INFO base=%#x end=%#x\n", $rdx, $rcx
+  kill
+end
+continue

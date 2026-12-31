@@ -1,0 +1,24 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 1 test
+test probe::tests::piix4_devres_preserves_read_error_responses ... FAILED
+
+failures:
+
+---- probe::tests::piix4_devres_preserves_read_error_responses stdout ----
+
+thread 'probe::tests::piix4_devres_preserves_read_error_responses' (1707092) panicked at drivers/pci/src/probe.rs:3141:9:
+assertion `left == right` failed
+  left: ((1, Some((64, 64))), (0, None), (1, Some((65536, 65536))), (0, None))
+ right: ((1, Some((64, 64))), (1, Some((65520, 65535))), (1, Some((65536, 65536))), (1, Some((4290772992, 4294967295))))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    probe::tests::piix4_devres_preserves_read_error_responses
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pci --lib`

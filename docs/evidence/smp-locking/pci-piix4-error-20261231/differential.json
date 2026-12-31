@@ -1,0 +1,31 @@
+{
+  "verdict": "DIFF-PASS for pinned PIIX4 devres error responses",
+  "reference": {
+    "kind": "controlled pinned Linux v7.3.9 Q35 gdb probe with PIIX4 ID injection",
+    "log": "reference-final-gdb.log",
+    "script": "reference-final-gdb.script",
+    "id_injected": "0x71138086",
+    "devres_read_error": true,
+    "name": "PIIX4 devres B",
+    "base": "0xfff0",
+    "end": "0xffff"
+  },
+  "rust": {
+    "kind": "host regression through piix4_io_quirk and piix4_mem_quirk",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal_io": {"prints": 1, "start": "0x40", "end": "0x40"},
+    "error_io": {"prints": 1, "start": "0xfff0", "end": "0xffff"},
+    "normal_mem": {"prints": 1, "start": "0x10000", "end": "0x10000"},
+    "error_mem": {"prints": 1, "start": "0xffc00000", "end": "0xffffffff"},
+    "before_error": {"prints": 0, "start": null, "end": null}
+  },
+  "image_sha256": "292b8297206de76e8867fd109d1b9b9f783a7bec2cd7edf643ac79ef68ba1ca0",
+  "workspace_job": "f7c192fea3eb",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "1a5d22ae8803",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Only piix4_io_quirk and piix4_mem_quirk read-error responses are covered. The ID injection is a controlled probe because the golden Q35 LPC device is ICH9. The quirk_piix4_acpi res_a path, ICH paths, other PCI config variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}
