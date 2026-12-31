@@ -20,6 +20,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [bm-check](bm-check/README.md)
 - [boot-conditions-20261230](boot-conditions-20261230/README.md)
 - [buddy-list-preflight-20261230](buddy-list-preflight-20261230/README.md)
+- [buddy-map-change-preflight-20270101](buddy-map-change-preflight-20270101/README.md)
 - [cache-shrink](cache-shrink/README.md)
 - [certs-keyring](certs-keyring/README.md)
 - [consolemap](consolemap/README.md)

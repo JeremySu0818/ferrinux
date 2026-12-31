@@ -1,0 +1,24 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/large_tests.rs (target/debug/deps/large_tests-db7dab7997946af7)
+
+running 1 test
+usemap-write-probe=Err(NoUsage { pnum: 1 })
+fixture addr=0x7e00000 target=32256 buddy=32768 target_mt=1 buddy_mt=0 saved_usage=0x7f8c15a05038 large_len=1 target_order=0 buddy_order=9
+zones target=Ok(1) buddy=Ok(1) large_order=None buddy_page=4026531840
+large-range=Some((32256, 512))
+after-free result=Ok(()) ranges=None charge=0 buddy_type=0xf0000000
+
+thread 'large_free_map_change_failure_is_preflighted' (260742) panicked at mm/slub/tests/large_tests.rs:366:5:
+unexpected result: Ok(())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test large_free_map_change_failure_is_preflighted ... FAILED
+
+failures:
+
+failures:
+    large_free_map_change_failure_is_preflighted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test large_tests`

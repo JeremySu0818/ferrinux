@@ -218,3 +218,19 @@ made for this audit, and `pool` remains `recheck`.
 The consuming compatibility wrappers need an explicit consume-on-error contract
 if they remain. The `&mut self` methods are the retryable boundary; a wrapper
 that drops its parts on error must not be described as preserving ownership.
+
+## Map-changing write reachability — 2027-01-01
+
+A proposed order-9 cross-section usemap-failure fixture was analyzed and
+rejected. With `MAX_PAGE_ORDER = 10`, `PAGEBLOCK_ORDER = 9`, and
+`PFN_SECTION_SHIFT = 15`, the two order-9 buddies in an order-10 merge share an
+aligned section. Clearing their common usemap makes both migratetype reads zero,
+so the cross-type branch is not entered; a present usemap offers no independent
+write failure. The actual buddy and zone errors in the first fixture were also
+corrected during diagnosis. No production source or test change remains.
+
+The raw failed probes and this reachability argument are preserved in
+`docs/evidence/buddy-map-change-preflight-20270101/`. A future recovery test
+needs an explicit reviewed fault-injection point or a concurrency model that
+changes the usemap between read and write; the later intrusive recovery and SMP
+gates remain open.

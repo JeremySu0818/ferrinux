@@ -1,0 +1,22 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/large_tests.rs (target/debug/deps/large_tests-db7dab7997946af7)
+
+running 1 test
+test large_free_map_change_failure_is_preflighted ... FAILED
+
+failures:
+
+---- large_free_map_change_failure_is_preflighted stdout ----
+
+thread 'large_free_map_change_failure_is_preflighted' (256010) panicked at mm/slub/tests/large_tests.rs:298:10:
+called `Result::unwrap()` on an `Err` value: BadRange { pfn: 32256, zone: 0 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    large_free_map_change_failure_is_preflighted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test large_tests`
