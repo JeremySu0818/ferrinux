@@ -1,0 +1,11 @@
+command=env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh early-loglevel-replay-20261231
+image_sha256=91e07a19599732739be01242830a8f0b46f5c427a7a4ae48ec5464b970bb580a
+staged_diff_sha256=b63b418c0219eb3ba53cc557314d13eaac4b628d2d3a5ddffc37917cd8eab2d1
+staged_rust:
+rust/Cargo.lock
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+rust/kernel/printk/Cargo.toml
+rust/kernel/printk/src/early.rs
+rust/kernel/printk/src/lib.rs
+rust/kernel/printk/tests/early_loglevel.rs
+unstaged_rust_tools_tests:

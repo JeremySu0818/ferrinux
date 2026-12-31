@@ -406,6 +406,9 @@ dependencies = [
 [[package]]
 name = "printk"
 version = "0.0.0"
+dependencies = [
+ "cmdline",
+]
 
 [[package]]
 name = "rbtree"

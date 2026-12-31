@@ -1,0 +1,11 @@
+head=80f8996b162b464f8bbab60197f532c1df0f0a4f
+staged_rust:
+rust/Cargo.lock
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+rust/kernel/printk/Cargo.toml
+rust/kernel/printk/src/early.rs
+rust/kernel/printk/src/lib.rs
+rust/kernel/printk/tests/early_loglevel.rs
+unstaged_rust_tools_tests:
+staged_diff_sha256=43043c8a88012386b0bc5c0c2b96da6ad5a33a2e83d164bea315335297aa7b99
+image_sha256=70223fe59213662535ba06c76028c2747d47fc99883f8cd2f31218d9d16fea1e

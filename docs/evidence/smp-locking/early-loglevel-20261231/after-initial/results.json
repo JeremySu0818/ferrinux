@@ -1,0 +1,483 @@
+[
+  {
+    "case": "baseline",
+    "append": "console=ttyS0 panic=-1",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 399,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1",
+          "[    0.061052] Kernel command line: console=ttyS0 panic=-1"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 391,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1",
+          "[    0.046444] Kernel command line: console=ttyS0 panic=-1"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "quiet",
+    "append": "console=ttyS0 panic=-1 quiet",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "debug",
+    "append": "console=ttyS0 panic=-1 debug",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 413,
+        "selected": [
+          "[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 debug",
+          "[    0.061354] Kernel command line: console=ttyS0 panic=-1 debug"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 391,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 debug",
+          "[    0.046855] Kernel command line: console=ttyS0 panic=-1 debug"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel4",
+    "append": "console=ttyS0 panic=-1 loglevel=4",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel6",
+    "append": "console=ttyS0 panic=-1 loglevel=6",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 41,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.061356] Kernel command line: console=ttyS0 panic=-1 loglevel=6"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 15,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel0",
+    "append": "console=ttyS0 panic=-1 loglevel=0",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel-neg1",
+    "append": "console=ttyS0 panic=-1 loglevel=-1",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel255",
+    "append": "console=ttyS0 panic=-1 loglevel=255",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 409,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=255",
+          "[    0.061642] Kernel command line: console=ttyS0 panic=-1 loglevel=255"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 391,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=255",
+          "[    0.047405] Kernel command line: console=ttyS0 panic=-1 loglevel=255"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel7",
+    "append": "console=ttyS0 panic=-1 loglevel=7",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 401,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=7",
+          "[    0.060739] Kernel command line: console=ttyS0 panic=-1 loglevel=7"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 391,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=7",
+          "[    0.046391] Kernel command line: console=ttyS0 panic=-1 loglevel=7"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel-bad",
+    "append": "console=ttyS0 panic=-1 loglevel=abc",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 400,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=abc",
+          "[    0.000000] Malformed early option 'loglevel'",
+          "[    0.061926] Kernel command line: console=ttyS0 panic=-1 loglevel=abc"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 392,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 loglevel=abc",
+          "[    0.000000] Malformed early option 'loglevel'",
+          "[    0.047368] Kernel command line: console=ttyS0 panic=-1 loglevel=abc"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "ignore",
+    "append": "console=ttyS0 panic=-1 ignore_loglevel",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 411,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 ignore_loglevel",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.061888] Kernel command line: console=ttyS0 panic=-1 ignore_loglevel"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 392,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 ignore_loglevel",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.046922] Kernel command line: console=ttyS0 panic=-1 ignore_loglevel"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "quiet-ignore",
+    "append": "console=ttyS0 panic=-1 quiet ignore_loglevel",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 415,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 quiet ignore_loglevel",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.060905] Kernel command line: console=ttyS0 panic=-1 quiet ignore_loglevel"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 392,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 quiet ignore_loglevel",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.046206] Kernel command line: console=ttyS0 panic=-1 quiet ignore_loglevel"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "ignore-quiet",
+    "append": "console=ttyS0 panic=-1 ignore_loglevel quiet",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 414,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 ignore_loglevel quiet",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.059956] Kernel command line: console=ttyS0 panic=-1 ignore_loglevel quiet"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 392,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 ignore_loglevel quiet",
+          "[    0.000000] printk: debug: ignoring loglevel setting.",
+          "[    0.047093] Kernel command line: console=ttyS0 panic=-1 ignore_loglevel quiet"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel7-quiet",
+    "append": "console=ttyS0 panic=-1 loglevel=7 quiet",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "quiet-loglevel7",
+    "append": "console=ttyS0 panic=-1 quiet loglevel=7",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 397,
+        "selected": [
+          "[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 quiet loglevel=7",
+          "[    0.060841] Kernel command line: console=ttyS0 panic=-1 quiet loglevel=7"
+        ],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 391,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:27:55 CST 2026",
+          "[    0.000000] Command line: console=ttyS0 panic=-1 quiet loglevel=7",
+          "[    0.046973] Kernel command line: console=ttyS0 panic=-1 quiet loglevel=7"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel0x",
+    "append": "console=ttyS0 panic=-1 loglevel=0x",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel08",
+    "append": "console=ttyS0 panic=-1 loglevel=08",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 12,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel-overflow",
+    "append": "console=ttyS0 panic=-1 loglevel=18446744073709551616",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "loglevel-neg-overflow",
+    "append": "console=ttyS0 panic=-1 loglevel=-18446744073709551616",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "bad-quiet",
+    "append": "console=ttyS0 panic=-1 loglevel=abc quiet",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 12,
+        "selected": [
+          "Booting from ROM..\u001bc\u001b[?7l\u001b[2J[    0.000000] Malformed early option 'loglevel'"
+        ],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "quiet-bad",
+    "append": "console=ttyS0 panic=-1 quiet loglevel=abc",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  },
+  {
+    "case": "quiet-acpi",
+    "append": "console=ttyS0 panic=-1 quiet acpi_apic_instance=3",
+    "sides": {
+      "reference": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      },
+      "candidate": {
+        "rc": 0,
+        "lines": 11,
+        "selected": [],
+        "init_done": true
+      }
+    }
+  }
+]

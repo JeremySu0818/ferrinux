@@ -28,7 +28,8 @@ The following remain open:
 2. Malformed non-early setup-handler return values and complete handler
    integration; the generated tables contain names only.
 3. Unknown-string allocation-failure injection and its serial diagnostic.
-4. Quiet/loglevel console suppression.
+4. Full per-message severity and debug-record parity, including `loglevel=6`;
+   see [early loglevel](live-early-loglevel.md) for the replay producer.
 5. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
    and the other recorded VFS, PM/VT8237, registry/`krealloc`, and SMP gates.
 

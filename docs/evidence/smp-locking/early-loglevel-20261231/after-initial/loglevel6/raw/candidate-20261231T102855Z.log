@@ -1,0 +1,14 @@
+c[?7l[2J[0mSeaBIOS (version Arch Linux 1.17.0-2-2)
+
+
+iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+7EFD3BA0+7EF33BA0 C900
+Press Ctrl-B to configure iPXE (PCI 00:02.0)...                                                                               
+
+
+Booting from ROM..c[?7l[2J[    0.385034] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.385485] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.385631] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.572200] nf_conntrack_irc: The irc conntrack helper is scheduled for removal.
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown

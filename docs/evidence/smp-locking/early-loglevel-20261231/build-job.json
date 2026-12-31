@@ -1,0 +1,23 @@
+{
+  "id": "f1c0004a696a",
+  "state": "passed",
+  "started": 1798712875.6823459,
+  "head": "80f8996b162b464f8bbab60197f532c1df0f0a4f",
+  "snapshot": "live",
+  "why": "Build early loglevel producer",
+  "work": "Run quiet and numeric loglevel differentials",
+  "resume": "Inspect image, probes, workspace, and Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone early-loglevel-20261231 --record build-record-early-loglevel-20261231.json",
+  "log": "/tmp/opencode/early-loglevel-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2312393,
+  "exit": 0,
+  "ended": 1798712893.5268373,
+  "delivered_at": 1798712893.706889
+}

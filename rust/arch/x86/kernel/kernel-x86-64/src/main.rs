@@ -5124,6 +5124,19 @@ fn record_notice(text: impl FnOnce(&mut ConsoleOut)) {
     printk_emit(co.msg(), printk::KERN_NOTICE, ts);
 }
 
+/// One early diagnostic with the console state at its command-line token.
+fn record_early(
+    text: impl FnOnce(&mut ConsoleOut),
+    level: u8,
+    cfg: &printk::LogConsoleCfg,
+) {
+    let ts = sched_clock_now();
+    let mut co = ConsoleOut::new();
+    text(&mut co);
+    co.byte(b'\n');
+    printk_emit_with_cfg(co.msg(), level, ts, cfg);
+}
+
 /// One KERN_WARNING message (the F.16c FW_BUG arms; the severity
 /// matches the baseline's pr_warn, console-visible at loglevel 7).
 fn record_warn(text: impl FnOnce(&mut ConsoleOut)) {
@@ -5225,6 +5238,20 @@ static mut PRB: Option<printk::PrintkRingbuffer<'static>> = None;
 /// The single boot console's reader state (`con->seq`/`con->dropped`).
 static mut PRB_CON_SEQ: u64 = 0;
 static mut PRB_CON_DROPPED: u64 = 0;
+/// Early `console_loglevel`/`ignore_loglevel` state shared by the record and
+/// console-flush paths.  The default is replaced by the early prescan before
+/// the first record and replayed at the C early-option site.
+static mut F_PRINTK_LOG_CONSOLE_CFG: printk::LogConsoleCfg = printk::LogConsoleCfg {
+    console_loglevel: printk::CONSOLE_LOGLEVEL_DEFAULT,
+    ignore_loglevel: false,
+    printk_time: true,
+};
+
+fn f_printk_console_cfg() -> printk::LogConsoleCfg {
+    // SAFETY: early boot has one configuration owner.  The prescan and the
+    // early-option replay publish complete values before each flush.
+    unsafe { *core::ptr::addr_of!(F_PRINTK_LOG_CONSOLE_CFG) }
+}
 
 /// Bootstrap the static ring view (the C link-time `_DEFINE_PRINTKRB`
 /// bootstrap executed once at entry — identical state: `prb_init`'s
@@ -5316,6 +5343,10 @@ fn printk_store_locked(text: &[u8], level: u8, ts_nsec: u64) {
 }
 
 fn printk_flush_locked() {
+    printk_flush_locked_with_cfg(&f_printk_console_cfg());
+}
+
+fn printk_flush_locked_with_cfg(cfg: &printk::LogConsoleCfg) {
     // SAFETY: the caller holds PRINTK_CPU_LOCK, serializing the ring and
     // console sequence access.
     unsafe {
@@ -5327,7 +5358,7 @@ fn printk_flush_locked() {
             dropped: PRB_CON_DROPPED,
             writer: SerialCr,
         };
-        printk::console_flush(prb, &mut con, &printk::LogConsoleCfg::default());
+        printk::console_flush(prb, &mut con, cfg);
         PRB_CON_SEQ = con.seq;
         PRB_CON_DROPPED = con.dropped;
     }
@@ -5342,6 +5373,20 @@ fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
     let _lock = printk_cpu_lock();
     printk_store_locked(text, level, ts_nsec);
     printk_flush_locked();
+}
+
+/// Emit one record with an explicit early-option state snapshot.  The normal
+/// path uses [`printk_emit`]; the early diagnostic replay uses this variant so
+/// a warning keeps the loglevel in force at its own token.
+fn printk_emit_with_cfg(
+    text: &[u8],
+    level: u8,
+    ts_nsec: u64,
+    cfg: &printk::LogConsoleCfg,
+) {
+    let _lock = printk_cpu_lock();
+    printk_store_locked(text, level, ts_nsec);
+    printk_flush_locked_with_cfg(cfg);
 }
 
 /// Store a `printk_deferred` record without flushing the legacy console.
@@ -35381,6 +35426,24 @@ fn f15a_acpi_table_initrd_scan(zp: usize) {
     }
 }
 
+fn f_publish_early_loglevel_cfg(cfg: printk::LogConsoleCfg) {
+    // SAFETY: the early boot thread is the sole configuration writer.  The
+    // value is copied before any record or console flush can observe it.
+    unsafe { *core::ptr::addr_of_mut!(F_PRINTK_LOG_CONSOLE_CFG) = cfg };
+}
+
+/// Compute the early loglevel state before the payload's first record.  The
+/// payload flushes records synchronously, so records emitted before and during
+/// the C early-option site use this final state; the replay below preserves
+/// diagnostic event order without resetting that state.
+fn f_early_loglevel_prescan(zp: usize) {
+    let mut bytes = [0u8; COMMAND_LINE_SIZE];
+    let len = cmdline_copy(zp, &mut bytes);
+    let mut cfg = f_printk_console_cfg();
+    printk::early::scan(&bytes[..len], &mut cfg, |_, _| {});
+    f_publish_early_loglevel_cfg(cfg);
+}
+
 /// Parse early parameters in one `next_arg` command-line-order pass at
 /// Linux's `parse_early_param` position.  Each malformed value warns and
 /// leaves its previous state; valid values update state and emit the pinned
@@ -35388,12 +35451,29 @@ fn f15a_acpi_table_initrd_scan(zp: usize) {
 fn f15_parse_early_options(zp: usize) {
     let mut buf = [0u8; COMMAND_LINE_SIZE];
     let len = cmdline_copy(zp, &mut buf);
+    let mut early_cfg = printk::LogConsoleCfg::default();
     let mut args = cmdline::NextArg::new(&buf[..len]);
     while let Some(arg) = args.next_arg() {
         let param = args.param(&arg);
         let value = args.value(&arg);
         if value.is_none() && param == b"--" {
             break;
+        }
+        let early_event = printk::early::scan_token(param, value, &mut early_cfg);
+        if let Some(event) = early_event {
+            let diagnostic_cfg = f_printk_console_cfg();
+            match event {
+                printk::early::EarlyEvent::MalformedLoglevel => record_early(
+                    |co| co.bytes(b"Malformed early option 'loglevel'"),
+                    printk::KERN_WARNING,
+                    &diagnostic_cfg,
+                ),
+                printk::early::EarlyEvent::IgnoreLoglevel => record_early(
+                    |co| co.bytes(b"printk: debug: ignoring loglevel setting."),
+                    printk::KERN_INFO,
+                    &diagnostic_cfg,
+                ),
+            }
         }
         if cmdline::parameq(param, b"acpi_apic_instance") {
             let Some(value) = value else {
@@ -39036,6 +39116,10 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // F.6d: the C link-time jiffies_64 = INITIAL_JIFFIES static init
     // (timer.c:61) before the first record() stamps a fallback ts.
     f6d_sched_statics_init();
+
+    // Compute early loglevel state before the banner and all later records.
+    // f15_parse_early_options replays the tokens at the C diagnostic site.
+    f_early_loglevel_prescan(zp);
 
     // F.7a: the 256-gate IDT install (the upstream trap_init/idt_setup_*
     // era's substrate — the BIOS-era NULL IDT loaded by setup.S

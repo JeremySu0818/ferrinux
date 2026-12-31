@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /home/jeremy/ferrinux/../ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/loglevel-after/loglevel7/raw/reference-20261231T102909Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

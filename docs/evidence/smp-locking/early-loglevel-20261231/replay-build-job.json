@@ -1,0 +1,23 @@
+{
+  "id": "c37755397fb4",
+  "state": "passed",
+  "started": 1798713039.008025,
+  "head": "80f8996b162b464f8bbab60197f532c1df0f0a4f",
+  "snapshot": "live",
+  "why": "Rebuild early loglevel replay",
+  "work": "Recheck quiet and malformed-option ordering",
+  "resume": "Inspect revised probes before workspace and matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone early-loglevel-replay-20261231 --record build-record-early-loglevel-replay-20261231.json",
+  "log": "/tmp/opencode/early-loglevel-replay-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2314841,
+  "exit": 0,
+  "ended": 1798713051.9404726,
+  "delivered_at": 1798713052.0464675
+}

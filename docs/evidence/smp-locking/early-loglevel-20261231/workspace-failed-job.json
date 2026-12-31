@@ -1,0 +1,23 @@
+{
+  "id": "3db8d262292b",
+  "state": "failed",
+  "started": 1798713251.4460528,
+  "head": "80f8996b162b464f8bbab60197f532c1df0f0a4f",
+  "snapshot": "live",
+  "why": "Run early-loglevel workspace gate",
+  "work": "Preserve replay probe evidence and complete review",
+  "resume": "Inspect workspace result, then run Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/early-loglevel-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/early-loglevel-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2318132,
+  "exit": 1,
+  "ended": 1798713255.7884588,
+  "delivered_at": 1798713255.976533
+}

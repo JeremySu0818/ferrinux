@@ -182,6 +182,12 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   termination parity, and the initial NPROC/reservation-geometry DIFF-FAIL remain
   open; `smp` stays `recheck`.
   Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`.
+  The early-loglevel follow-up on replay image `91e07a19…` adds the signed
+  early state producer and live console configuration. Workspace job
+  `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20
+  with no retries. `loglevel=6`
+  severity and debug-record parity remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

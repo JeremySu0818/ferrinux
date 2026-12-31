@@ -78,6 +78,7 @@
 #![forbid(unsafe_code)]
 
 pub mod console;
+pub mod early;
 
 /// `CONFIG_LOG_BUF_SHIFT` (reference defconfig).
 pub const LOG_BUF_SHIFT: u32 = 18;
@@ -99,7 +100,11 @@ pub const PRINTK_MESSAGE_MAX: usize = 2048;
 /// `LOG_LINE_MAX` (printk.c) — max text_len of one record.
 pub const LOG_LINE_MAX: usize = 1024;
 /// `CONFIG_CONSOLE_LOGLEVEL_DEFAULT` — the boot `console_loglevel`.
-pub const CONSOLE_LOGLEVEL_DEFAULT: u8 = 7;
+pub const CONSOLE_LOGLEVEL_DEFAULT: i32 = 7;
+/// `CONFIG_CONSOLE_LOGLEVEL_QUIET` from the pinned defconfig.
+pub const CONSOLE_LOGLEVEL_QUIET: i32 = 4;
+/// `CONSOLE_LOGLEVEL_DEBUG` from `include/linux/printk.h`.
+pub const CONSOLE_LOGLEVEL_DEBUG: i32 = 10;
 /// `CONFIG_MESSAGE_LOGLEVEL_DEFAULT` — the bare-`printk()` default.
 pub const MESSAGE_LOGLEVEL_DEFAULT: u8 = 4;
 /// `LEVEL_NR`/`LOGLEVEL_DEFAULT` (unspecified → default_message_loglevel).
@@ -1125,8 +1130,9 @@ impl<R: ConsoleWrite> Console<R> {
 /// `ignore_loglevel`, `printk_time`, and the plain non-extended,
 /// non-syslog message format: `console_msg_format` =
 /// MSG_FORMAT_NONE).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LogConsoleCfg {
-    pub console_loglevel: u8,
+    pub console_loglevel: i32,
     pub ignore_loglevel: bool,
     pub printk_time: bool,
 }
@@ -1144,7 +1150,7 @@ impl Default for LogConsoleCfg {
 /// `suppress_message_printing`: `level >= console_loglevel &&
 /// !ignore_loglevel`.
 pub fn suppress_message_printing(level: u8, cfg: &LogConsoleCfg) -> bool {
-    level >= cfg.console_loglevel && !cfg.ignore_loglevel
+    (level as i32) >= cfg.console_loglevel && !cfg.ignore_loglevel
 }
 
 /// `print_time`: `sprintf(buf, "[%5lu.%06lu]", ts / 1000000000,

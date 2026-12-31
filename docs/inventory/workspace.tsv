@@ -53,7 +53,7 @@ net-core	rust/net/core/Cargo.toml	yes	14
 pci	rust/drivers/pci/Cargo.toml	yes	4
 percpu	rust/mm/percpu/Cargo.toml	yes	2
 pnp	rust/drivers/pnp/Cargo.toml	yes	1
-printk	rust/kernel/printk/Cargo.toml	yes	3
+printk	rust/kernel/printk/Cargo.toml	yes	4
 rbtree	rust/lib/rbtree/Cargo.toml	yes	2
 rcu	rust/kernel/rcu/Cargo.toml	yes	11
 resource	rust/kernel/resource/Cargo.toml	yes	8
