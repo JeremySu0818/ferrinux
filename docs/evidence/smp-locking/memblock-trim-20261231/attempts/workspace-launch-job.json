@@ -1,0 +1,23 @@
+{
+  "id": "b4b9f0cfba4f",
+  "state": "failed",
+  "started": 1798706160.1200068,
+  "head": "d6b1aa65c6cf56374cc388ef11ff719baad74df6",
+  "snapshot": "live",
+  "why": "Run the full workspace gate for memblock trim and incremental total_size accounting",
+  "work": "Review the completed workspace result, counts, and raw log while preserving the failed pre-fix regression",
+  "resume": "Inspect the job and raw log; if it passes, preserve the evidence and proceed to the payload build and affected live checks",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise /tmp/opencode/memblock-trim-workspace.log.gz",
+  "log": "/tmp/opencode/memblock-trim-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2113306,
+  "exit": 1,
+  "ended": 1798706160.282141,
+  "delivered_at": 1798706160.5456202
+}

@@ -1,26 +1,12 @@
 # Current state
 
-**Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in
-`../ferrinux-ref/linux`; active ID `smp` is `recheck` and blocks `workers`.
+**Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; active `smp` is `recheck` and blocks `workers`.
 
-NPROC `c0304329…`/`ef69b96b…`: initial geometry DIFF-FAIL (reference 7881,
-Rust 8030); reservation geometry unresolved. Evidence:
-`docs/evidence/smp-locking/nproc-order-final-20261231/` and
-`docs/evidence/smp-locking/nproc-mutation-20261231/`.
+NPROC remains DIFF-FAIL: reference 7881 versus Rust 8029 on `53da317a…` (older candidates 8030); reservation geometry is unresolved. Next: trace the remaining producers and keep DIFF-FAIL open. Mem trim `53da317a…`: workspace `5c74051ec273` passed 2,532, build/verify `ee1e78f963c6`, Q35 `e63b8a7c2f2f` passed 20/20 with no retries. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`; earlier NPROC evidence is in `nproc-order-final-20261231/` and `nproc-mutation-20261231/`.
 
-VT8237 `a3170006…`: live/RESUME_EARLY open. Ctime `7ddb22fa…`: bounded
-metadata/ctime differentials pass (`docs/evidence/smp-locking/initramfs-ctime-20261231/`).
-Initramfs no-init `a4be4d86…` and truncation `2e7d3817…` pass bounded
-live differentials. Workspace-exact 2530, build `fc8ca82ef4ea`, Q35
-`abe375a7b5b5` (20/20, no retries). Evidence:
-`docs/evidence/smp-locking/initramfs-noinit-20261231/` and
-`docs/evidence/smp-locking/initramfs-truncation-20261231/`.
+VT8237 `a3170006…`: live/RESUME_EARLY open. Ctime `7ddb22fa…`, no-init `a4be4d86…`, and truncation `2e7d3817…` retain their bounded passing differentials under `docs/evidence/smp-locking/`.
 
-Credentials/routes partial. Open: user namespaces, runtime NPROC/sysctl,
-route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names,
-dynamic SLUB, `krealloc`, and initramfs general VFS, decompression, and full
-no-init/root mount paths. General rootfs/VFS, full stat inode identity, and
-general parity remain open.
+Credentials/routes are partial. Open: user namespaces, runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names, dynamic SLUB, `krealloc`, general VFS/stat/rootfs, and full no-init/root mount paths.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395

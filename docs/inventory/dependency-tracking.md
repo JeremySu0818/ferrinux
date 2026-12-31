@@ -138,6 +138,12 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   2,483 tests and final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries.
   Its 31-line post-initial differential matches while the initial geometry mismatch
   remains open. Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
+  The memblock trim follow-up on image `53da317a…` adds the pinned post-ingestion
+  partial-page trim and incremental `total_size` accounting. Workspace job
+  `5c74051ec273` passed 2,532 tests, build/verify `ee1e78f963c6` passed, and Q35
+  matrix `e63b8a7c2f2f` passed 20/20 with no retries. Its initial NPROC probe is
+  still DIFF-FAIL (reference 7881 versus Rust 8029); reservation geometry remains
+  open. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`.
   Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
   SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.

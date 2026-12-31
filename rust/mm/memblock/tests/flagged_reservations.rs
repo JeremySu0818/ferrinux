@@ -106,6 +106,26 @@ fn estimate_uses_kernel_reservations_and_page_granularity() {
 }
 
 #[test]
+fn trim_then_remove_uses_current_region_size_for_accounting() {
+    let mut memory = RegionList::new();
+    memory.add(0x1000, 0x1c00).unwrap();
+    memory.add(0x10000, 0x1000).unwrap();
+    assert_eq!(memory.total_size(), 0x2c00);
+
+    memory.trim_memory(PAGE_SIZE);
+    assert_eq!(memory.get(0).unwrap().size, 0x1000);
+    assert_eq!(memory.total_size(), 0x2c00);
+
+    // memblock_remove_region subtracts the region's current (trimmed) size,
+    // not the pre-trim size.  The remaining discrepancy is intentional.
+    memory.remove(0x1000, 0x1000).unwrap();
+    assert_eq!(memory.total_size(), 0x1c00);
+    assert_eq!(memory.cnt(), 1);
+    assert_eq!(memory.get(0).unwrap().base, 0x10000);
+    assert_eq!(memory.get(0).unwrap().size, 0x1000);
+}
+
+#[test]
 fn randomized_sequences_match_independent_byte_coverage_model() {
     let mut reserved = RegionList::new();
     let mut coverage = [None::<u32>; 64];
@@ -160,6 +180,10 @@ fn randomized_sequences_match_independent_byte_coverage_model() {
             expected.push((start as u64, (at - start) as u64, flags));
         }
         assert_eq!(shape(&reserved), expected, "randomized step");
+        let region_sum = reserved
+            .iter()
+            .fold(0u64, |sum, region| sum.wrapping_add(region.size));
+        assert_eq!(reserved.total_size(), region_sum, "randomized total_size");
     }
 }
 

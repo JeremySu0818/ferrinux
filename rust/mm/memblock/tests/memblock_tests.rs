@@ -289,6 +289,40 @@ fn ingest_e820_types() {
 }
 
 #[test]
+fn ingest_trims_partial_pages_but_preserves_pinned_total_size() {
+    use e820::E820Entry;
+
+    // e820__memblock_setup calls memblock_trim_memory(PAGE_SIZE) after
+    // ingestion.  The first RAM tail ends at 0x9fc00, so the region is
+    // shortened to 0x9f000.  The pinned trim routine changes the region
+    // without updating memblock.memory.total_size; the estimate therefore
+    // still observes the pre-trim total.
+    let table = [
+        E820Entry {
+            addr: 0x1000,
+            size: 0x9ec00,
+            r#type: 1,
+        },
+        E820Entry {
+            addr: 0x100000,
+            size: 0x7fedf000,
+            r#type: 1,
+        },
+    ];
+    let mut memory = RegionList::new();
+    let mut reserved = RegionList::new();
+    assert_eq!(ingest_e820_table(&table, &mut memory, &mut reserved), Ok(2));
+
+    assert_eq!(memory.cnt(), 2);
+    assert_eq!(memory.get(0).unwrap().base, 0x1000);
+    assert_eq!(memory.get(0).unwrap().size, 0x9e000);
+    assert_eq!(memory.get(1).unwrap().base, 0x100000);
+    assert_eq!(memory.get(1).unwrap().size, 0x7fedf000);
+    assert_eq!(memory.total_size(), 0x7ff7dc00);
+    assert_eq!(reserved.cnt(), 0);
+}
+
+#[test]
 fn noroom_error() {
     // Fill the list to capacity with disjoint regions, then one more add
     // must report NoRoom (no resize — recorded out-of-slice).

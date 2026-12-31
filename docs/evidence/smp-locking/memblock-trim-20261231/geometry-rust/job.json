@@ -1,0 +1,23 @@
+{
+  "id": "a28d9f792843",
+  "state": "failed",
+  "started": 1798706334.7811303,
+  "head": "d6b1aa65c6cf56374cc388ef11ff719baad74df6",
+  "snapshot": "live",
+  "why": "Capture a raw-log copy of the post-fix Rust memblock geometry diagnostic",
+  "work": "Run the same intentional GDB kill with output redirected to a raw log and preserve both diagnostic attempts",
+  "resume": "Inspect the raw GDB and serial logs, then acknowledge only the intentional-kill diagnostics",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-trim-geometry-rust-qemu-2 bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-trim-geometry-rust-2 --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/memblock-trim-geometry-rust-job-2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2132517,
+  "exit": 4,
+  "ended": 1798706335.9894142,
+  "delivered_at": 1798706336.1305947
+}

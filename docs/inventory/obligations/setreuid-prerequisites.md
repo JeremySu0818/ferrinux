@@ -80,6 +80,13 @@ and final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. Its
 31-line post-initial mutation differential matches, including old-value readback,
 invalid input, post-commit `EFAULT`, and unprivileged denial; the initial geometry
 mismatch remains open. Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
+The memblock trim follow-up on image `53da317a…` ports the pinned post-ingestion
+partial-page trim and incremental `total_size` behavior. Its NPROC probe still
+reports reference `7881` versus Rust `8029`; the trimmed region and pre-trim
+`total_size` behavior match the reference observation, but exact reservation
+geometry remains unresolved. Workspace job `5c74051ec273` passed 2,532 tests,
+build/verify job `ee1e78f963c6` passed, and Q35 matrix job `e63b8a7c2f2f` passed
+20/20 with no retries. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`.
 User namespaces, general LSM/audit, other runtime NPROC/sysctl resources/PIDs,
 and full SMP parity remain open.
 

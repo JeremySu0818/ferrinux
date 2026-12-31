@@ -61,12 +61,16 @@
 //!   `__next_mem_range` twin (memblock.c:1274-1345) are unreachable there
 //!   and not mirrored (recorded, not silent). Movable-node semantics
 //!   (e820.c:1310-1311, CONFIG_MEMORY_HOTPLUG) are likewise not mirrored.
-//! - **No region flags.** The baseline distinguishes `MEMBLOCK_RSRV_KERN` /
-//!   `MEMBLOCK_RSRV_NOINIT` / `MEMBLOCK_RSRV_HUGETLB` (memblock.c:1156-1173)
-//!   and refuses to merge regions with differing flags/node
-//!   (memblock.c:547-550). The slice's page counts are flag-invariant (the
-//!   covered-size of a list is independent of how it is grouped), so flags
-//!   are collapsed; this is recorded, not silent.
+//! - **Region flags are retained.** The baseline distinguishes
+//!   `MEMBLOCK_RSRV_KERN` / `MEMBLOCK_RSRV_NOINIT` / `MEMBLOCK_RSRV_HUGETLB`
+//!   (memblock.c:1156-1173) and refuses to merge regions with differing
+//!   flags/node (memblock.c:547-550). The slice preserves those boundaries;
+//!   page counts remain flag-invariant, while `reserved_kern_size` consumes
+//!   the flags directly.
+//! - **Incremental `total_size` is observable.** The baseline tracks it at
+//!   insertion/removal (memblock.c:591/366), but `memblock_trim_memory`
+//!   changes a nonempty region without updating it (memblock.c:2171-2173).
+//!   The slice keeps the same field semantics rather than recomputing a sum.
 //! - **Allocation**: mirrored in [`crate::alloc`] (M-B.7 — the
 //!   `relocate_initrd` chain: `__next_mem_range_rev`, top-down find,
 //!   `memblock_alloc_range_nid` slice, `memblock_phys_free` early-boot
@@ -160,14 +164,18 @@ pub enum MemblockError {
 }
 
 /// A sorted, disjoint, minimal list of physical-address regions — the
-/// mirror of one `struct memblock_type` (`.regions` / `.cnt`) for the
-/// address-payload subset. Two instances model the baseline's
+/// mirror of one `struct memblock_type` (`.regions` / `.cnt` / `.total_size`)
+/// for the address-payload subset. Two instances model the baseline's
 /// `memblock.memory` and `memblock.reserved` (the two types the x86 early
 /// flow touches; `memblock.physmem` is x86-32-only, CONFIG_HAVE_MEMBLOCK_PHYS_MAP).
 #[derive(Debug)]
 pub struct RegionList {
     regions: [Region; MEMBLOCK_MAX_REGIONS],
     cnt: usize,
+    /// Incremental `memblock_type.total_size`.  It is deliberately not
+    /// recomputed from `regions`: `memblock_trim_memory` changes a region's
+    /// base/size without updating this field in the pinned implementation.
+    total_size: u64,
 }
 
 impl RegionList {
@@ -178,6 +186,7 @@ impl RegionList {
         Self {
             regions: [Region::new(0, 0); MEMBLOCK_MAX_REGIONS],
             cnt: 0,
+            total_size: 0,
         }
     }
 
@@ -208,15 +217,12 @@ impl RegionList {
         self.regions[..self.cnt].iter()
     }
 
-    /// Total covered bytes `Σ size` (mirror of `type->total_size`,
-    /// memblock.c:591/630). Computed on demand (the slice does not track it
-    /// incrementally; equivalent observable).
+    /// The incremental `type->total_size` field (memblock.c:591/630).
+    /// Unlike a sum over the current regions, this preserves the pinned
+    /// partial-page trim behavior, which changes a region without changing
+    /// this field.
     pub fn total_size(&self) -> u64 {
-        let mut t = 0u64;
-        for r in self.iter() {
-            t = t.wrapping_add(r.size);
-        }
-        t
+        self.total_size
     }
 
     /// `memblock_reserved_kern_size`: sum the portions at or below `limit`
@@ -313,6 +319,25 @@ impl RegionList {
         self.shift_right(idx);
         self.regions[idx] = Region::with_flags(base, size, flags);
         self.cnt += 1;
+        self.total_size = self.total_size.wrapping_add(size);
+    }
+
+    /// `memblock_remove_region`: subtract the removed region's current size,
+    /// then close the array gap.  Keeping this as one operation is important
+    /// after a partial trim, where `total_size` can differ from the region
+    /// sum by design.
+    fn remove_region_at(&mut self, idx: usize) {
+        assert!(idx < self.cnt);
+        self.total_size = self.total_size.wrapping_sub(self.regions[idx].size);
+        let mut j = idx;
+        while j + 1 < self.cnt {
+            self.regions[j] = self.regions[j + 1];
+            j += 1;
+        }
+        self.cnt -= 1;
+        if self.cnt == 0 {
+            self.regions[0] = Region::new(0, 0);
+        }
     }
 
     /// Merge only adjacent regions with identical flags.  The insertion pass
@@ -355,6 +380,14 @@ impl RegionList {
             return Ok(());
         }
         let end = base.wrapping_add(size);
+        if self.cnt == 0 {
+            // memblock_add_range's empty-array special case assigns the
+            // total rather than adding to a potentially stale old value.
+            self.regions[0] = Region::with_flags(base, size, flags);
+            self.cnt = 1;
+            self.total_size = size;
+            return Ok(());
+        }
         let nr_new = self.add_range_pass(base, end, flags, false);
         if nr_new == 0 {
             return Ok(());
@@ -397,13 +430,13 @@ impl RegionList {
     /// insertion in phase 1, left-shift removal in phase 2) and mirrors
     /// the baseline's mechanics.
     ///
-    /// Recorded slice simplifications: (a) `total_size` is computed on
-    /// demand here (the baseline tracks it incrementally — the sums are
-    /// equal; the empty-list `WARN_ON(total_size != 0)` corruption check
-    /// of remove_region :373-374 has no incremental state to check);
+    /// Recorded slice simplifications: (a) the empty-list
+    /// `WARN_ON(total_size != 0)` corruption check of remove_region
+    /// :373-374 is not emitted; the incremental field is retained instead,
+    /// including the partial-trim discrepancy described by `trim_memory`;
     /// (b) the empty-array reset of remove_region (:375-378: regions[0]
-    /// = {0,0} + node MAX_NUMNODES) is not needed — `add` keys its empty
-    /// special case on `cnt == 0`, not on `regions[0].size == 0`;
+    /// = {0,0} + node MAX_NUMNODES) is reduced to the address/size/flags
+    /// reset needed by the safe representation;
     /// (c) capacity: the baseline pre-reserves room via
     /// `memblock_double_array` (:826-828, array resize recorded
     /// out-of-slice); this port checks `cnt + 1 > MEMBLOCK_MAX_REGIONS`
@@ -435,36 +468,33 @@ impl RegionList {
                 continue;
             }
             if rbase < base {
-                // :839-847 — intersects from below: the upper half stays
-                // (at idx+1 after the insert), the lower half goes at idx;
-                // the loop step re-processes the upper half.
+                // :839-847 — intersects from below.  Reduce the original
+                // region to the upper half, then insert the lower half.
+                // The two total_size adjustments cancel, as in C.
                 if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
                     return Err(MemblockError::NoRoom);
                 }
-                let upper = Region::with_flags(base, rend - base, rgn.flags);
-                self.shift_right(idx as usize);
-                self.regions[idx as usize] = Region::with_flags(rbase, base - rbase, rgn.flags);
-                self.regions[(idx + 1) as usize] = upper;
-                self.cnt += 1;
+                self.regions[idx as usize].base = base;
+                self.regions[idx as usize].size = rend - base;
+                self.total_size = self.total_size.wrapping_sub(base - rbase);
+                self.insert_region(idx as usize, rbase, base - rbase, rgn.flags);
                 idx += 1; // loop step: re-process the upper half
             } else if rend > end {
-                // :849-857 — intersects from above: the bottom half is
-                // inserted at idx and the SAME idx is re-processed (the
-                // baseline's idx-- then loop idx++): it lands on the
-                // contained bottom half (recorded next iteration), then
-                // the top half breaks the loop (:834-835).
+                // :849-857 — intersects from above.  Reduce the original
+                // region to the top half and insert the bottom half.  The
+                // same idx is re-processed because this port has no C
+                // for-loop increment hidden in the branch.
                 if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
                     return Err(MemblockError::NoRoom);
                 }
-                let bottom = Region::with_flags(rbase, end - rbase, rgn.flags);
-                let top = Region::with_flags(end, rend - end, rgn.flags);
-                self.shift_right(idx as usize);
-                self.regions[idx as usize] = bottom;
-                self.regions[(idx + 1) as usize] = top;
-                self.cnt += 1;
+                self.regions[idx as usize].base = end;
+                self.regions[idx as usize].size = rend - end;
+                self.total_size = self.total_size.wrapping_sub(end - rbase);
+                self.insert_region(idx as usize, rbase, end - rbase, rgn.flags);
                 // idx UNCHANGED: re-process the bottom half (contained).
             } else {
-                // :859-863 — fully contained: record the span.
+                // :859-863 — fully contained: record the span.  The actual
+                // subtraction happens in remove_region_at during phase 2.
                 if end_rgn == 0 {
                     start_rgn = idx;
                 }
@@ -476,15 +506,48 @@ impl RegionList {
         // --- phase 2: remove the recorded span, descending (memblock.c:882-883) ---
         let mut i = end_rgn - 1;
         while i >= start_rgn {
-            let mut j = i as usize;
-            while j + 1 < self.cnt {
-                self.regions[j] = self.regions[j + 1];
-                j += 1;
-            }
-            self.cnt -= 1;
+            self.remove_region_at(i as usize);
             i -= 1;
         }
         Ok(())
+    }
+
+    /// `memblock_trim_memory` (memblock.c:2157-2180): round each memory
+    /// region's start up and its end down to `align`, removing regions that
+    /// become empty.  The pinned routine changes a nonempty region's base
+    /// and size **without** updating `total_size`; that observable accounting
+    /// quirk is intentional here.  Whole-region removal uses
+    /// `memblock_remove_region`, which does subtract the current region size.
+    ///
+    /// `align` is the alignment argument of the pinned routine and must be a
+    /// nonzero power of two.  The x86 ingestion caller supplies `PAGE_SIZE`.
+    pub fn trim_memory(&mut self, align: u64) {
+        assert!(
+            align.is_power_of_two(),
+            "memblock alignment must be nonzero and a power of two"
+        );
+        let mask = align - 1;
+        let mut idx = 0usize;
+        while idx < self.cnt {
+            let region = self.regions[idx];
+            let orig_start = region.base;
+            let orig_end = region.end();
+            let start = orig_start.wrapping_add(mask) & !mask;
+            let end = orig_end & !mask;
+            if start == orig_start && end == orig_end {
+                idx += 1;
+                continue;
+            }
+            if start < end {
+                self.regions[idx].base = start;
+                self.regions[idx].size = end - start;
+                // Deliberately no total_size update: memblock.c:2171-2173.
+                idx += 1;
+            } else {
+                self.remove_region_at(idx);
+                // The next region has shifted into idx; do not skip it.
+            }
+        }
     }
 
     /// Shift `regions[at..cnt)` right by one (the

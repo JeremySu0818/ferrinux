@@ -1,0 +1,23 @@
+{
+  "id": "4794ef88b1d2",
+  "state": "failed",
+  "started": 1798706317.4514337,
+  "head": "d6b1aa65c6cf56374cc388ef11ff719baad74df6",
+  "snapshot": "live",
+  "why": "Capture the post-fix Rust memblock geometry at the NPROC snapshot",
+  "work": "Run the prepared GDB script against this intentional diagnostic and preserve its intentional-kill result",
+  "resume": "Inspect the geometry log and compare the trimmed region and total_size fields; do not treat this as a boot pass",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-trim-geometry-rust-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-trim-geometry-rust --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/memblock-trim-geometry-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2132134,
+  "exit": 4,
+  "ended": 1798706318.5523653,
+  "delivered_at": 1798706318.6704514
+}

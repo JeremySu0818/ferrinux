@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (53da317a4236723dbed1a45629c32eab5a7440afbd56cd9dda86ee621c84c792)
+# initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: -s -S
+# qemu_exit=0 timeout=30s
+# date_utc: 2026-12-31T08:38:55+00:00

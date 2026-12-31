@@ -1,0 +1,23 @@
+{
+  "id": "e63b8a7c2f2f",
+  "state": "passed",
+  "started": 1798706354.6279588,
+  "head": "d6b1aa65c6cf56374cc388ef11ff719baad74df6",
+  "snapshot": "live",
+  "why": "Run the full Q35 matrix for the memblock trim payload",
+  "work": "Inspect all 20 comparisons, attempts, and raw logs while preserving the intentional geometry diagnostics",
+  "resume": "Review the matrix result, preserve evidence, and investigate any mismatch without retrying non-PIT failures",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-memblock-trim-20261231-qemu bash tools/tests/run_matrix.sh memblock-trim-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/memblock-trim-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2133116,
+  "exit": 0,
+  "ended": 1798706369.715021,
+  "delivered_at": 1798706369.8767793
+}

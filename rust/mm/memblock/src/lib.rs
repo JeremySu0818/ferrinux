@@ -79,6 +79,12 @@ pub fn estimated_nr_free_pages(memory: &RegionList, reserved: &RegionList) -> u6
 /// dropped. `memblock_reserve` for SOFT_RESERVED falls through to the
 /// `!= RAM` check and is NOT added (SOFT_RESERVED != RAM) — mirrored.
 ///
+/// After the ingestion loop, calls `memblock_trim_memory(PAGE_SIZE)` as
+/// `e820__memblock_setup` does (e820.c:1376-1377).  This is not optional:
+/// partial-page tails affect allocation and region observers, while the
+/// pinned routine intentionally leaves `total_size` unchanged for a nonempty
+/// trimmed region.
+///
 /// Returns the number of entries that resulted in a `memblock_add` (RAM),
 /// for evidence/counting; reservation count is not separately returned (the
 /// reserved list reflects it).
@@ -102,5 +108,6 @@ pub fn ingest_e820_table(
         memory.add(e.addr, e.size)?;
         added += 1;
     }
+    memory.trim_memory(PAGE_SIZE);
     Ok(added)
 }

@@ -1,0 +1,23 @@
+{
+  "id": "ee1e78f963c6",
+  "state": "passed",
+  "started": 1798706245.719701,
+  "head": "d6b1aa65c6cf56374cc388ef11ff719baad74df6",
+  "snapshot": "live",
+  "why": "Build the exact staged memblock trim payload for live verification",
+  "work": "Inspect the build receipt and artifact hash while reviewing the live reservation producers",
+  "resume": "Verify the image, run xtask verify and affected Q35/live checks, and preserve any failed attempt",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone memblock-trim-20261231 --record build-record-memblock-trim-20261231.json",
+  "log": "/tmp/opencode/memblock-trim-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2130484,
+  "exit": 0,
+  "ended": 1798706261.3840642,
+  "delivered_at": 1798706261.5688787
+}

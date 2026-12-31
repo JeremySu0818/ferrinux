@@ -1,0 +1,49 @@
+{
+  "verdict": "DIFF-FAIL initial NPROC geometry; trimmed-region producer observed",
+  "image_sha256": "53da317a4236723dbed1a45629c32eab5a7440afbd56cd9dda86ee621c84c792",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "configuration": {
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "append": "console=ttyS0 panic=-1 nokaslr",
+    "marker": "NPROC:done"
+  },
+  "reference": {
+    "log": "nproc-probe/reference.log",
+    "metadata": "nproc-probe/reference.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 0,
+    "RC": 0,
+    "CUR": 7881,
+    "MAX": 7881,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "snapshot_pages": "0x7b240"
+  },
+  "rust": {
+    "log": "nproc-probe/rust.log",
+    "metadata": "nproc-probe/rust.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 99,
+    "RC": 0,
+    "CUR": 8029,
+    "MAX": 8029,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "snapshot_pages": "0x7d779"
+  },
+  "matching_fields": ["RC", "BADRC", "NULLRC"],
+  "geometry_observation": {
+    "rust_memory_region_0_size": "0x9e000",
+    "rust_memory_total_size_field": "0x7ff7dc00",
+    "rust_memory_region_sum": "0x7ff7d000",
+    "reference_memory_region_0_size": "0x9e000",
+    "reference_memory_total_size_field": "0x7ff7dc00",
+    "reference_memory_region_sum": "0x7ff7d000",
+    "raw_log": "geometry-rust/gdb.log"
+  },
+  "note": "Both probes completed with the same inputs. The initial NPROC values remain different because the images have different kernel-image and other reservation geometry. The trimmed memory region and the pinned pre-trim total_size behavior match the reference observation; this is not an exact NPROC parity claim."
+}
