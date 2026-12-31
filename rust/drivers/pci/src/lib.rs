@@ -286,6 +286,16 @@ pub enum PciPrint {
         base: u16,
         mask: u16,
     },
+    /// quirks.c:954 `ich6_lpc_generic_decode` — the ICH6-specific
+    /// `%s PIO at %04x-%04x` print, with the label carried by the operation.
+    Ich6GenericDecode {
+        name: [u8; 16],
+        name_len: u8,
+        label: [u8; 32],
+        label_len: u8,
+        base: u32,
+        end: u32,
+    },
     /// quirks.c:773-823 `piix4_io_quirk`/`piix4_mem_quirk` — the
     /// register-driven PIIX4 PIO/MMIO print, with no resource claim.
     Piix4Resource {

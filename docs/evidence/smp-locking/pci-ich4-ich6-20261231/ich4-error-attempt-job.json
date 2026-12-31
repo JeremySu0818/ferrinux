@@ -1,0 +1,23 @@
+{
+  "id": "885fc3b37554",
+  "state": "failed",
+  "started": 1798694905.989509,
+  "head": "aba9c9ebb439834c91a7311b011c625f4f11ae32",
+  "snapshot": "live",
+  "why": "Capture pinned ICH4 byte-error claims",
+  "work": "Prepare the ICH4/ICH6 Rust normal and error regressions",
+  "resume": "Inspect both pinned ICH4 error claims and preserve raw evidence before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-ich4-error-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-ich4-error --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-ich4-error-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1740318,
+  "exit": 4,
+  "ended": 1798694908.309379,
+  "delivered_at": 1798694908.4320886
+}

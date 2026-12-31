@@ -21021,6 +21021,23 @@ fn mb37f_pci_enumeration_window() {
                     co.byte(b')');
                 });
             }
+            Some(pci::PciPrint::Ich6GenericDecode {
+                name,
+                name_len,
+                label,
+                label_len,
+                base,
+                end,
+            }) => {
+                record(|co| {
+                    f9b2_name_prefix(co, &name[..name_len as usize]);
+                    co.bytes(&label[..label_len as usize]);
+                    co.bytes(b" PIO at ");
+                    co.hex(base as u64, 4);
+                    co.byte(b'-');
+                    co.hex(end as u64, 4);
+                });
+            }
             Some(pci::PciPrint::Piix4Resource {
                 name,
                 name_len,

@@ -1289,10 +1289,10 @@ fn f9b2_size_cap_parent_claim() {
     assert_eq!(tree.parent(dup), RNIL); // conflicts never link
 }
 
-/// The HEADER-section match table (quirks.c:159-164 semantics):
-/// the video CLASS entry + exactly the 13 declared quirk_ich7_lpc
-/// ids; across this VM's six devices exactly two matches (video,
-/// 0x2918) — the golden's fixup pair.
+/// The bounded HEADER-section match table (quirks.c:159-164 semantics):
+/// the video CLASS entry plus the PIIX4, ICH4, ICH6 and ICH7 declarations;
+/// across this VM's six devices exactly two matches (video, 0x2918) — the
+/// golden's fixup pair.
 #[test]
 fn f9b2_fixup_match_matrix() {
     let dev = |vendor: u16, device: u16, class: u32| PciDevRec {
@@ -1309,7 +1309,7 @@ fn f9b2_fixup_match_matrix() {
         (b"00:1f.2".as_slice(), dev(0x8086, 0x2922, 0x010601)),
         (b"00:1f.3".as_slice(), dev(0x8086, 0x2930, 0x0c0500)),
     ];
-    assert_eq!(HEADER_FIXUPS.len(), 16);
+    assert_eq!(HEADER_FIXUPS.len(), 28);
     assert_eq!(ICH7_LPC_DECLARED[11], 0x2918); // this VM's LPC
     assert_eq!(ICH7_LPC_DECLARED[12], 0x3a16); // ICH10_1
     let mut total = 0usize;
@@ -1345,14 +1345,26 @@ fn f9b2_fixup_match_matrix() {
     // The class leg: match at >>class_shift.
     assert!(HEADER_FIXUPS[0].matches(&dev(0xffff, 0xffff, 0x030000)));
     assert!(!HEADER_FIXUPS[0].matches(&dev(0xffff, 0xffff, 0x030100)));
-    // Each declared ICH id matches its own entry.
-    for (k, id) in ICH7_LPC_DECLARED.iter().enumerate() {
-        assert!(
-            HEADER_FIXUPS[1 + k].matches(&dev(0x8086, *id, 0x060100)),
-            "{id:#x}"
-        );
-        assert!(!HEADER_FIXUPS[1 + k].matches(&dev(0x10de, *id, 0x060100)));
+    // Each declared ID has exactly one entry with its pinned hook.
+    for (hook, ids) in [
+        (FIXUP_ICH4_LPC, ICH4_LPC_DECLARED.as_slice()),
+        (FIXUP_ICH6_LPC, ICH6_LPC_DECLARED.as_slice()),
+        (FIXUP_ICH7_LPC, ICH7_LPC_DECLARED.as_slice()),
+    ] {
+        for id in ids {
+            let matches: Vec<&Fixup> = HEADER_FIXUPS
+                .iter()
+                .filter(|f| f.hook == hook && f.device == *id)
+                .collect();
+            assert_eq!(matches.len(), 1, "{id:#x}");
+            assert!(matches[0].matches(&dev(0x8086, *id, 0x060100)));
+            assert!(!matches[0].matches(&dev(0x10de, *id, 0x060100)));
+        }
     }
+    assert_eq!(HEADER_FIXUPS[1].device, 0x7113);
+    assert_eq!(HEADER_FIXUPS[3].device, 0x2410);
+    assert_eq!(HEADER_FIXUPS[13].device, 0x2640);
+    assert_eq!(HEADER_FIXUPS[15].device, 0x27b8);
 }
 
 /// F.9c-1: `pci_init_host_bridge` native-control defaults (all six

@@ -103,8 +103,15 @@ dispatch regressions match those operations. Image `db17ccbd…`, workspace job
 `e4e18b1a438f` (2,487 tests), and final Q35 matrix job `e19958b68157` (20/20,
 no retries). Evidence: `docs/evidence/smp-locking/pci-ich-error-20261231/`.
 
+ICH4/ICH6 declaration follow-up: the bounded LPC fixup table and ICH6 generic
+decoder are implemented through live dispatch. Controlled ID-injected pinned
+probes observed the ICH4 claims and ICH6 claims plus both generic decodes,
+including the `0xff80`/`0xfff0` error ranges. Image `41f62422…`, workspace job
+`2c5c102dfb32` (2,487 tests), and final Q35 matrix job `b219aa5c9df4` (20/20,
+no retries). Evidence: `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
-unregistered ICH4/ICH6 declarations and other ICH variants, other
+other ICH variants and header fixups (including Asus SMBus), other
 configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and

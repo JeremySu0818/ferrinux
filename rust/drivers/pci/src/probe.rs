@@ -101,6 +101,10 @@ pub const PCI_EXP_DEVCTL_EXT_TAG: u16 = 0x0100;
 /// quirks.c:862-870 (ICH LPC registers + enables).
 pub const ICH_PMBASE: u8 = 0x40;
 pub const ICH_ACPI_CNTL: u8 = 0x44;
+pub const ICH4_ACPI_EN: u8 = 0x10;
+pub const ICH4_GPIOBASE: u8 = 0x58;
+pub const ICH4_GPIO_CNTL: u8 = 0x5c;
+pub const ICH4_GPIO_EN: u8 = 0x10;
 pub const ICH6_ACPI_EN: u8 = 0x80;
 pub const ICH6_GPIOBASE: u8 = 0x48;
 pub const ICH6_GPIO_CNTL: u8 = 0x4c;
@@ -1461,13 +1465,19 @@ pub struct Fixup {
     pub device: u16,
     pub class: u32,
     pub class_shift: u32,
-    pub hook: u8, // 0 = video, 1 = ICH LPC, 2 = PIIX4 ACPI
+    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6
 }
 
 pub const FIXUP_VIDEO: u8 = 0;
 pub const FIXUP_ICH7_LPC: u8 = 1;
 pub const FIXUP_PIIX4_ACPI: u8 = 2;
+pub const FIXUP_ICH4_LPC: u8 = 5;
+pub const FIXUP_ICH6_LPC: u8 = 6;
 pub const PIIX4_ACPI_DECLARED: [u16; 2] = [0x7113, 0x719b];
+pub const ICH4_LPC_DECLARED: [u16; 10] = [
+    0x2410, 0x2420, 0x2440, 0x244c, 0x2480, 0x248c, 0x24c0, 0x24cc, 0x24d0, 0x25a1,
+];
+pub const ICH6_LPC_DECLARED: [u16; 2] = [0x2640, 0x2641];
 /// The `DECLARE_PCI_FIXUP_HEADER(.., quirk_ich7_lpc)` device ids,
 /// in upstream declaration order (quirks.c:1005-1017): ICH7_0
 /// 0x27b8, ICH7_1 0x27b9, ICH7_31 0x27bd (pci_ids.h:2883-2886);
@@ -1479,23 +1489,18 @@ pub const ICH7_LPC_DECLARED: [u16; 13] = [
     0x27b8, 0x27b9, 0x27bd, 0x2810, 0x2812, 0x2814, 0x2811, 0x2815, 0x2912, 0x2914, 0x2916, 0x2918,
     0x3a16,
 ];
-/// The model's HEADER section: the video CLASS entry
-/// (`DECLARE_PCI_FIXUP_CLASS_HEADER(PCI_ANY_ID, PCI_ANY_ID,
-/// PCI_CLASS_DISPLAY_VGA, 8, pci_fixup_video)`, fixup.c:400-401)
-/// plus the 13 quirk_ich7_lpc vendor/device entries and the two
-/// quirk_piix4_acpi vendor/device entries (quirks.c:859-860). Section
-/// order is irrelevant for this boot (no device class/vendor/device
-/// triple matches more than one entry); the upstream sections'
-/// OTHER entries cannot match these six devices' triples (module
-/// docs).
-pub const HEADER_FIXUPS: [Fixup; 16] = {
+/// The model's bounded HEADER section: the video CLASS entry first, then
+/// the vendor/device groups in quirks.c declaration order (PIIX4, ICH4,
+/// ICH6, ICH7). Other upstream sections remain outside this model; the
+/// exact IDs do not overlap in the golden device set.
+pub const HEADER_FIXUPS: [Fixup; 28] = {
     let mut tab = [Fixup {
         vendor: 0,
         device: 0,
         class: 0,
         class_shift: 0,
         hook: 0,
-    }; 16];
+    }; 28];
     tab[0] = Fixup {
         vendor: 0xffff, // (u16)PCI_ANY_ID
         device: 0xffff,
@@ -1505,18 +1510,6 @@ pub const HEADER_FIXUPS: [Fixup; 16] = {
     };
     let mut i = 1usize;
     let mut k = 0usize;
-    while k < ICH7_LPC_DECLARED.len() {
-        tab[i] = Fixup {
-            vendor: 0x8086, // PCI_VENDOR_ID_INTEL
-            device: ICH7_LPC_DECLARED[k],
-            class: 0xffff_ffff, // (u32)PCI_ANY_ID (non-class DECLARE)
-            class_shift: 0,
-            hook: 1,
-        };
-        i += 1;
-        k += 1;
-    }
-    k = 0;
     while k < PIIX4_ACPI_DECLARED.len() {
         tab[i] = Fixup {
             vendor: 0x8086,
@@ -1524,6 +1517,42 @@ pub const HEADER_FIXUPS: [Fixup; 16] = {
             class: 0xffff_ffff,
             class_shift: 0,
             hook: FIXUP_PIIX4_ACPI,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < ICH4_LPC_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: 0x8086,
+            device: ICH4_LPC_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_ICH4_LPC,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < ICH6_LPC_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: 0x8086,
+            device: ICH6_LPC_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_ICH6_LPC,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < ICH7_LPC_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: 0x8086, // PCI_VENDOR_ID_INTEL
+            device: ICH7_LPC_DECLARED[k],
+            class: 0xffff_ffff, // (u32)PCI_ANY_ID (non-class DECLARE)
+            class_shift: 0,
+            hook: FIXUP_ICH7_LPC,
         };
         i += 1;
         k += 1;
@@ -1967,6 +1996,52 @@ fn quirk_piix4_acpi(
     );
 }
 
+/// ≙ `quirk_ich4_lpc_acpi` (quirks.c:878-908): the ICH4 enable bits and
+/// register locations differ from ICH6, while both reads ignore errors.
+#[allow(clippy::too_many_arguments)]
+fn quirk_ich4_lpc_acpi(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    let (_, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH_ACPI_CNTL as u32, 1);
+    if enable as u8 & ICH4_ACPI_EN != 0 {
+        quirk_io_region(
+            o,
+            t,
+            tree,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            ICH_PMBASE,
+            128,
+            PCI_BRIDGE_RESOURCES,
+            b"ICH4 ACPI/GPIO/TCO",
+        );
+    }
+    let (_, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH4_GPIO_CNTL as u32, 1);
+    if enable as u8 & ICH4_GPIO_EN != 0 {
+        quirk_io_region(
+            o,
+            t,
+            tree,
+            io,
+            slot_i,
+            bus,
+            devfn,
+            ICH4_GPIOBASE,
+            64,
+            PCI_BRIDGE_RESOURCES + 1,
+            b"ICH4 GPIO",
+        );
+    }
+}
+
 /// ≙ `ich6_lpc_acpi_gpio` (quirks.c:910-924).
 fn ich6_lpc_acpi_gpio(
     o: &mut PciObjects,
@@ -2012,6 +2087,80 @@ fn ich6_lpc_acpi_gpio(
             b"ICH6 GPIO",
         );
     }
+}
+
+/// ≙ `ich6_lpc_generic_decode` (quirks.c:925-955): the enabled dword,
+/// the 16/128-byte size selection, alignment, and base/end print. The read
+/// result is deliberately ignored, so the wrapper's error response is enabled.
+#[allow(clippy::too_many_arguments)]
+fn ich6_lpc_generic_decode(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+    reg: u8,
+    label: &'static [u8],
+    dynsize: u8,
+) {
+    let (_, val) = cfg_read(t, io, bus as u32, devfn as u32, reg as u32, 4);
+    if val & 1 == 0 {
+        return;
+    }
+    let base = val & 0xfffc;
+    let size = if dynsize != 0 { 16u32 } else { 128u32 };
+    let base = base & !(size - 1);
+    let end = base + size - 1;
+    let d = &o.devs[slot_i];
+    let mut lab = [0u8; 32];
+    let n = label.len();
+    lab[..n].copy_from_slice(label);
+    t.push_print(PciPrint::Ich6GenericDecode {
+        name: d.name,
+        name_len: d.name_len,
+        label: lab,
+        label_len: n as u8,
+        base,
+        end,
+    });
+}
+
+/// ≙ `quirk_ich6_lpc` (quirks.c:957-967): shared ACPI/GPIO followed by
+/// the two ICH6-specific generic decodes in pinned order.
+#[allow(clippy::too_many_arguments)]
+fn quirk_ich6_lpc(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    ich6_lpc_acpi_gpio(o, t, tree, io, slot_i, bus, devfn);
+    ich6_lpc_generic_decode(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x84,
+        b"LPC Generic IO decode 1",
+        0,
+    );
+    ich6_lpc_generic_decode(
+        o,
+        t,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x88,
+        b"LPC Generic IO decode 2",
+        1,
+    );
 }
 
 /// ≙ `ich7_lpc_generic_decode` (quirks.c:969-993): dword read,
@@ -2082,6 +2231,8 @@ pub fn pci_fixup_device_header(
             o.fixups_run += 1;
             match f.hook {
                 FIXUP_VIDEO => pci_fixup_video(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_ICH4_LPC => quirk_ich4_lpc_acpi(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_ICH6_LPC => quirk_ich6_lpc(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH7_LPC => quirk_ich7_lpc(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_PIIX4_ACPI => quirk_piix4_acpi(o, t, tree, io, slot_i, bus, devfn),
                 _ => {}
@@ -3231,13 +3382,21 @@ mod tests {
         rin: fn(u16, u8) -> u32,
         fault: Option<(u32, u8)>,
     ) -> (PciObjects, PciTable, ResourceTree) {
+        run_ich_case_for(0x2918, rin, fault)
+    }
+
+    fn run_ich_case_for(
+        device_id: u16,
+        rin: fn(u16, u8) -> u32,
+        fault: Option<(u32, u8)>,
+    ) -> (PciObjects, PciTable, ResourceTree) {
         FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
         let mut objects = PciObjects::NEW;
         let mut device = PCIDEV_ZERO;
         device.used = true;
         device.devfn = 0x08;
         device.vendor = 0x8086;
-        device.device = 0x2918;
+        device.device = device_id;
         device.class = 0x0601_0000;
         device.name[..12].copy_from_slice(b"0000:00:01.0");
         device.name_len = 12;
@@ -3308,6 +3467,95 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn ich4_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc140, 2) => 0x0600,
+            (0xc144, 1) => 0x10,
+            (0xc158, 2) => 0x0680,
+            (0xc15c, 1) => 0x10,
+            _ => 0,
+        }
+    }
+
+    fn ich6_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc140, 2) => 0x0600,
+            (0xc144, 1) => 0x80,
+            (0xc148, 2) => 0x0680,
+            (0xc14c, 1) => 0x10,
+            (0xc184, 4) => 0x0000_0601,
+            (0xc188, 4) => 0x0000_0681,
+            _ => 0,
+        }
+    }
+
+    fn ich6_generic_prints(t: &PciTable) -> Vec<(Vec<u8>, u32, u32)> {
+        t.prints()
+            .iter()
+            .flatten()
+            .filter_map(|print| match print {
+                PciPrint::Ich6GenericDecode {
+                    label,
+                    label_len,
+                    base,
+                    end,
+                    ..
+                } => Some((label[..*label_len as usize].to_vec(), *base, *end)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ich4_declared_fixup_preserves_byte_error_claims() {
+        let expected = Vec::from([
+            (b"ICH4 ACPI/GPIO/TCO".to_vec(), 0x600, 0x67f),
+            (b"ICH4 GPIO".to_vec(), 0x680, 0x6bf),
+        ]);
+        for fault in [None, Some((0x44, 1)), Some((0x5c, 1))] {
+            let (objects, table, tree) = run_ich_case_for(0x2410, ich4_in, fault);
+            assert_eq!(objects.fixups_run, 1);
+            assert_eq!(ich_claims(&table), expected);
+            let acpi = objects.devs[0].res[PCI_BRIDGE_RESOURCES];
+            let gpio = objects.devs[0].res[PCI_BRIDGE_RESOURCES + 1];
+            assert_eq!((acpi.start, acpi.end), (0x600, 0x67f));
+            assert_eq!((gpio.start, gpio.end), (0x680, 0x6bf));
+            assert_eq!(tree.parent(acpi.rid), objects.wins[0]);
+            assert_eq!(tree.parent(gpio.rid), objects.wins[0]);
+        }
+    }
+
+    #[test]
+    fn ich6_declared_fixup_preserves_generic_error_ranges() {
+        let expected_claims = Vec::from([
+            (b"ICH6 ACPI/GPIO/TCO".to_vec(), 0x600, 0x67f),
+            (b"ICH6 GPIO".to_vec(), 0x680, 0x6bf),
+        ]);
+        let expected_generic = Vec::from([
+            (b"LPC Generic IO decode 1".to_vec(), 0x600, 0x67f),
+            (b"LPC Generic IO decode 2".to_vec(), 0x680, 0x68f),
+        ]);
+        let normal = run_ich_case_for(0x2640, ich6_in, None);
+        assert_eq!(normal.0.fixups_run, 1);
+        assert_eq!(ich_claims(&normal.1), expected_claims);
+        assert_eq!(ich6_generic_prints(&normal.1), expected_generic);
+        for (index, reg) in [(0usize, 0x84), (1, 0x88)] {
+            let error = run_ich_case_for(0x2640, ich6_in, Some((reg, 4)));
+            assert_eq!(error.0.fixups_run, 1);
+            assert_eq!(ich_claims(&error.1), expected_claims);
+            let mut expected = expected_generic.clone();
+            expected[index].1 = if index == 0 { 0xff80 } else { 0xfff0 };
+            expected[index].2 = 0xffff;
+            assert_eq!(ich6_generic_prints(&error.1), expected);
+        }
+        for fault in [Some((0x44, 1)), Some((0x4c, 1))] {
+            let error = run_ich_case_for(0x2640, ich6_in, fault);
+            assert_eq!(error.0.fixups_run, 1);
+            assert_eq!(ich_claims(&error.1), expected_claims);
+            assert_eq!(ich6_generic_prints(&error.1), expected_generic);
+        }
     }
 
     #[test]

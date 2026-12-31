@@ -1,0 +1,33 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 2 tests
+test probe::tests::ich4_declared_fixup_preserves_byte_error_claims ... FAILED
+test probe::tests::ich6_declared_fixup_preserves_generic_error_ranges ... FAILED
+
+failures:
+
+---- probe::tests::ich4_declared_fixup_preserves_byte_error_claims stdout ----
+
+thread 'probe::tests::ich4_declared_fixup_preserves_byte_error_claims' (1742526) panicked at drivers/pci/src/probe.rs:3368:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- probe::tests::ich6_declared_fixup_preserves_generic_error_ranges stdout ----
+
+thread 'probe::tests::ich6_declared_fixup_preserves_generic_error_ranges' (1742527) panicked at drivers/pci/src/probe.rs:3390:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+
+failures:
+    probe::tests::ich4_declared_fixup_preserves_byte_error_claims
+    probe::tests::ich6_declared_fixup_preserves_generic_error_ranges
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pci --lib`

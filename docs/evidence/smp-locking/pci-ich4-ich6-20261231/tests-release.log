@@ -1,0 +1,75 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `release` profile [optimized] target(s) in 7.04s
+     Running tests/access_tests.rs (target/release/deps/access_tests-383e8958f2b70619)
+
+running 15 tests
+test conf1_address_layout ... ok
+test arch_init_full_q35 ... ok
+test conf1_guards ... ok
+test arch_init_distinguishes_absent_and_empty_mcfg ... ok
+test conf1_len_dispatch ... ok
+test is_mmconf_reserved_q35_happy ... ok
+test direct_probe_falls_through_to_zero ... ok
+test direct_probe_type1_success ... ok
+test is_mmconf_reserved_shrink ... ok
+test mmcfg_sorted_add_prints ... ok
+test reject_broken_frees_all ... ok
+test sanity_check_legs ... ok
+test parse_mcfg_failure_legs ... ok
+test conf2_legs ... ok
+test check_hostbridge_reads ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/irq_tests.rs (target/release/deps/irq_tests-53d913a88287e899)
+
+running 4 tests
+test intel_440gx_excludes_the_piix_router ... ok
+test pirq_parse_validates_and_decodes_slots ... ok
+test explicit_router_never_falls_back_to_another_slot ... ok
+test router_selection_uses_live_device_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/probe_tests.rs (target/release/deps/probe_tests-0bfbf4d8de93f748)
+
+running 20 tests
+test f9b2_bus_and_class_registered ... ok
+test f9b2_final_quirks_passive_and_natoma ... ok
+test f9b2_piix4_acpi_claims_and_devres ... ok
+test f9b2_create_root_bus_per_size_geometry ... ok
+test f9b2_create_root_bus_prints_and_tree ... ok
+test f9b2_fixup_match_matrix ... ok
+test failed_bus_reads_return_width_specific_error_values ... ok
+test misaligned_config_access_is_rejected_before_address_selection ... ok
+test setup_device_preserves_error_response_until_header_decision ... ok
+test size_bars_preserves_error_response ... ok
+test resource_layout_matches_pinned_no_iov_configuration ... ok
+test f9c1_host_bridge_native_bits_osc_owner ... ok
+test pci_probe_captures_subsystem_ids ... ok
+test f9b2_window_coalesce ... ok
+test f9b2_rom_enable_turn_off ... ok
+test f9b2_size_cap_parent_claim ... ok
+test f9b2_scan_stream_and_objects ... ok
+test f9b2_survey_claims_tree ... ok
+test f9b2_legacy_ide_fixed_bars ... ok
+test pci_uevent_formats_a_live_device_payload ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/vgaarb_tests.rs (target/release/deps/vgaarb_tests-e09d29c7f0133b9b)
+
+running 8 tests
+test bridge_forwarding_leg ... ok
+test duplicate_is_caught ... ok
+test iostate_strings ... ok
+test firmware_default_supersedes_everything ... ok
+test live_shape_single_legacy_vga ... ok
+test non_legacy_single_is_out_of_model ... ok
+test second_root_vga_keeps_default_and_loses_bridge_flag ... ok
+test vga_class_filter ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

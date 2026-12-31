@@ -1,0 +1,23 @@
+{
+  "id": "03d5efaca516",
+  "state": "failed",
+  "started": 1798694878.1655731,
+  "head": "aba9c9ebb439834c91a7311b011c625f4f11ae32",
+  "snapshot": "live",
+  "why": "Diagnose duplicate ICH6 hook entry",
+  "work": "Inspect the pinned caller backtrace while preserving the error-range probe",
+  "resume": "Inspect hook-entry backtraces and determine whether the duplicate is real before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-ich6-generic-error-diagnostic-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-ich6-generic-error-diagnostic --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-ich6-generic-error-diagnostic-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1739650,
+  "exit": 4,
+  "ended": 1798694880.5459292,
+  "delivered_at": 1798694880.6854284
+}

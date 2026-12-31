@@ -1,0 +1,27 @@
+{
+  "verdict": "DIFF-PASS for the bounded ICH4/ICH6 LPC declaration operations",
+  "reference": {
+    "kind": "controlled ID-injected pinned Linux v7.3.9 Q35 gdb probes; golden hardware is ICH9",
+    "job_exit_reason": "intentional GDB kill after capture; not a passing reference suite",
+    "ich4_normal": {"job": "f1f614e95b5e", "claims": [["ICH4 ACPI/GPIO/TCO", "0x600", "0x67f"], ["ICH4 GPIO", "0x680", "0x6bf"]]},
+    "ich4_error": {"job": "1c2ea0fcb764", "forced_registers": ["0x44", "0x5c"], "claims": [["ICH4 ACPI/GPIO/TCO", "0x600", "0x67f"], ["ICH4 GPIO", "0x680", "0x6bf"]], "device_add_and_hook_count": 1},
+    "ich6_normal": {"job": "7577f65e568a", "claims": [["ICH6 ACPI/GPIO/TCO", "0x600", "0x67f"], ["ICH6 GPIO", "0x680", "0x6bf"]], "decodes": [["LPC Generic IO decode 1", "0x600", "0x67f"], ["LPC Generic IO decode 2", "0x680", "0x68f"]]},
+    "ich6_error": {"job": "03d5efaca516", "forced_registers": ["0x84", "0x88"], "decodes": [["LPC Generic IO decode 1", "0xff80", "0xffff"], ["LPC Generic IO decode 2", "0xfff0", "0xffff"]], "hook_count": 1},
+    "probe_note": "Clean pointer/diagnostic runs are used for parity evidence; earlier duplicate-entry attempts are preserved separately and are not parity evidence."
+  },
+  "rust": {
+    "kind": "host regressions through pci_fixup_device_header",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "ich4": {"normal_and_both_byte_errors": "same claims and resource parentage"},
+    "ich6": {"normal_and_shared_byte_errors": "same claims and normal decodes", "generic_errors": {"0x84": ["0xff80", "0xffff"], "0x88": ["0xfff0", "0xffff"]}}
+  },
+  "image_sha256": "41f62422a61ec02f55942c371b46cfc7013851574df028bc0b9e0d76220903ca",
+  "workspace_job": "2c5c102dfb32",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "b219aa5c9df4",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Bounded ICH4/ICH6 LPC declaration and decoder subset with controlled ID injection. Other header fixups including Asus SMBus, other PCI variants, general PCI parity, natural ICH4/ICH6 hardware, and a Rust VM fault-injection differential remain unclaimed."
+}

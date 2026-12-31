@@ -1,0 +1,78 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $id_done = 0
+set $quirk = 0
+set $info_count = 0
+break *0xffffffff81945f20 if !$id_done && $esi == 0xf8 && $edx == 0x00
+commands
+  silent
+  printf "PCI_ID_READ injected-ICH6\n"
+  set $id_done = 1
+  set *(unsigned int*)$rcx = 0x26408086
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0
+  continue
+end
+break *0xffffffff81974aa0 if *(unsigned int*)($rdi + 0x38) == 0xf8
+commands
+  silent
+  printf "ICH6_LPC entered devfn=0xf8\n"
+  set $quirk = 1
+  continue
+end
+break *0xffffffff81945e00 if $quirk && $esi == 0xf8 && ($edx == 0x44 || $edx == 0x4c)
+commands
+  silent
+  if $edx == 0x44
+    set *(unsigned char*)$rcx = 0x80
+  else
+    set *(unsigned char*)$rcx = 0x10
+  end
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0
+  continue
+end
+break *0xffffffff81945e80 if $quirk && $esi == 0xf8 && ($edx == 0x40 || $edx == 0x48)
+commands
+  silent
+  if $edx == 0x40
+    set *(unsigned short*)$rcx = 0x0600
+  else
+    set *(unsigned short*)$rcx = 0x0680
+  end
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0
+  continue
+end
+break *0xffffffff81945f20 if $quirk && $esi == 0xf8 && ($edx == 0x84 || $edx == 0x88)
+commands
+  silent
+  printf "ICH6_GENERIC_READ forced-error reg=%#x\n", $edx
+  set *(unsigned int*)$rcx = 0xffffffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81241990 if $quirk
+commands
+  silent
+  if *(unsigned char*)$rsi == 113
+    printf "PCI_CLAIM resource=%#lx-%#lx name=%s\n", *(unsigned long*)$rdx, *(unsigned long*)($rdx + 8), $rcx
+  else
+    printf "PCI_DECODE name=%s base=%#x end=%#x\n", $rdx, $rcx, $r8d
+  end
+  set $info_count = $info_count + 1
+  if $info_count == 4
+    kill
+  else
+    continue
+  end
+end
+continue

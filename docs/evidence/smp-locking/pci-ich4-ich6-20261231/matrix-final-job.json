@@ -1,0 +1,23 @@
+{
+  "id": "b219aa5c9df4",
+  "state": "passed",
+  "started": 1798695110.2286386,
+  "head": "aba9c9ebb439834c91a7311b011c625f4f11ae32",
+  "snapshot": "live",
+  "why": "Run ICH4 and ICH6 declaration Q35 matrix",
+  "work": "Validate the final ICH4/ICH6 differential record while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-ich4-ich6-20261231-qemu bash tools/tests/run_matrix.sh pci-ich4-ich6-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-ich4-ich6-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1749102,
+  "exit": 0,
+  "ended": 1798695126.0249274,
+  "delivered_at": 1798695126.1786995
+}

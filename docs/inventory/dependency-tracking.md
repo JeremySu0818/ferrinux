@@ -618,7 +618,10 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   (20/20, no retries). The registered ICH7-ICH10 ACPI/GPIO and generic-decode
   read-error paths are verified on image `db17ccbd…` with workspace job
   `e4e18b1a438f` (2,487 tests) and final Q35 matrix job `e19958b68157`
-  (20/20, no retries). Unregistered ICH4/ICH6 declarations and other
+  (20/20, no retries). The bounded ICH4/ICH6 LPC declaration and decoder
+  paths are verified on image `41f62422…` with workspace job `2c5c102dfb32`
+  (2,487 tests) and final Q35 matrix job `b219aa5c9df4` (20/20, no retries).
+  Other ICH variants and header fixups (including Asus SMBus) and other
   configuration/header paths remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/pci-command-error-20261231/`,
   `docs/evidence/smp-locking/pci-capability-error-20261231/`,
@@ -627,8 +630,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/pci-ide-error-20261231/`,
   `docs/evidence/smp-locking/pci-quirk-error-20261231/`,
   `docs/evidence/smp-locking/pci-piix4-error-20261231/`,
-  `docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/`, and
-  `docs/evidence/smp-locking/pci-ich-error-20261231/`.
+  `docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/`,
+  `docs/evidence/smp-locking/pci-ich-error-20261231/`, and
+  `docs/evidence/smp-locking/pci-ich4-ich6-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

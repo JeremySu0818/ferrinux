@@ -1,0 +1,19 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81945f20
+Breakpoint 2 at 0xffffffff81971290
+Breakpoint 3 at 0xffffffff81945e00
+Breakpoint 4 at 0xffffffff81945e80
+Breakpoint 5 at 0xffffffff81241990
+[Switching to thread 2 (Thread 1.2)]
+PCI_ID_READ injected-ICH4
+ICH4_LPC entered devfn=0xf8
+PCI_CLAIM resource=0x600-0x67f name=ICH4 ACPI/GPIO/TCO
+PCI_CLAIM resource=0x680-0x6bf name=ICH4 GPIO
+[Inferior 1 (process 1) killed]

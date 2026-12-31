@@ -1,0 +1,23 @@
+{
+  "id": "2c5c102dfb32",
+  "state": "passed",
+  "started": 1798695085.0501275,
+  "head": "aba9c9ebb439834c91a7311b011c625f4f11ae32",
+  "snapshot": "live",
+  "why": "Run ICH4 and ICH6 declaration workspace gate",
+  "work": "Prepare the ICH4/ICH6 differential record and payload build while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-ich4-ich6-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-ich4-ich6-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1745056,
+  "exit": 0,
+  "ended": 1798695093.112942,
+  "delivered_at": 1798695093.2219741
+}
