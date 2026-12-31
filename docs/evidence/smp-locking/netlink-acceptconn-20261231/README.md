@@ -41,7 +41,8 @@ earlier socket controls are retained.
 - Workspace job `6a35b8822854` passed **2,374 tests** across 392 result groups
   with zero failures or ignored cases and `Exit 0`; its header matches the four
   changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt` preserve
-  the result. Q35 matrix job `2896e210b31c` passed **20/20 DIFF-PASS** with one
+  the result. Supplemental workspace evidence validation is preserved in
+  `workspace-validation.txt` and `workspace-validation.meta`. Q35 matrix job `2896e210b31c` passed **20/20 DIFF-PASS** with one
   attempt per boot on image `da9837e9…`; all eight raw boot logs reached
   completion without a model panic.
 
