@@ -21,7 +21,8 @@ model has PID but no comm/exec producer, and net_ratelimit lacks persistent
 state, jiffies, and locking. The credential audit also found only test/model
 `Cred` values, no live current-credential/user-namespace producer for
 SO_PRIORITY/SO_DEBUG. Next: establish those producers; no hard-coded log or
-parity is claimed.
+parity is claimed. Timeout probe evidence:
+`docs/evidence/smp-locking/timeout-producer-20261231/`.
 
 ```sh
 python3 tools/tests/context.py smp drivers/acpi/acpica/exoparg2.c:365-415 rust/drivers/acpi/acpi-parse/src/exec.rs:1200-1275 rust/drivers/tty/src/serial8250_port.rs:340-395

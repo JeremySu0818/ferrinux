@@ -35,7 +35,8 @@ exists for SO_PRIORITY/SO_DEBUG. Do not assume credentials, allocator behavior,
 scheduler support, or blocking waits. Runtime NAPI assignment and netns
 busy-poll sysctl mutation/scheduling remain open. All other socket, timestamp,
 ancillary, filter, buffer, allocator, listener-RCU, route-cache, CRNG, and
-RCU/IRQ/online/SMP gates in the inventory remain open.
+RCU/IRQ/online/SMP gates in the inventory remain open. Timeout probe evidence:
+`docs/evidence/smp-locking/timeout-producer-20261231/`.
 
 ## Dependency closure
 

@@ -1,0 +1,11 @@
+# investigation HEAD: 38152f3f0a64c0c9b2c484ad98fa6008004059c0
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# baseline rust image: 43d2512d9f4ea9bfa4a14cfc618d0b15fb70aba705f34843ad8b3cbb88de4098
+# probe source sha256: 6ab7a0bcef92bd275e8cfe0036ae222d9c922b09a71be4926bd69cd86ebc4993
+# probe initramfs sha256: 26421c0839b3506f596463ffddd69623aba5a6aec872bae47e69d2e0aea949eb
+# reference log sha256: 3f871c07aa2ee01f7549d6043bcc367b146dd992c174631641302b0f54627b06
+# rust log sha256: ca127d1a23cb3bb3be457d201a216239c08896a4e31434d672da39a6390dc127
+# intentional old-image comparison sha256: 0dede916cd1f87cc52afede3caf2e5498c228c04bdb0fe5a985f7e417755fee8
+# reference self-comparison sha256: d9e4c1c9e8025fcb0b99962348a5f7b6b93f1e4d4e21052d6fe01100a8c16750
+# reference kernel-lines sha256: fe531c012dd5f42b450801ba6a3691afb3a26520325a11af2df2a38b8a2c2e05
+# result: investigation only; old-image DIFF-FAIL and missing producers retained; no implementation claim
