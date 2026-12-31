@@ -21,8 +21,8 @@ and pinned-QEMU matrix 20/20 pass on image `47ad7b04…`; evidence:
 `docs/evidence/allocator-krealloc-large-20261231/`. This is model-only: no live
 `krealloc` caller/differential; old-free transaction and dual-error gates remain open.
 
-Init current/comm/PID: `abfe420a`; bounded timeout ABI/rate limit verified;
-reset/IRQ and credentials remain open; probe: docs/evidence/smp-locking/timeout-producer-20261231/.
+Init/timeout producers: `88d9b7b7`; reset/IRQ and credentials remain open;
+probe: docs/evidence/smp-locking/timeout-producer-20261231/.
 SO_PRIORITY/SO_DEBUG lack live credentials; no hard-coded log or parity is claimed.
 
 ```sh
