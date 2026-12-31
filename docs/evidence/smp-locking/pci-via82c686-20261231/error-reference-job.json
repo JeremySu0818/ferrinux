@@ -1,0 +1,23 @@
+{
+  "id": "226e5acd689c",
+  "state": "failed",
+  "started": 1798695698.8838737,
+  "head": "d7f3d15f4e2f950103eed95ad4e58f975f5e5539",
+  "snapshot": "live",
+  "why": "Capture pinned VT82C686 HW-mon error claim",
+  "work": "Prepare the VT82C686 Rust error regression evidence",
+  "resume": "Inspect the pinned HW-mon error range and preserve raw evidence before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-via82c686-error-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-via82c686-error --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-via82c686-error-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1776905,
+  "exit": 4,
+  "ended": 1798695701.2207935,
+  "delivered_at": 1798695701.328088
+}

@@ -1465,7 +1465,7 @@ pub struct Fixup {
     pub device: u16,
     pub class: u32,
     pub class_shift: u32,
-    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI, 8 = VIA
+    pub hook: u8, // 0 = video, 1 = ICH7, 2 = PIIX4, 5 = ICH4, 6 = ICH6, 7 = ALI, 8 = VIA, 9 = VT82C686
 }
 
 pub const FIXUP_VIDEO: u8 = 0;
@@ -1475,10 +1475,12 @@ pub const FIXUP_ICH4_LPC: u8 = 5;
 pub const FIXUP_ICH6_LPC: u8 = 6;
 pub const FIXUP_ALI7101_ACPI: u8 = 7;
 pub const FIXUP_VT82C586_ACPI: u8 = 8;
+pub const FIXUP_VT82C686_ACPI: u8 = 9;
 pub const PCI_VENDOR_ID_AL: u16 = 0x10b9;
 pub const PCI_VENDOR_ID_VIA: u16 = 0x1106;
 pub const ALI7101_ACPI_DECLARED: [u16; 1] = [0x7101];
 pub const VT82C586_ACPI_DECLARED: [u16; 1] = [0x3040];
+pub const VT82C686_ACPI_DECLARED: [u16; 1] = [0x3057];
 pub const PIIX4_ACPI_DECLARED: [u16; 2] = [0x7113, 0x719b];
 pub const ICH4_LPC_DECLARED: [u16; 10] = [
     0x2410, 0x2420, 0x2440, 0x244c, 0x2480, 0x248c, 0x24c0, 0x24cc, 0x24d0, 0x25a1,
@@ -1497,16 +1499,16 @@ pub const ICH7_LPC_DECLARED: [u16; 13] = [
 ];
 /// The model's bounded HEADER section: the video CLASS entry first, then
 /// the vendor/device groups in quirks.c declaration order (ALI M7101,
-/// PIIX4, ICH4, ICH6, ICH7, VIA VT82C586). Other upstream sections remain
-/// outside this model; the exact IDs do not overlap in the golden device set.
-pub const HEADER_FIXUPS: [Fixup; 30] = {
+/// PIIX4, ICH4, ICH6, ICH7, VIA VT82C586, VT82C686). Other upstream sections
+/// remain outside this model; the exact IDs do not overlap in the golden device set.
+pub const HEADER_FIXUPS: [Fixup; 31] = {
     let mut tab = [Fixup {
         vendor: 0,
         device: 0,
         class: 0,
         class_shift: 0,
         hook: 0,
-    }; 30];
+    }; 31];
     tab[0] = Fixup {
         vendor: 0xffff, // (u16)PCI_ANY_ID
         device: 0xffff,
@@ -1583,6 +1585,18 @@ pub const HEADER_FIXUPS: [Fixup; 30] = {
             class: 0xffff_ffff,
             class_shift: 0,
             hook: FIXUP_VT82C586_ACPI,
+        };
+        i += 1;
+        k += 1;
+    }
+    k = 0;
+    while k < VT82C686_ACPI_DECLARED.len() {
+        tab[i] = Fixup {
+            vendor: PCI_VENDOR_ID_VIA,
+            device: VT82C686_ACPI_DECLARED[k],
+            class: 0xffff_ffff,
+            class_shift: 0,
+            hook: FIXUP_VT82C686_ACPI,
         };
         i += 1;
         k += 1;
@@ -1888,6 +1902,47 @@ fn quirk_vt82c586_acpi(
             b"vt82c586 ACPI",
         );
     }
+}
+
+/// ≙ `quirk_vt82c686_acpi` (quirks.c:1037-1046): reuse the revision-gated
+/// VT82C586 claim, then claim the HW-mon and SMB regions in pinned order.
+#[allow(clippy::too_many_arguments)]
+fn quirk_vt82c686_acpi(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    io: &PciIo,
+    slot_i: usize,
+    bus: u8,
+    devfn: u8,
+) {
+    quirk_vt82c586_acpi(o, t, tree, io, slot_i, bus, devfn);
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x70,
+        128,
+        PCI_BRIDGE_RESOURCES + 1,
+        b"vt82c686 HW-mon",
+    );
+    quirk_io_region(
+        o,
+        t,
+        tree,
+        io,
+        slot_i,
+        bus,
+        devfn,
+        0x90,
+        16,
+        PCI_BRIDGE_RESOURCES + 2,
+        b"vt82c686 SMB",
+    );
 }
 
 /// ≙ `piix4_io_quirk` (quirks.c:773-797).  This leg prints only; it
@@ -2332,6 +2387,7 @@ pub fn pci_fixup_device_header(
                 FIXUP_VIDEO => pci_fixup_video(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ALI7101_ACPI => quirk_ali7101_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_VT82C586_ACPI => quirk_vt82c586_acpi(o, t, tree, io, slot_i, bus, devfn),
+                FIXUP_VT82C686_ACPI => quirk_vt82c686_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH4_LPC => quirk_ich4_lpc_acpi(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH6_LPC => quirk_ich6_lpc(o, t, tree, io, slot_i, bus, devfn),
                 FIXUP_ICH7_LPC => quirk_ich7_lpc(o, t, tree, io, slot_i, bus, devfn),
@@ -3588,6 +3644,85 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn via82c686_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc148, 2) => 0x0600,
+            (0xc170, 2) => 0x0700,
+            (0xc190, 2) => 0x0780,
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn via82c686_revision_and_region_errors_preserve_claims() {
+        let disabled = run_ich_case_for_vendor_revision(0x1106, 0x3057, 0x00, via82c686_in, None);
+        let disabled_expected = Vec::from([
+            (b"vt82c686 HW-mon".to_vec(), 0x700, 0x77f),
+            (b"vt82c686 SMB".to_vec(), 0x780, 0x78f),
+        ]);
+        assert_eq!(disabled.0.fixups_run, 1);
+        assert_eq!(ich_claims(&disabled.1), disabled_expected);
+        let normal = run_ich_case_for_vendor_revision(0x1106, 0x3057, 0x10, via82c686_in, None);
+        let expected = Vec::from([
+            (b"vt82c586 ACPI".to_vec(), 0x600, 0x6ff),
+            (b"vt82c686 HW-mon".to_vec(), 0x700, 0x77f),
+            (b"vt82c686 SMB".to_vec(), 0x780, 0x78f),
+        ]);
+        assert_eq!(normal.0.fixups_run, 1);
+        assert_eq!(ich_claims(&normal.1), expected);
+        for (index, resource_index) in [
+            PCI_BRIDGE_RESOURCES,
+            PCI_BRIDGE_RESOURCES + 1,
+            PCI_BRIDGE_RESOURCES + 2,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let resource = normal.0.devs[0].res[resource_index];
+            assert_eq!(normal.2.parent(resource.rid), normal.0.wins[0]);
+            assert_eq!(
+                (resource.start, resource.end),
+                (expected[index].1, expected[index].2)
+            );
+        }
+        for (reg, expected) in [
+            (
+                0x48,
+                Vec::from([
+                    (b"vt82c586 ACPI".to_vec(), 0xff00, 0xffff),
+                    (b"vt82c686 HW-mon".to_vec(), 0x700, 0x77f),
+                    (b"vt82c686 SMB".to_vec(), 0x780, 0x78f),
+                ]),
+            ),
+            (
+                0x70,
+                Vec::from([
+                    (b"vt82c586 ACPI".to_vec(), 0x600, 0x6ff),
+                    (b"vt82c686 HW-mon".to_vec(), 0xff80, 0xffff),
+                    (b"vt82c686 SMB".to_vec(), 0x780, 0x78f),
+                ]),
+            ),
+            (
+                0x90,
+                Vec::from([
+                    (b"vt82c586 ACPI".to_vec(), 0x600, 0x6ff),
+                    (b"vt82c686 HW-mon".to_vec(), 0x700, 0x77f),
+                    (b"vt82c686 SMB".to_vec(), 0xfff0, 0xffff),
+                ]),
+            ),
+        ] {
+            let error = run_ich_case_for_vendor_revision(
+                0x1106,
+                0x3057,
+                0x10,
+                via82c686_in,
+                Some((reg, 2)),
+            );
+            assert_eq!(error.0.fixups_run, 1);
+            assert_eq!(ich_claims(&error.1), expected);
+        }
     }
 
     fn via82c586_in(port: u16, len: u8) -> u32 {

@@ -1,0 +1,31 @@
+{
+  "verdict": "DIFF-PASS for the bounded VIA VT82C686 LPC declaration operation",
+  "reference": {
+    "kind": "controlled ID/class-injected pinned Linux v7.3.9 Q35 gdb probes",
+    "id_injected": "0x30571106",
+    "class_revision_injected": "0x06010010",
+    "normal": {"job": "76782c8c9146", "exit": 4, "reason": "intentional GDB kill after capture", "claims": [["vt82c586 ACPI", "0x600", "0x6ff"], ["vt82c686 HW-mon", "0x700", "0x77f"], ["vt82c686 SMB", "0x780", "0x78f"]]},
+    "hwmon_error": {"job": "226e5acd689c", "exit": 4, "reason": "intentional GDB kill after capture", "claims": [["vt82c586 ACPI", "0x600", "0x6ff"], ["vt82c686 HW-mon", "0xff80", "0xffff"], ["vt82c686 SMB", "0x780", "0x78f"]]}
+  },
+  "rust": {
+    "kind": "host regression through pci_fixup_device_header",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "disabled_revision_claims": [["vt82c686 HW-mon", "0x700", "0x77f"], ["vt82c686 SMB", "0x780", "0x78f"]],
+    "normal_claims": [["vt82c586 ACPI", "0x600", "0x6ff"], ["vt82c686 HW-mon", "0x700", "0x77f"], ["vt82c686 SMB", "0x780", "0x78f"]],
+    "resource_parent_checked": true,
+    "word_errors": {
+      "0x48": [["vt82c586 ACPI", "0xff00", "0xffff"], ["vt82c686 HW-mon", "0x700", "0x77f"], ["vt82c686 SMB", "0x780", "0x78f"]],
+      "0x70": [["vt82c586 ACPI", "0x600", "0x6ff"], ["vt82c686 HW-mon", "0xff80", "0xffff"], ["vt82c686 SMB", "0x780", "0x78f"]],
+      "0x90": [["vt82c586 ACPI", "0x600", "0x6ff"], ["vt82c686 HW-mon", "0x700", "0x77f"], ["vt82c686 SMB", "0xfff0", "0xffff"]]
+    }
+  },
+  "image_sha256": "5f8d1204f10f7b93a9f98809f0e816bd61bf0775ec94b829109429a3b9087011",
+  "workspace_job": "441995c4f950",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "eac35b700c08",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Bounded VIA VT82C686 declaration and three region claims with controlled ID/class injection. The disabled-revision reference control, natural VIA hardware, a VT82C686-specific Rust VM fault-injection differential, other header fixups including VT8235/Asus SMBus, and general PCI parity remain unclaimed."
+}

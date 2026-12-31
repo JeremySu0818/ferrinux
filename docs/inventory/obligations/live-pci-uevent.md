@@ -125,8 +125,16 @@ parentage. Image `37e6e33d…`, workspace job `5f570cf6cc95` (2,487 tests), and
 final Q35 matrix job `bad3ef7d63de` (20/20, no retries). Evidence:
 `docs/evidence/smp-locking/pci-via82c586-20261231/`.
 
+VT82C686 follow-up: the declaration reuses the revision-gated VT82C586 leg and
+adds HW-mon and SMB claims through live dispatch. Controlled ID/class-injected
+pinned probes observed all three normal claims and the `0xff80..0xffff` HW-mon
+error range; Rust regressions also cover the disabled-revision distinction and
+all three region errors. Image `5f8d1204…`, workspace job `441995c4f950`
+(2,487 tests), and final Q35 matrix job `eac35b700c08` (20/20, no retries).
+Evidence: `docs/evidence/smp-locking/pci-via82c686-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
-other ICH variants and header fixups (including Asus SMBus, VT82C686, VT8235), other
+other ICH variants and header fixups (including Asus SMBus and VT8235), other
 configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and

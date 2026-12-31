@@ -1,0 +1,23 @@
+{
+  "id": "441995c4f950",
+  "state": "passed",
+  "started": 1798695732.7138803,
+  "head": "d7f3d15f4e2f950103eed95ad4e58f975f5e5539",
+  "snapshot": "live",
+  "why": "Run VT82C686 declaration workspace gate",
+  "work": "Prepare the VT82C686 differential record and candidate image while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-via82c686-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-via82c686-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1779302,
+  "exit": 0,
+  "ended": 1798695740.0730212,
+  "delivered_at": 1798695740.1748736
+}

@@ -164,6 +164,7 @@
         "docs/evidence/smp-locking/pci-ich4-ich6-20261231/",
         "docs/evidence/smp-locking/pci-ali7101-20261231/",
         "docs/evidence/smp-locking/pci-via82c586-20261231/",
+        "docs/evidence/smp-locking/pci-via82c686-20261231/",
         "docs/evidence/smp-locking/kobject-link-20261231/"
       ]
     },
@@ -217,7 +218,8 @@
         "docs/evidence/smp-locking/pci-ich-error-20261231/",
         "docs/evidence/smp-locking/pci-ich4-ich6-20261231/",
         "docs/evidence/smp-locking/pci-ali7101-20261231/",
-        "docs/evidence/smp-locking/pci-via82c586-20261231/"
+        "docs/evidence/smp-locking/pci-via82c586-20261231/",
+        "docs/evidence/smp-locking/pci-via82c686-20261231/"
       ]
     },
     "security": {
@@ -317,6 +319,7 @@
         "docs/evidence/smp-locking/pci-ich4-ich6-20261231/",
         "docs/evidence/smp-locking/pci-ali7101-20261231/",
         "docs/evidence/smp-locking/pci-via82c586-20261231/",
+        "docs/evidence/smp-locking/pci-via82c686-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/RUN-slub.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-rcu.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-acpi-tty.log.gz",
