@@ -1,0 +1,22 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x10596f7
+Breakpoint 2 at 0x1059ba0
+Breakpoint 3 at 0x1059bd2
+PARSE_CHECK parsed=0 head_next=0
+0x137de90 <_RNvCs8OyRlIi4Rbr_15ferrinux_x86_6422F_COMMAND_LINE_BUFFERS.0>:	0x000000007ffd5f00	0x000000000000035a
+0x137dea0 <_RNvCs8OyRlIi4Rbr_15ferrinux_x86_6422F_COMMAND_LINE_BUFFERS.2>:	0x000000007ffd5b80	0x000000000000035a
+0x137deb0 <_RNvCs8OyRlIi4Rbr_15ferrinux_x86_6422F_NPROC_MEMBLOCK_PAGES.0>:	0x0000000000000000
+0x7ffd5b80:	"console=ttyS0 panic=-1 nokaslr initcall_blacklist=", 'a' <repeats 100 times>, ",", 'b' <repeats 49 times>...
+LIST_ADD head_next=0x137bed0 rax=0x7ffd4ac0 rcx=0x7ffd4b40
+LIST_ADD head_next=0x7ffd4b40 rax=0x7ffd4a00 rcx=0x7ffd4a80
+LIST_ADD head_next=0x7ffd4a80 rax=0x7ffd4940 rcx=0x7ffd49c0
+LIST_ADD head_next=0x7ffd49c0 rax=0x7ffd4880 rcx=0x7ffd4900
+LIST_ADD head_next=0x7ffd4900 rax=0x7ffd47c0 rcx=0x7ffd4840
+LIST_ADD head_next=0x7ffd4840 rax=0x7ffd4700 rcx=0x7ffd4780
+LIST_ADD head_next=0x7ffd4780 rax=0x7ffd4640 rcx=0x7ffd46c0
+LIST_ADD head_next=0x7ffd46c0 rax=0x7ffd4580 rcx=0x7ffd4600
+PARSED_SET parsed=0 head_next=0x7ffd4600 head_prev=0x7ffd4b40 reserved_cnt=33 reserved_total=0x2607a48
+0x137bed0 <_RNvCs8OyRlIi4Rbr_15ferrinux_x86_6417F5_BLACKLIST_HEAD>:	0x000000007ffd4600	0x000000007ffd4b40
+0x137bee0 <_RNvCs8OyRlIi4Rbr_15ferrinux_x86_6417F5_BLACKLIST_HEAD+16>:	0x0000000000000000	0x0000000000000000
+[Inferior 1 (process 1) killed]

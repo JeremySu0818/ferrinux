@@ -1,0 +1,28 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1242
+break *0x10596f7
+commands
+  silent
+  printf "PARSE_CHECK parsed=%u head_next=%#lx\n", *(unsigned char*)0x137dde8, *(unsigned long*)0x137bed0
+  x/5gx 0x137de90
+  x/s *(unsigned long*)0x137dea0
+  continue
+end
+break *0x1059ba0
+commands
+  silent
+  printf "LIST_ADD head_next=%#lx rax=%#lx rcx=%#lx\n", *(unsigned long*)0x137bed0, $rax, $rcx
+  continue
+end
+break *0x1059bd2
+commands
+  silent
+  printf "PARSED_SET parsed=%u head_next=%#lx head_prev=%#lx reserved_cnt=%lu reserved_total=%#lx\n", *(unsigned char*)0x137dde8, *(unsigned long*)0x137bed0, *(unsigned long*)0x137bed8, *(unsigned long*)(0x12f26b8+0xc00), *(unsigned long*)(0x12f26b8+0xc08)
+  x/4gx 0x137bed0
+  kill
+end
+continue

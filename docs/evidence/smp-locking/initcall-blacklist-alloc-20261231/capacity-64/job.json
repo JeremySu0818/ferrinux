@@ -1,0 +1,23 @@
+{
+  "id": "46517eb6b367",
+  "state": "failed",
+  "started": 1798708080.39813,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Test candidate 64-empty-token blacklist allocations",
+  "work": "Inspect the candidate many-token list while the probe runs",
+  "resume": "Compare the candidate transition with the reference and preserve the receipt",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/blacklist-qemu-candidate-64-empty sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag blacklist-candidate-64-empty --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,'",
+  "log": "/tmp/opencode/blacklist-candidate-64-empty-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2179307,
+  "exit": 3,
+  "ended": 1798708140.4685552,
+  "delivered_at": 1798708140.6430993
+}

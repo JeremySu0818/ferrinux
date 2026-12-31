@@ -9,8 +9,8 @@
 
 use init::{
     do_initcall_level, do_initcalls, do_one_initcall, do_pre_smp_initcalls, initcall_from_entry,
-    initcall_to_entry, parse_blacklist_entries, Blacklist, EngineReport, InitcallEntry,
-    InitcallEnv, InitcallFn, EPERM, LEVEL_NAMES,
+    initcall_to_entry, parse_blacklist_entries, Blacklist, BlacklistEntry, EngineReport,
+    InitcallEntry, InitcallEnv, InitcallFn, EPERM, LEVEL_NAMES,
 };
 use std::cell::Cell;
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
@@ -264,6 +264,119 @@ fn blacklist_eperm() {
     assert_eq!(agg.blacklisted, 1);
     assert_eq!(agg.calls, 0);
     assert_eq!(agg.failed, 0); // -EPERM must NOT count as a failed call
+}
+
+fn intrusive_head(head: &mut BlacklistEntry) -> *mut BlacklistEntry {
+    let ptr = core::ptr::addr_of_mut!(*head);
+    // SAFETY: the caller owns `head` and initializes it before any lookup.
+    unsafe {
+        (*ptr).next = ptr;
+        (*ptr).prev = ptr;
+    }
+    ptr
+}
+
+unsafe fn intrusive_add(head: *mut BlacklistEntry, node: *mut BlacklistEntry) {
+    // SAFETY: both pointers refer to live nodes in the same circular list.
+    unsafe {
+        let next = (*head).next;
+        (*node).next = next;
+        (*node).prev = head;
+        (*next).prev = node;
+        (*head).next = node;
+    }
+}
+
+#[test]
+fn blacklist_intrusive_list_has_no_fixed_capacity() {
+    let _g = serialized();
+    let mut empty_head = BlacklistEntry::new();
+    let empty_ptr = intrusive_head(&mut empty_head);
+    let empty = unsafe { Blacklist::from_list(&*empty_ptr) };
+    assert!(empty.is_empty());
+    assert!(!empty.contains("token00"));
+
+    let mut head = BlacklistEntry::new();
+    let head_ptr = intrusive_head(&mut head);
+    // Keep the allocations stable after their addresses are published.  The
+    // first token is empty and the last is not UTF-8; C string lookup is a
+    // byte comparison, not a Rust UTF-8 conversion.
+    let strings: Vec<Vec<u8>> = (0..12)
+        .map(|i| {
+            if i == 0 {
+                vec![0]
+            } else if i == 11 {
+                vec![0xff, 0]
+            } else {
+                let mut value = format!("token{i:02}").into_bytes();
+                value.push(0);
+                value
+            }
+        })
+        .collect();
+    let mut nodes: Vec<BlacklistEntry> = (0..12).map(|_| BlacklistEntry::new()).collect();
+    let mut node_ptrs: Vec<*mut BlacklistEntry> = nodes
+        .iter_mut()
+        .map(|node| core::ptr::addr_of_mut!(*node))
+        .collect();
+    for i in 0..12 {
+        // SAFETY: `strings` and `nodes` are not resized or moved afterward.
+        unsafe {
+            (*node_ptrs[i]).buf = strings[i].as_ptr();
+            intrusive_add(head_ptr, node_ptrs[i]);
+        }
+    }
+    let bl = unsafe { Blacklist::from_list(&*head_ptr) };
+    assert!(!bl.is_empty());
+    assert!(bl.contains(""));
+    for i in 1..11 {
+        assert!(bl.contains(&format!("token{i:02}")));
+    }
+    assert!(!bl.contains("missing"));
+    assert!(!bl.contains("ÿ"));
+    assert!(!bl.contains("token01\0suffix"));
+}
+
+#[test]
+fn blacklist_intrusive_eperm() {
+    let _g = serialized();
+    BLACK_FN_CALLS.store(0, Ordering::SeqCst);
+    encode(0, black_fn);
+    let mut head = BlacklistEntry::new();
+    let head_ptr = intrusive_head(&mut head);
+    let mut node = BlacklistEntry::new();
+    let node_ptr = core::ptr::addr_of_mut!(node);
+    let string = b"black_fn\0";
+    // SAFETY: the node and string outlive the engine call and are not moved.
+    unsafe {
+        (*node_ptr).buf = string.as_ptr();
+        intrusive_add(head_ptr, node_ptr);
+    }
+    let bl = unsafe { Blacklist::from_list(&*head_ptr) };
+    let name_of = |f: InitcallFn| {
+        if f as *const () == black_fn as *const () {
+            Some("black_fn")
+        } else {
+            None
+        }
+    };
+    let ion = || true;
+    let lie = || {};
+    let pc = || 0;
+    let pcs = |_| {};
+    let env = InitcallEnv {
+        blacklist: bl,
+        name_of: &name_of,
+        irqs_enabled: &ion,
+        local_irq_enable: &lie,
+        preempt_count: &pc,
+        preempt_count_set: &pcs,
+    };
+    let rep = unsafe { do_one_initcall(table(0, 1).as_ptr(), &env) };
+    assert_eq!(rep.ret, -EPERM);
+    assert!(rep.blacklisted);
+    assert_eq!(rep.name, Some("black_fn"));
+    assert_eq!(BLACK_FN_CALLS.load(Ordering::SeqCst), 0);
 }
 
 /// The list_empty fast path: with an empty blacklist the engine never

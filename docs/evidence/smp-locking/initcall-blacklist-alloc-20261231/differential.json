@@ -1,0 +1,50 @@
+{
+  "verdict": "BOUNDED DIFF-PASS for named-initcall consumption; general parity remains open",
+  "base_head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate_image_sha256": "cf50ae75129f1598be0bec35d033aee4c4662e6182ce6850009ad13bc22f195d",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "consumer": {
+    "match_value": "hpet_late_init",
+    "control_value": "xxxxxxxxxxxxxx",
+    "reference": {
+      "match_job": "22664f9f41d2",
+      "control_job": "6347f84dc765",
+      "match_hpet_3_channels_lines": 0,
+      "control_hpet_3_channels_lines": 1,
+      "match_hpet0_lines": 0,
+      "control_hpet0_lines": 2,
+      "CUR": 7881
+    },
+    "candidate": {
+      "match_job": "41feab3b1b36",
+      "control_job": "26269fcd5110",
+      "match_hpet_3_channels_lines": 0,
+      "control_hpet_3_channels_lines": 1,
+      "match_hpet0_lines": 0,
+      "control_hpet0_lines": 2,
+      "CUR": 8029
+    },
+    "matching_fields": ["RC", "BADRC", "NULLRC", "HPET late-init suppression"]
+  },
+  "workspace": {
+    "job": "f6583f556574",
+    "passed": 2534,
+    "failed": 0,
+    "ignored": 0,
+    "groups": 412
+  },
+  "q35_matrix": {
+    "job": "6649ec1bb6d3",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0
+  },
+  "open_gates": [
+    "initial cross-image NPROC geometry DIFF-FAIL (reference 7881 versus Rust 8029)",
+    "dynamic memblock RegionList growth; the 64-empty-token candidate hit the existing fixed-capacity allocation failure",
+    "full allocation-failure state parity and other command-line consumers",
+    "VT8237 RESUME_EARLY and the previously recorded VFS/SMP gates"
+  ]
+}

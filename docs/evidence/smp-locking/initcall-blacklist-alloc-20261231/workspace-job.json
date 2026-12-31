@@ -1,0 +1,23 @@
+{
+  "id": "f6583f556574",
+  "state": "passed",
+  "started": 1798707973.1730404,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Run the full workspace gate for initcall blacklist allocations",
+  "work": "Inspect all workspace results and raw logs while the candidate differentials run",
+  "resume": "Review the workspace result, then run the Q35 matrix on the immutable candidate",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initcall-blacklist-alloc-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/initcall-blacklist-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2173518,
+  "exit": 0,
+  "ended": 1798707985.332716,
+  "delivered_at": 1798707985.5067503
+}

@@ -1,0 +1,28 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling init v0.0.0 (/home/jeremy/ferrinux/rust/kernel/init)
+    Finished `release` profile [optimized] target(s) in 2.99s
+     Running tests/initcall_tests.rs (target/release/deps/initcall_tests-b7e3c218734ab396)
+
+running 12 tests
+test blacklist_eperm ... ok
+test blacklist_fast_path_skips_symbolization ... ok
+test blacklist_intrusive_list_has_no_fixed_capacity ... ok
+test blacklist_intrusive_eperm ... ok
+test level_parses_params_before_walk ... ok
+test irq_imbalance_leg ... ok
+test blacklist_comma_split ... ok
+test pre_smp_walks_early_only ... ok
+test nonzero_ret_is_silent ... ok
+test preempt_and_irq_msgbuf_order ... ok
+test level_order_and_names ... ok
+test prel32_roundtrip ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests init
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

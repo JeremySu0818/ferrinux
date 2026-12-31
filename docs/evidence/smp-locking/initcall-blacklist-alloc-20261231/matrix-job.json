@@ -1,0 +1,23 @@
+{
+  "id": "6649ec1bb6d3",
+  "state": "passed",
+  "started": 1798708083.8188167,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Run the full Q35 matrix for initcall blacklist allocations",
+  "work": "Inspect all comparisons, attempts, and raw logs while the 64-token differentials run",
+  "resume": "Review the matrix result and preserve the final candidate evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-initcall-blacklist-alloc-20261231-qemu bash tools/tests/run_matrix.sh initcall-blacklist-alloc-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/initcall-blacklist-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2179638,
+  "exit": 0,
+  "ended": 1798708099.3898695,
+  "delivered_at": 1798708099.5919073
+}

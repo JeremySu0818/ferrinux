@@ -1,0 +1,39 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1243
+break *0x102d800
+commands
+  silent
+  printf "ALLOC_FAIL size=%#lx func=", $rsi
+  x/s $rdi
+  set $head = 0x137bed0
+  set $node = *(unsigned long*)$head
+  set $count = 0
+  printf "FAIL_HEAD next=%#lx prev=%#lx\n", *(unsigned long*)$head, *(unsigned long*)($head+8)
+  while $node != $head && $count < 100
+    printf "LIST %lu addr=%#lx next=%#lx prev=%#lx buf=%#lx\n", $count, $node, *(unsigned long*)$node, *(unsigned long*)($node+8), *(unsigned long*)($node+16)
+    set $node = *(unsigned long*)$node
+    set $count = $count + 1
+  end
+  printf "LIST_COUNT=%lu reserved_cnt=%lu reserved_total=%#lx\n", $count, *(unsigned long*)(0x12f26b8+0xc00), *(unsigned long*)(0x12f26b8+0xc08)
+  set $reserved = 0x12f26b8
+  set $rcnt = *(unsigned long*)($reserved+0xc00)
+  set $i = 0
+  while $i < $rcnt
+    set $base = *(unsigned long*)($reserved+$i*24)
+    set $size = *(unsigned long*)($reserved+$i*24+8)
+    set $flags = *(unsigned int*)($reserved+$i*24+16)
+    if $base >= 0x7ffd0000
+      printf "HIGH_RSV %lu base=%#lx size=%#lx flags=%#x\n", $i, $base, $size, $flags
+      if $size == 0x18
+        printf "NODE_EXTENT next=%#lx prev=%#lx buf=%#lx\n", *(unsigned long*)$base, *(unsigned long*)($base+8), *(unsigned long*)($base+16)
+      end
+    end
+    set $i = $i + 1
+  end
+  kill
+end
+continue

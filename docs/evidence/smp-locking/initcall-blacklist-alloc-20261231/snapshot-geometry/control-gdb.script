@@ -1,0 +1,29 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1239
+break *0x1069c98
+commands
+  silent
+  set $memory = 0x12eb000
+  set $reserved = 0x12f26b8
+  set $rcnt = *(unsigned long*)($reserved+0xc00)
+  set $i = 0
+  set $kern = 0
+  printf "SNAPSHOT pages=%#lx mem_total=%#lx rcnt=%lu rtotal=%#lx\n", $rdi, *(unsigned long*)($memory+0xc08), $rcnt, *(unsigned long*)($reserved+0xc08)
+  while $i < $rcnt
+    set $base = *(unsigned long*)($reserved+$i*24)
+    set $size = *(unsigned long*)($reserved+$i*24+8)
+    set $flags = *(unsigned int*)($reserved+$i*24+16)
+    if ($flags & 0x20) != 0
+      set $kern = $kern + $size
+    end
+    printf "RSV %lu base=%#lx size=%#lx flags=%#x\n", $i, $base, $size, $flags
+    set $i = $i + 1
+  end
+  printf "SNAPSHOT_KERN=%#lx head_next=%#lx parsed=%u\n", $kern, *(unsigned long*)0x137bed0, *(unsigned char*)0x137dde8
+  kill
+end
+continue

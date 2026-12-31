@@ -112,36 +112,135 @@ pub fn initcall_to_entry(cell: *const InitcallEntry, f: InitcallFn) -> InitcallE
     ((f as usize).wrapping_sub(cell as usize)) as i32
 }
 
-/// The `blacklisted_initcalls` list (init/main.c:1237) as a fixed
-/// entry array (the payload's static-buffer substitute for the
-/// memblock list — recorded). The C entry strings are NUL-terminated
-/// copies (:1251-1253); Rust `&str` carries its own length.
+/// The C `struct blacklist_entry` (init/main.c:1232-1235): an embedded
+/// `list_head` followed by a pointer to a NUL-terminated string.  The list
+/// links use node addresses, just as `container_of` does in C.  On x86-64 the
+/// layout is 24 bytes; the payload checks that target layout before allocating.
+#[repr(C)]
+pub struct BlacklistEntry {
+    pub next: *mut BlacklistEntry,
+    pub prev: *mut BlacklistEntry,
+    pub buf: *const u8,
+}
+
+impl BlacklistEntry {
+    pub const fn new() -> Self {
+        Self {
+            next: core::ptr::null_mut(),
+            prev: core::ptr::null_mut(),
+            buf: core::ptr::null(),
+        }
+    }
+}
+
+impl Default for BlacklistEntry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The `blacklisted_initcalls` list (init/main.c:1237).  The slice form is
+/// retained for the engine's host fixtures; the payload uses `from_list` for
+/// the real memblock-backed circular list.  C entry strings are byte strings,
+/// not necessarily UTF-8, so list lookup compares their bytes directly.
 pub struct Blacklist<'a> {
     entries: &'a [&'a str],
+    list_head: Option<&'a BlacklistEntry>,
 }
 
 impl<'a> Blacklist<'a> {
     /// `list_empty(&blacklisted_initcalls)` (the :1267 test).
-    pub const EMPTY: Blacklist<'static> = Blacklist { entries: &[] };
+    pub const EMPTY: Blacklist<'static> = Blacklist {
+        entries: &[],
+        list_head: None,
+    };
 
     pub fn new(entries: &'a [&'a str]) -> Self {
-        Self { entries }
+        Self {
+            entries,
+            list_head: None,
+        }
+    }
+
+    /// View an initialized circular `blacklist_entry` list.  The head and
+    /// every node, including each NUL-terminated `buf`, must remain valid for
+    /// `'a`; the list must not be mutated while this view is in use.  The
+    /// payload's early-boot owner satisfies these invariants until the boot
+    /// slice ends.
+    ///
+    /// # Safety
+    ///
+    /// `head` must be self-linked when empty or point to a valid circular
+    /// list whose links use node addresses.  Every node must have a readable
+    /// NUL-terminated `buf`; no node may be freed or have its links changed
+    /// for the lifetime of the returned view.
+    pub unsafe fn from_list(head: &'a BlacklistEntry) -> Self {
+        Self {
+            entries: &[],
+            list_head: Some(head),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        match self.list_head {
+            Some(head) => {
+                // SAFETY: `from_list` requires an initialized circular list.
+                let next = head.next;
+                next == core::ptr::addr_of!(*head).cast_mut()
+            }
+            None => self.entries.is_empty(),
+        }
     }
 
     /// The `strcmp(fn_name, entry->buf)` membership loop
-    /// (initcall_blacklisted :1279-1285). C walks the list
-    /// most-recently-added first (:1254 `list_add`); membership, the
-    /// loop's only observable, is order-insensitive (recorded).
+    /// (initcall_blacklisted :1279-1285).  The slice form is used by host
+    /// fixtures; the list form follows C's head-inserted circular list and
+    /// compares bytes without imposing a UTF-8 or fixed-capacity bound.
     pub fn contains(&self, fn_name: &str) -> bool {
-        self.entries.contains(&fn_name)
+        let Some(head) = self.list_head else {
+            return self.entries.contains(&fn_name);
+        };
+        let head_ptr = core::ptr::addr_of!(*head).cast_mut();
+        // SAFETY: the list and all strings are kept alive by `from_list`.
+        let mut node = head.next;
+        while node != head_ptr {
+            // SAFETY: each link is a live node in the circular list.
+            let entry = unsafe { &*node };
+            if unsafe { c_string_equals(entry.buf, fn_name.as_bytes()) } {
+                return true;
+            }
+            node = entry.next;
+        }
+        false
     }
 
+    /// Slice-backed fixture entries.  List-backed users should use `contains`;
+    /// there is no contiguous slice representation for an intrusive list.
     pub fn entries(&self) -> &[&'a str] {
         self.entries
+    }
+}
+
+/// Compare a C NUL-terminated byte string with `expected`.  The caller's list
+/// invariant guarantees the terminator; a mismatch at or before the expected
+/// length returns without reading beyond that expected extent.
+unsafe fn c_string_equals(string: *const u8, expected: &[u8]) -> bool {
+    // A Rust &str may contain NUL, but a C function name cannot.  Reject that
+    // representation rather than continuing past the entry's terminator.
+    if expected.contains(&0) {
+        return false;
+    }
+    let mut i = 0usize;
+    loop {
+        // SAFETY: the caller guarantees a readable NUL-terminated string.
+        let c = unsafe { *string.add(i) };
+        if i == expected.len() {
+            return c == 0;
+        }
+        if c != expected[i] {
+            return false;
+        }
+        i += 1;
     }
 }
 

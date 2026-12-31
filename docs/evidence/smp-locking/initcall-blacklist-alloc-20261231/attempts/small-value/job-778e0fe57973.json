@@ -1,0 +1,23 @@
+{
+  "id": "778e0fe57973",
+  "state": "passed",
+  "started": 1798707574.4448307,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Measure pinned initcall-blacklist allocation geometry",
+  "work": "Trace the list-node and string ownership while the reference empty-value probe runs",
+  "resume": "Inspect the raw probe and preserve the receipt before implementing the real list producer",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/blacklist-qemu-reference-empty sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag blacklist-reference-empty --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist='",
+  "log": "/tmp/opencode/blacklist-reference-empty-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2164901,
+  "exit": 0,
+  "ended": 1798707577.6161904,
+  "delivered_at": 1798707577.7472458
+}

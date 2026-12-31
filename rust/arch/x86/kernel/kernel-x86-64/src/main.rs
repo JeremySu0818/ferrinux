@@ -23397,102 +23397,142 @@ fn f5_initcall_span(
     unsafe { core::slice::from_raw_parts(start, n) }
 }
 
-/// The fixed entry-list bound (the C list is memblock-backed and
-/// unbounded, init/main.c:1249-1254 — over-capacity is a LOUD
-/// out-of-model exit, never a silent drop; recorded).
-const F5_BL_CAPACITY: usize = 8;
+/// The self-linked `blacklisted_initcalls` head.  Nodes and their strings
+/// are allocated from the live memblock producer, never from this static
+/// storage.  The C layout is checked again at the allocation call site.
+static mut F5_BLACKLIST_HEAD: init::BlacklistEntry = init::BlacklistEntry::new();
+static mut F5_BLACKLIST_PARSED: bool = false;
 
-/// Static storage for the scanned cmdline + parsed entries (C: the
-/// per-entry memblock copies, :1250-1254; written once by
-/// f5_blacklist_from_cmdline before the engine reads them).
-static mut F5_BL_CMD: [u8; COMMAND_LINE_SIZE] = [0; COMMAND_LINE_SIZE];
-static mut F5_BL_ENTRIES: [&str; F5_BL_CAPACITY] = [""; F5_BL_CAPACITY];
+const _: () = assert!(core::mem::size_of::<init::BlacklistEntry>() == 24);
+const _: () = assert!(core::mem::align_of::<init::BlacklistEntry>() == 8);
+const F5_BLACKLIST_SMP_CACHE_BYTES: u64 = 64;
 
-/// The `initcall_blacklist=` parse (init/main.c:1297 `__setup`; the
-/// handler runs in start_kernel's unknown-bootoption parse_args
-/// (:1042 -> unknown_bootoption -> obsolete_checksetup), LONG before
-/// every initcall — the payload scans at engine entry instead
-/// (recorded timing deviation: no initcall can observe the difference
-/// in this build). The golden cmdlines carry no such parameter, so
-/// the engine takes its `list_empty` fast path (:1267-1268) there —
-/// the scan and membership legs are still the real thing. Returns the
-/// entry list (empty == no parameter present).
-fn f5_blacklist_from_cmdline(zp: usize) -> &'static [&'static str] {
-    let clp = unsafe {
-        rd32(zp + ZP_CMD_LINE_PTR) as u64 | (rd32(zp + ZP_EXT_CMD_LINE_PTR) as u64) << 32
-    };
-    if clp == 0 {
-        return &[]; // no command line (the cmdline_has convention)
+/// Return the persistent list after the single post-echo parse.  Both initcall
+/// walkers use this view; neither reparses or allocates a second list.
+fn f5_blacklist_view() -> init::Blacklist<'static> {
+    // SAFETY: `mb27_cmdline_logbuf` publishes the parsed state before either
+    // engine walker is reachable.  A missing publication is a caller-order
+    // bug, not an empty blacklist.
+    if !unsafe { *core::ptr::addr_of!(F5_BLACKLIST_PARSED) } {
+        panic_model_initcall(b"blacklist-not-parsed", 0);
     }
-    // Use the allocated static copy once setup_command_line has published
-    // it; retain the bounded zeropage fallback for earlier callers.
-    let (bytes, len): (&'static [u8], usize) = if let Some(bytes) = f_static_command_line() {
-        (bytes, bytes.len())
-    } else {
-        // saved_command_line = the zeropage cmdline verbatim (the L95
-        // window's fact — setup_command_line :627-660 with empty extra
-        // and builtin copies).
-        let dst = core::ptr::addr_of_mut!(F5_BL_CMD).cast::<u8>();
-        let mut len = 0usize;
-        while len < COMMAND_LINE_SIZE {
-            let c = unsafe { rd8(clp as usize + len) };
-            if c == 0 {
-                break;
-            }
-            // SAFETY: len < COMMAND_LINE_SIZE; the buffer is exclusive to
-            // this scan until the immutable reference below.
-            unsafe { core::ptr::write_volatile(dst.add(len), c) };
-            len += 1;
+    let head = unsafe { &*core::ptr::addr_of!(F5_BLACKLIST_HEAD) };
+    // SAFETY: the head was self-linked before parsing and all allocated nodes
+    // and strings remain reserved and identity-mapped for the boot slice.
+    unsafe { init::Blacklist::from_list(head) }
+}
+
+/// The pinned `initcall_blacklist=` handler (init/main.c:1239-1256), called
+/// from the post-echo `parse_args` path.  Each comma token, including an empty
+/// token, gets its own zeroed 24-byte node and NUL-terminated string.  The
+/// node is linked only after both allocations and the string copy complete.
+fn f5_blacklist_parse(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    // SAFETY: early boot has one parser and one list owner.  A repeated call
+    // is the C handler's one-time boot path, not a request to duplicate nodes.
+    if unsafe { *core::ptr::addr_of!(F5_BLACKLIST_PARSED) } {
+        return;
+    }
+    let head = core::ptr::addr_of_mut!(F5_BLACKLIST_HEAD);
+    unsafe {
+        if (*head).next.is_null() {
+            (*head).next = head;
+            (*head).prev = head;
+            (*head).buf = core::ptr::null();
         }
-        // SAFETY: the immutable reference is created after the last
-        // write (single boot CPU at this era); the contents never change
-        // again.
-        let bytes: &'static [u8; COMMAND_LINE_SIZE] = unsafe { &*core::ptr::addr_of!(F5_BL_CMD) };
-        (&bytes[..], len)
-    };
-    let text = match core::str::from_utf8(&bytes[..len]) {
-        Ok(t) => t,
-        // A non-UTF-8 saved command line cannot be compared with Rust
-        // strs — loud, never silently treated as absent.
-        Err(_) => panic_model_initcall(b"cmdline-not-utf8", len as u64),
-    };
-    const TOK: &[u8] = b"initcall_blacklist=";
-    let b = text.as_bytes();
-    let mut val_start = None;
-    let mut i = 0usize;
-    while i < b.len() {
-        if i == 0 || b[i - 1] == b' ' {
-            if b[i..].starts_with(TOK) {
-                val_start = Some(i + TOK.len());
-                break;
-            }
-            // Bare `initcall_blacklist` (no '='): the C handler would
-            // strsep a NULL (UB no loader ships) — out of model here,
-            // loudly.
-            if b[i..].starts_with(b"initcall_blacklist") {
-                panic_model_initcall(b"blacklist-bare-param", i as u64);
-            }
+    }
+
+    // The allocated static copy is the normal post-setup source.  Keep the
+    // bounded zeropage fallback for an earlier caller without reading beyond
+    // COMMAND_LINE_SIZE.
+    let mut fallback = [0u8; COMMAND_LINE_SIZE];
+    let cmdline: &[u8] = match f_static_command_line() {
+        Some(bytes) => bytes,
+        None => {
+            let len = cmdline_copy(zp, &mut fallback);
+            &fallback[..len]
         }
-        i += 1;
-    }
-    let Some(vs) = val_start else {
-        return &[];
     };
-    // The value runs to the next space (the parser's word split).
-    let vend = vs
-        + b[vs..]
-            .iter()
-            .position(|&c| c == b' ')
-            .unwrap_or(b.len() - vs);
-    let entries = unsafe { &mut *core::ptr::addr_of_mut!(F5_BL_ENTRIES) };
-    let total = init::parse_blacklist_entries(&text[vs..vend], entries);
-    if total > F5_BL_CAPACITY {
-        panic_model_initcall(b"blacklist-capacity", total as u64);
+    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let mut args = cmdline::NextArg::new(cmdline);
+    while let Some(arg) = args.next_arg() {
+        let param = args.param(&arg);
+        let value = args.value(&arg);
+        if value.is_none() && param == b"--" {
+            break;
+        }
+        if cmdline::parameq(param, b"initcall_blacklist") {
+            let Some(value) = value else {
+                // A bare obsolete parameter has no valid handler input in
+                // this model; do not turn it into a silent empty list.
+                panic_model_initcall(b"blacklist-bare-param", param.len() as u64);
+            };
+            f5_blacklist_add(value, memory, reserved, current_limit);
+        }
     }
-    // SAFETY: no writes follow; the immutable reference is created
-    // after the last write and the engine only reads through it.
-    let list: &'static [&str; F5_BL_CAPACITY] = unsafe { &*core::ptr::addr_of!(F5_BL_ENTRIES) };
-    &list[..total]
+    unsafe { *core::ptr::addr_of_mut!(F5_BLACKLIST_PARSED) = true };
+}
+
+/// Allocate and publish one comma token in C's failure order.  The node is
+/// zeroed immediately after its allocation; if the string allocation fails,
+/// that zeroed node remains reserved but is not linked.  Earlier linked
+/// entries remain owned by the list.
+fn f5_blacklist_add(
+    value: &[u8],
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
+    let node_size = core::mem::size_of::<init::BlacklistEntry>() as u64;
+    for token in value.split(|c| *c == b',') {
+        let node_address = memblock::alloc::alloc_range(
+            memory,
+            reserved,
+            node_size,
+            F5_BLACKLIST_SMP_CACHE_BYTES,
+            0,
+            current_limit,
+        );
+        if node_address == 0 {
+            f_setup_alloc_fail(b"initcall_blacklist", node_size as usize);
+        }
+        let node = node_address as *mut init::BlacklistEntry;
+        // SAFETY: the allocator returned an exclusive, identity-mapped extent
+        // of exactly `node_size`; memblock_alloc zeroes it before returning.
+        unsafe { core::ptr::write_bytes(node.cast::<u8>(), 0, node_size as usize) };
+
+        let string_size = token.len() + 1;
+        let string_address = memblock::alloc::alloc_range(
+            memory,
+            reserved,
+            string_size as u64,
+            F5_BLACKLIST_SMP_CACHE_BYTES,
+            0,
+            current_limit,
+        );
+        if string_address == 0 {
+            f_setup_alloc_fail(b"initcall_blacklist", string_size);
+        }
+        let head = core::ptr::addr_of_mut!(F5_BLACKLIST_HEAD);
+        unsafe {
+            // The string extent is zeroed by memblock_alloc, then `strcpy`
+            // copies the token and its terminating NUL.
+            core::ptr::write_bytes(string_address as *mut u8, 0, string_size);
+            core::ptr::copy_nonoverlapping(token.as_ptr(), string_address as *mut u8, token.len());
+            (*node).buf = string_address as *const u8;
+
+            // list_add(&entry->next, &blacklisted_initcalls), in the C write
+            // order: next->prev, new->next, new->prev, head->next.
+            let next = (*head).next;
+            (*node).next = next;
+            (*node).prev = head;
+            (*next).prev = node;
+            (*head).next = node;
+        }
+    }
 }
 
 /// The WARN render site (init/main.c:1386: `initcall %pS returned
@@ -24663,8 +24703,8 @@ fn f8b_driver_init() {
 /// cells here (both silent upstream), so the split cannot shift any
 /// byte position in the stream.
 #[inline(never)]
-fn f5_run_postcore_initcalls(zp: usize) {
-    let bl = init::Blacklist::new(f5_blacklist_from_cmdline(zp));
+fn f5_run_postcore_initcalls(_zp: usize) {
+    let bl = f5_blacklist_view();
     let name_of = f5_initcall_name;
     let irqs_enabled = f7c_irqs_enabled;
     // SAFETY note as in f5_run_initcalls: the IF-imbalance restore
@@ -24815,8 +24855,8 @@ fn model_tty_class_live() -> bool {
 /// pure..late (the levels 0..=3 half ran at the dependency-ready
 /// position in [`f5_run_postcore_initcalls`], per that header).
 #[inline(never)]
-fn f5_run_initcalls(zp: usize) {
-    let bl = init::Blacklist::new(f5_blacklist_from_cmdline(zp));
+fn f5_run_initcalls(_zp: usize) {
+    let bl = f5_blacklist_view();
     let name_of = f5_initcall_name;
     let irqs_enabled = f7c_irqs_enabled;
     // The IF-imbalance restore is the LIVE local_irq_enable()
@@ -33924,7 +33964,12 @@ fn f_setup_command_line(
 /// the mb14 Dentry/Inode window; real order init/main.c:1036
 /// print_kernel_cmdline + :1058 setup_log_buf(0) < :1059
 /// vfs_caches_init_early — the golden order.
-fn mb27_cmdline_logbuf(zp: usize, saved: Option<&[u8]>) {
+fn mb27_cmdline_logbuf(
+    zp: usize,
+    saved: Option<&[u8]>,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: the zeropage cmdline read (the mb25/mb26 accessor
     // pattern).
     let clp = unsafe {
@@ -33980,6 +34025,11 @@ fn mb27_cmdline_logbuf(zp: usize, saved: Option<&[u8]>) {
         co.bytes(KCP);
         co.bytes(cmdline);
     });
+
+    // init/main.c:1038-1042: parse_early_param is already done, then
+    // parse_args consumes static_command_line and reaches the obsolete
+    // initcall_blacklist handler before setup_log_buf(0) at :1058.
+    f5_blacklist_parse(zp, memory, reserved);
 
     // --- L96: setup_log_buf(0) (init/main.c:1058) — the FUNCTIONAL
     // path (F.2): the real log_buf_add_cpu() decision (printk.c:1074-
@@ -35889,7 +35939,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // Position: after the per-cpu setup (the L93-94 lines stay a
         // recorded deferral — §8), before the mb14 window; real order
         // init/main.c:1036/:1058 < :1059 (golden order identical).
-        mb27_cmdline_logbuf(zp, f_saved_command_line());
+        mb27_cmdline_logbuf(zp, f_saved_command_line(), &*memory, reserved);
 
         // --- M-B.14: the vfs-caches-early window (design §3.17): the
         // Dentry/Inode hash prints (vfs_caches_init_early — main.c:1059,

@@ -1,0 +1,23 @@
+{
+  "id": "5084167086c9",
+  "state": "passed",
+  "started": 1798708390.1154132,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Build the final initcall-blacklist candidate",
+  "work": "Inspect the final build while preserving the superseded candidate",
+  "resume": "Run fresh workspace, Q35, and matched/control consumer gates on the final image",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initcall-blacklist-alloc-final-20261231 --record build-record-initcall-blacklist-alloc-final-20261231.json",
+  "log": "/tmp/opencode/initcall-blacklist-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2187364,
+  "exit": 0,
+  "ended": 1798708401.8911917,
+  "delivered_at": 1798708402.0009098
+}

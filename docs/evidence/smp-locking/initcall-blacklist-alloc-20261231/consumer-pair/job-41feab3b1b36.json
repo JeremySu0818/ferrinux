@@ -1,0 +1,23 @@
+{
+  "id": "41feab3b1b36",
+  "state": "passed",
+  "started": 1798708237.0044837,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Verify candidate matched initcall suppression",
+  "work": "Trace the matched consumer while the candidate probe runs",
+  "resume": "Compare matched and control logs with the reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/blacklist-qemu-candidate-consumer-match sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag blacklist-candidate-consumer-match --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=hpet_late_init'",
+  "log": "/tmp/opencode/blacklist-candidate-consumer-match-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2183235,
+  "exit": 0,
+  "ended": 1798708238.8637671,
+  "delivered_at": 1798708239.1466763
+}

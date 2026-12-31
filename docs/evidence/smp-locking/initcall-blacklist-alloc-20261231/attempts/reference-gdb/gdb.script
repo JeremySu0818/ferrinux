@@ -1,0 +1,16 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1235
+break *0xffffffff835cc630
+commands
+  silent
+  printf "BLACKLIST_HANDLER_HIT rdi=%#lx rsi=%#lx\n", $rdi, $rsi
+  x/32bx $rdi
+  x/s $rdi
+  bt 4
+  kill
+end
+continue

@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (29137e8ca0e4c369caea70522fb78da0994bf95611f92aa55c3bd60365ad4de0)
+# initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr initcall_blacklist=hpet_late_init
+# marker: NPROC:done
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T09:13:41+00:00

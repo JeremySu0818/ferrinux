@@ -1,0 +1,40 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835cc630
+HANDLER_ENTRY arg=0xffff88807ffd53b2
+Breakpoint 2 at 0xffffffff835cc3f1
+Breakpoint 3 at 0xffffffff8360bed0
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x18 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+ALLOC size=0x65 align=0x40 func=0xffffffff82600000 <__func__.0>:	"initcall_blacklist"
+HANDLER_RETURN head_next=0xffff88807ffd2ac0 head_prev=0xffff88807ffd5000
+NODE 0 addr=0xffff88807ffd2ac0 next=0xffff88807ffd2b80 prev=0xffffffff82e0c000 buf=0xffff88807ffd2a40
+0xffff88807ffd2a40:	'h' <repeats 100 times>
+NODE 1 addr=0xffff88807ffd2b80 next=0xffff88807ffd2c40 prev=0xffff88807ffd2ac0 buf=0xffff88807ffd2b00
+0xffff88807ffd2b00:	'g' <repeats 100 times>
+NODE 2 addr=0xffff88807ffd2c40 next=0xffff88807ffd2d00 prev=0xffff88807ffd2b80 buf=0xffff88807ffd2bc0
+0xffff88807ffd2bc0:	'f' <repeats 100 times>
+NODE 3 addr=0xffff88807ffd2d00 next=0xffff88807ffd2dc0 prev=0xffff88807ffd2c40 buf=0xffff88807ffd2c80
+0xffff88807ffd2c80:	'e' <repeats 100 times>
+NODE 4 addr=0xffff88807ffd2dc0 next=0xffff88807ffd2e80 prev=0xffff88807ffd2d00 buf=0xffff88807ffd2d40
+0xffff88807ffd2d40:	'd' <repeats 100 times>
+NODE 5 addr=0xffff88807ffd2e80 next=0xffff88807ffd2f40 prev=0xffff88807ffd2dc0 buf=0xffff88807ffd2e00
+0xffff88807ffd2e00:	'c' <repeats 100 times>
+NODE 6 addr=0xffff88807ffd2f40 next=0xffff88807ffd5000 prev=0xffff88807ffd2e80 buf=0xffff88807ffd2ec0
+0xffff88807ffd2ec0:	'b' <repeats 100 times>
+NODE 7 addr=0xffff88807ffd5000 next=0xffffffff82e0c000 prev=0xffff88807ffd2f40 buf=0xffff88807ffd2f80
+0xffff88807ffd2f80:	'a' <repeats 100 times>
+[Inferior 1 (process 1) killed]

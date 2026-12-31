@@ -1,0 +1,4 @@
+ALLOC_FAIL size=0x1 func=0x1154265:	"initcall_blacklistkobject_uevent_inittty_class_initpci_driver_initpcibus_class_initclocksource_done_bootinghpet_late_init"
+FAIL_HEAD next=0x7ffd3640 prev=0x7ffd5140
+LIST_COUNT=55 reserved_cnt=128 reserved_total=0x2607607
+NODE_EXTENT next=0 prev=0 buf=0

@@ -1,0 +1,65 @@
+{
+  "verdict": "BOUNDED DIFF-PASS for named-initcall consumption; general parity remains open",
+  "base_head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate_image_sha256": "29137e8ca0e4c369caea70522fb78da0994bf95611f92aa55c3bd60365ad4de0",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "consumer": {
+    "match_value": "hpet_late_init",
+    "control_value": "xxxxxxxxxxxxxx",
+    "reference": {
+      "match_job": "05d86aaf3ef5",
+      "control_job": "898211350451",
+      "match_hpet_3_channels_lines": 0,
+      "control_hpet_3_channels_lines": 1,
+      "match_hpet0_lines": 0,
+      "control_hpet0_lines": 2,
+      "CUR": 7881
+    },
+    "candidate": {
+      "match_job": "95b1788b7d81",
+      "control_job": "6b73f4d776a0",
+      "match_hpet_3_channels_lines": 0,
+      "control_hpet_3_channels_lines": 1,
+      "match_hpet0_lines": 0,
+      "control_hpet0_lines": 2,
+      "CUR": 8029
+    },
+    "matching_fields": ["RC", "BADRC", "NULLRC", "HPET late-init suppression"]
+  },
+  "producer_witnesses": {
+    "reference_job": "074ade907ef3",
+    "rust_job": "ad28562672d1",
+    "final_rust_job": "57c4ee07cc09",
+    "note": "Intentional-kill GDB diagnostics; not passing boot claims"
+  },
+  "failure_witness": {
+    "job": "d3e1854d982c",
+    "linked_nodes": 55,
+    "reserved_regions": 128,
+    "unlinked_node_size": 24,
+    "failed_string_allocation_size": 1,
+    "note": "Model-capacity failure ordering; not reference parity"
+  },
+  "workspace": {
+    "job": "1fb507664a1e",
+    "passed": 2534,
+    "failed": 0,
+    "ignored": 0,
+    "groups": 412
+  },
+  "q35_matrix": {
+    "job": "a8e187bf245d",
+    "passed": 20,
+    "failed": 0,
+    "pit_retries": 1,
+    "retry_detail": "flag256 reached model on attempt 2; all other boots on attempt 1"
+  },
+  "open_gates": [
+    "initial cross-image NPROC geometry DIFF-FAIL (reference 7881 versus Rust 8029)",
+    "dynamic memblock RegionList growth; the 64-empty-token candidate hit the existing fixed-capacity allocation failure",
+    "full allocation-failure state parity and other command-line consumers",
+    "VT8237 RESUME_EARLY and the previously recorded VFS/SMP gates"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "6347f84dc765",
+  "state": "passed",
+  "started": 1798708237.0044832,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Verify pinned nonmatching initcall control",
+  "work": "Trace the equal-length nonmatching control while the reference probe runs",
+  "resume": "Compare control and matched logs with the candidate",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/blacklist-qemu-reference-consumer-control sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag blacklist-reference-consumer-control --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=xxxxxxxxxxxxxx'",
+  "log": "/tmp/opencode/blacklist-reference-consumer-control-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2183210,
+  "exit": 0,
+  "ended": 1798708239.530804,
+  "delivered_at": 1798708239.7751093
+}

@@ -1,0 +1,23 @@
+{
+  "id": "1fb507664a1e",
+  "state": "passed",
+  "started": 1798708393.5835562,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Run the final workspace gate for initcall blacklist allocations",
+  "work": "Inspect all final workspace results while the final image builds",
+  "resume": "Review the final workspace receipt before the Q35 and consumer gates",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/initcall-blacklist-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2187534,
+  "exit": 0,
+  "ended": 1798708401.3961482,
+  "delivered_at": 1798708401.5016584
+}

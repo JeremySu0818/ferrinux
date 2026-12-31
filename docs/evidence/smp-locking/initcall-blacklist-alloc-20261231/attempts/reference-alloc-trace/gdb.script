@@ -1,0 +1,35 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1236
+break *0xffffffff835cc630
+commands
+  silent
+  printf "HANDLER_ENTRY arg=%#lx\n", $rdi
+  set $handler_ret = *(unsigned long*)$rsp
+  break *$handler_ret
+  commands
+    silent
+    printf "HANDLER_RETURN head_next=%#lx head_prev=%#lx\n", *(unsigned long*)0xffffffff82e0c000, *(unsigned long*)0xffffffff82e0c008
+    set $node = *(unsigned long*)0xffffffff82e0c000
+    set $i = 0
+    while $i < 8
+      printf "NODE %lu addr=%#lx next=%#lx prev=%#lx buf=%#lx\n", $i, $node, *(unsigned long*)$node, *(unsigned long*)($node+8), *(unsigned long*)($node+16)
+      x/s *(unsigned long*)($node+16)
+      set $node = *(unsigned long*)$node
+      set $i = $i + 1
+    end
+    kill
+  end
+  break *0xffffffff8360bed0
+  commands
+    silent
+    printf "ALLOC size=%#lx align=%#lx func=", $rdi, $rsi
+    x/s $rdx
+    continue
+  end
+  continue
+end
+continue

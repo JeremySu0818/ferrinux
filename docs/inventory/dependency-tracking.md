@@ -157,6 +157,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881 versus Rust
   8029); allocation-failure induction and other direct zeropage consumers remain
   open. Evidence: `docs/evidence/smp-locking/cmdline-alloc-20261231/`.
+  The initcall-blacklist follow-up on image `29137e8c…` replaces the fixed
+  entry array with real per-token memblock nodes/strings and a persistent
+  intrusive list. Workspace job `1fb507664a1e` passed 2,534 tests, build/verify
+  `5084167086c9` passed, and Q35 matrix `a8e187bf245d` passed 20/20 with one
+  PIT retry (`flag256` attempt 2). The equal-length matched/control `hpet_late_init` consumer
+  differential passes on both sides. The initial NPROC probe remains DIFF-FAIL
+  (reference 7881 versus Rust 8029); dynamic RegionList growth, the 64-token
+  capacity failure, full failure-state parity, and other command-line consumers
+  remain open. Evidence: `docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/`.
   Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
   SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.

@@ -1,0 +1,23 @@
+{
+  "id": "bce2918a01be",
+  "state": "passed",
+  "started": 1798707574.4443865,
+  "head": "d9d524e0cd1b1d33035cda94d8c2b7154ac0daea",
+  "snapshot": "live",
+  "why": "Measure current Rust blacklist behavior",
+  "work": "Trace the fixed-array replacement while the Rust empty-value probe runs",
+  "resume": "Preserve the differential and replace the fixed array with real allocations",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/blacklist-qemu-rust-empty sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag blacklist-rust-empty --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist='",
+  "log": "/tmp/opencode/blacklist-rust-empty-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2164917,
+  "exit": 0,
+  "ended": 1798707576.9200509,
+  "delivered_at": 1798707577.1835637
+}
