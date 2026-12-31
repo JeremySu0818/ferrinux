@@ -252,7 +252,9 @@
         "docs/evidence/smp-locking/pci-via82c586-20261231/",
         "docs/evidence/smp-locking/pci-via82c686-20261231/",
         "docs/evidence/smp-locking/pci-vt8235-20261231/",
-        "docs/evidence/smp-locking/pci-vt8237-20261231/"
+        "docs/evidence/smp-locking/pci-vt8237-20261231/",
+        "docs/evidence/smp-locking/socket-boundary-20261231/",
+        "dist/build-record-socket-boundary-20261231.json"
       ]
     },
     "security": {

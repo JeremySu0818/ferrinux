@@ -40334,10 +40334,14 @@ impl InitSyscallSink {
     }
 
     fn socket_fd(fd: u64) -> Result<u32, i64> {
+        let fd = fd as u32;
+        if fd < 3 || Self::file_slot(fd).is_some() {
+            return Err(i64::from(net_core::uevent::ENOTSOCK));
+        }
         // SAFETY: single init task, no callback during descriptor lookup.
         let sockets = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
-        sockets.check_socket_fd(fd as u32).map_err(i64::from)?;
-        Ok(fd as u32)
+        sockets.check_socket_fd(fd).map_err(i64::from)?;
+        Ok(fd)
     }
 
     fn import_header(message: *const u8) -> Result<MsgHdr, i64> {
@@ -40355,15 +40359,38 @@ impl InitSyscallSink {
         Ok(hdr)
     }
 
-    fn import_send_message(message: *const u8) -> Result<(MsgHdr, ImportedMessage), i64> {
+    /// `copy_msghdr_from_user` + `__copy_msghdr` (`net/socket.c:2590-2654`)
+    /// for `sendmsg`: validate/copy `msg_name` before checking `msg_iovlen`
+    /// and importing the iovec array.
+    fn import_send_message(
+        message: *const u8,
+    ) -> Result<(MsgHdr, [u8; 128], usize, ImportedMessage), i64> {
         let hdr = Self::import_header(message)?;
+        let mut raw_addr = [0u8; 128];
+        let mut raw_len = 0usize;
+        if !hdr.name.is_null() && hdr.namelen != 0 {
+            raw_len = (hdr.namelen as usize).min(128);
+            if !init_user_range(hdr.name as usize, raw_len) {
+                return Err(-i64::from(kernel_syscall::EFAULT));
+            }
+            // SAFETY: checked mapped user extent of `raw_len <= 128` bytes;
+            // the init task is stopped and user memory is disjoint from this
+            // kernel stack buffer.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    user_alias(hdr.name),
+                    raw_addr.as_mut_ptr(),
+                    raw_len,
+                );
+            }
+        }
         let mut imported = ImportedMessage {
             iov: hdr.iov as *const Iovec,
             iovlen: hdr.iovlen,
             len: 0,
         };
         imported.len = imported.inspect_metadata().map_err(i64::from)?;
-        Ok((hdr, imported))
+        Ok((hdr, raw_addr, raw_len, imported))
     }
 
     fn import_receive_message(message: *const u8) -> Result<(MsgHdr, ImportedMessage), i64> {
@@ -40920,9 +40947,9 @@ impl InitSyscallSink {
     }
 
     /// `__sys_sendto` for a single user buffer.  The iterator is imported
-    /// before fd lookup; a null or zero-length address uses the connected
-    /// destination, while a nonnull address is copied before its length is
-    /// validated by netlink.
+    /// before fd lookup; a nonnull address is copied via `move_addr_to_kernel`
+    /// before `netlink_sendmsg` checks `MSG_OOB`, empty payload, and address
+    /// length.
     fn sendto_buffer(
         &mut self,
         fd: u64,
@@ -40940,7 +40967,36 @@ impl InitSyscallSink {
             Ok(fd) => fd,
             Err(error) => return error,
         };
-        let destination = if addr.is_null() || addr_len == 0 {
+        let mut raw_addr = [0u8; 128];
+        let mut raw_len = 0usize;
+        if !addr.is_null() {
+            if !(0..=128).contains(&addr_len) {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            raw_len = addr_len as usize;
+            if raw_len != 0 {
+                if !init_user_range(addr as usize, raw_len) {
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: checked mapped user extent of `raw_len <= 128` bytes;
+                // the init task is stopped and user memory is disjoint from
+                // this kernel stack buffer.
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        user_alias(addr),
+                        raw_addr.as_mut_ptr(),
+                        raw_len,
+                    );
+                }
+            }
+        }
+        if flags as i32 & net_core::netlink::MSG_OOB != 0 {
+            return i64::from(net_core::uevent::EOPNOTSUPP);
+        }
+        if packet.len == 0 {
+            return i64::from(net_core::uevent::ENODATA);
+        }
+        let destination = if raw_len == 0 {
             // SAFETY: the sole BSP init syscall owner; this is an immutable
             // connected-destination lookup and does not reenter a callback.
             let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
@@ -40949,23 +41005,16 @@ impl InitSyscallSink {
                 Err(error) => return i64::from(error),
             }
         } else {
-            if !(0..=128).contains(&addr_len) {
+            if raw_len < core::mem::size_of::<SockAddrNl>() {
                 return i64::from(net_core::uevent::EINVAL);
             }
-            let address_len = addr_len as usize;
-            if !init_user_range(addr as usize, address_len) {
-                return -i64::from(kernel_syscall::EFAULT);
+            SockAddrNl {
+                family: u16::from_le_bytes([raw_addr[0], raw_addr[1]]),
+                pad: u16::from_le_bytes([raw_addr[2], raw_addr[3]]),
+                pid: u32::from_le_bytes([raw_addr[4], raw_addr[5], raw_addr[6], raw_addr[7]]),
+                groups: u32::from_le_bytes([raw_addr[8], raw_addr[9], raw_addr[10], raw_addr[11]]),
             }
-            if address_len < core::mem::size_of::<SockAddrNl>() {
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            // SAFETY: the complete C record was checked above and may be
-            // unaligned; the init task is the only active task.
-            unsafe { user_alias(addr).cast::<SockAddrNl>().read_unaligned() }
         };
-        if flags as i32 & net_core::netlink::MSG_OOB != 0 {
-            return i64::from(net_core::uevent::EOPNOTSUPP);
-        }
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The send
         // path does not reenter the kobject transport during this syscall.
         let result = {
@@ -41326,10 +41375,13 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn connect(&mut self, fd: u64, address: *const u8, address_len: u64) -> i64 {
-        let fd = match Self::socket_fd(fd) {
-            Ok(fd) => fd,
-            Err(e) => return e,
-        };
+        // __sys_connect (net/socket.c:2148-2161) validates the fd exists
+        // (-EBADF), runs move_addr_to_kernel (-EINVAL/-EFAULT), and then
+        // checks sock_from_file (-ENOTSOCK).
+        let fd = fd as u32;
+        if fd >= 3 && Self::file_slot(fd).is_none() && !Self::netlink_fd_in_use(fd) {
+            return i64::from(net_core::uevent::EBADF);
+        }
         let len = address_len as u32 as usize;
         if len > 128 {
             return i64::from(net_core::uevent::EINVAL);
@@ -41337,12 +41389,23 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if !init_user_range(address as usize, len) {
             return -i64::from(kernel_syscall::EFAULT);
         }
+        let mut raw = [0u8; 128];
+        if len != 0 {
+            // SAFETY: checked mapped user extent of `len <= 128` bytes while
+            // the single init task is stopped; user memory is disjoint from
+            // this kernel stack buffer.
+            unsafe {
+                core::ptr::copy_nonoverlapping(user_alias(address), raw.as_mut_ptr(), len);
+            }
+        }
+        let fd = match Self::socket_fd(u64::from(fd)) {
+            Ok(fd) => fd,
+            Err(e) => return e,
+        };
         if len < core::mem::size_of::<u16>() {
             return i64::from(net_core::uevent::EINVAL);
         }
-        // SAFETY: the address family is the first field of every supported
-        // sockaddr and the complete record is mapped for this short read.
-        let family = unsafe { user_alias(address).cast::<u16>().read_unaligned() };
+        let family = u16::from_le_bytes([raw[0], raw[1]]);
         // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         if family == net_core::netlink::AF_UNSPEC as u16 {
@@ -41356,26 +41419,67 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 .user_connect(fd, unspecified)
                 .map_or_else(i64::from, |()| 0);
         }
+        if family != net_core::netlink::AF_NETLINK as u16 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
         if len < core::mem::size_of::<SockAddrNl>() {
             return i64::from(net_core::uevent::EINVAL);
         }
-        // SAFETY: checked mapped bytes, unaligned integer-only C record.
-        let address = unsafe { user_alias(address).cast::<SockAddrNl>().read_unaligned() };
+        let address = SockAddrNl {
+            family,
+            pad: u16::from_le_bytes([raw[2], raw[3]]),
+            pid: u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]),
+            groups: u32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
+        };
         netlinks
             .user_connect(fd, address)
             .map_or_else(i64::from, |()| 0)
     }
 
     fn sendmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
+        // __sys_sendmsg (net/socket.c:2734) rejects MSG_CMSG_COMPAT before fd lookup.
+        if (flags as u32) & net_core::netlink::MSG_CMSG_COMPAT != 0 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
         let fd = match Self::socket_fd(fd) {
             Ok(fd) => fd,
             Err(e) => return e,
         };
-        let (hdr, packet) = match Self::import_send_message(message) {
-            Ok(pair) => pair,
+        let (hdr, raw_addr, raw_len, packet) = match Self::import_send_message(message) {
+            Ok(tuple) => tuple,
             Err(e) => return e,
         };
-        let destination = if hdr.name.is_null() || hdr.namelen == 0 {
+        // ____sys_sendmsg (net/socket.c:2669-2690): check controllen against
+        // INT_MAX / sock_kmalloc optmem_max (-ENOBUFS) and copy control bytes
+        // (-EFAULT) before entering netlink_sendmsg.
+        if hdr.controllen > i32::MAX as usize
+            || (hdr.controllen > 36 && hdr.controllen >= net_core::netlink::SYSCTL_OPTMEM_MAX)
+        {
+            return i64::from(net_core::uevent::ENOBUFS);
+        }
+        let control = if hdr.controllen != 0 {
+            if !init_user_range(hdr.control as usize, hdr.controllen) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: `init_user_range` validated the entire mapped extent
+            // under the stopped init task; the slice is read-only for the
+            // duration of `validate_netlink_control`.
+            unsafe { core::slice::from_raw_parts(user_alias(hdr.control), hdr.controllen) }
+        } else {
+            &[]
+        };
+        // netlink_sendmsg (af_netlink.c:1859-1895): MSG_OOB -> len == 0 ->
+        // scm_send -> destination address validation.
+        if flags as i32 & net_core::netlink::MSG_OOB != 0 {
+            return i64::from(net_core::uevent::EOPNOTSUPP);
+        }
+        if packet.len == 0 {
+            return i64::from(net_core::uevent::ENODATA);
+        }
+        if let Err(error) = net_core::netlink::validate_netlink_control(control) {
+            return i64::from(error);
+        }
+        let destination = if raw_len == 0 {
             // SAFETY: sole BSP init syscall owner; immutable destination lookup.
             let netlinks = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
             match netlinks.user_connected_destination(fd) {
@@ -41383,18 +41487,16 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 Err(error) => return i64::from(error),
             }
         } else {
-            if !init_user_range(hdr.name as usize, (hdr.namelen as usize).min(128)) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            if (hdr.namelen as usize) < core::mem::size_of::<SockAddrNl>() {
+            if raw_len < core::mem::size_of::<SockAddrNl>() {
                 return i64::from(net_core::uevent::EINVAL);
             }
-            // SAFETY: same checked record as bind.
-            unsafe { user_alias(hdr.name).cast::<SockAddrNl>().read_unaligned() }
+            SockAddrNl {
+                family: u16::from_le_bytes([raw_addr[0], raw_addr[1]]),
+                pad: u16::from_le_bytes([raw_addr[2], raw_addr[3]]),
+                pid: u32::from_le_bytes([raw_addr[4], raw_addr[5], raw_addr[6], raw_addr[7]]),
+                groups: u32::from_le_bytes([raw_addr[8], raw_addr[9], raw_addr[10], raw_addr[11]]),
+            }
         };
-        if flags as i32 & net_core::netlink::MSG_OOB != 0 || hdr.controllen != 0 {
-            return i64::from(net_core::uevent::EOPNOTSUPP);
-        }
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The
         // direct sequence append does not reenter the kobject transport.
         let result = {
@@ -41440,6 +41542,10 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn recvmsg(&mut self, fd: u64, message: *const u8, flags: u64) -> i64 {
+        // __sys_recvmsg (net/socket.c:2989) rejects MSG_CMSG_COMPAT before fd lookup.
+        if (flags as u32) & net_core::netlink::MSG_CMSG_COMPAT != 0 {
+            return i64::from(net_core::uevent::EINVAL);
+        }
         let fd = match Self::socket_fd(fd) {
             Ok(fd) => fd,
             Err(e) => return e,

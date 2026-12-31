@@ -278,9 +278,77 @@ pub const NLM_F_REQUEST: u16 = 1;
 pub const NLMSG_MIN_TYPE: u16 = 0x10;
 pub const MSG_PEEK: i32 = 2;
 pub const MSG_CMSG_CLOEXEC: i32 = 0x40000000;
+/// `MSG_CMSG_COMPAT` (`include/linux/socket.h:352`, `CONFIG_COMPAT=y`).
+pub const MSG_CMSG_COMPAT: u32 = 0x8000_0000;
 pub const MSG_OOB: i32 = 1;
 pub const MSG_DONTWAIT: i32 = 0x40;
 pub const MSG_TRUNC: i32 = 0x20;
+/// Initial `net.core.optmem_max` (`net/core/net_namespace.c:401`).
+pub const SYSCTL_OPTMEM_MAX: usize = 128 * 1024;
+/// `sizeof(struct cmsghdr)` on x86_64 (`size_t cmsg_len; int cmsg_level; int cmsg_type`).
+pub const CMSG_HDR_LEN: usize = 16;
+/// `SCM_RIGHTS` and `SCM_CREDENTIALS` from `include/linux/socket.h`.
+pub const SCM_RIGHTS: i32 = 1;
+pub const SCM_CREDENTIALS: i32 = 2;
+
+/// Validate `msg_control` bytes for an `AF_NETLINK` `sendmsg` according to
+/// `__scm_send` (`net/core/scm.c:167-244`) and `CMSG_FIRSTHDR`/`CMSG_OK`/
+/// `CMSG_NXTHDR` (`include/linux/socket.h:142-177`).
+///
+/// Lengths shorter than `sizeof(struct cmsghdr)` execute zero iterations and
+/// succeed, matching `CMSG_FIRSTHDR`. Non-`SOL_SOCKET` records are ignored by
+/// `__scm_send`. `SOL_SOCKET`/`SCM_RIGHTS` (non-`PF_UNIX`) and unknown
+/// `SOL_SOCKET` types return `-EINVAL`; malformed `SCM_CREDENTIALS` length
+/// returns `-EINVAL`; well-formed `SCM_CREDENTIALS` remains explicitly
+/// unsupported (`-EOPNOTSUPP`).
+pub fn validate_netlink_control(control: &[u8]) -> Result<(), i32> {
+    let mut offset = 0usize;
+    while control.len().saturating_sub(offset) >= CMSG_HDR_LEN {
+        let remaining = control.len() - offset;
+        let cmsg_len = usize::from_le_bytes(
+            control[offset..offset + 8]
+                .try_into()
+                .expect("8-byte cmsg_len"),
+        );
+        let cmsg_level = i32::from_le_bytes(
+            control[offset + 8..offset + 12]
+                .try_into()
+                .expect("4-byte cmsg_level"),
+        );
+        let cmsg_type = i32::from_le_bytes(
+            control[offset + 12..offset + 16]
+                .try_into()
+                .expect("4-byte cmsg_type"),
+        );
+        // CMSG_OK: cmsg_len >= sizeof(struct cmsghdr) && cmsg_len <= remaining.
+        if cmsg_len < CMSG_HDR_LEN || cmsg_len > remaining {
+            return Err(crate::uevent::EINVAL);
+        }
+        if cmsg_level == SOL_SOCKET as i32 {
+            match cmsg_type {
+                SCM_RIGHTS => return Err(crate::uevent::EINVAL),
+                SCM_CREDENTIALS => {
+                    // CMSG_LEN(sizeof(struct ucred)) = 16 + 12 = 28.
+                    if cmsg_len != CMSG_HDR_LEN + 12 {
+                        return Err(crate::uevent::EINVAL);
+                    }
+                    // Full SCM_CREDENTIALS pid/uid/gid override remains open.
+                    return Err(crate::uevent::EOPNOTSUPP);
+                }
+                _ => return Err(crate::uevent::EINVAL),
+            }
+        }
+        // CMSG_NXTHDR: advance by CMSG_ALIGN(cmsg_len) = (cmsg_len + 7) & !7.
+        let Some(aligned) = cmsg_len.checked_add(7).map(|n| n & !7) else {
+            break;
+        };
+        let Some(next) = offset.checked_add(aligned) else {
+            break;
+        };
+        offset = next;
+    }
+    Ok(())
+}
 
 /// A socket option in its ABI byte representation.  `len` is the record size;
 /// the syscall adapter copies only the caller-requested prefix.

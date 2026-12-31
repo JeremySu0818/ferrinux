@@ -1023,6 +1023,15 @@ rust = ["rust/fs/core/src/permission.rs", "rust/net/core/src/credential.rs", "ru
 status = "bounded initial credential and socket-option implementation under verification; general credential transitions, user namespaces, LSM/audit effects, and unprivileged live parity remain open"
 evidence = ["docs/evidence/smp-locking/priority-debug-20261231/", "docs/inventory/obligations/live-socket-credentials.md"]
 
+[[unit]]
+id = "socket-syscall-boundary"
+upstream = ["net/socket.c:1968-1984 (__sys_bind), :2148-2161 (__sys_connect), :2253-2279 (__sys_sendto), :2590-2690 (__copy_msghdr/copy_msghdr_from_user/____sys_sendmsg), :2730-2750 (__sys_sendmsg), :2985-3005 (__sys_recvmsg)", "net/netlink/af_netlink.c:1848-1895 (netlink_sendmsg error precedence)", "net/core/scm.c:167-244 (__scm_send)", "include/linux/socket.h:142-177,352 (CMSG macros and MSG_CMSG_COMPAT)", "net/core/net_namespace.c:401 (sysctl_optmem_max)"]
+symbols = ["MSG_CMSG_COMPAT", "SYSCTL_OPTMEM_MAX", "validate_netlink_control", "InitSyscallSink::socket_fd", "InitSyscallSink::connect", "InitSyscallSink::sendmsg", "InitSyscallSink::sendto_buffer", "InitSyscallSink::recvmsg"]
+rust = ["rust/net/core/src/netlink.rs", "rust/net/core/tests/control_cmsg.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model (20/20 live Linux SKB boundary parity for file-fd ENOTSOCK, connect copy order, MSG_CMSG_COMPAT, sendmsg/sendto copy and error precedence, and __scm_send cmsg validation; full SCM_CREDENTIALS override, dynamic optmem_max, and non-root netlink send capability checks remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_COMPAT", "CONFIG_NET"]
+evidence = ["docs/evidence/smp-locking/socket-boundary-20261231/", "dist/build-record-socket-boundary-20261231.json"]
+
 [[path_move]]
 date = "2026-12-18b"
 old = "arch/ (whole tree)"
