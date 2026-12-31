@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 2 tests
+test probe::tests::capability_read_errors_preserve_error_response_walk ... ok
+test probe::tests::command_read_error_preserves_decode_restore_writes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

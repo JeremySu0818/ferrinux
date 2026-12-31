@@ -1,0 +1,29 @@
+{
+  "verdict": "DIFF-PASS for pinned capability error-response continuation",
+  "reference": {
+    "kind": "pinned Linux v7.3.9 Q35 gdb normal and forced-status probes",
+    "normal_log": "reference-control-gdb.log",
+    "forced_log": "reference-gdb.log",
+    "forced_read": "PCI_STATUS word read for devfn 0x10 after pci_find_capability entry",
+    "next_cap_called": true,
+    "normal_gdb_finish_rc": 224,
+    "forced_gdb_finish_rc": 224
+  },
+  "rust": {
+    "kind": "host regression through find_cap with Conf2 config reads",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal": "0x40",
+    "status_error": "0x40",
+    "pointer_error": "0xfc",
+    "before_results": ["0x40", "0", "0"]
+  },
+  "image_sha256": "71b7c6f7ab7a63154be5b3ea9072f9008364f0049b73eb29981b96d479fe2db6",
+  "workspace_job": "45620a075eb8",
+  "workspace_passed": 2486,
+  "workspace_groups": 409,
+  "matrix_job": "8f94a87791f3",
+  "matrix_passed": 20,
+  "matrix_retries": 1,
+  "scope": "The pinned status-error continuation and the Rust status/pointer error walk are covered. Other PCI config variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}

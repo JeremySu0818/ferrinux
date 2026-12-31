@@ -1,0 +1,32 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $target = 0
+break *0xffffffff8194f7a0 if $esi == 0x10 && *(unsigned int*)($rdi + 0x38) == 0x10
+commands
+  silent
+  printf "PCI_FIND_CAP_ENTRY devfn=0x10 cap=0x10\n"
+  set $target = 1
+  continue
+end
+break *0xffffffff81945e80 if $target && $esi == 0x10 && $edx == 0x06
+commands
+  silent
+  printf "PCI_STATUS_READ forced-error\n"
+  set *(unsigned short*)$rcx = 0xffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff8194cb20 if $target
+commands
+  silent
+  printf "PCI_FIND_NEXT_CALLED pos=%#x cap=%#x\n", $edx, $ecx
+end
+continue
+finish
+printf "PCI_FIND_CAP_RC=%d\n", $eax
+kill

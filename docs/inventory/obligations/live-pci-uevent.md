@@ -41,8 +41,19 @@ failure. Workspace job `0740fb64db8d` passed 2,486 tests, and final Q35 matrix
 job `6c3ab71b8a7a` passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-command-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, other
-configuration-read error variants, CPU/auxiliary and multi-ID ACPI/OF MODALIAS,
+Capability-read follow-up: `find_cap` now preserves the pinned wrapper error
+responses for status and capability-pointer reads. The pinned normal and
+forced-status lookups both entered `__pci_find_next_cap`, and gdb `finish`
+reported `PCI_FIND_CAP_RC=224` for both. The Rust regression covers the normal chain, status error, and pointer error
+with results `0x40`, `0x40`, and `0xfc`. The pre-fix Rust results were `0x40`,
+`0`, and `0`. Workspace job `45620a075eb8` passed 2,486 tests, and final Q35
+matrix job `8f94a87791f3` passed 20/20 with one `flag4096` PIT retry; both
+attempts are preserved. Evidence: `docs/evidence/smp-locking/pci-capability-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, the
+`pci_fixup_video` and `pcibios_allocate_dev_resources` command/ROM read-error
+variants, other configuration-read error variants, CPU/auxiliary and multi-ID
+ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,
 listener teardown, allocation-failure injection, and full RCU/IRQ/online,

@@ -289,7 +289,8 @@ const PCIBIOS_BAD_REGISTER_NUMBER: i32 = 0x87;
 
 #[cfg(test)]
 std::thread_local! {
-    static FAIL_COMMAND_READ: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static FAIL_READ: core::cell::Cell<(u32, u8)> =
+        const { core::cell::Cell::new((u32::MAX, 0)) };
 }
 
 fn config_aligned(reg: u32, len: u8) -> bool {
@@ -306,9 +307,9 @@ pub fn cfg_read(t: &PciTable, io: &PciIo, bus: u32, devfn: u32, reg: u32, len: u
         return (PCIBIOS_BAD_REGISTER_NUMBER, 0);
     }
     #[cfg(test)]
-    if reg == u32::from(PCI_COMMAND) && len == 2 && FAIL_COMMAND_READ.with(|flag| flag.get()) {
+    if FAIL_READ.with(|fault| fault.get() == (reg, len)) {
         // Test-only fault injection at the same wrapper boundary as the
-        // pinned gdb probe. The wrapper publishes the width-specific error
+        // pinned gdb probes. The wrapper publishes the width-specific error
         // response even though the raw operation failed.
         return (
             crate::PCIBIOS_DEVICE_NOT_FOUND,
@@ -818,8 +819,10 @@ pub fn pci_create_root_bus(
 /// match id, else follow `PCI_CAP_LIST_NEXT`). Returns the cap
 /// register offset, or 0.
 pub fn find_cap(t: &PciTable, io: &PciIo, bus: u8, devfn: u8, hdr_type: u8, want: u8) -> u8 {
-    let (rc, status) = cfg_read(t, io, bus as u32, devfn as u32, PCI_STATUS as u32, 2);
-    if rc != 0 || status & (PCI_STATUS_CAP_LIST as u32) == 0 {
+    let (_, status) = cfg_read(t, io, bus as u32, devfn as u32, PCI_STATUS as u32, 2);
+    // The pinned start walk ignores the read result; the wrapper's error
+    // response still participates in the CAP_LIST test.
+    if status & (PCI_STATUS_CAP_LIST as u32) == 0 {
         return 0;
     }
     let start: u8 = match hdr_type {
@@ -827,10 +830,9 @@ pub fn find_cap(t: &PciTable, io: &PciIo, bus: u8, devfn: u8, hdr_type: u8, want
         0x02 => 0x14,                       // PCI_CB_CAPABILITY_LIST
         _ => return 0,
     };
-    let (rc, posw) = cfg_read(t, io, bus as u32, devfn as u32, start as u32, 1);
-    if rc != 0 {
-        return 0;
-    }
+    let (_, posw) = cfg_read(t, io, bus as u32, devfn as u32, start as u32, 1);
+    // PCI_FIND_NEXT_CAP likewise ignores the byte-read result and starts
+    // with the wrapper's 0xff error response when the read fails.
     let mut pos = posw as u8;
     let mut ttl = 48i32; // PCI_FIND_CAP_TTL (pci.h:19)
     let mut found = 0u8;
@@ -2699,9 +2701,15 @@ mod tests {
         }
     }
 
-    fn run_command_case(fault: bool) -> Vec<u32> {
+    fn run_command_case(fault_enabled: bool) -> Vec<u32> {
         COMMAND_WRITES.with(|writes| writes.borrow_mut().clear());
-        FAIL_COMMAND_READ.with(|flag| flag.set(fault));
+        FAIL_READ.with(|fault| {
+            fault.set(if fault_enabled {
+                (u32::from(PCI_COMMAND), 2)
+            } else {
+                (u32::MAX, 0)
+            })
+        });
         let mut table = PciTable::NEW;
         table.raw_pci_ops = RawOps::Conf2;
         let mut objects = PciObjects::NEW;
@@ -2711,7 +2719,7 @@ mod tests {
             rout: conf2_out,
         };
         pci_read_bases(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
-        FAIL_COMMAND_READ.with(|flag| flag.set(false));
+        FAIL_READ.with(|fault| fault.set((u32::MAX, 0)));
         COMMAND_WRITES.with(|writes| writes.borrow().clone())
     }
 
@@ -2722,5 +2730,39 @@ mod tests {
 
         let error = run_command_case(true);
         assert_eq!(error.as_slice(), &[0xfffc, 0xffff]);
+    }
+
+    fn cap_in(port: u16, len: u8) -> u32 {
+        // devfn 0x10 maps to Conf2 device 2. The normal chain is
+        // 0x34 -> 0x40 -> EXP; 0xfc is the fallback after a 0xff pointer.
+        match (port, len) {
+            (0xc206, 2) => 0x0010, // PCI_STATUS_CAP_LIST
+            (0xc234, 1) => 0x40,
+            (0xc240, 2) | (0xc2fc, 2) => 0x0010, // PCI_CAP_ID_EXP
+            _ => 0,
+        }
+    }
+
+    fn cap_out(_port: u16, _len: u8, _value: u32) {}
+
+    fn run_cap_case(fault: Option<(u32, u8)>) -> u8 {
+        FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let io = PciIo {
+            rin: cap_in,
+            rout: cap_out,
+        };
+        let result = find_cap(&table, &io, 0, 0x10, 0, PCI_CAP_ID_EXP);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        result
+    }
+
+    #[test]
+    fn capability_read_errors_preserve_error_response_walk() {
+        let normal = run_cap_case(None);
+        let status = run_cap_case(Some((u32::from(PCI_STATUS), 2)));
+        let pointer = run_cap_case(Some((u32::from(PCI_CAPABILITY_LIST), 1)));
+        assert_eq!((normal, status, pointer), (0x40, 0x40, 0xfc));
     }
 }
