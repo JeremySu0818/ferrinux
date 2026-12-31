@@ -534,11 +534,11 @@ evidence = ["rust/kernel/init/tests/initcall_tests.rs (12 cells: PREL32 round-tr
 
 [[unit]]
 id = "boot-unknown-options"
-upstream = ["init/main.c:198-200 (argv_init/envp_init defaults and panic_later), :500-614 (set_init_arg, unknown_bootoption, init_setup/rdinit_setup), :848-889 (print_unknown_bootoptions), :1036-1049 and :1140-1143 (parse/print/after-dashes and deferred panic order)", "lib/cmdline.c:248-295 (next_arg destructive tokenization), kernel/params.c:86-99 and :117-212 (parameq/parse_one/parse_args), fs/proc/proc_sysctl.c:1575-1614 (sysctl aliases)"]
-symbols = ["argv_init", "envp_init", "unknown_bootoption", "set_init_arg", "print_unknown_bootoptions", "panic_later", "NextArg::remaining"]
-rust = ["rust/kernel/init/src/unknown.rs", "rust/kernel/init/src/known.rs", "rust/lib/cmdline/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f5_parse_boot_options, f5_parse_init_args, f5_print_unknown_bootoptions, f5_check_panic_later)"]
-status = "partial-model (bounded unknown argv/env collection and real memblock print/free; pinned name tables only; malformed setup handlers and initial exec-stack argv/envp remain open)"
-evidence = ["rust/kernel/init/tests/unknown_tests.rs", "rust/lib/cmdline/tests/next_arg.rs", "docs/evidence/smp-locking/unknown-bootoptions-20261231/", "dist/build-record-unknown-bootoptions-20261231.json"]
+upstream = ["init/main.c:198-200 (argv_init/envp_init defaults and panic_later), :500-614 (set_init_arg, unknown_bootoption, init_setup/rdinit_setup), :848-889 (print_unknown_bootoptions), :1036-1049 and :1140-1143 (parse/print/after-dashes and deferred panic order), :1485-1498 (run_init_process argv[0] replacement)", "lib/cmdline.c:248-295 (next_arg destructive tokenization), kernel/params.c:86-99 and :117-212 (parameq/parse_one/parse_args), fs/proc/proc_sysctl.c:1575-1614 (sysctl aliases)", "fs/exec.c:546-595 and :1971-2014 (kernel_execve filename/envp/argv copy order), fs/binfmt_elf.c:164-360 (create_elf_tables pointer layout and STACK_ROUND), include/uapi/linux/binfmts.h:15-16 (argument limits)"]
+symbols = ["argv_init", "envp_init", "unknown_bootoption", "set_init_arg", "print_unknown_bootoptions", "panic_later", "NextArg::remaining", "kernel_execve", "copy_string_kernel", "create_elf_tables", "build_initial_stack", "StackString", "exec_init_file"]
+rust = ["rust/kernel/init/src/unknown.rs", "rust/kernel/init/src/known.rs", "rust/lib/cmdline/src/lib.rs", "rust/fs/binfmt-elf/src/lib.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f5_parse_boot_options, f5_parse_init_args, f5_print_unknown_bootoptions, f5_check_panic_later, exec_init_file)"]
+status = "partial-model (bounded unknown argv/env collection, real memblock print/free, and initial argv/envp vector construction are live; pinned name tables only; complete auxv/stack randomization and malformed setup handlers remain open)"
+evidence = ["rust/kernel/init/tests/unknown_tests.rs", "rust/lib/cmdline/tests/next_arg.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "docs/evidence/smp-locking/unknown-bootoptions-20261231/", "docs/evidence/smp-locking/init-stack-argv-envp-20261231/", "dist/build-record-unknown-bootoptions-20261231.json", "dist/build-record-init-stack-argv-envp-20261231.json"]
 
 [[unit]]
 id = "early-loglevel"

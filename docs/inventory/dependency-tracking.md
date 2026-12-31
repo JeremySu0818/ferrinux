@@ -177,11 +177,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   real memblock print/free producer. Workspace job `9457fe0871c1` passed 2,550
   tests and Q35 matrix `af198058f495` passed 20/20 with no retries. The shared
   `NextArg::remaining()` after-dashes accessor is covered by its regression and
-  paired probes. Initial exec-stack argv/envp, malformed setup-handler returns,
-  allocation-failure injection, quiet/loglevel console suppression, overflow
-  termination parity, and the initial NPROC/reservation-geometry DIFF-FAIL remain
-  open; `smp` stays `recheck`.
-  Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`.
+  paired probes. The initial exec-stack follow-up on image `d52fbea4…` passes
+  workspace job `e5c62d05c89e` (2,558 tests) and Q35 matrix `af1515357a98`
+  (20/20, no retries); paired probes verify collected argv/envp vectors and
+  actual `argv[0]` selection. Complete auxv/stack randomization, malformed
+  setup-handler returns, allocation-failure injection, quiet/loglevel console
+  suppression, overflow termination parity, and the initial
+  NPROC/reservation-geometry DIFF-FAIL remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/` and
+  `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

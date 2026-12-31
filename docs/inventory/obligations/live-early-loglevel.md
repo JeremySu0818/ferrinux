@@ -19,8 +19,9 @@ serial artifacts are preserved separately and are not normalized into a pass.
 
 Workspace job `1c08538c6663` passed **2,554 tests** with zero failed and zero
 ignored, and Q35 matrix job `aabb1f3df00e` passed **20/20 DIFF-PASS** with no
-retries.  Initial exec-stack argv/envp, allocation-failure injection, overflow
-termination parity, NPROC geometry, and the other recorded VFS/PM/registry/SMP
-gates remain open.
+retries.  Complete initial-stack auxv/stack randomization, allocation-failure
+injection, overflow termination parity, NPROC geometry, and the other recorded
+VFS/PM/registry/SMP gates remain open.  The bounded argv/envp consumer is
+verified separately on image `d52fbea4…`.
 
 Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/`.

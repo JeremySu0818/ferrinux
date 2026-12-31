@@ -23,8 +23,10 @@ The following remain open:
 The shared helper also exposes `remaining()` for the pinned after-dashes
 second pass.  Its delimiter regression test and the unknown-option producer's
 paired probes pass on image `2f1582ce…`; workspace job `9457fe0871c1` passes
-2,550 tests and matrix job `af198058f495` passes 20/20.  This does not close the
-other early consumers or the initial exec-stack argv/envp obligation.
+2,550 tests and matrix job `af198058f495` passes 20/20.  The bounded initial
+argv/envp consumer is verified separately on image `d52fbea4…`; this does not
+close the other early consumers or complete initial-stack auxv/stack
+randomization.
 
 Evidence: `docs/evidence/smp-locking/next-arg-20261230/`.  The subsequent
 shared-helper and early-handler integration is recorded in

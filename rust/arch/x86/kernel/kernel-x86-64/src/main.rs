@@ -41599,10 +41599,10 @@ fn mark_readonly() {
 /// fs/exec.c:769-805).  Permission failure precedes the write-open check;
 /// a clean-EOF partial body still has its initramfs writer open.  Successful
 /// execution diverges into ring 3, while exec failures return their errno.
-fn exec_init_file(
+fn exec_init_file<'a>(
     file: kernel_firmware::FwFile,
     archive: &[u8],
-    init_path: &[u8],
+    init_path: &'a [u8],
 ) -> Result<(), i32> {
     if file.mode & 0o111 == 0 {
         return Err(-13); // -EACCES
@@ -41688,11 +41688,40 @@ fn exec_init_file(
             USER_STACK_SIZE,
         )
     };
+    // run_init_process() starts with the collected argv_init/envp_init
+    // arrays and replaces only argv_init[0] with the selected filename.
+    // The parser has finished before run_init; these local views borrow the
+    // immutable boot command line and live only until the stack is copied.
+    // SAFETY: F5_INIT_OPTIONS has one boot-time owner and is not mutated by
+    // the exec/fallback path. No reference escapes the builder call.
+    let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
+    let mut argv: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ARGS + 2] =
+        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ARGS + 2];
+    let mut envp: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ENVS + 2] =
+        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ENVS + 2];
+    let mut argc = 0usize;
+    for entry in options.argv().iter().take_while(|entry| entry.is_some()) {
+        let option = entry.as_ref().unwrap();
+        argv[argc] = fs_binfmt_elf::StackString::new(option.param, option.value);
+        argc += 1;
+    }
+    if argc == 0 {
+        // kernel_execve rejects an empty argv before creating the stack.
+        return Err(-fs_binfmt_elf::EINVAL);
+    }
+    argv[0] = fs_binfmt_elf::StackString::whole(init_path);
+    let mut envc = 0usize;
+    for entry in options.envp().iter().take_while(|entry| entry.is_some()) {
+        let option = entry.as_ref().unwrap();
+        envp[envc] = fs_binfmt_elf::StackString::new(option.param, option.value);
+        envc += 1;
+    }
     let rsp = match fs_binfmt_elf::build_initial_stack(
         stack_slice,
         USER_STACK_TOP,
         &plan,
-        &[init_path],
+        &argv[..argc],
+        &envp[..envc],
     ) {
         Ok(r) => r,
         Err(_) => panic_model_netfam(b"init-stack", 0),

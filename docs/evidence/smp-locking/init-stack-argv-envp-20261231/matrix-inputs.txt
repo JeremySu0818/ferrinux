@@ -1,0 +1,11 @@
+command=env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh init-stack-argv-envp-20261231
+image_sha256=d52fbea4b767f10ea5030de476dca0e6605828c2bb9db54ae1e20cf1188b2160
+staged_diff_sha256=26a7a64403a66228892b1ef9464dc35fc6c770ae5c9680b0dfe7ae3fce27ce51
+staged_rust:
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+rust/fs/binfmt-elf/src/lib.rs
+rust/fs/binfmt-elf/tests/elf_cells.rs
+unstaged_rust_tools_tests:
+M  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+M  rust/fs/binfmt-elf/src/lib.rs
+M  rust/fs/binfmt-elf/tests/elf_cells.rs

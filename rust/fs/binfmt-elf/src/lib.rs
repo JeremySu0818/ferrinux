@@ -14,6 +14,7 @@
 
 pub const EINVAL: i32 = 22;
 pub const ENOEXEC: i32 = 8;
+pub const E2BIG: i32 = 7;
 pub const ENOMEM: i32 = 12;
 
 pub const ELFCLASS64: u8 = 2;
@@ -39,6 +40,45 @@ pub const AT_EUID: u64 = 12;
 pub const AT_GID: u64 = 13;
 pub const AT_EGID: u64 = 14;
 pub const AT_HWCAP: u64 = 16;
+
+/// One initial-stack C string.  `param` and the optional `value` are the
+/// two non-contiguous pieces produced by the boot-command-line tokenizer;
+/// a valued option is rendered as `param=value`.  Keeping the pieces separate
+/// lets the stack builder copy them directly without a temporary allocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StackString<'a> {
+    param: &'a [u8],
+    value: Option<&'a [u8]>,
+}
+
+impl<'a> StackString<'a> {
+    /// A complete C string, including any bytes which happen to be `=`.
+    pub const fn whole(bytes: &'a [u8]) -> Self {
+        Self {
+            param: bytes,
+            value: None,
+        }
+    }
+
+    /// A boot option whose logical representation is `param=value` when
+    /// `value` is present, and `param` otherwise.
+    pub const fn new(param: &'a [u8], value: Option<&'a [u8]>) -> Self {
+        Self { param, value }
+    }
+
+    /// Length excluding the terminating NUL.
+    fn len(&self) -> Result<usize, i32> {
+        let value_len = match self.value {
+            Some(value) => value.len().checked_add(1).ok_or(E2BIG)?,
+            None => 0,
+        };
+        self.param.len().checked_add(value_len).ok_or(E2BIG)
+    }
+
+    fn contains_nul(&self) -> bool {
+        self.param.contains(&0) || self.value.is_some_and(|value| value.contains(&0))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadSegment {
@@ -153,58 +193,109 @@ pub fn parse_elf(bytes: &[u8]) -> Result<ElfPlan, i32> {
 /// strings, then (argv, envp, auxv) pointers, argc at the
 /// final rsp. Returns the new rsp (absolute address).
 /// `stack_top` is the absolute address of `stack`'s end.
+///
+/// The pointer table is 16-byte aligned as required by
+/// `STACK_ROUND`. All input and capacity checks happen before the first
+/// write; the caller treats the temporary stack as private until this
+/// function returns successfully.
 pub fn build_initial_stack(
     stack: &mut [u8],
     stack_top: u64,
     plan: &ElfPlan,
-    argv: &[&[u8]],
+    argv: &[StackString<'_>],
+    envp: &[StackString<'_>],
 ) -> Result<u64, i32> {
-    let mut sp = stack.len();
-    fn push_bytes(
-        stack: &mut [u8],
-        sp: &mut usize,
-        stack_top: u64,
-        data: &[u8],
-    ) -> Result<u64, i32> {
+    const MAX_ARG_STRLEN: usize = 131072;
+
+    fn validate(items: &[StackString<'_>]) -> Result<(), i32> {
+        for item in items {
+            let len = item.len()?;
+            if item.contains_nul() {
+                return Err(EINVAL);
+            }
+            // copy_string_kernel() includes the NUL in MAX_ARG_STRLEN.
+            if len >= MAX_ARG_STRLEN {
+                return Err(E2BIG);
+            }
+        }
+        Ok(())
+    }
+    fn vector_len(items: &[StackString<'_>]) -> Result<u64, i32> {
+        let mut total = 0u64;
+        for item in items {
+            let len = u64::try_from(item.len()?).map_err(|_| E2BIG)?;
+            total = total
+                .checked_add(len.checked_add(1).ok_or(E2BIG)?)
+                .ok_or(E2BIG)?;
+        }
+        Ok(total)
+    }
+    fn push_bytes(stack: &mut [u8], sp: &mut usize, data: &[u8]) -> Result<(), i32> {
         if data.len() > *sp {
-            return Err(ENOMEM);
+            return Err(E2BIG);
         }
         *sp -= data.len();
         stack[*sp..*sp + data.len()].copy_from_slice(data);
-        Ok(stack_top - (stack.len() as u64) + (*sp as u64))
+        Ok(())
     }
     fn push_u64(stack: &mut [u8], sp: &mut usize, v: u64) -> Result<(), i32> {
         if 8 > *sp {
-            return Err(ENOMEM);
+            return Err(E2BIG);
         }
         *sp -= 8;
         stack[*sp..*sp + 8].copy_from_slice(&v.to_le_bytes());
         Ok(())
     }
-    // Strings (argv, in reverse so argv[0] ends lowest).
-    let mut argv_ptrs = [0u64; 8];
-    for (i, arg) in argv.iter().enumerate().rev() {
-        if i >= 8 {
-            return Err(ENOMEM);
+    fn push_c_string(stack: &mut [u8], sp: &mut usize, item: &StackString<'_>) -> Result<(), i32> {
+        // Push backwards so the final bytes are param, '=', value, NUL.
+        push_bytes(stack, sp, &[0])?;
+        if let Some(value) = item.value {
+            push_bytes(stack, sp, value)?;
+            push_bytes(stack, sp, b"=")?;
         }
-        let mut s = [0u8; 128];
-        if arg.len() >= s.len() {
-            return Err(ENOMEM);
+        push_bytes(stack, sp, item.param)
+    }
+    fn copy_vector(stack: &mut [u8], sp: &mut usize, items: &[StackString<'_>]) -> Result<(), i32> {
+        for item in items.iter().rev() {
+            push_c_string(stack, sp, item)?;
         }
-        s[..arg.len()].copy_from_slice(arg);
-        argv_ptrs[i] = push_bytes(stack, &mut sp, stack_top, &s[..=arg.len()])?;
+        Ok(())
     }
-    // argv array (NULL-terminated): push NULL first
-    // (highest), then argv[n-1] .. argv[0] so argv[0]
-    // sits at the lowest array address.
-    push_u64(stack, &mut sp, 0)?;
-    for ptr in argv_ptrs[..argv.len()].iter().rev() {
-        push_u64(stack, &mut sp, *ptr)?;
+    fn push_vector(
+        stack: &mut [u8],
+        sp: &mut usize,
+        items: &[StackString<'_>],
+        string_top: u64,
+    ) -> Result<(), i32> {
+        push_u64(stack, sp, 0)?;
+        let mut suffix = 0u64;
+        for item in items.iter().rev() {
+            let len = u64::try_from(item.len()?).map_err(|_| E2BIG)?;
+            suffix = suffix
+                .checked_add(len.checked_add(1).ok_or(E2BIG)?)
+                .ok_or(E2BIG)?;
+            let ptr = string_top.checked_sub(suffix).ok_or(E2BIG)?;
+            push_u64(stack, sp, ptr)?;
+        }
+        Ok(())
     }
-    let argv_array_addr = stack_top - (stack.len() as u64) + (sp as u64);
-    // envp: single NULL.
-    push_u64(stack, &mut sp, 0)?;
-    let envp_addr = stack_top - (stack.len() as u64) + (sp as u64);
+
+    let stack_base = stack_top.checked_sub(stack.len() as u64).ok_or(E2BIG)?;
+    validate(argv)?;
+    validate(envp)?;
+    let envp_bytes = vector_len(envp)?;
+    let argv_bytes = vector_len(argv)?;
+    let string_bytes = envp_bytes.checked_add(argv_bytes).ok_or(E2BIG)?;
+    let reserve_count = argv
+        .len()
+        .checked_add(envp.len())
+        .and_then(|count| count.checked_add(3))
+        .ok_or(E2BIG)?;
+    let reserve_bytes = u64::try_from(reserve_count)
+        .map_err(|_| E2BIG)?
+        .checked_mul(8)
+        .ok_or(E2BIG)?;
+
     // auxv pairs, pushed in reverse so AT_NULL is first.
     let auxv: [(u64, u64); 9] = [
         (AT_PHDR, plan.phdr_addr),
@@ -217,20 +308,46 @@ pub fn build_initial_stack(
         (AT_GID, 0),
         (AT_EGID, 0),
     ];
-    // auxv: push the terminator first (highest), then the
-    // pairs in reverse so AT_PHDR is pushed last and sits
-    // at the lowest pair.
+    let auxv_bytes = ((auxv.len() + 1) * 16) as u64;
+    let strings_bottom = stack_top.checked_sub(string_bytes).ok_or(E2BIG)?;
+    let unaligned_rsp = strings_bottom
+        .checked_sub(auxv_bytes)
+        .and_then(|value| value.checked_sub(reserve_bytes))
+        .ok_or(E2BIG)?;
+    // STACK_ROUND aligns the final pointer-table/argc address down to 16.
+    // The padding therefore belongs between auxv and the string area.
+    let padding = (unaligned_rsp & 0xf) as usize;
+    let total_bytes = string_bytes
+        .checked_add(padding as u64)
+        .and_then(|value| value.checked_add(auxv_bytes))
+        .and_then(|value| value.checked_add(reserve_bytes))
+        .ok_or(E2BIG)?;
+    if total_bytes > stack.len() as u64 {
+        return Err(E2BIG);
+    }
+
+    let mut sp = stack.len();
+    // kernel_execve copies envp strings first, then argv strings, both
+    // backwards. The separate filename/platform/random auxv strings remain
+    // outside this crate's current subset.
+    copy_vector(stack, &mut sp, envp)?;
+    copy_vector(stack, &mut sp, argv)?;
+    push_bytes(stack, &mut sp, &[0u8; 15][..padding])?;
+
     push_u64(stack, &mut sp, 0)?;
     push_u64(stack, &mut sp, AT_NULL)?;
     for (k, v) in auxv.iter().rev() {
         push_u64(stack, &mut sp, *v)?;
         push_u64(stack, &mut sp, *k)?;
     }
-    // rsp layout from the top: argc, argv_ptr, envp_ptr,
-    // then the argv array, envp array, auxv array (already
-    // pushed above, in that order from high to low).
-    push_u64(stack, &mut sp, envp_addr)?;
-    push_u64(stack, &mut sp, argv_array_addr)?;
+
+    // The initial stack is argc, argv pointers/NULL, envp pointers/NULL,
+    // auxv, padding, then strings. Push in the reverse order to obtain it.
+    push_vector(stack, &mut sp, envp, stack_top)?;
+    let argv_string_top = stack_top.checked_sub(envp_bytes).ok_or(E2BIG)?;
+    push_vector(stack, &mut sp, argv, argv_string_top)?;
     push_u64(stack, &mut sp, argv.len() as u64)?;
-    Ok(stack_top - (stack.len() as u64) + (sp as u64))
+    let rsp = stack_base.checked_add(sp as u64).ok_or(E2BIG)?;
+    debug_assert_eq!(rsp & 0xf, 0);
+    Ok(rsp)
 }

@@ -22,9 +22,21 @@ while the candidate reaches the timeout with `3` after `halt_forever`; they are
 message-level passes only.  The live GDB
 witness confirms the formatted extent and reserved-count/total release.
 
+The initial exec-stack follow-up on image
+`d52fbea4b767f10ea5030de476dca0e6605828c2bb9db54ae1e20cf1188b2160`
+passes workspace job `e5c62d05c89e` (**2,558 passed**, zero failed and zero
+ignored) and Q35 matrix job `af1515357a98` (**20/20 DIFF-PASS**, no retries).
+The builder now carries collected argv/envp vectors, including non-contiguous
+valued options, and `exec_init_file` replaces `argv[0]` with the selected init
+filename. Paired default, unknown, after-dashes, duplicate-env, quoted-value,
+and `rdinit=/custom` probes match the reference. Complete auxv/filename/
+platform/random strings and stack randomization remain outside this bounded
+result. Evidence: `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
+
 The following remain open:
 
-1. Initial exec-stack argv/envp construction and use of the collected arrays.
+1. Complete initial-stack auxv, filename/platform/random strings, and stack
+   randomization; general VFS/rootfs exec and userspace execve remain separate.
 2. Malformed non-early setup-handler return values and complete handler
    integration; the generated tables contain names only.
 3. Unknown-string allocation-failure injection and its serial diagnostic.
@@ -33,4 +45,5 @@ The following remain open:
 5. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
    and the other recorded VFS, PM/VT8237, registry/`krealloc`, and SMP gates.
 
-Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`.
+Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/` and
+`docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.

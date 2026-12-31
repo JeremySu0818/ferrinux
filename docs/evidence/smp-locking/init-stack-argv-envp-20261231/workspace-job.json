@@ -1,0 +1,23 @@
+{
+  "id": "e5c62d05c89e",
+  "state": "passed",
+  "started": 1798714127.0601282,
+  "head": "b3e648a201365aeb3a59edc72ec75a5da1b18eee",
+  "snapshot": "live",
+  "why": "Run init-stack argv/envp workspace gate",
+  "work": "Review staged diff and preserve live probe evidence",
+  "resume": "Inspect workspace result, then run the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/init-stack-argv-envp-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/init-stack-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2339509,
+  "exit": 0,
+  "ended": 1798714137.086973,
+  "delivered_at": 1798714137.2333064
+}

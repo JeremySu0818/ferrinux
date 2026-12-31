@@ -1,0 +1,23 @@
+{
+  "id": "af1515357a98",
+  "state": "passed",
+  "started": 1798714170.4055114,
+  "head": "b3e648a201365aeb3a59edc72ec75a5da1b18eee",
+  "snapshot": "live",
+  "why": "Run init-stack argv/envp Q35 matrix",
+  "work": "Preserve matrix evidence and complete final review",
+  "resume": "Inspect all 20 checks and attempts, then commit the verified unit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh init-stack-argv-envp-20261231",
+  "log": "/tmp/opencode/init-stack-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2343832,
+  "exit": 0,
+  "ended": 1798714185.3437397,
+  "delivered_at": 1798714185.528831
+}
