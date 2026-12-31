@@ -1,0 +1,12 @@
+# supplemental review of historical build job b5060da6f57a; unknown locally
+# no job polling, retry, rebuild, or acknowledgement was performed
+# raw build log: docs/evidence/smp-locking/netlink-scm-20261231/build-job.log
+# build record: docs/evidence/smp-locking/netlink-scm-20261231/build-record.json
+# verify log: docs/evidence/smp-locking/netlink-scm-20261231/verify.log.gz
+# build record sha256: 62aef42a05cc9ec3e96549fa3ee7e5de813fb78bf8ec677e9f1860be2138fac4
+# build job log sha256: 71fbd9c5b4e033a16df7de626f7d15cab90374bde719f0c0a1461fde8f35c24e
+# verify log sha256: e8556bd93c62e82dcce3ed28ee706134fd950123166a2d3445e9ce1f3106656a
+# build-inputs.txt and workspace-inputs.txt are byte-identical
+# observations: build-job.log and build-record.json have the same image hash;
+# verify.log.gz contains the successful xtask verify header and protocol fields
+# result: BUILD-EVIDENCE-VALIDATE-PASS
