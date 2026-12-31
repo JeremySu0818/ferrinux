@@ -1,0 +1,9 @@
+# busy-poll-options matrix job 83d531e495c2; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/netlink-busy-poll-options-20261231/matrix-logs.tar.gz
+# archive sha256: cac7eb0153e3ab6fc02921823adb3ff439497199927c6763fb924b068459905d
+# extracted root: /tmp/opencode/matrix-busy-poll-options
+# expected image: 4a7971d3605c4d30b179fc9960ea65995f22d08a3d29481299c078c1c33e3f27
+# validator: docs/evidence/smp-locking/netlink-busy-poll-options-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# tested inputs: HEAD 94eb5487a6bd992e8e174041a1c6e5c5b21cd5cf; live; no unstaged/untracked rust/tools/tests
+# result: MATRIX-VALIDATE-PASS

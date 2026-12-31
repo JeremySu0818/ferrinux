@@ -28,6 +28,8 @@ pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_BUSY_POLL: u32 = 46;
+pub const SO_PREFER_BUSY_POLL: u32 = 69;
+pub const SO_BUSY_POLL_BUDGET: u32 = 70;
 pub const SO_CNX_ADVICE: u32 = 53;
 pub const SO_PEERNAME: u32 = 28;
 pub const SO_ACCEPTCONN: u32 = 30;
@@ -378,6 +380,10 @@ pub struct UserNetlinkSocket {
     /// `sk_ll_usec`; the initial sysctl_net_busy_read is zero. Runtime netns
     /// sysctl mutation and busy-poll scheduling remain open.
     pub busy_poll: u32,
+    /// `sk_prefer_busy_poll`, normalized to a boolean by `SO_PREFER_BUSY_POLL`.
+    pub prefer_busy_poll: bool,
+    /// `sk_busy_poll_budget`; zero-initialized and stored as the pinned u16.
+    pub busy_poll_budget: u16,
     /// `sk_incoming_cpu`; AF_NETLINK has no reuseport callback.
     pub incoming_cpu: i32,
     /// `sk_max_pacing_rate`, `sk_pacing_rate`, and `sk_pacing_status`.

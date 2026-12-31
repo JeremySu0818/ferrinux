@@ -29,3 +29,12 @@ advancing the console sequence, and let a later real flush emit it in ring
 order.  IRQ-save/trylock contention and SMP behavior remain separate gates.  Do
 not claim reset parity from the existing three-warning probe or from host-only
 rate-limit tests.
+
+Follow-up source review on 2026-12-31 found no independent producer to add.
+The payload still calls `net_ratelimit()` only from `f_negative_timeout_warning`,
+whose per-call-site `warned < 10` guard matches pinned `sock.c`; the other pinned
+call sites examined require unimplemented qdisc, link-change, or bad-offload
+paths. User-namespace creation also has no payload `unshare`/`clone` producer and
+requires credential allocation, ucounts, LSM, sysctl, and procfs map storage.
+These blockers remain open; the bounded busy-poll option unit does not supply a
+reset or namespace producer.

@@ -38436,7 +38436,10 @@ impl InitSyscallSink {
         if level == net_core::netlink::SOL_SOCKET
             && matches!(
                 optname,
-                net_core::netlink::SO_PRIORITY | net_core::netlink::SO_DEBUG
+                net_core::netlink::SO_PRIORITY
+                    | net_core::netlink::SO_DEBUG
+                    | net_core::netlink::SO_PREFER_BUSY_POLL
+                    | net_core::netlink::SO_BUSY_POLL_BUDGET
             )
         {
             if optlen < 4 {
@@ -38449,8 +38452,8 @@ impl InitSyscallSink {
             // unaligned.  The credential producer is immutable in this era.
             let value = unsafe { optval.read_unaligned() } as i32;
             // SAFETY: the sole BSP init syscall owner; only the selected
-            // socket's priority/debug state is changed after the credential
-            // check, with no callback reentry.
+            // socket's credential-checked state is changed, with no callback
+            // reentry.
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
             let cred = f_current_cred();
             return match optname {
@@ -38459,6 +38462,12 @@ impl InitSyscallSink {
                     .map_or_else(i64::from, |()| 0),
                 net_core::netlink::SO_DEBUG => netlinks
                     .user_set_debug(fd, level, optname, value, &cred)
+                    .map_or_else(i64::from, |()| 0),
+                net_core::netlink::SO_PREFER_BUSY_POLL => netlinks
+                    .user_set_prefer_busy_poll(fd, level, optname, value, &cred)
+                    .map_or_else(i64::from, |()| 0),
+                net_core::netlink::SO_BUSY_POLL_BUDGET => netlinks
+                    .user_set_busy_poll_budget(fd, level, optname, value, &cred)
                     .map_or_else(i64::from, |()| 0),
                 _ => i64::from(net_core::uevent::ENOPROTOOPT),
             };

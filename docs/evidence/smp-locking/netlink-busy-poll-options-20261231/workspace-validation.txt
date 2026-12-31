@@ -1,0 +1,11 @@
+job=ded2eabdc163
+head=94eb5487a6bd992e8e174041a1c6e5c5b21cd5cf
+reference=d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+groups=399
+passed=2434
+failed=0
+ignored=0
+exit=0
+input_identities_match=true
+workspace_log_sha256=7a850b54c90706ed9407cf47b1341c0962c40dae13a2eff53a43dae6348673a0
+WORKSPACE-EVIDENCE-VALIDATE-PASS

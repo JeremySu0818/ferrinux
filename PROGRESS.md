@@ -12,6 +12,8 @@ atomicity, ordered partial writes, and live socket options pass. Evidence:
 `prepare_creds`/ucounts, LSM/audit, general user-memory mappings beyond the init
 ELF/stack, deferred reset/IRQ, and general runtime/SMP parity remain open.
 
+Busy-poll options: `4a7971d3…`, 2434 workspace tests, matrix 20/20.
+
 Earlier bounded netlink/MPC and allocator units remain partial; large `krealloc`
 is model-only with old-free/dual-error ownership open. Other open gates: CRNG,
 allocation/listener-RCU, general socket/sysfs, exact SO_RCVBUF/runtime sysctls/qdisc,

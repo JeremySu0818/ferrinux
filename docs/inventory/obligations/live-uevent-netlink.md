@@ -437,8 +437,9 @@ debug and release; the workspace exercise passed 2,402 tests with no failures
 or ignored cases. Image `3299b40abb97…` passes `xtask verify`; the complete
 live differential is `DIFF-PASS` at 840 bytes per side, and the pinned-QEMU
 matrix passed 20/20 with no retries. Runtime netns sysctl mutation and actual
-busy-poll scheduling remain open, as do `SO_PREFER_BUSY_POLL` and
-`SO_BUSY_POLL_BUDGET` capability rules.
+busy-poll scheduling remain open. The bounded `SO_PREFER_BUSY_POLL` and
+`SO_BUSY_POLL_BUDGET` option-state/capability implementation is verified on
+image `4a7971d3…`; evidence: `docs/evidence/smp-locking/netlink-busy-poll-options-20261231/`.
 Evidence: `docs/evidence/smp-locking/netlink-busypoll-20261231/`.
 
 The bounded `SO_CNX_ADVICE` follow-up adds the pinned AF_NETLINK no-op set

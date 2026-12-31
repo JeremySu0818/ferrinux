@@ -485,6 +485,8 @@ impl NetlinkSockets {
             scm_credentials: false,
             scm_security: false,
             busy_poll: 0,
+            prefer_busy_poll: false,
+            busy_poll_budget: 0,
             incoming_cpu: -1,
             max_pacing_rate: u64::MAX,
             pacing_rate: u64::MAX,
@@ -1156,6 +1158,7 @@ impl NetlinkSockets {
             // CONFIG_NET_RX_BUSY_POLL is enabled in the pinned configuration.
             // The initial sysctl value is zero; runtime sysctl changes remain open.
             crate::netlink::SO_BUSY_POLL => Ok(socket.busy_poll as i32),
+            crate::netlink::SO_PREFER_BUSY_POLL => Ok(socket.prefer_busy_poll as i32),
             // AF_NETLINK never enables SOCK_ZEROCOPY: its set branch rejects
             // the family before publishing a value. TXREHASH requires TCP and
             // returns before producing a value for this socket.
@@ -1531,6 +1534,57 @@ impl NetlinkSockets {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let mut socket = self.user_sockets[index].expect("socket slot checked");
         socket.debug = value != 0;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `SO_PREFER_BUSY_POLL`: nonzero values require `CAP_NET_ADMIN` in the
+    /// initial namespace, while zero clears the per-socket boolean for anyone.
+    pub fn user_set_prefer_busy_poll(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_PREFER_BUSY_POLL {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if value != 0 && !capable(cred, CAP_NET_ADMIN) {
+            return Err(EPERM);
+        }
+        socket.prefer_busy_poll = value != 0;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `SO_BUSY_POLL_BUDGET`: growth beyond the current u16 budget requires
+    /// `CAP_NET_ADMIN` before the signed range check, exactly as in `sock.c`.
+    pub fn user_set_busy_poll_budget(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_BUSY_POLL_BUDGET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if value > i32::from(socket.busy_poll_budget) && !capable(cred, CAP_NET_ADMIN) {
+            return Err(EPERM);
+        }
+        if value < 0 || value > i32::from(u16::MAX) {
+            return Err(EINVAL);
+        }
+        socket.busy_poll_budget = value as u16;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }
