@@ -18,18 +18,17 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket unsupported-options completion
+## Current milestone: bounded socket prerequisite evaluation
 
 Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
 `PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
 remain bounded; do not reopen completed MPC extent/unknown-entry work.
 
 Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `d4f6940c` completed the bounded timeout investigation. The bounded
-SO_DEVMEM_LINEAR/SO_DEVMEM_DMABUF candidate image `7aacb8bc9397…` passes
-`xtask verify`; workspace exercise passed 2,406 tests; live DIFF-PASS is 363
-bytes per side; matrix passed 20/20 with no retries. Next review and commit this
-unit, then establish live current-task comm/exec, net_ratelimit state, and
+Commit `ec0cfde1` completed the bounded SO_DEVMEM_LINEAR/SO_DEVMEM_DMABUF unit.
+Its image `7aacb8bc9397…` passes `xtask verify`; workspace exercise passed 2,406
+tests; live DIFF-PASS is 363 bytes per side; matrix passed 20/20 with no retries.
+Next establish live current-task comm/exec, net_ratelimit state, and
 credential/user-namespace producers. Do not assume credentials, allocator
 behavior, scheduler support, or blocking waits. Runtime NAPI assignment and
 netns busy-poll sysctl mutation/scheduling remain open. All other socket,
