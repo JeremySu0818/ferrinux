@@ -1,0 +1,19 @@
+{
+  "id": "2998fedaa5d1",
+  "state": "passed",
+  "started": 1798741218.765822,
+  "head": "58a05f1f0f1e087b6925e86b9940f5394e71b5e1",
+  "snapshot": "live",
+  "why": "Build and verify Ferrinux image after fixing task RCU active-id walk",
+  "work": "Read status-map kernel entry and prepare task-rcu-walk evidence summary",
+  "resume": "Inspect build/verify log, record candidate sha256, and launch Q35 matrix",
+  "command": "bash -lc 'CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build && CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin && sha256sum dist/ferrinux-mb1-x86_64.bin'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/task-rcu-walk-20270101/build-verify-2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 3103049,
+  "exit": 0,
+  "ended": 1798741229.850241
+}

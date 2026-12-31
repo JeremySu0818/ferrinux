@@ -1,0 +1,19 @@
+{
+  "id": "7c3e52b3a3df",
+  "state": "passed",
+  "started": 1798741245.005731,
+  "head": "58a05f1f0f1e087b6925e86b9940f5394e71b5e1",
+  "snapshot": "live",
+  "why": "Run Q35 20/20 boot matrix on pinned QEMU 11.1.4 for task-rcu-walk candidate image",
+  "work": "Update task-rcu-walk README, status-map, upstream-map, and PROGRESS.md",
+  "resume": "Inspect Q35 matrix log, archive matrix tarball and job JSON, ack job, run review/check, and commit",
+  "command": "bash -lc 'FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh taskrcuwalk20270101 dist/ferrinux-mb1-x86_64.bin'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/task-rcu-walk-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 3103581,
+  "exit": 0,
+  "ended": 1798741260.2376664
+}

@@ -1,0 +1,19 @@
+{
+  "id": "e374a1f4b3ce",
+  "state": "passed",
+  "started": 1798741200.332719,
+  "head": "58a05f1f0f1e087b6925e86b9940f5394e71b5e1",
+  "snapshot": "live",
+  "why": "Run full staged workspace test exercise after fixing task RCU active-id walk",
+  "work": "Prepare metadata updates and verify final audit inventory",
+  "resume": "Inspect workspace exercise log and archive job JSON before ack",
+  "command": "bash -lc 'CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/task-rcu-walk-20270101/workspace.log.gz'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/task-rcu-walk-20270101/exercise-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 3084249,
+  "exit": 0,
+  "ended": 1798741210.5248249
+}

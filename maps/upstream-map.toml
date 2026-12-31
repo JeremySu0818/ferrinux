@@ -1002,10 +1002,10 @@ evidence = ["rust/net/core/tests/f12a_net_cells.rs (5 cells: golden-nine byte-ex
 [[unit]]
 id = "task-init-identity"
 upstream = ["init/main.c:694-719 (rest_init creates init first for PID 1), :1485-1498 (run_init_process), :1567-1638 (kernel_init exec path)", "fs/exec.c:1098-1106 (__set_task_comm truncation and zero padding), :1284-1301 (begin_new_exec basename transition)", "include/linux/init_task.h:38 (INIT_TASK_COMM), include/linux/sched.h:1185-1192 (comm[TASK_COMM_LEN])"]
-symbols = ["task::create_init_task/exec_init_task/current_userspace_identity", "task::current and task_count RCU/CPU mapping", "payload boot and run_init identity publication"]
+symbols = ["task::create_init_task/exec_init_task/current_userspace_identity", "task::current, task_count, and active_task_ids RCU/CPU mapping", "payload boot and run_init identity publication"]
 rust = ["rust/kernel/task/src/lib.rs", "rust/kernel/task/tests/init_identity.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
-status = "bounded init current/comm/PID producer implemented and verified; general scheduler, PID namespaces, credentials, and timeout consumers remain separate gates"
-evidence = ["docs/evidence/task-init-identity-20261231/"]
+status = "bounded init current/comm/PID producer implemented and verified (including non-maximal idle roster RCU walks over NUM_TASKS); general scheduler, PID namespaces, credentials, and timeout consumers remain separate gates"
+evidence = ["docs/evidence/task-init-identity-20261231/", "docs/evidence/smp-locking/task-rcu-walk-20270101/", "dist/build-record-task-rcu-walk-20270101.json"]
 
 [[unit]]
 id = "timeout-socket-options"

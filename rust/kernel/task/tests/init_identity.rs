@@ -108,3 +108,61 @@ fn reboot_invalidates_userspace_identity() {
     );
     assert_eq!(task::create_init_task().unwrap().pid, 1);
 }
+
+#[test]
+fn init_rcu_reader_blocks_grace_period_across_all_idle_pool_sizes() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for n in 1..=task::NUM_TASKS {
+        rcu::gp::gp_state().reset_scenario();
+        {
+            let cpus = rcu::gp::rcu_data_cpus();
+            for rdp in cpus.iter() {
+                // SAFETY: scenario reset abandons every previous callback and reader.
+                unsafe {
+                    rdp.reset();
+                }
+            }
+        }
+        rcu::gp::boot_smp_cpus_if_needed(0b0001);
+
+        // Idle slots occupy 0..n while G_INIT_TASK lives at NUM_TASKS.
+        task::boot_task_pool(n);
+        task::create_init_task().unwrap();
+        assert_eq!(task::cur_id(), task::NUM_TASKS);
+        assert_eq!(task::task_count(), n + 1);
+
+        // An active init RCU reader on an offline CPU must fail validation
+        // before mutating wait or blkd_tasks.
+        task::set_task_cpu(task::NUM_TASKS, 1);
+        task::rcu_read_lock();
+        let mut wait = None;
+        assert_eq!(task::try_poll_grace_period_on_cpu(&mut wait, 0, 0), Err(1));
+        assert!(wait.is_none());
+        assert!(task::current().rcu_blocked_node.is_none());
+        task::rcu_read_unlock_on_cpu(1);
+
+        // Move init back to online CPU 0 and verify its active RCU reader
+        // blocks the grace period via blkd_tasks until unlock completes.
+        task::set_task_cpu(task::NUM_TASKS, 0);
+        task::rcu_read_lock();
+        assert!(!task::poll_grace_period(&mut wait));
+        assert!(wait.is_some());
+        assert!(task::current().rcu_blocked_node.is_some());
+        assert_ne!(task::current().special_bits().blocked, 0);
+
+        task::rcu_read_unlock();
+        assert!(task::current().rcu_blocked_node.is_none());
+        assert!(task::poll_grace_period(&mut wait));
+        assert!(wait.is_none());
+
+        // Control: an idle-slot reader still blocks the GP while init is idle.
+        task::set_current(0);
+        task::rcu_read_lock();
+        assert!(!task::poll_grace_period(&mut wait));
+        assert!(wait.is_some());
+        assert!(task::current().rcu_blocked_node.is_some());
+        task::rcu_read_unlock();
+        assert!(task::poll_grace_period(&mut wait));
+        assert!(wait.is_none());
+    }
+}

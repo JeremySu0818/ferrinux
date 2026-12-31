@@ -605,7 +605,9 @@
         "docs/evidence/smp-locking/hotplug-sta-opaque-pkg-20261230/",
         "docs/evidence/smp-locking/signal-order-20261231/",
         "docs/evidence/smp-locking/prlimit64-order-20270101/",
-        "dist/build-record-prlimit64-order-20270101.json"
+        "dist/build-record-prlimit64-order-20270101.json",
+        "docs/evidence/smp-locking/task-rcu-walk-20270101/",
+        "dist/build-record-task-rcu-walk-20270101.json"
       ]
     },
     "ipc": {

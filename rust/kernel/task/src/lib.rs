@@ -1003,9 +1003,14 @@ fn valid_task_id(id: usize) -> bool {
 }
 
 /// Total task slots visible to RCU walks.  `nr_tasks()` remains the idle/oracle
-/// roster size; the published userspace init slot is an additional reader.
+/// roster size; the published userspace init slot is an additional reader at
+/// `NUM_TASKS` (so active IDs are `0..nr_tasks().max(1)` plus `NUM_TASKS`).
 pub fn task_count() -> usize {
     nr_tasks().max(1) + usize::from(init_published())
+}
+
+fn active_task_ids(idle_count: usize, include_init: bool) -> impl Iterator<Item = usize> {
+    (0..idle_count).chain(include_init.then_some(NUM_TASKS))
 }
 
 fn cpu_slot(id: usize) -> &'static AtomicUsize {
@@ -1371,8 +1376,12 @@ fn poll_grace_period_impl(
         }
     }
     // Validate every active reader's own CPU before the first context
-    // switch can mutate the blocked list or a per-CPU QS slot.
-    for i in 0..task_count() {
+    // switch can mutate the blocked list or a per-CPU QS slot.  The idle
+    // roster occupies 0..nr_tasks().max(1) while the published userspace init
+    // slot lives at NUM_TASKS, so walk active task IDs rather than 0..task_count().
+    let idle_count = nr_tasks().max(1);
+    let include_init = init_published();
+    for i in active_task_ids(idle_count, include_init) {
         let cpu = task_cpu(i);
         let t = task_mut(i);
         if t.rcu_read_lock_nesting > 0 && online & (1u64 << cpu) == 0 {
@@ -1380,7 +1389,7 @@ fn poll_grace_period_impl(
         }
     }
     let target = *wait.get_or_insert_with(|| rcu::rcu_seq_snap(gp.state.gp_seq));
-    for i in 0..task_count() {
+    for i in active_task_ids(idle_count, include_init) {
         let context_cpu = task_cpu(i);
         let mut t = task_mut(i);
         if t.rcu_read_lock_nesting > 0 && t.rcu_blocked_node.is_none() {
