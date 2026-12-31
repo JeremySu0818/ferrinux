@@ -922,11 +922,10 @@ pub fn pci_setup_device(
     d.vendor = (l0 & 0xffff) as u16; // :2616
     d.device = ((l0 >> 16) & 0xffff) as u16; // :2617
 
-    // :2032-2040 pci_hdr_type byte read (+ MFD bit).
-    let (rc, hdw) = cfg_read(t, io, bus as u32, devfn as u32, PCI_HEADER_TYPE as u32, 1);
-    if rc != 0 {
-        return Err(-22);
-    }
+    // :2032-2040 pci_hdr_type byte read (+ MFD bit).  The pinned wrapper
+    // ignores the read error and publishes PCI_ERROR_RESPONSE; preserve that
+    // value for the later header-type decision instead of returning -EINVAL.
+    let (_, hdw) = cfg_read(t, io, bus as u32, devfn as u32, PCI_HEADER_TYPE as u32, 1);
     d.hdr_type = hdw as u8 & 0x7f;
     d.multifunction = hdw as u8 & PCI_HEADER_TYPE_MULTIFUNCTION != 0;
 
@@ -936,8 +935,9 @@ pub fn pci_setup_device(
     // :2064-2066 dev_set_name.
     d.name_len = PciObjects::format_devname(o.domain, bus, devfn, &mut d.name) as u8;
 
-    // :2068-2071 class dword (revision + 3-byte class).
-    let (rc, class) = cfg_read(
+    // :2068-2071 class dword (revision + 3-byte class).  pci_class also
+    // ignores the read error and returns the wrapper's error response.
+    let (_, class) = cfg_read(
         t,
         io,
         bus as u32,
@@ -945,9 +945,6 @@ pub fn pci_setup_device(
         PCI_CLASS_REVISION as u32,
         4,
     );
-    if rc != 0 {
-        return Err(-22);
-    }
     d.revision = (class & 0xff) as u8;
     d.class = class >> 8;
 

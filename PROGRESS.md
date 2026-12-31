@@ -16,7 +16,8 @@ post-initial transition lines match, while the initial `7881`/`8030`
 geometry DIFF-FAIL remains open. Evidence:
 `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-Earlier credential/route units remain partial: setregid `bc6feb26…`, setreuid
+PCI setup error-response fix is verified on image `40d74d63…` (workspace
+2,484; Q35 matrix 20/20). Earlier credential/route units remain partial: setregid `bc6feb26…`, setreuid
 `13776c26…`, route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user
 namespaces, runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP,
 socket/sysfs, kobject lifetime (early-allocator blocked)/names, dynamic SLUB

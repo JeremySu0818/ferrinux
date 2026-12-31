@@ -1704,6 +1704,26 @@ fn pci_uevent_formats_a_live_device_payload() {
 }
 
 #[test]
+fn setup_device_preserves_error_response_until_header_decision() {
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf2;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+
+    // Conf2 rejects this slot before any port access.  The pinned wrappers
+    // publish the width-specific error response and pci_setup_device reaches
+    // the unknown-header -EIO decision instead of returning -EINVAL early.
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x80, 0),
+        Err(-5)
+    );
+    assert_eq!(o.devs[0].hdr_type, 0x7f);
+    assert!(o.devs[0].multifunction);
+    assert_eq!(o.devs[0].revision, 0xff);
+    assert_eq!(o.devs[0].class, 0xff_ffff);
+}
+
+#[test]
 fn failed_bus_reads_return_width_specific_error_values() {
     let mut t = PciTable::NEW;
     t.raw_pci_ops = RawOps::Conf2;

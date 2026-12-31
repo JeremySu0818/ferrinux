@@ -1,0 +1,23 @@
+{
+  "id": "b45e41f2b551",
+  "state": "passed",
+  "started": 1798691081.3506715,
+  "head": "57841c7e036cb6b28149623811b90e9ee4e0a3e9",
+  "snapshot": "live",
+  "why": "Run PCI setup error workspace gate",
+  "work": "Preserve PCI error differential and VM evidence and review the final source while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-setup-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-setup-error-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1611515,
+  "exit": 0,
+  "ended": 1798691092.4342494,
+  "delivered_at": 1798691092.5731971
+}

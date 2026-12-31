@@ -1,0 +1,9 @@
+# pinned reference gdb differential
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage (eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d)
+# vmlinux: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux (991db68a27bc785b47a0ad3a3ee2fb0569221112cb90f25e6e89fc7bc7c1ff13)
+# initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz (702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3)
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# probe: force PCI_HEADER_TYPE read error for devfn=0xf8; observe pci_setup_device return at pci_scan_single_device+0x97
+# result: PCI_SETUP_RC=-5

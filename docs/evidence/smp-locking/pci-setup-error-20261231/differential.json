@@ -1,0 +1,33 @@
+{
+  "verdict": "DIFF-PASS for the bounded header-read error path",
+  "reference": {
+    "result": -5,
+    "log": "reference-gdb.log",
+    "sha256": "3a6ffb4b02cdcfe816f0fcaff16554fa7051b26f14c59f5a08a83f848fe31f24",
+    "method": "gdb-forced PCI_HEADER_TYPE read error for devfn 0xf8; observed pci_setup_device return"
+  },
+  "rust_before": {
+    "result": -22,
+    "log": "before.log",
+    "sha256": "a5a6e54687538154f9afae1889f718db164cbc5ea5612d611b19173b2970c710"
+  },
+  "rust_after": {
+    "result": -5,
+    "log": "after.log",
+    "sha256": "1c22fa7b45ed5e5166b4c02d2904d089fcf82db91d802f002dc50ffe503afba4",
+    "fields": {
+      "hdr_type": 127,
+      "multifunction": true,
+      "revision": 255,
+      "class": 16777215
+    }
+  },
+  "image_sha256": "40d74d63474093ac14ecc5f45614cc5e1f9e92b2ac7c6859dcae9f2c1ef499d1",
+  "workspace_job": "b45e41f2b551",
+  "workspace_passed": 2484,
+  "workspace_groups": 409,
+  "matrix_job": "f47b229325b8",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "The reference and Rust regressions cover the header-read error decision only. Other configuration-read errors, header types, and general PCI parity remain open. The separate Conf2 VM probe is out of model and is not used as parity evidence."
+}

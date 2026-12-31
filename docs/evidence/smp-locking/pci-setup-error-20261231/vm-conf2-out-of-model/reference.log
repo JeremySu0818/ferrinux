@@ -1,0 +1,435 @@
+c[?7l[2J[0mSeaBIOS (version Arch Linux 1.17.0-2-2)
+
+
+iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+7EFD3BA0+7EF33BA0 C900
+Press Ctrl-B to configure iPXE (PCI 00:02.0)...                                                                               
+
+
+Booting from ROM..c[?7l[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 nokaslr pci=conf2
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] DMI: SMBIOS 2.8 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3686.224 MHz processor
+[    0.003790] last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+[    0.004440] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.004732] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.014082] found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+[    0.018298] RAMDISK: [mem 0x7ffcf000-0x7ffcffff]
+[    0.018644] ACPI: Early table checksum verification disabled
+[    0.019676] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+[    0.019932] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021022] ACPI: FACP 0x000000007FFE223C 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021589] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021626] ACPI: FACS 0x000000007FFE0000 000040
+[    0.021652] ACPI: APIC 0x000000007FFE2330 000090 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021660] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021667] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021674] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.021720] ACPI: Reserving FACP table memory at [mem 0x7ffe223c-0x7ffe232f]
+[    0.021734] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+[    0.021738] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+[    0.021740] ACPI: Reserving APIC table memory at [mem 0x7ffe2330-0x7ffe23bf]
+[    0.021742] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+[    0.021744] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+[    0.021746] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+[    0.024020] No NUMA configuration found
+[    0.024031] Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+[    0.024452] NODE_DATA(0) allocated [mem 0x7ffdb680-0x7ffdefff]
+[    0.024988] ACPI: PM-Timer IO Port: 0x608
+[    0.025327] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.025731] IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.025901] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.026030] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.026052] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.026195] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.026199] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.026295] ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.026318] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.026633] CPU topo: Max. logical packages:   1
+[    0.026672] CPU topo: Max. logical nodes:      1
+[    0.026677] CPU topo: Num. nodes per package:  1
+[    0.026809] CPU topo: Max. logical dies:       1
+[    0.026813] CPU topo: Max. dies per package:   1
+[    0.026833] CPU topo: Max. threads per core:   1
+[    0.027008] CPU topo: Num. cores per package:     4
+[    0.027015] CPU topo: Num. threads per package:   4
+[    0.027019] CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+[    0.027998] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.028014] PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+[    0.028085] [gap 0xc0000000-0xfed1bfff] available for PCI devices
+[    0.028211] Booting paravirtualized kernel on bare hardware
+[    0.028973] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.036015] Zone ranges:
+[    0.036029]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.036072]   DMA32    [mem 0x0000000001000000-0x000000007ffdefff]
+[    0.036076]   Normal   empty
+[    0.036085] Movable zone start for each node
+[    0.036101] Early memory node ranges
+[    0.036116]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.036124]   node   0: [mem 0x0000000000100000-0x000000007ffdefff]
+[    0.036182] Initmem setup node 0 [mem 0x0000000000001000-0x000000007ffdefff]
+[    0.038218] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.038449] On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.057288] On node 0, zone DMA32: 33 pages in unavailable ranges
+[    0.057676] setup_percpu: NR_CPUS:64 nr_cpumask_bits:4 nr_cpu_ids:4 nr_node_ids:1
+[    0.059355] percpu: Embedded 53 pages/cpu s176920 r8192 d31976 u524288
+[    0.060602] Kernel command line: console=ttyS0 panic=-1 nokaslr pci=conf2
+[    0.061492] Unknown kernel command line parameters "nokaslr", will be passed to user space.
+[    0.061810] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.062209] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.062474] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.066060] Fallback order for Node 0: 0 
+[    0.066331] Built 1 zonelists, mobility grouping on.  Total pages: 524157
+[    0.066339] Policy zone: DMA32
+[    0.066601] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.077346] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.089438] Dynamic Preempt: lazy
+[    0.092830] rcu: Preemptible hierarchical RCU implementation.
+[    0.092836] rcu: 	RCU event tracing is enabled.
+[    0.092847] rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+[    0.093020] 	Trampoline variant of Tasks RCU enabled.
+[    0.093024] 	Tracing variant of Tasks RCU enabled.
+[    0.093281] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.093297] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.094433] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.122657] NR_IRQS: 4352, nr_irqs: 456, preallocated irqs: 16
+[    0.131495] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.132484] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.139395] Console: colour VGA+ 80x25
+[    0.142338] printk: console [ttyS0] enabled
+[    0.148734] ACPI: Core revision 20260408
+[    0.153717] clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.160053] APIC: Switch to symmetric I/O mode setup
+[    0.163433] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.168996] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a45000a676, max_idle_ns: 881590435624 ns
+[    0.169649] Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.44 BogoMIPS (lpj=3686224)
+[    0.172531] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+[    0.172586] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+[    0.172869] mitigations: Enabled attack vectors: user_kernel, user_user, SMT mitigations: auto
+[    0.173225] Spectre V2 : Mitigation: Retpolines
+[    0.173457] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.173562] Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+[    0.176254] x86/fpu: x87 FPU will use FXSAVE
+[    0.243804] pid_max: default: 32768 minimum: 301
+[    0.251265] SELinux:  Initializing.
+[    0.255770] VFS: Disk quotas dquot_6.6.0
+[    0.255861] VFS: Dquot-cache hash table entries: 512 (4096 bytes)
+[    0.256519] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.256617] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.267299] VFS: Finished mounting rootfs on nullfs
+[    0.393734] smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+[    0.400626] Performance Events: PMU not available due to virtualization, using software events only.
+[    0.401710] signal: max sigframe size: 1440
+[    0.402517] rcu: Hierarchical SRCU implementation.
+[    0.402567] rcu: 	Max phase no-delay instances is 400.
+[    0.403351] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.407177] smp: Bringing up secondary CPUs ...
+[    0.412041] smpboot: x86: Booting SMP configuration:
+[    0.412097] .... node  #0, CPUs:      #1 #2 #3
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 0 = 3723126
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 4 = 5116128
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 3 = 8162370
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 3 = 4395423
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 0 = 11316637
+[    0.026710] calibrate_delay_direct() dropping min bogoMips estimate 1 = 14500070
+[    0.617089] smp: Brought up 1 node, 4 CPUs
+[    0.617248] smpboot: Total of 4 processors activated (80099.65 BogoMIPS)
+[    0.623709] Memory: 2012616K/2096628K available (20938K kernel code, 2988K rwdata, 8104K rodata, 2932K init, 604K bss, 79700K reserved, 0K cma-reserved)
+[    0.632168] devtmpfs: initialized
+[    0.641693] posixtimers hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    0.641693] futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+[    0.645737] PM: RTC time: 04:23:08, date: 2026-12-31
+[    0.651028] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.653922] audit: initializing netlink subsys (disabled)
+[    0.655788] audit: type=2000 audit(1798690987.497:1): state=initialized audit_enabled=0 res=1
+[    0.658869] thermal_sys: Registered thermal governor 'step_wise'
+[    0.659251] cpuidle: using governor menu
+[    0.662145] PCI: Fatal: No config space access function found
+[    0.662480] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.662527] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.662569] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.662606] mtrr: probably your BIOS does not setup all CPUs.
+[    0.662649] mtrr: corrected configuration.
+[    0.664627] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    0.667324] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.667340] HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.671347] ACPI: Added _OSI(Module Device)
+[    0.671361] ACPI: Added _OSI(Processor Device)
+[    0.671364] ACPI: Added _OSI(Processor Aggregator Device)
+[    0.685549] ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    0.695318] ACPI: \_SB_: platform _OSC: OS support mask [002a7eee]
+[    0.698487] ACPI: Interpreter enabled
+[    0.699593] ACPI: PM: (supports S0 S3 S4 S5)
+[    0.699615] ACPI: Using IOAPIC for interrupt routing
+[    0.701526] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    0.701541] PCI: Using E820 reservations for host bridge windows
+[    0.702273] ACPI: Enabled 2 GPEs in block 00 to 3F
+[    0.711205] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.711511] ACPI Error: Aborting method \_SB.LNKA._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.711600] ACPI Error: Method execution failed \_SB.LNKA._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.711715] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.711729] ACPI Error: Aborting method \_SB.LNKA._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.711743] ACPI Error: Method execution failed \_SB.LNKA._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.711810] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.711823] ACPI Error: Aborting method \_SB.LNKA._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.711952] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.711966] ACPI Error: Aborting method \_SB.LNKB._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.711980] ACPI Error: Method execution failed \_SB.LNKB._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712084] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712097] ACPI Error: Aborting method \_SB.LNKB._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712111] ACPI Error: Method execution failed \_SB.LNKB._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712180] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712192] ACPI Error: Aborting method \_SB.LNKB._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712309] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712323] ACPI Error: Aborting method \_SB.LNKC._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712337] ACPI Error: Method execution failed \_SB.LNKC._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712428] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712440] ACPI Error: Aborting method \_SB.LNKC._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712454] ACPI Error: Method execution failed \_SB.LNKC._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712501] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712512] ACPI Error: Aborting method \_SB.LNKC._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712623] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712636] ACPI Error: Aborting method \_SB.LNKD._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712649] ACPI Error: Method execution failed \_SB.LNKD._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712739] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712751] ACPI Error: Aborting method \_SB.LNKD._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712764] ACPI Error: Method execution failed \_SB.LNKD._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.712810] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712821] ACPI Error: Aborting method \_SB.LNKD._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712926] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.712939] ACPI Error: Aborting method \_SB.LNKE._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.712954] ACPI Error: Method execution failed \_SB.LNKE._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713042] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713054] ACPI Error: Aborting method \_SB.LNKE._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713068] ACPI Error: Method execution failed \_SB.LNKE._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713115] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713126] ACPI Error: Aborting method \_SB.LNKE._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713131] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713131] ACPI Error: Aborting method \_SB.LNKF._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713131] ACPI Error: Method execution failed \_SB.LNKF._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713131] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713131] ACPI Error: Aborting method \_SB.LNKF._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713131] ACPI Error: Method execution failed \_SB.LNKF._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713131] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713131] ACPI Error: Aborting method \_SB.LNKF._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713239] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713253] ACPI Error: Aborting method \_SB.LNKG._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713266] ACPI Error: Method execution failed \_SB.LNKG._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713352] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713363] ACPI Error: Aborting method \_SB.LNKG._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713376] ACPI Error: Method execution failed \_SB.LNKG._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.713421] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713432] ACPI Error: Aborting method \_SB.LNKG._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713532] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.713545] ACPI Error: Aborting method \_SB.LNKH._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.713558] ACPI Error: Method execution failed \_SB.LNKH._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.714169] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.714182] ACPI Error: Aborting method \_SB.LNKH._CRS due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.714196] ACPI Error: Method execution failed \_SB.LNKH._CRS due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.714241] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.714254] ACPI Error: Aborting method \_SB.LNKH._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.720983] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    0.721756] acpi PNP0A08:00: _OSC: OS supports [ASPM ClockPM Segments MSI HPX-Type3]
+[    0.721814] acpi PNP0A08:00: _OSC: not requesting OS control; OS requires [ExtendedConfig ASPM ClockPM MSI]
+[    0.723476] acpi PNP0A08:00: MMCONFIG is disabled, can't access extended configuration space under this bridge
+[    0.725749] PCI host bridge to bus 0000:00
+[    0.725877] pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    0.725949] pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    0.725953] pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+[    0.725973] pci_bus 0000:00: root bus resource [mem 0x80000000-0xafffffff window]
+[    0.725977] pci_bus 0000:00: root bus resource [mem 0xc0000000-0xfebfffff window]
+[    0.725980] pci_bus 0000:00: root bus resource [mem 0x100000000-0x8ffffffff window]
+[    0.726055] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.726156] acpi PNP0A08:00: OS native features: SHPCHotplug- PCIeHotplug- PME- AER- DPC- LTR-
+[    0.728678] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.728699] ACPI Error: Aborting method \_SB.LNKA._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.728764] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.728777] ACPI Error: Aborting method \_SB.LNKB._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.728826] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.728838] ACPI Error: Aborting method \_SB.LNKC._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.728886] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.728897] ACPI Error: Aborting method \_SB.LNKD._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.728944] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.728955] ACPI Error: Aborting method \_SB.LNKE._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.729000] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.729010] ACPI Error: Aborting method \_SB.LNKF._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.729056] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.729066] ACPI Error: Aborting method \_SB.LNKG._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.729140] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.729153] ACPI Error: Aborting method \_SB.LNKH._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.729395] ACPI: PCI: Interrupt link GSIA configured for IRQ 16
+[    0.729461] ACPI: PCI: Interrupt link GSIB configured for IRQ 17
+[    0.729495] ACPI: PCI: Interrupt link GSIC configured for IRQ 18
+[    0.729524] ACPI: PCI: Interrupt link GSID configured for IRQ 19
+[    0.729553] ACPI: PCI: Interrupt link GSIE configured for IRQ 20
+[    0.729582] ACPI: PCI: Interrupt link GSIF configured for IRQ 21
+[    0.729609] ACPI: PCI: Interrupt link GSIG configured for IRQ 22
+[    0.729637] ACPI: PCI: Interrupt link GSIH configured for IRQ 23
+[    0.732034] iommu: Default domain type: Translated
+[    0.732049] iommu: DMA domain TLB invalidation policy: lazy mode
+[    0.736302] SCSI subsystem initialized
+[    0.738081] ACPI: bus type USB registered
+[    0.738629] usbcore: registered new interface driver usbfs
+[    0.738957] usbcore: registered new interface driver hub
+[    0.739025] usbcore: registered new device driver usb
+[    0.739275] pps_core: LinuxPPS API ver. 1 registered
+[    0.739281] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.739304] PTP clock support registered
+[    0.741380] Advanced Linux Sound Architecture Driver Initialized.
+[    0.750255] NetLabel: Initializing
+[    0.750263] NetLabel:  domain hash size = 128
+[    0.750269] NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    0.750952] NetLabel:  unlabeled traffic allowed by default
+[    0.754471] PCI: Using ACPI for IRQ routing
+[    0.754527] PCI: System does not support PCI
+[    0.756151] vgaarb: loaded
+[    0.757009] hpet: 3 channels of 0 reserved for per-cpu timers
+[    0.757216] hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+[    0.757267] hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+[    0.761499] clocksource: Switched to clocksource tsc-early
+[    0.764688] acpi PNP0C01:00: Reserved [mem 0xb0000000-0xbfffffff]
+[    0.764924] pnp: PnP ACPI init
+[    0.766443] ACPI: IRQ 4 override to edge(!), high(!)
+[    0.766574] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766596] ACPI Error: Aborting method \_SB.LNKA._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766616] ACPI Error: Method execution failed \_SB.LNKA._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.766672] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766685] ACPI Error: Aborting method \_SB.LNKB._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766699] ACPI Error: Method execution failed \_SB.LNKB._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.766745] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766757] ACPI Error: Aborting method \_SB.LNKC._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766770] ACPI Error: Method execution failed \_SB.LNKC._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.766815] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766826] ACPI Error: Aborting method \_SB.LNKD._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766839] ACPI Error: Method execution failed \_SB.LNKD._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.766882] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766892] ACPI Error: Aborting method \_SB.LNKE._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766905] ACPI Error: Method execution failed \_SB.LNKE._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.766947] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.766958] ACPI Error: Aborting method \_SB.LNKF._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.766971] ACPI Error: Method execution failed \_SB.LNKF._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.767011] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.767022] ACPI Error: Aborting method \_SB.LNKG._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.767035] ACPI Error: Method execution failed \_SB.LNKG._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.767077] ACPI Error: AE_ERROR, During region initialization: [PCI_Config] (20260408/evregion-204)
+[    0.767087] ACPI Error: Aborting method \_SB.LNKH._STA due to previous error (AE_ERROR) (20260408/psparse-543)
+[    0.767100] ACPI Error: Method execution failed \_SB.LNKH._STA due to previous error (AE_ERROR) (20260408/uteval-68)
+[    0.767338] pnp: PnP ACPI: found 4 devices
+[    0.782640] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    0.783477] NET: Registered PF_INET protocol family
+[    0.784766] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.791115] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.791191] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.791260] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.791488] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.791657] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.792226] UDP hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.793915] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.796865] RPC: Registered named UNIX socket transport module.
+[    0.796912] RPC: Registered udp transport module.
+[    0.796922] RPC: Registered tcp transport module.
+[    0.796930] RPC: Registered tcp-with-tls transport module.
+[    0.796937] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.799452] pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+[    0.799478] pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+[    0.799483] pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+[    0.799488] pci_bus 0000:00: resource 7 [mem 0x80000000-0xafffffff window]
+[    0.799492] pci_bus 0000:00: resource 8 [mem 0xc0000000-0xfebfffff window]
+[    0.799496] pci_bus 0000:00: resource 9 [mem 0x100000000-0x8ffffffff window]
+[    0.799720] PCI: CLS 0 bytes, default 64
+[    0.803786] Unpacking initramfs...
+[    0.811322] Initialise system trusted keyrings
+[    0.811484] Freeing initrd memory: 4K
+[    0.813289] workingset: timestamp_bits=56 (anon: 51) max_order=19 bucket_order=0 (anon: 0)
+[    0.816530] NFS: Registering the id_resolver key type
+[    0.816695] Key type id_resolver registered
+[    0.816711] Key type id_legacy registered
+[    0.816848] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.817278] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.817856] 9p: Installing v9fs 9p2000 file system support
+[    0.822831] Key type asymmetric registered
+[    0.823059] Asymmetric key parser 'x509' registered
+[    0.823158] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 251)
+[    0.823691] io scheduler mq-deadline registered
+[    0.823725] io scheduler kyber registered
+[    0.826583] input: Power Button as /devices/platform/LNXPWRBN:00/input/input0
+[    0.827658] ACPI: button: Power Button [PWRF]
+[    0.831774] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.834650] 00:03: ttyS0 I/O:0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    0.840010] Non-volatile memory driver v1.3
+[    0.840854] ACPI: bus type drm_connector registered
+[    0.855991] loop: module loaded
+[    0.857744] e100: Intel(R) PRO/100 Network Driver
+[    0.857752] e100: Copyright(c) 1999-2006 Intel Corporation
+[    0.857782] e1000: Intel(R) PRO/1000 Network Driver
+[    0.857786] e1000: Copyright (c) 1999-2006 Intel Corporation.
+[    0.857821] e1000e: Intel(R) PRO/1000 Network Driver
+[    0.857825] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+[    0.857853] sky2: driver version 1.30
+[    0.859589] usbcore: registered new interface driver usblp
+[    0.859841] usbcore: registered new interface driver usb-storage
+[    0.860337] i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+[    0.862614] serio: i8042 KBD port at 0x60,0x64 irq 1
+[    0.862820] serio: i8042 AUX port at 0x60,0x64 irq 12
+[    0.865044] rtc_cmos PNP0B00:00: RTC can wake from S4
+[    0.867505] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+[    0.867771] rtc_cmos PNP0B00:00: registered as rtc0
+[    0.868596] rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+[    0.869788] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[    0.870267] hid: raw HID events driver (C) Jiri Kosina
+[    0.871199] usbcore: registered new interface driver usbhid
+[    0.871218] usbhid: USB HID core driver
+[    0.876995] nf_conntrack_irc: The irc conntrack helper is scheduled for removal.
+[    0.876995] Please contact the netfilter-devel mailing list if you still need this.
+[    0.878379] Initializing XFRM netlink socket
+[    0.878752] NET: Registered PF_INET6 protocol family
+[    0.885328] Segment Routing with IPv6
+[    0.885507] In-situ OAM (IOAM) with IPv6
+[    0.886474] NET: Registered PF_PACKET protocol family
+[    0.887798] 9pnet: Installing 9P2000 support
+[    0.888033] Key type dns_resolver registered
+[    0.890452] input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+[    0.891130] IPI shorthand broadcast: enabled
+[    0.902040] sched_clock: Marking stable (876147080, 25710544)->(1139906565, -238048941)
+[    0.903727] registered taskstats version 1
+[    0.903755] Loading compiled-in X.509 certificates
+[    0.908702] Demotion targets for Node 0: null
+[    0.911094] PM:   Magic number: 6:612:364
+[    0.911180] msr msr3: hash matches
+[    0.911409] netconsole: network logging started
+[    0.912239] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    0.921428] kworker/u16:4 (66) used greatest stack depth: 14456 bytes left
+[    0.927708] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    0.927979] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    0.929235] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[    0.929443] cfg80211: failed to load regulatory.db
+[    1.116947] ALSA device list:
+[    1.116980]   No soundcards found.
+[    1.197102] Freeing unused kernel image (initmem) memory: 2932K
+[    1.197208] Write protecting the kernel read-only data: 30720k
+[    1.198973] Freeing unused kernel image (text/rodata gap) memory: 1588K
+[    1.199211] Freeing unused kernel image (rodata/data gap) memory: 88K
+[    1.257712] x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    1.257862] Run /init as init process
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown
