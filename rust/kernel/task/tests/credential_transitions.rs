@@ -112,3 +112,75 @@ fn init_cred_has_exact_full_set_and_pool_slots_fail_closed() {
     assert_eq!(cred.cap_permitted, task::CAP_FULL_SET);
     assert_eq!(cred.caps & !task::CAP_VALID_MASK, 0);
 }
+
+#[test]
+fn setresuid_split_saved_and_denied_transitions() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+
+    assert_eq!(task::set_current_resuid(0, 100, 200), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (0, 100, 200, 100)
+    );
+    assert_eq!((cred.caps, cred.cap_permitted), (0, task::CAP_FULL_SET));
+
+    assert_eq!(task::set_current_resuid(u32::MAX, 0, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!((cred.uid, cred.euid, cred.suid, cred.fsuid), (0, 0, 200, 0));
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_resuid(100, 200, 300), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (100, 200, 300, 200)
+    );
+    assert_eq!((cred.caps, cred.cap_permitted, cred.cap_ambient), (0, 0, 0));
+
+    assert_eq!(task::set_current_resuid(u32::MAX, 300, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (100, 300, 300, 300)
+    );
+
+    for (ruid, euid, suid) in [
+        (200, u32::MAX, u32::MAX),
+        (u32::MAX, 400, u32::MAX),
+        (u32::MAX, u32::MAX, 400),
+    ] {
+        assert_eq!(
+            task::set_current_resuid(ruid, euid, suid),
+            Err(task::CredentialError::PermissionDenied)
+        );
+        let after = task::current_cred().unwrap();
+        assert_eq!(
+            (after.uid, after.euid, after.suid, after.fsuid),
+            (100, 300, 300, 300)
+        );
+    }
+
+    assert_eq!(task::set_current_resuid(u32::MAX, 300, u32::MAX), Ok(()));
+    assert_eq!(
+        task::set_current_resuid(u32::MAX, u32::MAX, u32::MAX),
+        Ok(())
+    );
+    assert_eq!(task::set_current_resuid(300, u32::MAX, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (300, 300, 300, 300)
+    );
+
+    assert_eq!(
+        task::set_current_resuid(0, u32::MAX, u32::MAX),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.uid, after.euid, after.suid, after.fsuid),
+        (300, 300, 300, 300)
+    );
+}

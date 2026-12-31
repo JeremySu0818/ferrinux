@@ -1,8 +1,8 @@
 # Credential transition prerequisites
 
-Status: bounded setuid/setgid transition implementation under target
-verification; no general credential, user-namespace, or runtime parity is
-claimed.
+Status: bounded initial-namespace setuid/setgid/setresuid transition
+implementation under target verification; no general credential,
+user-namespace, or runtime parity is claimed.
 
 The socket credential producer is limited to the initial user namespace and the
 published init task.  A live unprivileged control uses the real per-task
@@ -21,11 +21,18 @@ shows the required state and ordering:
 effective, saved, and filesystem GIDs; an unprivileged call may select the real
 or saved GID for the effective/filesystem IDs, with `EPERM` otherwise.
 
+`setresuid` additionally implements the three-ID sentinel domain, the no-op
+check before permission checks, independent real/effective/saved new-ID tests,
+and `fsuid = euid` followed by the same capability fixup.  Its live probe and
+pre-implementation `ENOSYS` control are under
+`docs/evidence/smp-locking/setresuid-20261231/`.  `setresgid`, `getresuid`, and
+`getresgid` remain separate work.
+
 The shared `Cred` model lives in the lower-level task crate and includes
 real/effective/saved/filesystem IDs plus permitted, effective, and ambient
 capability sets.  `Task` and `TaskIdentity` carry that credential, and guarded
-`current_task_mut()` provides copy-then-commit transitions over one credential
-snapshot.  Only the separately published init task receives `init_cred`; other
+`current_task_mut()` provides copy-then-commit transitions with revalidation
+under the guard.  Only the separately published init task receives `init_cred`; other
 task slots fail closed until a real producer exists.  `CAP_FULL_SET` is the
 pinned `CAP_VALID_MASK` (bits 0 through `CAP_LAST_CAP`), not all 64 bits.
 `cap_emulate_setxuid` clears capabilities on a root-to-nonroot UID drop and
@@ -38,5 +45,5 @@ exec credential changes, LSM/audit effects, and general runtime parity remain
 separate gates.  The bounded model still omits `prepare_creds` allocation,
 `set_user`/ucounts/nproc accounting, securebits/keep-caps variations, and LSM/audit
 hooks.  Those paths, user-namespace creation/mapping, exec credential changes,
-and `setresuid`/`setresgid` remain open; no full `__sys_setuid`/`__sys_setgid`
-parity is claimed.
+and `setresgid`/`getresuid`/`getresgid` remain open; no full
+`__sys_setuid`/`__sys_setgid`/`__sys_setresuid` parity is claimed.

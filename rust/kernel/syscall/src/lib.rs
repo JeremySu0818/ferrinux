@@ -53,6 +53,7 @@ pub const SYS_EXIT: u64 = 60;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
+pub const SYS_SETRESUID: u64 = 117;
 pub const SYS_GETGID: u64 = 104;
 pub const SYS_GETPPID: u64 = 110;
 pub const SYS_GETTID: u64 = 186;
@@ -178,6 +179,9 @@ pub trait SyscallSink {
     fn setgid(&mut self, _gid: u32) -> i64 {
         -(ENOSYS as i64)
     }
+    fn setresuid(&mut self, _ruid: u32, _euid: u32, _suid: u32) -> i64 {
+        -(ENOSYS as i64)
+    }
 
     /// Current real/effective IDs supplied by the task credential producer.
     /// Defaults preserve the init-only host fixtures; the payload overrides them.
@@ -275,6 +279,7 @@ pub fn dispatch(
         SYS_GETTID => 1,
         SYS_SETUID => sink.setuid(args[0] as u32),
         SYS_SETGID => sink.setgid(args[0] as u32),
+        SYS_SETRESUID => sink.setresuid(args[0] as u32, args[1] as u32, args[2] as u32),
         SYS_GETUID => sink.uid() as i64,
         SYS_GETGID => sink.gid() as i64,
         // The init task has no parent.

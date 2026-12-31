@@ -1,0 +1,8 @@
+# setresuid matrix job 229bfd8e21c5; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/setresuid-20261231/matrix-logs.tar.gz
+# archive sha256: 985a2a1a924476c2fc252a725085b628d5736d164282344e42f47ed3f751a77f
+# extracted root: /tmp/opencode/matrix-setresuid
+# expected image: 05f9c2cb202a420b441b2cb6eaaf9bb1fe8c78204c2891b9c0765be34ebb4af5
+# validator: docs/evidence/smp-locking/setresuid-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS

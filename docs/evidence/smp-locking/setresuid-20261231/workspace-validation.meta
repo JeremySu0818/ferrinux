@@ -1,0 +1,8 @@
+# staged-input setresuid workspace exercise
+# raw log: docs/evidence/smp-locking/setresuid-20261231/workspace.log.gz
+# base: 4c7cc3b88c95b7f5e089765d890c1c6bdac0738f
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# input records exactly match git diff --cached --raw --no-abbrev -- rust tools tests
+# 398 result groups; 2426 passed; 0 failed; 0 ignored; exit 0
+# workspace log sha256: 79f6ddcf4492ecfcaac0b2cf42f1161e59c10e21f1a22243a5e9433663ba4f18
+# result: WORKSPACE-EVIDENCE-VALIDATE-PASS

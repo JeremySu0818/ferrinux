@@ -228,6 +228,69 @@ pub fn set_current_uid(uid: u32) -> Result<(), CredentialError> {
     Ok(())
 }
 
+/// `uid_valid(make_kuid(initial_namespace, id))` for the bounded namespace.
+fn valid_initial_uid(uid: u32) -> bool {
+    uid != u32::MAX
+}
+
+/// Validate a `setresuid` request and decide whether it needs a commit.
+/// The no-op check deliberately precedes the capability check, as in Linux.
+fn resuid_commit_needed(
+    old: &Cred,
+    ruid: u32,
+    euid: u32,
+    suid: u32,
+) -> Result<bool, CredentialError> {
+    if old.user_ns.id != 0
+        || (ruid != u32::MAX && !valid_initial_uid(ruid))
+        || (euid != u32::MAX && !valid_initial_uid(euid))
+        || (suid != u32::MAX && !valid_initial_uid(suid))
+    {
+        return Err(CredentialError::InvalidId);
+    }
+    if (ruid == u32::MAX || ruid == old.uid)
+        && (euid == u32::MAX || (euid == old.euid && euid == old.fsuid))
+        && (suid == u32::MAX || suid == old.suid)
+    {
+        return Ok(false);
+    }
+    let ruid_new = ruid != u32::MAX && ruid != old.uid && ruid != old.euid && ruid != old.suid;
+    let euid_new = euid != u32::MAX && euid != old.uid && euid != old.euid && euid != old.suid;
+    let suid_new = suid != u32::MAX && suid != old.uid && suid != old.euid && suid != old.suid;
+    if (ruid_new || euid_new || suid_new) && !ns_capable(old, old.user_ns, CAP_SETUID) {
+        return Err(CredentialError::PermissionDenied);
+    }
+    Ok(true)
+}
+
+/// `__sys_setresuid` for the initial namespace.  The decision is repeated on
+/// the guarded credential so a changed task cannot commit a stale plan.
+pub fn set_current_resuid(ruid: u32, euid: u32, suid: u32) -> Result<(), CredentialError> {
+    let old = current_cred().map_err(credential_error)?;
+    if !resuid_commit_needed(&old, ruid, euid, suid)? {
+        return Ok(());
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if !resuid_commit_needed(&old, ruid, euid, suid)? {
+        return Ok(());
+    }
+    let mut new = old;
+    if ruid != u32::MAX {
+        new.uid = ruid;
+    }
+    if euid != u32::MAX {
+        new.euid = euid;
+    }
+    if suid != u32::MAX {
+        new.suid = suid;
+    }
+    new.fsuid = new.euid;
+    fix_setuid_capabilities(&mut new, &old);
+    task.cred = new;
+    Ok(())
+}
+
 /// `__sys_setgid` with the analogous saved-ID and commit rules.
 pub fn set_current_gid(gid: u32) -> Result<(), CredentialError> {
     if !init_published() {
