@@ -3,11 +3,12 @@
 //! `vfs_open` / `do_dentry_open`.
 
 use super::dentry::DentryTable;
-use super::inode::InodeTable;
+use super::inode::{Inode, InodeTable};
 use super::mount::Path;
+use super::permission::{generic_permission, inode_owner_or_capable, Cred};
 use super::{
-    EEXIST, EFTYPE, EINVAL, EISDIR, ENOENT, ENOMEM, FMODE_CREATED, FMODE_NONOTIFY, FMODE_OPENED,
-    FMODE_PATH,
+    EEXIST, EFTYPE, EINVAL, EISDIR, ENOENT, ENOMEM, ENOTDIR, EPERM, FMODE_CREATED, FMODE_NONOTIFY,
+    FMODE_OPENED, FMODE_PATH, MAY_APPEND, MAY_OPEN, MAY_READ, MAY_WRITE,
 };
 
 /// `O_*` flags (uapi/asm-generic/fcntl.h).
@@ -19,14 +20,46 @@ pub const O_CREAT: u32 = 1 << 6;
 pub const O_EXCL: u32 = 1 << 7;
 pub const O_NOCTTY: u32 = 1 << 8;
 pub const O_TRUNC: u32 = 1 << 9;
+pub const O_APPEND: u32 = 1 << 10;
+pub const O_NONBLOCK: u32 = 1 << 11;
+pub const O_DSYNC: u32 = 1 << 12;
+pub const FASYNC: u32 = 1 << 13;
 pub const O_DIRECT: u32 = 1 << 14;
+pub const O_LARGEFILE: u32 = 1 << 15;
+pub const O_DIRECTORY: u32 = 1 << 16;
+pub const O_NOFOLLOW: u32 = 1 << 17;
+pub const O_NOATIME: u32 = 1 << 18;
+pub const O_CLOEXEC: u32 = 1 << 19;
+pub const __O_SYNC: u32 = 1 << 20;
 pub const O_PATH: u32 = 1 << 21;
 /// `__O_TMPFILE` (uapi/asm-generic/fcntl.h).
 pub const __O_TMPFILE: u32 = 1 << 22;
-pub const O_APPEND: u32 = 1 << 10;
-pub const O_NONBLOCK: u32 = 1 << 11;
-pub const O_NOATIME: u32 = 1 << 18;
+pub const O_EMPTYPATH: u32 = 1 << 26;
 pub const __O_REGULAR: u32 = 1 << 30;
+
+/// `VALID_OPEN_FLAGS` (`include/linux/fcntl.h:10-14`).
+pub const VALID_OPEN_FLAGS: u32 = O_ACCMODE
+    | O_CREAT
+    | O_EXCL
+    | O_NOCTTY
+    | O_TRUNC
+    | O_APPEND
+    | O_NONBLOCK
+    | __O_SYNC
+    | O_DSYNC
+    | FASYNC
+    | O_DIRECT
+    | O_LARGEFILE
+    | O_DIRECTORY
+    | O_NOFOLLOW
+    | O_NOATIME
+    | O_CLOEXEC
+    | O_PATH
+    | __O_TMPFILE
+    | O_EMPTYPATH;
+
+/// `O_PATH_FLAGS` (`fs/open.c:1184`).
+pub const O_PATH_FLAGS: u32 = O_DIRECTORY | O_NOFOLLOW | O_PATH | O_CLOEXEC | O_EMPTYPATH;
 
 /// `struct file` value model.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -323,4 +356,80 @@ pub fn dentry_open<S: FileStore>(
 /// O_ACCMODE 0 → READ, 1 → WRITE, 2 → READ|WRITE, 3 → neither.
 pub fn fmode_from_acc_mode(acc: u32) -> u32 {
     acc.wrapping_add(1) & O_ACCMODE
+}
+
+/// `ACC_MODE(x)` (`include/linux/fs.h:3578`) plus `O_TRUNC` (`MAY_WRITE`) and
+/// `O_APPEND` (`MAY_APPEND`) from `build_open_flags` (`fs/open.c:1207,1305-1310`).
+pub const fn acc_mode_from_open_flags(flags: u32) -> u32 {
+    if flags & O_PATH != 0 {
+        return 0;
+    }
+    let mut acc = match flags & O_ACCMODE {
+        O_RDONLY => MAY_READ,
+        O_WRONLY => MAY_WRITE,
+        O_RDWR | O_ACCMODE => MAY_READ | MAY_WRITE,
+        _ => 0,
+    };
+    if flags & O_TRUNC != 0 {
+        acc |= MAY_WRITE;
+    }
+    if flags & O_APPEND != 0 {
+        acc |= MAY_APPEND;
+    }
+    acc
+}
+
+/// `SYSCALL_DEFINE3(open)` + `build_open_how` + `build_open_flags`
+/// (`fs/open.c:1186-1293,1425-1431`) on x86-64 (`force_o_largefile() == true`).
+///
+/// Narrows `raw_flags` to C `int`, masks unknown bits with `VALID_OPEN_FLAGS`,
+/// strips non-`O_PATH_FLAGS` under `O_PATH`, rejects `O_DIRECTORY | O_CREAT`
+/// and invalid `__O_TMPFILE` combinations with `-EINVAL`, and implies
+/// `O_DSYNC` from `__O_SYNC`.
+pub fn normalize_open_flags(raw_flags: u64) -> Result<u32, i32> {
+    let mut flags = ((raw_flags as u32) | O_LARGEFILE) & VALID_OPEN_FLAGS;
+    if flags & O_PATH != 0 {
+        flags &= O_PATH_FLAGS;
+        return Ok(flags);
+    }
+    if flags & (O_DIRECTORY | O_CREAT) == (O_DIRECTORY | O_CREAT) {
+        return Err(-EINVAL);
+    }
+    if flags & __O_TMPFILE != 0 {
+        let base_acc = match flags & O_ACCMODE {
+            O_RDONLY => MAY_READ,
+            O_WRONLY => MAY_WRITE,
+            O_RDWR | O_ACCMODE => MAY_READ | MAY_WRITE,
+            _ => 0,
+        };
+        if flags & O_DIRECTORY == 0 || base_acc & MAY_WRITE == 0 {
+            return Err(-EINVAL);
+        }
+    }
+    if flags & __O_SYNC != 0 {
+        flags |= O_DSYNC;
+    }
+    Ok(flags)
+}
+
+/// Validate opening an existing regular file with normalized `flags` against
+/// `cred` and `inode`: `O_DIRECTORY` -> `-ENOTDIR`, `O_CREAT | O_EXCL` ->
+/// `-EEXIST`, `generic_permission(..., MAY_OPEN | acc_mode)` -> `-EACCES`, and
+/// `O_NOATIME` -> `-EPERM` (`fs/namei.c:4237-4310,4788-4850`).
+pub fn check_regular_open(cred: &Cred, inode: &Inode, flags: u32) -> i32 {
+    if flags & O_DIRECTORY != 0 {
+        return -ENOTDIR;
+    }
+    if flags & (O_CREAT | O_EXCL) == (O_CREAT | O_EXCL) {
+        return -EEXIST;
+    }
+    let acc_mode = acc_mode_from_open_flags(flags);
+    let err = generic_permission(cred, inode, MAY_OPEN | acc_mode);
+    if err != 0 {
+        return err;
+    }
+    if flags & O_NOATIME != 0 && !inode_owner_or_capable(cred, inode) {
+        return -EPERM;
+    }
+    0
 }

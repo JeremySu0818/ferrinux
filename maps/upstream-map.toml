@@ -1392,12 +1392,12 @@ evidence = ["docs/evidence/smp-locking/write-null-20261231/", "dist/build-record
 
 [[unit]]
 id = "init-read-validation"
-upstream = ["fs/read_write.c:556-585,707-728", "fs/file_table.c:200-206", "include/linux/fs.h:3578-3580", "arch/x86/include/asm/uaccess_64.h:98-107"]
-symbols = ["ksys_read", "vfs_read", "init_file", "OPEN_FMODE", "__access_ok"]
-rust = ["rust/kernel/syscall/src/lib.rs", "rust/fs/core/src/open.rs (fmode_from_acc_mode)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::read, InitSyscallSink::write)", "rust/arch/x86/mm/src/lib.rs (access_ok)"]
-status = "partial-model (init archive read/write OPEN_FMODE derivation, range validation and u32 fd narrowing. Partial copy across faults, console read, O_PATH, VFS accounting and concurrent fd ownership remain open)"
+upstream = ["fs/read_write.c:556-585,707-728", "fs/file_table.c:200-206", "fs/open.c:1184-1315,1425-1431", "fs/namei.c:4237-4310,4788-4850", "include/linux/fcntl.h:10-14", "include/linux/fs.h:3578-3580", "arch/x86/include/asm/uaccess_64.h:98-107"]
+symbols = ["ksys_read", "vfs_read", "init_file", "OPEN_FMODE", "ACC_MODE", "VALID_OPEN_FLAGS", "build_open_how", "build_open_flags", "may_open", "__access_ok"]
+rust = ["rust/kernel/syscall/src/lib.rs", "rust/fs/core/src/open.rs (fmode_from_acc_mode, acc_mode_from_open_flags, normalize_open_flags, check_regular_open)", "rust/fs/core/tests/open.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::open, InitSyscallSink::read, InitSyscallSink::write)", "rust/arch/x86/mm/src/lib.rs (access_ok)"]
+status = "partial-model (init archive open(2) DAC/O_NOATIME/flag normalization (21/21 live Linux match), read/write OPEN_FMODE derivation, range validation and u32 fd narrowing. File creation on missing paths, O_PATH/O_TMPFILE, directory opens, partial copy across faults, console read, VFS accounting and concurrent fd ownership remain open)"
 kconfig = ["CONFIG_X86_64"]
-evidence = ["docs/evidence/smp-locking/read-range-20261231/", "dist/build-record-read-range-20261231.json", "docs/evidence/smp-locking/read-accmode-20261231/", "dist/build-record-read-accmode-20261231.json"]
+evidence = ["docs/evidence/smp-locking/read-range-20261231/", "dist/build-record-read-range-20261231.json", "docs/evidence/smp-locking/read-accmode-20261231/", "dist/build-record-read-accmode-20261231.json", "docs/evidence/smp-locking/open-dac-flags-20261231/", "dist/build-record-open-dac-flags-20261231.json"]
 
 [[unit]]
 id = "init-reboot-validation"

@@ -41144,21 +41144,37 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn open(&mut self, path: *const u8, flags: u64, _mode: u64) -> i64 {
-        const O_ACCMODE: u32 = 3;
-        const O_TRUNC: u32 = 0x200;
-        const O_APPEND: u32 = 0x400;
-        const O_LARGEFILE: u32 = 0x8000;
-        if flags > u32::MAX as u64 {
-            return -i64::from(kernel_syscall::ENOSYS);
-        }
-        let flags = flags as u32;
-        if flags & !(O_ACCMODE | O_TRUNC | O_APPEND | O_LARGEFILE) != 0 {
+        let flags = match fs_core::open::normalize_open_flags(flags) {
+            Ok(flags) => flags,
+            Err(error) => return i64::from(error),
+        };
+        if flags & (fs_core::open::O_PATH | fs_core::open::__O_TMPFILE | fs_core::open::O_EMPTYPATH)
+            != 0
+        {
             return -i64::from(kernel_syscall::ENOSYS);
         }
         let file = match Self::lookup_user_file(path) {
             Ok(file) => file,
-            Err(error) => return error,
+            Err(error) => {
+                if error == -i64::from(kernel_syscall::ENOENT)
+                    && flags & fs_core::open::O_CREAT != 0
+                {
+                    return -i64::from(kernel_syscall::ENOSYS);
+                }
+                return error;
+            }
         };
+        let inode = fs_core::inode::Inode {
+            i_mode: file.mode,
+            i_uid: file.uid,
+            i_gid: file.gid,
+            ..Default::default()
+        };
+        let cred = f_current_cred();
+        let perm = fs_core::open::check_regular_open(&cred, &inode, flags);
+        if perm != 0 {
+            return i64::from(perm);
+        }
         let inode_id = file.inode_id;
         let fd = match Self::allocate_fd() {
             Ok(fd) => fd,
@@ -41178,7 +41194,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             pos: 0,
             flags,
         });
-        if flags & O_TRUNC != 0 {
+        if flags & fs_core::open::O_TRUNC != 0 {
             if let Err(error) = Self::truncate_data(inode_id, 0) {
                 files[slot] = None;
                 return error as i64;

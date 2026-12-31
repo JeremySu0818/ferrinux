@@ -11,14 +11,14 @@ TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35
 
 Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
 
-Syscall/ELF/TSS/Signal/FADT/Socket fixes: `a24149de…`..`14249363…` match Linux (20/20 SKB).
-Netlink caps `15de6caa…`: 14/14 NLS + A=84 match Linux, workspace b46b37de8da3 (2609), Q35 8799888ddf7f 20/20. Next fix init open(2) DAC & flags.
+Syscall/ELF/TSS/Signal/FADT/Socket/Netlink fixes: `a24149de…`..`15de6caa…` match Linux (20/20 SKB, 14/14 NLS).
+Open DAC/flags `1bb8e03d…`: 21/21 OPN match Linux, workspace be5ac5126f49 (2611), Q35 d79bc8a0329b 20/20. Next fix mark_rodata_ro start bound.
 Early loglevel `91e07a19…`: workspace/Q35 pass; full `loglevel=6` open.
 
 Other: cmdline, blacklist, init options, nosave/mem trim, VT8237, credentials/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
 
 ```sh
-python3 tools/tests/context.py smp fs/open.c:1185-1300 rust/fs/core/src/permission.rs:1-120 rust/arch/x86/kernel/kernel-x86-64/src/main.rs:41100-41180
+python3 tools/tests/context.py smp arch/x86/mm/init_64.c:1355-1405 rust/arch/x86/mm/src/lib.rs:155-205 rust/arch/x86/mm/tests/mm_cells.rs:1-80
 ```
 
 Jobs: docs/engineering/job-delivery.md.

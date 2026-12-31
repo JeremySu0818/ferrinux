@@ -207,7 +207,9 @@
         "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/",
         "docs/evidence/smp-locking/initramfs-write-modes-20261231/",
         "docs/evidence/smp-locking/initramfs-truncation-20261231/",
-        "docs/evidence/smp-locking/initramfs-noinit-20261231/"
+        "docs/evidence/smp-locking/initramfs-noinit-20261231/",
+        "docs/evidence/smp-locking/open-dac-flags-20261231/",
+        "dist/build-record-open-dac-flags-20261231.json"
       ]
     },
     "net": {

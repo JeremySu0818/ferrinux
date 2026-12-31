@@ -180,3 +180,102 @@ fn directory_guard_check() {
     inodes.get_mut(reg).unwrap().i_mode = S_IFREG | 0o644;
     assert_eq!(lookup_directory_check(inodes.get(reg).unwrap()), -20);
 }
+
+#[test]
+fn normalize_open_flags_matches_linux_open_how_and_validation() {
+    // Upper 32 bits ignored (C int narrowing) and unknown bits masked off;
+    // O_LARGEFILE forced on x86-64.
+    assert_eq!(
+        normalize_open_flags((1u64 << 32) | 0x8000_0000 | u64::from(O_RDONLY)),
+        Ok(O_LARGEFILE)
+    );
+    assert_eq!(
+        normalize_open_flags(u64::from(O_DIRECTORY | O_CREAT)),
+        Err(-EINVAL)
+    );
+    assert_eq!(normalize_open_flags(u64::from(__O_TMPFILE)), Err(-EINVAL));
+    assert_eq!(
+        normalize_open_flags(u64::from(__O_TMPFILE | O_DIRECTORY)),
+        Err(-EINVAL)
+    );
+    assert_eq!(
+        normalize_open_flags(u64::from(__O_TMPFILE | O_DIRECTORY | O_RDWR)),
+        Ok(__O_TMPFILE | O_DIRECTORY | O_RDWR | O_LARGEFILE)
+    );
+    assert_eq!(
+        normalize_open_flags(u64::from(__O_SYNC)),
+        Ok(__O_SYNC | O_DSYNC | O_LARGEFILE)
+    );
+    assert_eq!(
+        normalize_open_flags(u64::from(O_PATH | O_TRUNC | O_WRONLY | O_CLOEXEC)),
+        Ok(O_PATH | O_CLOEXEC)
+    );
+}
+
+#[test]
+fn acc_mode_and_regular_open_enforce_dac_and_flags() {
+    assert_eq!(acc_mode_from_open_flags(O_RDONLY), MAY_READ);
+    assert_eq!(acc_mode_from_open_flags(O_WRONLY), MAY_WRITE);
+    assert_eq!(acc_mode_from_open_flags(O_RDWR), MAY_READ | MAY_WRITE);
+    assert_eq!(acc_mode_from_open_flags(O_ACCMODE), MAY_READ | MAY_WRITE);
+    assert_eq!(
+        acc_mode_from_open_flags(O_RDONLY | O_TRUNC),
+        MAY_READ | MAY_WRITE
+    );
+    assert_eq!(
+        acc_mode_from_open_flags(O_WRONLY | O_APPEND),
+        MAY_WRITE | MAY_APPEND
+    );
+
+    let root = fs_core::permission::Cred::root();
+    let unpriv = fs_core::permission::Cred::new(1000, 1000);
+
+    let pub_inode = fs_core::inode::Inode {
+        i_mode: S_IFREG | 0o644,
+        i_uid: 0,
+        i_gid: 0,
+        ..Default::default()
+    };
+    let secret_inode = fs_core::inode::Inode {
+        i_mode: S_IFREG | 0o600,
+        i_uid: 0,
+        i_gid: 0,
+        ..Default::default()
+    };
+    let ro_owned = fs_core::inode::Inode {
+        i_mode: S_IFREG | 0o444,
+        i_uid: 1000,
+        i_gid: 1000,
+        ..Default::default()
+    };
+
+    assert_eq!(check_regular_open(&root, &pub_inode, O_DIRECTORY), -ENOTDIR);
+    assert_eq!(
+        check_regular_open(&root, &pub_inode, O_CREAT | O_EXCL),
+        -EEXIST
+    );
+    assert_eq!(check_regular_open(&root, &secret_inode, O_RDONLY), 0);
+    assert_eq!(
+        check_regular_open(&unpriv, &secret_inode, O_RDONLY),
+        -EACCES
+    );
+    assert_eq!(check_regular_open(&unpriv, &pub_inode, O_WRONLY), -EACCES);
+    assert_eq!(check_regular_open(&unpriv, &pub_inode, O_RDWR), -EACCES);
+    assert_eq!(check_regular_open(&unpriv, &pub_inode, O_ACCMODE), -EACCES);
+    assert_eq!(
+        check_regular_open(&unpriv, &pub_inode, O_RDONLY | O_TRUNC),
+        -EACCES
+    );
+    assert_eq!(
+        check_regular_open(&unpriv, &pub_inode, O_RDONLY | O_NOATIME),
+        -EPERM
+    );
+    assert_eq!(
+        check_regular_open(&unpriv, &ro_owned, O_RDONLY | O_NOATIME),
+        0
+    );
+    assert_eq!(
+        check_regular_open(&unpriv, &ro_owned, O_RDONLY | O_TRUNC),
+        -EACCES
+    );
+}
