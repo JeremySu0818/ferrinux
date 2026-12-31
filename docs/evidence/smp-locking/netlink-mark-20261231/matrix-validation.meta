@@ -1,0 +1,9 @@
+# SO_MARK matrix job ed25fba75108; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/netlink-mark-20261231/matrix-logs.tar.gz
+# archive sha256: fff511ba381cb53c17981f93cc570d7139d293b39196a483685c5d3841c0005d
+# extracted root: /tmp/opencode/matrix-mark
+# expected image: 260f0091f04a9baa7af835035134871709f535e7e734b72dc0a71fadc5ad951f
+# validator: docs/evidence/smp-locking/netlink-mark-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# tested inputs: HEAD d794f0c824b10d9c7578751d77dff74f00706b08; live; no unstaged/untracked rust/tools/tests
+# result: MATRIX-VALIDATE-PASS

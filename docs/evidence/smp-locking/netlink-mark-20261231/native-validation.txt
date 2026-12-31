@@ -1,0 +1,9 @@
+release_groups=81
+release_passed=362
+release_failed=0
+release_ignored=0
+release_exit=0
+net_core_clippy_exit=0
+target_clippy_exit=0
+target_clippy_existing_warnings=35
+NATIVE-EVIDENCE-VALIDATE-PASS

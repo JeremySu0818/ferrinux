@@ -1,0 +1,11 @@
+job=4cf3f4a38949
+head=d794f0c824b10d9c7578751d77dff74f00706b08
+reference=d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+groups=400
+passed=2435
+failed=0
+ignored=0
+exit=0
+input_identities_match=true
+workspace_log_sha256=2f16fdf1c8d5d4d0e1a442d77b84ac881b57c78e240c82383226c4f4599b2b41
+WORKSPACE-EVIDENCE-VALIDATE-PASS

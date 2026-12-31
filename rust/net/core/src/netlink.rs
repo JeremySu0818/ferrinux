@@ -26,6 +26,7 @@ pub const SO_SELECT_ERR_QUEUE: u32 = 45;
 pub const SO_BUF_LOCK: u32 = 72;
 pub const SO_RCVMARK: u32 = 75;
 pub const SO_RCVPRIORITY: u32 = 82;
+pub const SO_MARK: u32 = 36;
 pub const SO_PEEK_OFF: u32 = 42;
 pub const SO_BUSY_POLL: u32 = 46;
 pub const SO_PREFER_BUSY_POLL: u32 = 69;
@@ -345,6 +346,8 @@ pub struct UserNetlinkSocket {
     /// `sk_priority` as a u32 bit pattern and `SOCK_DBG`.
     pub priority: u32,
     pub debug: bool,
+    /// `sk_mark`, stored with the input's u32 bit pattern.
+    pub mark: u32,
     /// `sock_net(sk)->user_ns`; initial namespace at boot.
     pub user_ns: UserNamespace,
     /// `sk_sndbuf` in bytes, including the pinned doubling/minimum rules.

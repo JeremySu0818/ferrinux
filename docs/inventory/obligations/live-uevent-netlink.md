@@ -442,6 +442,12 @@ busy-poll scheduling remain open. The bounded `SO_PREFER_BUSY_POLL` and
 image `4a7971d3…`; evidence: `docs/evidence/smp-locking/netlink-busy-poll-options-20261231/`.
 Evidence: `docs/evidence/smp-locking/netlink-busypoll-20261231/`.
 
+The bounded `SO_MARK` follow-up adds the per-socket u32 mark and namespace
+`CAP_NET_RAW`/`CAP_NET_ADMIN` checks verified on image `260f0091…`; evidence:
+`docs/evidence/smp-locking/netlink-mark-20261231/`. AF_NETLINK's saved
+`dst_portid`/`dst_group` are preserved; generic `sk_dst_cache`/TX-queue reset
+parity remains open.
+
 The bounded `SO_CNX_ADVICE` follow-up adds the pinned AF_NETLINK no-op set
 routing. The source-derived zero-initialized txhash/destination-cache proof
 and neighboring busy-poll control are preserved. Focused net-core tests pass

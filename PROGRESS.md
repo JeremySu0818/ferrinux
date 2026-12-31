@@ -13,9 +13,10 @@ atomicity, ordered partial writes, and live socket options pass. Evidence:
 ELF/stack, deferred reset/IRQ, and general runtime/SMP parity remain open.
 
 Busy-poll options: `4a7971d3…`, 2434 workspace tests, matrix 20/20.
+SO_MARK: `260f0091…`; matrix 20/20, no retries.
 
-Earlier bounded netlink/MPC and allocator units remain partial; large `krealloc`
-is model-only with old-free/dual-error ownership open. Other open gates: CRNG,
+Earlier netlink/MPC and allocator units remain partial; large `krealloc`
+is model-only with old-free/dual-error ownership open. Open gates: CRNG,
 allocation/listener-RCU, general socket/sysfs, exact SO_RCVBUF/runtime sysctls/qdisc,
 heterogeneous AP, full RCU/IRQ/online/SMP, MADT/type-2 IRQ0 raw-NULL mismatch,
 DMA/SCSI, arbitrary kernfs names, and dynamic SLUB registry. No general

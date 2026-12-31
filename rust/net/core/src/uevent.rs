@@ -467,6 +467,7 @@ impl NetlinkSockets {
             rcvlowat: 1,
             priority: 0,
             debug: false,
+            mark: 0,
             user_ns: UserNamespace::initial(),
             sndbuf: NETLINK_SNDBUF as i32,
             userlocks: 0,
@@ -1127,6 +1128,7 @@ impl NetlinkSockets {
         match optname {
             crate::netlink::SO_DEBUG => Ok(socket.debug as i32),
             crate::netlink::SO_PRIORITY => Ok(socket.priority as i32),
+            crate::netlink::SO_MARK => Ok(socket.mark as i32),
             crate::netlink::SO_TYPE => Ok(socket.kind as i32),
             crate::netlink::SO_PROTOCOL => Ok(socket.protocol as i32),
             crate::netlink::SO_DOMAIN => Ok(AF_NETLINK as i32),
@@ -1510,6 +1512,35 @@ impl NetlinkSockets {
             return Err(EPERM);
         }
         socket.priority = value as u32;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `SO_MARK`: require `CAP_NET_RAW` or `CAP_NET_ADMIN` in the socket's
+    /// namespace and preserve the input's u32 bit pattern.  AF_NETLINK's
+    /// connect/send path uses `dst_portid`/`dst_group` directly; there is no
+    /// `sk_dst_cache` producer in this bounded model to reset.  Generic
+    /// route-cache reset behavior remains a separate obligation.
+    pub fn user_set_mark(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_MARK {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if !ns_capable(cred, socket.user_ns, CAP_NET_RAW)
+            && !ns_capable(cred, socket.user_ns, CAP_NET_ADMIN)
+        {
+            return Err(EPERM);
+        }
+        socket.mark = value as u32;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }

@@ -30,9 +30,9 @@ on image `bc6feb26…`; evidence: `docs/evidence/smp-locking/setregid-20261231/`
 Workspace 069f0e6d073d passed 2432 tests; matrix bba605391313 passed 20/20 with no retries.
 They do not close user namespaces, exec, `prepare_creds`/ucounts, LSM/audit,
 general user-memory mappings beyond the init ELF/stack, or general runtime parity.
-Busy-poll options are verified on `4a7971d3…`; next analyze user-namespace
-prerequisites and genuine `net_ratelimit()`/deferred-printk producers. Do not
-assume scheduler support, blocking waits, or SMP parity.
+Busy-poll/SO_MARK verified on `4a7971d3…`/`260f0091…`; next analyze user-namespace
+and genuine `net_ratelimit()`/deferred-printk producers. Do not assume scheduler
+support, blocking waits, or SMP parity.
 
 Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
 is claimed. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling
