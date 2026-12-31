@@ -1,0 +1,3 @@
+The target architecture is set to "i386:x86-64".
+/tmp/opencode/nproc-rust-geometry.gdb:5: Error in sourced command file:
+Remote replied unexpectedly to 'vMustReplyEmpty': PacketSize=20020;qXfer:features:read+;vContSupported+;multiprocess+

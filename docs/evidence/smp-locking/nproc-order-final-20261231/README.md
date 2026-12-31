@@ -23,3 +23,20 @@ The remaining mismatch is consistent with the replacement image's different
 reservation geometry. No synthetic reservation or hard-coded reference NPROC
 value is used; cross-image parity and general runtime NPROC/sysctl work remain
 open. See `docs/inventory/obligations/setreuid-prerequisites.md`.
+
+## Reservation geometry follow-up
+
+Controlled snapshot jobs `b0a5255f1954` (reference) and `8d93c4c7e9f8` (Rust)
+were intentional GDB kills and are not passing suites. At the pinned estimate
+boundary, the reference reported `nr_pages=0x7b240` (504,384), while Rust
+reported `nr_pages=0x7d79b` (513,947); these produce the recorded `7881` and
+`8030` values. Both had `MEM_TOTAL=0x7ff7dc00`.
+
+The reference had 39 reserved regions and a `0x2952000`-byte kernel-image
+reservation at `0x1000000`. Rust had 13 regions, with `0x49de10` at that base
+and a separate `0x11000` extent at `0x149e000`. The reference also had
+additional ACPI/metadata reservations absent from the Rust list. The dumps are
+in `geometry-reference/` and `geometry-rust/` with their GDB scripts and raw
+logs. This confirms different cross-image reservation geometry; it does not
+justify synthesizing a reservation or hard-coding `7881`. The exact DIFF-FAIL
+and the remaining geometry conflict stay open.

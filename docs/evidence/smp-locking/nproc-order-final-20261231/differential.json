@@ -34,5 +34,5 @@
   "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
   "image_sha256": "c030432952178951f3050c445d14c382294ad9db6e91f2195e57026c6b089763",
   "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
-  "note": "The ordering correction is verified, but the reference value mismatch remains open. No synthetic reservation or hard-coded reference value is used."
+  "note": "The ordering correction is verified, but the reference value mismatch remains open. Geometry probes b0a5255f1954 and 8d93c4c7e9f8 confirm different kernel-image and ACPI/metadata reservation extents; no synthetic reservation or hard-coded reference value is used."
 }
