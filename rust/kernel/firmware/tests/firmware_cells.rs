@@ -17,9 +17,19 @@ fn hex8(v: u32) -> [u8; 8] {
 
 /// Build a newc archive from (name, mode, data) entries.
 fn build_archive(entries: &[(&[u8], u32, &[u8])]) -> Vec<u8> {
+    build_archive_with_magic(entries, b"070701")
+}
+
+fn build_archive_with_magic(entries: &[(&[u8], u32, &[u8])], magic: &[u8; 6]) -> Vec<u8> {
     let mut out = Vec::new();
     for (name, mode, data) in entries {
-        out.extend_from_slice(b"070701");
+        out.extend_from_slice(magic);
+        let check = if magic == b"070702" {
+            data.iter()
+                .fold(0u32, |sum, &byte| sum.wrapping_add(byte as u32))
+        } else {
+            0
+        };
         let fields: [u32; 13] = [
             1,     // ino
             *mode, // mode
@@ -33,7 +43,7 @@ fn build_archive(entries: &[(&[u8], u32, &[u8])]) -> Vec<u8> {
             0, // rdevmajor
             0, // rdevminor
             (name.len() + 1) as u32,
-            0, // check
+            check,
         ];
         for f in fields {
             out.extend_from_slice(&hex8(f));
@@ -49,7 +59,7 @@ fn build_archive(entries: &[(&[u8], u32, &[u8])]) -> Vec<u8> {
         }
     }
     // TRAILER!!!
-    out.extend_from_slice(b"070701");
+    out.extend_from_slice(magic);
     for f in [1u32, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 11, 0] {
         out.extend_from_slice(&hex8(f));
     }
@@ -178,4 +188,22 @@ fn malformed_archive_is_einval() {
     bad[0] = b'X';
     let mut table2 = FwTable::new();
     assert_eq!(parse_cpio_newc(&bad, &mut table2), Err(-22));
+}
+
+#[test]
+fn crc_newc_archive_is_accepted_and_checksum_is_verified() {
+    let archive = build_archive_with_magic(&[(&b"./x"[..], REGULAR, b"data")], b"070702");
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(1));
+    assert_eq!(table.find(b"x").map(|file| file.len), Some(4));
+    assert!(!table.checksum_error);
+    assert_eq!(table.archive_len, archive.len());
+
+    let mut bad = archive;
+    bad[102..110].copy_from_slice(&hex8(0));
+    let mut bad_table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&bad, &mut bad_table), Err(-22));
+    assert!(bad_table.checksum_error);
+    assert_eq!(bad_table.archive_len, bad.len());
+    assert!(bad_table.find(b"x").is_some());
 }

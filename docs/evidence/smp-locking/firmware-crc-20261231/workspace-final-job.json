@@ -1,0 +1,23 @@
+{
+  "id": "4d1daaf217d0",
+  "state": "passed",
+  "started": 1798691948.858775,
+  "head": "2cb379f6ec8562023cb214419c9d6316e7594f28",
+  "snapshot": "live",
+  "why": "Run final initramfs CRC workspace gate",
+  "work": "Preserve final CRC differential and image evidence while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/firmware-crc-20261231/workspace-final.log.gz",
+  "log": "/tmp/opencode/firmware-crc-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1639478,
+  "exit": 0,
+  "ended": 1798691956.6057847,
+  "delivered_at": 1798691956.7090733
+}

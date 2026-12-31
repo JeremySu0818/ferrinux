@@ -67,6 +67,10 @@ impl FwFile {
 pub struct FwTable {
     pub files: [Option<FwFile>; FW_TABLE_MAX],
     pub n_files: usize,
+    /// Set when a CRC-mismatched regular file was retained before the error.
+    pub checksum_error: bool,
+    /// Decompressed archive length, retained for partial-extraction consumers.
+    pub archive_len: usize,
 }
 
 impl FwTable {
@@ -74,6 +78,8 @@ impl FwTable {
         FwTable {
             files: [const { None }; FW_TABLE_MAX],
             n_files: 0,
+            checksum_error: false,
+            archive_len: 0,
         }
     }
 
@@ -110,27 +116,36 @@ fn hex_field(data: &[u8], off: usize) -> Result<u32, i32> {
     hex_field_n(data, off, 8)
 }
 
-/// Parse a newc (`070701`) cpio archive into the regular
+/// Parse a newc (`070701` or CRC `070702`) cpio archive into the regular
 /// file table (`init/initramfs.c` do_start/do_header
 /// semantics: 110-byte header, hex fields, name NUL-
 /// terminated and 4-byte aligned, data 4-byte aligned).
 /// Directories, symlinks, and device nodes are skipped
-/// (only regular files are firmware candidates). A
-/// malformed archive is `-EINVAL`; a table overflow is
-/// `-ENOSPC`.
+/// (only regular files are firmware candidates). CRC archives verify each
+/// regular file's data checksum before publication. A malformed archive is
+/// `-EINVAL`; a table overflow is `-ENOSPC`.
 pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
     let mut pos = 0usize;
     let mut count = 0usize;
+    table.checksum_error = false;
+    table.archive_len = data.len();
     loop {
         if pos + 110 > data.len() {
             return Err(EINVAL);
         }
-        if &data[pos..pos + 6] != b"070701" {
-            return Err(EINVAL);
-        }
+        let crc_present = match &data[pos..pos + 6] {
+            b"070701" => false,
+            b"070702" => true,
+            _ => return Err(EINVAL),
+        };
         let mode = hex_field(data, pos + 14)?;
         let filesize = hex_field(data, pos + 54)? as usize;
         let namesize = hex_field(data, pos + 94)? as usize;
+        let expected_csum = if crc_present {
+            hex_field(data, pos + 102)?
+        } else {
+            0
+        };
         let name_start = pos + 110;
         let name_end = name_start + namesize;
         if name_end > data.len() || namesize == 0 || data[name_end - 1] != 0 {
@@ -167,6 +182,18 @@ pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
             table.files[table.n_files] = Some(f);
             table.n_files += 1;
             count += 1;
+            if crc_present {
+                let actual_csum = data[data_start..data_end]
+                    .iter()
+                    .fold(0u32, |sum, &byte| sum.wrapping_add(byte as u32));
+                if actual_csum != expected_csum {
+                    // The pinned writer has already retained this file when it
+                    // detects the bad checksum.  Preserve that partial state for
+                    // the caller's ordered error handling.
+                    table.checksum_error = true;
+                    return Err(EINVAL);
+                }
+            }
         }
         pos = data_end + ((4 - (data_end % 4)) % 4);
     }

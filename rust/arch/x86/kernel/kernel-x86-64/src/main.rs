@@ -27420,7 +27420,16 @@ fn mb45f_initramfs_keyring_workingset(
                 // SAFETY: sole accessor at this era.
                 unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(n) };
             }
-            Err(_) => panic_model_initramfs_keyring_workingset(),
+            Err(_) => {
+                if table.checksum_error {
+                    // The pinned writer retains the partial archive and reports
+                    // the checksum failure without aborting the later init path.
+                    unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(table.archive_len) };
+                    record(|co| co.bytes(b"Initramfs unpacking failed: bad data checksum"));
+                } else {
+                    panic_model_initramfs_keyring_workingset();
+                }
+            }
         }
     }
 

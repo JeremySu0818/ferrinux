@@ -1,0 +1,24 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling kernel-firmware v0.0.0 (/home/jeremy/ferrinux/rust/kernel/firmware)
+    Finished `release` profile [optimized] target(s) in 2.93s
+     Running tests/firmware_cells.rs (target/release/deps/firmware_cells-ba026809f63e3f14)
+
+running 7 tests
+test directories_are_not_candidates_and_dotdot_is_refused ... ok
+test crc_newc_archive_is_accepted_and_checksum_is_verified ... ok
+test fixture_shaped_archive_searches_miss ... ok
+test fw_path_candidates_in_upstream_order ... ok
+test malformed_archive_is_einval ... ok
+test uncompressed_initramfs_is_accepted ... ok
+test early_cpio_walk_uses_the_exact_directory_and_next_offset ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kernel_firmware
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

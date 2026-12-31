@@ -19,10 +19,14 @@ The following remain open and must not be inferred from that result:
 2. The bounded IDA bitmap pool, serialized host model, full `INT_MAX`
    allocation domain, caller synchronization, and per-HID bus-id removal;
    see [live-ida-xarray.md](live-ida-xarray.md).
-3. Malformed copied-blob parity.  The Rust walker returns `TableTruncated`
-   and the payload fails loudly, while the pinned C scan warns and returns.
-   The normal producer validates lengths and checksums before copying, so
-   this is an out-of-model edge rather than a claimed valid-input pass.
+3. Malformed copied-blob parity remains partially open. Valid `070702`
+   archives and regular-file checksum mismatches are now covered on image
+   `45b6aef7…`: valid archives boot normally, and a bad checksum logs
+   `Initramfs unpacking failed: bad data checksum` before orderly init
+   shutdown on both sides. Workspace job `4d1daaf217d0` passed 2,486 tests,
+   and final Q35 matrix job `e28df750230b` passed 20/20 with no retries.
+   Other malformed archive forms and decompression failures remain open;
+   evidence is in `docs/evidence/smp-locking/firmware-crc-20261231/`.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning

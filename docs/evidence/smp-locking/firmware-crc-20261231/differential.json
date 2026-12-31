@@ -1,0 +1,30 @@
+{
+  "verdict": "DIFF-PASS for valid and bad CRC initramfs paths",
+  "valid_crc": {
+    "reference_log": "reference-valid.log",
+    "reference_sha256": "5394a863421453535feacec43b10d78d0e1c797da92a9b87ae63cfe22988be79",
+    "rust_log": "rust-valid.log",
+    "rust_sha256": "8d8bf446427f0f5e589635ec48a0f3a0eccf689c5da4cfefba901992a783e4e4",
+    "result": "both reached orderly init shutdown without a checksum error"
+  },
+  "bad_crc": {
+    "reference_log": "reference-bad.log",
+    "reference_sha256": "f4bb60ec057d690179c695b27705573fe9e2254d49c31c2d52e153fee4d19502",
+    "rust_log": "rust-bad.log",
+    "rust_sha256": "be399cc6c2abd9d9d96afacc173c26f496122ddf7517d1277be456757f7b05bb",
+    "error": "Initramfs unpacking failed: bad data checksum",
+    "result": "both logged the error and reached orderly init shutdown"
+  },
+  "rust_before": {
+    "log": "rust-before-timeout.log",
+    "result": "panicked at initramfs unpack and timed out"
+  },
+  "image_sha256": "45b6aef78e2a3a0e7aa06fe9877a7f613186491191181aa1a1ef118b580094bf",
+  "workspace_job": "4d1daaf217d0",
+  "workspace_passed": 2486,
+  "workspace_groups": 409,
+  "matrix_job": "e28df750230b",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Valid 070702 archives and a regular-file checksum mismatch are covered. Other malformed archive forms, decompression failures, and general initramfs/log parity remain open."
+}

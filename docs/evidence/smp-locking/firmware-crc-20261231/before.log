@@ -1,0 +1,24 @@
+   Compiling kernel-firmware v0.0.0 (/home/jeremy/ferrinux/rust/kernel/firmware)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/firmware_cells.rs (target/debug/deps/firmware_cells-f1437d34aeeb90c4)
+
+running 1 test
+test crc_newc_archive_is_accepted_and_checksum_is_verified ... FAILED
+
+failures:
+
+---- crc_newc_archive_is_accepted_and_checksum_is_verified stdout ----
+
+thread 'crc_newc_archive_is_accepted_and_checksum_is_verified' (1632520) panicked at kernel/firmware/tests/firmware_cells.rs:196:5:
+assertion `left == right` failed
+  left: Err(-22)
+ right: Ok(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    crc_newc_archive_is_accepted_and_checksum_is_verified
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p kernel-firmware --test firmware_cells`
