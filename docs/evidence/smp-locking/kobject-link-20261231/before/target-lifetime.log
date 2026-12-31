@@ -1,0 +1,24 @@
+   Compiling kobject v0.0.0 (/home/jeremy/ferrinux/rust/lib/kobject)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/kobject_tests.rs (target/debug/deps/kobject_tests-51c6681448bdbcfc)
+
+running 1 test
+test link_target_does_not_follow_a_reused_kobject_slot ... FAILED
+
+failures:
+
+---- link_target_does_not_follow_a_reused_kobject_slot stdout ----
+
+thread 'link_target_does_not_follow_a_reused_kobject_slot' (1594689) panicked at lib/kobject/tests/kobject_tests.rs:554:5:
+assertion `left == right` failed
+  left: 1
+ right: 4294967295
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    link_target_does_not_follow_a_reused_kobject_slot
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p kobject --test kobject_tests`

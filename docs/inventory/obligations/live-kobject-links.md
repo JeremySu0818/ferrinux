@@ -54,4 +54,13 @@ buffers, so they do not provide a live long-name producer. Host regressions
 verify the operation; a running-kernel long-name differential remains open,
 and no test-only syscall or fixture producer was added.
 
+A heap-backed directory/link-node attempt was not retained. `PAYLOAD_ALLOC_READY`
+is false during `f8a_ksysfs_init` and `f8b_driver_init`, including early node/CPU
+link registration, and is published only by the later `f_kobject_uevent_init`.
+Eager allocation therefore fails those boot paths, while lazy allocation would
+drop early links. No fixed-capacity substitute, synthetic early allocator, or
+boot-order change is used; the separate target-lifetime contract remains open.
+The failing slot-reuse counterexample is preserved as `before/target-lifetime.log`
+under the evidence directory below.
+
 Evidence: `docs/evidence/smp-locking/kobject-link-20261231/`.
