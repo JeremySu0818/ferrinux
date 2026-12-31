@@ -42,6 +42,13 @@ completion. `compare.py` records a targeted DIFF-PASS for the diagnostic and
 termination, not full-boot parity. Evidence:
 `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.
 
+The `quiet` control was rechecked on the current image
+`6804cef59b035cab935ad7def05d3dc291b6c1d583c3137ac17e4618a56c2c2e` against
+reference `eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d`.
+After CRLF/LF normalization, both logs contain only the init completion records;
+see `docs/evidence/smp-locking/quiet-current-20270101/`. The earlier older-image
+DIFF-FAIL remains preserved, and full loglevel/debug parity remains open.
+
 The `nofsgsbase` suffix follow-up on image
 `03b6c41f362d50c6bd2cdc85269da47a810a1193de981e04e8ab6a240fe3fc30`
 passes workspace job `16a412c7839c` (**2,559 passed**, zero failed and zero

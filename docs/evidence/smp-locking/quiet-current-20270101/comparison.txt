@@ -1,0 +1,16 @@
+Normalized DIFF-PASS for the quiet control
+
+Reference: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Candidate: 6804cef59b035cab935ad7def05d3dc291b6c1d583c3137ac17e4618a56c2c2e
+Conditions: Q35, qemu64, 256 MiB, 4 CPUs, same initramfs and append
+`console=ttyS0 panic=-1 quiet`; both reached the init completion sentinel.
+
+Both raw logs contain 10 lines. After replacing CRLF with LF, the files are
+byte-identical (442 bytes each). Neither log contains the kernel banner,
+command-line echo, SLUB records, or other kernel console records; both contain
+only the init start, uname, and orderly-shutdown lines. The raw CRLF/LF
+difference is retained in `reference.log` and `candidate.log` and is not hidden
+or normalized in those files.
+
+This is a quiet-console differential result only, not full loglevel/debug or
+full-boot parity.

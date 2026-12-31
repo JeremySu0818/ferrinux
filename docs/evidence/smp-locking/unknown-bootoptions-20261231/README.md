@@ -49,10 +49,11 @@ with the expected missing-marker result after the GDB kill, not a boot pass.
   bare/valued unknowns, dotted value versus dotted name, duplicate replacement,
   bootloader filters, both `--` forms, bare `init`, bare `initcall_blacklist`,
   `quiet`, and all seven quote forms.  These are message-level comparisons, not
-  full-boot claims.  The `quiet`
-  control is additionally a **full-console DIFF-FAIL**: the reference suppresses
-  kernel console output while the candidate emits the full log, a pre-existing
-  loglevel gap outside this producer change.
+  full-boot claims. The earlier `quiet` control was a **full-console DIFF-FAIL**
+  on an older candidate image. A fresh current-image probe
+  (`docs/evidence/smp-locking/quiet-current-20270101/`) is a normalized
+  **DIFF-PASS**: both sides emit only the init completion records after CRLF/LF
+  normalization. Full loglevel/debug parity remains open.
 - The three overflow cases match the exact panic messages (`init`/`env`, and
   the after-dashes `init` case), but are **message-level passes only**.  The
   reference exits `4`; the candidate reaches the 60-second timeout with `3`

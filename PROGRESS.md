@@ -2,7 +2,7 @@
 
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; `smp` is `recheck`, blocking `workers`.
 
-GP/loglevel: `1732264b…` build/ws 2,624 + Q35 20/20; SP/trace/core-dump/VMA/calibration/audit open.
+GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibration/audit open.
 
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
 Large/krealloc: `ea36f73a`; Q35 20/20; live/post-commit gates open.
