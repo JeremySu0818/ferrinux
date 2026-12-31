@@ -1,0 +1,30 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81971410
+Breakpoint 2 at 0xffffffff81945f20
+Breakpoint 3 at 0xffffffff81241990
+[Switching to thread 4 (Thread 1.4)]
+ICH7_LPC entered devfn=0xf8
+ICH_GENERIC_READ forced-error reg=0x84
+PCI_INFO fmt=%s PIO at %04x (mask %04x)
+
+PCI_INFO name=ICH7 LPC Generic IO decode 1 base=0xfffc mask=0xff
+ICH_GENERIC_READ forced-error reg=0x88
+PCI_INFO fmt=%s PIO at %04x (mask %04x)
+
+PCI_INFO name=ICH7 LPC Generic IO decode 2 base=0xfffc mask=0xff
+ICH_GENERIC_READ forced-error reg=0x8c
+PCI_INFO fmt=%s PIO at %04x (mask %04x)
+
+PCI_INFO name=ICH7 LPC Generic IO decode 3 base=0xfffc mask=0xff
+ICH_GENERIC_READ forced-error reg=0x90
+PCI_INFO fmt=%s PIO at %04x (mask %04x)
+
+PCI_INFO name=ICH7 LPC Generic IO decode 4 base=0xfffc mask=0xff
+[Inferior 1 (process 1) killed]

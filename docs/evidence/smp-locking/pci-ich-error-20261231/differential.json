@@ -1,0 +1,30 @@
+{
+  "verdict": "DIFF-PASS for the bounded registered ICH read-error operations",
+  "reference": {
+    "kind": "natural pinned Linux v7.3.9 Q35 ICH9 gdb probes",
+    "jobs": {
+      "acpi": {"id": "a7b93ec34d63", "exit": 4, "reason": "intentional GDB kill after capture"},
+      "gpio": {"id": "82c6fc01f5d4", "exit": 4, "reason": "intentional GDB kill after capture"},
+      "generic": {"id": "410ded9b116d", "exit": 4, "reason": "intentional GDB kill after capture"}
+    },
+    "acpi": {"register": "0x44", "width": 1, "label": "ICH6 ACPI/GPIO/TCO", "start": "0x600", "end": "0x67f"},
+    "gpio": {"register": "0x4c", "width": 1, "region_controlled": "0x680", "label": "ICH6 GPIO", "start": "0x680", "end": "0x6bf"},
+    "generic": {"registers": ["0x84", "0x88", "0x8c", "0x90"], "width": 4, "base": "0xfffc", "mask": "0xff", "prints": 4}
+  },
+  "rust": {
+    "kind": "host regressions through pci_fixup_device_header",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "acpi": {"normal_and_error_claim": ["0x600", "0x67f"], "resource_parent_checked": true},
+    "gpio": {"normal_and_error_claims": [["0x600", "0x67f"], ["0x680", "0x6bf"]], "resource_parent_checked": true},
+    "generic": {"normal": {"base": "0x0", "mask": "0x3", "prints": 4}, "each_register_error": {"base": "0xfffc", "mask": "0xff", "other_decodes_preserved": true}}
+  },
+  "image_sha256": "db17ccbdf5affd5e9edbdcc6a3a6d5fecf8c010291cb41f47fc7fdfe918289f6",
+  "workspace_job": "e4e18b1a438f",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "e19958b68157",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Only the registered ICH7-ICH10 shared ACPI/GPIO and generic-decode read-error operations are covered. The generic reference forces all four registers in one VM; Rust checks each register independently. Unregistered ICH4/ICH6 declarations and ICH6-specific decoding, other PCI variants, general PCI parity, and a combined Rust VM fault-injection differential remain unclaimed."
+}

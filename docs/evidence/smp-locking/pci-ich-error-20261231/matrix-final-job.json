@@ -1,0 +1,23 @@
+{
+  "id": "e19958b68157",
+  "state": "passed",
+  "started": 1798694641.478484,
+  "head": "6cd0a811e8c70a055ab926b6bb5cfc00e80e8995",
+  "snapshot": "live",
+  "why": "Run registered ICH error Q35 matrix",
+  "work": "Run payload lint and prepare the ICH differential record while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-ich-error-20261231-qemu bash tools/tests/run_matrix.sh pci-ich-error-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-ich-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1735388,
+  "exit": 0,
+  "ended": 1798694656.8910336,
+  "delivered_at": 1798694657.0427325
+}

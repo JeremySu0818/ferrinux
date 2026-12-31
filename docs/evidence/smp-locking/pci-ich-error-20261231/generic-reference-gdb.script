@@ -1,0 +1,39 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $quirk = 0
+set $read_count = 0
+set $info_count = 0
+break *0xffffffff81971410 if *(unsigned int*)($rdi + 0x38) == 0xf8
+commands
+  silent
+  printf "ICH7_LPC entered devfn=0xf8\n"
+  set $quirk = 1
+  continue
+end
+break *0xffffffff81945f20 if $quirk && $esi == 0xf8 && ($edx == 0x84 || $edx == 0x88 || $edx == 0x8c || $edx == 0x90)
+commands
+  silent
+  printf "ICH_GENERIC_READ forced-error reg=%#x\n", $edx
+  set *(unsigned int*)$rcx = 0xffffffff
+  set $read_count = $read_count + 1
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81241990 if $read_count > 0
+commands
+  silent
+  printf "PCI_INFO fmt=%s\n", $rsi
+  printf "PCI_INFO name=%s base=%#x mask=%#x\n", $rdx, $rcx, $r8d
+  set $info_count = $info_count + 1
+  if $info_count == 4
+    kill
+  else
+    continue
+  end
+end
+continue

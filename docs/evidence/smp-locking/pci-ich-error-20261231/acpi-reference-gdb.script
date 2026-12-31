@@ -1,0 +1,33 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $quirk = 0
+set $read_done = 0
+break *0xffffffff81971410 if *(unsigned int*)($rdi + 0x38) == 0xf8
+commands
+  silent
+  printf "ICH7_LPC entered devfn=0xf8\n"
+  set $quirk = 1
+  continue
+end
+break *0xffffffff81945e00 if $quirk && !$read_done && $esi == 0xf8 && $edx == 0x44
+commands
+  silent
+  printf "ICH_ACPI_CNTL_READ forced-error\n"
+  set $read_done = 1
+  set *(unsigned char*)$rcx = 0xff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81241990 if $read_done
+commands
+  silent
+  printf "PCI_INFO fmt=%s\n", $rsi
+  printf "PCI_INFO resource=%#lx-%#lx name=%s\n", *(unsigned long*)$rdx, *(unsigned long*)($rdx + 8), $rcx
+  kill
+end
+continue

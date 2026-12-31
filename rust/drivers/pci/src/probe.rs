@@ -1977,8 +1977,10 @@ fn ich6_lpc_acpi_gpio(
     bus: u8,
     devfn: u8,
 ) {
-    let (rc, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH_ACPI_CNTL as u32, 1);
-    if rc == 0 && enable as u8 & ICH6_ACPI_EN != 0 {
+    let (_, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH_ACPI_CNTL as u32, 1);
+    // ich6_lpc_acpi_gpio ignores the read result; the wrapper's 0xff response
+    // still enables the ACPI region leg.
+    if enable as u8 & ICH6_ACPI_EN != 0 {
         quirk_io_region(
             o,
             t,
@@ -1993,8 +1995,9 @@ fn ich6_lpc_acpi_gpio(
             b"ICH6 ACPI/GPIO/TCO",
         );
     }
-    let (rc, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH6_GPIO_CNTL as u32, 1);
-    if rc == 0 && enable as u8 & ICH6_GPIO_EN != 0 {
+    let (_, enable) = cfg_read(t, io, bus as u32, devfn as u32, ICH6_GPIO_CNTL as u32, 1);
+    // The second pinned read is also ignored; 0xff enables the GPIO leg.
+    if enable as u8 & ICH6_GPIO_EN != 0 {
         quirk_io_region(
             o,
             t,
@@ -2027,8 +2030,10 @@ fn ich7_lpc_generic_decode(
     reg: u8,
     which: u8,
 ) {
-    let (rc, val) = cfg_read(t, io, bus as u32, devfn as u32, reg as u32, 4);
-    if rc != 0 || val & 1 == 0 {
+    let (_, val) = cfg_read(t, io, bus as u32, devfn as u32, reg as u32, 4);
+    // ich7_lpc_generic_decode ignores the read result; the wrapper's
+    // 0xffffffff response still takes the enabled decode-print leg.
+    if val & 1 == 0 {
         return;
     }
     let base = (val & 0xfffc) as u16;
@@ -3218,6 +3223,139 @@ mod tests {
                 (b"PIIX4 devres J".to_vec(), 0x40, 0x47, false),
             ])
         );
+    }
+
+    fn ich_out(_port: u16, _len: u8, _value: u32) {}
+
+    fn run_ich_case(
+        rin: fn(u16, u8) -> u32,
+        fault: Option<(u32, u8)>,
+    ) -> (PciObjects, PciTable, ResourceTree) {
+        FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.vendor = 0x8086;
+        device.device = 0x2918;
+        device.class = 0x0601_0000;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut tree = ResourceTree::NEW;
+        objects.wins[0] = tree.new_resource(0, 0xffff, b"PCI IO", resource::IORESOURCE_IO, 0);
+        objects.nwin = 1;
+        let io = PciIo { rin, rout: ich_out };
+        pci_fixup_device_header(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        (objects, table, tree)
+    }
+
+    fn ich_acpi_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc140, 2) => 0x0600,
+            (0xc144, 1) => 0x80,
+            _ => 0,
+        }
+    }
+
+    fn ich_gpio_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc140, 2) => 0x0600,
+            (0xc144, 1) => 0x80,
+            (0xc148, 2) => 0x0680,
+            (0xc14c, 1) => 0x10,
+            _ => 0,
+        }
+    }
+
+    fn ich_generic_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc184, 4) | (0xc188, 4) | (0xc18c, 4) | (0xc190, 4) => 0x0001_0001,
+            _ => 0,
+        }
+    }
+
+    fn ich_claims(t: &PciTable) -> Vec<(Vec<u8>, u64, u64)> {
+        t.prints()
+            .iter()
+            .flatten()
+            .filter_map(|print| match print {
+                PciPrint::QuirkClaimed {
+                    label,
+                    label_len,
+                    start,
+                    end,
+                    ..
+                } => Some((label[..*label_len as usize].to_vec(), *start, *end)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn ich_generic_prints(t: &PciTable) -> Vec<(u8, u16, u16)> {
+        t.prints()
+            .iter()
+            .flatten()
+            .filter_map(|print| match print {
+                PciPrint::IchGenericDecode {
+                    which, base, mask, ..
+                } => Some((*which, *base, *mask)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ich_acpi_byte_error_preserves_claim() {
+        let normal = run_ich_case(ich_acpi_in, None);
+        let error = run_ich_case(ich_acpi_in, Some((0x44, 1)));
+        let expected = Vec::from([(b"ICH6 ACPI/GPIO/TCO".to_vec(), 0x600, 0x67f)]);
+        assert_eq!(ich_claims(&normal.1), expected);
+        assert_eq!(ich_claims(&error.1), expected);
+        let resource = error.0.devs[0].res[PCI_BRIDGE_RESOURCES];
+        assert_eq!((resource.start, resource.end), (0x600, 0x67f));
+        assert_eq!(resource.flags, resource::IORESOURCE_IO);
+        assert_eq!(error.2.parent(resource.rid), error.0.wins[0]);
+        assert_eq!((normal.0.fixups_run, error.0.fixups_run), (1, 1));
+    }
+
+    #[test]
+    fn ich_gpio_byte_error_preserves_claim() {
+        let normal = run_ich_case(ich_gpio_in, None);
+        let error = run_ich_case(ich_gpio_in, Some((0x4c, 1)));
+        let expected = Vec::from([
+            (b"ICH6 ACPI/GPIO/TCO".to_vec(), 0x600, 0x67f),
+            (b"ICH6 GPIO".to_vec(), 0x680, 0x6bf),
+        ]);
+        assert_eq!(ich_claims(&normal.1), expected);
+        assert_eq!(ich_claims(&error.1), expected);
+        let resource = error.0.devs[0].res[PCI_BRIDGE_RESOURCES + 1];
+        assert_eq!((resource.start, resource.end), (0x680, 0x6bf));
+        assert_eq!(resource.flags, resource::IORESOURCE_IO);
+        assert_eq!(error.2.parent(resource.rid), error.0.wins[0]);
+        assert_eq!((normal.0.fixups_run, error.0.fixups_run), (1, 1));
+    }
+
+    #[test]
+    fn ich_generic_dword_errors_preserve_decode_prints() {
+        let normal = run_ich_case(ich_generic_in, None);
+        assert_eq!(normal.0.fixups_run, 1);
+        assert_eq!(
+            ich_generic_prints(&normal.1),
+            Vec::from([(0, 0, 3), (1, 0, 3), (2, 0, 3), (3, 0, 3)])
+        );
+        for (index, reg) in [0x84, 0x88, 0x8c, 0x90].into_iter().enumerate() {
+            let error = run_ich_case(ich_generic_in, Some((reg, 4)));
+            let mut expected = Vec::from([(0, 0, 3), (1, 0, 3), (2, 0, 3), (3, 0, 3)]);
+            expected[index] = (index as u8, 0xfffc, 0xff);
+            assert_eq!(ich_generic_prints(&error.1), expected, "reg={reg:#x}");
+            assert_eq!(error.0.fixups_run, 1);
+        }
     }
 
     #[test]

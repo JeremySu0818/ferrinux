@@ -1,0 +1,18 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81971410
+Breakpoint 2 at 0xffffffff81945e00
+Breakpoint 3 at 0xffffffff81241990
+[Switching to thread 2 (Thread 1.2)]
+ICH7_LPC entered devfn=0xf8
+ICH_ACPI_CNTL_READ forced-error
+PCI_INFO fmt=quirk: %pR claimed by %s
+
+PCI_INFO resource=0x600-0x67f name=ICH6 ACPI/GPIO/TCO
+[Inferior 1 (process 1) killed]

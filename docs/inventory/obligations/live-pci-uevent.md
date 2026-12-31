@@ -95,8 +95,17 @@ matches their order and ranges. Image `6886ca01…`, workspace job `65479d20c949
 (2,487 tests), and final Q35 matrix job `3be976c40c3f` (20/20, no retries).
 Evidence: `docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, ICH paths,
-other configuration-read error variants, CPU/auxiliary and multi-ID
+Registered ICH follow-up: the shared ACPI/GPIO byte reads and ICH7 generic
+dword reads now ignore their read results like the pinned path. Natural ICH9
+reference probes observed the `0x600..0x67f` ACPI claim, the controlled
+`0x680..0x6bf` GPIO claim, and four `0xfffc`/`0xff` generic decodes. The Rust
+dispatch regressions match those operations. Image `db17ccbd…`, workspace job
+`e4e18b1a438f` (2,487 tests), and final Q35 matrix job `e19958b68157` (20/20,
+no retries). Evidence: `docs/evidence/smp-locking/pci-ich-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths,
+unregistered ICH4/ICH6 declarations and other ICH variants, other
+configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,

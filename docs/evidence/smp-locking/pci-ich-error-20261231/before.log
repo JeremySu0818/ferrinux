@@ -1,0 +1,42 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 3 tests
+test probe::tests::ich_gpio_byte_error_preserves_claim ... FAILED
+test probe::tests::ich_generic_dword_errors_preserve_decode_prints ... FAILED
+test probe::tests::ich_acpi_byte_error_preserves_claim ... FAILED
+
+failures:
+
+---- probe::tests::ich_gpio_byte_error_preserves_claim stdout ----
+
+thread 'probe::tests::ich_gpio_byte_error_preserves_claim' (1730030) panicked at drivers/pci/src/probe.rs:3331:9:
+assertion `left == right` failed
+  left: [([73, 67, 72, 54, 32, 65, 67, 80, 73, 47, 71, 80, 73, 79, 47, 84, 67, 79], 1536, 1663)]
+ right: [([73, 67, 72, 54, 32, 65, 67, 80, 73, 47, 71, 80, 73, 79, 47, 84, 67, 79], 1536, 1663), ([73, 67, 72, 54, 32, 71, 80, 73, 79], 1664, 1727)]
+
+---- probe::tests::ich_generic_dword_errors_preserve_decode_prints stdout ----
+
+thread 'probe::tests::ich_generic_dword_errors_preserve_decode_prints' (1730029) panicked at drivers/pci/src/probe.rs:3351:13:
+assertion `left == right` failed: reg=0x84
+  left: [(1, 0, 3), (2, 0, 3), (3, 0, 3)]
+ right: [(0, 65532, 255), (1, 0, 3), (2, 0, 3), (3, 0, 3)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- probe::tests::ich_acpi_byte_error_preserves_claim stdout ----
+
+thread 'probe::tests::ich_acpi_byte_error_preserves_claim' (1730028) panicked at drivers/pci/src/probe.rs:3314:9:
+assertion `left == right` failed
+  left: []
+ right: [([73, 67, 72, 54, 32, 65, 67, 80, 73, 47, 71, 80, 73, 79, 47, 84, 67, 79], 1536, 1663)]
+
+
+failures:
+    probe::tests::ich_acpi_byte_error_preserves_claim
+    probe::tests::ich_generic_dword_errors_preserve_decode_prints
+    probe::tests::ich_gpio_byte_error_preserves_claim
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pci --lib`

@@ -1,0 +1,11 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 3 tests
+test probe::tests::ich_generic_dword_errors_preserve_decode_prints ... ok
+test probe::tests::ich_gpio_byte_error_preserves_claim ... ok
+test probe::tests::ich_acpi_byte_error_preserves_claim ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
