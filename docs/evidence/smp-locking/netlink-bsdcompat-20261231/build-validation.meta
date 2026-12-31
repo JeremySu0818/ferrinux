@@ -1,0 +1,12 @@
+# supplemental review of historical build job 54d2406313c3; unknown locally
+# no job polling, retry, rebuild, or acknowledgement was performed
+# raw build log: docs/evidence/smp-locking/netlink-bsdcompat-20261231/build-job.log
+# build record: docs/evidence/smp-locking/netlink-bsdcompat-20261231/build-record.json
+# verify log: docs/evidence/smp-locking/netlink-bsdcompat-20261231/verify.log.gz
+# build record sha256: 5e09f3e44f649eea2d7f0a557c533fcfd32a69cb0740bd735a9ceba290a8d9d0
+# build job log sha256: 35c7494a1edc7ad1f631a73520f9910567d10b6573152987c7243ffdcdbb8288
+# verify log sha256: 8e7d2f5354e65e7db9b6ca20be3e073dd3e906cb3c5d8a1c002ec62e05b300ec
+# build-inputs.txt and workspace-inputs.txt are byte-identical
+# observations: build-job.log and build-record.json have the same image hash;
+# verify.log.gz contains the successful xtask verify header and protocol fields
+# result: BUILD-EVIDENCE-VALIDATE-PASS

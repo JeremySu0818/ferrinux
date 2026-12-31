@@ -28,7 +28,8 @@ unchanged. This checks prefix-copy behavior as well as the return code.
   intentionally `DIFF-FAIL` because the old handlers return `-ENOPROTOOPT`.
 - Build job `54d2406313c3` exited 0 and produced image
   `4cb3ab426986a2daaf0e920e1a271c202ebc2b77a55a25915805b1dba193b332`;
-  `verify.log.gz` records successful `xtask verify`.
+  `verify.log.gz` records successful `xtask verify`. Supplemental build evidence
+  validation is preserved in `build-validation.txt` and `build-validation.meta`.
 - The complete normalized reference/candidate transcript is **DIFF-PASS** at
   7,444 bytes per side, including all prior socket controls and the new cases.
 - Focused net-core tests pass **46/46** and kernel-syscall tests pass **7/7** in
