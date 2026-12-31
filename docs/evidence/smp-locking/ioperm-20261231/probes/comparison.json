@@ -1,0 +1,44 @@
+{
+  "verdict": "DIFF-PASS for bounded unshared ioperm and TSS bitmap observations",
+  "candidate_image_sha256": "b21f397e95a53c8453a2ef29412cf1f1b3cfe184ffad18d7dad58ed66656c649",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "full_boot_sharing_lockdown_and_GP_parity": false,
+  "variants": [
+    {
+      "variant": "ordinary",
+      "verdict": "DIFF-PASS for ioperm return sequence, bitmap I/O, and RFLAGS",
+      "return_sequence": [
+        "IOPERM_ZERO=ffffffffffffffea",
+        "IOPERM_RAISE=0000000000000000",
+        "IOPERM_SAME=0000000000000000",
+        "IOPERM_LOWER=0000000000000000",
+        "IOPERM_INVALID=ffffffffffffffea",
+        "IOPERM_LAST=0000000000000000",
+        "IOPERM_PORT=0000000000000000",
+        "IOPL_RESTORE=0000000000000000",
+        "IOPL_RFLAGS=0000000000000000"
+      ],
+      "reference_qemu_exit": "99",
+      "candidate_qemu_exit": "99",
+      "initramfs_sha256": "690fea8fd9fd48e806315a0b515e8ad67dd14920ba7540aae1e05190b7a27655"
+    },
+    {
+      "variant": "setuid",
+      "verdict": "DIFF-PASS for ioperm return sequence, bitmap I/O, and RFLAGS",
+      "return_sequence": [
+        "IOPERM_ZERO=ffffffffffffffea",
+        "IOPERM_RAISE=ffffffffffffffff",
+        "IOPERM_SAME=ffffffffffffffff",
+        "IOPERM_LOWER=0000000000000000",
+        "IOPERM_INVALID=ffffffffffffffea",
+        "IOPERM_LAST=ffffffffffffffff",
+        "IOPERM_PORT=ffffffffffffffff",
+        "IOPL_RESTORE=0000000000000000",
+        "IOPL_RFLAGS=0000000000000000"
+      ],
+      "reference_qemu_exit": "124",
+      "candidate_qemu_exit": "124",
+      "initramfs_sha256": "8abf79704d108dc07ba7df1d9095a77eb70a33067f99178acc9f089b801961d5"
+    }
+  ]
+}

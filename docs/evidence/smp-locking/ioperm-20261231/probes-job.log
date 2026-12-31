@@ -1,0 +1,4 @@
+ordinary reference attempt 1 runner_exit 0 log /tmp/opencode/ioperm-probes-final2/ordinary/raw/ordinary-reference-try1-20261231T131045Z.log
+ordinary candidate attempt 1 runner_exit 0 log /tmp/opencode/ioperm-probes-final2/ordinary/raw/ordinary-candidate-try1-20261231T131047Z.log
+setuid reference attempt 1 runner_exit 3 log /tmp/opencode/ioperm-probes-final2/setuid/raw/setuid-reference-try1-20261231T131048Z.log
+setuid candidate attempt 1 runner_exit 3 log /tmp/opencode/ioperm-probes-final2/setuid/raw/setuid-candidate-try1-20261231T131118Z.log

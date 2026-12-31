@@ -1,0 +1,15 @@
+b21f397e95a53c8453a2ef29412cf1f1b3cfe184ffad18d7dad58ed66656c649  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+895d65129716c5980684bb41ee9186863dd4f4969471cbd9e453dc476913e515  docs/evidence/smp-locking/ioperm-20261231/workspace-final2.log.gz
+947e7b24e3db92dac43990c631dfcc207341b1d94010f2f9f06b60e6ab706069  docs/evidence/smp-locking/ioperm-20261231/matrix-job.log
+0ff3f140cfed87475dabe57b0b8acccef1e3d211b450c63f31b21cf245e634a1  docs/evidence/smp-locking/ioperm-20261231/matrix/verification.txt
+19a0d098b20d1606eea9f815f8f6a30e1f2fd8f73ae813bb4ee149e4ff27f11a  docs/evidence/smp-locking/ioperm-20261231/probes-job.log
+2f8ad63b62c5d9ac86ee0b214ef9afe7cf8772ca741c3b4c89140d856da097d2  docs/evidence/smp-locking/ioperm-20261231/probes/comparison.json
+690fea8fd9fd48e806315a0b515e8ad67dd14920ba7540aae1e05190b7a27655  docs/evidence/smp-locking/ioperm-20261231/initramfs/ioperm-probe-ordinary.cpio.gz
+8abf79704d108dc07ba7df1d9095a77eb70a33067f99178acc9f089b801961d5  docs/evidence/smp-locking/ioperm-20261231/initramfs/ioperm-probe-setuid.cpio.gz
+989f0bd430b47aed6a538437b09dd8b8367fc908000693290cc1108959dde296  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+1d7b975a68a2d67e542952a23f67ecbcff29a2493151525ccea8069be694449a  rust/kernel/task/src/lib.rs
+8f4b79aae74444760c88e513778ee46f61a8194556b385ac46c38dddcd07ffa1  rust/kernel/task/src/io_bitmap.rs
+bcb546ac5b1b48c2fe723d3bbf3077c7c45d9f0e65e18191de7a2759e5b6fe5a  rust/kernel/task/tests/io_bitmap.rs
+ecb2b3a13cf49d4d0c861269d9eacbcd7680032c872a5b54b671556c5b7a6154  rust/kernel/syscall/src/lib.rs
+6d720b78e71f547b2f9b4868237df0c113a13938d2e98298162584bb38abb2c8  rust/kernel/syscall/tests/syscall_cells.rs

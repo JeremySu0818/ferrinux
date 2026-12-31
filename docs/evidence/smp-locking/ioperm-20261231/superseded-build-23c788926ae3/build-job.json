@@ -1,0 +1,23 @@
+{
+  "id": "23c788926ae3",
+  "state": "passed",
+  "started": 1798722364.5581765,
+  "head": "3a54bfcf40ea66df06a6cc1b8df1385ce0be31e0",
+  "snapshot": "live",
+  "why": "Build final unshared ioperm candidate",
+  "work": "Validate lazy bitmap allocation, range transitions, and TSS publication",
+  "resume": "Inspect build and verify the image before final workspace, differential, and Q35 gates",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone ioperm-final-20261231 --record /tmp/opencode/ioperm-final-build-record.json",
+  "log": "/tmp/opencode/ioperm-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2665246,
+  "exit": 0,
+  "ended": 1798722379.384413,
+  "delivered_at": 1798722379.5794928
+}

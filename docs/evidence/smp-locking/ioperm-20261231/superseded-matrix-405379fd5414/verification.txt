@@ -1,0 +1,8 @@
+job=405379fd5414
+exit=0
+comparisons=20
+all_verdicts=DIFF-PASS
+reg256_attempts=2
+other_attempts=1
+image_sha256=bda4befbe250711edb205e52fbad8d1bc068277aabe4001698626874df796d68
+note=superseded: predates final range-failure edit

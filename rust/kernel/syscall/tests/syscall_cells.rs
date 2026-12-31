@@ -216,6 +216,44 @@ fn iopl_denial_leaves_the_bitmap_output_untouched() {
 }
 
 #[test]
+fn ioperm_dispatches_range_arguments() {
+    struct IopermSink {
+        seen: Option<(u64, u64, u64)>,
+    }
+    impl SyscallSink for IopermSink {
+        fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+            0
+        }
+        fn shutdown(&mut self) -> ! {
+            panic!("shutdown requested")
+        }
+        fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
+            -(ENOSYS as i64)
+        }
+        fn ioperm(&mut self, from: u64, num: u64, turn_on: u64) -> i64 {
+            self.seen = Some((from, num, turn_on));
+            0
+        }
+        fn exit(&mut self, _code: u64) -> ! {
+            panic!("exit requested")
+        }
+    }
+
+    let mut sink = IopermSink { seen: None };
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_IOPERM,
+        [65_535, 1, 1, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(sink.seen, Some((65_535, 1, 1)));
+    assert_eq!(iopl_out, u32::MAX);
+}
+
+#[test]
 fn getpid_and_unknown() {
     let mut iopl_out = u32::MAX;
     let mut sink = Sink {

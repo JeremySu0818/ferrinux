@@ -1,0 +1,23 @@
+{
+  "id": "88e337b80138",
+  "state": "passed",
+  "started": 1798722396.444604,
+  "head": "3a54bfcf40ea66df06a6cc1b8df1385ce0be31e0",
+  "snapshot": "live",
+  "why": "Run final unshared ioperm differential",
+  "work": "Compare final ioperm return sequences and bitmap-driven I/O on the verified image",
+  "resume": "Inspect both variants, attempts, raw logs, and image identities before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode IOPERM_PROBE_OUT=/tmp/opencode/ioperm-probes-final python3 /tmp/opencode/run_ioperm_probes.py",
+  "log": "/tmp/opencode/ioperm-final-probes-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2665958,
+  "exit": 0,
+  "ended": 1798722462.3914175,
+  "delivered_at": 1798722462.5807939
+}

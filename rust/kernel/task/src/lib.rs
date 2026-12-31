@@ -45,6 +45,7 @@ use rcu::slot::{Guard, Slot};
 
 pub mod credential;
 pub mod exec;
+pub mod io_bitmap;
 
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
 /// `B <n>` boot takes 1..=NUM_TASKS.
@@ -665,6 +666,8 @@ pub struct Task {
     pub(crate) ucount_handle: u64,
     /// Per-thread emulated I/O privilege level (`thread.iopl_emul`).
     pub(crate) iopl_emul: u32,
+    /// Owned I/O permission bitmap, allocated lazily by `ioperm`.
+    pub(crate) io_bitmap: Option<io_bitmap::IoBitmap>,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
     pub(crate) flags: u32,
     /// `RLIMIT_NPROC` current value for `flag_nproc_exceeded`; `None` means
@@ -693,6 +696,7 @@ impl Task {
             user_handle: 0,
             ucount_handle: 0,
             iopl_emul: 0,
+            io_bitmap: None,
             flags: 0,
             rlimit_nproc: None,
             rlimit_nproc_max: None,
@@ -717,6 +721,22 @@ impl Task {
     pub fn set_iopl_emul(&mut self, level: u32) {
         assert!(level <= 3, "invalid IOPL level");
         self.iopl_emul = level;
+    }
+
+    pub fn io_bitmap(&self) -> Option<&io_bitmap::IoBitmap> {
+        self.io_bitmap.as_ref()
+    }
+
+    pub fn io_bitmap_mut(&mut self) -> Option<&mut io_bitmap::IoBitmap> {
+        self.io_bitmap.as_mut()
+    }
+
+    pub fn set_io_bitmap(&mut self, bitmap: io_bitmap::IoBitmap) {
+        self.io_bitmap = Some(bitmap);
+    }
+
+    pub fn take_io_bitmap(&mut self) -> Option<io_bitmap::IoBitmap> {
+        self.io_bitmap.take()
     }
 
     pub fn flags(&self) -> u32 {

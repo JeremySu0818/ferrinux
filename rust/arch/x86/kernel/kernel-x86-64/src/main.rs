@@ -1050,9 +1050,11 @@ fn panic_model_irq_substrate(what: &'static [u8], detail: u64) -> ! {
     halt_forever()
 }
 
-const fn io_bitmap_base(level: u32) -> u16 {
+const fn io_bitmap_base(level: u32, has_bitmap: bool) -> u16 {
     if level == 3 {
         core::mem::offset_of!(HwTss, mapall) as u16
+    } else if has_bitmap {
+        core::mem::offset_of!(HwTss, bitmap) as u16
     } else {
         IO_MAPALL_END as u16
     }
@@ -1062,17 +1064,36 @@ const fn io_bitmap_limit() -> u64 {
     (IO_MAPALL_END - 1) as u64
 }
 
-/// Publish the current task's I/O permission bitmap in the hardware TSS.
-/// `iopl_emul == 3` selects the all-zero mapall array; every other level
-/// places the base beyond the descriptor limit, denying all ports. The saved
-/// user RFLAGS IOPL bits are deliberately not changed under CONFIG_X86_IOPL_IOPERM.
-fn f7a_update_io_bitmap(level: u32) {
+/// Publish the current task's I/O permission state in the hardware TSS.
+/// `iopl_emul == 3` selects the all-zero mapall array; otherwise an active
+/// unshared bitmap supplies the per-task bitmap, and no bitmap invalidates the
+/// base. Saved user RFLAGS IOPL bits remain unchanged under CONFIG_X86_IOPL_IOPERM.
+fn f7a_update_io_permission() {
     // SAFETY: the payload has one BSP and one current task at the syscall
-    // boundary. HW_TSS and its GDT descriptor have a single owner here; SMP
-    // context-switch/TSS migration remains a separate open obligation.
+    // boundary. The task guard protects the bitmap while it is copied to the
+    // singly owned HW_TSS and writable GDT descriptor. SMP migration remains
+    // a separate open obligation.
+    let task = task::current_task_mut()
+        .unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
+    let level = task.iopl_emul();
+    let has_bitmap = task.io_bitmap().is_some();
+    // SAFETY: HW_TSS and payload_gdt_writable have one owner at this boundary.
     unsafe {
         let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
-        tss.io_map_base = io_bitmap_base(level);
+        if let Some(bitmap) = task.io_bitmap() {
+            assert_eq!(bitmap.words().len(), IO_BITMAP_LONGS);
+            core::ptr::copy_nonoverlapping(
+                bitmap.words().as_ptr(),
+                core::ptr::addr_of_mut!(tss.bitmap).cast::<u64>(),
+                IO_BITMAP_LONGS,
+            );
+            tss.prev_sequence = bitmap.sequence;
+            tss.prev_max = bitmap.max as u32;
+        } else {
+            tss.prev_sequence = 0;
+            tss.prev_max = 0;
+        }
+        tss.io_map_base = io_bitmap_base(level, has_bitmap);
         let limit = io_bitmap_limit();
         let gdt = core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>().add(8 * 8);
         *gdt = limit as u8;
@@ -1089,7 +1110,7 @@ fn f7a_install_tss() {
     unsafe {
         let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
         tss.rsp0 = core::ptr::addr_of!(boot_stack_top) as u64;
-        tss.io_map_base = io_bitmap_base(0);
+        tss.io_map_base = io_bitmap_base(0, false);
         // The additional bitmap byte must be all ones and inside the TSS
         // limit; mapall itself remains zero to grant every port at level 3.
         tss.bitmap[IO_BITMAP_LONGS - 1] = 0xff00_0000_0000_0000;
@@ -39789,7 +39810,10 @@ static mut INIT_FILES: [Option<InitFile>; INIT_FILE_SLOTS] = [const { None }; IN
 static mut INIT_DATA_TABLE: kernel_firmware::data::FwDataTable =
     kernel_firmware::data::FwDataTable::new();
 
-struct InitSyscallSink;
+#[derive(Default)]
+struct InitSyscallSink {
+    ioperm_changed: bool,
+}
 
 use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
 use net_core::netlink::{Iovec, MsgHdr, SockAddrNl, SocketTimeval};
@@ -41564,6 +41588,52 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Err(rc) => rc,
         }
     }
+    fn ioperm(&mut self, from: u64, num: u64, turn_on: u64) -> i64 {
+        if task::io_bitmap::validate_range(from, num).is_err() {
+            return -(kernel_syscall::EINVAL as i64);
+        }
+        if turn_on != 0 && !task::capable(&f_current_cred(), task::CAP_SYS_RAWIO) {
+            return -(kernel_syscall::EPERM as i64);
+        }
+        {
+            let mut task = task::current_task_mut()
+                .unwrap_or_else(|_| panic_model_netfam(b"ioperm-current", 0));
+            if task.io_bitmap().is_some_and(|bitmap| bitmap.refcount != 1) {
+                // Bitmap sharing/fork copy-on-write is not modeled. Fail
+                // closed rather than aliasing an owned allocation.
+                panic_model_netfam(b"ioperm-shared", 0);
+            }
+            if turn_on == 0 && task.io_bitmap().is_none() {
+                return 0;
+            }
+            if turn_on != 0 && task.io_bitmap().is_none() {
+                let bitmap = match task::io_bitmap::IoBitmap::new() {
+                    Ok(bitmap) => bitmap,
+                    Err(_) => return -(kernel_syscall::ENOMEM as i64),
+                };
+                task.set_io_bitmap(bitmap);
+            }
+            let all_dropped = {
+                let bitmap = task.io_bitmap_mut().unwrap();
+                // The range was validated before allocation. Any later error
+                // is an invariant violation, not a recoverable syscall error;
+                // fail closed rather than returning after a partial update.
+                if bitmap.set_range(from, num, turn_on != 0).is_err() {
+                    panic_model_netfam(b"ioperm-range", 0);
+                }
+                let all_dropped = bitmap.update_max();
+                if !all_dropped {
+                    bitmap.sequence = task::io_bitmap::next_sequence();
+                }
+                all_dropped
+            };
+            if all_dropped {
+                task.take_io_bitmap();
+            }
+        }
+        self.ioperm_changed = true;
+        0
+    }
     fn exit(&mut self, code: u64) -> ! {
         // `do_exit` on global init (kernel/exit.c):
         // "Attempted to kill init! exitcode=0x%08x".
@@ -41606,10 +41676,11 @@ pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
         return -i64::from(kernel_syscall::EFAULT);
     }
     let mut iopl_out = u32::MAX;
+    let mut sink = InitSyscallSink::default();
     let rc = kernel_syscall::dispatch_with_fallible_user_write(
         a[0],
         [a[1], a[2], a[3], a[4], a[5], a[6]],
-        &mut InitSyscallSink,
+        &mut sink,
         &mut |p, bytes| {
             if !access_ok(p as usize, bytes.len()) || !init_user_range(p as usize, bytes.len()) {
                 return -(kernel_syscall::EFAULT as i64);
@@ -41620,11 +41691,11 @@ pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
         },
         &mut iopl_out,
     );
-    if iopl_out != u32::MAX {
-        // CONFIG_X86_IOPL_IOPERM emulates IOPL through the TSS bitmap; the
-        // saved user RFLAGS IOPL bits remain unchanged. A denied syscall leaves
-        // iopl_out at u32::MAX and therefore performs no TSS update.
-        f7a_update_io_bitmap(iopl_out);
+    if iopl_out != u32::MAX || sink.ioperm_changed {
+        // CONFIG_X86_IOPL_IOPERM emulates IOPL and ioperm through the TSS
+        // bitmap; saved user RFLAGS IOPL bits remain unchanged. Denied syscalls
+        // leave both update indicators clear and perform no TSS update.
+        f7a_update_io_permission();
     }
     rc
 }

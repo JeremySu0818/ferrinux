@@ -235,6 +235,15 @@ control also passed. Full panic
   and SMP TSS migration remain open.
   Evidence:
   `docs/evidence/smp-locking/iopl-transition-20261231/`.
+  The unshared-`ioperm` follow-up on image `b21f397e…` adds lazy fallible bitmap
+  allocation, range validation, bit set/clear operations, max/sequence updates,
+  and unified TSS publication. Build job `e1453fa30db9` and verify pass;
+  workspace job `7c0efd2862d7` passed 2,582 tests with an exact staged-diff
+  receipt, 79 release tests pass, and the payload retains the exact 46-warning
+  Clippy baseline. Q35 matrix job `40873ec22a9f` passed 20/20 with every case
+  on attempt 1. Probe job `cda5aa082792` passed the bounded differential on
+  attempt 1 for every boot, including bitmap-driven `out 0x501`. Bitmap sharing,
+  lockdown, GP-termination, and SMP TSS migration remain open. Evidence: `docs/evidence/smp-locking/ioperm-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

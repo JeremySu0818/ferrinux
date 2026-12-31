@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/ioperm-final-matrix-qemu/mxb-ioperm-final-20261231-reg256-20261231T130641Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

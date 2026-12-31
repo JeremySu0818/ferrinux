@@ -1,0 +1,23 @@
+{
+  "id": "e1453fa30db9",
+  "state": "passed",
+  "started": 1798722616.126076,
+  "head": "3a54bfcf40ea66df06a6cc1b8df1385ce0be31e0",
+  "snapshot": "live",
+  "why": "Build final range-failure-atomic ioperm candidate",
+  "work": "Bind the final build to the fail-closed range invariant and unshared bitmap owner",
+  "resume": "Inspect build and verify the image before final workspace, differential, and Q35 gates",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone ioperm-final2-20261231 --record /tmp/opencode/ioperm-final2-build-record.json",
+  "log": "/tmp/opencode/ioperm-final2-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2694639,
+  "exit": 0,
+  "ended": 1798722630.0931983,
+  "delivered_at": 1798722630.306908
+}

@@ -1,13 +1,14 @@
 # Live x86 IOPL/syscall transition
 
 Status: the bounded per-task `iopl_emul`, capability, return-value, and TSS
-bitmap transition is implemented on image `248da4fd…` (build job `450d3ee2b9d2`;
-workspace job `810c613014b9`, 2,577 tests with an exact staged-diff receipt);
+bitmap transition is implemented on image `b21f397e…` (build job `e1453fa30db9`;
+workspace job `7c0efd2862d7`, 2,582 tests with an exact staged-diff receipt);
 full `ioperm`, lockdown, GP-termination, and SMP behavior remains **open**. The
 active `smp` obligation also remains **recheck**. See
 [the exec credential design](../../design/exec-credential-transition.md) for the
-credential transition that exposed this gate and [the TSS design](../design/x86-iopl-tss.md)
-for layout, ownership, and failure controls.
+credential transition that exposed this gate, [the TSS design](../design/x86-iopl-tss.md)
+for layout and ownership, and [the bounded `ioperm` design](../design/x86-ioperm.md)
+for lazy bitmap allocation and failure controls.
 
 The pinned operation is `arch/x86/kernel/ioport.c:179-202` (`SYSCALL_DEFINE1(iopl)`):
 validate `level <= 3`, return `0` when the level is unchanged, require
@@ -37,15 +38,19 @@ and RFLAGS values match. Ordinary boot exits through isa-debug-exit with QEMU
 `99`; denied set-ID execution stays at IOPL 0. The raw logs, attempts, and
 comparator are preserved under `docs/evidence/smp-locking/iopl-transition-20261231/`.
 
-The original set-ID auxv probe still exposes a separate trap/termination gap:
-after the denied `iopl(3)`, the reference faults on `out` and panics, while the
-candidate halts without the same diagnostic. That is not hidden by the bounded
-syscall DIFF-PASS and remains part of the open GP/termination work.
+Probe job `cda5aa082792` passed the bounded unshared-`ioperm` differential on
+attempt 1 for every boot, including bitmap-driven `out 0x501`. The original
+set-ID auxv probe still exposes a separate trap/termination gap: after the
+denied `iopl(3)`, the reference faults on `out` and panics, while the candidate
+halts without the same diagnostic. That is not hidden by the bounded syscall
+DIFF-PASS and remains part of the open [GP/termination work](live-gp-termination.md).
 
 Remaining controls before closing the full gate:
 
-- `ioperm` bitmap allocation, sequence numbers, dirty-range updates, TSS limit
-  refresh, and per-task ownership;
+- unshared `ioperm` allocation, range updates, sequence numbers, and TSS limit
+  refresh are implemented; unprivileged disable of an existing bitmap, bitmap
+  sharing/fork copy-on-write, and per-task ownership beyond the bounded init
+  task remain open;
 - `security_locked_down(LOCKDOWN_IOPORT)` and CLI/STI #GP fixup behavior;
 - GP signal delivery, panic diagnostics, and termination parity for the original
   set-ID probe;

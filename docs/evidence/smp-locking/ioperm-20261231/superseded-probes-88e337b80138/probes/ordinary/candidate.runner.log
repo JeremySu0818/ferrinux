@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/ioperm-probe-ordinary.cpio.gz
+[run_kernel] log:       /tmp/opencode/ioperm-probes-final/ordinary/raw/ordinary-candidate-try1-20261231T130639Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

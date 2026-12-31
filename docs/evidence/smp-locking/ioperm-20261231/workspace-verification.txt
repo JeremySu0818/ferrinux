@@ -1,0 +1,12 @@
+job=7c0efd2862d7
+exit=0
+snapshot=live
+head=3a54bfcf40ea66df06a6cc1b8df1385ce0be31e0
+groups=418
+passed=2582
+failed=0
+ignored=0
+workspace_log_sha256=895d65129716c5980684bb41ee9186863dd4f4969471cbd9e453dc476913e515
+exercise_receipt_snapshot_matches_current_staged_diff=true
+unstaged_rust_files=[]
+untracked_rust_files=[]

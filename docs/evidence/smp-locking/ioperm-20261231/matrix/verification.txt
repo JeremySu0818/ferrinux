@@ -1,0 +1,13 @@
+matrix_job=40873ec22a9f
+exit=0
+comparisons=20
+all_verdicts=DIFF-PASS
+hard_check_failures=0
+final_logs=8
+completion_markers=8
+model_sentinels=0
+metadata_qemu_exit_99=8
+image_sha256=b21f397e95a53c8453a2ef29412cf1f1b3cfe184ffad18d7dad58ed66656c649
+image_metadata_mismatches=0
+all_attempts=1
+strict_inspection_errors=[]

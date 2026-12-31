@@ -1,0 +1,1 @@
+fixed=104 bitmap=116 mapall=8316 end=16516 limit=16515

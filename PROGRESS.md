@@ -12,7 +12,7 @@ Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), bu
 
 Initial argv/envp `d52fbea4…`: probes pass; auxv/randomization open.
 
-IOPL/TSS: image 248da4fd…; build 450d3ee2…, workspace 810c6130… (2,577), probe abc51444…/Q35 e087ae1f… 20/20. ioperm/GP/SMP, cred_jar, auxv open. Evidence: docs/evidence/smp-locking/.
+IOPERM: unshared bitmap; build e1453fa3…, workspace 7c0efd28… (2,582), probe cda5aa08…/Q35 40873ec2… 20/20. GP/sharing/lockdown/cred_jar/auxv open. Evidence: docs/evidence/smp-locking/.
 
 Syscall ABI `0f4314a6…`: diff passes; workspace `4033634e50fa` (2,560), Q35 `9936947cdf74` (20/20). `dispatch`/SMP open.
 

@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (bda4befbe250711edb205e52fbad8d1bc068277aabe4001698626874df796d68)
+# initramfs: /tmp/opencode/ioperm-probe-ordinary.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 norandmaps
+# marker: IOPL_RFLAGS=
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T13:06:42+00:00

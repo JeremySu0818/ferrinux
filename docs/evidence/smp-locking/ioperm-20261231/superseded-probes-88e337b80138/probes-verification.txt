@@ -1,0 +1,10 @@
+job=88e337b80138
+exit=0
+snapshot=live
+head=3a54bfcf40ea66df06a6cc1b8df1385ce0be31e0
+variants=ordinary,setuid
+differential=DIFF-PASS for bounded unshared ioperm and TSS bitmap observations
+all_attempts=1
+candidate_image_sha256=bda4befbe250711edb205e52fbad8d1bc068277aabe4001698626874df796d68
+reference_image_sha256=eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+full_boot_sharing_lockdown_and_GP_parity=false

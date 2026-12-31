@@ -83,6 +83,7 @@ pub const SYS_UNAME: u64 = 63;
 pub const SYS_REBOOT: u64 = 169;
 pub const SYS_GETPID: u64 = 39;
 pub const SYS_IOPL: u64 = 172;
+pub const SYS_IOPERM: u64 = 173;
 pub const SYS_EXIT: u64 = 60;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
@@ -363,6 +364,12 @@ pub trait SyscallSink {
     /// `iopl_out`. On failure `iopl_out` remains `u32::MAX`, so the entry stub
     /// cannot accidentally grant or change the TSS I/O permission bitmap.
     fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64;
+    /// `ioperm(from, num, turn_on)` (arch/x86/kernel/ioport.c:71-160).
+    /// The default preserves the unimplemented-syscall boundary for host
+    /// fixtures; the payload supplies the owned bitmap transition.
+    fn ioperm(&mut self, _from: u64, _num: u64, _turn_on: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// `exit(code)` (kernel/exit.c): the init task
     /// cannot exit; the sink panics / halts.
     fn exit(&mut self, code: u64) -> !;
@@ -523,6 +530,7 @@ pub fn dispatch_with_fallible_user_write(
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
         SYS_IOPL => sink.iopl(args[0], iopl_out),
+        SYS_IOPERM => sink.ioperm(args[0], args[1], args[2]),
         SYS_REBOOT => {
             if args[0] != LINUX_REBOOT_MAGIC1 || args[1] != LINUX_REBOOT_MAGIC2 {
                 return -(EINVAL as i64);

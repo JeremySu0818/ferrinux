@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/ioperm-probe-setuid.cpio.gz
+[run_kernel] log:       /tmp/opencode/ioperm-probes-final2/setuid/raw/setuid-reference-try1-20261231T131048Z.log
+[run_kernel] VERDICT: TIMEOUT after 30s
