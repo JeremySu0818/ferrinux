@@ -19,7 +19,8 @@ geometry DIFF-FAIL remains open. Evidence:
 Earlier credential/route units remain partial: setregid `bc6feb26…`, setreuid
 `13776c26…`, route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user
 namespaces, runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP,
-socket/sysfs, kobject lifetime/names, dynamic SLUB registry, and `krealloc`.
+socket/sysfs, kobject lifetime (early-allocator blocked)/names, dynamic SLUB
+registry, and `krealloc`.
 No general socket/sysfs/CRNG/SMP parity is claimed.
 
 ```sh
