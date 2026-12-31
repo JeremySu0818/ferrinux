@@ -1,0 +1,47 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835f6009
+REF_NR_PAGES=0x7b240 MEM_TOTAL=0x7ff7dc00 RSV_TOTAL=0x4e387a6 MCNT=2 RCNT=39
+MEMREG 0 base=0x1000 size=0x9e000 flags=0 nid=0
+MEMREG 1 base=0x100000 size=0x7fedf000 flags=0 nid=0
+RSVREG 0 base=0 size=0x1000 flags=0 nid=0xffffffff
+RSVREG 1 base=0x1000 size=0x97000 flags=0 nid=0
+RSVREG 2 base=0x98000 size=0x7000 flags=0x20 nid=0
+RSVREG 3 base=0x9f000 size=0x61000 flags=0 nid=0
+RSVREG 4 base=0x1000000 size=0x2952000 flags=0x20 nid=0
+RSVREG 5 base=0x7da00000 size=0x235000 flags=0x20 nid=0
+RSVREG 6 base=0x7dc80000 size=0x35000 flags=0x20 nid=0
+RSVREG 7 base=0x7dd00000 size=0x35000 flags=0x20 nid=0
+RSVREG 8 base=0x7dd80000 size=0x35000 flags=0x20 nid=0
+RSVREG 9 base=0x7de00000 size=0x2000000 flags=0x20 nid=0
+RSVREG 10 base=0x7fece000 size=0x102000 flags=0x20 nid=0
+RSVREG 11 base=0x7ffd07c0 size=0x408 flags=0x20 nid=0
+RSVREG 12 base=0x7ffd0c00 size=0x4400 flags=0x20 nid=0
+RSVREG 13 base=0x7ffd5140 size=0x188 flags=0x20 nid=0
+RSVREG 14 base=0x7ffd5300 size=0x60 flags=0x20 nid=0
+RSVREG 15 base=0x7ffd5380 size=0x188 flags=0x20 nid=0
+RSVREG 16 base=0x7ffd5540 size=0x208 flags=0x20 nid=0
+RSVREG 17 base=0x7ffd5780 size=0x150 flags=0x20 nid=0
+RSVREG 18 base=0x7ffd5900 size=0x20 flags=0x20 nid=0
+RSVREG 19 base=0x7ffd5940 size=0x10 flags=0x20 nid=0
+RSVREG 20 base=0x7ffd5980 size=0x8 flags=0x20 nid=0
+RSVREG 21 base=0x7ffd59c0 size=0x8 flags=0x20 nid=0
+RSVREG 22 base=0x7ffd5a00 size=0x1f flags=0x20 nid=0
+RSVREG 23 base=0x7ffd5a40 size=0x1f flags=0x20 nid=0
+RSVREG 24 base=0x7ffd5a80 size=0x53a0 flags=0x20 nid=0
+RSVREG 25 base=0x7ffdae40 size=0x20 flags=0x20 nid=0
+RSVREG 26 base=0x7ffdae80 size=0x68 flags=0x20 nid=0
+RSVREG 27 base=0x7ffdaf00 size=0x68 flags=0x20 nid=0
+RSVREG 28 base=0x7ffdaf80 size=0x68 flags=0x20 nid=0
+RSVREG 29 base=0x7ffdb000 size=0x68 flags=0x20 nid=0
+RSVREG 30 base=0x7ffdb080 size=0x68 flags=0x20 nid=0
+RSVREG 31 base=0x7ffdb100 size=0x68 flags=0x20 nid=0
+RSVREG 32 base=0x7ffdb180 size=0x68 flags=0x20 nid=0
+RSVREG 33 base=0x7ffdb200 size=0x68 flags=0x20 nid=0
+RSVREG 34 base=0x7ffdb280 size=0x68 flags=0x20 nid=0
+RSVREG 35 base=0x7ffdb300 size=0x2cb flags=0x20 nid=0
+RSVREG 36 base=0x7ffdb600 size=0x49 flags=0x20 nid=0
+RSVREG 37 base=0x7ffdb680 size=0x3980 flags=0x20 nid=0
+RSVREG 38 base=0x7ffe0000 size=0x245c flags=0 nid=0xffffffff
+[Inferior 1 (process 1) killed]
+(gdb) 

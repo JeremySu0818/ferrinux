@@ -1,0 +1,25 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x11517b0
+RUST_NR_PAGES=0x7d759 MEM_TOTAL=0x7ff7dc00 RSV_TOTAL=0x2925fea MCNT=2 RCNT=17
+MEMREG 0 base=0x1000 size=0x9e000 flags=0 nid=0
+MEMREG 1 base=0x100000 size=0x7fedf000 flags=0 nid=0
+RSVREG 0 base=0 size=0x9e000 flags=0 nid=0
+RSVREG 1 base=0x9e000 size=0x1000 flags=0x20 nid=0
+RSVREG 2 base=0x9f000 size=0x61000 flags=0 nid=0
+RSVREG 3 base=0x1000000 size=0x4dfe10 flags=0x20 nid=0
+RSVREG 4 base=0x14e0000 size=0x11000 flags=0x20 nid=0
+RSVREG 5 base=0x7da00000 size=0x20a000 flags=0x20 nid=0
+RSVREG 6 base=0x7dc80000 size=0xa000 flags=0x20 nid=0
+RSVREG 7 base=0x7dd00000 size=0xa000 flags=0x20 nid=0
+RSVREG 8 base=0x7dd80000 size=0xa000 flags=0x20 nid=0
+RSVREG 9 base=0x7de00000 size=0x2000000 flags=0x20 nid=0
+RSVREG 10 base=0x7fecf000 size=0x101000 flags=0x20 nid=0
+RSVREG 11 base=0x7ffd5200 size=0x101f flags=0x20 nid=0
+RSVREG 12 base=0x7ffd6240 size=0x1f flags=0x20 nid=0
+RSVREG 13 base=0x7ffd6280 size=0x53a0 flags=0x20 nid=0
+RSVREG 14 base=0x7ffdb640 size=0x20 flags=0x20 nid=0
+RSVREG 15 base=0x7ffdb680 size=0x3980 flags=0x20 nid=0
+RSVREG 16 base=0x7ffe0000 size=0x245c flags=0 nid=0
+[Inferior 1 (process 1) killed]
+(gdb) 

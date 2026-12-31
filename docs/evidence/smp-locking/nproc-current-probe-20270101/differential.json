@@ -1,0 +1,16 @@
+{
+  "verdict": "DIFF-FAIL with fresh geometry observation",
+  "head": "d1ca390b79fede4422cb9caffe44480551e097d9",
+  "candidate_image_sha256": "9560c02c48843d4dd8d14dfa9a697cfefde10358fea0a7d82c3671bbbe0a717b",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "reference_nproc": 7881,
+  "candidate_nproc": 8029,
+  "matching": {
+    "RC": 0,
+    "BADRC": -22,
+    "NULLRC": -14
+  },
+  "reference_log": "reference-qemu/nproc-current-reference-20261231T211630Z.log",
+  "candidate_log": "candidate-qemu/nproc-current-candidate-20261231T211630Z.log",
+  "note": "The probe was rebuilt from the preserved probe.rs because the earlier temporary initramfs was absent. Both sides used the same rebuilt archive. The initial NPROC values remain different; no reservation or reference value was synthesized."
+}
