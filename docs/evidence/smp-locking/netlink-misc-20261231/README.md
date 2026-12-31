@@ -32,7 +32,8 @@ large-datagram, and `SO_ERROR` controls. Reference and pre-change logs are in
 - Build job `6253831d67a1` exited 0 and produced image `bfa97c4e…`; `verify.log.gz`
   records successful `xtask verify`. The complete normalized differential is
   **DIFF-PASS** (6,583 bytes per side), including both misc options and all prior
-  controls. Workspace job `a97f19b050c5` passed **2,370 tests** across 392 result
+  controls. Supplemental build evidence validation is preserved in
+  `build-validation.txt` and `build-validation.meta`. Workspace job `a97f19b050c5` passed **2,370 tests** across 392 result
   groups with zero failures or ignored cases and `Exit 0`; its header matches
   the four changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt`
   preserve the result. Matrix job `26bcea1521e5` passed **20/20 DIFF-PASS** with
