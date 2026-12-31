@@ -1,0 +1,23 @@
+{
+  "id": "16a412c7839c",
+  "state": "passed",
+  "started": 1798714862.7555077,
+  "head": "1f1b45b6d5b865f03450b5ddce1282e6ff658805",
+  "snapshot": "live",
+  "why": "Run nofsgsbase handler workspace gate",
+  "work": "Preserve paired handler probes and review the staged parser change",
+  "resume": "Inspect workspace result, then run the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/nofsgsbase-handler-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/nofsgsbase-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2359054,
+  "exit": 0,
+  "ended": 1798714872.3008785,
+  "delivered_at": 1798714872.4102316
+}

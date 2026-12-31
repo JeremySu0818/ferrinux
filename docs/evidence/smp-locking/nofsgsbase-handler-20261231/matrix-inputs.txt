@@ -1,0 +1,9 @@
+command=env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh nofsgsbase-handler-20261231
+image_sha256=03b6c41f362d50c6bd2cdc85269da47a810a1193de981e04e8ab6a240fe3fc30
+staged_diff_sha256=f9688097a0b68a2f5e4723a7e41070dcd2ff347f45e5d31f8d874781c1e7ec52
+staged_rust:
+rust/kernel/init/src/unknown.rs
+rust/kernel/init/tests/unknown_tests.rs
+unstaged_rust_tools_tests:
+M  rust/kernel/init/src/unknown.rs
+M  rust/kernel/init/tests/unknown_tests.rs

@@ -410,6 +410,12 @@ fn setup_known(option: &InitOption<'_>) -> bool {
         if !setup_prefix_eq(option, text) {
             continue;
         }
+        if text == b"nofsgsbase" && (option.param.len() > text.len() || option.value.is_some()) {
+            // x86_nofsgsbase_setup rejects every nonempty suffix after the
+            // setup name.  The bare name succeeds; `=value` and a suffixed
+            // name therefore fall through to unknown_bootoption.
+            return false;
+        }
         if *early {
             if matches!(option.byte_at(text.len()), None | Some(b'=')) {
                 had_early_param = true;

@@ -40,17 +40,27 @@ completion. `compare.py` records a targeted DIFF-PASS for the diagnostic and
 termination, not full-boot parity. Evidence:
 `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.
 
+The `nofsgsbase` suffix follow-up on image
+`03b6c41f362d50c6bd2cdc85269da47a810a1193de981e04e8ab6a240fe3fc30`
+passes workspace job `16a412c7839c` (**2,559 passed**, zero failed and zero
+ignored) and Q35 matrix job `3b5af81e8003` (**20/20 DIFF-PASS**, no retries).
+Paired bare, empty-value, valued, and suffixed-name probes match the reference;
+other malformed handlers remain open. Evidence:
+`docs/evidence/smp-locking/nofsgsbase-handler-20261231/`.
+
 The following remain open:
 
 1. Complete initial-stack auxv, filename/platform/random strings, and stack
    randomization; general VFS/rootfs exec and userspace execve remain separate.
-2. Malformed non-early setup-handler return values and complete handler
-   integration; the generated tables contain names only.
+2. Other malformed non-early setup-handler return values and complete handler
+   integration; the generated tables contain names only. The `nofsgsbase`
+   suffix rule is verified separately.
 3. Full per-message severity and debug-record parity, including `loglevel=6`;
    see [early loglevel](live-early-loglevel.md) for the replay producer.
 4. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
    and the other recorded VFS, PM/VT8237, registry/`krealloc`, and SMP gates.
 
 Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
-`docs/evidence/smp-locking/init-stack-argv-envp-20261231/`, and
-`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.
+`docs/evidence/smp-locking/init-stack-argv-envp-20261231/`,
+`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`, and
+`docs/evidence/smp-locking/nofsgsbase-handler-20261231/`.

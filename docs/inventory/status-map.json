@@ -498,6 +498,8 @@
         "docs/evidence/smp-locking/init-stack-argv-envp-20261231/",
         "dist/build-record-init-stack-argv-envp-20261231.json",
         "docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/",
+        "docs/evidence/smp-locking/nofsgsbase-handler-20261231/",
+        "dist/build-record-nofsgsbase-handler-20261231.json",
         "docs/evidence/smp-locking/early-loglevel-20261231/",
         "dist/build-record-early-loglevel-20261231.json",
         "dist/build-record-early-loglevel-replay-20261231.json",

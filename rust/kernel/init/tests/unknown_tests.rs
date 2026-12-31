@@ -215,3 +215,34 @@ fn no_unknown_options_has_no_allocation_length() {
     assert!(options.unknown_len().is_none());
     assert!(options.write_unknown(&mut [0u8; 8]).is_err());
 }
+
+#[test]
+fn nofsgsbase_rejects_only_nonempty_setup_suffixes() {
+    assert_eq!(
+        classify_boot_option(b"nofsgsbase", None),
+        BootOptionClass::Known
+    );
+    assert_eq!(
+        classify_boot_option(b"nofsgsbase", Some(b"foo")),
+        BootOptionClass::Env
+    );
+    assert_eq!(
+        classify_boot_option(b"nofsgsbase", Some(b"")),
+        BootOptionClass::Env
+    );
+    assert_eq!(
+        classify_boot_option(b"nofsgsbasefoo", None),
+        BootOptionClass::Argv
+    );
+    assert_eq!(
+        classify_boot_option(b"nofsgsbasefoo", Some(b"bar")),
+        BootOptionClass::Env
+    );
+
+    let mut options = InitOptions::new();
+    options.init();
+    options
+        .push_unknown(true, InitOption::new(b"nofsgsbase", Some(b"foo")))
+        .unwrap();
+    assert_eq!(options.unknown_len(), Some(16));
+}

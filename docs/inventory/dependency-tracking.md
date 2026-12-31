@@ -180,15 +180,17 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   paired probes. The initial exec-stack follow-up on image `d52fbea4…` passes
   workspace job `e5c62d05c89e` (2,558 tests) and Q35 matrix `af1515357a98`
   (20/20, no retries); paired probes verify collected argv/envp vectors and
-  actual `argv[0]` selection. Complete auxv/stack randomization, malformed
+  actual `argv[0]` selection. Complete auxv/stack randomization, other
   setup-handler returns, quiet/loglevel console suppression, overflow
   termination parity, and the initial NPROC/reservation-geometry DIFF-FAIL
-  remain open; `smp` stays `recheck`. The unknown-string allocation-failure
-  diagnostic and orderly termination are verified by candidate job
-  `b49be8a9ebaa` and reference job `0477f286e676` (targeted DIFF-PASS).
-  Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
-  `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`, and
-  `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.
+  remain open; `smp` stays `recheck`. The `nofsgsbase` suffix result is verified
+  by workspace job `16a412c7839c` and Q35 job `3b5af81e8003`. The unknown-string
+  allocation-failure diagnostic and orderly termination are verified by
+  candidate job `b49be8a9ebaa` and reference job `0477f286e676` (targeted
+  DIFF-PASS). Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
+  `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`,
+  `docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`, and
+  `docs/evidence/smp-locking/nofsgsbase-handler-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

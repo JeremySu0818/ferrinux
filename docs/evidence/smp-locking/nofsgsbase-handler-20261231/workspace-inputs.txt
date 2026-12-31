@@ -1,0 +1,12 @@
+raw_log: docs/evidence/smp-locking/nofsgsbase-handler-20261231/workspace.log.gz
+Base 1f1b45b6d5b865f03450b5ddce1282e6ff658805
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+:100644 100644 26baeff27c97e65fd97eb54fca3a3b3b3a76bd34 d037daacf34928120c96d959329a90bf862088a8 M	rust/kernel/init/src/unknown.rs
+:100644 100644 1c48125c537685b67ef460cd85e23c2801746446 162a3ecc391f4fe05dbbe03f503caf0a68dfed9e M	rust/kernel/init/tests/unknown_tests.rs
+
+current_staged_raw:
+:100644 100644 26baeff27c97e65fd97eb54fca3a3b3b3a76bd34 d037daacf34928120c96d959329a90bf862088a8 M	rust/kernel/init/src/unknown.rs
+:100644 100644 1c48125c537685b67ef460cd85e23c2801746446 162a3ecc391f4fe05dbbe03f503caf0a68dfed9e M	rust/kernel/init/tests/unknown_tests.rs
+unstaged_or_untracked_rust_tools_tests:
+M  rust/kernel/init/src/unknown.rs
+M  rust/kernel/init/tests/unknown_tests.rs
