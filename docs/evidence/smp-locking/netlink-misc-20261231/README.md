@@ -39,7 +39,8 @@ large-datagram, and `SO_ERROR` controls. Reference and pre-change logs are in
   preserve the result. Supplemental workspace evidence validation is preserved in
   `workspace-validation.txt` and `workspace-validation.meta`. Matrix job `26bcea1521e5` passed **20/20 DIFF-PASS** with
   one attempt per boot on image `bfa97c4e…`; all eight raw boot logs reached
-  completion without a model panic.
+  completion without a model panic. Supplemental matrix validation is preserved in
+  `matrix-validation.txt` and `matrix-validation.meta`.
 
 ## Reproduction
 
