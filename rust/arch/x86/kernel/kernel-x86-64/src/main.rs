@@ -37979,13 +37979,30 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     halt_forever()
 }
 
-/// The boot init task's real credential and initial user namespace.  This is
-/// immutable until a credential-transition syscall is implemented; socket
-/// permission checks and ID syscalls share this producer.
-static F_CURRENT_CRED: fs_core::permission::Cred = fs_core::permission::Cred::root();
+/// Snapshot the current task's credential for socket checks and ID syscalls.
+fn f_current_cred() -> fs_core::permission::Cred {
+    task::current_cred().unwrap_or_else(|_| panic_model_netfam(b"cred-identity", 0))
+}
 
-fn f_current_cred() -> &'static fs_core::permission::Cred {
-    &F_CURRENT_CRED
+/// `__sys_setuid` for the initial namespace, mapped through the task's
+/// copy-then-commit transition and its exact error classes.
+fn f_setuid(uid: u32) -> i64 {
+    match task::set_current_uid(uid) {
+        Ok(()) => 0,
+        Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
+        Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(_) => panic_model_netfam(b"cred-transition", 0),
+    }
+}
+
+/// `__sys_setgid` with the pinned real/effective/saved/filesystem ID rules.
+fn f_setgid(gid: u32) -> i64 {
+    match task::set_current_gid(gid) {
+        Ok(()) => 0,
+        Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
+        Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(_) => panic_model_netfam(b"cred-transition", 0),
+    }
 }
 
 /// Syscall dispatch sink: fd 1/2 writes go through the
@@ -38392,10 +38409,10 @@ impl InitSyscallSink {
             let cred = f_current_cred();
             return match optname {
                 net_core::netlink::SO_PRIORITY => netlinks
-                    .user_set_priority(fd, level, optname, value, cred)
+                    .user_set_priority(fd, level, optname, value, &cred)
                     .map_or_else(i64::from, |()| 0),
                 net_core::netlink::SO_DEBUG => netlinks
-                    .user_set_debug(fd, level, optname, value, cred)
+                    .user_set_debug(fd, level, optname, value, &cred)
                     .map_or_else(i64::from, |()| 0),
                 _ => i64::from(net_core::uevent::ENOPROTOOPT),
             };
@@ -39176,6 +39193,13 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         unsafe { outb(ISA_DEBUG_EXIT_PORT, ISA_DEBUG_EXIT_VALUE) };
         halt_forever()
     }
+    fn setuid(&mut self, uid: u32) -> i64 {
+        f_setuid(uid)
+    }
+    fn setgid(&mut self, gid: u32) -> i64 {
+        f_setgid(gid)
+    }
+
     fn uid(&self) -> u32 {
         f_current_cred().uid
     }
@@ -39183,10 +39207,10 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         f_current_cred().gid
     }
     fn euid(&self) -> u32 {
-        f_current_cred().fsuid
+        f_current_cred().euid
     }
     fn egid(&self) -> u32 {
-        f_current_cred().fsgid
+        f_current_cred().egid
     }
 
     fn iopl(&mut self, level: u64) -> i64 {

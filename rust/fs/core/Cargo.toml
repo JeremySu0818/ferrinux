@@ -11,6 +11,8 @@ test = false
 bench = false
 
 [dependencies]
+# Shared task credential and namespace types are re-exported by permission.rs.
+task = { path = "../../kernel/task" }
 # The SlabFileTable migration: File records live in SLUB backing.
 slub = { path = "../../mm/slub" }
 buddy = { path = "../../mm/page_alloc" }

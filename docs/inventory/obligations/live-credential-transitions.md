@@ -1,12 +1,13 @@
 # Credential transition prerequisites
 
-Status: analysis for the next bounded unit; no setuid/setgid or user-namespace
-parity is claimed.
+Status: bounded setuid/setgid transition implementation under target
+verification; no general credential, user-namespace, or runtime parity is
+claimed.
 
-The current socket credential producer is intentionally limited to the boot init
-credential.  A live unprivileged control still requires a real transition, not a
-test-only global switch.  Pinned `kernel/sys.c` `__sys_setuid` shows the required
-state and ordering:
+The socket credential producer is limited to the initial user namespace and the
+published init task.  A live unprivileged control uses the real per-task
+transition, not a test-only global switch.  Pinned `kernel/sys.c` `__sys_setuid`
+shows the required state and ordering:
 
 - validate the UID in the current user namespace before preparing credentials;
 - `CAP_SETUID` in that namespace permits setting real, effective, saved, and
@@ -20,14 +21,22 @@ state and ordering:
 effective, saved, and filesystem GIDs; an unprivileged call may select the real
 or saved GID for the effective/filesystem IDs, with `EPERM` otherwise.
 
-The existing `Cred` model has uid/gid/fsuid/fsgid and capabilities but no saved
-UID/GID or real/effective split sufficient for these transitions.  The payload's
-current credential is also immutable and separate from the task identity, so a
-real transition requires per-task credential ownership and publication, not a
-test-only global mutation.  The next unit must extend that model and the
-syscall sink together, then exercise root drop, unprivileged retry, failure
-preservation, and the socket priority/debug consumers.  User-namespace creation
-and ID mapping remain separate gates.  The bounded first transition only needs
-`setuid`/`setgid` and their ID readers; `setresuid`/`setresgid` and their full
-saved-ID domain remain later work rather than being silently collapsed into the
-same operation.
+The shared `Cred` model lives in the lower-level task crate and includes
+real/effective/saved/filesystem IDs plus permitted, effective, and ambient
+capability sets.  `Task` and `TaskIdentity` carry that credential, and guarded
+`current_task_mut()` provides copy-then-commit transitions over one credential
+snapshot.  Only the separately published init task receives `init_cred`; other
+task slots fail closed until a real producer exists.  `CAP_FULL_SET` is the
+pinned `CAP_VALID_MASK` (bits 0 through `CAP_LAST_CAP`), not all 64 bits.
+`cap_emulate_setxuid` clears capabilities on a root-to-nonroot UID drop and
+restores effective capabilities from the permitted set when euid becomes zero.
+The syscall sink uses the same per-task producer, and `geteuid`/`getegid` read
+the effective IDs rather than the filesystem IDs.  The implementation is being
+verified with root drop, unprivileged saved-ID retry, failure preservation, and
+the socket priority/debug consumers.  User-namespace creation and ID mapping,
+exec credential changes, LSM/audit effects, and general runtime parity remain
+separate gates.  The bounded model still omits `prepare_creds` allocation,
+`set_user`/ucounts/nproc accounting, securebits/keep-caps variations, and LSM/audit
+hooks.  Those paths, user-namespace creation/mapping, exec credential changes,
+and `setresuid`/`setresgid` remain open; no full `__sys_setuid`/`__sys_setgid`
+parity is claimed.

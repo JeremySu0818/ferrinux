@@ -14,3 +14,4 @@ bench = false
 kobject = { path = "../../lib/kobject" }
 time-timer = { path = "../../kernel/time/timer" }
 fs-core = { path = "../../fs/core" }
+task = { path = "../../kernel/task" }

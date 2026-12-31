@@ -1,9 +1,12 @@
 # reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
-# reference kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
-# reference kernel sha256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
-# probe initramfs sha256: c325817ff4b8d201ac0c26c5c9c95ac90d478380aa63c92055a9278e0f723063
-# reference log sha256 (compressed): b24d5cad3a13c46559b7f5047bc89b56ceaacd2afa39486f5884597c4fd3129c
+# final candidate image: 47226dac9a0bf0a702cb54b09b5b348a5f01967aaceed5f8c61ef2ddac35888a
+# final build job: 6fb42a5396a6 (exit 0)
+# final reference log: reference.log.gz
+# final rust log: final-rust.log.gz
+# probe source: probe.rs; probe initramfs sha256: c325817ff4b8d201ac0c26c5c9c95ac90d478380aa63c92055a9278e0f723063
 # qemu: QEMU 11.1.4; machine=q35 cpu=qemu64 mem=2048MiB smp=4
 # append=console=ttyS0 panic=-1 nokaslr; marker=SO-SETUID:done
-# observations: SETUID=0; UID/EUID=1000; SETUID_BACK=-1; unprivileged priority 7=-1;
-# unprivileged debug enable=-13; debug clear=0
+# final comparison: DIFF-PASS; normalized transcript 1318 bytes per side
+# final workspace job: d3b035ddc46e; 398 groups, 2425 passed, 0 failed, 0 ignored
+# final matrix job: 11194caf3941; 20/20 DIFF-PASS; reg256 attempt 2 after PIT failure
+# superseded first candidate image: c5a933db2e6ca475f18378013c375e9ba1a795e38a44444f88e17888753240f6

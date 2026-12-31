@@ -18,26 +18,24 @@ Read at most three supporting documents per lookup (120 lines each), locate symb
 first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
 and next action in summaries; retrieval limits never limit verification.
 
-## Current milestone: bounded socket prerequisite evaluation
+## Current milestone: bounded credential transitions
 
 Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
-`docs/evidence/smp-locking/`. Earlier socket and MPC units remain bounded; do
-not reopen completed MPC extent/unknown-entry work. Earlier netlink units remain
-partial; evidence: `docs/evidence/smp-locking/`.
+`docs/evidence/smp-locking/`. Earlier socket/netlink/MPC units remain partial; do
+not reopen completed MPC extent/unknown-entry work.
 
-Large `krealloc` growth is a bounded model increment, not closure: checked
-copies and owner release pass focused/native/workspace tests and the pinned-QEMU
-matrix 20/20; evidence: `docs/evidence/allocator-krealloc-large-20261231/`.
-No live `krealloc` caller or
-old-free/dual-error closure is claimed. The init/timeout and initial credential
-producers are committed; next implement real credential transitions and
-deferred reset/IRQ behavior. Do not assume credentials, allocator behavior,
-scheduler support, or blocking waits.
-Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling remain
-open. All other socket, timestamp, ancillary, filter, buffer, allocator,
-listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates remain open.
-Kobject follow-up requires real kernfs name/lifetime storage; no kobject
-refcount substitution.
+The initial-namespace `setuid`/`setgid` unit is implemented and verified on image
+`47226dac…`; evidence: `docs/evidence/smp-locking/setuid-20261231/`. It does not
+close user namespaces, exec/`setres*` transitions, `prepare_creds`/ucounts, LSM/audit,
+or general runtime parity. Next analyze `setresuid`/`setresgid` and user-namespace
+creation/mapping, then connect a genuine `net_ratelimit()` producer and deferred
+printk path. Do not assume scheduler support, blocking waits, or SMP parity.
+
+Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
+is claimed. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling
+remain open. All other socket, timestamp, ancillary, filter, buffer, allocator,
+listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates remain open. Kobject
+follow-up requires real kernfs name/lifetime storage; no refcount substitution.
 
 ## Dependency closure
 

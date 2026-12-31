@@ -1,0 +1,9 @@
+release_groups=79
+release_passed=352
+release_failed=0
+release_ignored=0
+release_exit=0
+target_clippy_exit=0
+target_clippy_existing_warnings=35
+host_clippy_attempt=unsupported no_std panic-unwind environment; not a target gate
+NATIVE-EVIDENCE-VALIDATE-PASS

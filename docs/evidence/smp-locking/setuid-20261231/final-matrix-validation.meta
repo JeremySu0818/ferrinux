@@ -1,0 +1,9 @@
+# final matrix job 11194caf3941; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/setuid-20261231/final-matrix-logs.tar.gz
+# archive sha256: 1794031e1a78c4056c2489d0f800415c23539829b5e69d42d7c63756d5f40645
+# extracted root: /tmp/opencode/matrix-setuid-final
+# expected image: 47226dac9a0bf0a702cb54b09b5b348a5f01967aaceed5f8c61ef2ddac35888a
+# validator: docs/evidence/smp-locking/setuid-20261231/validate_matrix.py
+# reg256 attempt 1 is a preserved 180-second PIT-calibration failure; attempt 2 reached the model
+# all other boots reached the model on attempt 1; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS

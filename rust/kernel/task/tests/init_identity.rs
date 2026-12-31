@@ -40,6 +40,13 @@ fn init_creation_and_exec_publish_pid_and_comm() {
     assert_eq!(task::current_userspace_identity(), Ok(executed));
     assert_eq!(task::current().identity(), executed);
 
+    // This snapshot is init-specific; switching the RCU current slot must not
+    // turn it into an idle-task identity.
+    task::set_current(0);
+    assert_eq!(task::current_userspace_identity(), Ok(executed));
+    assert_eq!(task::current().pid, 0);
+    task::set_current(task::NUM_TASKS);
+
     task::rcu_read_lock();
     assert_eq!(task::current().rcu_read_lock_nesting, 1);
     assert_eq!(task::task_mut(task::NUM_TASKS).rcu_read_lock_nesting, 1);

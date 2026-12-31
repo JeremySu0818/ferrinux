@@ -506,6 +506,12 @@ impl SyscallSink for NonzeroIds {
     fn exit(&mut self, _code: u64) -> ! {
         panic!("exit requested")
     }
+    fn setuid(&mut self, uid: u32) -> i64 {
+        uid as i64
+    }
+    fn setgid(&mut self, gid: u32) -> i64 {
+        gid as i64
+    }
     fn uid(&self) -> u32 {
         1000
     }
@@ -535,4 +541,24 @@ fn id_syscalls_use_the_credential_producer() {
             expected
         );
     }
+    assert_eq!(
+        dispatch(
+            SYS_SETUID,
+            [1000, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        1000
+    );
+    assert_eq!(
+        dispatch(
+            SYS_SETGID,
+            [1001, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        1001
+    );
 }

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use std::sync::Mutex;
+
+static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn boot_init() {
+    task::boot_task_pool(1);
+    task::create_init_task().unwrap();
+}
+
+#[test]
+fn root_drop_and_denied_return_preserve_credentials() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+    assert_eq!(task::set_current_gid(1001), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (1001, 1001, 1001, 1001)
+    );
+
+    assert_eq!(task::set_current_uid(1000), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (1000, 1000, 1000, 1000)
+    );
+    assert_eq!((cred.caps, cred.cap_permitted, cred.cap_ambient), (0, 0, 0));
+
+    assert_eq!(
+        task::set_current_uid(0),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    assert_eq!(task::current_cred().unwrap().uid, 1000);
+    assert_eq!(task::set_current_uid(1000), Ok(()));
+    assert_eq!(
+        task::set_current_uid(u32::MAX),
+        Err(task::CredentialError::InvalidId)
+    );
+    assert_eq!(task::current_cred().unwrap().uid, 1000);
+
+    assert_eq!(
+        task::set_current_gid(0),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    assert_eq!(task::current_cred().unwrap().gid, 1001);
+}
+
+#[test]
+fn unprivileged_saved_id_selection_and_failure_atomicity() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+    {
+        let mut task = task::current_task_mut().unwrap();
+        task.cred.uid = 100;
+        task.cred.euid = 200;
+        task.cred.suid = 300;
+        task.cred.fsuid = 200;
+        task.cred.gid = 400;
+        task.cred.egid = 500;
+        task.cred.sgid = 600;
+        task.cred.fsgid = 500;
+        task.cred.caps = 0;
+        task.cred.cap_permitted = 0;
+        task.cred.cap_ambient = 0;
+    }
+
+    assert_eq!(task::set_current_uid(300), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.uid, cred.euid, cred.suid, cred.fsuid),
+        (100, 300, 300, 300)
+    );
+
+    assert_eq!(
+        task::set_current_uid(200),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.uid, after.euid, after.suid, after.fsuid),
+        (100, 300, 300, 300)
+    );
+
+    assert_eq!(task::set_current_gid(600), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (400, 600, 600, 600)
+    );
+    assert_eq!(
+        task::set_current_gid(500),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.gid, after.egid, after.sgid, after.fsgid),
+        (400, 600, 600, 600)
+    );
+}
+
+#[test]
+fn init_cred_has_exact_full_set_and_pool_slots_fail_closed() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(1);
+    assert_eq!(task::task_mut(0).cred.caps, 0);
+    assert_eq!(task::task_mut(0).cred.cap_permitted, 0);
+
+    task::create_init_task().unwrap();
+    let cred = task::current_cred().unwrap();
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+    assert_eq!(cred.cap_permitted, task::CAP_FULL_SET);
+    assert_eq!(cred.caps & !task::CAP_VALID_MASK, 0);
+}

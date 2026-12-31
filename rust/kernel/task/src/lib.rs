@@ -49,6 +49,211 @@ pub const NUM_TASKS: usize = 4;
 /// keeps the complete array, including its terminating NUL and zero padding.
 pub const TASK_COMM_LEN: usize = 16;
 
+/// A bounded user-namespace identity.  The initial namespace is the only
+/// namespace producer currently connected to credential and socket checks;
+/// additional namespace creation and mapping transitions remain obligations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserNamespace {
+    pub id: u32,
+    pub parent: Option<u32>,
+}
+
+impl UserNamespace {
+    pub const fn initial() -> Self {
+        Self {
+            id: 0,
+            parent: None,
+        }
+    }
+}
+
+/// `struct cred` value model (include/linux/cred.h): real/effective/saved and
+/// filesystem IDs, capabilities, supplementary groups, and user namespace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cred {
+    pub uid: u32,
+    pub euid: u32,
+    pub suid: u32,
+    pub fsuid: u32,
+    pub gid: u32,
+    pub egid: u32,
+    pub sgid: u32,
+    pub fsgid: u32,
+    /// Effective capability bitmask (`CAP_*` numbers as bits).
+    pub caps: u64,
+    /// Permitted capability bitmask used when effective capabilities are
+    /// restored after an effective-UID transition.
+    pub cap_permitted: u64,
+    /// Ambient capability bitmask; cleared on a root-to-nonroot UID drop.
+    pub cap_ambient: u64,
+    /// Current user-namespace identity (initial namespace at boot).
+    pub user_ns: UserNamespace,
+    pub groups: [u32; 16],
+    pub ngroups: usize,
+}
+
+impl Cred {
+    pub const fn new(uid: u32, gid: u32) -> Self {
+        Self {
+            uid,
+            euid: uid,
+            suid: uid,
+            fsuid: uid,
+            gid,
+            egid: gid,
+            sgid: gid,
+            fsgid: gid,
+            caps: 0,
+            cap_permitted: 0,
+            cap_ambient: 0,
+            user_ns: UserNamespace::initial(),
+            groups: [0; 16],
+            ngroups: 0,
+        }
+    }
+
+    /// The boot init credential: root IDs and every valid capability bit in
+    /// the initial user namespace.
+    pub const fn root() -> Self {
+        Self {
+            uid: 0,
+            euid: 0,
+            suid: 0,
+            fsuid: 0,
+            gid: 0,
+            egid: 0,
+            sgid: 0,
+            fsgid: 0,
+            caps: CAP_FULL_SET,
+            cap_permitted: CAP_FULL_SET,
+            cap_ambient: 0,
+            user_ns: UserNamespace::initial(),
+            groups: [0; 16],
+            ngroups: 0,
+        }
+    }
+
+    pub fn with_cap(mut self, cap: u32) -> Self {
+        self.caps |= 1u64 << cap;
+        self.cap_permitted |= 1u64 << cap;
+        self
+    }
+
+    pub fn has_cap(&self, cap: u32) -> bool {
+        self.caps & (1u64 << cap) != 0
+    }
+
+    /// `vfsgid_in_group_p()` (nop idmap): fsgid or a supplementary group.
+    pub fn in_group(&self, gid: u32) -> bool {
+        self.fsgid == gid || self.groups[..self.ngroups].contains(&gid)
+    }
+}
+
+pub const CAP_SETGID: u32 = 6;
+pub const CAP_SETUID: u32 = 7;
+pub const CAP_LAST_CAP: u32 = 40;
+/// `CAP_VALID_MASK`/`CAP_FULL_SET` from include/linux/capability.h.
+pub const CAP_VALID_MASK: u64 = (1u64 << (CAP_LAST_CAP + 1)) - 1;
+pub const CAP_FULL_SET: u64 = CAP_VALID_MASK;
+
+/// Initial-namespace capability check shared by task and socket consumers.
+pub fn ns_capable(cred: &Cred, ns: UserNamespace, cap: u32) -> bool {
+    if cap > CAP_LAST_CAP || ns.id != 0 || cred.user_ns.id != 0 {
+        return false;
+    }
+    cred.has_cap(cap)
+}
+
+/// `capable` checks the initial user namespace.
+pub fn capable(cred: &Cred, cap: u32) -> bool {
+    ns_capable(cred, UserNamespace::initial(), cap)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialError {
+    InvalidId,
+    PermissionDenied,
+    NotCreated,
+    Busy,
+}
+
+fn credential_error(error: InitTaskError) -> CredentialError {
+    match error {
+        InitTaskError::NotCreated => CredentialError::NotCreated,
+        InitTaskError::Busy | InitTaskError::AlreadyCreated => CredentialError::Busy,
+    }
+}
+
+/// `cap_emulate_setxuid`: clear capabilities on a root-to-nonroot UID drop and
+/// restore effective capabilities from the permitted set when euid becomes 0.
+fn fix_setuid_capabilities(new: &mut Cred, old: &Cred) {
+    if (old.uid == 0 || old.euid == 0 || old.suid == 0)
+        && new.uid != 0
+        && new.euid != 0
+        && new.suid != 0
+    {
+        new.cap_permitted = 0;
+        new.caps = 0;
+        new.cap_ambient = 0;
+    }
+    if old.euid == 0 && new.euid != 0 {
+        new.caps = 0;
+    }
+    if old.euid != 0 && new.euid == 0 {
+        new.caps = new.cap_permitted;
+    }
+}
+
+/// `__sys_setuid` for the initial namespace, with copy-then-commit ownership.
+pub fn set_current_uid(uid: u32) -> Result<(), CredentialError> {
+    if !init_published() {
+        return Err(CredentialError::NotCreated);
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if uid == u32::MAX || old.user_ns.id != 0 {
+        return Err(CredentialError::InvalidId);
+    }
+    let mut new = old;
+    if ns_capable(&old, old.user_ns, CAP_SETUID) {
+        new.suid = uid;
+        new.uid = uid;
+    } else if uid != old.uid && uid != old.suid {
+        return Err(CredentialError::PermissionDenied);
+    }
+    new.fsuid = uid;
+    new.euid = uid;
+    fix_setuid_capabilities(&mut new, &old);
+    task.cred = new;
+    Ok(())
+}
+
+/// `__sys_setgid` with the analogous saved-ID and commit rules.
+pub fn set_current_gid(gid: u32) -> Result<(), CredentialError> {
+    if !init_published() {
+        return Err(CredentialError::NotCreated);
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if gid == u32::MAX || old.user_ns.id != 0 {
+        return Err(CredentialError::InvalidId);
+    }
+    let mut new = old;
+    if ns_capable(&old, old.user_ns, CAP_SETGID) {
+        new.gid = gid;
+        new.egid = gid;
+        new.sgid = gid;
+        new.fsgid = gid;
+    } else if gid != old.gid && gid != old.sgid {
+        return Err(CredentialError::PermissionDenied);
+    } else {
+        new.egid = gid;
+        new.fsgid = gid;
+    }
+    task.cred = new;
+    Ok(())
+}
+
 /// A snapshot of the userspace task identity used by syscall consumers.
 /// This is deliberately separate from the RCU oracle pool's `pid = id`
 /// metadata: those values describe harness slots, not a PID namespace.
@@ -56,6 +261,7 @@ pub const TASK_COMM_LEN: usize = 16;
 pub struct TaskIdentity {
     pub pid: i32,
     pub comm: [u8; TASK_COMM_LEN],
+    pub cred: Cred,
 }
 
 impl TaskIdentity {
@@ -143,6 +349,8 @@ pub struct Task {
     /// padding.  The RCU oracle does not read it; the userspace init publisher
     /// and syscall consumers do.
     pub comm: [u8; TASK_COMM_LEN],
+    /// Current task credentials, including saved and filesystem IDs.
+    pub cred: Cred,
 }
 
 impl Task {
@@ -158,6 +366,9 @@ impl Task {
             rcu_tasks_holdout: 0,
             pid: 0,
             comm: [0; TASK_COMM_LEN],
+            // Only the separately published init task receives init_cred.
+            // Other task slots fail closed until a real credential producer exists.
+            cred: Cred::new(0, 0),
         }
     }
 
@@ -180,6 +391,7 @@ impl Task {
         TaskIdentity {
             pid: self.pid,
             comm: self.comm,
+            cred: self.cred,
         }
     }
 
@@ -419,6 +631,8 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
         }
     };
     *task = Task::new();
+    // init/init_task.c: the initial task alone starts with init_cred.
+    task.cred = Cred::root();
     task.rcu_node_entry.init();
     task.pid = 1;
     // INIT_TASK_COMM from include/linux/init_task.h.
@@ -455,12 +669,40 @@ pub fn exec_init_task(filename: &[u8]) -> Result<TaskIdentity, InitTaskError> {
     Ok(identity)
 }
 
+/// Borrow the current task without hiding contention or invalid identity.
+/// The returned guard owns the slot until the caller finishes its transition.
+pub fn try_current() -> Result<Guard<Task>, InitTaskError> {
+    let id = cur_id();
+    if id == NUM_TASKS && init_published() {
+        return G_INIT_TASK.try_borrow().ok_or(InitTaskError::Busy);
+    }
+    G_TASK_POOL
+        .get(id)
+        .ok_or(InitTaskError::NotCreated)?
+        .try_borrow()
+        .ok_or(InitTaskError::Busy)
+}
+
+/// Mutable current-task access for credential transitions.  The guard keeps
+/// the task alive and serialized through commit or abort.
+pub fn current_task_mut() -> Result<Guard<Task>, InitTaskError> {
+    try_current()
+}
+
+/// Snapshot the current task's credentials.
+pub fn current_cred() -> Result<Cred, InitTaskError> {
+    if !init_published() {
+        return Err(InitTaskError::NotCreated);
+    }
+    Ok(try_current()?.cred)
+}
+
 /// Snapshot the current userspace init identity for syscall consumers.  After
 /// creation, `current()` selects this same init slot; before creation the RCU
 /// oracle retains its idle-task current slot.  A busy slot is reported
 /// explicitly rather than being confused with an uncreated task.
 pub fn current_userspace_identity() -> Result<TaskIdentity, InitTaskError> {
-    if G_INIT_STATE.load(Ordering::Acquire) != INIT_PUBLISHED {
+    if !init_published() {
         return Err(InitTaskError::NotCreated);
     }
     let task = G_INIT_TASK.try_borrow().ok_or(InitTaskError::Busy)?;

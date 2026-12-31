@@ -186,6 +186,7 @@ dependencies = [
  "buddy",
  "memblock",
  "slub",
+ "task",
 ]
 
 [[package]]
@@ -376,6 +377,7 @@ version = "0.0.0"
 dependencies = [
  "fs-core",
  "kobject",
+ "task",
  "time-timer",
 ]
 
