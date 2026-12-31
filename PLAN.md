@@ -33,7 +33,7 @@ on `4a7971d3…`/`260f0091…`/`4a4b7392…`.
 The bounded route/deferred producer and real `nanosleep` pass final
 differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
 `5b36a0fb…`; details: `docs/evidence/smp-locking/route-deferred-20261231/`.
-Next analyze user namespaces and route/scheduler prerequisites. Do not assume
+Next analyze `setreuid`/ucount and route/scheduler prerequisites. Do not assume
 scheduler support, blocking waits, or SMP parity.
 
 Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
