@@ -1,0 +1,23 @@
+{
+  "id": "280c210e4927",
+  "state": "failed",
+  "started": 1798693456.4977129,
+  "head": "8321ec34fb53eabdeae82e01f9ce53fcbf4577a8",
+  "snapshot": "live",
+  "why": "Probe pinned PCI legacy IDE progif error",
+  "work": "Prepare the class-injected IDE gdb probe while the reference VM is stopped",
+  "resume": "Inspect the pinned setup result after the progif read error and preserve the raw evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-ide-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-ide-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-ide-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1689862,
+  "exit": 4,
+  "ended": 1798693463.3209553,
+  "delivered_at": 1798693463.4302938
+}

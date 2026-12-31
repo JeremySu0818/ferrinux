@@ -1335,10 +1335,9 @@ fn pci_legacy_ide_quirks(
     if (o.devs[slot_i].class >> 8) as u16 != PCI_CLASS_STORAGE_IDE {
         return Ok(());
     }
-    let (rc, progif) = cfg_read(t, io, bus as u32, devfn as u32, PCI_CLASS_PROG as u32, 1);
-    if rc != 0 {
-        return Err(rc);
-    }
+    let (_, progif) = cfg_read(t, io, bus as u32, devfn as u32, PCI_CLASS_PROG as u32, 1);
+    // The pinned legacy IDE path ignores the read result. The wrapper's 0xff
+    // error response sets both override-disable bits and performs no writes.
 
     let mut nm = [0u8; 16];
     let nn = o.devs[slot_i].name_len as usize;
@@ -2940,6 +2939,63 @@ mod tests {
                 (0, 0xfff, true, true, Vec::from([0])),
                 (0, 0xfff, true, true, Vec::from([0])),
                 (0, 0, false, true, Vec::from([0xffff_fffe])),
+            )
+        );
+    }
+
+    fn ide_in(port: u16, len: u8) -> u32 {
+        // devfn 0x08 maps to Conf2 device 1; PCI_CLASS_PROG is port 0xc109.
+        let _ = (port, len);
+        0
+    }
+
+    fn ide_out(_port: u16, _len: u8, _value: u32) {}
+
+    fn run_ide_case(fault: bool) -> (Result<(), i32>, usize, [u64; 4]) {
+        FAIL_READ.with(|cell| {
+            cell.set(if fault {
+                (u32::from(PCI_CLASS_PROG), 1)
+            } else {
+                (u32::MAX, 0)
+            })
+        });
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.class = (PCI_CLASS_STORAGE_IDE as u32) << 8;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut tree = ResourceTree::NEW;
+        let io = PciIo {
+            rin: ide_in,
+            rout: ide_out,
+        };
+        let result = pci_legacy_ide_quirks(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let starts = [
+            objects.devs[0].res[0].start,
+            objects.devs[0].res[1].start,
+            objects.devs[0].res[2].start,
+            objects.devs[0].res[3].start,
+        ];
+        (result, table.nprints(), starts)
+    }
+
+    #[test]
+    fn legacy_ide_preserves_progif_error_response() {
+        let normal = run_ide_case(false);
+        let error = run_ide_case(true);
+        assert_eq!(
+            (normal, error),
+            (
+                (Ok(()), 4, [0x1f0, 0x3f6, 0x170, 0x376]),
+                (Ok(()), 0, [0, 0, 0, 0]),
             )
         );
     }

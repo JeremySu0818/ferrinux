@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-pci-ide-error-20261231-qemu/mxb-pci-ide-error-20261231-flag4096-20261231T050525Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

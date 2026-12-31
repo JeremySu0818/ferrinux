@@ -1,0 +1,23 @@
+{
+  "id": "c29070edc7c6",
+  "state": "passed",
+  "started": 1798693483.5105453,
+  "head": "8321ec34fb53eabdeae82e01f9ce53fcbf4577a8",
+  "snapshot": "live",
+  "why": "Run PCI legacy IDE error workspace gate",
+  "work": "Prepare the IDE differential record while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-ide-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-ide-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1691202,
+  "exit": 0,
+  "ended": 1798693492.2714448,
+  "delivered_at": 1798693492.4366903
+}

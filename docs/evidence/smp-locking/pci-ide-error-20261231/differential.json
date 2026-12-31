@@ -1,0 +1,28 @@
+{
+  "verdict": "DIFF-PASS for pinned legacy IDE progif error response",
+  "reference": {
+    "kind": "controlled pinned Linux v7.3.9 Q35 gdb probe with class-read injection",
+    "log": "reference-gdb.log",
+    "script": "reference-gdb.script",
+    "class_dword_injected": "0x01010000",
+    "progif_read_error": true,
+    "pci_setup_rc": 0,
+    "legacy_override_messages": 0
+  },
+  "rust": {
+    "kind": "host regression through pci_legacy_ide_quirks",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal": {"result": "Ok", "prints": 4, "starts": ["0x1f0", "0x3f6", "0x170", "0x376"]},
+    "error": {"result": "Ok", "prints": 0, "starts": ["0", "0", "0", "0"]},
+    "before_error": {"result": "Err(134)", "prints": 0, "starts": ["0", "0", "0", "0"]}
+  },
+  "image_sha256": "3e5c5bb9879ca3194a46154743d5bd42fc91405c5b7c5d76b635326d1ca99f62",
+  "workspace_job": "c29070edc7c6",
+  "workspace_passed": 2486,
+  "workspace_groups": 409,
+  "matrix_job": "f15cf810493c",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Only the legacy IDE progif read-error path is covered. The class injection is a controlled probe because the golden device set has no IDE controller. quirk_io_region and other PCI config variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}

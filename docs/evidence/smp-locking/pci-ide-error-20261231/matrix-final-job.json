@@ -1,0 +1,23 @@
+{
+  "id": "f15cf810493c",
+  "state": "passed",
+  "started": 1798693512.621633,
+  "head": "8321ec34fb53eabdeae82e01f9ce53fcbf4577a8",
+  "snapshot": "live",
+  "why": "Run PCI legacy IDE error Q35 matrix",
+  "work": "Prepare the final IDE evidence and inventory while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-ide-error-20261231-qemu bash tools/tests/run_matrix.sh pci-ide-error-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-ide-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1695425,
+  "exit": 0,
+  "ended": 1798693527.691682,
+  "delivered_at": 1798693527.8571239
+}

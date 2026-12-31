@@ -65,8 +65,17 @@ the Rust regression observes the same claim transition and ROM write. Workspace
 job `8fe6ce9bb5f6` passed 2,486 tests, and final Q35 matrix job `08885810510c`
 passed 20/20 with no retries. Evidence: `docs/evidence/smp-locking/pci-alloc-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, other
-configuration-read error variants, CPU/auxiliary and multi-ID
+Legacy IDE follow-up: `pci_legacy_ide_quirks` now ignores the `PCI_CLASS_PROG`
+read result like the pinned path. A controlled class-injected reference probe
+returned `PCI_SETUP_RC=0` with no legacy override messages; the Rust regression
+observes four normal overrides and a successful no-op on the `0xff` error
+response. Workspace job `c29070edc7c6` passed 2,486 tests, and final Q35 matrix
+job `f15cf810493c` passed 20/20 with no retries. Evidence:
+`docs/evidence/smp-locking/pci-ide-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, the
+`quirk_io_region` read-error variant, other configuration-read error variants,
+CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,

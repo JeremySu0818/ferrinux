@@ -1,0 +1,36 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $class_done = 0
+set $progif_done = 0
+break *0xffffffff81945f20 if !$class_done && $esi == 0xfa && $edx == 0x08
+commands
+  silent
+  printf "PCI_CLASS_READ injected-IDE\n"
+  set $class_done = 1
+  set *(unsigned int*)$rcx = 0x01010000
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0
+  continue
+end
+break *0xffffffff81945e00 if $class_done && !$progif_done && $esi == 0xfa && $edx == 0x09
+commands
+  silent
+  printf "PCI_PROGIF_READ forced-error\n"
+  set $progif_done = 1
+  set *(unsigned char*)$rcx = 0xff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff8194a417 if $progif_done
+commands
+  silent
+  printf "PCI_SETUP_RC=%d\n", $eax
+  kill
+end
+continue

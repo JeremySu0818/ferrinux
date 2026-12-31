@@ -605,11 +605,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `b33ff94ed313` (20/20, no retries). The `pcibios_allocate_dev_resources`
   command/ROM variant is verified on image `44c5f8a6…` with workspace job
   `8fe6ce9bb5f6` (2,486 tests) and final Q35 matrix job `08885810510c` (20/20,
-  no retries). Other configuration/header paths remain open; `smp` stays
-  `recheck`. Evidence: `docs/evidence/smp-locking/pci-command-error-20261231/`,
+  no retries). The legacy IDE progif error path is verified on image `3e5c5bb9…`
+  with workspace job `c29070edc7c6` (2,486 tests) and final Q35 matrix job
+  `f15cf810493c` (20/20, no retries). The `quirk_io_region` read-error variant
+  and other configuration/header paths remain open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/pci-command-error-20261231/`,
   `docs/evidence/smp-locking/pci-capability-error-20261231/`,
-  `docs/evidence/smp-locking/pci-video-error-20261231/`, and
-  `docs/evidence/smp-locking/pci-alloc-error-20261231/`.
+  `docs/evidence/smp-locking/pci-video-error-20261231/`,
+  `docs/evidence/smp-locking/pci-alloc-error-20261231/`, and
+  `docs/evidence/smp-locking/pci-ide-error-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix
