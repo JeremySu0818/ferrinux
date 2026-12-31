@@ -1,0 +1,23 @@
+{
+  "id": "b468b4b2e5ef",
+  "state": "passed",
+  "started": 1798723133.546827,
+  "head": "3227feb16de72e7a57b87042ef12972b58c0f9c1",
+  "snapshot": "live",
+  "why": "Run the bounded signal-state workspace gate",
+  "work": "Verify the staged task signal state and regression tests against the live committed head",
+  "resume": "Inspect workspace exit, test counts, raw log, exercise receipt, and staged Rust identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/gp-termination-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/gp-signal-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2705705,
+  "exit": 0,
+  "ended": 1798723150.8901427,
+  "delivered_at": 1798723151.057857
+}

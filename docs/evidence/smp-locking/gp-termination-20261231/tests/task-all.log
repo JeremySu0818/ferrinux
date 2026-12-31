@@ -1,0 +1,154 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/blocked.rs (target/debug/deps/blocked-c73bf8ed377b1959)
+
+running 1 test
+test linked_neighbors_and_remote_qs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/credential_ownership.rs (target/debug/deps/credential_ownership-ea01e99ec0cc1b47)
+
+running 8 tests
+test prepare_lsm_denial_and_stale_commit_are_atomic ... ok
+test prepared_type_is_send_for_registry_ownership ... ok
+test prepared_security_blob_is_copied_before_hooks ... ok
+test setreuid_requires_the_nproc_producer ... ok
+test setreuid_nproc_flag_uses_the_real_counter ... ok
+test ucount_counters_and_initial_nproc_are_live ... ok
+test setreuid_root_transition_and_denied_atomicity ... ok
+test registry_reuses_objects_and_releases_final_owners ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/credential_prerequisites.rs (target/debug/deps/credential_prerequisites-a10c1ea7f5bbea93)
+
+running 8 tests
+test pool_slots_do_not_publish_credentials ... ok
+test same_ucount_reuid_does_not_require_nproc_producer ... ok
+test security_fixup_uses_current_securebits_not_prepared_override ... ok
+test set_cred_ucounts_allocation_failure_is_again_and_atomic ... ok
+test set_user_allocation_failure_is_again_and_atomic ... ok
+test setuid_updates_nproc_flag_from_destination_counter ... ok
+test setresuid_updates_nproc_flag_from_destination_counter ... ok
+test uid_change_requires_nproc_producer ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/credential_transitions.rs (target/debug/deps/credential_transitions-70873bcee29fc3c2)
+
+running 8 tests
+test init_cred_has_exact_full_set_and_pool_slots_fail_closed ... ok
+test root_drop_and_denied_return_preserve_credentials ... ok
+test setfs_capability_mask_and_previous_ids ... ok
+test setregid_saved_real_and_atomic_denials ... ok
+test setfs_unprivileged_saved_real_and_denied ... ok
+test setresgid_split_saved_and_denied_transitions ... ok
+test unprivileged_saved_id_selection_and_failure_atomicity ... ok
+test setresuid_split_saved_and_denied_transitions ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/exec_credentials.rs (target/debug/deps/exec_credentials-8b731c261e5fa879)
+
+running 2 tests
+test ordinary_and_setid_commits_publish_the_prepared_credentials ... ok
+test stale_commit_preserves_the_concurrent_credential_and_retry_succeeds ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/exec_security.rs (target/debug/deps/exec_security-ce2d11f4b0387308)
+
+running 7 tests
+test no_file_caps_clear_permitted_before_privileged_root_restores_it ... ok
+test invalid_ambient_invariant_is_not_hidden ... ok
+test setgid_uses_real_gid_and_group_membership ... ok
+test ordinary_newc_ownership_does_not_set_secureexec ... ok
+test setuid_transition_sets_secureexec_only_when_ids_change ... ok
+test noroot_and_keep_caps_follow_the_exec_securebits_rules ... ok
+test unmapped_file_ids_suppress_both_setid_transitions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/init_identity.rs (target/debug/deps/init_identity-480e7e2f7d2ae2bc)
+
+running 4 tests
+test init_creation_and_exec_publish_pid_and_comm ... ok
+test exec_comm_uses_c_basename_and_zero_padding ... ok
+test iopl_level_is_preserved_by_exec_identity_update ... ok
+test reboot_invalidates_userspace_identity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/io_bitmap.rs (target/debug/deps/io_bitmap-50c96abf3e029632)
+
+running 4 tests
+test bitmap_allocation_failure_is_atomic_and_retry_succeeds ... ok
+test range_validation_covers_overflow_zero_and_boundaries ... ok
+test bitmap_ranges_update_bits_max_and_sequence ... ok
+test task_bitmap_ownership_is_lazy_and_reboot_resets_it ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/nproc_limits.rs (target/debug/deps/nproc_limits-df6b9dd0dd1c8d2d)
+
+running 4 tests
+test lowering_and_invalid_pairs_are_atomic ... ok
+test missing_producer_fails_closed ... ok
+test privileged_increase_publishes_both_fields ... ok
+test unprivileged_increase_is_denied_but_lowering_is_allowed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reader_cpu_context.rs (target/debug/deps/reader_cpu_context-d76688e5c20b078a)
+
+running 1 test
+test reader_uses_the_callers_cpu_slot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reader_state.rs (target/debug/deps/reader_state-7784a9d28d310f94)
+
+running 6 tests
+test nesting_transitions_are_per_task_and_unclamped ... ok
+test blocked_bit_without_blocked_node_fails_loud - should panic ... ok
+test outermost_unlock_runs_the_live_irqrestore_legs ... ok
+test global_pool_boot_and_current_reader ... ok
+test union_views_are_little_endian_bytes ... ok
+test outermost_unlock_with_clean_word_is_silent ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/signal.rs (target/debug/deps/signal-7b86fbd83a32f216)
+
+running 5 tests
+test forced_delivery_unblocks_and_resets_ignored_action ... ok
+test forced_segv_reaches_global_init_group_exit ... ok
+test syscall_exit_shift_and_first_group_code_are_preserved ... ok
+test published_init_uses_the_same_signal_producer ... ok
+test handler_stop_and_invalid_inputs_are_not_silently_discarded ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_reader_context.rs (target/debug/deps/smp_reader_context-2bbc0699c52c4888)
+
+running 3 tests
+test active_task_cpu_change_requires_a_context_switch ... ok
+test invalid_reader_cpu_is_rejected_before_any_context_switch ... ok
+test remote_reader_cannot_be_hidden_by_caller_qs_schedule ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/startup_race.rs (target/debug/deps/startup_race-a93f1ecd01ded143)
+
+running 2 tests
+test ap_startup_waits_for_reader_cleanup_and_gp_progress ... ok
+test blocked_reader_cleanup_races_ap_startup ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+   Doc-tests task
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

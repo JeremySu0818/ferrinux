@@ -1,0 +1,6 @@
+b21f397e95a53c8453a2ef29412cf1f1b3cfe184ffad18d7dad58ed66656c649  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23  docs/evidence/smp-locking/secure-exec-auxv-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+9a9221352609e417fae61454940af15a6f4a38b4a0c3605eae20ae2cd328d0b3  docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/job.log
+5764eebd9fe21d481dfa3e78a3409887eb0e65357f5772696ee7ae50ec7a0699  docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/raw-boot/reference.log
+19dcd28f9ea332eb09d7a9ab01f6be0d4902300267361bc4a2e74ad1e9ae0b92  docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/raw-boot/candidate.log

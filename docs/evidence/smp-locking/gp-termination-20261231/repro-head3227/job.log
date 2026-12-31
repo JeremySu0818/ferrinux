@@ -1,0 +1,2 @@
+reference runner_exit 0 log /tmp/opencode/gp-repro-20261231-head3227/raw/reference-20261231T131430Z.log
+candidate runner_exit 3 log /tmp/opencode/gp-repro-20261231-head3227/raw/candidate-20261231T131433Z.log

@@ -30,3 +30,13 @@ printing a sentinel:
 See [the TSS design](../design/x86-iopl-tss.md) and [the bounded `ioperm`
 design](../design/x86-ioperm.md) for the implemented bitmap ownership and
 failure controls.
+
+A bounded per-task signal/group-exit state unit now exists in
+`rust/kernel/task/src/signal.rs`, with focused debug/release tests in
+`rust/kernel/task/tests/signal.rs`. It covers forced-signal pending state,
+unkillable/default-action transitions, fatal delivery, first group-exit code
+preservation, and syscall exit-code shifting. Handler and stop deliveries are
+returned explicitly. This is not connected to the hardware #GP entry yet: the
+original set-ID mismatch remains open, as do custom signal frames, core dumps,
+and the other gates listed above. The failed reproduction and its raw logs are
+preserved under `docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/`.

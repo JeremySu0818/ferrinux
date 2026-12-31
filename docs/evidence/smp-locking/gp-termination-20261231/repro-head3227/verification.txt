@@ -1,0 +1,16 @@
+job=6f558ee4b16b
+job_exit=1
+job_state=failed
+head=3227feb16de72e7a57b87042ef12972b58c0f9c1
+snapshot=live
+candidate_image_sha256=b21f397e95a53c8453a2ef29412cf1f1b3cfe184ffad18d7dad58ed66656c649
+reference_image_sha256=eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+fixture_sha256=ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23
+reference_runner_exit=0
+reference_qemu_exit=0
+reference_observation=general protection fault followed by Attempted to kill init exitcode=0x0000000b
+candidate_runner_exit=3
+candidate_qemu_exit=124
+candidate_observation=AUX_NULL then timeout; no general protection or panic record
+same_fixture=true
+interpretation=failed reproduction of the open GP/termination mismatch; not a passing verification

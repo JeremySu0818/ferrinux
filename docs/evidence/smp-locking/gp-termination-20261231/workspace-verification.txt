@@ -1,0 +1,15 @@
+job=b468b4b2e5ef
+exit=0
+snapshot=live
+head=3227feb16de72e7a57b87042ef12972b58c0f9c1
+reference=d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+result_groups=419
+passed=2587
+failed=0
+ignored=0
+workspace_log_sha256=06299e0de93b63d81a8f599f02e6b161ba617467544ddf26eca5098a89ae0a3a
+exercise_receipt_snapshot_matches_current_staged_diff=true
+unstaged_rust_files=[]
+untracked_rust_files=[]
+new_signal_tests=5
+runtime_gp_parity=false

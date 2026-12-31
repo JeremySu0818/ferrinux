@@ -46,6 +46,7 @@ use rcu::slot::{Guard, Slot};
 pub mod credential;
 pub mod exec;
 pub mod io_bitmap;
+pub mod signal;
 
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
 /// `B <n>` boot takes 1..=NUM_TASKS.
@@ -668,6 +669,8 @@ pub struct Task {
     pub(crate) iopl_emul: u32,
     /// Owned I/O permission bitmap, allocated lazily by `ioperm`.
     pub(crate) io_bitmap: Option<io_bitmap::IoBitmap>,
+    /// Bounded signal and group-exit state for the current task.
+    pub(crate) signal: signal::SignalState,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
     pub(crate) flags: u32,
     /// `RLIMIT_NPROC` current value for `flag_nproc_exceeded`; `None` means
@@ -697,6 +700,7 @@ impl Task {
             ucount_handle: 0,
             iopl_emul: 0,
             io_bitmap: None,
+            signal: signal::SignalState::new(false),
             flags: 0,
             rlimit_nproc: None,
             rlimit_nproc_max: None,
@@ -737,6 +741,31 @@ impl Task {
 
     pub fn take_io_bitmap(&mut self) -> Option<io_bitmap::IoBitmap> {
         self.io_bitmap.take()
+    }
+
+    /// Queue a forced signal using the current task's global-init identity.
+    pub fn force_sig(&mut self, sig: u32) -> Result<signal::SignalQueue, signal::SignalError> {
+        self.signal.force_sig(sig, self.pid == 1)
+    }
+
+    /// Dequeue a ready signal and apply the bounded default-action rules.
+    pub fn get_signal(&mut self) -> signal::SignalDelivery {
+        self.signal.get_signal(self.pid == 1, &mut self.flags)
+    }
+
+    /// Select the group exit code and enter the bounded do_exit decision.
+    pub fn do_group_exit(&mut self, code: i32) -> signal::ExitDecision {
+        self.signal
+            .do_group_exit(code, self.pid == 1, &mut self.flags)
+    }
+
+    /// Apply the syscall exit argument conversion before group exit.
+    pub fn exit_from_user(&mut self, error_code: u64) -> signal::ExitDecision {
+        self.do_group_exit(signal::sys_exit_code(error_code))
+    }
+
+    pub fn signal_state(&self) -> &signal::SignalState {
+        &self.signal
     }
 
     pub fn flags(&self) -> u32 {
@@ -1054,6 +1083,7 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
         }
     };
     *task = Task::new();
+    task.signal = signal::SignalState::new(true);
     let initial_nproc = if INIT_NPROC_RLIMIT_SET.load(Ordering::Acquire) {
         Some(INIT_NPROC_RLIMIT.load(Ordering::Acquire))
     } else {
