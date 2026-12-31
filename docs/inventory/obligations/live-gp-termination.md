@@ -52,3 +52,8 @@ queues or scheduler wakeups. No hardware fault or signal-frame claim follows.
 reaches the current task and panic restart policy for both x86-64 exit
 calls. The hardware #GP path, full panic trace, general thread groups
 and reaping remain open.
+
+[Native init entry](../../evidence/smp-locking/elf-entry-20261231/)
+now supplies the tested initial register and selector state before the
+first user instruction. The control observes a valid IRET frame. User
+exception entry and signal delivery still need independent tests.

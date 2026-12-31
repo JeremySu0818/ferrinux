@@ -1362,3 +1362,12 @@ rust = ["rust/fs/binfmt-elf/src/lib.rs", "rust/arch/x86/mm/src/init.rs", "rust/a
 status = "partial-model (private static ELF pages, stack and supervisor copy aliases for BSP init. Eager allocation, shared entry image, no VMA or page cache integration)"
 kconfig = ["CONFIG_X86_64", "CONFIG_BINFMT_ELF", "CONFIG_MITIGATION_PAGE_TABLE_ISOLATION"]
 evidence = ["docs/evidence/smp-locking/init-elf-20261231/", "dist/build-record-init-elf-20261231.json"]
+
+[[unit]]
+id = "x86-init-elf-entry"
+upstream = ["fs/binfmt_elf.c:1360-1376", "arch/x86/include/asm/elf.h:152-166", "arch/x86/kernel/process.c:151-168", "arch/x86/kernel/process_64.c:530-586", "arch/x86/kernel/cpu/common.c:1961-1992"]
+symbols = ["elf_common_init", "start_thread_common", "ret_from_fork", "check_null_seg_clears_base"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs (exec_init_file, enter_user_mode)", "rust/arch/x86/kernel/cpuid/src/lib.rs (CpuInfo::has)"]
+status = "partial-model (native BSP init uses live selectors, GPRs and an IRET frame. No FRED, compat entry, per-task TLS switch or kernel GS swap)"
+kconfig = ["CONFIG_X86_64", "CONFIG_BINFMT_ELF"]
+evidence = ["docs/evidence/smp-locking/elf-entry-20261231/", "dist/build-record-elf-entry-20261231.json"]

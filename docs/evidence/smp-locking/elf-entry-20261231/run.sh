@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -euo pipefail
+out=$1
+shift
+(( $# )) || exit 2
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir "$out"
+export FERRINUX_QEMU="$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64"
+export FERRINUX_QEMU_LOGS="$out"
+rustc --edition 2021 --target x86_64-unknown-none -C opt-level=s -C panic=abort -C relocation-model=static -C strip=symbols "$here/entry.rs" -o "$out/init"
+sha256sum "$out/init"
+(cd "$out" && printf 'init\n' | cpio -o -H newc --owner=0:0 | gzip -n) > "$out/init.cpio.gz"
+for side in "$@"; do
+    case "$side" in
+        reference) image=../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage ;;
+        before|candidate) image=dist/ferrinux-mb1-x86_64.bin ;;
+        *) exit 2 ;;
+    esac
+    bash tools/qemu/run_kernel.sh --kernel "$image" --initramfs "$out/init.cpio.gz" \
+        --append 'console=ttyS0 panic=-1 norandmaps' --timeout 12 --tag "$side" \
+        --marker 'Attempted to kill init!' > "$out/$side.runner" 2>&1
+    log=$(sed -n 's/^\[run_kernel\] log: *//p' "$out/$side.runner")
+    grep '^ENTRY=' "$log"
+    grep 'Attempted to kill init!' "$log"
+    grep '^# qemu_exit=0 ' "$log.meta"
+    if [[ $side == before ]]; then
+        grep -q '^ENTRY=dirty' "$log"
+        grep -q 'exitcode=0x00000200' "$log"
+    else
+        grep -q '^ENTRY=clean' "$log"
+        grep -q 'exitcode=0x00002a00' "$log"
+    fi
+done

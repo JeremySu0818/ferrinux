@@ -363,10 +363,8 @@ syscall_stack_top:
 
     .section .entry64, "ax"
     .code64
-    # enter_user_mode(rsp, entry): far jump to ring 3.
-    # SS is deliberately not loaded: in 64-bit mode stack
-    # operations ignore SS, `syscall` never touches it,
-    # and `sysretq` reloads it from IA32_STAR.
+    # start_thread_common: save the user IP/SP in the IRET frame
+    # before consuming the SysV argument registers. IRET loads SS.
     .globl enter_user_mode
 enter_user_mode:
     pushq   $0x2b
@@ -374,9 +372,38 @@ enter_user_mode:
     pushq   $0x202
     pushq   $0x33
     pushq   %rsi
+    # On X86_BUG_NULL_SEG load a zero-base descriptor first.
+    # The BSP uses no kernel GS-relative addressing or swapgs.
+    testl %edx, %edx
+    jz 2f
+    movl $0x2b, %eax
+    movw %ax, %fs
+    movw %ax, %gs
+2:
+    xorl %eax, %eax
+    movw %ax, %fs
+    movw %ax, %es
+    movw %ax, %ds
+    movw %ax, %gs
     movq {user_root}(%rip), %rax
     movq %rax, %cr3
-    xor %eax, %eax
+    # elf_common_init and ret_from_fork after kernel_execve.
+    # The 32-bit operations clear both halves of each register.
+    xorl %eax, %eax
+    xorl %ebx, %ebx
+    xorl %ecx, %ecx
+    xorl %edx, %edx
+    xorl %esi, %esi
+    xorl %edi, %edi
+    xorl %ebp, %ebp
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    xorl %r10d, %r10d
+    xorl %r11d, %r11d
+    xorl %r12d, %r12d
+    xorl %r13d, %r13d
+    xorl %r14d, %r14d
+    xorl %r15d, %r15d
     iretq
 
     # get_gdtr(out): store the 10-byte GDTR at *out.
@@ -41750,7 +41777,7 @@ fn finish_init_exit(decision: task::signal::ExitDecision) -> ! {
 
 extern "C" {
     fn syscall_entry();
-    fn enter_user_mode(rsp: u64, entry: u64) -> !;
+    fn enter_user_mode(rsp: u64, entry: u64, null_seg: u32) -> !;
     fn get_gdtr(out: *mut u8);
     fn load_payload_gdt();
     fn flush_tlb_one(addr: u64);
@@ -42237,8 +42264,19 @@ fn exec_init_file<'a>(
     // Reload the payload GDT (entry32 never ran — the
     // decompressor hands off to entry64 with its stub
     // GDT loaded), then far jump to ring 3.
-    unsafe { load_payload_gdt() };
-    unsafe { enter_user_mode(rsp, plan.entry) }
+    // SAFETY: f_initial_stack_aux already checked publication of the
+    // boot CPU record. The BSP owns the final exec transition with IRQs
+    // disabled. GDT entry 5 is the writable zero-base user data segment.
+    // The private root shares the IRET frame and entry code until CPL 3.
+    unsafe {
+        let cpu = &*core::ptr::addr_of!(F_CPU_INFO);
+        load_payload_gdt();
+        enter_user_mode(
+            rsp,
+            plan.entry,
+            u32::from(cpu.has(x86_cpuid::bug::NULL_SEG)),
+        )
+    }
 }
 
 /// Look up an init path using the newc table's leading-slash and `./`
