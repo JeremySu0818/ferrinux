@@ -76,6 +76,20 @@ fn exec_comm_uses_c_basename_and_zero_padding() {
 }
 
 #[test]
+fn iopl_level_is_preserved_by_exec_identity_update() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(1);
+    task::create_init_task().unwrap();
+    {
+        let mut current = task::current_task_mut().unwrap();
+        current.set_iopl_emul(3);
+        assert_eq!(current.iopl_emul(), 3);
+    }
+    task::exec_init_task(b"/init").unwrap();
+    assert_eq!(task::current().iopl_emul(), 3);
+}
+
+#[test]
 fn reboot_invalidates_userspace_identity() {
     let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     task::boot_task_pool(1);

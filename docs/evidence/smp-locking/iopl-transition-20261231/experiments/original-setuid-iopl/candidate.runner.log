@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/secure-exec-auxv-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+[run_kernel] log:       /tmp/opencode/original-setuid-iopl/raw/original-setuid-candidate-20261231T125134Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

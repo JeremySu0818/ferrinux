@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/iopl-probe-ordinary.cpio.gz
+[run_kernel] log:       /tmp/opencode/iopl-probes3/ordinary/raw/ordinary-candidate-20261231T124907Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

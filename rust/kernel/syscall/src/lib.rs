@@ -15,9 +15,9 @@
 //! - `uname` (63): fills the `struct utsname` (6 × 65
 //!   bytes) from the pinned release identity.
 //! - `getpid` (39): the init task's pid is 1.
-//! - `iopl` (172): the init task is root; a valid level
-//!   (0..=3) returns the level and the caller patches the
-//!   saved user RFLAGS IOPL bits (syscall_dispatch_struct).
+//! - `iopl` (172): per-thread old-level and `CAP_SYS_RAWIO` raise checks;
+//!   success returns 0 and the caller updates the TSS I/O bitmap from the
+//!   explicit output level (syscall_dispatch_struct); RFLAGS is unchanged.
 //! - `reboot` (169): magic1/magic2/cmd validation;
 //!   `LINUX_REBOOT_CMD_RESTART` triggers the sink's
 //!   orderly shutdown (the payload exits QEMU through
@@ -42,6 +42,25 @@ pub const ESRCH: i32 = 3;
 pub const EPERM: i32 = 1;
 pub const ENOMEM: i32 = 12;
 pub const EAGAIN: i32 = 11;
+
+/// Decision portion of `sys_iopl`: validate the requested and old levels,
+/// preserve same-level/lowering requests without a capability check, and
+/// require `CAP_SYS_RAWIO` only when raising privilege. `Ok` contains the new
+/// level for the entry stub's TSS I/O bitmap update; `Err` is the negative
+/// syscall status and leaves that update untouched.
+pub fn iopl_transition(level: u64, old: u32, rawio_capable: bool) -> Result<u32, i64> {
+    if level > 3 || old > 3 {
+        return Err(-(EINVAL as i64));
+    }
+    let level = level as u32;
+    if level <= old {
+        return Ok(level);
+    }
+    if !rawio_capable {
+        return Err(-(EPERM as i64));
+    }
+    Ok(level)
+}
 
 pub const SYS_READ: u64 = 0;
 pub const SYS_WRITE: u64 = 1;
@@ -339,9 +358,11 @@ pub trait SyscallSink {
 
     /// Orderly shutdown (reboot RESTART / POWER_OFF).
     fn shutdown(&mut self) -> !;
-    /// `iopl(level)` (kernel/sys.c:4020-4045): set the
-    /// caller's IOPL. Returns the new level on success.
-    fn iopl(&mut self, level: u64) -> i64;
+    /// `iopl(level)` (arch/x86/kernel/ioport.c:179-202): return the pinned
+    /// syscall status and, on success, write the new per-thread IOPL level to
+    /// `iopl_out`. On failure `iopl_out` remains `u32::MAX`, so the entry stub
+    /// cannot accidentally grant or change the TSS I/O permission bitmap.
+    fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64;
     /// `exit(code)` (kernel/exit.c): the init task
     /// cannot exit; the sink panics / halts.
     fn exit(&mut self, code: u64) -> !;
@@ -350,8 +371,9 @@ pub trait SyscallSink {
 /// Dispatch one syscall. `user_mem` writes uname data
 /// into the (identity-mapped) user buffer. `iopl_out`
 /// receives the new IOPL level (0..=3) when an `iopl`
-/// succeeds, so the entry stub's caller can patch the
-/// saved user RFLAGS; `u32::MAX` means "no change".
+/// succeeds, so the entry stub's caller can update the TSS I/O bitmap;
+/// `u32::MAX` means "no change". The saved user RFLAGS IOPL bits are not
+/// modified under CONFIG_X86_IOPL_IOPERM.
 pub fn dispatch(
     nr: u64,
     args: [u64; 6],
@@ -500,13 +522,7 @@ pub fn dispatch_with_fallible_user_write(
         }
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
-        SYS_IOPL => {
-            let rc = sink.iopl(args[0]);
-            if rc >= 0 {
-                *iopl_out = rc as u32;
-            }
-            rc
-        }
+        SYS_IOPL => sink.iopl(args[0], iopl_out),
         SYS_REBOOT => {
             if args[0] != LINUX_REBOOT_MAGIC1 || args[1] != LINUX_REBOOT_MAGIC2 {
                 return -(EINVAL as i64);

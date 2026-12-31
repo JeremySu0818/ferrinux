@@ -1,0 +1,38 @@
+{
+  "verdict": "DIFF-PASS for bounded iopl syscall and TSS/RFLAGS observations",
+  "candidate_image_sha256": "a5cadd5d068e72044c0beba3c1b55420937299fc43ad7047353de0b034e834eb",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "full_boot_or_GP_termination_parity": false,
+  "variants": [
+    {
+      "variant": "ordinary",
+      "verdict": "DIFF-PASS for iopl return sequence and RFLAGS IOPL bits",
+      "return_sequence": [
+        "IOPL_RAISE=0000000000000000",
+        "IOPL_SAME=0000000000000000",
+        "IOPL_LOWER=0000000000000000",
+        "IOPL_INVALID=ffffffffffffffea",
+        "IOPL_RESTORE=0000000000000000",
+        "IOPL_RFLAGS=0000000000000000"
+      ],
+      "reference_qemu_exit": "99",
+      "candidate_qemu_exit": "99",
+      "initramfs_sha256": "1f91c55b2d1fd0efcd060037fe279a1201a4400dfe227f87b136b2834c7f0210"
+    },
+    {
+      "variant": "setuid",
+      "verdict": "DIFF-PASS for iopl return sequence and RFLAGS IOPL bits",
+      "return_sequence": [
+        "IOPL_RAISE=ffffffffffffffff",
+        "IOPL_SAME=ffffffffffffffff",
+        "IOPL_LOWER=0000000000000000",
+        "IOPL_INVALID=ffffffffffffffea",
+        "IOPL_RESTORE=ffffffffffffffff",
+        "IOPL_RFLAGS=0000000000000000"
+      ],
+      "reference_qemu_exit": "124",
+      "candidate_qemu_exit": "124",
+      "initramfs_sha256": "f93e51be1974d3ffc25bdfb083033c3f7e14bd03e2e2f39bc3ce84ba9f0c8580"
+    }
+  ]
+}

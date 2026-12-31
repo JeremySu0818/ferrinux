@@ -1,0 +1,23 @@
+{
+  "id": "450d3ee2b9d2",
+  "state": "passed",
+  "started": 1798721838.4519107,
+  "head": "27d6c25a54b6510218da3435a022d1b800e04c26",
+  "snapshot": "live",
+  "why": "Build final GDTR-corrected IOPL candidate",
+  "work": "Bind the final build to the corrected runtime and early-boot GDT pointers",
+  "resume": "Inspect build and verify the image before the final workspace, differential, and Q35 gates",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone iopl-tss-final3-20261231 --record /tmp/opencode/iopl-tss-final3-build-record.json",
+  "log": "/tmp/opencode/iopl-final3-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2653477,
+  "exit": 0,
+  "ended": 1798721853.9338744,
+  "delivered_at": 1798721854.0902224
+}

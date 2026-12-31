@@ -1,0 +1,1 @@
+Superseded probe attempt: ordinary reference truncated at RAW and ordinary candidate hit the known PIT-fail path. Retry is required on the final GDTR-corrected image; setuid return/RFLAGS lines matched.

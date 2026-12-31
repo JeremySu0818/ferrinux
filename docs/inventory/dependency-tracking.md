@@ -223,6 +223,18 @@ control also passed. Full panic
   `a68416708d5b` passed 20/20; `reg256` reached the model on attempt 2 after one
   PIT retry, and both 4096 MiB cases passed on attempt 1. Evidence:
   `docs/evidence/smp-locking/exec-credentials-20261231/`.
+  The IOPL/TSS follow-up on image `248da4fd…` adds per-task old-level and
+  `CAP_SYS_RAWIO` raise checks, return-status/TSS separation, and the `mapall`
+  bitmap with a writable GDT copy. Build job `450d3ee2b9d2` and verify pass;
+  workspace job `810c613014b9` passed 2,577 tests with an exact staged-diff
+  receipt, 74 release tests pass, and the payload retains the exact 46-warning
+  Clippy baseline. Q35 matrix job `e087ae1ff0fa` passed 20/20 with every case on
+  attempt 1. Probe job `abc51444b93c` passed the bounded return/RFLAGS
+  differential; ordinary reference used attempt 2 after a missing-marker boot,
+  and all other boots used attempt 1. Full `ioperm`, lockdown, GP-termination,
+  and SMP TSS migration remain open.
+  Evidence:
+  `docs/evidence/smp-locking/iopl-transition-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

@@ -1,0 +1,10 @@
+job=450d3ee2b9d2
+exit=0
+snapshot=live
+head=27d6c25a54b6510218da3435a022d1b800e04c26
+image_sha256=248da4fd55dfc7a8f6fc1cace86fdbdccdcc394856e9c17d3036e1eec3a47654
+verify_exit=0
+raw_log_lines=219
+image_round_trip=byte-exact
+unstaged_rust_files=[]
+untracked_rust_files=[]

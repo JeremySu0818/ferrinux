@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/iopl-probe-ordinary.cpio.gz
+[run_kernel] log:       /tmp/opencode/iopl-probes-final3/ordinary/raw/ordinary-reference-try2-20261231T125814Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

@@ -1,0 +1,11 @@
+job=abc51444b93c
+exit=0
+snapshot=live
+head=27d6c25a54b6510218da3435a022d1b800e04c26
+variants=ordinary,setuid
+differential=DIFF-PASS for bounded iopl syscall and TSS/RFLAGS observations
+ordinary_reference_attempts=2 (attempt 1 missing IOPL_RFLAGS; attempt 2 passed)
+all_other_attempts=1
+candidate_image_sha256=248da4fd55dfc7a8f6fc1cace86fdbdccdcc394856e9c17d3036e1eec3a47654
+reference_image_sha256=eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+full_boot_or_GP_termination_parity=false

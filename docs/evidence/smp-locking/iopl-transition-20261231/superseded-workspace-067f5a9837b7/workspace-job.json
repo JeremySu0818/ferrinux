@@ -1,0 +1,23 @@
+{
+  "id": "067f5a9837b7",
+  "state": "passed",
+  "started": 1798721618.3245893,
+  "head": "27d6c25a54b6510218da3435a022d1b800e04c26",
+  "snapshot": "live",
+  "why": "Run final IOPL workspace gate",
+  "work": "Verify the final staged IOPL and task snapshot across the workspace",
+  "resume": "Inspect workspace exit, counts, raw log, and staged input identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/iopl-transition-20261231/workspace-final.log.gz",
+  "log": "/tmp/opencode/iopl-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2625506,
+  "exit": 0,
+  "ended": 1798721632.421379,
+  "delivered_at": 1798721632.5935023
+}

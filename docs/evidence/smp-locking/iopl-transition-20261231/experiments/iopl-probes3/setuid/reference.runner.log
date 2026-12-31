@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/iopl-probe-setuid.cpio.gz
+[run_kernel] log:       /tmp/opencode/iopl-probes3/setuid/raw/setuid-reference-20261231T124908Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

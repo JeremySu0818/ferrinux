@@ -42,8 +42,9 @@ impl SyscallSink for Sink {
         panic!("shutdown requested")
     }
 
-    fn iopl(&mut self, level: u64) -> i64 {
-        level as i64
+    fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64 {
+        *iopl_out = level as u32;
+        0
     }
 
     fn exit(&mut self, _code: u64) -> ! {

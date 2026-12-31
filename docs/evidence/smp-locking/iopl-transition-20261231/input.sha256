@@ -1,0 +1,15 @@
+248da4fd55dfc7a8f6fc1cace86fdbdccdcc394856e9c17d3036e1eec3a47654  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+745970d65362594a7e8ff89b8a02362bd026143e8e68279eb06a7af230f03a16  docs/evidence/smp-locking/iopl-transition-20261231/workspace-final2.log.gz
+86236a4c6d7c7d2e4b267237fd50929309fd3cc05149dfa0d0a85727b96f77a7  docs/evidence/smp-locking/iopl-transition-20261231/matrix-job.log
+4c14626feae28f973e9feb872f50ecd92c70edf02b3e2a9d25ad841af359e7d5  docs/evidence/smp-locking/iopl-transition-20261231/matrix/verification.txt
+21804ede9b80cea7b30370bd303119af2ae9effba6a51f0be66c62ae76d46da7  docs/evidence/smp-locking/iopl-transition-20261231/probes-job.log
+72685a653a92bd3d0082ca59797f410488bdb539f827f68d7a29cbd0e225e08b  docs/evidence/smp-locking/iopl-transition-20261231/probes/comparison.json
+1f91c55b2d1fd0efcd060037fe279a1201a4400dfe227f87b136b2834c7f0210  docs/evidence/smp-locking/iopl-transition-20261231/initramfs/iopl-probe-ordinary.cpio.gz
+f93e51be1974d3ffc25bdfb083033c3f7e14bd03e2e2f39bc3ce84ba9f0c8580  docs/evidence/smp-locking/iopl-transition-20261231/initramfs/iopl-probe-setuid.cpio.gz
+48cc86abb140a4506c6fa2b53c562f51eae2791049675614debe0d3750d772b9  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+5ddf3e00646e248982249bd65a32b66abb54d03d9c1bbbeb7a6892fa8a66d031  rust/kernel/task/src/lib.rs
+3cb958ee32ff66e55a93e2077ee2cc27686867c34422da855e2b1284d6b17476  rust/kernel/task/tests/init_identity.rs
+3ee39bca5f65777855733686b5c9adb480e70d9a0316f233d2a4056ba783601b  rust/kernel/syscall/src/lib.rs
+ec2c094c837c5a3b0702dd63ddbf31a1360c208c7718a30b479440d0a66e1dbb  rust/kernel/syscall/tests/syscall_cells.rs
+a58b696008baba7f0614141f9cd735d9445a6e89c581ed9c9aaf4ff87c7e187f  rust/kernel/syscall/tests/getrlimit.rs

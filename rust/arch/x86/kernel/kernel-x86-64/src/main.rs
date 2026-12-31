@@ -382,14 +382,14 @@ load_tr:
     ltr %ax
     ret
 
-    # load_payload_gdt(): lgdt from gdtr32 (the payload's
-    # 8-entry GDT). The decompressor hands off to entry64
+    # load_payload_gdt(): lgdt from gdtr32_writable (the payload's
+    # writable GDT copy). The decompressor hands off to entry64
     # directly, so entry32's lgdt never ran and the stub's
     # 6-entry GDT is still loaded — this reload installs
     # the user-mode descriptors before entering ring 3.
     .globl load_payload_gdt
 load_payload_gdt:
-    lgdt    gdtr32
+    lgdt    gdtr32_writable
     ret
 
     # flush_tlb_one(addr): invlpg.
@@ -432,6 +432,11 @@ payload_gdt_end:
 gdtr32:
     .word   payload_gdt_limit
     .long   payload_gdt               # absolute (non-relocatable M-B.1)
+    .long   0                         # high dword of the 64-bit base
+
+gdtr32_writable:
+    .word   payload_gdt_limit
+    .long   payload_gdt_writable      # writable TSS descriptor copy
     .long   0                         # high dword of the 64-bit base
 
 # ---- Early boot page tables: 6 pages, 4096-aligned (BOOT_INIT_PGT_SIZE) ----
@@ -980,6 +985,10 @@ fn f7c_gate_target(v: usize) -> u64 {
 /// page-aligned; the 4 KiB lives in .bss).
 static mut IDT_TABLE: idt::IdtTable = idt::IdtTable::new();
 
+const IO_BITMAP_LONGS: usize = 1025;
+const IO_MAPALL_END: usize = core::mem::offset_of!(HwTss, mapall)
+    + core::mem::size_of::<[u64; IO_BITMAP_LONGS]>();
+
 /// The 64-bit hardware TSS used for CPL3->CPL0 interrupt stack switches.
 /// IST remains zero; the CPU loads rsp0 on those transitions.
 #[repr(C, packed)]
@@ -993,6 +1002,10 @@ struct HwTss {
     reserved2: u64,
     reserved3: u16,
     io_map_base: u16,
+    prev_sequence: u64,
+    prev_max: u32,
+    bitmap: [u64; IO_BITMAP_LONGS],
+    mapall: [u64; IO_BITMAP_LONGS],
 }
 
 impl HwTss {
@@ -1007,12 +1020,18 @@ impl HwTss {
             reserved2: 0,
             reserved3: 0,
             io_map_base: 0,
+            prev_sequence: 0,
+            prev_max: 0,
+            bitmap: [0; IO_BITMAP_LONGS],
+            mapall: [0; IO_BITMAP_LONGS],
         }
     }
 }
 
 static mut HW_TSS: HwTss = HwTss::new();
-const _: [(); 104] = [(); core::mem::size_of::<HwTss>()];
+#[no_mangle]
+static mut payload_gdt_writable: [u64; 16] = [0; 16];
+const _: [(); 104] = [(); core::mem::offset_of!(HwTss, prev_sequence)];
 
 /// Boundary sentinel (B-F7A-1): the IDT/LAPIC substrate produced
 /// out-of-model state — a MADT LAPIC address outside the identity-
@@ -1031,6 +1050,37 @@ fn panic_model_irq_substrate(what: &'static [u8], detail: u64) -> ! {
     halt_forever()
 }
 
+const fn io_bitmap_base(level: u32) -> u16 {
+    if level == 3 {
+        core::mem::offset_of!(HwTss, mapall) as u16
+    } else {
+        IO_MAPALL_END as u16
+    }
+}
+
+const fn io_bitmap_limit() -> u64 {
+    (IO_MAPALL_END - 1) as u64
+}
+
+/// Publish the current task's I/O permission bitmap in the hardware TSS.
+/// `iopl_emul == 3` selects the all-zero mapall array; every other level
+/// places the base beyond the descriptor limit, denying all ports. The saved
+/// user RFLAGS IOPL bits are deliberately not changed under CONFIG_X86_IOPL_IOPERM.
+fn f7a_update_io_bitmap(level: u32) {
+    // SAFETY: the payload has one BSP and one current task at the syscall
+    // boundary. HW_TSS and its GDT descriptor have a single owner here; SMP
+    // context-switch/TSS migration remains a separate open obligation.
+    unsafe {
+        let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
+        tss.io_map_base = io_bitmap_base(level);
+        let limit = io_bitmap_limit();
+        let gdt = core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>().add(8 * 8);
+        *gdt = limit as u8;
+        *gdt.add(1) = (limit >> 8) as u8;
+        *gdt.add(6) = ((limit >> 16) & 0x0f) as u8;
+    }
+}
+
 /// Install the hardware TSS used for user-mode interrupt stack switches.
 /// The boot stack is idle while ring 3 runs, so it is a safe dedicated
 /// CPL0 stack for the BSP; kernel-mode interrupts retain their current
@@ -1039,9 +1089,20 @@ fn f7a_install_tss() {
     unsafe {
         let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
         tss.rsp0 = core::ptr::addr_of!(boot_stack_top) as u64;
-        tss.io_map_base = core::mem::size_of::<HwTss>() as u16;
+        tss.io_map_base = io_bitmap_base(0);
+        // The additional bitmap byte must be all ones and inside the TSS
+        // limit; mapall itself remains zero to grant every port at level 3.
+        tss.bitmap[IO_BITMAP_LONGS - 1] = 0xff00_0000_0000_0000;
+        tss.mapall[IO_BITMAP_LONGS - 1] = 0xff00_0000_0000_0000;
+        // Keep the original GDT read-only after mark_readonly. The TSS
+        // descriptor that changes with iopl_emul lives in this writable copy.
+        core::ptr::copy_nonoverlapping(
+            core::ptr::addr_of!(payload_gdt).cast::<u8>(),
+            core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>(),
+            16 * 16,
+        );
         let base = core::ptr::addr_of!(HW_TSS) as u64;
-        let limit = (core::mem::size_of::<HwTss>() - 1) as u64;
+        let limit = io_bitmap_limit();
         let desc: [u8; 16] = [
             (limit & 0xff) as u8,
             ((limit >> 8) & 0xff) as u8,
@@ -1060,7 +1121,7 @@ fn f7a_install_tss() {
             0,
             0,
         ];
-        let gdt = core::ptr::addr_of_mut!(payload_gdt).cast::<u8>().add(8 * 8);
+        let gdt = core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>().add(8 * 8);
         core::ptr::copy_nonoverlapping(desc.as_ptr(), gdt, desc.len());
         // The decompressor still has its smaller stub GDT active here.
         // Load the payload GDT before using selector 0x40 for TR.
@@ -4791,9 +4852,9 @@ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
 extern "C" {
     static __per_cpu_start: u8;
     static __per_cpu_end: u8;
-    /// The `syscall_entry` stub's saved user-rsp slot
-    /// (global_asm .bss): rsp after the r11/rcx/r9/r8
-    /// pushes; the saved user RFLAGS (r11) sits at +24.
+    /// The `syscall_entry` stub's saved user-rsp slot (global_asm .bss),
+    /// used by the assembly to restore the user frame before sysretq.
+    #[allow(dead_code)] // referenced by global_asm, not by Rust code
     static syscall_saved_rsp: u64;
 }
 
@@ -41482,15 +41543,25 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         f_current_cred().sgid
     }
 
-    fn iopl(&mut self, level: u64) -> i64 {
-        // `sys_iopl` (kernel/sys.c:4020-4045): the init task is
-        // root (uid 0) in this era, so a valid level (0..=3)
-        // succeeds; the caller patches the saved user RFLAGS
-        // IOPL bits (syscall_dispatch_struct).
+    fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64 {
+        // `sys_iopl` (arch/x86/kernel/ioport.c:179-202): validate first,
+        // then preserve the per-thread old level. Only raising privilege
+        // requires CAP_SYS_RAWIO; same-level and lowering requests do not.
         if level > 3 {
-            -(kernel_syscall::EINVAL as i64)
-        } else {
-            level as i64
+            return -(kernel_syscall::EINVAL as i64);
+        }
+        let mut task = task::current_task_mut()
+            .unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
+        let old = task.iopl_emul();
+        let rawio_capable = level as u32 > old
+            && task::capable(&task.cred, task::CAP_SYS_RAWIO);
+        match kernel_syscall::iopl_transition(level, old, rawio_capable) {
+            Ok(new_level) => {
+                task.set_iopl_emul(new_level);
+                *iopl_out = new_level;
+                0
+            }
+            Err(rc) => rc,
         }
     }
     fn exit(&mut self, code: u64) -> ! {
@@ -41550,20 +41621,10 @@ pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
         &mut iopl_out,
     );
     if iopl_out != u32::MAX {
-        // `sys_iopl` success: patch the IOPL bits (12-13) of
-        // the saved user RFLAGS on the user stack. The stub
-        // pushed r11, rcx, r9, r8 (in that order) and stored
-        // rsp at syscall_saved_rsp (pointing at the r8 slot),
-        // so the saved r11 lives at syscall_saved_rsp + 24;
-        // the stub's `pop %r11` after dispatch picks the
-        // patched value up before `sysretq`.
-        // SAFETY: sole accessor at this era (BSP only).
-        let saved_rsp = unsafe { core::ptr::addr_of!(syscall_saved_rsp).read() };
-        let r11_ptr = unsafe { (saved_rsp as *mut u64).add(3) };
-        let r11 = unsafe { core::ptr::read_volatile(r11_ptr) };
-        unsafe {
-            core::ptr::write_volatile(r11_ptr, (r11 & !(0x3u64 << 12)) | ((iopl_out as u64) << 12))
-        };
+        // CONFIG_X86_IOPL_IOPERM emulates IOPL through the TSS bitmap; the
+        // saved user RFLAGS IOPL bits remain unchanged. A denied syscall leaves
+        // iopl_out at u32::MAX and therefore performs no TSS update.
+        f7a_update_io_bitmap(iopl_out);
     }
     rc
 }

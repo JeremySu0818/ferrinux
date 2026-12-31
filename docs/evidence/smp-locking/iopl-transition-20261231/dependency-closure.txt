@@ -1,0 +1,14 @@
+Dependency closure for the final IOPL/TSS candidate
+
+Commands run from /home/jeremy/ferrinux against the final staged Rust inputs:
+
+python3 tools/tests/dependencies.py task
+python3 tools/tests/dependencies.py --reopen task
+python3 tools/tests/dependencies.py policy
+python3 tools/tests/dependencies.py --reopen policy
+python3 tools/tests/dependencies.py dispatch
+python3 tools/tests/dependencies.py --reopen dispatch
+
+Results: task, policy, and dispatch remain [recheck]. No row was closed by this
+change. The active smp row also remains [recheck], blocking workers. Full ioperm,
+lockdown, GP-termination, and SMP TSS migration remain open obligations.

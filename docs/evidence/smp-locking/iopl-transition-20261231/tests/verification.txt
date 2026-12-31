@@ -1,0 +1,5 @@
+release_groups=16
+release_passed=74
+release_failed=0
+release_ignored=0
+host_clippy_exit=0

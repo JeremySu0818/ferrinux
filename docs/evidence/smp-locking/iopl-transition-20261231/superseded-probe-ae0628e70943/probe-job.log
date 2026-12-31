@@ -1,0 +1,4 @@
+ordinary reference runner_exit 4 log /tmp/opencode/iopl-probes-final/ordinary/raw/ordinary-reference-20261231T125337Z.log
+ordinary candidate runner_exit 3 log /tmp/opencode/iopl-probes-final/ordinary/raw/ordinary-candidate-20261231T125340Z.log
+setuid reference runner_exit 3 log /tmp/opencode/iopl-probes-final/setuid/raw/setuid-reference-20261231T125400Z.log
+setuid candidate runner_exit 3 log /tmp/opencode/iopl-probes-final/setuid/raw/setuid-candidate-20261231T125420Z.log

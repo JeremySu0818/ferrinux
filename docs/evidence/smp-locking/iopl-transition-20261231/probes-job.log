@@ -1,0 +1,5 @@
+ordinary reference attempt 1 missing IOPL_RFLAGS; retrying
+ordinary reference attempt 2 runner_exit 0 log /tmp/opencode/iopl-probes-final3/ordinary/raw/ordinary-reference-try2-20261231T125814Z.log
+ordinary candidate attempt 1 runner_exit 0 log /tmp/opencode/iopl-probes-final3/ordinary/raw/ordinary-candidate-try1-20261231T125816Z.log
+setuid reference attempt 1 runner_exit 3 log /tmp/opencode/iopl-probes-final3/setuid/raw/setuid-reference-try1-20261231T125817Z.log
+setuid candidate attempt 1 runner_exit 3 log /tmp/opencode/iopl-probes-final3/setuid/raw/setuid-candidate-try1-20261231T125847Z.log

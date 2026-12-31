@@ -1,0 +1,23 @@
+{
+  "id": "810c613014b9",
+  "state": "passed",
+  "started": 1798721802.4400454,
+  "head": "27d6c25a54b6510218da3435a022d1b800e04c26",
+  "snapshot": "live",
+  "why": "Run GDTR-corrected IOPL workspace gate",
+  "work": "Verify the final staged loader and TSS source with a fresh workspace log",
+  "resume": "Inspect workspace exit, counts, raw log, and staged input identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/iopl-transition-20261231/workspace-final2.log.gz",
+  "log": "/tmp/opencode/iopl-final2-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2649018,
+  "exit": 0,
+  "ended": 1798721811.6367168,
+  "delivered_at": 1798721811.82883
+}

@@ -198,6 +198,7 @@ impl Cred {
 
 pub const CAP_SETGID: u32 = 6;
 pub const CAP_SETUID: u32 = 7;
+pub const CAP_SYS_RAWIO: u32 = 17;
 pub const CAP_SYS_RESOURCE: u32 = 24;
 pub const CAP_LAST_CAP: u32 = 40;
 const CAP_CHOWN: u32 = 0;
@@ -662,6 +663,8 @@ pub struct Task {
     /// Zero means that no owner has been published yet.
     pub(crate) user_handle: u64,
     pub(crate) ucount_handle: u64,
+    /// Per-thread emulated I/O privilege level (`thread.iopl_emul`).
+    pub(crate) iopl_emul: u32,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
     pub(crate) flags: u32,
     /// `RLIMIT_NPROC` current value for `flag_nproc_exceeded`; `None` means
@@ -689,6 +692,7 @@ impl Task {
             comm: [0; TASK_COMM_LEN],
             user_handle: 0,
             ucount_handle: 0,
+            iopl_emul: 0,
             flags: 0,
             rlimit_nproc: None,
             rlimit_nproc_max: None,
@@ -704,6 +708,15 @@ impl Task {
 
     pub fn ucount_handle(&self) -> u64 {
         self.ucount_handle
+    }
+
+    pub fn iopl_emul(&self) -> u32 {
+        self.iopl_emul
+    }
+
+    pub fn set_iopl_emul(&mut self, level: u32) {
+        assert!(level <= 3, "invalid IOPL level");
+        self.iopl_emul = level;
     }
 
     pub fn flags(&self) -> u32 {

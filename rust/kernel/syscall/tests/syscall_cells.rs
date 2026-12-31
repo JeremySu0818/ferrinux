@@ -15,11 +15,12 @@ impl SyscallSink for Sink {
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested");
     }
-    fn iopl(&mut self, level: u64) -> i64 {
+    fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64 {
         if level > 3 {
             -(EINVAL as i64)
         } else {
-            level as i64
+            *iopl_out = level as u32;
+            0
         }
     }
     fn exit(&mut self, code: u64) -> ! {
@@ -155,7 +156,7 @@ fn iopl_sets_iopl_out_and_validates_level() {
             &mut |_, _| {},
             &mut iopl_out,
         ),
-        3
+        0
     );
     assert_eq!(iopl_out, 3);
     iopl_out = u32::MAX;
@@ -170,6 +171,48 @@ fn iopl_sets_iopl_out_and_validates_level() {
         -22
     );
     assert_eq!(iopl_out, u32::MAX);
+}
+
+#[test]
+fn iopl_transition_checks_only_privilege_raises() {
+    assert_eq!(iopl_transition(3, 0, true), Ok(3));
+    assert_eq!(iopl_transition(3, 0, false), Err(-(EPERM as i64)));
+    assert_eq!(iopl_transition(0, 0, false), Ok(0));
+    assert_eq!(iopl_transition(0, 3, false), Ok(0));
+    assert_eq!(iopl_transition(3, 3, false), Ok(3));
+    assert_eq!(iopl_transition(4, 0, true), Err(-(EINVAL as i64)));
+    assert_eq!(iopl_transition(3, 4, true), Err(-(EINVAL as i64)));
+}
+
+#[test]
+fn iopl_denial_leaves_the_bitmap_output_untouched() {
+    struct DenyIopl;
+    impl SyscallSink for DenyIopl {
+        fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+            0
+        }
+        fn shutdown(&mut self) -> ! {
+            panic!("shutdown requested")
+        }
+        fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
+            -(EPERM as i64)
+        }
+        fn exit(&mut self, _code: u64) -> ! {
+            panic!("exit requested")
+        }
+    }
+
+    let mut sink = DenyIopl;
+    let mut iopl_out = 77;
+    let rc = dispatch(
+        SYS_IOPL,
+        [3, 0, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, -(EPERM as i64));
+    assert_eq!(iopl_out, 77);
 }
 
 #[test]
@@ -254,8 +297,9 @@ impl SyscallSink for SocketSink {
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested")
     }
-    fn iopl(&mut self, level: u64) -> i64 {
-        level as i64
+    fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64 {
+        *iopl_out = level as u32;
+        0
     }
     fn exit(&mut self, _code: u64) -> ! {
         panic!("exit requested")
@@ -511,7 +555,7 @@ impl SyscallSink for NonzeroIds {
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested")
     }
-    fn iopl(&mut self, _level: u64) -> i64 {
+    fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
         0
     }
     fn exit(&mut self, _code: u64) -> ! {
@@ -745,7 +789,7 @@ impl SyscallSink for SleepSink {
         panic!("shutdown requested");
     }
 
-    fn iopl(&mut self, _level: u64) -> i64 {
+    fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
         0
     }
 
@@ -794,7 +838,7 @@ impl SyscallSink for ReuidSink {
         panic!("shutdown requested");
     }
 
-    fn iopl(&mut self, _level: u64) -> i64 {
+    fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
         0
     }
 
@@ -852,7 +896,7 @@ impl SyscallSink for FileSink {
         panic!("shutdown requested");
     }
 
-    fn iopl(&mut self, _level: u64) -> i64 {
+    fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
         0
     }
 

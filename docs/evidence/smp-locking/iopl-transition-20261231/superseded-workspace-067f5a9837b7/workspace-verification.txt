@@ -1,0 +1,12 @@
+job=067f5a9837b7
+exit=0
+snapshot=live
+head=27d6c25a54b6510218da3435a022d1b800e04c26
+groups=417
+passed=2577
+failed=0
+ignored=0
+workspace_log_sha256=498e641fc86277e221bcd2a5adc108332fb4212aeed5f6dc86ca30098e872cf4
+staged_rust_diff_sha256=2a75885f148746e3e8d6e3f251d78d31eba7a7dcc6e5a220c8a45175dd5d5392
+unstaged_rust_files=[]
+untracked_rust_files=[]

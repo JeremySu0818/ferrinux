@@ -1,0 +1,6 @@
+48cc86abb140a4506c6fa2b53c562f51eae2791049675614debe0d3750d772b9  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+5ddf3e00646e248982249bd65a32b66abb54d03d9c1bbbeb7a6892fa8a66d031  rust/kernel/task/src/lib.rs
+3cb958ee32ff66e55a93e2077ee2cc27686867c34422da855e2b1284d6b17476  rust/kernel/task/tests/init_identity.rs
+3ee39bca5f65777855733686b5c9adb480e70d9a0316f233d2a4056ba783601b  rust/kernel/syscall/src/lib.rs
+ec2c094c837c5a3b0702dd63ddbf31a1360c208c7718a30b479440d0a66e1dbb  rust/kernel/syscall/tests/syscall_cells.rs
+a58b696008baba7f0614141f9cd735d9445a6e89c581ed9c9aaf4ff87c7e187f  rust/kernel/syscall/tests/getrlimit.rs
