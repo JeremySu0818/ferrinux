@@ -12,7 +12,7 @@
 //! include/acpi/actbl.h `struct acpi_table_fadt` and printing
 //! offsetof() — see tests (offset pins) — not from memory.
 
-use super::{le16, le32, le64, AcpiErr, AcpiResult};
+use super::{le32, AcpiErr, AcpiResult};
 
 // struct acpi_table_fadt offsets (frozen tree actbl.h, verified).
 pub const FACS_ADDR: usize = 0x24;
@@ -73,10 +73,8 @@ pub const SLEEP_CONTROL: usize = 0xF4;
 /// arm_boot_flags and their padding, not immediately after the header.
 pub const MINOR_REVISION: usize = 131;
 
-/// GAS layout (struct acpi_generic_address, verified: bit_width +1,
-/// address +4, total 12).
+/// GAS layout (struct acpi_generic_address, verified: address +4, total 12).
 const GAS_ADDRESS: usize = 4;
-const GAS_BITWIDTH: usize = 1;
 
 /// `ACPI_FADT_RESET_REGISTER` (actbl.h): the FADT RESET_REG flag.
 pub const ACPI_FADT_RESET_REGISTER: u32 = 1 << 10;
@@ -105,6 +103,30 @@ fn length_gated_byte(t: &[u8], offset: usize, table_len: usize) -> u8 {
     }
 }
 
+fn length_gated_u16(t: &[u8], at: usize, table_len: usize) -> u16 {
+    let byte = |offset| length_gated_byte(t, offset, table_len);
+    u16::from_le_bytes([byte(at), byte(at + 1)])
+}
+
+fn length_gated_u32(t: &[u8], at: usize, table_len: usize) -> u32 {
+    let byte = |offset| length_gated_byte(t, offset, table_len);
+    u32::from_le_bytes([byte(at), byte(at + 1), byte(at + 2), byte(at + 3)])
+}
+
+fn length_gated_u64(t: &[u8], at: usize, table_len: usize) -> u64 {
+    let byte = |offset| length_gated_byte(t, offset, table_len);
+    u64::from_le_bytes([
+        byte(at),
+        byte(at + 1),
+        byte(at + 2),
+        byte(at + 3),
+        byte(at + 4),
+        byte(at + 5),
+        byte(at + 6),
+        byte(at + 7),
+    ])
+}
+
 fn length_gated_gas(t: &[u8], at: usize, table_len: usize) -> GenericAddress {
     let byte = |offset| length_gated_byte(t, offset, table_len);
     GenericAddress {
@@ -112,28 +134,8 @@ fn length_gated_gas(t: &[u8], at: usize, table_len: usize) -> GenericAddress {
         bit_width: byte(at + 1),
         bit_offset: byte(at + 2),
         access_width: byte(at + 3),
-        address: u64::from_le_bytes([
-            byte(at + GAS_ADDRESS),
-            byte(at + GAS_ADDRESS + 1),
-            byte(at + GAS_ADDRESS + 2),
-            byte(at + GAS_ADDRESS + 3),
-            byte(at + GAS_ADDRESS + 4),
-            byte(at + GAS_ADDRESS + 5),
-            byte(at + GAS_ADDRESS + 6),
-            byte(at + GAS_ADDRESS + 7),
-        ]),
+        address: length_gated_u64(t, at + GAS_ADDRESS, table_len),
     }
-}
-
-fn gas_addr(t: &[u8], at: usize) -> AcpiResult<u64> {
-    le64(t, at + GAS_ADDRESS)
-}
-
-fn gas_bitwidth(t: &[u8], at: usize) -> AcpiResult<u8> {
-    if at + GAS_BITWIDTH >= t.len() {
-        return Err(AcpiErr::TableTruncated);
-    }
-    Ok(t[at + GAS_BITWIDTH])
 }
 
 /// A converted (post-`acpi_tb_convert_fadt`) FADT view: every address
@@ -237,39 +239,35 @@ impl Fadt {
             return Err(AcpiErr::TableTruncated);
         }
         let table_len = le32(fadt, 4)?;
-        if (table_len as usize) > fadt.len() {
+        let len = table_len as usize;
+        if len < 36 || len > fadt.len() {
             return Err(AcpiErr::TableTruncated);
         }
         let revision = fadt[8];
-        // acpi_tb_select_address(name, addr32, gas): gas non-zero
-        // wins, else expand legacy (32-bit). Fields the M-B.36-F
-        // consumers use: DSDT + GPE0 block (X GAS may be absent when
-        // the table predates it — QEMU rev-3 FADT is exactly 0xF4
-        // bytes, so only GASes through xgpe1 fit, and each read is
-        // gated on the DECLARED length like the baseline's copy-into-
-        // common-struct, which only copies min(length, sizeof)).
-        let sel = |legacy_off: usize, x_off: usize, x_is_gas: bool| -> AcpiResult<u64> {
-            let a32 = le32(fadt, legacy_off)? as u64;
-            let a64 = if x_off + 8 <= table_len as usize {
-                // GAS fields carry .address at +4; Xfacs/Xdsdt are
-                // plain u64.
-                le64(fadt, x_off + if x_is_gas { GAS_ADDRESS } else { 0 })?
+        // acpi_tb_create_local_fadt (tbfadt.c:368-373) copies only
+        // min(table_len, sizeof(FADT)) into a zero-initialized local struct.
+        // Every field read below uses the length-gated view so truncated
+        // tables zero-extend cleanly and bytes past table_len are never read.
+        let sel = |legacy_off: usize, x_off: usize, x_is_gas: bool| -> u64 {
+            let a32 = u64::from(length_gated_u32(fadt, legacy_off, len));
+            let a64 = if x_is_gas {
+                length_gated_gas(fadt, x_off, len).address
             } else {
-                0
+                length_gated_u64(fadt, x_off, len)
             };
-            Ok(if a64 != 0 { a64 } else { a32 })
+            if a64 != 0 {
+                a64
+            } else {
+                a32
+            }
         };
+        let gpe0_gas = length_gated_gas(fadt, XGPE0, len);
         let gpe0_len = {
-            let legacy = fadt[GPE0_BLK_LEN];
-            let bw = if XGPE0 + 8 <= table_len as usize {
-                gas_bitwidth(fadt, XGPE0)?
-            } else {
-                0
-            };
+            let legacy = length_gated_byte(fadt, GPE0_BLK_LEN, len);
             // GAS bit_width populated -> authoritative (ACPI spec:
             // 64-bit supersedes); else legacy byte length.
-            if bw >= 8 {
-                bw / 8
+            if gpe0_gas.bit_width >= 8 {
+                gpe0_gas.bit_width / 8
             } else {
                 legacy
             }
@@ -282,135 +280,89 @@ impl Fadt {
                       gas_off: usize,
                       legacy_len_off: usize,
                       default_len: u8|
-         -> AcpiResult<(u64, u8, bool)> {
-            let a32 = le32(fadt, legacy_off)? as u64;
-            let in_tbl = gas_off + 12 <= table_len as usize;
-            let a64 = if in_tbl { gas_addr(fadt, gas_off)? } else { 0 };
-            let bw64 = if in_tbl {
-                gas_bitwidth(fadt, gas_off)?
+         -> (u64, u8, bool) {
+            let a32 = u64::from(length_gated_u32(fadt, legacy_off, len));
+            let gas = length_gated_gas(fadt, gas_off, len);
+            let len8 = length_gated_byte(fadt, legacy_len_off, len).wrapping_mul(8); // C u8 truncation
+            let (addr, raw_bw) = if gas.address != 0 {
+                (gas.address, gas.bit_width)
             } else {
-                0
+                (a32, len8)
             };
-            let len8 = fadt[legacy_len_off].wrapping_mul(8); // C u8 truncation
-            let (addr, raw_bw) = if a64 != 0 { (a64, bw64) } else { (a32, len8) };
             let fixed = addr != 0 && default_len > 0 && raw_bw != default_len;
-            Ok((addr, if fixed { default_len } else { raw_bw }, fixed))
+            (addr, if fixed { default_len } else { raw_bw }, fixed)
         };
         // ACPI_PM1_REGISTER_WIDTH * 2 = 32 for the EVENT blocks,
         // ACPI_PM1_REGISTER_WIDTH = 16 for the CONTROL blocks
         // (tbfadt.c:48-69; ACPI_PM1_REGISTER_WIDTH = 16, hwregs.h).
-        let (pm1a_evt_bw, pm1a_evt_fixed) = {
-            let (_, bw, f) = pm_gas(PM1A_EVT_BLK, XPM1A_EVT, PM1_EVT_LEN, 32)?;
-            (bw, f)
-        };
+        let (_, pm1a_evt_bw, pm1a_evt_fixed) = pm_gas(PM1A_EVT_BLK, XPM1A_EVT, PM1_EVT_LEN, 32);
         let (pm1b_evt_blk, pm1b_evt_bw, pm1b_evt_fixed) =
-            pm_gas(PM1B_EVT_BLK, XPM1B_EVT, PM1_EVT_LEN, 32)?;
-        let (pm1a_cnt_bw, pm1a_cnt_fixed) = {
-            let (_, bw, f) = pm_gas(PM1A_CNT_BLK, XPM1A_CNT, PM1_CNT_LEN, 16)?;
-            (bw, f)
-        };
+            pm_gas(PM1B_EVT_BLK, XPM1B_EVT, PM1_EVT_LEN, 32);
+        let (_, pm1a_cnt_bw, pm1a_cnt_fixed) = pm_gas(PM1A_CNT_BLK, XPM1A_CNT, PM1_CNT_LEN, 16);
         let (pm1b_cnt_blk, pm1b_cnt_bw, pm1b_cnt_fixed) =
-            pm_gas(PM1B_CNT_BLK, XPM1B_CNT, PM1_CNT_LEN, 16)?;
+            pm_gas(PM1B_CNT_BLK, XPM1B_CNT, PM1_CNT_LEN, 16);
         // GPE block 1 (SEPARATE_LENGTH, default 0 — no width fixup).
-        let gpe1_blk = sel(GPE1_BLK, XGPE1, true)?;
+        let gpe1_gas = length_gated_gas(fadt, XGPE1, len);
+        let gpe1_blk = sel(GPE1_BLK, XGPE1, true);
         let gpe1_blk_len = {
-            let legacy = fadt[GPE1_BLK_LEN];
-            let bw = if XGPE1 + 8 <= table_len as usize {
-                gas_bitwidth(fadt, XGPE1)?
-            } else {
-                0
-            };
-            if bw >= 8 {
-                bw / 8
+            let legacy = length_gated_byte(fadt, GPE1_BLK_LEN, len);
+            if gpe1_gas.bit_width >= 8 {
+                gpe1_gas.bit_width / 8
             } else {
                 legacy
             }
         };
-        let gas_space = |gas_off: usize| -> AcpiResult<u8> {
-            if gas_off + 12 <= table_len as usize && gas_addr(fadt, gas_off)? != 0 {
-                Ok(fadt[gas_off]) // GAS .space_id at +0
+        let gas_space = |gas_off: usize| -> u8 {
+            let gas = length_gated_gas(fadt, gas_off, len);
+            if gas.address != 0 {
+                gas.space_id
             } else {
-                Ok(1) // legacy path: ACPI_ADR_SPACE_SYSTEM_IO
+                ACPI_ADR_SPACE_SYSTEM_IO // legacy path
             }
         };
-        let scalar = |off: usize| -> u32 {
-            if off < table_len as usize && off < fadt.len() {
-                fadt[off] as u32
-            } else {
-                0
-            }
-        };
+        let flags = length_gated_u32(fadt, FLAGS, len);
         Ok(Fadt {
-            sci_interrupt: if SCI_INTERRUPT + 2 <= table_len as usize {
-                le16(fadt, SCI_INTERRUPT)?
-            } else {
-                0
-            },
-            smi_command: if SMI_CMD + 4 <= table_len as usize {
-                le32(fadt, SMI_CMD)?
-            } else {
-                0
-            },
-            acpi_enable: scalar(ACPI_ENABLE) as u8,
-            acpi_disable: scalar(ACPI_DISABLE) as u8,
+            sci_interrupt: length_gated_u16(fadt, SCI_INTERRUPT, len),
+            smi_command: length_gated_u32(fadt, SMI_CMD, len),
+            acpi_enable: length_gated_byte(fadt, ACPI_ENABLE, len),
+            acpi_disable: length_gated_byte(fadt, ACPI_DISABLE, len),
             pm1a_evt_bit_width: pm1a_evt_bw,
             pm1b_evt_blk,
             pm1b_evt_bit_width: pm1b_evt_bw,
             pm1a_cnt_bit_width: pm1a_cnt_bw,
             pm1b_cnt_blk,
             pm1b_cnt_bit_width: pm1b_cnt_bw,
-            gpe0_space_id: gas_space(XGPE0)?,
-            pm1a_evt_space_id: gas_space(XPM1A_EVT)?,
-            pm1b_evt_space_id: gas_space(XPM1B_EVT)?,
-            pm1a_cnt_space_id: gas_space(XPM1A_CNT)?,
-            pm1b_cnt_space_id: gas_space(XPM1B_CNT)?,
+            gpe0_space_id: gas_space(XGPE0),
+            pm1a_evt_space_id: gas_space(XPM1A_EVT),
+            pm1b_evt_space_id: gas_space(XPM1B_EVT),
+            pm1a_cnt_space_id: gas_space(XPM1A_CNT),
+            pm1b_cnt_space_id: gas_space(XPM1B_CNT),
             gpe1_blk,
             gpe1_blk_len,
-            gpe1_base: if GPE1_BASE < table_len as usize {
-                fadt[GPE1_BASE]
-            } else {
-                0
-            },
-            gpe1_space_id: gas_space(XGPE1)?,
+            gpe1_base: length_gated_byte(fadt, GPE1_BASE, len),
+            gpe1_space_id: gas_space(XGPE1),
             pm_width_fixed_up: pm1a_evt_fixed || pm1b_evt_fixed || pm1a_cnt_fixed || pm1b_cnt_fixed,
             revision,
-            minor_revision: if MINOR_REVISION < table_len as usize {
-                fadt[MINOR_REVISION]
-            } else {
-                0
-            },
+            minor_revision: length_gated_byte(fadt, MINOR_REVISION, len),
             table_len,
-            header_checksum_ok: super::checksum_ok(fadt),
-            dsdt_address: sel(DSDT, XDSDT, false)?,
-            flags: le32(fadt, FLAGS)?,
-            reset_register: length_gated_gas(fadt, RESET_REGISTER, table_len as usize),
-            reset_value: length_gated_byte(fadt, RESET_VALUE, table_len as usize),
-            boot_flags: le16(fadt, BOOT_FLAGS)?,
-            pm1a_evt_blk: sel(PM1A_EVT_BLK, XPM1A_EVT, true)?,
-            pm1a_evt_len: fadt[PM1_EVT_LEN],
-            pm1a_cnt_blk: sel(PM1A_CNT_BLK, XPM1A_CNT, true)?,
-            pm_timer_blk: sel(PMTMR_BLK, XPMTMR, true)?,
-            gpe0_blk: sel(GPE0_BLK, XGPE0, true)?,
+            header_checksum_ok: super::checksum_ok(&fadt[..len]),
+            dsdt_address: sel(DSDT, XDSDT, false),
+            flags,
+            reset_register: length_gated_gas(fadt, RESET_REGISTER, len),
+            reset_value: length_gated_byte(fadt, RESET_VALUE, len),
+            boot_flags: length_gated_u16(fadt, BOOT_FLAGS, len),
+            pm1a_evt_blk: sel(PM1A_EVT_BLK, XPM1A_EVT, true),
+            pm1a_evt_len: length_gated_byte(fadt, PM1_EVT_LEN, len),
+            pm1a_cnt_blk: sel(PM1A_CNT_BLK, XPM1A_CNT, true),
+            pm_timer_blk: sel(PMTMR_BLK, XPMTMR, true),
+            gpe0_blk: sel(GPE0_BLK, XGPE0, true),
             gpe0_blk_len: gpe0_len,
             // ACPI_FADT_HW_REDUCED = (1<<20) (actbl.h:296).
-            reduced_hardware: le32(fadt, FLAGS)? & (1 << 20) != 0,
-            has_sleep_control: SLEEP_CONTROL + 8 <= table_len as usize
-                && gas_addr(fadt, SLEEP_CONTROL)? != 0,
-            day_alarm: if DAY_ALARM < table_len as usize {
-                fadt[DAY_ALARM]
-            } else {
-                0
-            },
-            month_alarm: if MONTH_ALARM < table_len as usize {
-                fadt[MONTH_ALARM]
-            } else {
-                0
-            },
-            century: if CENTURY < table_len as usize {
-                fadt[CENTURY]
-            } else {
-                0
-            },
+            reduced_hardware: flags & (1 << 20) != 0,
+            has_sleep_control: length_gated_gas(fadt, SLEEP_CONTROL, len).address != 0,
+            day_alarm: length_gated_byte(fadt, DAY_ALARM, len),
+            month_alarm: length_gated_byte(fadt, MONTH_ALARM, len),
+            century: length_gated_byte(fadt, CENTURY, len),
         })
     }
 

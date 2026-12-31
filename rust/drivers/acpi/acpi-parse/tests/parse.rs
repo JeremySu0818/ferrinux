@@ -343,6 +343,77 @@ fn fadt_reset_fields_use_the_length_gated_copy() {
 }
 
 #[test]
+fn fadt_gas_and_trailing_bytes_respect_declared_table_length() {
+    // Regression: acpi_tb_create_local_fadt (tbfadt.c:368-373) copies only
+    // min(table_len, sizeof(FADT)) into a zero-initialized local FADT.
+    // Checking `gas_off + 8 <= table_len` before reading a 12-byte GAS at
+    // `gas_off + 4..gas_off + 12` both rejected exact-length truncated tables
+    // (Err(AmlTruncated)) and read trailing bytes past table_len when the
+    // backing buffer was larger.
+    let base = fixture("fadt-2048.bin");
+    assert_eq!(base.len(), 0xF4);
+
+    // 1. Exact-length slice ending at SLEEP_CONTROL + 8 (0xFC): ACPICA zero-fills
+    // bytes 0xFC..0x100 instead of returning a truncation error.
+    let mut exact_sleep = vec![0u8; 0xFC];
+    exact_sleep[..0xF4].copy_from_slice(&base);
+    exact_sleep[4..8].copy_from_slice(&0xFCu32.to_le_bytes());
+    let f = Fadt::parse(&exact_sleep).expect("partial SLEEP_CONTROL GAS parses cleanly");
+    assert!(!f.has_sleep_control);
+
+    // 2. Oversized backing buffer with table_len = 0xFC and non-zero bytes past
+    // table_len (0xFC..0x100): trailing bytes must not leak into sleep_control
+    // or invalidate header_checksum_ok.
+    let mut over_sleep = vec![0xAAu8; 0x108];
+    over_sleep[..0xFC].copy_from_slice(&exact_sleep);
+    // Fix checksum over [..0xFC] only.
+    over_sleep[9] = 0;
+    let sum: u8 = over_sleep[..0xFC]
+        .iter()
+        .fold(0u8, |a, &b| a.wrapping_add(b));
+    over_sleep[9] = 0u8.wrapping_sub(sum);
+    let f = Fadt::parse(&over_sleep).expect("oversized buffer parses cleanly");
+    assert!(
+        !f.has_sleep_control,
+        "bytes beyond table_len must stay zero"
+    );
+    assert!(
+        f.header_checksum_ok,
+        "checksum must cover only declared table_len"
+    );
+
+    // 3. Exact-length and oversized buffer at XGPE0 + 8 (0xE4): XGPE0.address
+    // spans 0xE0..0xE8. Zeroing 0xDC..0xE4 with non-zero bytes at 0xE4..0xE8
+    // must fall back to legacy GPE0_BLK (0x620) and legacy GPE0_BLK_LEN.
+    let mut exact_gpe = base[..0xE4].to_vec();
+    exact_gpe[4..8].copy_from_slice(&0xE4u32.to_le_bytes());
+    exact_gpe[0xDC..0xE4].fill(0);
+    let f_exact = Fadt::parse(&exact_gpe).expect("partial XGPE0 GAS parses cleanly");
+    assert_eq!(f_exact.gpe0_blk, 0x620);
+    assert_eq!(f_exact.gpe0_blk_len, base[0x5C]);
+
+    let mut over_gpe = vec![0x55u8; 0xF4];
+    over_gpe[..0xE4].copy_from_slice(&exact_gpe);
+    let f_over = Fadt::parse(&over_gpe).expect("oversized XGPE0 parses cleanly");
+    assert_eq!(
+        f_over.gpe0_blk, 0x620,
+        "trailing bytes past table_len must not fabricate XGPE0 address"
+    );
+
+    // 4. Short table ending at 0x6C inside a larger buffer must not read
+    // FLAGS (0x70) or BOOT_FLAGS (0x6D) past table_len.
+    let mut short_hdr = vec![0xFFu8; 0x114];
+    short_hdr[..0x6C].fill(0);
+    short_hdr[..4].copy_from_slice(b"FACP");
+    short_hdr[4..8].copy_from_slice(&0x6Cu32.to_le_bytes());
+    short_hdr[8] = 1;
+    let f_short = Fadt::parse(&short_hdr).expect("short 0x6C FADT parses cleanly");
+    assert_eq!(f_short.flags, 0);
+    assert_eq!(f_short.boot_flags, 0);
+    assert!(!f_short.reduced_hardware);
+}
+
+#[test]
 fn fadt_offset_pins_synthetic() {
     fn put32(t: &mut [u8], off: usize, v: u32) {
         t[off..off + 4].copy_from_slice(&v.to_le_bytes());
