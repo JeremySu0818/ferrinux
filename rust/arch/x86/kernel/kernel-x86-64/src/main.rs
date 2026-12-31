@@ -8688,7 +8688,7 @@ fn mb26_pid_security_vfs_window(nr_kernel_pages: u64, nr_all_pages: u64, zp: usi
     // --- dquot_cache_init (dquot.c:2946+, called dcache.c:3569;
     // CONFIG_QUOTA=y pinned). :2951 KERN_NOTICE "VFS: Disk quotas %s"
     // with __DQUOT_VERSION__ "dquot_6.6.0" (uapi/linux/quota.h:38).
-    record(|co| co.bytes(b"VFS: Disk quotas dquot_6.6.0"));
+    record_notice(|co| co.bytes(b"VFS: Disk quotas dquot_6.6.0"));
     // :2971-2977: nr_hash = PAGE_SIZE / sizeof(struct hlist_head) —
     // hlist_head is a single pointer = 8 (linux/types.h) — 4096/8 =
     // 512; the ilog2 roundtrip (dq_hash_bits) is a power-of-two no-op;

@@ -1,0 +1,23 @@
+{
+  "id": "2d2be4465838",
+  "state": "passed",
+  "started": 1798715293.5612464,
+  "head": "0676b8e6aed91ac7393c7feda54ffbb35aaf8c7a",
+  "snapshot": "live",
+  "why": "Run dquot notice Q35 matrix",
+  "work": "Preserve matrix evidence and complete final review",
+  "resume": "Inspect all 20 checks and attempts, then commit the verified unit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh dquot-notice-20261231",
+  "log": "/tmp/opencode/dquot-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2383317,
+  "exit": 0,
+  "ended": 1798715308.399838,
+  "delivered_at": 1798715308.572572
+}

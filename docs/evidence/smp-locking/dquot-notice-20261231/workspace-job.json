@@ -1,0 +1,23 @@
+{
+  "id": "fdaa3c432078",
+  "state": "passed",
+  "started": 1798715251.6016977,
+  "head": "0676b8e6aed91ac7393c7feda54ffbb35aaf8c7a",
+  "snapshot": "live",
+  "why": "Run dquot notice workspace gate",
+  "work": "Preserve loglevel probes and review the severity-only producer change",
+  "resume": "Inspect workspace result, then run the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/dquot-notice-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/dquot-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2378127,
+  "exit": 0,
+  "ended": 1798715261.0985312,
+  "delivered_at": 1798715261.30583
+}

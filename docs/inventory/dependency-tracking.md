@@ -196,9 +196,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20
-  with no retries. `loglevel=6`
-  severity and debug-record parity remain open; `smp` stays `recheck`.
-  Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/`.
+  with no retries. `loglevel=6` severity and debug-record parity remain open;
+  `smp` stays `recheck`. A later dquot `KERN_NOTICE` fix on image `9110a6b6…`
+  is verified by workspace job `fdaa3c432078` and Q35 job `2d2be4465838`
+  (20/20, no retries), with matching `loglevel=5` and default controls; full
+  `loglevel=6` parity remains open. Evidence:
+  `docs/evidence/smp-locking/early-loglevel-20261231/` and
+  `docs/evidence/smp-locking/dquot-notice-20261231/`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

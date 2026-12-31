@@ -10,7 +10,7 @@ Unknown options `2f1582ce…`: workspace/Q35 and allocation/suffix+ACPI witnesse
 
 Initial argv/envp `d52fbea4…`: seven focused tests pass in debug/release; workspace `e5c62d05c89e` passed 2,558 (zero failed/ignored), and Q35 `af1515357a98` passed 20/20 with no retries. Paired probes match. Complete auxv/stack randomization and other gates remain open. Evidence: `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
 
-Early loglevel `91e07a19…`: workspace 2,554 and Q35 20/20 pass; `loglevel=6` severity/debug records remain open. Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/`.
+Early loglevel `91e07a19…`: workspace 2,554/Q35 20/20 pass; dquot notice verified (`fdaa3c432078`/`2d2be4465838`); full `loglevel=6` open. Evidence: `docs/evidence/smp-locking/`.
 
 Other bounded work: command-line, initcall blacklist, init options, nosave/mem trim, and VT8237 (`RESUME_EARLY` open). Credentials/routes, VFS, registry/`krealloc`, and SMP gates remain open; see `PLAN.md`.
 

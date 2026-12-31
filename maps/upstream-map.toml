@@ -545,8 +545,8 @@ id = "early-loglevel"
 upstream = ["init/main.c:238-270 and :748-783 (quiet_kernel, debug_kernel, loglevel, do_early_param/parse_early_param), kernel/printk/printk.c:65-71 and :1272-1289 (console_loglevel, ignore_loglevel, suppress_message_printing), lib/cmdline.c:59-82 (get_option), lib/vsprintf.c:79-115 (simple_strtoull)"]
 symbols = ["quiet_kernel", "debug_kernel", "loglevel", "ignore_loglevel_setup", "console_loglevel", "ignore_loglevel", "suppress_message_printing", "get_option"]
 rust = ["rust/kernel/printk/src/early.rs", "rust/kernel/printk/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F_PRINTK_LOG_CONSOLE_CFG, f_early_loglevel_prescan, f15_parse_early_options, printk_flush_locked_with_cfg)"]
-status = "partial-model (early state and console suppression are live; per-message severity and debug-record parity, including loglevel=6, remain open)"
-evidence = ["rust/kernel/printk/tests/early_loglevel.rs", "docs/evidence/smp-locking/early-loglevel-20261231/", "dist/build-record-early-loglevel-replay-20261231.json"]
+status = "partial-model (early state and console suppression are live; the dquot KERN_NOTICE producer and its threshold controls are verified; other per-message severity and debug-record parity, including full loglevel=6, remain open)"
+evidence = ["rust/kernel/printk/tests/early_loglevel.rs", "docs/evidence/smp-locking/early-loglevel-20261231/", "docs/evidence/smp-locking/dquot-notice-20261231/", "dist/build-record-early-loglevel-replay-20261231.json", "dist/build-record-dquot-notice-20261231.json"]
 
 [[unit]]
 id = "crate-drivers-base"

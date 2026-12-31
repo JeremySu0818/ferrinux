@@ -19,9 +19,15 @@ serial artifacts are preserved separately and are not normalized into a pass.
 
 Workspace job `1c08538c6663` passed **2,554 tests** with zero failed and zero
 ignored, and Q35 matrix job `aabb1f3df00e` passed **20/20 DIFF-PASS** with no
-retries.  Complete initial-stack auxv/stack randomization, allocation-failure
-injection, overflow termination parity, NPROC geometry, and the other recorded
-VFS/PM/registry/SMP gates remain open.  The bounded argv/envp consumer is
-verified separately on image `d52fbea4…`.
+retries.  A later bounded producer fix on image `9110a6b6…` changes the dquot
+message to `KERN_NOTICE`: its `loglevel=6` record now matches the reference,
+and the `loglevel=5` and default controls also match. Workspace job
+`fdaa3c432078` passed 2,560 tests, and Q35 matrix job `2d2be4465838` passed
+20/20 with no retries. Full `loglevel=6` severity and debug-record parity
+remains open. Complete initial-stack auxv/stack randomization, overflow
+termination parity, NPROC geometry, and the other recorded VFS/PM/registry/SMP
+gates remain open. The bounded argv/envp consumer and unknown-string
+allocation-failure diagnostic are verified separately on image `d52fbea4…`.
 
-Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/`.
+Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/` and
+`docs/evidence/smp-locking/dquot-notice-20261231/`.

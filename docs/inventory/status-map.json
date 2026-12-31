@@ -505,6 +505,8 @@
         "docs/evidence/smp-locking/early-loglevel-20261231/",
         "dist/build-record-early-loglevel-20261231.json",
         "dist/build-record-early-loglevel-replay-20261231.json",
+        "docs/evidence/smp-locking/dquot-notice-20261231/",
+        "dist/build-record-dquot-notice-20261231.json",
         "docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/",
         "dist/build-record-initcall-blacklist-alloc-final-20261231.json",
         "docs/evidence/smp-locking/init-options-20261231/",

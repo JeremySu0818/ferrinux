@@ -1,0 +1,7 @@
+command=env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh dquot-notice-20261231
+image_sha256=9110a6b6b7978f791eb040bac5e0a2731e8b1024ac057e17f595632068cac21b
+staged_diff_sha256=4ed49e06cec20ea7f10ed9f919e2db7a30f30080e43f1c35ff2df8e3bb1284df
+staged_rust:
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+unstaged_rust_tools_tests:
+M  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
