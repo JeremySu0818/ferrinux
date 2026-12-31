@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use memblock::{
+    estimated_nr_free_pages, Region, RegionList, MEMBLOCK_ALLOC_ANYWHERE, MEMBLOCK_NONE,
+    MEMBLOCK_RSRV_KERN, PAGE_SIZE,
+};
+
+fn shape(list: &RegionList) -> Vec<(u64, u64, u32)> {
+    list.iter()
+        .map(|region| (region.base, region.size, region.flags))
+        .collect()
+}
+
+#[test]
+fn contained_kernel_reservation_does_not_relabel_plain_coverage() {
+    let mut reserved = RegionList::new();
+    reserved.add(0, 0x2000).unwrap();
+    reserved
+        .add_with_flags(0x1000, 0x1000, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+
+    assert_eq!(shape(&reserved), vec![(0, 0x2000, MEMBLOCK_NONE)]);
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0);
+}
+
+#[test]
+fn overlapping_flags_preserve_existing_regions_and_insert_only_gaps() {
+    let mut reserved = RegionList::new();
+    reserved.add(0, 0x1000).unwrap();
+    reserved.add(0x2000, 0x1000).unwrap();
+    reserved
+        .add_with_flags(0, 0x3000, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+
+    assert_eq!(
+        shape(&reserved),
+        vec![
+            (0, 0x1000, MEMBLOCK_NONE),
+            (0x1000, 0x1000, MEMBLOCK_RSRV_KERN),
+            (0x2000, 0x1000, MEMBLOCK_NONE),
+        ]
+    );
+    assert_eq!(reserved.total_size(), 0x3000);
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0x1000);
+
+    // A later plain reservation cannot take over the kernel gap either.
+    reserved.add(0x1000, 0x1000).unwrap();
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0x1000);
+}
+
+#[test]
+fn compatible_regions_merge_but_flag_boundaries_remain() {
+    let mut reserved = RegionList::new();
+    reserved
+        .add_with_flags(0, 0x1000, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+    reserved
+        .add_with_flags(0x1000, 0x1000, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+    assert_eq!(shape(&reserved), vec![(0, 0x2000, MEMBLOCK_RSRV_KERN)]);
+
+    reserved.add(0x2000, 0x1000).unwrap();
+    assert_eq!(
+        shape(&reserved),
+        vec![
+            (0, 0x2000, MEMBLOCK_RSRV_KERN),
+            (0x2000, 0x1000, MEMBLOCK_NONE),
+        ]
+    );
+}
+
+#[test]
+fn removal_preserves_flags_on_both_split_fragments() {
+    let mut reserved = RegionList::new();
+    reserved
+        .add_with_flags(0, 0x3000, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+    reserved.remove(0x1000, 0x1000).unwrap();
+
+    assert_eq!(
+        shape(&reserved),
+        vec![
+            (0, 0x1000, MEMBLOCK_RSRV_KERN),
+            (0x2000, 0x1000, MEMBLOCK_RSRV_KERN),
+        ]
+    );
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0x2000);
+}
+
+#[test]
+fn estimate_uses_kernel_reservations_and_page_granularity() {
+    let mut memory = RegionList::new();
+    memory.add(0, 8 * PAGE_SIZE).unwrap();
+    let mut reserved = RegionList::new();
+    reserved.add(PAGE_SIZE, PAGE_SIZE).unwrap();
+    reserved
+        .add_with_flags(2 * PAGE_SIZE, 2 * PAGE_SIZE, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+
+    assert_eq!(
+        reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE),
+        2 * PAGE_SIZE
+    );
+    assert_eq!(reserved.reserved_kern_size(3 * PAGE_SIZE), PAGE_SIZE);
+    // 8 total pages - 2 kernel-reserved pages = 6 estimated free pages.
+    assert_eq!(estimated_nr_free_pages(&memory, &reserved), 6);
+}
+
+#[test]
+fn randomized_sequences_match_independent_byte_coverage_model() {
+    let mut reserved = RegionList::new();
+    let mut coverage = [None::<u32>; 64];
+    let mut random = 0x4d59_5df4_d0f3_3173u64;
+
+    for _ in 0..1000 {
+        random = random
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let base = (random as usize) % 64;
+        random = random
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let len = 1 + (random as usize) % 8;
+        let end = (base + len).min(64);
+        random = random
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let remove = random & 1 != 0;
+        let flags = if random & 2 == 0 {
+            MEMBLOCK_NONE
+        } else {
+            MEMBLOCK_RSRV_KERN
+        };
+
+        if remove {
+            reserved.remove(base as u64, (end - base) as u64).unwrap();
+            coverage[base..end].fill(None);
+        } else {
+            reserved
+                .add_with_flags(base as u64, (end - base) as u64, flags)
+                .unwrap();
+            for byte in &mut coverage[base..end] {
+                if byte.is_none() {
+                    *byte = Some(flags);
+                }
+            }
+        }
+
+        let mut expected = Vec::new();
+        let mut at = 0usize;
+        while at < coverage.len() {
+            let Some(flags) = coverage[at] else {
+                at += 1;
+                continue;
+            };
+            let start = at;
+            at += 1;
+            while at < coverage.len() && coverage[at] == Some(flags) {
+                at += 1;
+            }
+            expected.push((start as u64, (at - start) as u64, flags));
+        }
+        assert_eq!(shape(&reserved), expected, "randomized step");
+    }
+}
+
+#[test]
+fn region_constructor_keeps_default_flags_compatible() {
+    assert_eq!(Region::new(4, 8).flags, MEMBLOCK_NONE);
+    assert_eq!(
+        Region::with_flags(4, 8, MEMBLOCK_RSRV_KERN),
+        Region {
+            base: 4,
+            size: 8,
+            flags: MEMBLOCK_RSRV_KERN,
+        }
+    );
+}

@@ -71,12 +71,17 @@ and publishes the registry only after a successful matching readback. Other
 ifindices retain registry-only behavior. Writer errors and readback mismatches
 preserve the previous registry address.
 
-Live Intel MTU ranges and other route attributes, route-cache/TX-queue reset,
+Live Intel MTU ranges and other route attributes, route-cache reset,
 XDP program attachment, extended-ACK producer messages, mixed kernel-ACK/user
-datagram ordering, and general route operations remain open. The live
-differential covers one valid MAC transition and its monitor readback; it does
-not establish route-cache/TX reset, other RAR entries, or general hardware
-parity. The event adapter runs after the send syscall rather than reproducing every
+datagram ordering, and general route operations remain open. Source review of
+`netif_set_mac_address` found that its `NETDEV_CHANGEADDR` path flushes ARP
+neighbours and bumps the IPv4 route generation, with IPv6 neighbour/GC and link
+notifications; it does **not** call `dev_deactivate`, `qdisc_reset`, or a TX-queue
+reset. Rust has no real IPv4 FIB/route-cache or socket destination-cache producer
+to drive that reset through a live consumer, so no route-cache reset is claimed
+and no TX reset is invented. The live differential covers one valid MAC
+transition and its monitor readback; it does not establish route-cache reset,
+other RAR entries, or general hardware parity. The event adapter runs after the send syscall rather than reproducing every
 console-offload and IRQ-contention interleaving. `nanosleep` is a bounded
 jiffies spin, not a hrtimer/scheduler implementation. Full RCU/IRQ/online/SMP
 parity, user namespaces, LSM/audit, and the other pre-existing foundation gates

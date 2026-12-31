@@ -57,15 +57,24 @@ The 42-line comparison covers only the probe window from `SETREUID:start` throug
 general-protection fault at 1.467063 and a panic at 1.468635 after the marker,
 while the Rust log ends at the marker through `isa-debug-exit`.
 
-The pinned `fork_init` (`kernel/fork.c:798-817`) computes initial `RLIMIT_NPROC`
-from `memblock_estimated_nr_free_pages()` (`mm/memblock.c:1925-1963`), which
-subtracts the flag-sensitive reserved-kernel total from memblock memory. The
-Rust producer currently reads the buddy `nr_free_pages()` counter instead. The
-memblock crate deliberately collapses reservation flags, and the payload also
-records the reachable brk/page-table reservation as a no-op. The producer must
-be snapshotted before `acpi_subsystem_init`, not during later SMP bring-up.
-Exact producer parity therefore remains blocked on flag-aware reservation and
-brk/page-table models; the bounded probe does not close it.
+The final NPROC milestone on image
+`c030432952178951f3050c445d14c382294ad9db6e91f2195e57026c6b089763` replaces the
+buddy-counter producer with a pre-`acpi_subsystem_init` snapshot of
+`memblock_estimated_nr_free_pages()`. Reservation flags are preserved through
+overlap, splitting, and merging, and a dedicated `.brk` arena models DMI and
+early-page-table allocation plus the used-extent `reserve_brk` transition. The
+final image passes `xtask verify`, workspace job `5d90d795388a` (2,478 tests),
+and Q35 matrix job `0348e1744672` (20/20, all boots on attempt 1). Evidence:
+`docs/evidence/smp-locking/nproc-order-final-20261231/`.
+
+Exact reference NPROC parity remains unresolved. The exact-image probe reports
+`CUR=MAX=7881` on the pinned reference and `CUR=MAX=8030` on Rust, while `RC=0`,
+`BADRC=-22`, and `NULLRC=-14` match. The mismatch is approximately 149–150
+across the tested memory sizes and tracks the replacement image's different
+reservation geometry. No synthetic reservation or hard-coded reference value is
+used to hide it. A bounded `getrlimit` path exposes the existing task producer;
+other resources remain unimplemented, and runtime NPROC/sysctl mutation,
+user namespaces, general LSM/audit, and full SMP parity remain open.
 
 User-namespace creation and ID mapping, credential-slab allocation, general
 LSM/audit hooks, runtime NPROC/sysctl mutation, securebits/keep-caps producers

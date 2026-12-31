@@ -40,13 +40,13 @@ irq-work	rust/kernel/irq_work/Cargo.toml	yes	0
 kernel-exit	rust/kernel/exit/Cargo.toml	yes	1
 kernel-firmware	rust/kernel/firmware/Cargo.toml	yes	1
 kernel-idle	rust/kernel/idle/Cargo.toml	yes	1
-kernel-syscall	rust/kernel/syscall/Cargo.toml	yes	1
+kernel-syscall	rust/kernel/syscall/Cargo.toml	yes	2
 kernel-tail	rust/kernel/tail/Cargo.toml	yes	1
 kernel-x86-64	rust/arch/x86/kernel/kernel-x86-64/Cargo.toml	entry	0
 kobject	rust/lib/kobject/Cargo.toml	yes	2
 list	rust/lib/list/Cargo.toml	yes	1
 llist	rust/lib/llist/Cargo.toml	yes	1
-memblock	rust/mm/memblock/Cargo.toml	yes	5
+memblock	rust/mm/memblock/Cargo.toml	yes	6
 mmap	rust/mm/mmap/Cargo.toml	no	3
 mpparse	rust/arch/x86/kernel/mpparse/Cargo.toml	yes	3
 net-core	rust/net/core/Cargo.toml	yes	13

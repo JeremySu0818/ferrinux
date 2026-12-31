@@ -249,8 +249,12 @@ pub fn alloc_range(
     if found != 0 {
         // memblock.c:1587: __memblock_reserve(found, size, NUMA_NO_NODE,
         // MEMBLOCK_RSRV_KERN) = memblock_add_range(&memblock.reserved, ...)
-        // (:1007-1016). Flags are collapsed in the slice (region.rs doc).
-        if reserved.add(found, size).is_ok() {
+        // (:1007-1016).  Keep the allocation's kernel flag for the later
+        // memblock_estimated_nr_free_pages consumer.
+        if reserved
+            .add_with_flags(found, size, crate::MEMBLOCK_RSRV_KERN)
+            .is_ok()
+        {
             // memblock.c:1608 memblock_prep_allocation (:1508-1532): kmemleak
             // (no-op slice) + accept_memory (no-op without SEV/TDX —
             // include/linux/mm.h:5452-5458; QEMU qemu64) — nothing observable.
@@ -312,7 +316,6 @@ pub fn highest_region_end(list: &RegionList) -> u64 {
 /// is indistinguishable for page-aligned e820-derived regions.)
 pub fn range_is_mapped_model(memory: &RegionList, start_pfn: u64, end_pfn: u64) -> bool {
     memory.iter().any(|r: &Region| {
-        crate::region::pfn_down(r.base) <= start_pfn
-            && end_pfn <= crate::region::pfn_down(r.end())
+        crate::region::pfn_down(r.base) <= start_pfn && end_pfn <= crate::region::pfn_down(r.end())
     })
 }

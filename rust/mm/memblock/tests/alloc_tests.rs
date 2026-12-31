@@ -11,10 +11,10 @@
 //! evidence; these tests pin the transcription.
 
 use memblock::alloc::{
-    alloc_range, find_in_range_node, find_range_top_down, highest_region_end,
-    phys_free, range_is_mapped_model, FreeRangesRev, SMP_CACHE_BYTES,
+    alloc_range, find_in_range_node, find_range_top_down, highest_region_end, phys_free,
+    range_is_mapped_model, FreeRangesRev, SMP_CACHE_BYTES,
 };
-use memblock::{Region, RegionList};
+use memblock::{Region, RegionList, MEMBLOCK_RSRV_KERN};
 
 /// Golden `-m 2048` memory geometry (design §3.5): regions
 /// [(0x1000, 0x9fc00), (0x100000, 0x7ffdf000)] as (start, END) pairs;
@@ -30,7 +30,9 @@ fn golden_memory() -> RegionList {
 fn golden_reserved() -> RegionList {
     let mut r = RegionList::new();
     r.add(0, 0x10000).unwrap();
-    r.add(0x100000, 0x22000).unwrap(); // image at 0x100000, 136K span
+    // setup.c:805 reserves the kernel image with MEMBLOCK_RSRV_KERN.
+    r.add_with_flags(0x100000, 0x22000, MEMBLOCK_RSRV_KERN)
+        .unwrap(); // image at 0x100000, 136K span
     r
 }
 
@@ -274,8 +276,7 @@ fn alloc_range_top_down_sequence_and_reserve() {
     // the top free range → the second allocation lands one page lower.
     // The two reservations are ADJACENT and share flags/node → the
     // baseline's memblock_merge_regions (memblock.c:535-562) merges them
-    // into one region — mirrored by RegionList's union-merge (region.rs
-    // doc): cnt grows by 1, not 2; covered size is identical.
+    // into one region: cnt grows by 1, not 2; covered size is identical.
     let mem = golden_memory();
     let mut res = golden_reserved();
     let end = highest_region_end(&mem); // model bound (design §3.6 decision 2)
@@ -285,7 +286,9 @@ fn alloc_range_top_down_sequence_and_reserve() {
     let a2 = alloc_range(&mem, &mut res, 0x1000, 0x1000, 0, end);
     assert_eq!(a2, 0x7ffdd000);
     assert_eq!(res.cnt(), 3); // 64K-low + image + MERGED top pair
-    assert!(res.iter().any(|r| *r == Region::new(0x7ffdd000, 0x2000)));
+    assert!(res
+        .iter()
+        .any(|r| *r == Region::with_flags(0x7ffdd000, 0x2000, MEMBLOCK_RSRV_KERN)));
 }
 
 #[test]

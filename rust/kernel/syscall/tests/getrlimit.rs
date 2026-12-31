@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use kernel_syscall::*;
+
+struct Sink;
+
+impl SyscallSink for Sink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+
+    fn getrlimit(&mut self, resource: u32) -> Result<[u64; 2], i64> {
+        if resource == RLIMIT_NPROC {
+            Ok([123, 456])
+        } else {
+            Err(-(ENOSYS as i64))
+        }
+    }
+
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested")
+    }
+
+    fn iopl(&mut self, level: u64) -> i64 {
+        level as i64
+    }
+
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested")
+    }
+}
+
+fn dispatch_get(resource: u32, output: &mut [u8; 16], fault: bool) -> i64 {
+    let mut sink = Sink;
+    let mut iopl_out = u32::MAX;
+    dispatch_with_fallible_user_write(
+        SYS_GETRLIMIT,
+        [resource as u64, output.as_mut_ptr() as u64, 0, 0, 0, 0],
+        &mut sink,
+        &mut |ptr, bytes| {
+            if fault {
+                return -(EFAULT as i64);
+            }
+            // SAFETY: the test supplies a 16-byte output buffer and the
+            // dispatcher supplies exactly that many bytes.
+            unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len()) };
+            0
+        },
+        &mut iopl_out,
+    )
+}
+
+#[test]
+fn nproc_limit_is_written_as_two_native_u64_fields() {
+    let mut output = [0u8; 16];
+    assert_eq!(dispatch_get(RLIMIT_NPROC, &mut output, false), 0);
+    assert_eq!(u64::from_le_bytes(output[..8].try_into().unwrap()), 123);
+    assert_eq!(u64::from_le_bytes(output[8..].try_into().unwrap()), 456);
+}
+
+#[test]
+fn invalid_and_unimplemented_resources_do_not_write() {
+    let mut output = [0xa5u8; 16];
+    assert_eq!(
+        dispatch_get(RLIM_NLIMITS, &mut output, false),
+        -(EINVAL as i64)
+    );
+    assert_eq!(output, [0xa5u8; 16]);
+    assert_eq!(dispatch_get(0, &mut output, false), -(ENOSYS as i64));
+    assert_eq!(output, [0xa5u8; 16]);
+}
+
+#[test]
+fn user_copy_fault_is_returned() {
+    let mut output = [0u8; 16];
+    assert_eq!(
+        dispatch_get(RLIMIT_NPROC, &mut output, true),
+        -(EFAULT as i64)
+    );
+}

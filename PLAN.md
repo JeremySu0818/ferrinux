@@ -22,24 +22,18 @@ invariants, evidence, blockers and next action in summaries.
 Keep `smp` active/`recheck`; earlier socket/netlink/MPC units remain partial;
 do not reopen completed MPC extent/unknown-entry work.
 
-Initial-namespace transitions through `setregid` pass on `bc6feb26…`
-(evidence `docs/evidence/smp-locking/setregid-20261231/`; workspace 2432,
-matrix 20/20). Final2 `setreuid` image `13776c26…` adds pool-slot fail-closed
-ownership and passes `xtask verify`, workspace 2461 tests (job `e6d6bdada950`),
-and the 42-line live DIFF-PASS (job `04ec2deace72`); Q35 matrix job
-`b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry). Evidence:
-`docs/evidence/smp-locking/setreuid-final2-20261231/`. User namespaces, exec,
-general LSM/audit, runtime NPROC, general mappings, and runtime parity remain
-open. NPROC producer is blocked on flag-aware memblock and brk/page-table state.
+Initial-namespace transitions through `setregid` pass on `bc6feb26…`; final2
+`setreuid` image `13776c26…` passes workspace 2461 and its 42-line DIFF-PASS.
+The final NPROC milestone `c0304329…` adds flag-aware memblock accounting, a
+real brk arena/used-extent reservation, a pre-ACPI snapshot, and bounded NPROC
+`getrlimit`; workspace 2478 and matrix 20/20 pass on that image. Exact probe
+remains DIFF-FAIL (reference 7881, Rust 8030), with cross-image reservation
+geometry unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`.
 
-The bounded route/deferred producer and real `nanosleep` pass final
-differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
-`5b36a0fb…`; details: `docs/evidence/smp-locking/route-deferred-20261231/`.
-Large `krealloc` remains model-only; runtime NAPI assignment and netns
-busy-poll sysctl mutation/scheduling remain open. Other socket, timestamp,
-ancillary, filter, buffer, allocator, listener-RCU, route-cache, CRNG, and
-RCU/IRQ/online/SMP gates remain open. Kobject links have dynamic names; node
-names/lifetime need real ownership.
+The bounded route/deferred/RAR0 producers and real `nanosleep` remain partial;
+large `krealloc`, runtime NAPI assignment, netns busy-poll mutation/scheduling,
+route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs, and kobject
+node-name/lifetime gates remain open.
 
 ## Dependency closure
 

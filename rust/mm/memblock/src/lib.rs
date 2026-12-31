@@ -39,9 +39,21 @@ pub mod region;
 
 use e820::{E820Entry, E820_TYPE_RAM, E820_TYPE_SOFT_RESERVED};
 pub use region::{
-    pfn_down, pfn_up, Region, RegionList, MemblockError, MEMBLOCK_MAX_REGIONS,
-    PAGE_SHIFT, PAGE_SIZE,
+    pfn_down, pfn_up, MemblockError, Region, RegionList, MEMBLOCK_ALLOC_ANYWHERE,
+    MEMBLOCK_MAX_REGIONS, MEMBLOCK_NONE, MEMBLOCK_RSRV_HUGETLB, MEMBLOCK_RSRV_KERN,
+    MEMBLOCK_RSRV_NOINIT, PAGE_SHIFT, PAGE_SIZE,
 };
+
+/// `memblock_estimated_nr_free_pages` (mm/memblock.c:1959-1963).  This is a
+/// memblock estimate, not the buddy allocator's later `nr_free_pages()`:
+/// subtract only reserved regions carrying `MEMBLOCK_RSRV_KERN` from total
+/// memblock memory, then convert bytes to pages.
+pub fn estimated_nr_free_pages(memory: &RegionList, reserved: &RegionList) -> u64 {
+    memory
+        .total_size()
+        .wrapping_sub(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE))
+        >> PAGE_SHIFT
+}
 
 /// Mirror of `e820__memblock_setup`'s ingestion loop (e820.c:1332-1347),
 /// over an already-sanitized (and, per the payload's pipeline, trim_bios

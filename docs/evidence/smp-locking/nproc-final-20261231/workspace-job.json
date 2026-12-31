@@ -1,0 +1,23 @@
+{
+  "id": "10f9bb2ce277",
+  "state": "passed",
+  "started": 1798689372.351504,
+  "head": "e4f8fafb50116dc1145ec4755a4f701b733f6d52",
+  "snapshot": "live",
+  "why": "Run final NPROC milestone workspace gate with evidence path",
+  "work": "Review flagged reservation, brk ownership, and the cross-image NPROC mismatch while the workspace tests run",
+  "resume": "Inspect workspace exit, raw log, test counts, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/nproc-final-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/nproc-final-workspace-job-2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1511660,
+  "exit": 0,
+  "ended": 1798689384.26501,
+  "delivered_at": 1798689384.3688009
+}

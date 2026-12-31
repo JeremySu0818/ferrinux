@@ -1,0 +1,38 @@
+{
+  "verdict": "DIFF-FAIL",
+  "reason": "NPROC value mismatch; cross-image reservation geometry remains unresolved",
+  "memory_mib": 2048,
+  "reference_log": "/tmp/opencode/nproc-final-reference-qemu/nproc-final-reference-20261231T035646Z.log",
+  "rust_log": "/tmp/opencode/nproc-final-rust-qemu/nproc-final-rust-20261231T035646Z.log",
+  "reference_probe_lines": [
+    "NPROC:start",
+    "RC=0",
+    "CUR=7881",
+    "MAX=7881",
+    "BADRC=-22",
+    "NULLRC=-14",
+    "NPROC:done"
+  ],
+  "rust_probe_lines": [
+    "NPROC:start",
+    "RC=0",
+    "CUR=8030",
+    "MAX=8030",
+    "BADRC=-22",
+    "NULLRC=-14",
+    "NPROC:done"
+  ],
+  "matching_fields": {
+    "RC": 0,
+    "BADRC": -22,
+    "NULLRC": -14
+  },
+  "reference_nproc": 7881,
+  "rust_nproc": 8030,
+  "reference_sha256": "7be3dc4022a7e6aaa92a6a4aa04cc45828f5ba547573c29ce33d59258489d29f",
+  "rust_sha256": "c36f98021d6995d9cff378ae43b16a7f91b1af94e5a1fc89fb21f9399ae501da",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "image_sha256": "b1b615caac2831802dd0522acae74d22b3efff5a30dc79188a74fb5fa4059c9a",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "note": "The probe establishes a real mismatch. It does not establish parity or justify adding a synthetic reservation to force the reference value."
+}

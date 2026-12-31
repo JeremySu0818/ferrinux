@@ -185,7 +185,7 @@ fn early_reserve_initrd_mirror(sc: &Scenario, reserved: &mut RegionList) {
     if sc.loader == 0 || image == 0 || size == 0 {
         return;
     }
-    let _ = reserved.add(image, end - image);
+    let _ = reserved.add_with_flags(image, end - image, memblock::MEMBLOCK_RSRV_KERN);
 }
 
 /// `reserve_initrd` mirror (setup.c:363-390) including the

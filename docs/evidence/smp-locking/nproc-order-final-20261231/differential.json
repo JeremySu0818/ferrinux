@@ -1,0 +1,38 @@
+{
+  "verdict": "DIFF-FAIL",
+  "reason": "NPROC value mismatch after correcting the fork_init snapshot boundary; cross-image reservation geometry remains unresolved",
+  "memory_mib": 2048,
+  "reference_log": "/tmp/opencode/nproc-order-reference-qemu/nproc-order-reference-20261231T035856Z.log",
+  "rust_log": "/tmp/opencode/nproc-order-rust-qemu/nproc-order-rust-final-20261231T035856Z.log",
+  "reference_probe_lines": [
+    "NPROC:start",
+    "RC=0",
+    "CUR=7881",
+    "MAX=7881",
+    "BADRC=-22",
+    "NULLRC=-14",
+    "NPROC:done"
+  ],
+  "rust_probe_lines": [
+    "NPROC:start",
+    "RC=0",
+    "CUR=8030",
+    "MAX=8030",
+    "BADRC=-22",
+    "NULLRC=-14",
+    "NPROC:done"
+  ],
+  "matching_fields": {
+    "RC": 0,
+    "BADRC": -22,
+    "NULLRC": -14
+  },
+  "reference_nproc": 7881,
+  "rust_nproc": 8030,
+  "reference_sha256": "68e2c3617a2bcf61c33da9d1e7a1e3fdf2ca31e541a0c81e1f29228c657667b3",
+  "rust_sha256": "d87cf4872ab80b1de81f47787cbf31d943dd7669745e3ea818acb11521e7d17a",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "image_sha256": "c030432952178951f3050c445d14c382294ad9db6e91f2195e57026c6b089763",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "note": "The ordering correction is verified, but the reference value mismatch remains open. No synthetic reservation or hard-coded reference value is used."
+}

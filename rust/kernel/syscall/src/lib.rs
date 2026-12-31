@@ -60,6 +60,9 @@ pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
 pub const SYS_SETRESUID: u64 = 117;
 pub const SYS_GETRESUID: u64 = 118;
+pub const SYS_GETRLIMIT: u64 = 97;
+pub const RLIMIT_NPROC: u32 = 6;
+pub const RLIM_NLIMITS: u32 = 16;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
 pub const SYS_SETREUID: u64 = 113;
@@ -215,6 +218,13 @@ pub trait SyscallSink {
         -(ENOSYS as i64)
     }
 
+    /// Read one resource limit as its native little-endian `rlimit` pair.
+    /// The default keeps every resource except an explicitly implemented one
+    /// on the unimplemented-syscall boundary.
+    fn getrlimit(&mut self, _resource: u32) -> Result<[u64; 2], i64> {
+        Err(-(ENOSYS as i64))
+    }
+
     /// Current real/effective IDs supplied by the task credential producer.
     /// Defaults preserve the init-only host fixtures; the payload overrides them.
     fn uid(&self) -> u32 {
@@ -359,6 +369,21 @@ pub fn dispatch_with_fallible_user_write(
         SYS_SETFSGID => sink.setfsgid(args[0] as u32),
         SYS_SETREUID => sink.setreuid(args[0] as u32, args[1] as u32),
         SYS_SETREGID => sink.setregid(args[0] as u32, args[1] as u32),
+        SYS_GETRLIMIT => {
+            let resource = args[0] as u32;
+            if resource >= RLIM_NLIMITS {
+                return -(EINVAL as i64);
+            }
+            match sink.getrlimit(resource) {
+                Ok(value) => {
+                    let mut bytes = [0u8; 16];
+                    bytes[..8].copy_from_slice(&value[0].to_le_bytes());
+                    bytes[8..].copy_from_slice(&value[1].to_le_bytes());
+                    user_write(args[1] as *mut u8, &bytes)
+                }
+                Err(error) => error,
+            }
+        }
         SYS_GETUID => sink.uid() as i64,
         SYS_GETGID => sink.gid() as i64,
         // The init task has no parent.

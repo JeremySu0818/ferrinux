@@ -199,6 +199,18 @@ SECTIONS
 	ferrinux_bss_end = .;
 	ferrinux_image_end = .;
 
+	/* Early-boot brk storage is outside __end_of_kernel_reserve.  The
+	 * payload reserves only the extent actually used by extend_brk; the
+	 * remaining capacity is not silently folded into the image reservation. */
+	. = ALIGN(4096);
+	.brk (NOLOAD) : {
+		ferrinux_brk_start = .;
+		KEEP(*(.brk))
+		. = ALIGN(4096);
+	}
+	ferrinux_brk_limit = .;
+	ASSERT(SIZEOF(.brk) == 196608, "unexpected early-brk capacity")
+
 	/DISCARD/ : {
 		*(.comment*)
 		*(.note*)

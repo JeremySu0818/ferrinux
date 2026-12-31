@@ -1,0 +1,23 @@
+{
+  "id": "b4980727070e",
+  "state": "passed",
+  "started": 1798689404.5042965,
+  "head": "e4f8fafb50116dc1145ec4755a4f701b733f6d52",
+  "snapshot": "live",
+  "why": "Run final NPROC milestone Q35 matrix",
+  "work": "Complete the exact-image NPROC differential and evidence records while the matrix runs",
+  "resume": "Inspect all matrix results, retries, and image identity before acknowledgement; preserve the NPROC mismatch as an open conflict",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-nproc-final-20261231-qemu bash tools/tests/run_matrix.sh nproc-final-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/nproc-final-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1527799,
+  "exit": 0,
+  "ended": 1798689420.017974,
+  "delivered_at": 1798689420.199582
+}

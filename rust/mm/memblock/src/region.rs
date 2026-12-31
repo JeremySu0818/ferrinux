@@ -89,6 +89,16 @@ pub const PAGE_SIZE: u64 = 1 << PAGE_SHIFT;
 /// out-of-slice above).
 pub const MEMBLOCK_MAX_REGIONS: usize = 128;
 
+/// `enum memblock_flags` values used by the reserved-region accounting.
+/// Keep the bit values identical to include/linux/memblock.h.
+pub const MEMBLOCK_NONE: u32 = 0x00;
+pub const MEMBLOCK_RSRV_NOINIT: u32 = 0x10;
+pub const MEMBLOCK_RSRV_KERN: u32 = 0x20;
+pub const MEMBLOCK_RSRV_HUGETLB: u32 = 0x80;
+
+/// `MEMBLOCK_ALLOC_ANYWHERE` (`~(phys_addr_t)0`) for whole-list accounting.
+pub const MEMBLOCK_ALLOC_ANYWHERE: u64 = u64::MAX;
+
 /// `PFN_UP(x)` — first page index whose page can contain byte `x`
 /// (arch/x86/include/asm/page.h: `#define PFN_UP(x) (((x) + PAGE_SIZE - 1) >> PAGE_SHIFT)`).
 #[inline]
@@ -104,18 +114,25 @@ pub const fn pfn_down(x: u64) -> u64 {
 }
 
 /// One memblock region `[base, base + size)` — mirror of
-/// `struct memblock_region`'s address payload (memblock.c; the node/flags
-/// fields are recorded out-of-slice above).
+/// `struct memblock_region`'s address and flag payload.  Flags are part of
+/// region identity: Linux does not merge adjacent regions with different
+/// flags, and reserved-kernel accounting depends on them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Region {
     pub base: u64,
     pub size: u64,
+    pub flags: u32,
 }
 
 impl Region {
     #[inline]
     pub const fn new(base: u64, size: u64) -> Self {
-        Self { base, size }
+        Self::with_flags(base, size, MEMBLOCK_NONE)
+    }
+
+    #[inline]
+    pub const fn with_flags(base: u64, size: u64, flags: u32) -> Self {
+        Self { base, size, flags }
     }
     /// End address (exclusive) — `base + size`.
     #[inline]
@@ -202,6 +219,27 @@ impl RegionList {
         t
     }
 
+    /// `memblock_reserved_kern_size`: sum the portions at or below `limit`
+    /// of reserved regions carrying `MEMBLOCK_RSRV_KERN`.  Plain reservations
+    /// and other reservation flags do not contribute, even when they overlap
+    /// a kernel reservation.
+    pub fn reserved_kern_size(&self, limit: u64) -> u64 {
+        let mut total = 0u64;
+        for region in self.iter() {
+            if region.base > limit {
+                break;
+            }
+            let mut size = region.size;
+            if region.end() > limit {
+                size = limit - region.base;
+            }
+            if region.flags & MEMBLOCK_RSRV_KERN != 0 {
+                total = total.wrapping_add(size);
+            }
+        }
+        total
+    }
+
     /// Total pages under `__next_mem_pfn_range` semantics — the quantity
     /// that feeds `node_present_pages` / `get_num_physpages` (the "Memory:"
     /// line's `K(physpages)` total).
@@ -220,80 +258,114 @@ impl RegionList {
         min(size, u64::MAX - base)
     }
 
-    /// Add `[base, base + size)` — mirror of `memblock_add` /
-    /// `memblock_add_range` (memblock.c:610-714, 751-759). See the module
-    /// doc for the equivalence argument (insert-at-sorted-position +
-    /// union-merge == the baseline's gap-insertion + contiguous-merge).
+    /// Add `[base, base + size)` with `MEMBLOCK_NONE`, mirroring
+    /// `memblock_add`/`memblock_add_range` (memblock.c:610-714, 751-759).
     pub fn add(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
-        if size == 0 {
-            return Ok(()); // memblock.c:620-621
-        }
-        let size = Self::cap_size(base, size);
-        if size == 0 {
-            // base == u64::MAX: the clamped size is 0 (degenerate).
-            return Ok(());
-        }
-        if self.cnt == 0 {
-            // memblock.c:623-633 (special case for empty array).
-            self.regions[0] = Region::new(base, size);
-            self.cnt = 1;
-            return Ok(());
-        }
-        if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
-            return Err(MemblockError::NoRoom);
-        }
-        // Insert at the sorted position (shift right). The list is sorted
-        // by base; find the first region with base >= `base`.
-        let mut pos = 0;
-        while pos < self.cnt && self.regions[pos].base < base {
-            pos += 1;
-        }
-        let mut i = self.cnt;
-        while i > pos {
-            self.regions[i] = self.regions[i - 1];
-            i -= 1;
-        }
-        self.regions[pos] = Region::new(base, size);
-        self.cnt += 1;
-        // Union-merge pass (equivalent to memblock_merge_regions over the
-        // affected span; the whole list is merged for simplicity — the
-        // result is the unique minimal cover).
-        self.merge_all();
-        Ok(())
+        self.add_with_flags(base, size, MEMBLOCK_NONE)
     }
 
-    /// Merge adjacent/overlapping regions across the whole list, preserving
-    /// sorted order. Mirror of `memblock_merge_regions` (memblock.c:535-562)
-    /// generalised to the single-node/no-flags slice (the baseline's merge
-    /// condition `base+size == next->base` plus same-node/same-flags; here
-    /// node/flags are collapsed, recorded out-of-slice). Overlap (not just
-    /// contiguity) is merged because this crate's `add` may transiently
-    /// introduce an overlap before merging; the baseline's gap-insertion
-    /// never does, but both converge to the same minimal cover.
-    fn merge_all(&mut self) {
-        let mut i = 0;
+    /// One read-only (`insert == false`) or mutating (`insert == true`)
+    /// pass of `memblock_add_range`'s gap insertion.  The first pass counts
+    /// the required regions without changing the list; the second pass uses
+    /// the same index transitions as the pinned loop.
+    fn add_range_pass(&mut self, obase: u64, end: u64, flags: u32, insert: bool) -> usize {
+        let mut base = obase;
+        let mut nr_new = 0usize;
+        let mut idx = 0usize;
+        while idx < self.cnt {
+            let region = self.regions[idx];
+            let rbase = region.base;
+            let rend = region.end();
+            if rbase >= end {
+                break;
+            }
+            if rend <= base {
+                idx += 1;
+                continue;
+            }
+            if rbase > base {
+                nr_new += 1;
+                if insert {
+                    self.insert_region(idx, base, rbase - base, flags);
+                    // Skip the old region shifted by the insertion, just as
+                    // the pinned `idx++` in memblock_insert_region does.
+                    idx += 1;
+                }
+            }
+            base = min(rend, end);
+            idx += 1;
+        }
+        if base < end {
+            nr_new += 1;
+            if insert {
+                self.insert_region(idx, base, end - base, flags);
+            }
+        }
+        nr_new
+    }
+
+    /// Insert one region after the caller's capacity precheck.  Keeping this
+    /// operation infallible avoids a partially mutated list on an unexpected
+    /// second-pass error; the assertion is an internal invariant, not a
+    /// user-visible allocation result.
+    fn insert_region(&mut self, idx: usize, base: u64, size: u64, flags: u32) {
+        assert!(idx <= self.cnt && self.cnt < MEMBLOCK_MAX_REGIONS);
+        self.shift_right(idx);
+        self.regions[idx] = Region::with_flags(base, size, flags);
+        self.cnt += 1;
+    }
+
+    /// Merge only adjacent regions with identical flags.  The insertion pass
+    /// has already removed overlaps, so no union of differently flagged
+    /// coverage is permitted here.
+    fn merge_compatible(&mut self) {
+        let mut i = 0usize;
         while i + 1 < self.cnt {
-            let cur = self.regions[i];
-            let cur_end = cur.end();
+            let current = self.regions[i];
             let next = self.regions[i + 1];
-            if next.base <= cur_end {
-                // merge next into cur
-                let next_end = next.end();
-                let new_end = max(cur_end, next_end);
-                self.regions[i].size = new_end - cur.base;
-                // drop regions[i+1] (shift left)
+            if current.end() == next.base && current.flags == next.flags {
+                self.regions[i].size = current.size.wrapping_add(next.size);
                 let mut j = i + 1;
                 while j + 1 < self.cnt {
                     self.regions[j] = self.regions[j + 1];
                     j += 1;
                 }
                 self.cnt -= 1;
-                // do NOT advance i: re-check the merged region against the
-                // new regions[i+1]
             } else {
                 i += 1;
             }
         }
+    }
+
+    /// Add a range with explicit memblock flags.  Existing regions keep
+    /// their flags and coverage; only uncovered gap portions of the new
+    /// range are inserted.  Capacity is checked by a read-only first pass,
+    /// making failure atomic without a large temporary region array.
+    pub fn add_with_flags(
+        &mut self,
+        base: u64,
+        size: u64,
+        flags: u32,
+    ) -> Result<(), MemblockError> {
+        if size == 0 {
+            return Ok(()); // memblock.c:620-621
+        }
+        let size = Self::cap_size(base, size);
+        if size == 0 {
+            return Ok(());
+        }
+        let end = base.wrapping_add(size);
+        let nr_new = self.add_range_pass(base, end, flags, false);
+        if nr_new == 0 {
+            return Ok(());
+        }
+        if self.cnt + nr_new > MEMBLOCK_MAX_REGIONS {
+            return Err(MemblockError::NoRoom);
+        }
+        let inserted = self.add_range_pass(base, end, flags, true);
+        debug_assert_eq!(inserted, nr_new);
+        self.merge_compatible();
+        Ok(())
     }
 
     /// Excise `[base, base + size)` — faithful two-phase port of the
@@ -369,9 +441,9 @@ impl RegionList {
                 if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
                     return Err(MemblockError::NoRoom);
                 }
-                let upper = Region::new(base, rend - base);
+                let upper = Region::with_flags(base, rend - base, rgn.flags);
                 self.shift_right(idx as usize);
-                self.regions[idx as usize] = Region::new(rbase, base - rbase);
+                self.regions[idx as usize] = Region::with_flags(rbase, base - rbase, rgn.flags);
                 self.regions[(idx + 1) as usize] = upper;
                 self.cnt += 1;
                 idx += 1; // loop step: re-process the upper half
@@ -384,8 +456,8 @@ impl RegionList {
                 if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
                     return Err(MemblockError::NoRoom);
                 }
-                let bottom = Region::new(rbase, end - rbase);
-                let top = Region::new(end, rend - end);
+                let bottom = Region::with_flags(rbase, end - rbase, rgn.flags);
+                let top = Region::with_flags(end, rend - end, rgn.flags);
                 self.shift_right(idx as usize);
                 self.regions[idx as usize] = bottom;
                 self.regions[(idx + 1) as usize] = top;

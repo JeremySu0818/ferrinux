@@ -4080,6 +4080,8 @@ extern "C" {
     static ferrinux_bss_start: u8;
     static ferrinux_bss_end: u8;
     static ferrinux_image_end: u8;
+    static ferrinux_brk_start: u8;
+    static ferrinux_brk_limit: u8;
     static ferrinux_init_begin: u8;
     static ferrinux_init_end: u8;
 }
@@ -4192,6 +4194,14 @@ static mut MB5A_SCRATCH: UpdateScratch = UpdateScratch::new();
 // array, no heap — the e820 caller-provided-scratch pattern).
 static mut MB5C_MEMORY: memblock::RegionList = memblock::RegionList::new();
 static mut MB5C_RESERVED: memblock::RegionList = memblock::RegionList::new();
+
+// `fork_init` reads memblock, not the later buddy counter.  Snapshot that
+// estimate before acpi_subsystem_init; boot_task_pool deliberately clears the
+// task crate's preset, so the payload retains this independent boot snapshot.
+static F_NPROC_MEMBLOCK_PAGES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+static F_NPROC_MEMBLOCK_PAGES_SET: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 // F.4d RETIREMENT (2026-12-19): the count-model MB11_ALLOC_MODEL
 // static (the M-B.11d-d D21 runtime owner) is GONE — the buddy
@@ -5721,14 +5731,19 @@ fn mb8_reserve_setup_data(zp: usize, reserved: &mut memblock::RegionList) {
             let next = rd64(pa_data as usize);
             let dtype = rd32(pa_data as usize + 8);
             let dlen = rd32(pa_data as usize + 12);
-            let _ = reserved.add(pa_data, 16u64.wrapping_add(dlen as u64));
+            let _ = reserved.add_with_flags(
+                pa_data,
+                16u64.wrapping_add(dlen as u64),
+                memblock::MEMBLOCK_RSRV_KERN,
+            );
             if dtype == SETUP_INDIRECT_TYPE {
                 // setup_indirect at pa_data + sizeof(struct setup_data)
                 let ind_type = rd32(pa_data as usize + 16);
                 let ind_len = rd64(pa_data as usize + 24);
                 let ind_addr = rd64(pa_data as usize + 32);
                 if ind_type != SETUP_INDIRECT_TYPE {
-                    let _ = reserved.add(ind_addr, ind_len);
+                    let _ =
+                        reserved.add_with_flags(ind_addr, ind_len, memblock::MEMBLOCK_RSRV_KERN);
                 }
             }
             pa_data = next;
@@ -8379,6 +8394,11 @@ fn mb26_pid_security_vfs_window(nr_kernel_pages: u64, nr_all_pages: u64, zp: usi
         co.bytes(b" minimum: ");
         co.dec_width(pid_max_min, 0);
     });
+
+    // cred_init/fork_init (init/main.c:1176-1177) sample memblock after
+    // pid_idr_init and before proc_caches_init/security/vfs initialization.
+    // Snapshot at that boundary, not after the entire VFS window.
+    f_snapshot_nproc_memblock();
 
     // --- security_init (init/main.c:1182) → the LSM .init =
     // selinux_init (hooks.c:8042): the unconditional first pr_info
@@ -11469,10 +11489,19 @@ const F16C_TYPE_CHASSIS: u8 = 3;
 const F16C_TYPE_MEM_DEVICE: u8 = 17;
 const F16C_TYPE_END_OF_TABLE: u8 = 127;
 
-/// The era's brk arena (C's .bss..brk is page-table-sized; the QEMU
-/// SMBIOS string tables need a few hundred bytes — the sentinel
-/// makes any exhaustion loud, never silent).
-const F16C_BRK_LEN: usize = 4096;
+/// The pinned `.brk` capacity: 64 KiB alignment slop, the DMI reservation,
+/// and the early page-table reservation.  CONFIG_RANDOMIZE_MEMORY=y selects
+/// `4 * INIT_PGD_PAGE_TABLES` = 16 pages for the latter (arch/x86/mm/init.c).
+const F16C_BRK_SLOP_LEN: usize = 64 * 1024;
+const F16C_DMI_BRK_LEN: usize = 65536;
+const F16C_EARLY_PGT_PAGES: usize = 16;
+const F16C_EARLY_PGT_LEN: usize = F16C_EARLY_PGT_PAGES * 4096;
+const F16C_BRK_LEN: usize = F16C_BRK_SLOP_LEN + F16C_DMI_BRK_LEN + F16C_EARLY_PGT_LEN;
+
+/// The actual early-boot arena.  It is deliberately outside the payload's
+/// image reservation; link.ld gives it a separate NOLOAD `.brk` output section.
+#[link_section = ".brk"]
+static mut F16C_BRK: [u8; F16C_BRK_LEN] = [0; F16C_BRK_LEN];
 
 /// `struct dmi_memdev_info` (dmi_scan.c:40-45) — device/bank are
 /// arena addresses (usize, 0 never occurs: dmi_string returns the
@@ -11488,13 +11517,10 @@ struct F16cMemdev {
     mtype: u8,
 }
 
-/// repr(C) + brk FIRST at offset 0 ⇒ the arena base inherits the
-/// struct's 8-alignment (raw F16cMemdev writes, see the note in the
-/// section header).
 #[repr(C)]
 struct F16cState {
-    brk: [u8; F16C_BRK_LEN],
     brk_idx: usize,
+    brk_closed: bool,
     dmi_ver: u32,
     dmi_len: u32,
     dmi_num: u16,
@@ -11519,8 +11545,8 @@ struct F16cState {
 static F16C_EMPTY: [u8; 1] = [0];
 
 static mut F16C_STATE: F16cState = F16cState {
-    brk: [0; F16C_BRK_LEN],
     brk_idx: 0,
+    brk_closed: false,
     dmi_ver: 0,
     dmi_len: 0,
     dmi_num: 0,
@@ -11535,6 +11561,21 @@ static mut F16C_STATE: F16cState = F16cState {
     memdev_nr: 0,
     memdev_populated_nr: 0,
     memdev_save_nr: 0,
+};
+
+/// The early page-table allocator's pinned PFN cursor state.  It is kept
+/// separate from the DMI object state so the two ownership domains remain
+/// explicit.
+struct F16cPgtState {
+    start: u64,
+    end: u64,
+    top: u64,
+}
+
+static mut F16C_PGT_STATE: F16cPgtState = F16cPgtState {
+    start: 0,
+    end: 0,
+    top: 0,
 };
 
 /// dmi_checksum (:171-180): byte-sum over the first `len` bytes == 0.
@@ -11556,25 +11597,112 @@ fn f16c_load16(addr: usize, out: &mut [u8]) {
     }
 }
 
-/// extend_brk (arch/x86/kernel/setup.c:258-275) over the arena:
-/// returns the arena byte offset of a zeroed `len`-byte block
-/// (`align`-aligned bump; C's overflow BUG_ON ⇒ the loud sentinel).
+/// extend_brk (arch/x86/kernel/setup.c:258-275) over the dedicated arena:
+/// returns the arena byte offset of a zeroed `len`-byte block.  The checked
+/// alignment and capacity failures are the C BUG_ON/overflow boundary.
 fn f16c_brk_alloc(st: &mut F16cState, len: usize, align: usize) -> usize {
+    if st.brk_closed {
+        panic_model_f16(b"brk-closed", len as u64);
+    }
+    if align == 0 || !align.is_power_of_two() {
+        panic_model_f16(b"brk-align", align as u64);
+    }
     let mask = align - 1;
-    let start = (st.brk_idx + mask) & !mask;
-    if start + len > F16C_BRK_LEN {
+    let start = st
+        .brk_idx
+        .checked_add(mask)
+        .map(|value| value & !mask)
+        .unwrap_or_else(|| panic_model_f16(b"brk-overflow", len as u64));
+    let end = start
+        .checked_add(len)
+        .unwrap_or_else(|| panic_model_f16(b"brk-overflow", len as u64));
+    if end > F16C_BRK_LEN {
         panic_model_f16(b"brk-overflow", len as u64);
     }
-    st.brk_idx = start + len;
-    // The arena is .bss (zeroed at load) and never re-used across
-    // boots ⇒ C's memset(ret, 0, size) needs no re-zero.
+    st.brk_idx = end;
+    // SAFETY: `start..end` was just reserved by this sole boot-time allocator;
+    // the arena is a live static and the write is exactly C's memset(ret, 0,
+    // size).  No reference to the arena is retained across this operation.
+    unsafe {
+        core::ptr::write_bytes(
+            core::ptr::addr_of_mut!(F16C_BRK).cast::<u8>().add(start),
+            0,
+            len,
+        );
+    }
     start
 }
 
-/// Absolute byte address of arena offset `off` (identity: the
-/// static's link address IS its physical address).
-fn f16c_brk_addr(st: &F16cState, off: usize) -> usize {
-    core::ptr::addr_of!(st.brk) as usize + off
+/// Absolute byte address of arena offset `off` (identity: the static's link
+/// address IS its physical address).
+fn f16c_brk_addr(_st: &F16cState, off: usize) -> usize {
+    core::ptr::addr_of!(F16C_BRK) as usize + off
+}
+
+/// Copy into an extent returned by `f16c_brk_alloc`.  The source is either a
+/// validated slice or an identity-mapped DMI string; the destination is the
+/// checked, live arena extent and the two ranges do not overlap.
+fn f16c_brk_copy_from(off: usize, source: *const u8, len: usize) {
+    // SAFETY: the caller supplies the validated source and an allocated
+    // destination extent.  The arena is static for the whole boot.
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            source,
+            core::ptr::addr_of_mut!(F16C_BRK).cast::<u8>().add(off),
+            len,
+        );
+    }
+}
+
+fn f16c_brk_write(off: usize, bytes: &[u8]) {
+    f16c_brk_copy_from(off, bytes.as_ptr(), bytes.len());
+}
+
+/// `early_alloc_pgt_buf` (arch/x86/mm/init.c:187-197).  DMI's earlier
+/// `extend_brk` calls have already advanced the same arena.  The allocation
+/// zeroes the complete buffer through `f16c_brk_alloc`, then publishes the
+/// pinned PFN cursor triple.
+fn f16e_early_alloc_pgt_buf() {
+    // SAFETY: sole early-boot owner of the brk and PFN cursor statics.
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
+    let off = f16c_brk_alloc(st, F16C_EARLY_PGT_LEN, 4096);
+    let base = f16c_brk_addr(st, off) as u64;
+    let start = base >> 12;
+    // SAFETY: the cursor is initialized once, before any page-table consumer.
+    let pgt = unsafe { &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE) };
+    pgt.start = start;
+    pgt.end = start;
+    pgt.top = start + (F16C_EARLY_PGT_LEN >> 12) as u64;
+}
+
+/// `reserve_brk` (arch/x86/kernel/setup.c:283-292).  Only the extent used by
+/// `extend_brk` is reserved with `MEMBLOCK_RSRV_KERN`; unused arena capacity
+/// remains outside the reservation.  Closing the arena prevents a later
+/// allocation from using storage after its ownership has changed.
+fn f16e_reserve_brk(reserved: &mut memblock::RegionList) {
+    // SAFETY: single-threaded setup_arch owner of all three statics and the
+    // linker symbols, which describe the same dedicated arena.
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
+    let pgt = unsafe { &*core::ptr::addr_of!(F16C_PGT_STATE) };
+    let link_start = core::ptr::addr_of!(ferrinux_brk_start) as u64;
+    let link_limit = core::ptr::addr_of!(ferrinux_brk_limit) as u64;
+    // reserve_brk uses __pa_symbol(_brk_start), not a second Rust pointer
+    // representation.  The linker ASSERT pins the arena's capacity and base.
+    let base = link_start;
+    if link_limit < link_start || link_limit - link_start != F16C_BRK_LEN as u64 {
+        panic_model_f16(b"brk-layout", link_limit.wrapping_sub(link_start));
+    }
+    if pgt.end != pgt.start || pgt.top != pgt.start + (F16C_EARLY_PGT_LEN >> 12) as u64 {
+        panic_model_f16(b"brk-pgt-cursor", pgt.top);
+    }
+    if st.brk_idx != 0
+        && reserved
+            .add_with_flags(base, st.brk_idx as u64, memblock::MEMBLOCK_RSRV_KERN)
+            .is_err()
+    {
+        panic_model_f16(b"brk-reserve-noroom", st.brk_idx as u64);
+    }
+    st.brk_closed = true;
 }
 
 /// strlen over physical identity-mapped bytes, hard-stopped at the
@@ -11632,9 +11760,9 @@ fn f16c_string(st: &mut F16cState, dm: usize, s: u8) -> usize {
     let len = f16c_phys_strlen(bp) + 1;
     let off = f16c_brk_alloc(st, len, 4); // C: align sizeof(int)
     let dst = f16c_brk_addr(st, off);
-    for i in 0..len {
-        st.brk[off + i] = unsafe { rd8(bp + i) }; // SAFETY: copy
-    }
+    // The DMI string is an identity-mapped, NUL-terminated source extent;
+    // copy it directly into the checked brk destination, including its NUL.
+    f16c_brk_copy_from(off, bp as *const u8, len);
     dst
 }
 
@@ -11685,7 +11813,7 @@ fn f16c_save_release(st: &mut F16cState, dm: usize, slot: usize, index: usize) {
     n = f16c_put_dec(&mut tmp, n, minor);
     tmp[n] = 0;
     let off = f16c_brk_alloc(st, 8, 4);
-    st.brk[off..off + 8].copy_from_slice(&tmp);
+    f16c_brk_write(off, &tmp);
     st.dmi_ident[slot] = f16c_brk_addr(st, off);
 }
 
@@ -11735,7 +11863,7 @@ fn f16c_save_uuid(st: &mut F16cState, dm: usize, slot: usize, index: usize) {
     }
     tmp[n] = 0;
     let off = f16c_brk_alloc(st, 37, 4);
-    st.brk[off..off + 37].copy_from_slice(&tmp);
+    f16c_brk_write(off, &tmp);
     st.dmi_ident[slot] = f16c_brk_addr(st, off);
 }
 
@@ -11750,7 +11878,7 @@ fn f16c_save_type(st: &mut F16cState, dm: usize, slot: usize, index: usize) {
     let n = f16c_put_dec(&mut tmp, 0, v);
     tmp[n] = 0;
     let off = f16c_brk_alloc(st, 4, 4);
-    st.brk[off..off + 4].copy_from_slice(&tmp[..4]);
+    f16c_brk_write(off, &tmp[..4]);
     st.dmi_ident[slot] = f16c_brk_addr(st, off);
 }
 
@@ -34957,29 +35085,31 @@ fn mb5c_memory_accounting(zp: usize) {
         // __end_of_kernel_reserve extent via the link.ld symbols.
         let image_start = core::ptr::addr_of!(ferrinux_text_start) as u64;
         let image_end = core::ptr::addr_of!(ferrinux_image_end) as u64;
-        let _ = reserved.add(image_start, image_end - image_start);
+        let _ = reserved.add_with_flags(
+            image_start,
+            image_end - image_start,
+            memblock::MEMBLOCK_RSRV_KERN,
+        );
         // initrd (early_reserve_initrd, setup.c:349-361): reserve the
         // page-aligned-end initrd extent.
         if has_initrd {
-            let _ = reserved.add(ramdisk_image, ramdisk_end - ramdisk_image);
+            let _ = reserved.add_with_flags(
+                ramdisk_image,
+                ramdisk_end - ramdisk_image,
+                memblock::MEMBLOCK_RSRV_KERN,
+            );
         }
 
         // --- M-B.8: the remaining early_reserve_memory flows (baseline
         // call order :823 → :825 → :826; design §3.7 decisions D1-D3).
-        // Within-phase ordering is unobservable (separate-list set
-        // union; the 64K/image order precedent above). flags differ
-        // (setup_data uses memblock_reserve_kern = MEMBLOCK_RSRV_KERN;
-        // bios/snb plain memblock_reserve) — observationally inert for
-        // the slice's page counts (§3.5 recorded; the RegionList subset
-        // carries no flags).
+        // Setup-data uses memblock_reserve_kern; BIOS/SNB use plain
+        // memblock_reserve.  RegionList retains those flags for the later
+        // memblock_estimated_nr_free_pages consumer.
         mb8_reserve_setup_data(zp, reserved);
         mb8_reserve_bios_regions(zp, reserved);
         mb8_trim_snb_memory(reserved);
-        // reserve_brk (setup.c:1085 → :283-292): recorded NO-OP — the
-        // slice's flow has no brk mechanism (design §3.7 decision D4;
-        // the stub page tables are an image-layout decision M-B.6
-        // D4/D10; trigger: the page-table unit reconciles reservation
-        // semantics explicitly).
+        // reserve_brk is intentionally later, after DMI and
+        // early_alloc_pgt_buf have advanced the real brk arena.
 
         // --- early ACPI instance and idle parameters, before the NX/APIC
         // reports and before every ACPI table consumer.
@@ -35058,12 +35188,12 @@ fn mb5c_memory_accounting(zp: usize) {
             max_low_pfn = max_pfn;
         }
 
-        // --- F.16e: mpparse_find_mptable (setup.c:1076 — between
-        // max_low_pfn :1069-1072 and the ingestion :1089): the C
-        // early_alloc_pgt_buf (:1078, no print, page-table-era
-        // debt) and reserve_brk (:1083, recorded NO-OP above) sit
-        // in this gap and are print-invisible. ---
+        // --- F.16e: mpparse_find_mptable (setup.c:1076), then the
+        // print-invisible early_alloc_pgt_buf (:1078) and reserve_brk
+        // (:1085) in the pinned order.  Both operate on the real brk arena.
         f16e_find_mptable(reserved);
+        f16e_early_alloc_pgt_buf();
+        f16e_reserve_brk(reserved);
 
         // --- e820__memblock_setup ingestion (e820.c:1288-1348) ---
         let nr = *kernel_nr as usize;
@@ -38125,8 +38255,21 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     halt_forever()
 }
 
+/// Snapshot `memblock_estimated_nr_free_pages` at the pinned `fork_init`
+/// producer point.  The reserved list is the live MB5C list, including the
+/// flag-aware kernel reservations installed by setup_arch and early mm init.
+fn f_snapshot_nproc_memblock() {
+    // SAFETY: single-threaded early boot; both lists are the never-dropped
+    // MB5C owners and no later ACPI or task-pool operation has run yet.
+    let memory = unsafe { &*core::ptr::addr_of!(MB5C_MEMORY) };
+    let reserved = unsafe { &*core::ptr::addr_of!(MB5C_RESERVED) };
+    let pages = memblock::estimated_nr_free_pages(memory, reserved);
+    F_NPROC_MEMBLOCK_PAGES.store(pages, core::sync::atomic::Ordering::Release);
+    F_NPROC_MEMBLOCK_PAGES_SET.store(true, core::sync::atomic::Ordering::Release);
+}
+
 /// `fork_init`'s initial `RLIMIT_NPROC` value: `max_threads / 2`, derived
-/// from the live free-page count and the pinned thread-size formula.
+/// from the snapshotted memblock estimate and the pinned thread-size formula.
 fn f_init_nproc_rlimit() -> u64 {
     fn fls64(value: u64) -> u64 {
         if value == 0 {
@@ -38135,11 +38278,10 @@ fn f_init_nproc_rlimit() -> u64 {
             64 - value.leading_zeros() as u64
         }
     }
-    // SAFETY: the buddy object model is initialized before init publication;
-    // this is the same live owner used by the memory accounting path.
-    let obj =
-        unsafe { &*core::ptr::addr_of!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>() };
-    let nr_pages = obj.nr_free_pages();
+    if !F_NPROC_MEMBLOCK_PAGES_SET.load(core::sync::atomic::Ordering::Acquire) {
+        panic_model_buddy_obj_gate(b"nproc-memblock-snapshot", 0, 1);
+    }
+    let nr_pages = F_NPROC_MEMBLOCK_PAGES.load(core::sync::atomic::Ordering::Acquire);
     let page_size = 4096u64;
     let thread_size = kernel_exit::THREAD_SIZE;
     let suggested = 0x3fff_ffffu64; // FUTEX_TID_MASK
@@ -39506,6 +39648,21 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         unsafe { outb(ISA_DEBUG_EXIT_PORT, ISA_DEBUG_EXIT_VALUE) };
         halt_forever()
     }
+    fn getrlimit(&mut self, resource: u32) -> Result<[u64; 2], i64> {
+        if resource != kernel_syscall::RLIMIT_NPROC {
+            // Other resources have no producer in this bounded task model;
+            // do not invent infinity or zero values for them.
+            return Err(-(kernel_syscall::ENOSYS as i64));
+        }
+        let task = task::try_current().map_err(|_| -(kernel_syscall::EAGAIN as i64))?;
+        let maximum = task
+            .rlimit_nproc()
+            .ok_or(-(kernel_syscall::EAGAIN as i64))?;
+        // fork_init initializes both fields to max_threads/2.  No setrlimit
+        // producer exists yet, so this is the complete current task state.
+        Ok([maximum, maximum])
+    }
+
     fn setuid(&mut self, uid: u32) -> i64 {
         f_setuid(uid)
     }

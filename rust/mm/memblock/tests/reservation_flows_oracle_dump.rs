@@ -250,9 +250,17 @@ fn run_scenario(sc: &Scenario) -> String {
     let mut pa = sc.head;
     while pa != 0 {
         let e = find_d(sc, pa);
-        let _ = reserved.add(e.addr, 16u64.wrapping_add(e.len));
+        let _ = reserved.add_with_flags(
+            e.addr,
+            16u64.wrapping_add(e.len),
+            memblock::MEMBLOCK_RSRV_KERN,
+        );
         if e.dtype == SETUP_INDIRECT && e.has_ind && e.ind_type != SETUP_INDIRECT {
-            let _ = reserved.add(e.ind_addr, e.ind_len);
+            let _ = reserved.add_with_flags(
+                e.ind_addr,
+                e.ind_len,
+                memblock::MEMBLOCK_RSRV_KERN,
+            );
         }
         pa = e.next;
     }
@@ -289,7 +297,11 @@ fn run_scenario(sc: &Scenario) -> String {
     // mechanism, so the guard's no-op is the differentiable behavior;
     // the unequal case is out-of-corpus, recorded).
     if brk_guard {
-        let _ = reserved.add(sc.brk_start, sc.brk_end - sc.brk_start);
+        let _ = reserved.add_with_flags(
+            sc.brk_start,
+            sc.brk_end - sc.brk_start,
+            memblock::MEMBLOCK_RSRV_KERN,
+        );
     }
 
     // dump: gate records

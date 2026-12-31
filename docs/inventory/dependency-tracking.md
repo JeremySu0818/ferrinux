@@ -125,13 +125,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry; the other seven boots
   were first-attempt successes). Evidence:
   `docs/evidence/smp-locking/setreuid-final2-20261231/`; earlier candidates are
-  superseded. The exact memblock-estimated NPROC producer remains blocked:
-  the Rust producer reads the buddy counter, pinned `fork_init` uses memblock’s
-  flag-sensitive reserved-kernel total, and the payload records the reachable
-  brk/page-table reservation as a no-op. The producer must be snapshotted before
-  `acpi_subsystem_init`. Full user-namespace, LSM/audit,
-  runtime-NPROC/sysctl, and SMP gates remain open; `task`, `policy`, `dispatch`,
-  `irq`, and `smp` stay `recheck`.
+  superseded. The final NPROC milestone on image `c0304329…` now snapshots the
+  flag-aware memblock estimate before `acpi_subsystem_init`, preserves reservation
+  flags, and models the dedicated brk/page-table arena and used-extent reservation.
+  It passes `xtask verify`, workspace job `5d90d795388a` (2,478 tests), and Q35
+  matrix job `0348e1744672` (20/20). The exact-image probe remains a DIFF-FAIL:
+  reference NPROC 7881 versus Rust 8030, with matching error/fault results. The
+  mismatch tracks cross-image reservation geometry and is not hidden by a synthetic
+  reservation. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`. Full
+  user-namespace, LSM/audit, runtime-NPROC/sysctl, and SMP gates remain open;
+  `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1
