@@ -36,7 +36,9 @@ faults. All earlier socket controls are retained.
   debug and release. Net-core Clippy and rustfmt checks pass.
 - Build job `b4d0e22db21f` exited 0 and produced image
   `34318890b915f12a9c23d86315341a8c1fd6941827e20f870a531ec8ee5f778a`;
-  `verify.log.gz` records successful `xtask verify`. The complete normalized
+  `verify.log.gz` records successful `xtask verify`. Supplemental build evidence
+  validation is preserved in `build-validation.txt` and `build-validation.meta`.
+  The complete normalized
   reference/candidate transcript is **DIFF-PASS** at 8,661 bytes per side.
 - Workspace job `19db0c771fe4` passed **2,372 tests** across 392 result groups
   with zero failures or ignored cases and `Exit 0`; its header matches the four
