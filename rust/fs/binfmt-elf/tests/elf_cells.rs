@@ -35,7 +35,7 @@ fn parses_exec_and_phdr_addr() {
     assert_eq!(plan.phdr_addr, 0x200040);
     assert_eq!(plan.phnum, 2);
     assert_eq!(plan.n_segments, 1);
-    let seg = plan.segments[0].unwrap();
+    let seg = plan.segments().next().unwrap();
     assert_eq!(seg.vaddr, 0x200000);
     assert_eq!(seg.mem_size, 0x200);
 }
@@ -399,4 +399,84 @@ fn legacy_stack_wrapper_preserves_the_original_subset() {
         metadata_keys,
         vec![AT_PAGESZ, AT_PHDR, AT_PHENT, AT_PHNUM, AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID,]
     );
+}
+
+#[test]
+fn linux_requires_the_whole_native_program_header_table() {
+    let mut b = make_elf(0x200000, 0x200000);
+    b[96..104].copy_from_slice(&100u64.to_le_bytes());
+    assert_eq!(parse_elf(&b[..64 + 56 + 4]), Err(ENOEXEC));
+    b[54..56].copy_from_slice(&57u16.to_le_bytes());
+    assert_eq!(parse_elf(&b), Err(ENOEXEC));
+    b[54..56].copy_from_slice(&56u16.to_le_bytes());
+    b[32..40].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert_eq!(parse_elf(&b), Err(ENOEXEC));
+}
+
+#[test]
+fn phdr_address_tracks_last_covering_load_or_zero() {
+    let mut b = make_elf(0x200000, 0x200000);
+    b.copy_within(64..120, 120);
+    b[136..144].copy_from_slice(&0x400000u64.to_le_bytes());
+    assert_eq!(parse_elf(&b).unwrap().phdr_addr, 0x400040);
+    for offset in [64, 120] {
+        b[offset + 32..offset + 40].copy_from_slice(&64u64.to_le_bytes());
+    }
+    assert_eq!(parse_elf(&b).unwrap().phdr_addr, 0);
+}
+
+#[test]
+fn program_header_limit_is_in_bytes_including_nonloads() {
+    let mut b = make_elf(0x200000, 0x200000);
+    b.resize(64 + 1171 * 56, 0);
+    for i in 1..9 {
+        b.copy_within(64..120, 64 + i * 56);
+    }
+    for count in [9u16, 65, 1170] {
+        b[56..58].copy_from_slice(&count.to_le_bytes());
+        assert_eq!(parse_elf(&b).unwrap().n_segments, 9);
+    }
+    b[56..58].copy_from_slice(&1171u16.to_le_bytes());
+    assert_eq!(parse_elf(&b), Err(ENOEXEC));
+}
+
+#[test]
+fn elf_map_includes_prefix_file_tail_and_writable_padzero() {
+    let mut b = make_elf(0x401000, 0x200000);
+    b.resize(8192, 0xbd);
+    b[120..124].copy_from_slice(&PT_LOAD.to_le_bytes());
+    b[128..136].copy_from_slice(&0x10d8u64.to_le_bytes());
+    b[136..144].copy_from_slice(&0x4020d8u64.to_le_bytes());
+    b[152..160].copy_from_slice(&44u64.to_le_bytes());
+    for (flags, size, len) in [
+        (PF_R, 44, 4096),
+        (PF_W, 44, 4096),
+        (PF_W, 5000, 260),
+        (PF_R, 5000, 4096),
+    ] {
+        b[124..128].copy_from_slice(&flags.to_le_bytes());
+        b[160..168].copy_from_slice(&(size as u64).to_le_bytes());
+        let plan = parse_elf(&b).unwrap();
+        let mut pages = plan.load_pages().skip(1);
+        let page = pages.next().unwrap();
+        assert_eq!(page.address, 0x402000);
+        assert_eq!(page.bytes, &b[4096..4096 + len]);
+        if size > 44 {
+            let anon = pages.next().unwrap();
+            assert_eq!(anon.address, 0x403000);
+            assert!(anon.bytes.is_empty());
+            assert_eq!(anon.flags, PF_R | PF_W);
+        }
+        assert!(pages.next().is_none());
+    }
+    b[128..136].copy_from_slice(&0x10d9u64.to_le_bytes());
+    assert_eq!(parse_elf(&b), Err(EINVAL));
+    b[152..160].fill(0);
+    assert!(parse_elf(&b)
+        .unwrap()
+        .load_pages()
+        .skip(1)
+        .all(|p| p.bytes.is_empty()));
+    b[136..144].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert_eq!(parse_elf(&b), Err(EINVAL));
 }

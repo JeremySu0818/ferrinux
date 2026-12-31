@@ -7,8 +7,7 @@
 //! `ET_DYN` (PIE) relocation is not modeled — the fixture
 //! `/init` is `ET_EXEC`. `PT_INTERP` is rejected (no
 //! dynamic loader yet). Segment copying is left to the
-//! caller (the payload copies into the identity-mapped
-//! user address space); this crate produces the plan.
+//! caller, which allocates the frames and installs the PTEs.
 
 #![no_std]
 
@@ -187,101 +186,158 @@ pub struct LoadSegment {
     pub flags: u32,
 }
 
+const PHENT: usize = 56;
+const PAGE: u64 = 4096;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ElfPlan {
+pub struct ElfPlan<'a> {
     pub entry: u64,
     pub phdr_addr: u64,
     pub phentsize: u64,
     pub phnum: u64,
-    pub segments: [Option<LoadSegment>; 8],
     pub n_segments: usize,
+    headers: &'a [u8],
+    file: &'a [u8],
+    pub executable_stack: bool,
 }
 
-fn rd16(b: &[u8], off: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(off..off + 2)?.try_into().ok()?))
+fn rd16(b: &[u8], off: usize) -> u16 {
+    u16::from_le_bytes(b[off..off + 2].try_into().unwrap())
 }
-fn rd32(b: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(off..off + 4)?.try_into().ok()?))
+fn rd32(b: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes(b[off..off + 4].try_into().unwrap())
 }
-fn rd64(b: &[u8], off: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(b.get(off..off + 8)?.try_into().ok()?))
+fn rd64(b: &[u8], off: usize) -> u64 {
+    u64::from_le_bytes(b[off..off + 8].try_into().unwrap())
 }
 
-/// `load_elf_binary` header + program-header walk.
-pub fn parse_elf(bytes: &[u8]) -> Result<ElfPlan, i32> {
-    if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" {
+/// A private page initially contains this file prefix followed by zeros.
+/// Anonymous brk pages use the default writable data protection.
+pub struct LoadPage<'a> {
+    pub address: u64,
+    pub bytes: &'a [u8],
+    pub flags: u32,
+}
+
+impl ElfPlan<'_> {
+    pub fn segments(&self) -> impl Iterator<Item = LoadSegment> + '_ {
+        self.headers
+            .as_chunks::<PHENT>()
+            .0
+            .iter()
+            .filter(|&h| rd32(h, 0) == PT_LOAD)
+            .map(|h| LoadSegment {
+                flags: rd32(h, 4),
+                file_offset: rd64(h, 8),
+                vaddr: rd64(h, 16),
+                file_size: rd64(h, 32),
+                mem_size: rd64(h, 40),
+            })
+    }
+
+    /// elf_map maps from the preceding page boundary. padzero clears
+    /// the final writable file tail only when BSS follows. Later fixed
+    /// mappings replace earlier pages, including bytes before p_vaddr.
+    pub fn load_pages(&self) -> impl Iterator<Item = LoadPage<'_>> {
+        self.segments().flat_map(move |seg| {
+            let start = seg.vaddr & !(PAGE - 1);
+            let delta = seg.vaddr - start;
+            let count = if seg.mem_size == 0 {
+                0
+            } else {
+                (delta + seg.mem_size).div_ceil(PAGE)
+            };
+            (0..count).map(move |i| {
+                let offset = i * PAGE;
+                let address = start + offset;
+                let end = delta + seg.file_size;
+                if seg.file_size == 0 || offset >= end {
+                    return LoadPage {
+                        address,
+                        bytes: &[],
+                        flags: PF_R | PF_W | (seg.flags & PF_X),
+                    };
+                }
+                let pos = (seg.file_offset - delta + offset) as usize;
+                let len = if seg.mem_size > seg.file_size && seg.flags & PF_W != 0 {
+                    (end - offset).min(PAGE)
+                } else {
+                    PAGE
+                };
+                let bytes = &self.file[pos..];
+                LoadPage {
+                    address,
+                    bytes: &bytes[..bytes.len().min(len as usize)],
+                    flags: seg.flags,
+                }
+            })
+        })
+    }
+}
+
+/// load_elf_phdrs reads a complete native table up to 64 KiB.
+/// Borrow that exact range from the retained, immutable initramfs file.
+pub fn parse_elf(bytes: &[u8]) -> Result<ElfPlan<'_>, i32> {
+    if bytes.len() < 64
+        || &bytes[0..4] != b"\x7fELF"
+        || bytes[4] != ELFCLASS64
+        || bytes[5] != ELFDATA2LSB
+        || rd16(bytes, 16) != ET_EXEC
+        || rd16(bytes, 18) != EM_X86_64
+    {
         return Err(ENOEXEC);
     }
-    if bytes[4] != ELFCLASS64 || bytes[5] != ELFDATA2LSB {
+    let phoff = rd64(bytes, 32);
+    let phnum = rd16(bytes, 56) as usize;
+    let size = phnum * PHENT;
+    if rd16(bytes, 54) as usize != PHENT || size == 0 || size > 65536 {
         return Err(ENOEXEC);
     }
-    let etype = rd16(bytes, 16).ok_or(ENOEXEC)?;
-    let machine = rd16(bytes, 18).ok_or(ENOEXEC)?;
-    if etype != ET_EXEC || machine != EM_X86_64 {
-        return Err(ENOEXEC);
-    }
-    let entry = rd64(bytes, 24).ok_or(ENOEXEC)?;
-    let phoff = rd64(bytes, 32).ok_or(ENOEXEC)?;
-    let phentsize = rd16(bytes, 54).ok_or(ENOEXEC)? as u64;
-    let phnum = rd16(bytes, 56).ok_or(ENOEXEC)? as u64;
-    if phentsize < 56 || phnum == 0 || phnum > 64 {
-        return Err(ENOEXEC);
+    let headers = bytes
+        .get(usize::try_from(phoff).map_err(|_| ENOEXEC)?..)
+        .and_then(|tail| tail.get(..size))
+        .ok_or(ENOEXEC)?;
+    let mut executable_stack = false;
+    for h in headers.as_chunks::<PHENT>().0 {
+        match rd32(h, 0) {
+            PT_INTERP => return Err(ENOEXEC),
+            0x6474_e551 => executable_stack = rd32(h, 4) & PF_X != 0, // PT_GNU_STACK
+            _ => {}
+        }
     }
     let mut plan = ElfPlan {
-        entry,
+        entry: rd64(bytes, 24),
         phdr_addr: 0,
-        phentsize,
-        phnum,
-        segments: [const { None }; 8],
+        phentsize: PHENT as u64,
+        phnum: phnum as u64,
         n_segments: 0,
+        headers,
+        file: bytes,
+        executable_stack,
     };
-    // AT_PHDR: the phdr table's runtime address — the
-    // vaddr of the PT_LOAD containing e_phoff, plus the
-    // offset within that segment.
-    let mut load_base: Option<(u64, u64)> = None; // (vaddr, file_offset)
-    for i in 0..phnum as usize {
-        let off = (phoff as usize)
-            .checked_add(i * phentsize as usize)
-            .ok_or(ENOEXEC)?;
-        let p_type = rd32(bytes, off).ok_or(ENOEXEC)?;
-        if p_type == PT_INTERP {
-            return Err(ENOEXEC); // no dynamic loader yet
+    let mut phdr_addr = 0;
+    let mut n_segments = 0;
+    for seg in plan.segments() {
+        let end = seg.file_offset.checked_add(seg.file_size).ok_or(ENOEXEC)?;
+        if seg.file_size > 0 && end > bytes.len() as u64 {
+            return Err(ENOEXEC);
         }
-        if p_type != PT_LOAD {
-            continue;
-        }
-        let p_offset = rd64(bytes, off + 8).ok_or(ENOEXEC)?;
-        let p_vaddr = rd64(bytes, off + 16).ok_or(ENOEXEC)?;
-        let p_filesz = rd64(bytes, off + 32).ok_or(ENOEXEC)?;
-        let p_memsz = rd64(bytes, off + 40).ok_or(ENOEXEC)?;
-        let p_flags = rd32(bytes, off + 4).ok_or(ENOEXEC)?;
-        if p_memsz < p_filesz
-            || p_offset
-                .checked_add(p_filesz)
-                .is_none_or(|e| e > bytes.len() as u64)
+        if seg.mem_size < seg.file_size
+            || seg.vaddr.checked_add(seg.mem_size).is_none()
+            || (seg.file_size > 0 && seg.file_offset % PAGE != seg.vaddr % PAGE)
         {
-            return Err(ENOEXEC);
+            return Err(EINVAL);
         }
-        if load_base.is_none() && p_offset <= phoff && phoff < p_offset + p_filesz {
-            load_base = Some((p_vaddr, p_offset));
+        if seg.file_offset <= phoff && phoff < end {
+            phdr_addr = seg.vaddr + (phoff - seg.file_offset);
         }
-        if plan.n_segments >= plan.segments.len() {
-            return Err(ENOEXEC);
-        }
-        plan.segments[plan.n_segments] = Some(LoadSegment {
-            vaddr: p_vaddr,
-            file_offset: p_offset,
-            file_size: p_filesz,
-            mem_size: p_memsz,
-            flags: p_flags,
-        });
-        plan.n_segments += 1;
+        n_segments += 1;
     }
-    if plan.n_segments == 0 {
+    if n_segments == 0 {
         return Err(ENOEXEC);
     }
-    let (base_vaddr, base_off) = load_base.ok_or(ENOEXEC)?;
-    plan.phdr_addr = base_vaddr + (phoff - base_off);
+    plan.n_segments = n_segments;
+    plan.phdr_addr = phdr_addr;
     Ok(plan)
 }
 

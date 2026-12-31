@@ -112,6 +112,7 @@
         "docs/evidence/smp-locking/early-admission-20261230/",
         "docs/evidence/smp-locking/syscall-register-abi-20261231/",
         "docs/evidence/smp-locking/syscall-frame-20261231/",
+        "docs/evidence/smp-locking/init-elf-20261231/",
         "docs/evidence/smp-locking/init-stack-auxv-20261231/",
         "docs/evidence/smp-locking/secure-exec-auxv-20261231/",
         "docs/evidence/smp-locking/exec-credentials-20261231/",

@@ -522,3 +522,13 @@ File-backed punches use an explicit file resolver and the VFS fallocate
 path. The real mmap lock drop, userfaultfd removal, live file identities,
 shared anonymous shmem backing and filesystem integration remain open.
 See [the regression evidence](../../evidence/mm-audit-20261229/README.md).
+
+## Initial x86-64 address space
+
+[Private init tables](../../evidence/smp-locking/init-elf-20261231/) cover
+static ELF loads and the initial stack. The BSP eagerly populates private
+frames and switches roots at user entry. The path still needs the process
+VMA store, page cache, demand faults, COW, accounting, stack growth and
+reclamation. Check MAP_FIXED replacement, file EOF faults, rollback after
+begin_new_exec and TLB invalidation across CPUs before closing vmas or
+dispatch. The bootstrap kernel occupies low supervisor PMDs in both roots.

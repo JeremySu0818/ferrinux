@@ -1353,3 +1353,12 @@ rust = ["rust/kernel/task/src/signal.rs", "rust/kernel/task/src/lib.rs"]
 status = "partial-model (single task, forced legacy signals and group-exit decisions)"
 kconfig = ["CONFIG_X86_64"]
 evidence = ["docs/evidence/smp-locking/signal-order-20261231/", "docs/inventory/obligations/live-gp-termination.md"]
+
+[[unit]]
+id = "x86-init-elf-mappings"
+upstream = ["fs/binfmt_elf.c:362-458,517-548,622-640,1037-1246", "fs/exec.c:603-727", "arch/x86/include/asm/page_64_types.h:53-70", "arch/x86/entry/entry_64.S:87-170,686-714"]
+symbols = ["load_elf_phdrs", "elf_map", "elf_load", "load_elf_binary", "setup_arg_pages", "entry_SYSCALL_64"]
+rust = ["rust/fs/binfmt-elf/src/lib.rs", "rust/arch/x86/mm/src/init.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (prepare_init_mm, exec_init_file, syscall_entry, init_user_range, init_user_write)"]
+status = "partial-model (private static ELF pages, stack and supervisor copy aliases for BSP init. Eager allocation, shared entry image, no VMA or page cache integration)"
+kconfig = ["CONFIG_X86_64", "CONFIG_BINFMT_ELF", "CONFIG_MITIGATION_PAGE_TABLE_ISOLATION"]
+evidence = ["docs/evidence/smp-locking/init-elf-20261231/", "dist/build-record-init-elf-20261231.json"]

@@ -307,6 +307,8 @@ hang64:
     .globl syscall_entry
 syscall_entry:
     movq %rsp, {tss}+{sp2}(%rip)
+    movq {kernel_root}(%rip), %rsp
+    movq %rsp, %cr3
     movabsq $syscall_stack_top, %rsp
     pushq $0x2b
     pushq {tss}+{sp2}(%rip)
@@ -347,6 +349,8 @@ syscall_entry:
     popq %rcx
     popq %rdx
     popq %rsi
+    movq {user_root}(%rip), %rdi
+    movq %rdi, %cr3
     popq %rdi
     movq 32(%rsp), %rsp          # orig_ax, ip, cs, flags, sp
     sysretq
@@ -370,6 +374,9 @@ enter_user_mode:
     pushq   $0x202
     pushq   $0x33
     pushq   %rsi
+    movq {user_root}(%rip), %rax
+    movq %rax, %cr3
+    xor %eax, %eax
     iretq
 
     # get_gdtr(out): store the 10-byte GDTR at *out.
@@ -736,6 +743,8 @@ f21_trampoline_pgtable:
     .globl  f21_trampoline_end
 f21_trampoline_end:
 "#,
+    user_root = sym INIT_CR3,
+    kernel_root = sym SUPERVISOR_CR3,
     tss = sym HW_TSS,
     sp2 = const idt::tss::SP2,
     enosys = const kernel_syscall::ENOSYS,
@@ -879,7 +888,19 @@ f7c_irq_common:
     mov rdi, rsp
     mov rsi, [rsp+120]
     and rsp, -16
+    /* Switch before any device or allocator access. The saved
+       CR3 lives in a callee-saved register until the matching IRET. */
+    test byte ptr [rbp+136], 3  /* pt_regs.cs */
+    jz 2f
+    mov r12, cr3
+    mov rax, [rip + {kernel_root}]
+    mov cr3, rax
+2:
     call f7c_irq_entry
+    test byte ptr [rbp+136], 3
+    jz 3f
+    mov cr3, r12
+3:
     mov rsp, rbp
     pop r15
     pop r14
@@ -922,7 +943,19 @@ f7c_spurious_common:
     mov rdi, rsp
     mov rsi, [rsp+120]
     and rsp, -16
+    /* Switch before any device or allocator access. The saved
+       CR3 lives in a callee-saved register until the matching IRET. */
+    test byte ptr [rbp+136], 3  /* pt_regs.cs */
+    jz 2f
+    mov r12, cr3
+    mov rax, [rip + {kernel_root}]
+    mov cr3, rax
+2:
     call f7c_spurious_entry
+    test byte ptr [rbp+136], 3
+    jz 3f
+    mov cr3, r12
+3:
     mov rsp, rbp
     pop r15
     pop r14
@@ -941,7 +974,8 @@ f7c_spurious_common:
     pop rdi
     add rsp, 8
     iretq
-"#
+"#,
+    kernel_root = sym SUPERVISOR_CR3,
 );
 
 extern "C" {
@@ -38797,8 +38831,6 @@ static mut F26B_SOUND: sound_core::SoundCards = sound_core::SoundCards::new();
 /// bits 3-11 of the address field clear of reserved bits).
 #[repr(align(4096))]
 struct AlignedPd([u64; 512]);
-static mut USER_PD1: AlignedPd = AlignedPd([0; 512]);
-static mut USER_PD127: AlignedPd = AlignedPd([0; 512]);
 /// mark_rodata_ro's split PDs (arch/x86/mm/init_64.c:
 /// set_memory_ro/nx over 4 KiB pages) — one per huge
 /// PD entry overlapping the kernel image (2 on this
@@ -39517,7 +39549,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     F13_SYSTEM_RUNNING.store(true, core::sync::atomic::Ordering::SeqCst);
 
     // Run /init (init/main.c: run_init_process): load the
-    // initramfs /init ELF into the identity-mapped user
+    // initramfs /init ELF into the private user
     // address space and switch to ring 3. The init's own
     // write/reboot syscalls produce the closing lines;
     // the reboot handler exits QEMU via the debug port.
@@ -39659,20 +39691,23 @@ fn read_user_rlimit(ptr: *const u8) -> Result<(u64, u64), i64> {
     }
     // SAFETY: the complete native pair was validated above and may be
     // unaligned; the init task is the only active user task.
-    let current = unsafe { ptr.cast::<u64>().read_unaligned() };
-    let maximum = unsafe { ptr.add(8).cast::<u64>().read_unaligned() };
+    let current = unsafe { user_alias(ptr).cast::<u64>().read_unaligned() };
+    let maximum = unsafe { user_alias(ptr).add(8).cast::<u64>().read_unaligned() };
     Ok((current, maximum))
 }
 
 fn write_user_rlimit(ptr: *mut u8, current: u64, maximum: u64) -> i64 {
-    if ptr.is_null() || !init_user_range(ptr as usize, 16) {
+    if ptr.is_null() || !init_user_write(ptr as usize, 16) {
         return -(kernel_syscall::EFAULT as i64);
     }
     // SAFETY: the complete destination was validated above and may be
     // unaligned.  The two writes are the native little-endian rlimit pair.
     unsafe {
-        ptr.cast::<u64>().write_unaligned(current);
-        ptr.add(8).cast::<u64>().write_unaligned(maximum);
+        user_alias(ptr).cast::<u64>().write_unaligned(current);
+        user_alias(ptr)
+            .add(8)
+            .cast::<u64>()
+            .write_unaligned(maximum);
     }
     0
 }
@@ -39711,7 +39746,116 @@ struct InitSyscallSink {
     ioperm_changed: bool,
 }
 
-use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
+use arch_x86_mm::{
+    access_ok,
+    init::{self as init_mm, Frames, InitMm, MapError, Page},
+    USER_PTR_MAX,
+};
+
+static mut INIT_CR3: u64 = 0;
+static mut SUPERVISOR_CR3: u64 = 0;
+
+fn init_user_range(address: usize, len: usize) -> bool {
+    // SAFETY: the BSP publishes a permanent tree before ring 3. All
+    // syscalls run on the supervisor direct map with init stopped.
+    unsafe { init_mm::permits(INIT_CR3, address, len, false) }
+}
+
+fn init_user_write(address: usize, len: usize) -> bool {
+    // SAFETY: same stable tables as init_user_range, requiring RW throughout.
+    unsafe { init_mm::permits(INIT_CR3, address, len, true) }
+}
+
+// Form the supervisor address only for actual accesses, after checking
+// the original user range. Embedded user pointers retain their ABI values.
+fn user_alias<T>(ptr: *const T) -> *mut T {
+    (ptr as usize | init_mm::ALIAS) as *mut T
+}
+
+struct InitFrames;
+
+impl Frames for InitFrames {
+    fn allocate(&mut self) -> Option<&'static mut Page> {
+        // SAFETY: BSP alone builds the private tree, with interrupts off.
+        // No heap operation occurs while the buddy model is borrowed.
+        let (model, zones) = unsafe {
+            (
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>(),
+                &*core::ptr::addr_of!(F13_ZONELIST),
+            )
+        };
+        // mark_readonly retains only the low 4 GiB of the direct map.
+        let gfp = slub::sheaf::GFP_KERNEL | slub::gfp::GFP_DMA32 | slub::gfp::GFP_ZERO;
+        let ac = model.prepare_alloc_context(gfp);
+        let pfn = model
+            .alloc_pages_noprof(gfp, zones.as_slice(), 0, 0, &ac)
+            .unwrap_or_else(|err| panic_model_buddy_obj_fail(b"init-page", err))?;
+        let ptr = (pfn << 12) as *mut Page;
+        // SAFETY: newly referenced, page-aligned DMA32 frame, exclusively
+        // transferred to this tree. Initialize before creating a reference.
+        unsafe {
+            ptr.write_bytes(0, 1);
+            Some(&mut *ptr)
+        }
+    }
+
+    unsafe fn release(&mut self, page: &'static mut Page) {
+        let pfn = page as *mut Page as u64 >> 12;
+        // SAFETY: same boot owner. The private tree releases exactly its
+        // last reference and never touches this frame again.
+        let model = unsafe {
+            &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>()
+        };
+        if let Err(err) = model.free_page(pfn, 0) {
+            panic_model_buddy_obj_fail(b"init-page-free", err);
+        }
+    }
+}
+
+// setup_arg_pages expands the initial argument VMA by 128 KiB, below
+// the default soft limit. The bounded boot command line fits one page.
+const INIT_STACK_BYTES: usize = arch_x86_mm::PAGE_SIZE as usize + 131072;
+const INIT_STACK_BASE: usize = USER_PTR_MAX - INIT_STACK_BYTES;
+
+fn prepare_init_mm<'a>(
+    frames: &'a mut InitFrames,
+    plan: &fs_binfmt_elf::ElfPlan<'_>,
+) -> Result<InitMm<'a, InitFrames>, MapError> {
+    let mut mm = InitMm::new(frames)?;
+    // The linked entry, IRQ stubs, TSS, GDT and both kernel stacks
+    // reside inside the image. Keep these PMDs supervisor-only.
+    let first = core::ptr::addr_of!(ferrinux_text_start) as usize >> arch_x86_mm::PMD_SHIFT;
+    let end = core::ptr::addr_of!(ferrinux_image_end) as usize;
+    for index in first..end.div_ceil(arch_x86_mm::PMD_SIZE as usize) {
+        // SAFETY: mark_readonly installed the live first PD before exec.
+        let pmd = unsafe { (LIVE_PD_ADDR as *const u64).add(index).read_volatile() };
+        mm.share_pmd(index << arch_x86_mm::PMD_SHIFT, pmd)?;
+    }
+    for seg in plan.segments() {
+        if seg.vaddr >= USER_PTR_MAX as u64 || seg.mem_size > USER_PTR_MAX as u64 - seg.vaddr {
+            return Err(MapError::Invalid);
+        }
+    }
+    for page in plan.load_pages() {
+        let address = page.address as usize;
+        if address >= INIT_STACK_BASE || address == 0 {
+            return Err(MapError::Conflict);
+        }
+        mm.map(
+            address,
+            page.bytes,
+            page.flags & fs_binfmt_elf::PF_W != 0,
+            page.flags & fs_binfmt_elf::PF_X != 0,
+            page.flags & fs_binfmt_elf::PF_R != 0,
+        )?;
+    }
+    for address in (INIT_STACK_BASE..USER_PTR_MAX).step_by(4096) {
+        mm.map(address, &[], true, plan.executable_stack, true)?;
+    }
+    Ok(mm)
+}
+
 use net_core::netlink::{Iovec, MsgHdr, SockAddrNl, SocketTimeval};
 
 /// Single-segment `import_ubuf` source.  Range validation happens at import;
@@ -39770,7 +39914,11 @@ impl net_core::netlink::MessageSource for SingleBufferMessage {
         // PMD is disjoint from the kernel destination, and the single stopped
         // task keeps both extents stable during the copy.
         unsafe {
-            core::ptr::copy_nonoverlapping(self.base.add(offset), out.as_mut_ptr(), out.len());
+            core::ptr::copy_nonoverlapping(
+                user_alias(source as *const u8),
+                out.as_mut_ptr(),
+                out.len(),
+            );
         }
         Ok(())
     }
@@ -39789,7 +39937,7 @@ impl net_core::netlink::MessageSink for SingleBufferMessage {
         if bytes.is_empty() {
             return Ok(());
         }
-        if !init_user_range(self.base as usize, bytes.len()) {
+        if !init_user_write(self.base as usize, bytes.len()) {
             return Err(net_core::netlink::EFAULT);
         }
         // SAFETY: `bytes` is an initialized kernel slice and the destination
@@ -39797,13 +39945,13 @@ impl net_core::netlink::MessageSink for SingleBufferMessage {
         // is disjoint from that slice, and the single stopped task keeps both
         // extents stable.
         unsafe {
-            core::ptr::copy_nonoverlapping(bytes.as_ptr(), self.base as *mut u8, bytes.len());
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(self.base), bytes.len());
         }
         Ok(())
     }
 }
 
-/// User iovec iterator.  The records remain in the init task's identity-mapped
+/// User iovec iterator.  The records remain in the init task's private
 /// user PMDs; net-core sees only the safe MessageSource/MessageSink APIs.
 struct ImportedMessage {
     iov: *const Iovec,
@@ -39817,7 +39965,7 @@ impl ImportedMessage {
         // the complete iovec array and access_ok extents.  The init task is
         // stopped in this syscall, so the records cannot be replaced during
         // the call.
-        unsafe { self.iov.add(index).read_unaligned() }
+        unsafe { user_alias(self.iov).add(index).read_unaligned() }
     }
 
     /// Import the iovec array, validate access_ok extents, and compute the
@@ -39910,7 +40058,7 @@ impl net_core::netlink::MessageSource for ImportedMessage {
             // stopped task keeps both extents stable for this copy.
             unsafe {
                 core::ptr::copy_nonoverlapping(
-                    iov.base.wrapping_add(skip),
+                    user_alias(source as *const u8),
                     out.as_mut_ptr().wrapping_add(written),
                     take,
                 );
@@ -39949,7 +40097,7 @@ impl net_core::netlink::MessageSink for ImportedMessage {
                 continue;
             }
             let take = core::cmp::min(bytes.len() - written, effective);
-            if !init_user_range(iov.base as usize, take) {
+            if !init_user_write(iov.base as usize, take) {
                 return Err(net_core::netlink::EFAULT);
             }
             // SAFETY: inspect_metadata() validated the iovec array.  Each
@@ -39959,7 +40107,7 @@ impl net_core::netlink::MessageSink for ImportedMessage {
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     bytes.as_ptr().wrapping_add(written),
-                    iov.base,
+                    user_alias(iov.base),
                     take,
                 );
             }
@@ -39988,7 +40136,7 @@ impl InitSyscallSink {
             }
             // SAFETY: access_ok and init_user_range validated this exact byte;
             // the init task is stopped and cannot change its mappings here.
-            let byte = unsafe { current.read() };
+            let byte = unsafe { user_alias(current).read() };
             if byte == 0 {
                 return Ok(index);
             }
@@ -40169,10 +40317,10 @@ impl InitSyscallSink {
         if !init_user_range(message as usize, core::mem::size_of::<MsgHdr>()) {
             return Err(fault);
         }
-        // SAFETY: run_init maps both user PMDs RW. The only user task is
+        // SAFETY: the entire header is readable. The only user task is
         // stopped in this syscall. Integer and raw pointer fields accept all
         // bit patterns. Snapshot records before any aliasing output.
-        let hdr = unsafe { message.cast::<MsgHdr>().read_unaligned() };
+        let hdr = unsafe { user_alias(message).cast::<MsgHdr>().read_unaligned() };
         if !hdr.name.is_null() && (hdr.namelen as i32) < 0 {
             return Err(i64::from(net_core::uevent::EINVAL));
         }
@@ -40209,19 +40357,22 @@ impl InitSyscallSink {
         }
         // SAFETY: the four-byte length field was checked above; user pointers
         // may be unaligned, and the init task is the only active task.
-        let len = unsafe { address_len.read_unaligned() };
+        let len = unsafe { user_alias(address_len).read_unaligned() };
         if len < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
         let copied = (len as usize).min(core::mem::size_of::<SockAddrNl>());
+        if !init_user_write(address_len as usize, 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
         // SAFETY: the same checked length field is writable by the single init
         // task.  This write deliberately precedes the address copy, as in
         // move_addr_to_user, and remains visible if that copy faults.
         unsafe {
-            address_len.write_unaligned(core::mem::size_of::<SockAddrNl>() as i32);
+            user_alias(address_len).write_unaligned(core::mem::size_of::<SockAddrNl>() as i32);
         }
         if copied != 0 {
-            if !init_user_range(address as usize, copied) {
+            if !init_user_write(address as usize, copied) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: `name` is an initialized 12-byte C record, `copied` is at
@@ -40230,7 +40381,7 @@ impl InitSyscallSink {
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     (name as *const SockAddrNl).cast::<u8>(),
-                    address,
+                    user_alias(address),
                     copied,
                 );
             }
@@ -40291,7 +40442,7 @@ impl InitSyscallSink {
             }
             // SAFETY: the common four-byte value was checked above and may be
             // unaligned.  The credential producer is immutable in this era.
-            let value = unsafe { optval.read_unaligned() } as i32;
+            let value = unsafe { user_alias(optval).read_unaligned() } as i32;
             // SAFETY: the sole BSP init syscall owner; only the selected
             // socket's credential-checked state is changed, with no callback
             // reentry.
@@ -40337,7 +40488,7 @@ impl InitSyscallSink {
             // SAFETY: the complete native timeval was checked above; the
             // pointer may be unaligned and the init task is the only syscall
             // owner at this point.
-            let tv = unsafe { optval.cast::<SocketTimeval>().read_unaligned() };
+            let tv = unsafe { user_alias(optval).cast::<SocketTimeval>().read_unaligned() };
             // SAFETY: the sole BSP init syscall owner; this commits only the
             // selected socket's timeout before any warning is emitted.
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
@@ -40362,7 +40513,7 @@ impl InitSyscallSink {
             }
             // SAFETY: the first word was checked above; the init task is the
             // only active task and the pointer may be unaligned.
-            let first = unsafe { optval.read_unaligned() } as i32;
+            let first = unsafe { user_alias(optval).read_unaligned() } as i32;
             let mut value = if first as u32 == u32::MAX {
                 u64::MAX
             } else {
@@ -40375,7 +40526,7 @@ impl InitSyscallSink {
                 // SAFETY: the complete eight-byte record was checked above;
                 // the init task is the only active task and the pointer may be
                 // unaligned. No socket state changes before this second import.
-                value = unsafe { optval.cast::<u64>().read_unaligned() };
+                value = unsafe { user_alias(optval).cast::<u64>().read_unaligned() };
             }
             // SAFETY: the sole BSP init syscall owner; this updates only the
             // socket's pacing state and does not reenter a callback.
@@ -40397,7 +40548,7 @@ impl InitSyscallSink {
                 }
                 // SAFETY: the first four bytes were checked above; the pointer
                 // may be unaligned and the init task is the only active task.
-                let _ = unsafe { optval.read_unaligned() };
+                let _ = unsafe { user_alias(optval).read_unaligned() };
                 return i64::from(net_core::uevent::EINVAL);
             }
             if !init_user_range(optval as usize, 8) {
@@ -40405,7 +40556,11 @@ impl InitSyscallSink {
             }
             // SAFETY: the complete two-word record was checked above; the init
             // task is the only active task and the pointer may be unaligned.
-            let option = unsafe { optval.cast::<net_core::netlink::Linger>().read_unaligned() };
+            let option = unsafe {
+                user_alias(optval)
+                    .cast::<net_core::netlink::Linger>()
+                    .read_unaligned()
+            };
             // SAFETY: the sole BSP init syscall owner; this updates only the
             // socket's linger state and does not reenter a callback.
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
@@ -40466,7 +40621,7 @@ impl InitSyscallSink {
             }
             // SAFETY: the four-byte option value was checked above; the init
             // task is the only active task and the pointer may be unaligned.
-            let value = unsafe { optval.read_unaligned() } as i32;
+            let value = unsafe { user_alias(optval).read_unaligned() } as i32;
             // SAFETY: the sole BSP init syscall owner; this option updates only
             // the bounded socket model and does not reenter a callback.
             let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
@@ -40484,7 +40639,7 @@ impl InitSyscallSink {
             }
             // SAFETY: the four-byte option value was checked above; the init
             // task is the only active task and the pointer may be unaligned.
-            unsafe { optval.read_unaligned() }
+            unsafe { user_alias(optval).read_unaligned() }
         } else {
             0
         };
@@ -40517,7 +40672,7 @@ impl InitSyscallSink {
         }
         // SAFETY: the four-byte length was checked above; the init task is the
         // only active task and the pointer may be unaligned.
-        let len = unsafe { optlen.read_unaligned() };
+        let len = unsafe { user_alias(optlen).read_unaligned() };
         if len < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
@@ -40533,19 +40688,19 @@ impl InitSyscallSink {
                     // sockptr_to_sockopt has already imported optlen.  The
                     // outer getsockopt path writes it back after callback
                     // errors too, and a failed length write takes precedence.
-                    if !init_user_range(optlen as usize, 4) {
+                    if !init_user_write(optlen as usize, 4) {
                         return -i64::from(kernel_syscall::EFAULT);
                     }
                     // SAFETY: the length field was checked above; the init
                     // task is the only active task and the pointer may be
                     // unaligned.
-                    unsafe { optlen.write_unaligned(len) };
+                    unsafe { user_alias(optlen).write_unaligned(len) };
                     return i64::from(error);
                 }
             };
             let mut result = 0;
             if option.copy_len != 0 {
-                if !init_user_range(optval as usize, option.copy_len) {
+                if !init_user_write(optval as usize, option.copy_len) {
                     result = -i64::from(kernel_syscall::EFAULT);
                 } else {
                     // SAFETY: `option.bytes` contains at least `copy_len`
@@ -40555,7 +40710,7 @@ impl InitSyscallSink {
                     unsafe {
                         core::ptr::copy_nonoverlapping(
                             option.bytes.as_ptr(),
-                            optval,
+                            user_alias(optval),
                             option.copy_len,
                         )
                     };
@@ -40565,13 +40720,13 @@ impl InitSyscallSink {
             // before copying.  do_sock_getsockopt writes it back even when the
             // data copy fails; short buffers perform no data access and still
             // report that required size.
-            if !init_user_range(optlen as usize, 4) {
+            if !init_user_write(optlen as usize, 4) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the length field was checked again immediately before
             // this unaligned write.  The bounded list result is at most four
             // bytes, so the conversion is exact.
-            unsafe { optlen.write_unaligned(option.required_len as i32) };
+            unsafe { user_alias(optlen).write_unaligned(option.required_len as i32) };
             return result;
         }
         if level == net_core::netlink::SOL_NETLINK
@@ -40582,12 +40737,12 @@ impl InitSyscallSink {
             if len < 4 {
                 // The flag callback rejects a short input before replacing
                 // opt->optlen; the outer path writes the original length back.
-                if !init_user_range(optlen as usize, 4) {
+                if !init_user_write(optlen as usize, 4) {
                     return -i64::from(kernel_syscall::EFAULT);
                 }
                 // SAFETY: the length field was checked above; the init task is
                 // the only active task and the pointer may be unaligned.
-                unsafe { optlen.write_unaligned(len) };
+                unsafe { user_alias(optlen).write_unaligned(len) };
                 return i64::from(net_core::uevent::EINVAL);
             }
             // SAFETY: the sole BSP init syscall owner; this reads only the
@@ -40596,33 +40751,33 @@ impl InitSyscallSink {
             let value = match netlinks.user_netlink_flag(fd, level, optname) {
                 Ok(value) => value,
                 Err(error) => {
-                    if !init_user_range(optlen as usize, 4) {
+                    if !init_user_write(optlen as usize, 4) {
                         return -i64::from(kernel_syscall::EFAULT);
                     }
                     // SAFETY: the length field was checked above and may be
                     // unaligned; write back the imported value after the error.
-                    unsafe { optlen.write_unaligned(len) };
+                    unsafe { user_alias(optlen).write_unaligned(len) };
                     return i64::from(error);
                 }
             };
             let bytes = value.to_le_bytes();
             let mut result = 0;
-            if !init_user_range(optval as usize, 4) {
+            if !init_user_write(optval as usize, 4) {
                 result = -i64::from(kernel_syscall::EFAULT);
             } else {
                 // SAFETY: `bytes` is an initialized four-byte snapshot, the
                 // destination extent was checked immediately before this copy,
                 // and the user mapping is disjoint from the kernel snapshot.
-                unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), optval, 4) };
+                unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(optval), 4) };
             }
             // The flag callback sets opt->optlen to four before copying.  The
             // outer path writes that value back even after a data fault.
-            if !init_user_range(optlen as usize, 4) {
+            if !init_user_write(optlen as usize, 4) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the length field was checked again immediately before
             // this unaligned write; four is the exact flag record size.
-            unsafe { optlen.write_unaligned(4) };
+            unsafe { user_alias(optlen).write_unaligned(4) };
             return result;
         }
         if level != net_core::netlink::SOL_SOCKET {
@@ -40644,22 +40799,28 @@ impl InitSyscallSink {
             };
             let copied = (len as usize).min(option.len);
             if copied != 0 {
-                if !init_user_range(optval as usize, copied) {
+                if !init_user_write(optval as usize, copied) {
                     // sk_getsockopt returns before its lenout write on a data
                     // fault; the imported optlen remains unchanged.
                     return -i64::from(kernel_syscall::EFAULT);
                 }
                 // SAFETY: `option.bytes` is initialized for all 16 bytes and
                 // the destination extent was checked immediately above.
-                unsafe { core::ptr::copy_nonoverlapping(option.bytes.as_ptr(), optval, copied) };
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        option.bytes.as_ptr(),
+                        user_alias(optval),
+                        copied,
+                    )
+                };
             }
             let out_len = copied as i32;
-            if !init_user_range(optlen as usize, 4) {
+            if !init_user_write(optlen as usize, 4) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the length was checked again immediately before this
             // unaligned write, after the value copy as in sk_getsockopt.
-            unsafe { optlen.write_unaligned(out_len) };
+            unsafe { user_alias(optlen).write_unaligned(out_len) };
             return 0;
         }
         if optname == net_core::netlink::SO_PEERNAME {
@@ -40672,7 +40833,7 @@ impl InitSyscallSink {
             };
             let copied = option.copy_len;
             if copied != 0 {
-                if !init_user_range(optval as usize, copied) {
+                if !init_user_write(optval as usize, copied) {
                     return -i64::from(kernel_syscall::EFAULT);
                 }
                 // SAFETY: `option.address` is an initialized 12-byte C record,
@@ -40682,19 +40843,19 @@ impl InitSyscallSink {
                 unsafe {
                     core::ptr::copy_nonoverlapping(
                         (&option.address as *const SockAddrNl).cast::<u8>(),
-                        optval,
+                        user_alias(optval),
                         copied,
                     )
                 };
             }
             // SO_PEERNAME writes the imported length only after a successful
             // value copy.  Overlong and fault exits leave it unchanged.
-            if !init_user_range(optlen as usize, 4) {
+            if !init_user_write(optlen as usize, 4) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the length field was checked again immediately before
             // this unaligned write; the imported value is preserved on success.
-            unsafe { optlen.write_unaligned(len) };
+            unsafe { user_alias(optlen).write_unaligned(len) };
             return 0;
         }
         // SAFETY: the sole BSP init syscall owner; resolving the option does not
@@ -40711,20 +40872,22 @@ impl InitSyscallSink {
         };
         let copied = (len as usize).min(option.len);
         if copied != 0 {
-            if !init_user_range(optval as usize, copied) {
+            if !init_user_write(optval as usize, copied) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: `option.bytes` is initialized for `option.len` bytes and
             // the destination extent was checked immediately before this copy.
-            unsafe { core::ptr::copy_nonoverlapping(option.bytes.as_ptr(), optval, copied) };
+            unsafe {
+                core::ptr::copy_nonoverlapping(option.bytes.as_ptr(), user_alias(optval), copied)
+            };
         }
         let out_len = copied as i32;
-        if !init_user_range(optlen as usize, 4) {
+        if !init_user_write(optlen as usize, 4) {
             return -i64::from(kernel_syscall::EFAULT);
         }
         // SAFETY: the length field was checked again immediately before this
         // unaligned write, after the value copy as in `sk_getsockopt`.
-        unsafe { optlen.write_unaligned(out_len) };
+        unsafe { user_alias(optlen).write_unaligned(out_len) };
         0
     }
 
@@ -40770,7 +40933,7 @@ impl InitSyscallSink {
             }
             // SAFETY: the complete C record was checked above and may be
             // unaligned; the init task is the only active task.
-            unsafe { addr.cast::<SockAddrNl>().read_unaligned() }
+            unsafe { user_alias(addr).cast::<SockAddrNl>().read_unaligned() }
         };
         if flags as i32 & net_core::netlink::MSG_OOB != 0 {
             return i64::from(net_core::uevent::EOPNOTSUPP);
@@ -40858,7 +41021,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if take == 0 {
             return 0;
         }
-        if !access_ok(buf as usize, take) || !init_user_range(buf as usize, take) {
+        if !access_ok(buf as usize, take) || !init_user_write(buf as usize, take) {
             return -i64::from(kernel_syscall::EFAULT);
         }
         let Some(start) = file.offset.checked_add(open.pos) else {
@@ -40885,7 +41048,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         // SAFETY: the source is an initialized archive slice and the destination
         // extent was validated above. The init user PMDs are disjoint from the
         // kernel archive, and the stopped task cannot change either extent.
-        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), buf, take) };
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(buf), take) };
         // SAFETY: the descriptor was reserved before the copy and no callback
         // or other task can close it in between.
         let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
@@ -40947,7 +41110,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         };
         if out.is_null()
             || !access_ok(out as usize, kernel_syscall::USER_STAT_SIZE)
-            || !init_user_range(out as usize, kernel_syscall::USER_STAT_SIZE)
+            || !init_user_write(out as usize, kernel_syscall::USER_STAT_SIZE)
         {
             return -i64::from(kernel_syscall::EFAULT);
         }
@@ -40955,7 +41118,11 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         // SAFETY: USER_STAT_SIZE and the x86-64 layout were checked above. The
         // value is fully initialized by UserStat::zeroed, including padding;
         // write_unaligned also permits the user's natural alignment.
-        unsafe { out.cast::<kernel_syscall::UserStat>().write_unaligned(stat) };
+        unsafe {
+            user_alias(out)
+                .cast::<kernel_syscall::UserStat>()
+                .write_unaligned(stat)
+        };
         0
     }
 
@@ -40970,9 +41137,9 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             }
             // Raw serial output (no printk timestamp): the init's
             // FERRINUX-INIT lines are plain userspace writes.
-            // SAFETY: user buffer in the identity-mapped space; the init
+            // SAFETY: user buffer in the checked supervisor alias; the init
             // writes static string literals.
-            let bytes = unsafe { core::slice::from_raw_parts(buf, count) };
+            let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
             for &c in bytes {
                 serial_putc(c);
             }
@@ -41003,7 +41170,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         // SAFETY: the complete user extent was validated above. The init user
         // mapping is disjoint from the kernel archive and metadata tables, and
         // the stopped task cannot change it during this copy.
-        let bytes = unsafe { core::slice::from_raw_parts(buf, count) };
+        let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
         if let Err(error) = Self::write_data(file.inode_id, pos, bytes) {
             return error as i64;
         }
@@ -41025,8 +41192,8 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
         // SAFETY: the complete 16-byte user timespec was validated above and
         // may be unaligned; the init task is the only active user task.
-        let sec = unsafe { req.cast::<i64>().read_unaligned() };
-        let nsec = unsafe { req.add(8).cast::<i64>().read_unaligned() };
+        let sec = unsafe { user_alias(req).cast::<i64>().read_unaligned() };
+        let nsec = unsafe { user_alias(req).add(8).cast::<i64>().read_unaligned() };
         if sec < 0 || nsec < 0 || nsec >= 1_000_000_000 {
             return -i64::from(kernel_syscall::EINVAL);
         }
@@ -41091,7 +41258,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             return i64::from(net_core::uevent::EINVAL);
         }
         // SAFETY: checked mapped bytes, unaligned integer-only C record.
-        let address = unsafe { address.cast::<SockAddrNl>().read_unaligned() };
+        let address = unsafe { user_alias(address).cast::<SockAddrNl>().read_unaligned() };
         // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         netlinks
@@ -41146,7 +41313,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
         // SAFETY: the address family is the first field of every supported
         // sockaddr and the complete record is mapped for this short read.
-        let family = unsafe { address.cast::<u16>().read_unaligned() };
+        let family = unsafe { user_alias(address).cast::<u16>().read_unaligned() };
         // SAFETY: sole BSP init syscall owner.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
         if family == net_core::netlink::AF_UNSPEC as u16 {
@@ -41164,7 +41331,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             return i64::from(net_core::uevent::EINVAL);
         }
         // SAFETY: checked mapped bytes, unaligned integer-only C record.
-        let address = unsafe { address.cast::<SockAddrNl>().read_unaligned() };
+        let address = unsafe { user_alias(address).cast::<SockAddrNl>().read_unaligned() };
         netlinks
             .user_connect(fd, address)
             .map_or_else(i64::from, |()| 0)
@@ -41194,7 +41361,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 return i64::from(net_core::uevent::EINVAL);
             }
             // SAFETY: same checked record as bind.
-            unsafe { hdr.name.cast::<SockAddrNl>().read_unaligned() }
+            unsafe { user_alias(hdr.name).cast::<SockAddrNl>().read_unaligned() }
         };
         if flags as i32 & net_core::netlink::MSG_OOB != 0 || hdr.controllen != 0 {
             return i64::from(net_core::uevent::EOPNOTSUPP);
@@ -41258,7 +41425,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(result) => result,
             Err(error) => return i64::from(error),
         };
-        let out = message.cast::<MsgHdr>().cast_mut();
+        let out = user_alias(message).cast::<MsgHdr>();
         if !hdr.name.is_null() {
             let source = SockAddrNl {
                 pid: result.message.portid,
@@ -41266,16 +41433,19 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 ..SockAddrNl::kernel()
             };
             let len = core::mem::size_of::<SockAddrNl>();
-            // SAFETY: imported RW header. move_addr_to_user reads the
+            // SAFETY: imported readable header. move_addr_to_user reads the
             // length after data copy, even for overlapping user buffers.
             let capacity = unsafe { core::ptr::addr_of!((*out).namelen).read_unaligned() } as i32;
             if capacity < 0 {
                 return i64::from(net_core::uevent::EINVAL);
             }
+            if !init_user_write(message as usize + core::mem::offset_of!(MsgHdr, namelen), 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
             // SAFETY: same header, report full size even on short copies.
             unsafe { core::ptr::addr_of_mut!((*out).namelen).write_unaligned(len as u32) };
             let copied = len.min(capacity as usize);
-            if !init_user_range(hdr.name as usize, copied) {
+            if !init_user_write(hdr.name as usize, copied) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: sockaddr_nl has no implicit padding and the mapped
@@ -41284,7 +41454,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
                 unsafe {
                     core::ptr::copy_nonoverlapping(
                         core::ptr::from_ref(&source).cast::<u8>(),
-                        hdr.name,
+                        user_alias(hdr.name),
                         copied,
                     )
                 };
@@ -41294,9 +41464,21 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if result.truncated {
             output_flags |= net_core::netlink::MSG_TRUNC;
         }
-        // SAFETY: imported RW header. No ancillary data was delivered.
+        if !init_user_write(message as usize + core::mem::offset_of!(MsgHdr, flags), 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: checked flags destination. No ancillary data was delivered.
         unsafe {
             core::ptr::addr_of_mut!((*out).flags).write_unaligned(output_flags);
+        }
+        if !init_user_write(
+            message as usize + core::mem::offset_of!(MsgHdr, controllen),
+            core::mem::size_of::<usize>(),
+        ) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: the control length is writable through the same alias.
+        unsafe {
             core::ptr::addr_of_mut!((*out).controllen).write_unaligned(0);
         }
         result.return_len as i64
@@ -41591,7 +41773,7 @@ pub unsafe extern "C" fn syscall_dispatch_struct(regs: *mut [u64; 21]) {
 
 fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
     if nr == kernel_syscall::SYS_UNAME
-        && !init_user_range(args[0] as usize, kernel_syscall::UTSNAME_SIZE)
+        && !init_user_write(args[0] as usize, kernel_syscall::UTSNAME_SIZE)
     {
         return -i64::from(kernel_syscall::EFAULT);
     }
@@ -41602,11 +41784,11 @@ fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
         args,
         &mut sink,
         &mut |p, bytes| {
-            if !access_ok(p as usize, bytes.len()) || !init_user_range(p as usize, bytes.len()) {
+            if !access_ok(p as usize, bytes.len()) || !init_user_write(p as usize, bytes.len()) {
                 return -(kernel_syscall::EFAULT as i64);
             }
-            // SAFETY: identity-mapped user buffer.
-            unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len()) };
+            // SAFETY: the supervisor alias covers the checked writable pages.
+            unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(p), bytes.len()) };
             0
         },
         &mut iopl_out,
@@ -41957,7 +42139,7 @@ fn exec_init_file<'a>(
         envc += 1;
     }
     // prepare_bprm_creds -> bprm_creds_from_file -> set_cred_ucounts ->
-    // commit_creds precedes ELF setup and create_elf_tables.  Save secureexec
+    // commit_creds precedes page-table publication and create_elf_tables. Save secureexec
     // before the commit, then construct auxv from the committed credential.
     // All errors before this point leave the old credential and memory setup
     // untouched; later stack failures are past the exec point of no return.
@@ -41967,84 +42149,67 @@ fn exec_init_file<'a>(
         Err(error) => return Err(exec_prepare_error(error)),
     };
     let secure = exec_creds.secure();
-    if let Err(error) = exec_creds.commit() {
-        return Err(exec_commit_error(error));
-    }
-    for seg in plan.segments[..plan.n_segments].iter().flatten() {
-        // SAFETY: vaddr is in the identity-mapped 2 MiB
-        // page range (US=1); the segment fits the file.
-        unsafe {
-            let dst = seg.vaddr as *mut u8;
-            core::ptr::copy_nonoverlapping(
-                elf_bytes.as_ptr().add(seg.file_offset as usize),
-                dst,
-                seg.file_size as usize,
-            );
-            if seg.mem_size > seg.file_size {
-                core::ptr::write_bytes(
-                    dst.add(seg.file_size as usize),
-                    0,
-                    (seg.mem_size - seg.file_size) as usize,
-                );
+    // The sole init task owns the new tree on success. Allocation failure
+    // or credential rejection drops the unpublished frames before fallback.
+    let enabled = f7c_irqs_enabled();
+    // SAFETY: BSP boot context. Restore IF on every returning path.
+    unsafe { f7c_cli() };
+    let mut frames = InitFrames;
+    let prepared = prepare_init_mm(&mut frames, &plan)
+        .map_err(|err| match err {
+            MapError::NoMemory => -fs_binfmt_elf::ENOMEM,
+            MapError::Invalid => -fs_binfmt_elf::EINVAL,
+            MapError::Conflict => -17, // EEXIST
+        })
+        .and_then(|mm| {
+            exec_creds.commit().map_err(exec_commit_error)?;
+            Ok(mm)
+        });
+    let mm = match prepared {
+        Ok(mm) => mm,
+        Err(error) => {
+            if enabled {
+                // SAFETY: interrupts were enabled before this transaction.
+                unsafe { f7c_sti() };
+            }
+            return Err(error);
+        }
+    };
+    // SAFETY: BSP is the sole writer before first ring-3 entry. The upper
+    // half was cleared in mark_readonly. Share immutable tables at the
+    // supervisor alias and retain the current direct map on kernel entry.
+    unsafe {
+        let upper = &mut *core::ptr::addr_of_mut!(NEW_PML4.0)
+            .cast::<u64>()
+            .add(256)
+            .cast::<[u64; 256]>();
+        INIT_CR3 = mm.publish(upper);
+        SUPERVISOR_CR3 = read_cr3();
+        // Keep private translations local to each root. Clear the
+        // bootstrap global bit on the four live direct-map directories
+        // and invalidate any cached global translations before restoring
+        // the prior PGE state. Split image PTEs already lack GLOBAL.
+        for index in 0..4 * 512 {
+            let entry = (LIVE_PD_ADDR as *mut u64).add(index);
+            let value = entry.read_volatile();
+            if value & arch_x86_mm::PTE_PS != 0 {
+                entry.write_volatile(value & !(1 << 8));
             }
         }
+        let cr4 = f16b_read_cr4();
+        f16b_write_cr4(cr4 & !(1 << 7));
+        reload_cr3();
+        f16b_write_cr4(cr4);
     }
-    // Split the ELF page (PD index 1) and the stack page
-    // (PD index 127) from 2 MiB huge pages into 4 KiB
-    // pages with explicit user flags, so ring-3 fetch
-    // and stack writes do not depend on the huge-page
-    // entry's US handling.
-    unsafe {
-        // SAFETY: the PD array address recorded by
-        // mark_readonly (CR3 now points at its fresh
-        // PML4, so cr3+0x2000 no longer applies).
-        // (A hardcoded base here previously edited the
-        // PDPT instead of the PD — the splits never
-        // took effect and ring 3 rode the huge pages.)
-        let pd = LIVE_PD_ADDR as *mut u64;
-        // PD[1] -> USER_PD1 (4 KiB pages for 0x200000..).
-        // write_bytes counts in ELEMENTS (u64 here): 512,
-        // not 512*8 — the byte-count form zeroed 32 KiB
-        // and wiped IDT_TABLE (0x12fa850, 0x1850 past
-        // USER_PD1's end), making the next timer IRQ
-        // #GP on gate use (measured ~40% of boots).
-        core::ptr::write_bytes(USER_PD1.0.as_mut_ptr(), 0, 512);
-        for i in 0..512u64 {
-            let phys = 0x200000 + i * 4096;
-            let flags = 0x7u64; // P | RW | US
-            *USER_PD1.0.get_unchecked_mut(i as usize) = phys | flags;
-        }
-        *pd.add(INIT_ELF_PMD) = USER_PD1.0.as_ptr() as u64 | 0x7;
-        // PD[127] -> USER_PD127 (stack page 0xFE00000..).
-        core::ptr::write_bytes(USER_PD127.0.as_mut_ptr(), 0, 512);
-        for i in 0..512u64 {
-            let phys = 0xFE00000 + i * 4096;
-            let flags = 0x7u64; // P | RW | US
-            *USER_PD127.0.get_unchecked_mut(i as usize) = phys | flags;
-        }
-        *pd.add(INIT_STACK_PMD) = USER_PD127.0.as_ptr() as u64 | 0x7;
-        // The upper-level reserved bits were already
-        // cleared by mark_readonly's fresh-root
-        // switch; only the PD entries changed here.
-        // Full TLB flush via CR3 reload: upper-level
-        // entry edits need it (invlpg only drops one leaf).
-        unsafe { reload_cr3() };
-    }
-    // User stack: top of the identity-mapped 0x10000000
-    // 2 MiB page (16 KiB stack region at its end).
-    const USER_STACK_TOP: u64 = 0x10000000;
-    const USER_STACK_SIZE: usize = 16384;
-    // SAFETY: identity-mapped, sole accessor.
+    // SAFETY: the contiguous stack addresses have fresh exclusive
+    // backing, writable through the supervisor alias until ring-3 entry.
     let stack_slice = unsafe {
-        core::slice::from_raw_parts_mut(
-            (USER_STACK_TOP - USER_STACK_SIZE as u64) as *mut u8,
-            USER_STACK_SIZE,
-        )
+        core::slice::from_raw_parts_mut(user_alias(INIT_STACK_BASE as *const u8), INIT_STACK_BYTES)
     };
     let aux = f_initial_stack_aux(init_path, secure);
     let rsp = match fs_binfmt_elf::build_initial_stack_with_aux(
         stack_slice,
-        USER_STACK_TOP,
+        USER_PTR_MAX as u64,
         &plan,
         &argv[..argc],
         &envp[..envc],
