@@ -338,6 +338,28 @@ fn console_transcript_prefix_once() {
     assert!(con2.writer.0.is_empty());
 }
 
+/// Deferred records remain queued until the next real console flush,
+/// then appear in ring order with subsequent records.
+#[test]
+fn deferred_store_flushes_in_ring_order() {
+    let (mut d, mut ds, mut is) = static_ring();
+    let mut rb = full_ring(&mut d, &mut ds, &mut is);
+    let mut con = Console::new(Sink(Vec::new()));
+    vprintk_deferred_store(&mut rb, 0, b"reset\n").unwrap();
+    vprintk_store(&mut rb, 0, KERN_WARNING, 0, 0, b"current\n").unwrap();
+    assert!(con.writer.0.is_empty());
+    console_flush(&mut rb, &mut con, &LogConsoleCfg::default());
+    assert_eq!(
+        String::from_utf8(con.writer.0).unwrap(),
+        "[    0.000000] reset\n[    0.000000] current\n"
+    );
+    assert_eq!(con.seq, 2);
+    let mut con2 = Console::new(Sink(Vec::new()));
+    con2.seq = con.seq;
+    console_flush(&mut rb, &mut con2, &LogConsoleCfg::default());
+    assert!(con2.writer.0.is_empty());
+}
+
 /// setup_log_buf decisions: the default 4-CPU boot takes the no-
 /// resize path; large CPU counts resize; `log_buf_len=` values.
 #[test]

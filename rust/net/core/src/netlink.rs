@@ -11,6 +11,8 @@ use fs_core::permission::UserNamespace;
 /// `AF_UNSPEC` and `AF_NETLINK/PF_NETLINK` from the pinned UAPI.
 pub const AF_UNSPEC: u32 = 0;
 pub const AF_NETLINK: u32 = 16;
+/// `NETLINK_ROUTE` from the pinned UAPI.
+pub const NETLINK_ROUTE: u32 = 0;
 /// `SOL_SOCKET` and the bounded generic socket options from the pinned UAPI.
 pub const SOL_SOCKET: u32 = 1;
 pub const SO_DEBUG: u32 = 1;

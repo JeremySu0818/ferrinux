@@ -22,8 +22,10 @@
 
 use crate::genetlink::{GenlFamily, GenlRegistry};
 use crate::netlink::{UserNetlinkSocket, MAX_USER_SOCKETS};
+use crate::rtnetlink::{DeviceRegistry, RouteEvent};
 use crate::socket::{NetProtoFamily, SocketCore, PF_INET6, PF_PACKET};
 use crate::uevent::{UeventListener, AUTOBIND_ROVER_START, MAX_UEVENT_LISTENERS};
+use alloc::vec::Vec;
 
 pub const EINVAL: i32 = 22;
 pub const ENOMEM: i32 = 12;
@@ -116,6 +118,12 @@ pub struct NetlinkSockets {
     pub uevent_listeners: [Option<UeventListener>; MAX_UEVENT_LISTENERS],
     /// Userspace netlink sockets and their fd-to-listener bindings.
     pub user_sockets: [Option<UserNetlinkSocket>; MAX_USER_SOCKETS],
+    /// Real network-device records used by the bounded route producer.
+    pub devices: DeviceRegistry,
+    /// Dynamically owned route ACK messages, queued per userspace fd.
+    pub route_acks: [Option<Vec<Vec<u8>>>; MAX_USER_SOCKETS],
+    /// Route warning/reset events awaiting the payload's printk adapter.
+    pub route_events: Vec<RouteEvent>,
     /// Deliveries dropped because a subscribed queue was full.
     pub uevent_dropped: usize,
     /// Deterministic negative rover used by the bounded autobind model.
@@ -136,6 +144,9 @@ impl NetlinkSockets {
             uevent_socket: None,
             uevent_listeners: [const { None }; MAX_UEVENT_LISTENERS],
             user_sockets: [const { None }; MAX_USER_SOCKETS],
+            devices: DeviceRegistry::new(),
+            route_acks: [const { None }; MAX_USER_SOCKETS],
+            route_events: Vec::new(),
             uevent_dropped: 0,
             autobind_rover: AUTOBIND_ROVER_START,
         }

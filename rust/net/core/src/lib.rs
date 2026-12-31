@@ -53,6 +53,7 @@ pub mod inet_hashtables;
 pub mod netlink;
 pub mod ratelimit;
 pub mod route;
+pub mod rtnetlink;
 pub mod socket;
 pub mod tcp;
 pub mod udp;

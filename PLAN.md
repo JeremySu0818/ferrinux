@@ -24,15 +24,17 @@ Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
 `docs/evidence/smp-locking/`. Earlier socket/netlink/MPC units remain partial; do
 not reopen completed MPC extent/unknown-entry work.
 
-The initial-namespace `setuid`/`setgid`/`setresuid`/`setresgid`/`getresuid`/
-`getresgid`/`setfsuid`/`setfsgid`/`setregid` units are implemented and verified
-on image `bc6feb26…`; evidence: `docs/evidence/smp-locking/setregid-20261231/`.
-Workspace 069f0e6d073d passed 2432 tests; matrix bba605391313 passed 20/20 with no retries.
-They do not close user namespaces, exec, `prepare_creds`/ucounts, LSM/audit,
-general user-memory mappings beyond the init ELF/stack, or general runtime parity.
-Busy-poll/SO_MARK/SO_SNDBUFFORCE verified on `4a7971d3…`/`260f0091…`/`4a4b7392…`;
-next analyze user-namespace and genuine `net_ratelimit()`/deferred-printk producers.
-Do not assume scheduler support, blocking waits, or SMP parity.
+Initial-namespace credential transitions through `setregid` pass on image
+`bc6feb26…` (evidence `docs/evidence/smp-locking/setregid-20261231/`; workspace
+2432, matrix 20/20). They do not close user namespaces, exec, ucounts/LSM/audit,
+general mappings, or runtime parity. Busy-poll/SO_MARK/SO_SNDBUFFORCE also pass
+on `4a7971d3…`/`260f0091…`/`4a4b7392…`.
+
+The bounded route/deferred producer and real `nanosleep` pass final
+differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
+`5b36a0fb…`; details: `docs/evidence/smp-locking/route-deferred-20261231/`.
+Next analyze user namespaces and route/scheduler prerequisites. Do not assume
+scheduler support, blocking waits, or SMP parity.
 
 Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
 is claimed. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling

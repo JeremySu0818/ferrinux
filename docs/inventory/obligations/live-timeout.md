@@ -1,8 +1,9 @@
 # Socket timeout producer and ABI
 
 Status: bounded native timeout ABI and rate-limit implementation verified;
-deferred reset logging, live interval-reset suppression, contention/IRQ, and
-general scheduler/SMP parity remain open.
+an independent RTM_SETLINK producer now verifies deferred interval reset,
+while the timeout-specific per-call-site reset, contention/IRQ, and general
+scheduler/SMP parity remain open.
 
 Pinned `sock_set_timeout`/`sock_get_timeout` use two signed 64-bit fields on the
 native x86_64 path.  Invalid `tv_usec` returns `-EDOM` before changing state.
@@ -28,8 +29,11 @@ The current-identity read now occurs after a permitted rate-limit result, so
 suppressed warnings do not perform an unnecessary identity borrow.  The final
 input identity and affected verification are tracked in the evidence directory.
 
-Remaining boundaries: deferred `printk_deferred` reset-count logging and its
-console ordering, IRQ-save/trylock behavior under contention, general scheduler
-and PID namespaces, credentials, and a fresh differential including interval
-reset/suppression.  The existing probe covers the native ABI and three negative
-warnings but does not close those cases.
+The route/deferred evidence in
+`docs/evidence/smp-locking/route-deferred-20261231/` now covers interval
+reset/suppression and deferred ring ordering through a real network producer.
+The negative-timeout call site still has its pinned per-call-site `warned < 10`
+guard, so repeated negative-timeout sets do not independently close its own
+reset case.  Console-offload/interleaving, IRQ-save/trylock behavior under
+contention, general scheduler and PID namespaces, credentials, and full SMP
+parity remain open.

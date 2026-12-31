@@ -1426,6 +1426,32 @@ pub fn vprintk_store(
     Some(rb.infos[rb.desc_index(r.id)].seq)
 }
 
+/// Store a deferred record with an explicitly parsed severity.  The payload
+/// formats message text without the C `<level>` prefix, so it passes the level
+/// that `printk_parse_prefix` would have recovered from the original format.
+/// A later synchronous `console_flush` emits this record in ring order.
+pub fn vprintk_deferred_store_with_level(
+    rb: &mut PrintkRingbuffer<'_>,
+    level: u8,
+    ts_nsec: u64,
+    text: &[u8],
+) -> Option<u64> {
+    vprintk_store(rb, 0, level, ts_nsec, 0, text)
+}
+
+/// Store a bare `printk_deferred` record without advancing the console
+/// sequence.  Pinned `LOGLEVEL_SCHED` is converted to `LOGLEVEL_DEFAULT` by
+/// `vprintk_emit`; this sentinel then maps to `MESSAGE_LOGLEVEL_DEFAULT`.
+/// Callers with a C severity prefix use
+/// [`vprintk_deferred_store_with_level`] instead.
+pub fn vprintk_deferred_store(
+    rb: &mut PrintkRingbuffer<'_>,
+    ts_nsec: u64,
+    text: &[u8],
+) -> Option<u64> {
+    vprintk_deferred_store_with_level(rb, LOGLEVEL_DEFAULT, ts_nsec, text)
+}
+
 /// The `vprintk_emit → legacy_direct console_unlock →
 /// console_flush_all → console_emit_next_record` synchronous flush for
 /// the single boot console: prints every record at/after `con.seq`

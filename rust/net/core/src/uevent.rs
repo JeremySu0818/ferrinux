@@ -16,11 +16,12 @@ use crate::netlink::{
     SocketTimeval, UserMembershipList, UserNetlinkSocket, UserPeerName, UserSocketOption,
     UserTimeoutOption, AF_NETLINK, AF_UNSPEC, EFAULT, LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK,
     MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK, NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK,
-    NETLINK_NO_ENOBUFS, NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK,
-    NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
-    SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
+    NETLINK_NO_ENOBUFS, NETLINK_ROUTE, NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN,
+    NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC,
+    SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
+use alloc::vec::Vec;
 use fs_core::permission::{Cred, UserNamespace};
 use kobject::KobjectTable;
 
@@ -443,7 +444,10 @@ impl NetlinkSockets {
         if base_kind != SOCK_RAW && base_kind != SOCK_DGRAM {
             return Err(ESOCKTNOSUPPORT);
         }
-        if protocol != NETLINK_KOBJECT_UEVENT || self.uevent_socket.is_none() {
+        if protocol != NETLINK_KOBJECT_UEVENT && protocol != NETLINK_ROUTE {
+            return Err(EPROTONOSUPPORT);
+        }
+        if protocol == NETLINK_KOBJECT_UEVENT && self.uevent_socket.is_none() {
             return Err(EPROTONOSUPPORT);
         }
         let Some(index) = self.user_sockets.iter().position(|slot| slot.is_none()) else {
@@ -505,6 +509,11 @@ impl NetlinkSockets {
             dst_portid: 0,
             dst_group: 0,
         });
+        self.route_acks[index] = if protocol == NETLINK_ROUTE {
+            Some(Vec::new())
+        } else {
+            None
+        };
         Ok(fd)
     }
 
@@ -802,6 +811,7 @@ impl NetlinkSockets {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
         self.user_sockets[index] = None;
+        self.route_acks[index] = None;
         if socket.bound {
             self.uevent_unlisten(socket.portid);
         }
@@ -833,6 +843,31 @@ impl NetlinkSockets {
         packet: &dyn MessageSource,
         kobj: &mut KobjectTable,
     ) -> Result<usize, i32> {
+        self.user_sendmsg_scattered_impl(fd, destination, packet, kobj, None)
+    }
+
+    /// Send with an explicit credential snapshot for route capability checks.
+    /// Existing uevent callers retain the original API; the payload uses this
+    /// entry so the credential is captured at the syscall boundary.
+    pub fn user_sendmsg_scattered_with_cred(
+        &mut self,
+        fd: u32,
+        destination: SockAddrNl,
+        packet: &dyn MessageSource,
+        kobj: &mut KobjectTable,
+        cred: &Cred,
+    ) -> Result<usize, i32> {
+        self.user_sendmsg_scattered_impl(fd, destination, packet, kobj, Some(cred))
+    }
+
+    fn user_sendmsg_scattered_impl(
+        &mut self,
+        fd: u32,
+        destination: SockAddrNl,
+        packet: &dyn MessageSource,
+        kobj: &mut KobjectTable,
+        cred: Option<&Cred>,
+    ) -> Result<usize, i32> {
         let index = self.find_user_socket(fd).ok_or(EBADF)?;
         let socket = self.user_sockets[index].expect("socket slot checked");
         packet.validate()?;
@@ -863,6 +898,13 @@ impl NetlinkSockets {
             }
         } else if destination.pid != 0 {
             return self.user_unicast_scattered(destination.pid, &owned);
+        }
+        if socket.protocol == NETLINK_ROUTE {
+            let cred = match cred {
+                Some(cred) => *cred,
+                None => task::current_cred().map_err(|_| EPERM)?,
+            };
+            return crate::rtnetlink::route_sendmsg_scattered(self, index, &owned, &cred);
         }
         // The owned skb-like image is the source for all later parsing and
         // ACK copies.  In particular, a user copy fault happens before any
@@ -1412,6 +1454,13 @@ impl NetlinkSockets {
         let socket = self.user_sockets[index].expect("socket slot checked");
         if flags & MSG_OOB != 0 {
             return Err(EOPNOTSUPP);
+        }
+        if socket.protocol == NETLINK_ROUTE
+            && self.route_acks[index]
+                .as_ref()
+                .is_some_and(|queue| !queue.is_empty())
+        {
+            return crate::rtnetlink::route_recvmsg(self, index, capacity, flags);
         }
         let mut listener = self
             .uevent_listeners

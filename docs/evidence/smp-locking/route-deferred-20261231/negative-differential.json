@@ -1,0 +1,25 @@
+{
+  "reference": "/tmp/opencode/rtm-nanosleep-negative-reference-qemu/rtm-nanosleep-negative-reference-20261231T024337Z.log",
+  "rust": "/tmp/opencode/rtm-nanosleep-negative-rust-qemu/rtm-nanosleep-negative-rust-20261231T024337Z.log",
+  "equal": true,
+  "reference_window": [
+    "NANOSLEEP-NEG:start",
+    "NEG_SEC=-22",
+    "BAD_NSEC=-22",
+    "NULL_REQ=-14",
+    "ZERO=0",
+    "ONE_MS=0",
+    "NANOSLEEP-NEG:done"
+  ],
+  "rust_window": [
+    "NANOSLEEP-NEG:start",
+    "NEG_SEC=-22",
+    "BAD_NSEC=-22",
+    "NULL_REQ=-14",
+    "ZERO=0",
+    "ONE_MS=0",
+    "NANOSLEEP-NEG:done"
+  ],
+  "reference_sha256": "a96d7ca70e62ae3538bad90356fd7dd264754979e67b0f22ad3e74add137369b",
+  "rust_sha256": "10171cfdbc6c4b184282e480433b72d257ede9178eb1d26f30ed948c440c04f7"
+}

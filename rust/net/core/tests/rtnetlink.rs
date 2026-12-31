@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use std::sync::Mutex;
+
+use fs_core::permission::Cred;
+use kobject::KobjectTable;
+use net_core::families::NetlinkSockets;
+use net_core::netlink::{
+    SliceMessage, SockAddrNl, AF_NETLINK, MSG_DONTWAIT, NETLINK_ROUTE, NLMSG_ERROR, NLM_F_ACK,
+    NLM_F_CAPPED, NLM_F_REQUEST, SOCK_RAW,
+};
+use net_core::ratelimit::NET_RATELIMIT_STATE;
+use net_core::rtnetlink::{route_sendmsg_scattered_at, RouteEvent, ETH_ALEN, ETH_MTU, RTM_SETLINK};
+use net_core::uevent::{EAGAIN, EINVAL, EPERM};
+
+// The process-wide net_ratelimit state is shared by design.  Serialize only
+// the tests which drive it; the other net-core tests use independent states.
+static RATE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn put16(bytes: &mut [u8], offset: usize, value: u16) {
+    bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put32(bytes: &mut [u8], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn get16(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn get32(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn make_request(seq: u32, mac: [u8; ETH_ALEN], xdp_flags: Option<u32>) -> Vec<u8> {
+    let len = if xdp_flags.is_some() { 68 } else { 56 };
+    let mut message = vec![0u8; len];
+    put32(&mut message, 0, len as u32);
+    put16(&mut message, 4, RTM_SETLINK);
+    put16(&mut message, 6, NLM_F_REQUEST | NLM_F_ACK);
+    put32(&mut message, 8, seq);
+    // ifinfomsg remains zero: index zero selects IFLA_IFNAME below.
+    put16(&mut message, 32, 9);
+    put16(&mut message, 34, 3);
+    message[36..41].copy_from_slice(b"eth0\0");
+    put16(&mut message, 44, 10);
+    put16(&mut message, 46, 1);
+    message[48..54].copy_from_slice(&mac);
+    if let Some(flags) = xdp_flags {
+        put16(&mut message, 56, 12);
+        put16(&mut message, 58, 43);
+        put16(&mut message, 60, 8);
+        put16(&mut message, 62, 3);
+        put32(&mut message, 64, flags);
+    }
+    message
+}
+
+fn sockets() -> NetlinkSockets {
+    let mut sockets = NetlinkSockets::new();
+    sockets.devices.register_loopback().unwrap();
+    sockets
+        .devices
+        .register_ethernet_with_mtu_range(&[2, 0, 0, 0, 0, 1], ETH_MTU, (68, 9212))
+        .unwrap();
+    sockets
+}
+
+fn route_socket(sockets: &mut NetlinkSockets) -> u32 {
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)
+        .unwrap();
+    sockets.user_bind(fd, SockAddrNl::kernel()).unwrap();
+    fd
+}
+
+fn index(sockets: &NetlinkSockets, fd: u32) -> usize {
+    sockets
+        .user_sockets
+        .iter()
+        .position(|slot| slot.as_ref().is_some_and(|socket| socket.fd == fd))
+        .unwrap()
+}
+
+fn send_at(
+    sockets: &mut NetlinkSockets,
+    fd: u32,
+    bytes: &[u8],
+    now: u64,
+    cred: &Cred,
+) -> Result<usize, i32> {
+    let index = index(sockets, fd);
+    let portid = sockets.user_sockets[index].unwrap().portid;
+    let packet = net_core::uevent::UeventMessage::new_from(portid, 0, bytes).unwrap();
+    route_sendmsg_scattered_at(sockets, index, &packet, cred, now)
+}
+
+fn reset_rate_limit() {
+    NET_RATELIMIT_STATE.reset_interval(5 * time_timer::CONFIG_HZ as i32);
+}
+
+#[test]
+fn mac_then_invalid_xdp_commits_warns_and_echoes_error_ack() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let mac = [2, 0, 0, 0, 0, 2];
+    let request = make_request(1, mac, Some(0x8000_0000));
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+        Ok(68)
+    );
+
+    let device = sockets.devices.device_by_name(b"eth0").unwrap();
+    assert_eq!(device.address(), &mac);
+    assert_eq!(sockets.route_events.len(), 1);
+    assert!(matches!(
+        &sockets.route_events[0],
+        RouteEvent::LinkWarning { interface } if interface == b"eth0"
+    ));
+
+    let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let ack = received.message.as_bytes();
+    assert_eq!(ack.len(), 88);
+    assert_eq!(get32(ack, 0), 88);
+    assert_eq!(get16(ack, 4), NLMSG_ERROR);
+    assert_eq!(get16(ack, 6), 0);
+    assert_eq!(get32(ack, 8), 1);
+    assert_eq!(get32(ack, 12), 1);
+    assert_eq!(i32::from_le_bytes(ack[16..20].try_into().unwrap()), EINVAL);
+    assert_eq!(&ack[20..], request.as_slice());
+    assert!(matches!(
+        sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT),
+        Err(EAGAIN)
+    ));
+}
+
+#[test]
+fn success_is_capped_and_invalid_mac_has_no_partial_warning() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let mac = [2, 0, 0, 0, 0, 3];
+    let request = make_request(7, mac, None);
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+        Ok(56)
+    );
+    assert_eq!(
+        sockets.devices.device_by_name(b"eth0").unwrap().address(),
+        &mac
+    );
+    assert!(sockets.route_events.is_empty());
+
+    let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    let ack = received.message.as_bytes();
+    assert_eq!(ack.len(), 36);
+    assert_eq!(get16(ack, 6), NLM_F_CAPPED);
+    assert_eq!(i32::from_le_bytes(ack[16..20].try_into().unwrap()), 0);
+    assert_eq!(&ack[20..], &request[..16]);
+
+    let invalid = make_request(8, [0; ETH_ALEN], Some(0x8000_0000));
+    assert_eq!(
+        send_at(&mut sockets, fd, &invalid, 0, &Cred::root()),
+        Ok(68)
+    );
+    assert!(sockets.route_events.is_empty());
+    assert_eq!(
+        sockets.devices.device_by_name(b"eth0").unwrap().address(),
+        &mac
+    );
+    let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    assert_eq!(
+        i32::from_le_bytes(received.message.as_bytes()[16..20].try_into().unwrap()),
+        -99
+    );
+}
+
+#[test]
+fn unprivileged_route_request_is_denied_before_device_mutation() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let original = sockets
+        .devices
+        .device_by_name(b"eth0")
+        .unwrap()
+        .address()
+        .to_vec();
+    let request = make_request(1, [2, 0, 0, 0, 0, 4], Some(0x8000_0000));
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 0, &Cred::new(1000, 1000)),
+        Ok(68)
+    );
+    assert_eq!(
+        sockets.devices.device_by_name(b"eth0").unwrap().address(),
+        original
+    );
+    assert!(sockets.route_events.is_empty());
+    let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    assert_eq!(
+        i32::from_le_bytes(received.message.as_bytes()[16..20].try_into().unwrap()),
+        EPERM
+    );
+}
+
+#[test]
+fn burst_reset_preserves_event_order_and_dynamic_ack_queue() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let mac = [2, 0, 0, 0, 0, 5];
+    for seq in 1..=12 {
+        let request = make_request(seq, mac, Some(0x8000_0000));
+        assert_eq!(
+            send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+            Ok(68)
+        );
+    }
+    assert_eq!(sockets.route_events.len(), 10);
+    assert!(sockets
+        .route_events
+        .iter()
+        .all(|event| matches!(event, RouteEvent::LinkWarning { .. })));
+    assert_eq!(
+        sockets.route_acks[index(&sockets, fd)]
+            .as_ref()
+            .unwrap()
+            .len(),
+        12
+    );
+
+    let request = make_request(13, mac, Some(0x8000_0000));
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 6000, &Cred::root()),
+        Ok(68)
+    );
+    assert_eq!(sockets.route_events.len(), 12);
+    assert!(matches!(
+        &sockets.route_events[10],
+        RouteEvent::CallbacksSuppressed { func, missed: 2 } if func == b"net_ratelimit"
+    ));
+    assert!(matches!(
+        &sockets.route_events[11],
+        RouteEvent::LinkWarning { interface } if interface == b"eth0"
+    ));
+    assert_eq!(
+        sockets.route_acks[index(&sockets, fd)]
+            .as_ref()
+            .unwrap()
+            .len(),
+        13
+    );
+
+    // Drain every dynamically owned ACK and verify sequence/order, not just a
+    // count or the first queued message.
+    for seq in 1..=13 {
+        let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+        let ack = received.message.as_bytes();
+        assert_eq!(get32(ack, 8), seq);
+        assert_eq!(i32::from_le_bytes(ack[16..20].try_into().unwrap()), EINVAL);
+    }
+    assert!(matches!(
+        sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT),
+        Err(EAGAIN)
+    ));
+}
+
+#[test]
+fn live_socket_caller_uses_explicit_credentials_and_route_dispatch() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let request = make_request(1, [2, 0, 0, 0, 0, 6], Some(0x8000_0000));
+    let mut kobj = KobjectTable::NEW;
+    assert_eq!(
+        sockets.user_sendmsg_scattered_with_cred(
+            fd,
+            SockAddrNl::kernel(),
+            &SliceMessage::new(&request),
+            &mut kobj,
+            &Cred::root(),
+        ),
+        Ok(request.len())
+    );
+    assert_eq!(sockets.route_events.len(), 1);
+    let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+    assert_eq!(get32(received.message.as_bytes(), 8), 1);
+}
+
+#[test]
+fn route_without_kernel_ack_uses_existing_user_datagram_queue() {
+    let mut sockets = sockets();
+    let receiver = route_socket(&mut sockets);
+    let sender = route_socket(&mut sockets);
+    let receiver_portid = sockets.user_sockets[index(&sockets, receiver)]
+        .unwrap()
+        .portid;
+    let destination = SockAddrNl {
+        family: AF_NETLINK as u16,
+        pad: 0,
+        pid: receiver_portid,
+        groups: 0,
+    };
+    let payload = b"route-user\0";
+    let mut kobj = KobjectTable::NEW;
+    assert_eq!(
+        sockets.user_sendmsg_scattered_with_cred(
+            sender,
+            destination,
+            &SliceMessage::new(payload),
+            &mut kobj,
+            &Cred::root(),
+        ),
+        Ok(payload.len())
+    );
+    let received = sockets.user_recvmsg(receiver, 4096, MSG_DONTWAIT).unwrap();
+    assert_eq!(received.message.as_bytes(), payload);
+}

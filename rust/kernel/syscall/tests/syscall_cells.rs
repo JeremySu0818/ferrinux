@@ -715,3 +715,54 @@ fn getres_faults_preserve_order_and_partial_writes() {
         }
     }
 }
+
+struct SleepSink(bool);
+
+impl SyscallSink for SleepSink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+
+    fn nanosleep(&mut self, req: *const u8, rem: *mut u8) -> i64 {
+        assert!(!req.is_null());
+        assert!(!rem.is_null());
+        self.0 = true;
+        0
+    }
+
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested");
+    }
+
+    fn iopl(&mut self, _level: u64) -> i64 {
+        0
+    }
+
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested");
+    }
+}
+
+#[test]
+fn nanosleep_dispatches_the_user_timespec_pointers() {
+    let request = [0u8; 16];
+    let mut remainder = [0u8; 16];
+    let mut sink = SleepSink(false);
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_NANOSLEEP,
+        [
+            request.as_ptr() as u64,
+            remainder.as_mut_ptr() as u64,
+            0,
+            0,
+            0,
+            0,
+        ],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert!(sink.0);
+}

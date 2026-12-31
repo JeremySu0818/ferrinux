@@ -4,6 +4,8 @@
 //!
 //! - `write` (1): fds 1/2 go to the serial console via
 //!   the sink; other fds → -EBADF.
+//! - `nanosleep` (35): validated `timespec` sleep through the sink's live
+//!   timer seam; unimplemented sinks retain -ENOSYS.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
@@ -33,6 +35,7 @@ pub const ENOSYS: i32 = 38;
 pub const EPERM: i32 = 1;
 
 pub const SYS_WRITE: u64 = 1;
+pub const SYS_NANOSLEEP: u64 = 35;
 pub const SYS_CLOSE: u64 = 3;
 pub const SYS_SOCKET: u64 = 41;
 pub const SYS_CONNECT: u64 = 42;
@@ -98,6 +101,11 @@ pub fn build_utsname(out: &mut [u8; UTSNAME_SIZE]) {
 pub trait SyscallSink {
     /// Write `count` bytes from user `buf` to fd.
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64;
+    /// Sleep for a user `timespec`, with an optional remainder pointer.
+    /// The default preserves the unimplemented-syscall boundary for hosts.
+    fn nanosleep(&mut self, _req: *const u8, _rem: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Create a socket.  The default preserves the old explicit ENOSYS
     /// boundary for sinks which have not implemented the socket runtime.
     fn socket(&mut self, _family: u64, _kind: u64, _protocol: u64) -> i64 {
@@ -284,6 +292,7 @@ pub fn dispatch_with_fallible_user_write(
             }
             sink.write(fd, buf, count)
         }
+        SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
         SYS_CLOSE => sink.close(args[0]),
         SYS_SOCKET => sink.socket(args[0], args[1], args[2]),
         SYS_SENDTO => sink.sendto(

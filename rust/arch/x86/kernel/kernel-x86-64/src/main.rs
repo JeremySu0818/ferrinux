@@ -4946,9 +4946,9 @@ fn f_negative_timeout_warning() {
         net_core::ratelimit::net_ratelimit(time_timer::get_jiffies_64(), |event| match event {
             net_core::ratelimit::RateLimitEvent::CallbacksSuppressed { func, missed } => {
                 // The reset notification precedes the current callback's
-                // message.  Full printk_deferred console-offload ordering is
-                // a separate open gate; this uses the existing warning sink.
-                record_warn(|co| {
+                // message.  Store it deferred; the current synchronous warning
+                // then flushes both records in ring order.
+                printk_deferred(printk::KERN_WARNING, |co| {
                     co.bytes(func);
                     co.bytes(b": ");
                     co.dec_signed(missed);
@@ -5092,13 +5092,8 @@ fn printk_cpu_lock() -> impl Drop {
     Guard
 }
 
-fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
-    // SAFETY: the single ring access path (see prb_static_init), now
-    // SERIALIZED ACROSS CPUS by PRINTK_CPU_LOCK (F.21b — the APs
-    // record() from their calibrate legs); builders never record()
-    // from inside a record (no reentrancy, so the lock can never
-    // self-deadlock).
-    let _lock = printk_cpu_lock();
+fn printk_store_locked(text: &[u8], level: u8, ts_nsec: u64) {
+    // SAFETY: the caller holds PRINTK_CPU_LOCK, serializing the ring access.
     unsafe {
         let prb = (*core::ptr::addr_of_mut!(PRB))
             .as_mut()
@@ -5107,6 +5102,16 @@ fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
         // record exactly like the C `goto out`; the boot corpus is
         // orders of magnitude below the ring capacity.
         let _ = printk::vprintk_store(prb, 0, level, ts_nsec, 0, text);
+    }
+}
+
+fn printk_flush_locked() {
+    // SAFETY: the caller holds PRINTK_CPU_LOCK, serializing the ring and
+    // console sequence access.
+    unsafe {
+        let prb = (*core::ptr::addr_of_mut!(PRB))
+            .as_mut()
+            .expect("prb_static_init ran at entry");
         let mut con = printk::Console {
             seq: PRB_CON_SEQ,
             dropped: PRB_CON_DROPPED,
@@ -5116,6 +5121,42 @@ fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
         PRB_CON_SEQ = con.seq;
         PRB_CON_DROPPED = con.dropped;
     }
+}
+
+fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
+    // SAFETY: the single ring access path (see prb_static_init), now
+    // SERIALIZED ACROSS CPUS by PRINTK_CPU_LOCK (F.21b — the APs
+    // record() from their calibrate legs); builders never record()
+    // from inside a record (no reentrancy, so the lock can never
+    // self-deadlock).
+    let _lock = printk_cpu_lock();
+    printk_store_locked(text, level, ts_nsec);
+    printk_flush_locked();
+}
+
+/// Store a `printk_deferred` record without flushing the legacy console.
+/// The next synchronous `printk_emit` or `printk_trigger_flush` emits it
+/// in ring order with subsequent records.
+fn printk_deferred(level: u8, text: impl FnOnce(&mut ConsoleOut)) {
+    let ts = sched_clock_now();
+    let mut co = ConsoleOut::new();
+    text(&mut co);
+    co.byte(b'\n');
+    let _lock = printk_cpu_lock();
+    // SAFETY: the caller holds PRINTK_CPU_LOCK, serializing the ring access.
+    unsafe {
+        let prb = (*core::ptr::addr_of_mut!(PRB))
+            .as_mut()
+            .expect("prb_static_init ran at entry");
+        let _ = printk::vprintk_deferred_store_with_level(prb, level, ts, co.msg());
+    }
+}
+
+/// Flush records stored by `printk_deferred`, as `printk_trigger_flush`
+/// does during emergency restart.
+fn printk_trigger_flush() {
+    let _lock = printk_cpu_lock();
+    printk_flush_locked();
 }
 
 /// print_log_buf_usage_stats's source figures read off the LIVE ring
@@ -36328,6 +36369,65 @@ fn f24b_register_driver(
     }
 }
 
+/// Drain route notifications without retaining the netlink registry borrow
+/// across a printk call.  Reset records are stored deferred; the following
+/// synchronous link warning flushes them in ring order.
+fn f_route_events() {
+    loop {
+        let event = {
+            // SAFETY: the init syscall owner is the sole route-event producer
+            // at this boundary.  Remove one owned event before logging.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            if netlinks.route_events.is_empty() {
+                None
+            } else {
+                Some(netlinks.route_events.remove(0))
+            }
+        };
+        let Some(event) = event else {
+            break;
+        };
+        match event {
+            net_core::rtnetlink::RouteEvent::CallbacksSuppressed { func, missed } => {
+                printk_deferred(printk::KERN_WARNING, |co| {
+                    co.bytes(&func);
+                    co.bytes(b": ");
+                    co.dec_signed(missed);
+                    co.bytes(b" callbacks suppressed");
+                });
+            }
+            net_core::rtnetlink::RouteEvent::LinkWarning { interface } => {
+                record_warn(|co| {
+                    co.bytes(b"A link change request failed with some changes committed already. Interface ");
+                    co.bytes(&interface);
+                    co.bytes(
+                        b" may have been left with an inconsistent configuration, please check.",
+                    );
+                });
+            }
+        }
+    }
+}
+
+/// Publish the loopback and the successfully probed Intel netdevice to the
+/// route registry.  The MAC comes from RAR0 after the driver's real reset and
+/// probe; the Ethernet name/ifindex come from the registry algorithms.
+fn f24b_register_route_device(mac: [u8; drivers_net_intel::ETH_ALEN]) {
+    // SAFETY: sole boot-time writer; route syscalls start only after init.
+    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+    if netlinks.devices.device_by_name(b"lo").is_none() {
+        if let Err(error) = netlinks.devices.register_loopback() {
+            panic_model_net(b"loopback-register", u64::from(error.unsigned_abs()));
+        }
+    }
+    if let Err(error) = netlinks
+        .devices
+        .register_ethernet(&mac, net_core::rtnetlink::ETH_MTU)
+    {
+        panic_model_net(b"ethernet-register", u64::from(error.unsigned_abs()));
+    }
+}
+
 /// The Intel Ethernet registration era (e100/e1000/e1000e
 /// `*_init_module`, module_init device_initcalls) + the
 /// e1000e probe for the LIVE 00:02.0 device. Golden
@@ -36464,6 +36564,8 @@ fn f24b_net_init() {
             Err(e) => panic_model_net(b"probe", u64::from(e.unsigned_abs())),
         }
     }
+    let mac = drivers_net_intel::read_mac_addr(&io);
+    f24b_register_route_device(mac);
     if legacy_first {
         f24b_register_driver(reg, drivers_net_intel::e1000e_init_module);
     }
@@ -38938,9 +39040,19 @@ impl InitSyscallSink {
         }
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The send
         // path does not reenter the kobject transport during this syscall.
-        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        match netlinks.user_sendmsg_scattered(fd, destination, &packet, kobj) {
+        let result = {
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+            netlinks.user_sendmsg_scattered_with_cred(
+                fd,
+                destination,
+                &packet,
+                kobj,
+                &f_current_cred(),
+            )
+        };
+        f_route_events();
+        match result {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }
@@ -39008,6 +39120,48 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             serial_putc(c);
         }
         count as i64
+    }
+
+    /// `nanosleep` over the live tick counter.  The init task has no signal
+    /// producer in this model, so a successful sleep leaves `rem` untouched.
+    fn nanosleep(&mut self, req: *const u8, _rem: *mut u8) -> i64 {
+        if req.is_null() || !access_ok(req as usize, 16) || !init_user_range(req as usize, 16) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        // SAFETY: the complete 16-byte user timespec was validated above and
+        // may be unaligned; the init task is the only active user task.
+        let sec = unsafe { req.cast::<i64>().read_unaligned() };
+        let nsec = unsafe { req.add(8).cast::<i64>().read_unaligned() };
+        if sec < 0 || nsec < 0 || nsec >= 1_000_000_000 {
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        let total_ns = (sec as u128) * 1_000_000_000 + nsec as u128;
+        let mut ticks = (total_ns * clocksource::CONFIG_HZ as u128 + 999_999_999) / 1_000_000_000;
+        if ticks == 0 {
+            return 0;
+        }
+        // IA32_FMASK clears IF on syscall entry.  A real sleep must let the
+        // timer IRQ advance jiffies, then restore the entry state before the
+        // syscall returns (sysretq restores the user's saved RFLAGS separately).
+        let restore_irqs = f7c_irqs_enabled();
+        unsafe { f7c_sti() };
+        while ticks != 0 {
+            // Bound each wrap-safe interval; larger requests retain their
+            // full duration through subsequent chunks rather than being
+            // truncated or assigned a synthetic timestamp.
+            let chunk = ticks.min(1_000_000);
+            let end = f7c_jiffies().wrapping_add(chunk as u64);
+            while time_timer::time_before_eq(f7c_jiffies() as i64, end as i64) {
+                f7c_pause();
+            }
+            ticks -= chunk;
+        }
+        if restore_irqs {
+            unsafe { f7c_sti() };
+        } else {
+            unsafe { f7c_cli() };
+        }
+        0
     }
 
     fn socket(&mut self, family: u64, kind: u64, protocol: u64) -> i64 {
@@ -39146,9 +39300,19 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
         // SAFETY: F25C_NETLINKS and F8A_KOBTAB are distinct owners.  The
         // direct sequence append does not reenter the kobject transport.
-        let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
-        match netlinks.user_sendmsg_scattered(fd, destination, &packet, kobj) {
+        let result = {
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            let kobj = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+            netlinks.user_sendmsg_scattered_with_cred(
+                fd,
+                destination,
+                &packet,
+                kobj,
+                &f_current_cred(),
+            )
+        };
+        f_route_events();
+        match result {
             Ok(length) => length as i64,
             Err(error) => error as i64,
         }
@@ -39252,6 +39416,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn shutdown(&mut self) -> ! {
+        printk_trigger_flush();
         uart_drain();
         unsafe { outb(ISA_DEBUG_EXIT_PORT, ISA_DEBUG_EXIT_VALUE) };
         halt_forever()

@@ -1,0 +1,37 @@
+{
+  "reference": "/tmp/opencode/rtm-live-reference-qemu/rtm-live-reference-20261231T023830Z.log",
+  "rust": "/tmp/opencode/rtm-live-rust-qemu/rtm-live-rust-20261231T023830Z.log",
+  "reference_window": [
+    "RTM-SETLINK:start",
+    "SOCKET=3",
+    "A link change request failed with some changes committed already. Interface eth0 may have been left with an inconsistent configuration, please check.",
+    "SEND_RC=68",
+    "RECV_RC=88",
+    "ACK_TYPE=2",
+    "ACK_ERROR=-22",
+    "ACK_LEN=88",
+    "ACK_FLAGS=0",
+    "ACK_SEQ=1",
+    "ACK_PID=1",
+    "CLOSE=0",
+    "RTM-SETLINK:done"
+  ],
+  "rust_window": [
+    "RTM-SETLINK:start",
+    "SOCKET=3",
+    "A link change request failed with some changes committed already. Interface eth0 may have been left with an inconsistent configuration, please check.",
+    "SEND_RC=68",
+    "RECV_RC=88",
+    "ACK_TYPE=2",
+    "ACK_ERROR=-22",
+    "ACK_LEN=88",
+    "ACK_FLAGS=0",
+    "ACK_SEQ=1",
+    "ACK_PID=1",
+    "CLOSE=0",
+    "RTM-SETLINK:done"
+  ],
+  "equal": true,
+  "reference_sha256": "2f500f3f208c94316814660a66f8e1da2e81401775f46a306f26d01ff57ddd2a",
+  "rust_sha256": "73986f1140c67108b73a901022181a25432e0412b106554bf75ff31dbd343684"
+}

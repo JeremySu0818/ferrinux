@@ -93,6 +93,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   warnings. Its native ABI differential, workspace, and Q35 matrix are preserved
   in `docs/evidence/smp-locking/timeout-impl-20261231/`; deferred reset logging,
   contention/IRQ behavior, and general scheduler/SMP gates remain open.
+- The bounded route/deferred unit adds a real `RTM_SETLINK` producer, dynamic
+  device/ACK ownership, deferred printk storage, and a validated `nanosleep`
+  consumer of the live timer/IRQ path.  Final differentials, 2444 workspace
+  tests, and matrix `5b4612a639bd` (20/20, no retries) are preserved in
+  `docs/evidence/smp-locking/route-deferred-20261231/`.  `dispatch`, `irq`,
+  `task`, and `smp` remain `recheck`: mixed-queue ordering, hrtimer scheduling,
+  console-offload/IRQ interleaving, and full RCU/IRQ/online/SMP parity are not
+  closed by this bounded evidence.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1
