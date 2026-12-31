@@ -369,7 +369,14 @@ fn getpid_and_unknown() {
     assert_eq!(
         dispatch(
             SYS_REBOOT,
-            [0xdead, 0xbeef, LINUX_REBOOT_CMD_RESTART, 0, 0, 0],
+            [
+                0xdead,
+                0xbeef,
+                u64::from(LINUX_REBOOT_CMD_POWER_OFF),
+                0,
+                0,
+                0
+            ],
             &mut sink,
             &mut |_, _| {},
             &mut iopl_out,
@@ -1059,4 +1066,116 @@ fn simple_getattr_blocks_counts_page_cache_pages() {
     for (len, expected) in [(0, 0), (1, 8), (4096, 8), (4097, 16), (8192, 16)] {
         assert_eq!(simple_getattr_blocks(len), expected);
     }
+}
+
+#[test]
+fn reboot_checks_capability_before_magics_and_narrows_arguments() {
+    struct RebootSink {
+        capable: bool,
+        cad: bool,
+    }
+    impl SyscallSink for RebootSink {
+        fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+            -(ENOSYS as i64)
+        }
+        fn can_reboot(&self) -> bool {
+            self.capable
+        }
+        fn set_cad(&mut self, enabled: bool) {
+            self.cad = enabled;
+        }
+        fn shutdown(&mut self) -> ! {
+            panic!("unexpected shutdown")
+        }
+        fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
+            -(ENOSYS as i64)
+        }
+        fn exit(&mut self, _code: u64) -> ! {
+            panic!("unexpected exit")
+        }
+    }
+
+    let mut iopl_out = u32::MAX;
+    let mut sink = RebootSink {
+        capable: true,
+        cad: true,
+    };
+    assert_eq!(LINUX_REBOOT_CMD_RESTART, 0x0123_4567);
+    assert_eq!(LINUX_REBOOT_CMD_POWER_OFF, 0x4321_fedc);
+
+    // Unknown command returns -EINVAL (kernel/reboot.c:821), not -EPERM.
+    assert_eq!(
+        dispatch(
+            SYS_REBOOT,
+            [
+                u64::from(LINUX_REBOOT_MAGIC1),
+                u64::from(LINUX_REBOOT_MAGIC2),
+                0x1111_1111,
+                0,
+                0,
+                0,
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EINVAL as i64)
+    );
+
+    // All four MAGIC2 variants and high 32-bit argument bits succeed for CAD toggles.
+    for (magic2, cmd, expected_cad) in [
+        (LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_CAD_OFF, false),
+        (LINUX_REBOOT_MAGIC2A, LINUX_REBOOT_CMD_CAD_ON, true),
+        (LINUX_REBOOT_MAGIC2B, LINUX_REBOOT_CMD_CAD_OFF, false),
+        (LINUX_REBOOT_MAGIC2C, LINUX_REBOOT_CMD_CAD_ON, true),
+    ] {
+        assert_eq!(
+            dispatch(
+                SYS_REBOOT,
+                [
+                    0x1_0000_0000 | u64::from(LINUX_REBOOT_MAGIC1),
+                    0x2_0000_0000 | u64::from(magic2),
+                    0x3_0000_0000 | u64::from(cmd),
+                    0,
+                    0,
+                    0,
+                ],
+                &mut sink,
+                &mut |_, _| {},
+                &mut iopl_out,
+            ),
+            0
+        );
+        assert_eq!(sink.cad, expected_cad);
+    }
+
+    // Without CAP_SYS_BOOT, bad magics and POWER_OFF both return -EPERM without shutting down.
+    sink.capable = false;
+    assert_eq!(
+        dispatch(
+            SYS_REBOOT,
+            [0, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EPERM as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_REBOOT,
+            [
+                u64::from(LINUX_REBOOT_MAGIC1),
+                u64::from(LINUX_REBOOT_MAGIC2),
+                u64::from(LINUX_REBOOT_CMD_POWER_OFF),
+                0,
+                0,
+                0,
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EPERM as i64)
+    );
 }

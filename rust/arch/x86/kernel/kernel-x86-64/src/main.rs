@@ -39779,6 +39779,7 @@ use arch_x86_mm::{
     USER_PTR_MAX,
 };
 
+static INIT_CAD_ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
 static mut INIT_CR3: u64 = 0;
 static mut SUPERVISOR_CR3: u64 = 0;
 
@@ -41532,11 +41533,23 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
     }
 
+    fn can_reboot(&self) -> bool {
+        task::capable(&f_current_cred(), task::CAP_SYS_BOOT)
+    }
+
+    fn set_cad(&mut self, enabled: bool) {
+        INIT_CAD_ENABLED.store(enabled, core::sync::atomic::Ordering::Release);
+    }
+
     fn shutdown(&mut self) -> ! {
         printk_trigger_flush();
         uart_drain();
         unsafe { outb(ISA_DEBUG_EXIT_PORT, ISA_DEBUG_EXIT_VALUE) };
         halt_forever()
+    }
+
+    fn restart(&mut self) -> ! {
+        f5_emergency_restart()
     }
     fn getrlimit(&mut self, resource: u32) -> Result<[u64; 2], i64> {
         if resource != kernel_syscall::RLIMIT_NPROC {

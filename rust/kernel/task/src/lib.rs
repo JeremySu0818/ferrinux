@@ -202,6 +202,7 @@ impl Cred {
 pub const CAP_SETGID: u32 = 6;
 pub const CAP_SETUID: u32 = 7;
 pub const CAP_SYS_RAWIO: u32 = 17;
+pub const CAP_SYS_BOOT: u32 = 22;
 pub const CAP_SYS_RESOURCE: u32 = 24;
 pub const CAP_LAST_CAP: u32 = 40;
 const CAP_CHOWN: u32 = 0;

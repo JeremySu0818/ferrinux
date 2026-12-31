@@ -18,11 +18,10 @@
 //! - `iopl` (172): per-thread old-level and `CAP_SYS_RAWIO` raise checks;
 //!   success returns 0 and the caller updates the TSS I/O bitmap from the
 //!   explicit output level (syscall_dispatch_struct); RFLAGS is unchanged.
-//! - `reboot` (169): magic1/magic2/cmd validation;
-//!   `LINUX_REBOOT_CMD_RESTART` triggers the sink's
-//!   orderly shutdown (the payload exits QEMU through
-//!   the isa-debug-exit port, as the reference boot
-//!   does).
+//! - `reboot` (169): `CAP_SYS_BOOT` check, narrowed 32-bit magic1/magic2/cmd
+//!   validation (`MAGIC2`/`2A`/`2B`/`2C`), `CAD_ON`/`CAD_OFF`,
+//!   `LINUX_REBOOT_CMD_POWER_OFF` orderly shutdown, and
+//!   `LINUX_REBOOT_CMD_RESTART` hardware reset.
 //!
 //! Anything else → -ENOSYS. The `syscall_entry` assembly
 //! stub (payload) switches to a kernel stack, calls
@@ -111,10 +110,21 @@ pub const SYS_GETEGID: u64 = 108;
 pub const SYS_GETSID: u64 = 124;
 pub const SYS_GETPGID: u64 = 121;
 
-pub const LINUX_REBOOT_MAGIC1: u64 = 0xfee1dead;
-pub const LINUX_REBOOT_MAGIC2: u64 = 0x28121969;
-pub const LINUX_REBOOT_CMD_RESTART: u64 = 0x4321fedc;
-pub const LINUX_REBOOT_CMD_POWER_OFF: u64 = 0x4321fedc | 0x1000; // not used by fixture
+// include/uapi/linux/reboot.h:9-36 (pinned v7.3.9).
+pub const LINUX_REBOOT_MAGIC1: u32 = 0xfee1_dead;
+pub const LINUX_REBOOT_MAGIC2: u32 = 672_274_793; // 0x28121969
+pub const LINUX_REBOOT_MAGIC2A: u32 = 85_072_278; // 0x05121996
+pub const LINUX_REBOOT_MAGIC2B: u32 = 369_367_448; // 0x16041998
+pub const LINUX_REBOOT_MAGIC2C: u32 = 537_993_216; // 0x20112000
+
+pub const LINUX_REBOOT_CMD_RESTART: u32 = 0x0123_4567;
+pub const LINUX_REBOOT_CMD_HALT: u32 = 0xcdef_0123;
+pub const LINUX_REBOOT_CMD_CAD_ON: u32 = 0x89ab_cdef;
+pub const LINUX_REBOOT_CMD_CAD_OFF: u32 = 0x0000_0000;
+pub const LINUX_REBOOT_CMD_POWER_OFF: u32 = 0x4321_fedc;
+pub const LINUX_REBOOT_CMD_RESTART2: u32 = 0xa1b2_c3d4;
+pub const LINUX_REBOOT_CMD_SW_SUSPEND: u32 = 0xd000_fce2;
+pub const LINUX_REBOOT_CMD_KEXEC: u32 = 0x4558_4543;
 
 /// `struct utsname` (6 × 65 bytes).
 pub const UTSNAME_SIZE: usize = 6 * 65;
@@ -359,8 +369,20 @@ pub trait SyscallSink {
         0
     }
 
-    /// Orderly shutdown (reboot RESTART / POWER_OFF).
+    /// Whether the current task holds `CAP_SYS_BOOT` (`kernel/reboot.c:746`).
+    /// Defaults to `true` for root-only host fixtures; the payload checks the
+    /// live task credential.
+    fn can_reboot(&self) -> bool {
+        true
+    }
+    /// Update the Ctrl-Alt-Del reboot flag (`C_A_D`, `kernel/reboot.c:780-786`).
+    fn set_cad(&mut self, _enabled: bool) {}
+    /// Orderly power off (`LINUX_REBOOT_CMD_POWER_OFF`).
     fn shutdown(&mut self) -> !;
+    /// System restart (`LINUX_REBOOT_CMD_RESTART`).
+    fn restart(&mut self) -> ! {
+        self.shutdown()
+    }
     /// `iopl(level)` (arch/x86/kernel/ioport.c:179-202): return the pinned
     /// syscall status and, on success, write the new per-thread IOPL level to
     /// `iopl_out`. On failure `iopl_out` remains `u32::MAX`, so the entry stub
@@ -545,12 +567,40 @@ pub fn dispatch_with_fallible_user_write(
         SYS_IOPL => sink.iopl(u64::from(args[0] as u32), iopl_out),
         SYS_IOPERM => sink.ioperm(args[0], args[1], u64::from(args[2] as u32)),
         SYS_REBOOT => {
-            if args[0] != LINUX_REBOOT_MAGIC1 || args[1] != LINUX_REBOOT_MAGIC2 {
+            // kernel/reboot.c:738-826: CAP_SYS_BOOT precedes magic and command checks.
+            if !sink.can_reboot() {
+                return -(EPERM as i64);
+            }
+            let magic1 = args[0] as u32;
+            let magic2 = args[1] as u32;
+            let cmd = args[2] as u32;
+            if magic1 != LINUX_REBOOT_MAGIC1
+                || !matches!(
+                    magic2,
+                    LINUX_REBOOT_MAGIC2
+                        | LINUX_REBOOT_MAGIC2A
+                        | LINUX_REBOOT_MAGIC2B
+                        | LINUX_REBOOT_MAGIC2C
+                )
+            {
                 return -(EINVAL as i64);
             }
-            match args[2] {
-                LINUX_REBOOT_CMD_RESTART => sink.shutdown(),
-                _ => -(EPERM as i64),
+            match cmd {
+                LINUX_REBOOT_CMD_CAD_ON => {
+                    sink.set_cad(true);
+                    0
+                }
+                LINUX_REBOOT_CMD_CAD_OFF => {
+                    sink.set_cad(false);
+                    0
+                }
+                LINUX_REBOOT_CMD_POWER_OFF => sink.shutdown(),
+                LINUX_REBOOT_CMD_RESTART => sink.restart(),
+                LINUX_REBOOT_CMD_HALT
+                | LINUX_REBOOT_CMD_RESTART2
+                | LINUX_REBOOT_CMD_SW_SUSPEND
+                | LINUX_REBOOT_CMD_KEXEC => -(ENOSYS as i64),
+                _ => -(EINVAL as i64),
             }
         }
         _ => -(ENOSYS as i64),
