@@ -4204,6 +4204,178 @@ static mut MB5A_SCRATCH: UpdateScratch = UpdateScratch::new();
 static mut MB5C_MEMORY: memblock::RegionList = memblock::RegionList::new();
 static mut MB5C_RESERVED: memblock::RegionList = memblock::RegionList::new();
 
+/// Boot-only replacement-array grower context. `memory` and `reserved` are
+/// derived from the active `mb5c_memory_accounting` reborrows, never from a
+/// second alias to the static owners. The callback copies these values before
+/// entering the recursively reentrant grow operation.
+struct FMemblockResizeState {
+    memory: *const memblock::RegionList,
+    reserved: *mut memblock::RegionList,
+    current_limit: u64,
+    can_resize: bool,
+}
+
+static mut F_MEMBLOCK_RESIZE_STATE: FMemblockResizeState = FMemblockResizeState {
+    memory: core::ptr::null_mut(),
+    reserved: core::ptr::null_mut(),
+    current_limit: u64::MAX,
+    can_resize: false,
+};
+
+fn f_memblock_resize_disabled(kind: memblock::RegionListKind) -> ! {
+    record_emerg(|co| {
+        co.bytes(b"Kernel panic - not syncing: memblock: cannot resize ");
+        co.bytes(kind.name_bytes());
+        co.bytes(b" array");
+    });
+    halt_forever()
+}
+
+fn f_memblock_resize_bug(kind: memblock::RegionListKind) -> ! {
+    record_emerg(|co| {
+        co.bytes(b"FERRINUX-PANIC-MODEL: memblock resize reservation ");
+        co.bytes(kind.name_bytes());
+    });
+    halt_forever()
+}
+
+fn f_memblock_resize_error(error: memblock::MemblockError) {
+    match error {
+        memblock::MemblockError::ResizeFailed { kind, old, new } => {
+            record_err(|co| {
+                co.bytes(b"memblock: Failed to double ");
+                co.bytes(kind.name_bytes());
+                co.bytes(b" array from ");
+                co.dec_width(old as u64, 0);
+                co.bytes(b" to ");
+                co.dec_width(new as u64, 0);
+                co.bytes(b" entries !");
+            });
+        }
+        memblock::MemblockError::ResizeDisabled { kind } => {
+            f_memblock_resize_disabled(kind)
+        }
+        memblock::MemblockError::ResizeReserveFailed { kind } => {
+            f_memblock_resize_bug(kind)
+        }
+        memblock::MemblockError::NoRoom => f_memblock_resize_bug(memblock::RegionListKind::Reserved),
+    }
+}
+
+/// Install the pinned grow operation on both live lists. The context pointers
+/// are supplied by the owner scope; no fresh static aliases are created here.
+unsafe fn f_memblock_grow(
+    context: *mut core::ffi::c_void,
+    list: *mut memblock::RegionList,
+    new_area_start: u64,
+    new_area_size: u64,
+) -> Result<(), memblock::MemblockError> {
+    let state = context as *mut FMemblockResizeState;
+    let (memory, reserved, current_limit, can_resize) = unsafe {
+        (
+            (*state).memory,
+            (*state).reserved,
+            (*state).current_limit,
+            (*state).can_resize,
+        )
+    };
+    if memory.is_null() || reserved.is_null() {
+        f_memblock_resize_bug(memblock::RegionListKind::Reserved);
+    }
+    let kind = if list.cast_const() == memory {
+        memblock::RegionListKind::Memory
+    } else if list == reserved {
+        memblock::RegionListKind::Reserved
+    } else {
+        f_memblock_resize_bug(memblock::RegionListKind::Reserved);
+    };
+    // Do not retain a state or list reference across recursive growth.
+    let result = unsafe {
+        memblock::alloc::double_array(memblock::alloc::DoubleArrayRequest {
+            memory,
+            reserved,
+            list,
+            kind,
+            new_area_start,
+            new_area_size,
+            current_limit,
+            can_resize,
+            alloc: memblock::alloc::RegionArrayAlloc::identity(),
+        })
+    };
+    if let Err(error) = result {
+        f_memblock_resize_error(error);
+    }
+    result
+}
+
+/// Refresh grower pointers from the exact references used by one mutation.
+/// Reserved-list operations only read `memory`; memory-list ingestion uses the
+/// mutable-provenance variant below. No pointer is carried between operations.
+fn f_memblock_prepare_read(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    let state = core::ptr::addr_of_mut!(F_MEMBLOCK_RESIZE_STATE);
+    unsafe {
+        (*state).memory = core::ptr::addr_of!(*memory);
+        (*state).reserved = core::ptr::addr_of_mut!(*reserved);
+    }
+}
+
+fn f_memblock_prepare_write(
+    memory: &mut memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    let state = core::ptr::addr_of_mut!(F_MEMBLOCK_RESIZE_STATE);
+    unsafe {
+        (*state).memory = core::ptr::addr_of_mut!(*memory).cast_const();
+        (*state).reserved = core::ptr::addr_of_mut!(*reserved);
+    }
+}
+
+fn f_memblock_alloc_range(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    size: u64,
+    align: u64,
+    start: u64,
+    end: u64,
+) -> u64 {
+    f_memblock_prepare_read(memory, reserved);
+    memblock::alloc::alloc_range(memory, reserved, size, align, start, end)
+}
+
+fn f_memblock_add_reserved(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    base: u64,
+    size: u64,
+    flags: u32,
+) -> Result<(), memblock::MemblockError> {
+    f_memblock_prepare_read(memory, reserved);
+    reserved.add_with_flags(base, size, flags)
+}
+
+fn f_memblock_phys_free(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    base: u64,
+    size: u64,
+) {
+    f_memblock_prepare_read(memory, reserved);
+    memblock::alloc::phys_free(reserved, base, size);
+}
+
+fn f_memblock_ingest(
+    table: &[E820Entry],
+    memory: &mut memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) -> Result<usize, memblock::MemblockError> {
+    f_memblock_prepare_write(memory, reserved);
+    memblock::ingest_e820_table(table, memory, reserved)
+}
+
 // `fork_init` reads memblock, not the later buddy counter.  Snapshot that
 // estimate before acpi_subsystem_init; boot_task_pool deliberately clears the
 // task crate's preset, so the payload retains this independent boot snapshot.
@@ -5741,7 +5913,11 @@ fn panic_model_buddy_alloc_runtime_pcp(count: usize, lens_sum: usize) -> ! {
 /// the early_ioremap/memory-content unit — M-B.7 decision-4 class). The
 /// baseline walk has NO cycle protection (loader-trusted) — mirrored.
 /// QEMU: head = 0 → no iterations (probe).
-fn mb8_reserve_setup_data(zp: usize, reserved: &mut memblock::RegionList) {
+fn mb8_reserve_setup_data(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: zeropage + identity-mapped physical reads (stub map covers
     // [0, 4GiB), M-B.6 D4/D10); single-threaded early boot.
     unsafe {
@@ -5750,7 +5926,9 @@ fn mb8_reserve_setup_data(zp: usize, reserved: &mut memblock::RegionList) {
             let next = rd64(pa_data as usize);
             let dtype = rd32(pa_data as usize + 8);
             let dlen = rd32(pa_data as usize + 12);
-            let _ = reserved.add_with_flags(
+            let _ = f_memblock_add_reserved(
+                memory,
+                reserved,
                 pa_data,
                 16u64.wrapping_add(dlen as u64),
                 memblock::MEMBLOCK_RSRV_KERN,
@@ -5761,8 +5939,13 @@ fn mb8_reserve_setup_data(zp: usize, reserved: &mut memblock::RegionList) {
                 let ind_len = rd64(pa_data as usize + 24);
                 let ind_addr = rd64(pa_data as usize + 32);
                 if ind_type != SETUP_INDIRECT_TYPE {
-                    let _ =
-                        reserved.add_with_flags(ind_addr, ind_len, memblock::MEMBLOCK_RSRV_KERN);
+                    let _ = f_memblock_add_reserved(
+                        memory,
+                        reserved,
+                        ind_addr,
+                        ind_len,
+                        memblock::MEMBLOCK_RSRV_KERN,
+                    );
                 }
             }
             pa_data = next;
@@ -5790,7 +5973,11 @@ const SETUP_INDIRECT_TYPE: u32 = 1 << 31;
 /// zone-DMA unavailable count (§3.7 cross-validation). Boot-visible
 /// Memory: figures: NONE (the reserved∩memory intersection is the
 /// partial page 159 → 0 pages; §3.7 decision 2).
-fn mb8_reserve_bios_regions(zp: usize, reserved: &mut memblock::RegionList) {
+fn mb8_reserve_bios_regions(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: zeropage read + absolute physical reads of 0x40E/0x413
     // (page 0 within the stub identity map, M-B.6 D4/D10).
     let gate_open = unsafe { rd32(zp + ZP_HDR_HARDWARE_SUBARCH) == 0 };
@@ -5806,7 +5993,13 @@ fn mb8_reserve_bios_regions(zp: usize, reserved: &mut memblock::RegionList) {
         if ebda >= 0x20000 && ebda < bios_start {
             bios_start = ebda;
         }
-        let _ = reserved.add(bios_start as u64, 0x100000u64 - bios_start as u64);
+        let _ = f_memblock_add_reserved(
+            memory,
+            reserved,
+            bios_start as u64,
+            0x100000u64 - bios_start as u64,
+            memblock::MEMBLOCK_NONE,
+        );
     }
 }
 
@@ -5830,7 +6023,10 @@ fn mb8_reserve_bios_regions(zp: usize, reserved: &mut memblock::RegionList) {
 const SNB_IDS: [u16; 7] = [0x0102, 0x0112, 0x0122, 0x0106, 0x0116, 0x0126, 0x010a];
 const SNB_BAD_PAGES: [u64; 5] = [0x20050000, 0x20110000, 0x20130000, 0x20138000, 0x40004000];
 
-fn mb8_trim_snb_memory(reserved: &mut memblock::RegionList) {
+fn mb8_trim_snb_memory(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: PCI config ports (0xCF8/0xCFC — QEMU supports word/dword
     // config accesses; the serial-model size==1 assert is device-
     // specific). Single-threaded early boot.
@@ -5847,7 +6043,13 @@ fn mb8_trim_snb_memory(reserved: &mut memblock::RegionList) {
             return;
         }
         for &page in SNB_BAD_PAGES.iter() {
-            let _ = reserved.add(page, memblock::PAGE_SIZE);
+            let _ = f_memblock_add_reserved(
+                memory,
+                reserved,
+                page,
+                memblock::PAGE_SIZE,
+                memblock::MEMBLOCK_NONE,
+            );
         }
     }
 }
@@ -6158,7 +6360,7 @@ fn mb9_numa_fallback_prints(
     // failure is the C panic path.
     const ND_SIZE: u64 = 0x3980;
     let bound = memblock::alloc::highest_region_end(memory);
-    let nd_pa = memblock::alloc::alloc_range(memory, reserved, ND_SIZE, 64, 0, bound);
+    let nd_pa = f_memblock_alloc_range(memory, reserved, ND_SIZE, 64, 0, bound);
     if nd_pa == 0 {
         panic_model_numa(b"alloc-node-data", ND_SIZE);
     }
@@ -6742,7 +6944,7 @@ fn mb14_vfs_caches_early(
     let d_order = mb14_get_order(d_size); // :2398 — get_order(size) (%d).
                                           // :2372-2374 — memblock_alloc(d_size, SMP_CACHE_BYTES = 64).
     let bound = memblock::alloc::highest_region_end(memory);
-    if memblock::alloc::alloc_range(memory, reserved, d_size, 64, 0, bound) == 0 {
+    if f_memblock_alloc_range(memory, reserved, d_size, 64, 0, bound) == 0 {
         panic!("Failed to allocate Dentry cache hash table");
     }
     record(|co| {
@@ -6759,7 +6961,7 @@ fn mb14_vfs_caches_early(
     let (i_log2, i_size) = mb14_hash_sizing(nr_kernel_pages, nr_all_pages, 14, 0);
     let i_entries = 1u64 << i_log2;
     let i_order = mb14_get_order(i_size);
-    if memblock::alloc::alloc_range(memory, reserved, i_size, 64, 0, bound) == 0 {
+    if f_memblock_alloc_range(memory, reserved, i_size, 64, 0, bound) == 0 {
         panic!("Failed to allocate Inode-cache hash table");
     }
     record(|co| {
@@ -7395,7 +7597,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
 
     // areas = memblock_alloc(areas_size, SMP_CACHE_BYTES) (:3045 —
     // SMP_CACHE_BYTES = 64).
-    let areas = memblock::alloc::alloc_range(memory, reserved, areas_size, 64, 0, bound);
+    let areas = f_memblock_alloc_range(memory, reserved, areas_size, 64, 0, bound);
     if areas == 0 {
         panic_model_percpu_setup(); // the -ENOMEM path (:3046-3048)
     }
@@ -7404,7 +7606,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
     // group span = nr_units * unit_size (:3063).
     let group_span = ai.nr_units as u64 * ai.unit_size; // 2097152
     let goal = 0x100_0000; // __pa(MAX_DMA_ADDRESS) = 16MB (dma.h:74/:84 + page_64.h __phys_addr_nodebug)
-    let ptr = memblock::alloc::alloc_range(memory, reserved, group_span, atom_size, goal, bound);
+    let ptr = f_memblock_alloc_range(memory, reserved, group_span, atom_size, goal, bound);
     if ptr == 0 {
         panic_model_percpu_setup(); // the -ENOMEM path (:3064-3066)
     }
@@ -7427,7 +7629,8 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
             );
         }
         // pcpu_fc_free(ptr + size_sum, unit_size - size_sum) (:3107).
-        memblock::alloc::phys_free(
+        f_memblock_phys_free(
+            memory,
             reserved,
             unit.wrapping_add(size_sum),
             ai.unit_size - size_sum,
@@ -9564,7 +9767,12 @@ static mut F16E_STATE: F16eState = F16eState::new();
 /// 1 MiB the same physical bytes are read at the same addresses,
 /// so the predicate is read-equivalent (M-B.6 D4/D10 map, the same
 /// one the zeropage/RSDP/EBDA reads use).
-fn f16e_smp_scan_config(reserved: &mut memblock::RegionList, base0: u64, length0: u64) -> bool {
+fn f16e_smp_scan_config(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    base0: u64,
+    length0: u64,
+) -> bool {
     // SAFETY: single-threaded early boot, interrupts disabled, sole
     // accessor (F16E_STATE static invariant).
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16E_STATE) };
@@ -9588,13 +9796,19 @@ fn f16e_smp_scan_config(reserved: &mut memblock::RegionList, base0: u64, length0
                 co.hash010llx(base + 16 - 1); // base + sizeof(*mpf) - 1
                 co.byte(b']');
             });
-            let _ = reserved.add(base, 16); // memblock_reserve(fp)
+            let _ = f_memblock_add_reserved(memory, reserved, base, 16, memblock::MEMBLOCK_NONE); // memblock_reserve(fp)
             let physptr = mpf.physptr;
             if physptr != 0 {
                 // smp_reserve_memory: get_mpc_size = mpc->length
                 // (u16 @4, mpspec_def.h), NO cap.
                 let mpc_len = unsafe { rd16(physptr as usize + 4) };
-                let _ = reserved.add(u64::from(physptr), u64::from(mpc_len));
+                let _ = f_memblock_add_reserved(
+                    memory,
+                    reserved,
+                    u64::from(physptr),
+                    u64::from(mpc_len),
+                    memblock::MEMBLOCK_NONE,
+                );
             }
             return true;
         }
@@ -9605,10 +9819,13 @@ fn f16e_smp_scan_config(reserved: &mut memblock::RegionList, base0: u64, length0
 }
 
 /// M-B.16e era body (`mpparse_find_mptable`, mpparse.c:599-636).
-fn f16e_find_mptable(reserved: &mut memblock::RegionList) {
-    if f16e_smp_scan_config(reserved, 0x0, 0x400)
-        || f16e_smp_scan_config(reserved, 639 * 0x400, 0x400)
-        || f16e_smp_scan_config(reserved, 0xF0000, 0x10000)
+fn f16e_find_mptable(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    if f16e_smp_scan_config(memory, reserved, 0x0, 0x400)
+        || f16e_smp_scan_config(memory, reserved, 639 * 0x400, 0x400)
+        || f16e_smp_scan_config(memory, reserved, 0xF0000, 0x10000)
     {
         return;
     }
@@ -9617,7 +9834,7 @@ fn f16e_find_mptable(reserved: &mut memblock::RegionList) {
     // read).
     let ebda = u64::from(unsafe { rd16(0x40E) }) << 4;
     if ebda != 0 {
-        let _ = f16e_smp_scan_config(reserved, ebda, 0x400);
+        let _ = f16e_smp_scan_config(memory, reserved, ebda, 0x400);
     }
     // A miss is the pinned no-MPS state, not a malformed table.  The
     // later ACPI/APIC callers derive UP and virtual-wire behavior from
@@ -11700,7 +11917,10 @@ fn f16e_early_alloc_pgt_buf() {
 /// `extend_brk` is reserved with `MEMBLOCK_RSRV_KERN`; unused arena capacity
 /// remains outside the reservation.  Closing the arena prevents a later
 /// allocation from using storage after its ownership has changed.
-fn f16e_reserve_brk(reserved: &mut memblock::RegionList) {
+fn f16e_reserve_brk(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: single-threaded setup_arch owner of all three statics and the
     // linker symbols, which describe the same dedicated arena.
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
@@ -11717,9 +11937,14 @@ fn f16e_reserve_brk(reserved: &mut memblock::RegionList) {
         panic_model_f16(b"brk-pgt-cursor", pgt.top);
     }
     if st.brk_idx != 0
-        && reserved
-            .add_with_flags(base, st.brk_idx as u64, memblock::MEMBLOCK_RSRV_KERN)
-            .is_err()
+        && f_memblock_add_reserved(
+            memory,
+            reserved,
+            base,
+            st.brk_idx as u64,
+            memblock::MEMBLOCK_RSRV_KERN,
+        )
+        .is_err()
     {
         panic_model_f16(b"brk-reserve-noroom", st.brk_idx as u64);
     }
@@ -12485,7 +12710,7 @@ fn f16d1_register_nosave_region(
         // Extend the previous region without allocating another node.
         unsafe { (*previous).end_pfn = end_pfn };
     } else {
-        let address = memblock::alloc::alloc_range(
+        let address = f_memblock_alloc_range(
             memory,
             reserved,
             F16D1_NOSAVE_REGION_SIZE,
@@ -15887,7 +16112,7 @@ fn f20_swiotlb_init_remap(
     let tlb;
     loop {
         let bytes = page_align(nslabs << F20_IO_TLB_SHIFT);
-        let found = memblock::alloc::alloc_range(
+        let found = f_memblock_alloc_range(
             memory,
             reserved,
             bytes,
@@ -15933,7 +16158,7 @@ fn f20_swiotlb_init_remap(
     // memblock.current_limit = get_max_mapped() (setup.c:1158 — the
     // M-B.18-modeled value max_pfn << PAGE_SHIFT, main.rs:5857 note).
     let slots_size = page_align(F20_SLOT_STRIDE * nslabs);
-    let slots = memblock::alloc::alloc_range(
+    let slots = f_memblock_alloc_range(
         memory,
         reserved,
         slots_size,
@@ -15954,7 +16179,7 @@ fn f20_swiotlb_init_remap(
     // :526-531 mem->areas = memblock_alloc(16 * nareas,
     // SMP_CACHE_BYTES=64).
     let areas_size = F20_AREA_STRIDE * u64::from(nareas);
-    let areas = memblock::alloc::alloc_range(memory, reserved, areas_size, 64, 0, current_limit);
+    let areas = f_memblock_alloc_range(memory, reserved, areas_size, 64, 0, current_limit);
     if areas == 0 {
         record_warn(|co| {
             co.bytes(b"software IO TLB: swiotlb_init_remap: Failed to allocate mem->areas.");
@@ -17174,10 +17399,14 @@ extern "C" {
 /// the merge folds the page into the blanket (add()'s union pass =
 /// memblock_merge_regions) — C's exact final state. KHO
 /// (`memblock_clear_kho_scratch`) is out of model. Silent on success.
-fn f21_reserve_real_mode() {
+fn f21_reserve_real_mode(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: the blob symbols are the .tramp bounds (same section,
     // ordered — link.ld `.tramp`); the two memblock RegionLists are
-    // the live mb5c lists at the reservation-phase point.
+    // the live mb5c lists at the reservation-phase point, borrowed from the
+    // owner scope so grower reentry uses the same pointer provenance.
     unsafe {
         let s = &f21_trampoline_start as *const u8 as usize;
         let e = &f21_trampoline_end as *const u8 as usize;
@@ -17188,9 +17417,7 @@ fn f21_reserve_real_mode() {
         // C's size leg: PAGE_ALIGN of the blob (realmode/init.c:54-56
         // — the payload blob is one page's worth of code+slots; the
         // size gate above proves it fits).
-        let memory = &*core::ptr::addr_of!(MB5C_MEMORY);
-        let reserved = &mut *core::ptr::addr_of_mut!(MB5C_RESERVED);
-        let base = memblock::alloc::alloc_range(
+        let base = f_memblock_alloc_range(
             memory,
             reserved,
             memblock::PAGE_SIZE,
@@ -17212,7 +17439,15 @@ fn f21_reserve_real_mode() {
         }
         // The unconditional 0..1 MiB reservation (realmode/init.c:
         // 64-67).
-        if reserved.add(0, F21_REALMODE_LIMIT).is_err() {
+        if f_memblock_add_reserved(
+            memory,
+            reserved,
+            0,
+            F21_REALMODE_LIMIT,
+            memblock::MEMBLOCK_NONE,
+        )
+        .is_err()
+        {
             panic_model_f21(b"tramp-1m-reserve", base);
         }
         F21_TRAMP_PAGE.store(base as usize, core::sync::atomic::Ordering::SeqCst);
@@ -23532,7 +23767,7 @@ fn f5_blacklist_add(
 ) {
     let node_size = core::mem::size_of::<init::BlacklistEntry>() as u64;
     for token in value.split(|c| *c == b',') {
-        let node_address = memblock::alloc::alloc_range(
+        let node_address = f_memblock_alloc_range(
             memory,
             reserved,
             node_size,
@@ -23549,7 +23784,7 @@ fn f5_blacklist_add(
         unsafe { core::ptr::write_bytes(node.cast::<u8>(), 0, node_size as usize) };
 
         let string_size = token.len() + 1;
-        let string_address = memblock::alloc::alloc_range(
+        let string_address = f_memblock_alloc_range(
             memory,
             reserved,
             string_size as u64,
@@ -24060,13 +24295,11 @@ fn f8b_driver_init() {
         nz += 1;
     }
     // The memblock MEMORY regions with nids (NUMA_MEMBLKS + the
-    // SRAT single-domain pin: every region is node 0).
-    let mut regions = [(0u64, 0u64, 0i32); memblock::MEMBLOCK_MAX_REGIONS];
-    let mut nr = 0usize;
-    for r in memory_regions.iter() {
-        regions[nr] = (r.base, r.size, 0);
-        nr += 1;
-    }
+    // SRAT single-domain pin: every region is node 0). Iterate directly so a
+    // dynamically grown list does not need a second fixed-capacity array.
+    let regions = memory_regions
+        .iter()
+        .map(|r| (r.base, r.size, 0i32));
     // node_dev_init (node.c:995-1019): panic legs -> print ring +
     // halt.
     if base::nodedev::node_dev_init(
@@ -24074,7 +24307,7 @@ fn f8b_driver_init() {
         tab,
         system_kobj,
         &[0u32], // for_each_online_node: node 0 (the SRAT pin)
-        &regions[..nr],
+        regions,
         |nid| nid == 0, // node_online map
         &zones[..nz],
     ) != 0
@@ -27782,7 +28015,7 @@ fn mb45f_initramfs_keyring_workingset(
     // (a) memblock_remove_range(&memblock.reserved, begin, size) —
     // the live list loses the extent.
     let res_before: u64 = reserved.iter().map(|r| r.size).sum();
-    memblock::alloc::phys_free(reserved, begin_aligned, end_aligned - begin_aligned);
+    f_memblock_phys_free(memory, reserved, begin_aligned, end_aligned - begin_aligned);
     let res_after: u64 = reserved.iter().map(|r| r.size).sum();
     if res_after > res_before || res_before - res_after != end_aligned - begin_aligned {
         // The RAMDISK entry no longer covered the requested extent
@@ -33957,7 +34190,7 @@ fn f_setup_command_line(
     let allocation_len = len + 1;
     let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
 
-    let saved = memblock::alloc::alloc_range(
+    let saved = f_memblock_alloc_range(
         memory,
         reserved,
         allocation_len as u64,
@@ -33978,7 +34211,7 @@ fn f_setup_command_line(
         core::ptr::addr_of_mut!((*state).saved_len).write(allocation_len);
     }
 
-    let static_cmd = memblock::alloc::alloc_range(
+    let static_cmd = f_memblock_alloc_range(
         memory,
         reserved,
         allocation_len as u64,
@@ -35205,7 +35438,7 @@ fn f15a_acpi_table_upgrade(
     let Some(alloc_limit) = max_low_pfn.checked_shl(12) else {
         panic_model_f15_tables(b"initrd-alloc-limit", max_low_pfn);
     };
-    let base = memblock::alloc::alloc_range(memory, reserved, total, 4096, 0, alloc_limit);
+    let base = f_memblock_alloc_range(memory, reserved, total, 4096, 0, alloc_limit);
     if base == 0 {
         // The pinned C path warns and leaves overrides disabled.  This slice
         // has no WARN/stack unwind yet; fail loudly rather than silently
@@ -35284,7 +35517,11 @@ fn f15a_acpi_table_upgrade(
 /// gate — that config is refused, not misprinted); the kexec
 /// `acpi_rsdp=` param is D-15-2 and the EFI config-table root-pointer
 /// leg is D-15-3 (absent on this BIOS boot family).
-fn f15a_acpi_boot_table_init(zp: usize, reserved: &mut memblock::RegionList) {
+fn f15a_acpi_boot_table_init(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
     // SAFETY: the F15_* statics are touched only here and by the
     // migrated F.13 consumers (single boot thread, this era first);
     // zp is the 4096-byte zeropage (rust_main note).
@@ -35342,7 +35579,7 @@ fn f15a_acpi_boot_table_init(zp: usize, reserved: &mut memblock::RegionList) {
     // an Err here is capacity exhaustion — an out-of-fixture honest
     // fact, loud rather than a silently unreserved table.
     acpi_acpica::tbtables::reserve_initial_tables(list, &mut F15Sink, &mut |start, size| {
-        if reserved.add(start, size).is_err() {
+        if f_memblock_add_reserved(memory, reserved, start, size, memblock::MEMBLOCK_NONE).is_err() {
             panic_model_f15_tables(b"reserve-noroom", start);
         }
     });
@@ -35516,19 +35753,37 @@ fn mb5c_memory_accounting(zp: usize) {
         // 371-373): all three must be nonzero.
         let has_initrd = type_of_loader != 0 && ramdisk_image != 0 && ramdisk_size != 0;
 
+        let resize_state = core::ptr::addr_of_mut!(F_MEMBLOCK_RESIZE_STATE);
         let memory = &mut *core::ptr::addr_of_mut!(MB5C_MEMORY);
         let reserved = &mut *core::ptr::addr_of_mut!(MB5C_RESERVED);
+        // Each mutation refreshes these pointers from its own active
+        // reborrows. Starting null makes a missed wrapper fail loudly instead
+        // of reusing provenance invalidated by a later borrow.
+        (*resize_state).memory = core::ptr::null();
+        (*resize_state).reserved = core::ptr::null_mut();
+        (*resize_state).current_limit = u64::MAX;
+        (*resize_state).can_resize = false;
+        memory.set_grower(
+            resize_state.cast::<core::ffi::c_void>(),
+            f_memblock_grow,
+        );
+        reserved.set_grower(
+            resize_state.cast::<core::ffi::c_void>(),
+            f_memblock_grow,
+        );
 
         // --- early reservations (early_reserve_memory, setup.c:797-827) ---
         // 64K low (setup.c:819): BIOS-corruption / L1TF guard. Affects the
         // reserved figure, NOT the total/node-start (design note §3.5).
-        let _ = reserved.add(0, 0x10000);
+        let _ = f_memblock_add_reserved(&*memory, reserved, 0, 0x10000, memblock::MEMBLOCK_NONE);
         // kernel image (setup.c:805 memblock_reserve_kern(_text, ...)):
         // our payload's geometry maps to the baseline's _text..
         // __end_of_kernel_reserve extent via the link.ld symbols.
         let image_start = core::ptr::addr_of!(ferrinux_text_start) as u64;
         let image_end = core::ptr::addr_of!(ferrinux_image_end) as u64;
-        let _ = reserved.add_with_flags(
+        let _ = f_memblock_add_reserved(
+            &*memory,
+            reserved,
             image_start,
             image_end - image_start,
             memblock::MEMBLOCK_RSRV_KERN,
@@ -35536,7 +35791,9 @@ fn mb5c_memory_accounting(zp: usize) {
         // initrd (early_reserve_initrd, setup.c:349-361): reserve the
         // page-aligned-end initrd extent.
         if has_initrd {
-            let _ = reserved.add_with_flags(
+            let _ = f_memblock_add_reserved(
+                &*memory,
+                reserved,
                 ramdisk_image,
                 ramdisk_end - ramdisk_image,
                 memblock::MEMBLOCK_RSRV_KERN,
@@ -35548,9 +35805,9 @@ fn mb5c_memory_accounting(zp: usize) {
         // Setup-data uses memblock_reserve_kern; BIOS/SNB use plain
         // memblock_reserve.  RegionList retains those flags for the later
         // memblock_estimated_nr_free_pages consumer.
-        mb8_reserve_setup_data(zp, reserved);
-        mb8_reserve_bios_regions(zp, reserved);
-        mb8_trim_snb_memory(reserved);
+        mb8_reserve_setup_data(zp, &*memory, reserved);
+        mb8_reserve_bios_regions(zp, &*memory, reserved);
+        mb8_trim_snb_memory(&*memory, reserved);
         // reserve_brk is intentionally later, after DMI and
         // early_alloc_pgt_buf have advanced the real brk arena.
 
@@ -35634,13 +35891,17 @@ fn mb5c_memory_accounting(zp: usize) {
         // --- F.16e: mpparse_find_mptable (setup.c:1076), then the
         // print-invisible early_alloc_pgt_buf (:1078) and reserve_brk
         // (:1085) in the pinned order.  Both operate on the real brk arena.
-        f16e_find_mptable(reserved);
+        f16e_find_mptable(&*memory, reserved);
         f16e_early_alloc_pgt_buf();
-        f16e_reserve_brk(reserved);
+        f16e_reserve_brk(&*memory, reserved);
 
         // --- e820__memblock_setup ingestion (e820.c:1288-1348) ---
+        // e820.c:1321/1332 sets ISA_END_ADDRESS and permits resizing before
+        // the table walk. Earlier early reservations remain resize-disabled.
+        (*resize_state).current_limit = 0x100000;
+        (*resize_state).can_resize = true;
         let nr = *kernel_nr as usize;
-        let _ = memblock::ingest_e820_table(&kernel_table[..nr], &mut *memory, &mut *reserved);
+        let _ = f_memblock_ingest(&kernel_table[..nr], &mut *memory, &mut *reserved);
 
         // F.21a: reserve_real_mode (realmode/init.c:47-69) at the C
         // setup_arch position x86_platform.realmode_reserve()
@@ -35649,7 +35910,13 @@ fn mb5c_memory_accounting(zp: usize) {
         // trampoline page + 0..1 MiB blanket must be in the ledger
         // BEFORE the buddy model folds totalram (the F.4d memline
         // gate; see f21_reserve_real_mode).
-        f21_reserve_real_mode();
+        f21_reserve_real_mode(&*memory, &mut *reserved);
+
+        // setup.c:1158 follows init_mem_mapping and precedes reserve_initrd.
+        // The payload's direct-map bound remains the documented highest-RAM /
+        // 4-GiB identity-map model used by its existing allocation callers.
+        (*resize_state).current_limit =
+            memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
 
         // --- "RAMDISK:" line (reserve_initrd, setup.c:373-374) ---
         if has_initrd {
@@ -35680,7 +35947,7 @@ fn mb5c_memory_accounting(zp: usize) {
                                                           // init.c:510 code-authoritative max, the setup.c:64-65
                                                           // "above 4 GB" comment stale).
                 let bound = memblock::alloc::highest_region_end(memory);
-                let relocated = memblock::alloc::alloc_range(
+                let relocated = f_memblock_alloc_range(
                     memory,
                     reserved,
                     area_size,
@@ -35721,7 +35988,7 @@ fn mb5c_memory_accounting(zp: usize) {
                 // memblock_phys_free of the OLD initrd reservation
                 // (:389; memblock.c:988-1005 early-boot branch =
                 // memblock_remove_range on the reserved list).
-                memblock::alloc::phys_free(reserved, ramdisk_image, ramdisk_end - ramdisk_image);
+                f_memblock_phys_free(&*memory, reserved, ramdisk_image, ramdisk_end - ramdisk_image);
             }
         }
 
@@ -35729,7 +35996,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // (setup.c:1187-1189 — right after reserve_initrd; golden L38-L53
         // sit between the RAMDISK line and the NUMA block below).
         f15a_acpi_table_upgrade(zp, memory, reserved, max_low_pfn);
-        f15a_acpi_boot_table_init(zp, reserved);
+        f15a_acpi_boot_table_init(zp, &*memory, reserved);
 
         // early_acpi_boot_init -> acpi_table_init_complete ->
         // acpi_table_initrd_scan (setup.c:1198; boot.c:1613), before
@@ -35855,7 +36122,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // unit removes the clamp — recorded).
         let f3c_bound = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
         let mut f3c_alloc = |size: u64, align: u64, min: u64| -> u64 {
-            let a = memblock::alloc::alloc_range(memory, reserved, size, align, min, f3c_bound);
+            let a = f_memblock_alloc_range(memory, reserved, size, align, min, f3c_bound);
             if a != 0 {
                 // SAFETY (enclosing unsafe block — the single-
                 // threaded early-boot contract): the just-RESERVED

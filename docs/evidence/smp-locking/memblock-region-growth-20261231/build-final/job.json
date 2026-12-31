@@ -1,0 +1,23 @@
+{
+  "id": "70a7f1d1db03",
+  "state": "passed",
+  "started": 1798710131.668471,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Build the f21-alias-corrected region-growth candidate",
+  "work": "Inspect the preserved pre-fix 64-token probe and prepare final differential evidence",
+  "resume": "Run final verification on the corrected immutable image",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone memblock-region-growth-final-20261231 --record build-record-memblock-region-growth-final-20261231.json",
+  "log": "/tmp/opencode/memblock-region-growth-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2242182,
+  "exit": 0,
+  "ended": 1798710147.929462,
+  "delivered_at": 1798710148.0741127
+}

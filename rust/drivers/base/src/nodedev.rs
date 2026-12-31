@@ -213,15 +213,19 @@ pub fn unregister_memory_block_under_nodes(
 /// (the payload's live node state). `spans` are node 0's populated
 /// POPULATED zones (early_node_zone_for_memory_block input; a
 /// single-node boot passes node 0's).
-pub fn register_memory_blocks_under_nodes(
+pub fn register_memory_blocks_under_nodes<I, R>(
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
-    regions: &[(u64, u64, i32)],
+    regions: I,
     is_node_online: impl Fn(i32) -> bool,
     zones: &[PopulatedZone],
-) {
+) where
+    I: IntoIterator<Item = R>,
+    R: core::borrow::Borrow<(u64, u64, i32)>,
+{
     let spb = model.sections_per_block;
-    for &(base, size, nid) in regions {
+    for region in regions {
+        let &(base, size, nid) = region.borrow();
         if !is_node_online(nid) {
             continue; // node.c:846-848
         }
@@ -246,15 +250,19 @@ pub fn register_memory_blocks_under_nodes(
 /// ≙ `node_dev_init()` (node.c:995-1019). PANIC legs (register
 /// subsystem / add node) are print-ring records + nonzero return;
 /// the payload halts.
-pub fn node_dev_init(
+pub fn node_dev_init<I, R>(
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
     system_kobj: kobject::Kid,
     online_nodes: &[u32],
-    regions: &[(u64, u64, i32)],
+    regions: I,
     is_node_online: impl Fn(i32) -> bool,
     zones: &[PopulatedZone],
-) -> i32 {
+) -> i32
+where
+    I: IntoIterator<Item = R>,
+    R: core::borrow::Borrow<(u64, u64, i32)>,
+{
     // subsys_system_register(&node_subsys, cpu_root_attr_groups).
     let (root, e) = subsys_system_register(model, tab, &NODE_SUBSYS, system_kobj);
     if e != 0 || root == NONE {

@@ -196,6 +196,7 @@ fn region_constructor_keeps_default_flags_compatible() {
             base: 4,
             size: 8,
             flags: MEMBLOCK_RSRV_KERN,
+            nid: 0,
         }
     );
 }

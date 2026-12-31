@@ -61,12 +61,17 @@
 //! Recorded out-of-slice (design §3.6): bottom-up search + the ascending
 //! `__next_mem_range` twin (unreachable in the kernel proper — bottom_up is
 //! never set), NUMA/movable-node, MEMBLOCK_MIRROR/KHO flags, the
-//! current_limit sentinel pump-up, array resize, kmemleak, accept_memory
-//! (SEV/TDX), dump_stack in the !align branch, the post-buddy phys_free
+//! current_limit sentinel pump-up, the slab-resident replacement-array path,
+//! kmemleak, accept_memory (SEV/TDX), dump_stack in the !align branch, the
+//! post-buddy phys_free
 //! branch.
 
-use crate::region::{Region, RegionList, PAGE_SIZE};
+use crate::region::{
+    add_range_raw, remove_range_raw, DynamicRegionArray, MemblockError, Region, RegionList,
+    RegionListKind, PAGE_SIZE,
+};
 use core::cmp::{max, min};
+use core::ffi::c_void;
 
 /// `SMP_CACHE_BYTES` — the `!align` fallback of `memblock_alloc_range_nid`
 /// (memblock.c:1578-1582). x86: L1_CACHE_BYTES = 1 << CONFIG_X86_L1_CACHE_SHIFT
@@ -74,6 +79,187 @@ use core::cmp::{max, min};
 /// `/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config`:
 /// CONFIG_X86_L1_CACHE_SHIFT=6 → 64.
 pub const SMP_CACHE_BYTES: u64 = 64;
+
+/// Replacement-array storage producer. The physical address is selected by
+/// the pinned free-range search; this callback supplies writable storage for
+/// that extent. Early-boot x86 uses [`RegionArrayAlloc::identity`], where the
+/// identity map makes the physical address the virtual pointer. Host tests can
+/// supply a stable boxed allocation without changing the list algorithm.
+pub type RegionArrayAllocFn =
+    unsafe fn(context: *mut c_void, address: u64, entries: usize, alloc_size: u64) -> *mut Region;
+
+#[derive(Clone, Copy, Debug)]
+pub struct RegionArrayAlloc {
+    context: *mut c_void,
+    function: RegionArrayAllocFn,
+}
+
+impl RegionArrayAlloc {
+    pub const fn new(context: *mut c_void, function: RegionArrayAllocFn) -> Self {
+        Self { context, function }
+    }
+
+    pub const fn identity() -> Self {
+        Self::new(core::ptr::null_mut(), identity_array_alloc)
+    }
+}
+
+unsafe fn identity_array_alloc(
+    _context: *mut c_void,
+    address: u64,
+    _entries: usize,
+    _alloc_size: u64,
+) -> *mut Region {
+    address as *mut Region
+}
+
+fn page_align_size(size: u64) -> u64 {
+    size.wrapping_add(PAGE_SIZE - 1) & !(PAGE_SIZE - 1)
+}
+
+/// Inputs to one pinned replacement-array operation. Keeping the raw owner
+/// pointers and resize state together prevents a caller from accidentally
+/// pairing a list with an unrelated allocator context.
+#[derive(Clone, Copy, Debug)]
+pub struct DoubleArrayRequest {
+    pub memory: *const RegionList,
+    pub reserved: *mut RegionList,
+    pub list: *mut RegionList,
+    pub kind: RegionListKind,
+    pub new_area_start: u64,
+    pub new_area_size: u64,
+    pub current_limit: u64,
+    pub can_resize: bool,
+    pub alloc: RegionArrayAlloc,
+}
+
+/// `memblock_double_array` (mm/memblock.c:429-525), early-boot/no-slab form.
+///
+/// # Safety
+/// `request.memory`, `request.reserved`, and `request.list` must be the
+/// distinct live owners supplied by the boot grower. `request.list` must be one
+/// of those two arrays. The allocator must return aligned, writable storage for
+/// `entries` regions and `alloc_size` bytes at `address`, without overlapping
+/// the old array. The physical extent must remain identity-mapped until its
+/// reservation is published. No safe reference to either list may be retained
+/// across a recursive grower callback; the boot context must use pointers
+/// derived from the active list borrows.
+pub unsafe fn double_array(request: DoubleArrayRequest) -> Result<(), MemblockError> {
+    let DoubleArrayRequest {
+        memory,
+        reserved,
+        list,
+        kind,
+        new_area_start,
+        new_area_size,
+        current_limit,
+        can_resize,
+        alloc,
+    } = request;
+    if !can_resize {
+        return Err(MemblockError::ResizeDisabled { kind });
+    }
+
+    let old_max = unsafe { (*list).max() };
+    let old_size = (old_max as u64).wrapping_mul(core::mem::size_of::<Region>() as u64);
+    let new_max = old_max.wrapping_mul(2);
+    let new_size = old_size.wrapping_shl(1);
+    if new_max == 0 || new_size == 0 {
+        return Err(MemblockError::ResizeFailed {
+            kind,
+            old: old_max,
+            new: new_max,
+        });
+    }
+    let old_alloc_size = page_align_size(old_size);
+    let new_alloc_size = page_align_size(new_size);
+
+    // Only a reserved-array resize excludes the range currently being added.
+    // C clears both pending arguments for the memory array.
+    let (search_start, search_end) = if kind == RegionListKind::Reserved {
+        (new_area_start.wrapping_add(new_area_size), current_limit)
+    } else {
+        (0, current_limit)
+    };
+    let mut address = unsafe {
+        let memory = &*memory;
+        let reserved = &*reserved;
+        find_in_range_node(
+            memory,
+            reserved,
+            new_alloc_size,
+            PAGE_SIZE,
+            search_start,
+            search_end,
+        )
+    };
+    if address == 0 && kind == RegionListKind::Reserved && new_area_size != 0 {
+        address = unsafe {
+            let memory = &*memory;
+            let reserved = &*reserved;
+            find_in_range_node(
+                memory,
+                reserved,
+                new_alloc_size,
+                PAGE_SIZE,
+                0,
+                min(new_area_start, current_limit),
+            )
+        };
+    }
+    if address == 0 {
+        return Err(MemblockError::ResizeFailed {
+            kind,
+            old: old_max,
+            new: new_max,
+        });
+    }
+
+    let new_ptr = unsafe { (alloc.function)(alloc.context, address, new_max, new_alloc_size) };
+    if new_ptr.is_null() {
+        return Err(MemblockError::ResizeFailed {
+            kind,
+            old: old_max,
+            new: new_max,
+        });
+    }
+
+    // Publish before reserving the new array. If this is the reserved array,
+    // its reservation can recursively grow the same list; no pointer or slice
+    // into the old array is retained across that operation.
+    let old_dynamic = unsafe {
+        (*list).install_dynamic_array(DynamicRegionArray {
+            ptr: new_ptr,
+            max: new_max,
+            base: address,
+            alloc_size: new_alloc_size,
+        })
+    };
+    if let Some(old) = old_dynamic {
+        debug_assert_eq!(old.alloc_size, old_alloc_size);
+        // memblock_free discards memblock_phys_free's return. A nested resize
+        // allocation failure therefore does not unwind this outer operation;
+        // fatal nested BUG_ON/disabled-resize errors still propagate.
+        let free_result = unsafe { remove_range_raw(reserved, old.base, old.alloc_size) };
+        match free_result {
+            Err(error @ MemblockError::ResizeReserveFailed { .. })
+            | Err(error @ MemblockError::ResizeDisabled { .. }) => return Err(error),
+            _ => {}
+        }
+    }
+
+    let reserve_result =
+        unsafe { add_range_raw(reserved, address, new_alloc_size, crate::MEMBLOCK_RSRV_KERN) };
+    if let Err(error) = reserve_result {
+        return Err(match error {
+            MemblockError::ResizeReserveFailed { .. } | MemblockError::ResizeDisabled { .. } => {
+                error
+            }
+            _ => MemblockError::ResizeReserveFailed { kind },
+        });
+    }
+    Ok(())
+}
 
 /// Descending free-range iterator — literal transcription of
 /// `__next_mem_range_rev` (memblock.c:1365-1441) for type_a = memory,
@@ -274,10 +460,9 @@ pub fn alloc_range(
 /// base, size)` (:872-885) = [`RegionList::remove`] on the reserved list.
 /// The baseline's return value (isolate's -ENOMEM) is DISCARDED by the
 /// caller (`reserve_initrd`, setup.c:389) — mirrored by the infallible
-/// signature here; a [`MemblockError::NoRoom`] from the fixed-array bound
-/// (recorded out-of-slice: the baseline would have resized via
-/// memblock_double_array) is discarded the same way — the slice's flows
-/// keep far below the bound (headroom discipline). The post-buddy
+/// signature here; a [`MemblockError::NoRoom`] from a standalone list without
+/// a grower is discarded the same way. A boot-installed grower retries the
+/// removal after `memblock_double_array`; the post-buddy
 /// `__free_reserved_area` branch is unreachable in the slice (no buddy —
 /// recorded).
 pub fn phys_free(reserved: &mut RegionList, base: u64, size: u64) {

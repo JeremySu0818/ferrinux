@@ -46,7 +46,7 @@ kernel-x86-64	rust/arch/x86/kernel/kernel-x86-64/Cargo.toml	entry	0
 kobject	rust/lib/kobject/Cargo.toml	yes	2
 list	rust/lib/list/Cargo.toml	yes	1
 llist	rust/lib/llist/Cargo.toml	yes	1
-memblock	rust/mm/memblock/Cargo.toml	yes	6
+memblock	rust/mm/memblock/Cargo.toml	yes	7
 mmap	rust/mm/mmap/Cargo.toml	no	3
 mpparse	rust/arch/x86/kernel/mpparse/Cargo.toml	yes	3
 net-core	rust/net/core/Cargo.toml	yes	14

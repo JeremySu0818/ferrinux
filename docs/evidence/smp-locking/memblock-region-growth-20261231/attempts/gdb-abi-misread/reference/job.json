@@ -1,0 +1,23 @@
+{
+  "id": "be8de6ca3cf6",
+  "state": "failed",
+  "started": 1798710495.3479266,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Capture reference replacement-array producer witness",
+  "work": "Run the reference GDB script and inspect the pinned grower transitions",
+  "resume": "Preserve the intentional-kill witness and compare it with the candidate",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-region-growth-reference-gdb sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-region-growth-reference-gdb --timeout 30 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,' --extra-qemu '-gdb tcp::1245 -S'",
+  "log": "/tmp/opencode/memblock-region-growth-reference-gdb-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2265563,
+  "exit": 4,
+  "ended": 1798710499.71288,
+  "delivered_at": 1798710499.8482563
+}

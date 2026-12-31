@@ -18,9 +18,10 @@ value, while the nonmatching control retains the HPET late-init lines.
 The original cross-image NPROC probe remains DIFF-FAIL (reference 7881 versus
 Rust 8029); these probes do not close reservation geometry. A 64-empty-token
 candidate attempt also exposed the existing fixed `RegionList` capacity and
-failed loudly with `initcall_blacklist: Failed to allocate 0x1 bytes`. Dynamic
-region growth, full valid-input coverage, complete failure-state parity, other
+failed loudly with `initcall_blacklist: Failed to allocate 0x1 bytes`. Bounded
+dynamic region growth and the 64-token capacity case are verified on image
+`0e1dc669…`; full valid-input coverage, complete failure-state parity, other
 direct command-line consumers, VT8237 RESUME_EARLY, and general VFS/SMP gates
-remain open.
+remain open. See `docs/evidence/smp-locking/memblock-region-growth-20261231/`.
 
 Evidence: [initcall-blacklist milestone](../../evidence/smp-locking/initcall-blacklist-alloc-final-20261231/README.md).

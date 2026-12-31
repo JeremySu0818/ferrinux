@@ -1,0 +1,23 @@
+{
+  "id": "d99586fcd58a",
+  "state": "passed",
+  "started": 1798710163.582751,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Run the 64-token probe on the final region-growth image",
+  "work": "Prepare full workspace and Q35 verification while the final probe runs",
+  "resume": "Compare final probe with the pinned reference and preserve internal evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-region-growth-final-probe sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-final/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-region-growth-final-probe --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,'",
+  "log": "/tmp/opencode/memblock-region-growth-final-probe-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2242994,
+  "exit": 0,
+  "ended": 1798710166.215678,
+  "delivered_at": 1798710166.3903267
+}

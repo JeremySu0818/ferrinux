@@ -1,0 +1,23 @@
+{
+  "id": "c96ae2af549b",
+  "state": "passed",
+  "started": 1798710448.654536,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Run the Q35 matrix for region growth",
+  "work": "Capture internal replacement-array evidence while the matrix runs",
+  "resume": "Inspect all 20 comparisons and retries before final review",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-memblock-region-growth-provenance-20261231-qemu bash tools/tests/run_matrix.sh memblock-region-growth-provenance-20261231 /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-provenance/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/memblock-region-growth-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2264763,
+  "exit": 0,
+  "ended": 1798710463.786339,
+  "delivered_at": 1798710463.9453943
+}

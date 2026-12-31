@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/attempts/pre-f21-fix/ferrinux-mb1-x86_64.bin (f305e299e9669e300ed2a399260219830bbffc18f275197c3c975c43c3d01360)
+# initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# marker: NPROC:done
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T09:42:14+00:00

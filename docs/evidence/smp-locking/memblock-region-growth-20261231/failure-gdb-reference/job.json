@@ -1,0 +1,23 @@
+{
+  "id": "a9681c9770dc",
+  "state": "failed",
+  "started": 1798710642.0766687,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Inject reference failure at the actual allocation-failure branch",
+  "work": "Run the corrected reference GDB script and inspect the diagnostic",
+  "resume": "Preserve the reference failure witness or retain an inconclusive attempt",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-region-growth-reference-failure-gdb3 sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-region-growth-reference-failure-gdb3 --timeout 30 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,' --extra-qemu '-gdb tcp::1253 -S'",
+  "log": "/tmp/opencode/memblock-region-growth-reference-failure-gdb3-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2268675,
+  "exit": 4,
+  "ended": 1798710643.5963862,
+  "delivered_at": 1798710643.7011616
+}

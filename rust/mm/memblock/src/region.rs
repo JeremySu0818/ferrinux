@@ -41,12 +41,13 @@
 //!
 //! # Recorded out-of-slice simplifications (design note §3.5 / §4)
 //!
-//! - **No array resize/doubling.** The baseline's fixed region array grows
-//!   via `memblock_double_array` (memblock.c:429+, bounded by
-//!   `current_limit`). This crate uses a caller-sized fixed array
-//!   ([`MEMBLOCK_MAX_REGIONS`]) and returns [`MemblockError::NoRoom`] on
-//!   overflow instead of resizing. The slice's flows never approach the
-//!   bound; a future unit that needs unbounded growth must revisit.
+//! - **Array resize/doubling.** The baseline's fixed region array grows via
+//!   `memblock_double_array` (memblock.c:429-525). [`RegionList`] starts with
+//!   the same 128-entry inline array, but a boot-installed grower can replace
+//!   it with a page-aligned, memblock-allocated array. The grower receives the
+//!   original pending range and may reenter the two live lists; bounded
+//!   borrows end before that callback. Standalone lists without a grower keep
+//!   the explicit [`MemblockError::NoRoom`] boundary.
 //! - **No NUMA node assignment.** Every region is single-node (the baseline
 //!   passes `MAX_NUMNODES`/`NUMA_NO_NODE`); `memblock_set_region_node` /
 //!   `memblock_get_region_node` (memblock.c:377,589,629) are not mirrored.
@@ -80,6 +81,7 @@
 //!   C-oracle leg (M-B.7c).
 
 use core::cmp::{max, min};
+use core::ffi::c_void;
 
 /// Page shift for x86_64 (include/asm-generic/page_types.h /
 /// arch/x86: PAGE_SHIFT = 12). The `K()` macro of the "Memory:" line is
@@ -87,10 +89,9 @@ use core::cmp::{max, min};
 pub const PAGE_SHIFT: u32 = 12;
 pub const PAGE_SIZE: u64 = 1 << PAGE_SHIFT;
 
-/// Fixed region-array capacity. Chosen to match the baseline's bootstrap
-/// `INIT_MEMBLOCK_REGIONS` (128) order of magnitude; the slice's flows use
-/// far fewer. Overflow is [`MemblockError::NoRoom`] (no resize — recorded
-/// out-of-slice above).
+/// Initial region-array capacity, matching the baseline's bootstrap
+/// `INIT_MEMBLOCK_REGIONS` (128). A grower may replace this inline storage;
+/// standalone lists without one report [`MemblockError::NoRoom`].
 pub const MEMBLOCK_MAX_REGIONS: usize = 128;
 
 /// `enum memblock_flags` values used by the reserved-region accounting.
@@ -117,16 +118,23 @@ pub const fn pfn_down(x: u64) -> u64 {
     x >> PAGE_SHIFT
 }
 
-/// One memblock region `[base, base + size)` — mirror of
-/// `struct memblock_region`'s address and flag payload.  Flags are part of
-/// region identity: Linux does not merge adjacent regions with different
-/// flags, and reserved-kernel accounting depends on them.
+/// One memblock region `[base, base + size)` — C layout of
+/// `struct memblock_region` with `CONFIG_NUMA=y`. Flags and node identity are
+/// part of region identity: Linux does not merge adjacent regions with
+/// different values, and reserved-kernel accounting depends on the flags.
+/// The current single-node boot model initializes `nid` to zero; it does not
+/// claim general NUMA node assignment.
+#[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Region {
     pub base: u64,
     pub size: u64,
     pub flags: u32,
+    pub nid: i32,
 }
+
+const _: () = assert!(core::mem::size_of::<Region>() == 24);
+const _: () = assert!(core::mem::align_of::<Region>() == 8);
 
 impl Region {
     #[inline]
@@ -136,7 +144,22 @@ impl Region {
 
     #[inline]
     pub const fn with_flags(base: u64, size: u64, flags: u32) -> Self {
-        Self { base, size, flags }
+        Self {
+            base,
+            size,
+            flags,
+            nid: 0,
+        }
+    }
+
+    #[inline]
+    pub const fn with_node(base: u64, size: u64, flags: u32, nid: i32) -> Self {
+        Self {
+            base,
+            size,
+            flags,
+            nid,
+        }
     }
     /// End address (exclusive) — `base + size`.
     #[inline]
@@ -155,12 +178,95 @@ impl Region {
     }
 }
 
-/// Errors from a region-list mutation.
+/// The two region arrays used by the x86 early-boot memblock owner.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RegionListKind {
+    Memory,
+    Reserved,
+}
+
+impl RegionListKind {
+    /// The pinned `%s` operand in resize diagnostics.
+    pub const fn name_bytes(self) -> &'static [u8] {
+        match self {
+            Self::Memory => b"memory",
+            Self::Reserved => b"reserved",
+        }
+    }
+}
+
+/// Errors from a region-list mutation or replacement-array allocation.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MemblockError {
-    /// The fixed region array is full and (recorded out-of-slice) no
-    /// resize is performed.
+    /// A standalone list has no grower, or a grower did not increase capacity.
     NoRoom,
+    /// `memblock_double_array` could not find/allocate its replacement array.
+    ResizeFailed {
+        kind: RegionListKind,
+        old: usize,
+        new: usize,
+    },
+    /// Resize was requested before `memblock_allow_resize`.
+    ResizeDisabled { kind: RegionListKind },
+    /// Reserving the replacement array failed after publication; pinned C
+    /// reaches `BUG_ON(memblock_reserve_kern(...))` on this path.
+    ResizeReserveFailed { kind: RegionListKind },
+}
+
+/// Boot-specific replacement-array grower. Installing one is unsafe because
+/// the callback can reenter the two live lists while an outer mutation is in
+/// progress. The callback must use only the supplied raw list pointer and its
+/// context, must not retain references, and must preserve the single-boot-thread
+/// ownership contract.
+pub type RegionGrowFn = unsafe fn(
+    context: *mut c_void,
+    list: *mut RegionList,
+    new_area_start: u64,
+    new_area_size: u64,
+) -> Result<(), MemblockError>;
+
+#[derive(Clone, Copy, Debug)]
+pub struct RegionGrower {
+    context: *mut c_void,
+    function: Option<RegionGrowFn>,
+}
+
+impl RegionGrower {
+    const fn empty() -> Self {
+        Self {
+            context: core::ptr::null_mut(),
+            function: None,
+        }
+    }
+
+    pub const fn new(context: *mut c_void, function: RegionGrowFn) -> Self {
+        Self {
+            context,
+            function: Some(function),
+        }
+    }
+}
+
+/// A dynamically allocated replacement array. A null `ptr` denotes the
+/// inline bootstrap array; `base`/`alloc_size` describe its memblock
+/// reservation when it was dynamically allocated.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DynamicRegionArray {
+    pub(crate) ptr: *mut Region,
+    pub(crate) max: usize,
+    pub(crate) base: u64,
+    pub(crate) alloc_size: u64,
+}
+
+impl DynamicRegionArray {
+    const fn empty() -> Self {
+        Self {
+            ptr: core::ptr::null_mut(),
+            max: 0,
+            base: 0,
+            alloc_size: 0,
+        }
+    }
 }
 
 /// A sorted, disjoint, minimal list of physical-address regions — the
@@ -171,6 +277,8 @@ pub enum MemblockError {
 #[derive(Debug)]
 pub struct RegionList {
     regions: [Region; MEMBLOCK_MAX_REGIONS],
+    dynamic: DynamicRegionArray,
+    grower: RegionGrower,
     cnt: usize,
     /// Incremental `memblock_type.total_size`.  It is deliberately not
     /// recomputed from `regions`: `memblock_trim_memory` changes a region's
@@ -179,14 +287,97 @@ pub struct RegionList {
 }
 
 impl RegionList {
-    /// Empty list. `const` so the payload can place instances in `static
-    /// mut` bss (the e820 crate's caller-provided-scratch pattern; no heap,
-    /// `forbid(unsafe_code)`).
+    /// Empty list with the pinned 128-entry bootstrap array. `const` so the
+    /// payload can place instances in `static mut` bss without a heap.
     pub const fn new() -> Self {
         Self {
             regions: [Region::new(0, 0); MEMBLOCK_MAX_REGIONS],
+            dynamic: DynamicRegionArray::empty(),
+            grower: RegionGrower::empty(),
             cnt: 0,
             total_size: 0,
+        }
+    }
+
+    /// Current array capacity (`type->max` in the pinned implementation).
+    pub fn max(&self) -> usize {
+        if self.dynamic.ptr.is_null() {
+            MEMBLOCK_MAX_REGIONS
+        } else {
+            self.dynamic.max
+        }
+    }
+
+    /// Install the boot grower. The context and callback must remain valid for
+    /// every later mutation of this list. The callback may reenter only through
+    /// the raw list pointer supplied to it; no safe reference or iterator to
+    /// either live list may be retained across that callback. The boot caller
+    /// must derive its context pointers from the active list borrows, rather
+    /// than creating independent aliases to the static owners.
+    ///
+    /// # Safety
+    /// The caller must uphold the single-boot-thread ownership, pointer
+    /// provenance, reentrancy, and lifetime invariants documented above.
+    pub unsafe fn set_grower(&mut self, context: *mut c_void, function: RegionGrowFn) {
+        self.grower = RegionGrower::new(context, function);
+    }
+
+    pub(crate) fn raw_regions_ptr(&self) -> *mut Region {
+        if self.dynamic.ptr.is_null() {
+            self.regions.as_ptr() as *mut Region
+        } else {
+            self.dynamic.ptr
+        }
+    }
+
+    /// Publish a replacement array after copying and zeroing it. The caller
+    /// proves that `new` has doubled capacity, is aligned and writable for
+    /// `new.max` regions, and does not overlap the old array. The old dynamic
+    /// descriptor is returned so the allocator can release its reservation.
+    pub(crate) unsafe fn install_dynamic_array(
+        &mut self,
+        new: DynamicRegionArray,
+    ) -> Option<DynamicRegionArray> {
+        let old_max = self.max();
+        assert_eq!(
+            new.max,
+            old_max.checked_mul(2).expect("region capacity overflow")
+        );
+        assert!(!new.ptr.is_null());
+        assert_eq!(new.ptr.align_offset(core::mem::align_of::<Region>()), 0);
+        assert!(new.alloc_size >= (new.max as u64) * (core::mem::size_of::<Region>() as u64));
+        let old_ptr = self.raw_regions_ptr();
+        unsafe {
+            core::ptr::copy_nonoverlapping(old_ptr, new.ptr, old_max);
+            core::ptr::write_bytes(new.ptr.add(old_max), 0, old_max);
+        }
+        let old = if self.dynamic.ptr.is_null() {
+            None
+        } else {
+            Some(self.dynamic)
+        };
+        self.dynamic = new;
+        old
+    }
+
+    fn regions(&self) -> &[Region] {
+        if self.dynamic.ptr.is_null() {
+            &self.regions[..self.cnt]
+        } else {
+            // SAFETY: dynamic installation proves the pointer, extent,
+            // alignment and initialization; `cnt` never exceeds `max`.
+            unsafe { core::slice::from_raw_parts(self.dynamic.ptr, self.cnt) }
+        }
+    }
+
+    fn regions_mut(&mut self) -> &mut [Region] {
+        let max = self.max();
+        if self.dynamic.ptr.is_null() {
+            &mut self.regions[..max]
+        } else {
+            // SAFETY: as in `regions`, with exclusive access through `&mut
+            // self`; the full capacity is needed for right-shift insertion.
+            unsafe { core::slice::from_raw_parts_mut(self.dynamic.ptr, max) }
         }
     }
 
@@ -205,7 +396,7 @@ impl RegionList {
     #[inline]
     pub fn get(&self, i: usize) -> Option<Region> {
         if i < self.cnt {
-            Some(self.regions[i])
+            Some(self.regions()[i])
         } else {
             None
         }
@@ -214,7 +405,7 @@ impl RegionList {
     /// Iterate the stored regions (in sorted order).
     #[inline]
     pub fn iter(&self) -> core::slice::Iter<'_, Region> {
-        self.regions[..self.cnt].iter()
+        self.regions().iter()
     }
 
     /// The incremental `type->total_size` field (memblock.c:591/630).
@@ -279,7 +470,7 @@ impl RegionList {
         let mut nr_new = 0usize;
         let mut idx = 0usize;
         while idx < self.cnt {
-            let region = self.regions[idx];
+            let region = self.get(idx).expect("region index within list");
             let rbase = region.base;
             let rend = region.end();
             if rbase >= end {
@@ -292,7 +483,7 @@ impl RegionList {
             if rbase > base {
                 nr_new += 1;
                 if insert {
-                    self.insert_region(idx, base, rbase - base, flags);
+                    self.insert_region(idx, base, rbase - base, flags, 0);
                     // Skip the old region shifted by the insertion, just as
                     // the pinned `idx++` in memblock_insert_region does.
                     idx += 1;
@@ -304,7 +495,7 @@ impl RegionList {
         if base < end {
             nr_new += 1;
             if insert {
-                self.insert_region(idx, base, end - base, flags);
+                self.insert_region(idx, base, end - base, flags, 0);
             }
         }
         nr_new
@@ -314,11 +505,19 @@ impl RegionList {
     /// operation infallible avoids a partially mutated list on an unexpected
     /// second-pass error; the assertion is an internal invariant, not a
     /// user-visible allocation result.
-    fn insert_region(&mut self, idx: usize, base: u64, size: u64, flags: u32) {
-        assert!(idx <= self.cnt && self.cnt < MEMBLOCK_MAX_REGIONS);
-        self.shift_right(idx);
-        self.regions[idx] = Region::with_flags(base, size, flags);
-        self.cnt += 1;
+    fn insert_region(&mut self, idx: usize, base: u64, size: u64, flags: u32, nid: i32) {
+        let cnt = self.cnt;
+        assert!(idx <= cnt && cnt < self.max());
+        {
+            let regions = self.regions_mut();
+            let mut i = cnt;
+            while i > idx {
+                regions[i] = regions[i - 1];
+                i -= 1;
+            }
+            regions[idx] = Region::with_node(base, size, flags, nid);
+        }
+        self.cnt = cnt + 1;
         self.total_size = self.total_size.wrapping_add(size);
     }
 
@@ -327,46 +526,73 @@ impl RegionList {
     /// after a partial trim, where `total_size` can differ from the region
     /// sum by design.
     fn remove_region_at(&mut self, idx: usize) {
-        assert!(idx < self.cnt);
-        self.total_size = self.total_size.wrapping_sub(self.regions[idx].size);
-        let mut j = idx;
-        while j + 1 < self.cnt {
-            self.regions[j] = self.regions[j + 1];
-            j += 1;
+        let cnt = self.cnt;
+        assert!(idx < cnt);
+        let removed = self.get(idx).expect("region index within list").size;
+        self.total_size = self.total_size.wrapping_sub(removed);
+        {
+            let regions = self.regions_mut();
+            let mut j = idx;
+            while j + 1 < cnt {
+                regions[j] = regions[j + 1];
+                j += 1;
+            }
+            if cnt == 1 {
+                regions[0] = Region::new(0, 0);
+            }
         }
-        self.cnt -= 1;
-        if self.cnt == 0 {
-            self.regions[0] = Region::new(0, 0);
-        }
+        self.cnt = cnt - 1;
     }
 
-    /// Merge only adjacent regions with identical flags.  The insertion pass
-    /// has already removed overlaps, so no union of differently flagged
-    /// coverage is permitted here.
+    /// Merge only adjacent regions with identical flags and node. The
+    /// insertion pass has already removed overlaps, so no union of differently
+    /// flagged coverage is permitted here.
     fn merge_compatible(&mut self) {
+        let mut cnt = self.cnt;
         let mut i = 0usize;
-        while i + 1 < self.cnt {
-            let current = self.regions[i];
-            let next = self.regions[i + 1];
-            if current.end() == next.base && current.flags == next.flags {
-                self.regions[i].size = current.size.wrapping_add(next.size);
-                let mut j = i + 1;
-                while j + 1 < self.cnt {
-                    self.regions[j] = self.regions[j + 1];
-                    j += 1;
+        while i + 1 < cnt {
+            let current = self.get(i).expect("region index within list");
+            let next = self.get(i + 1).expect("region index within list");
+            if current.end() == next.base && current.flags == next.flags && current.nid == next.nid
+            {
+                {
+                    let regions = self.regions_mut();
+                    regions[i].size = current.size.wrapping_add(next.size);
+                    let mut j = i + 1;
+                    while j + 1 < cnt {
+                        regions[j] = regions[j + 1];
+                        j += 1;
+                    }
                 }
-                self.cnt -= 1;
+                cnt -= 1;
             } else {
                 i += 1;
             }
         }
+        self.cnt = cnt;
     }
 
-    /// Add a range with explicit memblock flags.  Existing regions keep
-    /// their flags and coverage; only uncovered gap portions of the new
-    /// range are inserted.  Capacity is checked by a read-only first pass,
-    /// making failure atomic without a large temporary region array.
+    /// Add a range with explicit memblock flags. Existing regions keep their
+    /// flags and coverage; only uncovered gap portions are inserted. A grower
+    /// is called with the original capped range whenever more capacity is
+    /// required, and the operation is retried after publication.
     pub fn add_with_flags(
+        &mut self,
+        base: u64,
+        size: u64,
+        flags: u32,
+    ) -> Result<(), MemblockError> {
+        let list = core::ptr::addr_of_mut!(*self);
+        // SAFETY: the raw pointer is derived from this exclusive borrow. The
+        // wrapper does not use `self` again; raw growth retries use short
+        // reborrows which end before every callback.
+        unsafe { add_range_raw(list, base, size, flags) }
+    }
+
+    /// Bounded form of `add_with_flags`: the first pass is read-only and the
+    /// capacity failure is atomic. The public wrapper retries after a grower
+    /// replaces the array.
+    fn add_with_flags_bounded(
         &mut self,
         base: u64,
         size: u64,
@@ -383,7 +609,7 @@ impl RegionList {
         if self.cnt == 0 {
             // memblock_add_range's empty-array special case assigns the
             // total rather than adding to a potentially stale old value.
-            self.regions[0] = Region::with_flags(base, size, flags);
+            self.regions_mut()[0] = Region::with_flags(base, size, flags);
             self.cnt = 1;
             self.total_size = size;
             return Ok(());
@@ -392,13 +618,23 @@ impl RegionList {
         if nr_new == 0 {
             return Ok(());
         }
-        if self.cnt + nr_new > MEMBLOCK_MAX_REGIONS {
+        if self.cnt + nr_new > self.max() {
             return Err(MemblockError::NoRoom);
         }
         let inserted = self.add_range_pass(base, end, flags, true);
         debug_assert_eq!(inserted, nr_new);
         self.merge_compatible();
         Ok(())
+    }
+
+    /// Excise a range, growing the array before isolation when the pinned
+    /// `cnt + 2` reserve cannot be satisfied. The bounded pass is retried only
+    /// after the grower has published a larger array.
+    pub fn remove(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+        let list = core::ptr::addr_of_mut!(*self);
+        // SAFETY: same raw-pointer provenance and short-reborrow discipline as
+        // `add_with_flags`; no reference is retained across the grower.
+        unsafe { remove_range_raw(list, base, size) }
     }
 
     /// Excise `[base, base + size)` — faithful two-phase port of the
@@ -438,11 +674,10 @@ impl RegionList {
     /// = {0,0} + node MAX_NUMNODES) is reduced to the address/size/flags
     /// reset needed by the safe representation;
     /// (c) capacity: the baseline pre-reserves room via
-    /// `memblock_double_array` (:826-828, array resize recorded
-    /// out-of-slice); this port checks `cnt + 1 > MEMBLOCK_MAX_REGIONS`
-    /// per split and returns [`MemblockError::NoRoom`] (the add()
-    /// NoRoom precedent).
-    pub fn remove(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+    /// `memblock_double_array` (:826-828); the bounded pass checks `cnt + 2`
+    /// before isolation, and the public wrapper invokes the installed grower
+    /// before retrying.
+    fn remove_bounded(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
         if size == 0 || self.cnt == 0 {
             return Ok(());
         }
@@ -450,51 +685,47 @@ impl RegionList {
         if size == 0 {
             return Ok(());
         }
+        // memblock_isolate_range reserves room for two fragments before it
+        // changes any region. This makes a capacity failure retry-atomic.
+        if self.cnt + 2 > self.max() {
+            return Err(MemblockError::NoRoom);
+        }
         let end = base.wrapping_add(size);
 
         // --- phase 1: isolate (memblock_isolate_range port) ---
         let mut idx: i64 = 0;
-        let mut start_rgn: i64 = 0; // 0 = unset (baseline: *start_rgn = 0)
+        let mut start_rgn: i64 = 0;
         let mut end_rgn: i64 = 0;
         while idx >= 0 && (idx as usize) < self.cnt {
-            let rgn = self.regions[idx as usize];
+            let rgn = self.get(idx as usize).expect("region index within list");
             let rbase = rgn.base;
             let rend = rgn.end();
             if rbase >= end {
-                break; // :834-835 (the list is sorted; the rest are beyond)
+                break;
             }
             if rend <= base {
-                idx += 1; // :836-837
+                idx += 1;
                 continue;
             }
             if rbase < base {
-                // :839-847 — intersects from below.  Reduce the original
-                // region to the upper half, then insert the lower half.
-                // The two total_size adjustments cancel, as in C.
-                if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
-                    return Err(MemblockError::NoRoom);
+                {
+                    let regions = self.regions_mut();
+                    regions[idx as usize].base = base;
+                    regions[idx as usize].size = rend - base;
                 }
-                self.regions[idx as usize].base = base;
-                self.regions[idx as usize].size = rend - base;
                 self.total_size = self.total_size.wrapping_sub(base - rbase);
-                self.insert_region(idx as usize, rbase, base - rbase, rgn.flags);
-                idx += 1; // loop step: re-process the upper half
+                self.insert_region(idx as usize, rbase, base - rbase, rgn.flags, rgn.nid);
+                idx += 1;
             } else if rend > end {
-                // :849-857 — intersects from above.  Reduce the original
-                // region to the top half and insert the bottom half.  The
-                // same idx is re-processed because this port has no C
-                // for-loop increment hidden in the branch.
-                if self.cnt + 1 > MEMBLOCK_MAX_REGIONS {
-                    return Err(MemblockError::NoRoom);
+                {
+                    let regions = self.regions_mut();
+                    regions[idx as usize].base = end;
+                    regions[idx as usize].size = rend - end;
                 }
-                self.regions[idx as usize].base = end;
-                self.regions[idx as usize].size = rend - end;
                 self.total_size = self.total_size.wrapping_sub(end - rbase);
-                self.insert_region(idx as usize, rbase, end - rbase, rgn.flags);
-                // idx UNCHANGED: re-process the bottom half (contained).
+                self.insert_region(idx as usize, rbase, end - rbase, rgn.flags, rgn.nid);
+                // Re-process the bottom half, as the pinned idx-- loop does.
             } else {
-                // :859-863 — fully contained: record the span.  The actual
-                // subtraction happens in remove_region_at during phase 2.
                 if end_rgn == 0 {
                     start_rgn = idx;
                 }
@@ -503,7 +734,7 @@ impl RegionList {
             }
         }
 
-        // --- phase 2: remove the recorded span, descending (memblock.c:882-883) ---
+        // --- phase 2: remove the recorded span, descending ---
         let mut i = end_rgn - 1;
         while i >= start_rgn {
             self.remove_region_at(i as usize);
@@ -529,7 +760,7 @@ impl RegionList {
         let mask = align - 1;
         let mut idx = 0usize;
         while idx < self.cnt {
-            let region = self.regions[idx];
+            let region = self.get(idx).expect("region index within list");
             let orig_start = region.base;
             let orig_end = region.end();
             let start = orig_start.wrapping_add(mask) & !mask;
@@ -539,25 +770,17 @@ impl RegionList {
                 continue;
             }
             if start < end {
-                self.regions[idx].base = start;
-                self.regions[idx].size = end - start;
+                {
+                    let regions = self.regions_mut();
+                    regions[idx].base = start;
+                    regions[idx].size = end - start;
+                }
                 // Deliberately no total_size update: memblock.c:2171-2173.
                 idx += 1;
             } else {
                 self.remove_region_at(idx);
                 // The next region has shifted into idx; do not skip it.
             }
-        }
-    }
-
-    /// Shift `regions[at..cnt)` right by one (the
-    /// `memblock_insert_region` mechanics, memblock.c:576-592) — makes
-    /// room at `at`. Caller checks capacity first.
-    fn shift_right(&mut self, at: usize) {
-        let mut i = self.cnt;
-        while i > at {
-            self.regions[i] = self.regions[i - 1];
-            i -= 1;
         }
     }
 
@@ -571,9 +794,9 @@ impl RegionList {
         let mut i = 0;
         let mut j = 0;
         while i < self.cnt && j < other.cnt {
-            let a = self.regions[i];
+            let a = self.get(i).expect("region index within list");
             let a_end = a.end();
-            let b = other.regions[j];
+            let b = other.get(j).expect("region index within list");
             let b_end = b.end();
             let s = max(a.base, b.base);
             let e = min(a_end, b_end);
@@ -588,6 +811,76 @@ impl RegionList {
             }
         }
         total
+    }
+}
+
+/// Retry a bounded add after the installed grower publishes more capacity.
+/// No reference to `list` is live when the callback runs: the bounded call and
+/// its result are complete before the raw grower invocation.
+pub(crate) unsafe fn add_range_raw(
+    list: *mut RegionList,
+    base: u64,
+    size: u64,
+    flags: u32,
+) -> Result<(), MemblockError> {
+    if size == 0 {
+        return Ok(());
+    }
+    let size = RegionList::cap_size(base, size);
+    if size == 0 {
+        return Ok(());
+    }
+    loop {
+        let result = unsafe { (*list).add_with_flags_bounded(base, size, flags) };
+        match result {
+            Ok(()) => return Ok(()),
+            Err(MemblockError::NoRoom) => {
+                let grower = unsafe { (*list).grower };
+                let Some(function) = grower.function else {
+                    return Err(MemblockError::NoRoom);
+                };
+                let old_max = unsafe { (*list).max() };
+                unsafe { function(grower.context, list, base, size) }?;
+                if unsafe { (*list).max() } <= old_max {
+                    return Err(MemblockError::NoRoom);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Retry a bounded removal after growth. The `cnt + 2` precheck in the bounded
+/// pass ensures that a `NoRoom` result has not changed any region or accounting.
+pub(crate) unsafe fn remove_range_raw(
+    list: *mut RegionList,
+    base: u64,
+    size: u64,
+) -> Result<(), MemblockError> {
+    if size == 0 || unsafe { (*list).cnt } == 0 {
+        return Ok(());
+    }
+    let size = RegionList::cap_size(base, size);
+    if size == 0 {
+        return Ok(());
+    }
+    loop {
+        let result = unsafe { (*list).remove_bounded(base, size) };
+        match result {
+            Ok(()) => return Ok(()),
+            Err(MemblockError::NoRoom) => {
+                let grower = unsafe { (*list).grower };
+                let Some(function) = grower.function else {
+                    return Err(MemblockError::NoRoom);
+                };
+                let old_max = unsafe { (*list).max() };
+                unsafe { function(grower.context, list, base, size) }?;
+                if unsafe { (*list).max() } <= old_max {
+                    return Err(MemblockError::NoRoom);
+                }
+            }
+            Err(error) => return Err(error),
+        }
     }
 }
 

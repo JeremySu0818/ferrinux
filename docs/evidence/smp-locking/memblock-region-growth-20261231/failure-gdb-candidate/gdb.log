@@ -1,0 +1,9 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1019e70
+Breakpoint 2 at 0x102e030
+INJECT list=0x12f36b8 pending=0x7ffd3580/0x1 old_limit=0x7ffdf000 cnt=128 total=0x2608607 dyn_ptr=0
+INJECT new_limit=0x1000
+FAIL cnt=128 total=0x2608607 dyn_ptr=0 dyn_max=0
+0x11556dd:	"initcall_blacklistkobject_uevent_inittty_class_initpci_driver_initpcibus_class_initclocksource_done_bootinghpet_late_init"
+[Inferior 1 (process 1) killed]

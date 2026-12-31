@@ -1,0 +1,23 @@
+{
+  "id": "d4ae84cab604",
+  "state": "passed",
+  "started": 1798710163.582748,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Verify the final region-growth image",
+  "work": "Run the final 64-token probe and prepare the full workspace gate",
+  "resume": "Inspect verification and probe receipts before full-suite launch",
+  "command": "cargo run --locked -p xtask -- verify /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-final/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/memblock-region-growth-final-verify-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2242981,
+  "exit": 0,
+  "ended": 1798710163.7562494,
+  "delivered_at": 1798710164.0251594
+}

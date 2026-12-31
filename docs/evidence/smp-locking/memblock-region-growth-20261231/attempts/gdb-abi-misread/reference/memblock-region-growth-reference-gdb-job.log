@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/memblock-region-growth-reference-gdb/memblock-region-growth-reference-gdb-20261231T094815Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

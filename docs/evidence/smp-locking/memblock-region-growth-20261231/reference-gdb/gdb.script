@@ -1,0 +1,36 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1249
+set $memblock = 0xffffffff836b07e0
+break *0xffffffff8360a7b0
+commands
+  silent
+  printf "C_GROW type=%#lx pending=%#lx/%#lx cnt=%lu max=%lu total=%#lx regions=%#lx\n", $rdi, $rsi, $rdx, *(unsigned long*)$rdi, *(unsigned long*)($rdi+8), *(unsigned long*)($rdi+16), *(unsigned long*)($rdi+24)
+  continue
+end
+break *0xffffffff835cd1c0
+commands
+  silent
+  set $regions = *(unsigned long*)($memblock+0x50)
+  set $target = $regions - 0xffff888000000000
+  set $alloc = 0x2000
+  printf "C_CONSUMER cnt=%lu max=%lu total=%#lx regions=%#lx target=%#lx alloc=%#lx\n", *(unsigned long*)($memblock+0x38), *(unsigned long*)($memblock+0x40), *(unsigned long*)($memblock+0x48), $regions, $target, $alloc
+  set $i = 0
+  set $count = *(unsigned long*)($memblock+0x38)
+  while $i < $count && $i < 512
+    set $base = *(unsigned long*)($regions+$i*24)
+    set $size = *(unsigned long*)($regions+$i*24+8)
+    if $base < $target+$alloc && $base+$size > $target
+      printf "C_ARRAY_OVERLAP index=%lu base=%#lx size=%#lx flags=%#x nid=%d\n", $i, $base, $size, *(unsigned int*)($regions+$i*24+16), *(int*)($regions+$i*24+20)
+    end
+    if $base <= $target && $target+$alloc <= $base+$size
+      printf "C_ARRAY_COVER index=%lu base=%#lx size=%#lx flags=%#x nid=%d\n", $i, $base, $size, *(unsigned int*)($regions+$i*24+16), *(int*)($regions+$i*24+20)
+    end
+    set $i = $i + 1
+  end
+  kill
+end
+continue

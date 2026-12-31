@@ -1,0 +1,40 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1248
+set $reserved = 0x12f36b8
+break *0x1019e70
+commands
+  silent
+  set $list = $rdx
+  printf "GROW list=%#lx context=%#lx pending=%#lx/%#lx cnt=%lu total=%#lx dyn_ptr=%#lx dyn_max=%lu\n", $list, $rsi, $rcx, $r8, *(unsigned long*)($list+0xc30), *(unsigned long*)($list+0xc38), *(unsigned long*)($list+0xc00), *(unsigned long*)($list+0xc08)
+  continue
+end
+break *0x101da90
+commands
+  silent
+  set $target = *(unsigned long*)($reserved+0xc10)
+  set $alloc = *(unsigned long*)($reserved+0xc18)
+  set $regions = *(unsigned long*)($reserved+0xc00)
+  if $regions == 0
+    set $regions = $reserved
+  end
+  printf "CONSUMER cnt=%lu total=%#lx dyn_ptr=%#lx dyn_max=%lu dyn_base=%#lx dyn_alloc=%#lx\n", *(unsigned long*)($reserved+0xc30), *(unsigned long*)($reserved+0xc38), *(unsigned long*)($reserved+0xc00), *(unsigned long*)($reserved+0xc08), $target, $alloc
+  set $i = 0
+  set $count = *(unsigned long*)($reserved+0xc30)
+  while $i < $count && $i < 512
+    set $base = *(unsigned long*)($regions+$i*24)
+    set $size = *(unsigned long*)($regions+$i*24+8)
+    if $base < $target+$alloc && $base+$size > $target
+      printf "ARRAY_OVERLAP index=%lu base=%#lx size=%#lx flags=%#x nid=%d\n", $i, $base, $size, *(unsigned int*)($regions+$i*24+16), *(int*)($regions+$i*24+20)
+    end
+    if $base <= $target && $target+$alloc <= $base+$size
+      printf "ARRAY_COVER index=%lu base=%#lx size=%#lx flags=%#x nid=%d\n", $i, $base, $size, *(unsigned int*)($regions+$i*24+16), *(int*)($regions+$i*24+20)
+    end
+    set $i = $i + 1
+  end
+  kill
+end
+continue

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #![no_std]
-#![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 //! Ferrinux in-tree Rust memblock subset.
 //!
@@ -13,7 +13,7 @@
 //! - [`region`] — the sorted/disjoint/minimal region list (`memblock_add_range`
 //!   memblock.c:610-714, `memblock_remove_range`, `__next_mem_pfn_range`
 //!   page accounting memblock.c:1446-1472) and its page/intersection
-//!   queries. Recorded out-of-slice simplifications (array resize, NUMA,
+//!   queries. Recorded out-of-slice simplifications (NUMA assignment,
 //!   movable-node, region flags) are enumerated in that module's doc with
 //!   citations.
 //! - [`alloc`] — the allocation subset `relocate_initrd` exercises (M-B.7,
@@ -39,9 +39,9 @@ pub mod region;
 
 use e820::{E820Entry, E820_TYPE_RAM, E820_TYPE_SOFT_RESERVED};
 pub use region::{
-    pfn_down, pfn_up, MemblockError, Region, RegionList, MEMBLOCK_ALLOC_ANYWHERE,
-    MEMBLOCK_MAX_REGIONS, MEMBLOCK_NONE, MEMBLOCK_RSRV_HUGETLB, MEMBLOCK_RSRV_KERN,
-    MEMBLOCK_RSRV_NOINIT, PAGE_SHIFT, PAGE_SIZE,
+    pfn_down, pfn_up, MemblockError, Region, RegionGrowFn, RegionGrower, RegionList,
+    RegionListKind, MEMBLOCK_ALLOC_ANYWHERE, MEMBLOCK_MAX_REGIONS, MEMBLOCK_NONE,
+    MEMBLOCK_RSRV_HUGETLB, MEMBLOCK_RSRV_KERN, MEMBLOCK_RSRV_NOINIT, PAGE_SHIFT, PAGE_SIZE,
 };
 
 /// `memblock_estimated_nr_free_pages` (mm/memblock.c:1959-1963).  This is a

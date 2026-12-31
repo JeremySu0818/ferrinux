@@ -1,29 +1,35 @@
-# Dynamic memblock region-array growth — next prerequisite
+# Dynamic memblock region-array growth — bounded milestone
 
-The initcall-blacklist milestone exposed a real valid-input boundary: the
-payload's `RegionList` has a fixed 128-entry array and returns
-`MemblockError::NoRoom`, whereas pinned Linux grows the array through
-`memblock_double_array` (`mm/memblock.c:429-525`). The 64-empty-token probe
-failed loudly at this boundary; it must not be hidden by increasing the
-constant or synthesizing reservations.
+The fixed-capacity boundary exposed by the 64-empty-token initcall-blacklist
+probe is implemented in Rust. `RegionList` retains the pinned 128-entry inline
+arrays, while boot-installed growers perform the pinned `memblock_double_array`
+operation: page-aligned size calculation, pending-range exclusion for the
+reserved array, replacement allocation, full-capacity copy and tail zeroing,
+publication, old-reservation release, and new-array reservation. Bounded
+add/remove passes fail before mutation and retry after growth with freshly
+derived owner borrows.
 
-The pinned operation calculates doubled and page-aligned sizes, allocates a
-replacement array, copies the old regions and zeroes the new tail, switches
-`regions` and `max`, frees a dynamically allocated old array when appropriate,
-and reserves the new array when it came from memblock. Failure prints
-`memblock: Failed to double ...` and returns `-ENOMEM`; resize is forbidden
-before `memblock_can_resize` is established. The new array's allocation can
-itself touch the reserved list, so ownership and recursion need explicit
-handling.
+The implementation and tests are in `rust/mm/memblock/src/{region,alloc}.rs`,
+`rust/mm/memblock/tests/growth_tests.rs`, and the x86 boot grower in
+`rust/arch/x86/kernel/kernel-x86-64/src/main.rs`. The node-device consumer now
+iterates memory regions instead of copying them into another 128-entry array.
 
-Rust ownership requires additional care: `MB5C_MEMORY` and `MB5C_RESERVED`
-are static `RegionList` owners, and allocation callers hold reborrows into
-them. A growth implementation must preserve region identity, flags,
-`total_size`, sorted/merged behavior, and allocator reborrows across the
-pointer switch. It must also define failure atomicity and what happens to the
-pending range and existing entries.
+Evidence under `docs/evidence/smp-locking/memblock-region-growth-20261231/`:
 
-Required next evidence: more than 128 disjoint reservations through the real
-allocation caller, growth and growth-failure paths, old/new array ownership,
-flag and accounting preservation, and randomized overlap/merge controls. Do
-not close the current capacity gate until those producers and callers pass.
+- image `0e1dc6694e5d815fc9460332a8c8951b791c561d21d91d922dc07b8c77784589`,
+  build `d15537b823b1`, verify `4d41622eafbf`;
+- workspace `550be4d7ca1c`: 2,540 passed, zero failed/ignored;
+- Q35 matrix `c96ae2af549b`: 20/20 DIFF-PASS, no retries;
+- internal producer witnesses `80a0c9b8e24d` and `b9fae0b3d86c` (intentional
+  kills, not boot passes);
+- candidate failure state/log witnesses `041617d7fdf5` and `64d45ca94c91`, and
+  reference failure-branch state witness `a9681c9770dc`.
+
+The 64-token reference reports NPROC 7880 while the candidate reports 8029;
+that remains **DIFF-FAIL**. The reference serial failure-log attempt
+`10c23bc0e3da` is inconclusive and is not a differential pass.
+
+Still open: slab-resident replacement arrays, post-buddy discard, full NUMA
+node assignment, general reservation geometry, the reference serial failure
+diagnostic, and all previously recorded VFS/SMP gates. Do not close those gates
+on the basis of this bounded growth milestone.

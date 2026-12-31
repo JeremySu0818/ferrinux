@@ -1,0 +1,24 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1253
+set $memblock = 0xffffffff836b07e0
+break *0xffffffff8360a7b0
+commands
+  silent
+  if $rdi == 0xffffffff836b0818 && $rdx == 1 && *(unsigned long*)$rdi == 128
+    printf "C_INJECT type=%#lx pending=%#lx/%#lx old_limit=%#lx cnt=%lu max=%lu total=%#lx regions=%#lx\n", $rdi, $rsi, $rdx, *(unsigned long*)($memblock+8), *(unsigned long*)$rdi, *(unsigned long*)($rdi+8), *(unsigned long*)($rdi+16), *(unsigned long*)($rdi+24)
+    set *(unsigned long*)($memblock+8) = 0x1000
+    printf "C_INJECT new_limit=%#lx\n", *(unsigned long*)($memblock+8)
+  end
+  continue
+end
+break *0xffffffff8360befe
+commands
+  silent
+  printf "C_FAIL cnt=%lu max=%lu total=%#lx regions=%#lx\n", *(unsigned long*)($memblock+0x38), *(unsigned long*)($memblock+0x40), *(unsigned long*)($memblock+0x48), *(unsigned long*)($memblock+0x50)
+  kill
+end
+continue

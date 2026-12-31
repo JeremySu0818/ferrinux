@@ -1,0 +1,23 @@
+{
+  "id": "5cb5c59e6d09",
+  "state": "passed",
+  "started": 1798710411.5641,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Run the full workspace gate for region growth",
+  "work": "Review final evidence and prepare internal producer witnesses while the workspace suite runs",
+  "resume": "Inspect test counts, staged identity and raw log before Q35 and commit",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/memblock-region-growth-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/memblock-region-growth-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2249400,
+  "exit": 0,
+  "ended": 1798710427.4699707,
+  "delivered_at": 1798710427.6424856
+}

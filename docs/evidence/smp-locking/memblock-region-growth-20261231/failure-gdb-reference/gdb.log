@@ -1,0 +1,8 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360a7b0
+Breakpoint 2 at 0xffffffff8360befe
+C_INJECT type=0xffffffff836b0818 pending=0x7ffd1ac0/0x1 old_limit=0x7ffdf000 cnt=128 max=128 total=0x4b35c97 regions=0xffffffff836b0840
+C_INJECT new_limit=0x1000
+C_FAIL cnt=128 max=128 total=0x4b35c97 regions=0xffffffff836b0840
+[Inferior 1 (process 1) killed]

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-provenance/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-memblock-region-growth-provenance-20261231-qemu/mxb-memblock-region-growth-provenance-20261231-flag512-20261231T094734Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

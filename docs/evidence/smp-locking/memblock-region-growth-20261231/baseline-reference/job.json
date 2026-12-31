@@ -1,0 +1,23 @@
+{
+  "id": "9e1ece1cf2dd",
+  "state": "passed",
+  "started": 1798709759.3167913,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Capture the pinned reference 64-empty-token resize behavior",
+  "work": "Inspect the grower call graph and prepare dynamic-array regressions while the baseline boots run",
+  "resume": "Compare candidate and reference capacity transitions and preserve both raw logs",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/memblock-growth-baseline-reference sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag memblock-growth-baseline-reference --timeout 60 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,'",
+  "log": "/tmp/opencode/memblock-growth-baseline-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2231802,
+  "exit": 0,
+  "ended": 1798709761.6005056,
+  "delivered_at": 1798709761.7729335
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/memblock-growth-baseline-candidate/memblock-growth-baseline-candidate-20261231T093559Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

@@ -1,0 +1,7 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360a7b0
+Breakpoint 2 at 0xffffffff835cd1c0
+C_GROW type=0xffffffff836b0818 pending=0x7ffd1ac0/0x1 cnt=128 max=128 total=0x4b35c97 regions=0xffffffff836b0840
+C_CONSUMER cnt=167 max=256 total=0x4e3ae8c regions=0xffff88807ffcd000
+[Inferior 1 (process 1) killed]

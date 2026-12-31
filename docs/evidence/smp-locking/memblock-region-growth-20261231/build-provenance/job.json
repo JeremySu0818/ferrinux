@@ -1,0 +1,23 @@
+{
+  "id": "d15537b823b1",
+  "state": "passed",
+  "started": 1798710309.8273075,
+  "head": "0dd4c61f84a42bd23c5cf80571c1787fb84d85fc",
+  "snapshot": "live",
+  "why": "Build the operation-scoped region-growth candidate",
+  "work": "Review pointer provenance and prepare final boot verification while the payload builds",
+  "resume": "Run the final probe and full verification on the new immutable image",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone memblock-region-growth-provenance-20261231 --record build-record-memblock-region-growth-provenance-20261231.json",
+  "log": "/tmp/opencode/memblock-region-growth-provenance-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2247449,
+  "exit": 0,
+  "ended": 1798710329.6571567,
+  "delivered_at": 1798710329.8299286
+}

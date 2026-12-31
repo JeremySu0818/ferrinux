@@ -1,0 +1,25 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1250
+set $reserved = 0x12f36b8
+break *0x1019e70
+commands
+  silent
+  set $list = $rdx
+  set $context = $rsi
+  printf "INJECT list=%#lx pending=%#lx/%#lx old_limit=%#lx cnt=%lu total=%#lx dyn_ptr=%#lx\n", $list, $rcx, $r8, *(unsigned long*)($context+0x10), *(unsigned long*)($list+0xc30), *(unsigned long*)($list+0xc38), *(unsigned long*)($list+0xc00)
+  set *(unsigned long*)($context+0x10) = 0x1000
+  printf "INJECT new_limit=%#lx\n", *(unsigned long*)($context+0x10)
+  continue
+end
+break *0x102e030
+commands
+  silent
+  printf "FAIL cnt=%lu total=%#lx dyn_ptr=%#lx dyn_max=%lu\n", *(unsigned long*)($reserved+0xc30), *(unsigned long*)($reserved+0xc38), *(unsigned long*)($reserved+0xc00), *(unsigned long*)($reserved+0xc08)
+  x/s $rdi
+  kill
+end
+continue

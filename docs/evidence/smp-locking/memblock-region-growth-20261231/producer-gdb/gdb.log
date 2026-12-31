@@ -1,0 +1,9 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1019e70
+Breakpoint 2 at 0x101da90
+GROW list=0x12f36b8 context=0x11d79c8 pending=0x7ffd3580/0x1 cnt=128 total=0x2608607 dyn_ptr=0 dyn_max=0
+CONSUMER cnt=146 total=0x290a6d0 dyn_ptr=0x7ffd1000 dyn_max=256 dyn_base=0x7ffd1000 dyn_alloc=0x2000
+ARRAY_OVERLAP index=11 base=0x7ffd1000 size=0x2000 flags=0x20 nid=0
+ARRAY_COVER index=11 base=0x7ffd1000 size=0x2000 flags=0x20 nid=0
+[Inferior 1 (process 1) killed]

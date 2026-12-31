@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-provenance/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/memblock-region-growth-candidate-failure-log/memblock-region-growth-candidate-failure-log-20261231T095104Z.log
+[run_kernel] VERDICT: TIMEOUT after 10s

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/docs/evidence/smp-locking/memblock-region-growth-20261231/build-provenance/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/memblock-region-growth-candidate-gdb3/memblock-region-growth-candidate-gdb3-20261231T094913Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

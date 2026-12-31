@@ -1,0 +1,4 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1019e70
+[Inferior 1 (process 1) exited normally]
