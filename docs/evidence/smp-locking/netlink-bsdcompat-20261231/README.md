@@ -39,7 +39,9 @@ unchanged. This checks prefix-copy behavior as well as the return code.
 - Fresh workspace job `c8f9f6e4c499` passed **2,371 tests** across 392 result
   groups with zero failures or ignored cases and `Exit 0`; its header matches
   the four corrected Rust inputs. `RUN-workspace-corrected.log.gz` and
-  `workspace-inputs.txt` preserve the result. Corrected matrix job
+  `workspace-inputs.txt` preserve the result. Supplemental workspace evidence
+  validation is preserved in `workspace-validation.txt` and
+  `workspace-validation.meta`. Corrected matrix job
   `83f4d0b70d31` passed **20/20 DIFF-PASS** with one attempt per boot on image
   `4cb3ab42…`; all eight raw boot logs reached completion without a model panic.
 
