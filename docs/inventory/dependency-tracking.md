@@ -79,15 +79,19 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `docs/evidence/smp-locking/cpu-capability-20261230/` and
   `docs/evidence/smp-locking/uevent-netlink-20261230/`.
 - The kobject sysfs-link follow-up validates live parent/target state, preserves
-  the root `NIL` control, normalizes C-string names, and reports the recorded
-  `NAME_MAX` capacity error instead of truncating. Its isolated baseline fails
-  19/2 tests; the fixed kobject tests pass 21/21 in debug and release, and all
-  driver-base tests pass. Image `00220dc5…` passes `xtask verify` and a standard
-  Q35 boot; workspace job `2d7d127d3d5c` passes 2,367 tests with no failures or
-  ignored cases; matrix job `4546b4077d19` passes 20/20. General sysfs/VFS and
-  arbitrary-length kernfs name storage and the separate kernfs target lifetime
-  remain open; do not substitute a kobject refcount for that ownership model.
-  Evidence: `docs/evidence/smp-locking/kobject-link-20261231/`.
+  the root `NIL` control, and normalizes C-string names. Its isolated baseline
+  fails 19/2 tests; the fixed kobject tests pass 21/21 in debug and release, and
+  all driver-base tests pass. Image `00220dc5…` passes `xtask verify` and a
+  standard Q35 boot; workspace job `2d7d127d3d5c` passes 2,367 tests and matrix
+  job `4546b4077d19` passes 20/20. The dynamic-name candidate adds fallible side
+  storage for long link names, stable IDs, full duplicate/removal/reuse, and
+  table-backed observation. Image `55bef9e2…` passes `xtask verify` and workspace
+  job `ca51111c9f04` with 2,463 tests; standard Q35 matrix job `6030086d8d00`
+  passed 20/20 with all boots on attempt 1. General sysfs/VFS, arbitrary-length kobject/kernfs node names, a live
+  long-name producer, and the separate kernfs target lifetime remain open; do not
+  substitute a kobject refcount for that ownership model. Evidence:
+  `docs/evidence/smp-locking/kobject-dynamic-names-20261231/` and
+  `docs/evidence/smp-locking/kobject-link-20261231/`.
 - The bounded timeout unit adds `net-core` to `time-timer` for live jiffies and
   uses the integrated init current/comm/PID producer for negative-second
   warnings. Its native ABI differential, workspace, and Q35 matrix are preserved

@@ -26,7 +26,7 @@ route/scheduler/SMP gates remain open.
 
 Earlier netlink/MPC/allocator units and `krealloc` remain partial. Open: CRNG,
 allocation/RCU, socket/sysfs, sysctls/qdisc, SMP/IRQ/online, MADT IRQ0,
-DMA/SCSI, kernfs names, and dynamic SLUB registry. No general
+DMA/SCSI, kernfs node names, and dynamic SLUB registry. No general
 socket/sysfs/CRNG/SMP parity is claimed.
 
 ```sh

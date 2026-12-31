@@ -1,0 +1,23 @@
+{
+  "id": "ca51111c9f04",
+  "state": "passed",
+  "started": 1798687587.3939066,
+  "head": "ca270ade37d4fa2d97453149c1e9015133d4424b",
+  "snapshot": "live",
+  "why": "Run dynamic kernfs link-name workspace gate",
+  "work": "Review the side-table ownership and observation API while the exact snapshot is tested",
+  "resume": "Inspect the workspace exit, raw log, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/kobject-dynamic-names-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/kobject-dynamic-names-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1464611,
+  "exit": 0,
+  "ended": 1798687599.5079002,
+  "delivered_at": 1798687599.6617622
+}

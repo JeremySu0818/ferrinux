@@ -539,14 +539,15 @@ fn sysfs_link_requires_live_parent_and_target() {
 }
 
 #[test]
-fn sysfs_link_names_use_c_strings_and_capacity_errors() {
+fn sysfs_link_names_use_c_strings_and_dynamic_storage() {
     let mut t = table();
     let parent = t.kobject_create_and_add(b"parent", NIL);
     let target = t.kobject_create_and_add(b"target", NIL);
     let long = [b'x'; NAME_MAX + 1];
-    // The fixed registry uses its recorded NAME_MAX capacity leg.  Arbitrary
-    // length kernfs name storage is a separate, still-open model gap.
-    assert_eq!(t.sysfs_create_link(parent, target, &long), -12);
+    assert_eq!(t.sysfs_create_link(parent, target, &long), 0);
+    let rec = t.links_of(parent).next().unwrap();
+    assert_eq!(rec.name_bytes(), long.as_slice());
+    t.sysfs_remove_link(parent, &long);
     assert_eq!(t.nlinks, 0);
 
     let mut with_nul = [b'a'; NAME_MAX + 1];

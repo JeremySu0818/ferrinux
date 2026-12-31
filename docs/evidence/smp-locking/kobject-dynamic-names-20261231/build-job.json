@@ -1,0 +1,23 @@
+{
+  "id": "03ffb2a5c4aa",
+  "state": "passed",
+  "started": 1798687618.2270317,
+  "head": "ca270ade37d4fa2d97453149c1e9015133d4424b",
+  "snapshot": "live",
+  "why": "Build dynamic kernfs link-name candidate",
+  "work": "Review the final side-table diff and prepare link-name probes while the payload builds",
+  "resume": "Inspect the build exit, raw log, image hash, and tested inputs before verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone kobject-dynamic-names-20261231 --record build-record-kobject-dynamic-names-20261231.json",
+  "log": "/tmp/opencode/kobject-dynamic-names-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1472204,
+  "exit": 0,
+  "ended": 1798687631.2712383,
+  "delivered_at": 1798687631.4052534
+}

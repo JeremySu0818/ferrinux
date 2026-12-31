@@ -54,6 +54,10 @@
 
 #![no_std]
 
+extern crate alloc;
+
+use alloc::vec::Vec;
+
 /// Slot handle (≙ `struct kobject *`).
 pub type Kid = u32;
 /// ≙ NULL.
@@ -62,8 +66,9 @@ pub const NIL: Kid = u32::MAX;
 /// (INIT_LIST_HEAD); list heads store it when empty.
 pub const HEAD: Kid = u32::MAX - 1;
 
-/// Name capacity; overflow takes the `-ENOMEM` leg (recorded — C's
-/// kvasprintf allocation failure analogue; every boot-era name fits).
+/// Kobject slot name capacity; overflow takes the `-ENOMEM` leg (recorded —
+/// C's kvasprintf allocation failure analogue). Sysfs link names may instead
+/// use the table's dynamic side storage.
 pub const NAME_MAX: usize = 64;
 /// `kobject_get_path` caller buffer capacity.
 pub const PATH_BUF: usize = 256;
@@ -368,6 +373,8 @@ pub struct LinkRec {
     pub to: Kid,
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
+    /// Zero for an inline name; otherwise one plus the dynamic-name slot.
+    pub name_id: u16,
 }
 
 impl LinkRec {
@@ -376,15 +383,41 @@ impl LinkRec {
         to: NIL,
         name: [0; NAME_MAX],
         name_len: 0,
+        name_id: 0,
     };
+    /// Inline name bytes. Dynamic records must be observed through `LinkView`.
     pub fn name_bytes(&self) -> &[u8] {
+        assert_eq!(self.name_id, 0, "dynamic link name requires table view");
         &self.name[..self.name_len as usize]
     }
 }
 
+/// A link record together with the table that owns any dynamic name storage.
+/// Deref preserves the existing `from`/`to` record-field access, while
+/// `name_bytes` works for both inline and dynamically allocated names.
+#[derive(Clone, Copy)]
+pub struct LinkView<'a> {
+    table: &'a KobjectTable,
+    rec: &'a LinkRec,
+}
+
+impl<'a> LinkView<'a> {
+    pub fn name_bytes(&self) -> &'a [u8] {
+        self.table.link_name_bytes(self.rec)
+    }
+}
+
+impl<'a> core::ops::Deref for LinkView<'a> {
+    type Target = LinkRec;
+
+    fn deref(&self) -> &Self::Target {
+        self.rec
+    }
+}
+
 /// C string view of a link name, stopping at the first NUL like the pinned
-/// `const char *` API.  The fixed registry reports names beyond its recorded
-/// capacity instead of truncating them into a different link identity.
+/// `const char *` API. Comparisons and dynamic storage use the resulting
+/// complete C-string identity rather than truncating it to `NAME_MAX`.
 fn link_name(name: &[u8]) -> &[u8] {
     match name.iter().position(|&c| c == 0) {
         Some(end) => &name[..end],
@@ -403,6 +436,9 @@ pub struct KobjectTable {
     /// parent's dentry).
     pub links: [LinkRec; NLINK],
     pub nlinks: usize,
+    /// Dynamic link names, indexed by `LinkRec::name_id - 1`. Empty slots are
+    /// reusable holes; inline names do not consume an entry here.
+    link_names: Vec<Option<Vec<u8>>>,
     events: u32,
     /// `atomic64_t uevent_seqnum`; incremented only after a complete
     /// environment has been built, just before the broadcast attempt.
@@ -432,6 +468,7 @@ impl KobjectTable {
         ksets: [ZERO_KSET; NKSET],
         links: [LinkRec::ZERO; NLINK],
         nlinks: 0,
+        link_names: Vec::new(),
         events: 0,
         uevent_seqnum: 0,
         uevent_broadcast_context: core::ptr::null_mut(),
@@ -918,6 +955,36 @@ impl KobjectTable {
         self.slots[kid as usize].parent = NIL; // :608
     }
 
+    /// Return a link name through the table that owns its storage. Inline
+    /// records use their existing array; dynamic records use the side table.
+    pub fn link_name_bytes<'a>(&'a self, rec: &'a LinkRec) -> &'a [u8] {
+        if rec.name_id == 0 {
+            return rec.name_bytes();
+        }
+        self.link_names
+            .get(rec.name_id as usize - 1)
+            .and_then(Option::as_deref)
+            .expect("dynamic link name slot missing")
+    }
+
+    /// Allocate one dynamic link name without publishing a partial record.
+    fn store_link_name(&mut self, name: &[u8]) -> Result<u16, i32> {
+        let mut owned = Vec::new();
+        owned.try_reserve_exact(name.len()).map_err(|_| ENOMEM)?;
+        owned.extend_from_slice(name);
+        let slot = match self.link_names.iter().position(Option::is_none) {
+            Some(slot) => slot,
+            None => {
+                self.link_names.try_reserve(1).map_err(|_| ENOMEM)?;
+                self.link_names.push(None);
+                self.link_names.len() - 1
+            }
+        };
+        let id = u16::try_from(slot + 1).map_err(|_| ENOMEM)?;
+        self.link_names[slot] = Some(owned);
+        Ok(id)
+    }
+
     /// ≙ `kobject_del()` (:619-630).
     /// `sysfs_create_link()` (fs/sysfs/link.c): a symlink
     /// named `name` in `from`'s directory pointing at
@@ -934,9 +1001,6 @@ impl KobjectTable {
         if !self.slot(to).is_some_and(|slot| slot.state_in_sysfs) {
             return ENOENT;
         }
-        if name.len() > NAME_MAX {
-            return ENOMEM;
-        }
         if self.links_of(from).any(|l| l.name_bytes() == name) {
             return -17; // -EEXIST
         }
@@ -946,9 +1010,16 @@ impl KobjectTable {
         let mut rec = LinkRec::ZERO;
         rec.from = from;
         rec.to = to;
-        let n = name.len();
-        rec.name[..n].copy_from_slice(&name[..n]);
-        rec.name_len = n as u8;
+        if name.len() > NAME_MAX {
+            match self.store_link_name(name) {
+                Ok(id) => rec.name_id = id,
+                Err(error) => return error,
+            }
+        } else {
+            let n = name.len();
+            rec.name[..n].copy_from_slice(&name[..n]);
+            rec.name_len = n as u8;
+        }
         self.links[self.nlinks] = rec;
         self.nlinks += 1;
         0
@@ -971,19 +1042,29 @@ impl KobjectTable {
         if let Some(i) = self
             .links
             .iter()
-            .position(|l| l.from == from && l.name_bytes() == name)
+            .position(|l| l.from == from && self.link_name_bytes(l) == name)
         {
+            let name_id = self.links[i].name_id;
             self.links[..self.nlinks].copy_within(i + 1..self.nlinks, i);
             self.nlinks -= 1;
             self.links[self.nlinks] = LinkRec::ZERO;
+            if name_id != 0 {
+                let slot = name_id as usize - 1;
+                assert!(
+                    self.link_names[slot].is_some(),
+                    "dynamic link name slot missing"
+                );
+                self.link_names[slot] = None;
+            }
         }
     }
 
-    /// The links whose `from` is `kid`.
-    pub fn links_of(&self, kid: Kid) -> impl Iterator<Item = &LinkRec> {
+    /// The links whose `from` is `kid`, with table-backed name observation.
+    pub fn links_of(&self, kid: Kid) -> impl Iterator<Item = LinkView<'_>> {
         self.links[..self.nlinks]
             .iter()
             .filter(move |l| l.from == kid)
+            .map(|rec| LinkView { table: self, rec })
     }
 
     pub fn kobject_del(&mut self, kid: Kid) {

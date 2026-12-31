@@ -43,7 +43,7 @@ kernel-idle	rust/kernel/idle/Cargo.toml	yes	1
 kernel-syscall	rust/kernel/syscall/Cargo.toml	yes	1
 kernel-tail	rust/kernel/tail/Cargo.toml	yes	1
 kernel-x86-64	rust/arch/x86/kernel/kernel-x86-64/Cargo.toml	entry	0
-kobject	rust/lib/kobject/Cargo.toml	yes	1
+kobject	rust/lib/kobject/Cargo.toml	yes	2
 list	rust/lib/list/Cargo.toml	yes	1
 llist	rust/lib/llist/Cargo.toml	yes	1
 memblock	rust/mm/memblock/Cargo.toml	yes	5

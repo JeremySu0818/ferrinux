@@ -1,0 +1,23 @@
+{
+  "id": "6030086d8d00",
+  "state": "passed",
+  "started": 1798687646.6088357,
+  "head": "ca270ade37d4fa2d97453149c1e9015133d4424b",
+  "snapshot": "live",
+  "why": "Run dynamic kernfs link-name Q35 matrix",
+  "work": "Finish the bounded kobject obligation and evidence records while the matrix runs",
+  "resume": "Inspect all matrix results, retries, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-kobject-dynamic-names-20261231-qemu bash tools/tests/run_matrix.sh kobject-dynamic-names-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/kobject-dynamic-names-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1473133,
+  "exit": 0,
+  "ended": 1798687661.2672222,
+  "delivered_at": 1798687661.4107058
+}

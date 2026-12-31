@@ -38,8 +38,8 @@ differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
 Large `krealloc` remains model-only; runtime NAPI assignment and netns
 busy-poll sysctl mutation/scheduling remain open. Other socket, timestamp,
 ancillary, filter, buffer, allocator, listener-RCU, route-cache, CRNG, and
-RCU/IRQ/online/SMP gates remain open. Kobject follow-up requires real kernfs
-name/lifetime storage, not a refcount substitution.
+RCU/IRQ/online/SMP gates remain open. Kobject links have dynamic names; node
+names/lifetime need real ownership.
 
 ## Dependency closure
 
