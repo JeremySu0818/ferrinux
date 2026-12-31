@@ -62,6 +62,9 @@
 
 #![no_std]
 
+pub mod known;
+pub mod unknown;
+
 /// `typedef int (*initcall_t)(void)` (include/linux/init.h:109).
 pub type InitcallFn = fn() -> i32;
 

@@ -1,0 +1,23 @@
+{
+  "id": "af198058f495",
+  "state": "passed",
+  "started": 1798712323.5874808,
+  "head": "189661b4f0b1e4646a4fdf06e040ee1cc4ff8910",
+  "snapshot": "live",
+  "why": "Run Q35 matrix on unknown-options image",
+  "work": "Preserve matrix logs and complete staged review",
+  "resume": "Inspect 20 checks and attempts, then review and commit verified unit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh unknown-bootoptions-20261231",
+  "log": "/tmp/opencode/unknown-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2302191,
+  "exit": 0,
+  "ended": 1798712338.3522012,
+  "delivered_at": 1798712338.5278559
+}

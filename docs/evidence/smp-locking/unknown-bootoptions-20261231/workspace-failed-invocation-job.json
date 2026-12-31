@@ -1,0 +1,23 @@
+{
+  "id": "a2aac40eca91",
+  "state": "failed",
+  "started": 1798712257.9778976,
+  "head": "189661b4f0b1e4646a4fdf06e040ee1cc4ff8910",
+  "snapshot": "live",
+  "why": "Run full staged workspace gate",
+  "work": "Complete unknown-option evidence and obligation records",
+  "resume": "Inspect workspace counts and inputs, then run Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/unknown-bootoptions-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/unknown-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2297028,
+  "exit": 1,
+  "ended": 1798712258.116779,
+  "delivered_at": 1798712258.3485777
+}

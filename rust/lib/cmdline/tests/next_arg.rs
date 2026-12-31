@@ -79,6 +79,23 @@ fn noncanonical_equals_and_unterminated_quotes_keep_c_spans() {
 }
 
 #[test]
+fn remaining_supports_a_second_after_dashes_pass() {
+    let mut cursor = NextArg::new(b"one -- two=2 three");
+    let first = cursor.next_arg().expect("first token");
+    assert_eq!(cursor.param(&first), b"one");
+    let delimiter = cursor.next_arg().expect("delimiter");
+    assert_eq!(cursor.param(&delimiter), b"--");
+    assert_eq!(cursor.remaining(), b"two=2 three");
+
+    let mut rest = NextArg::new(cursor.remaining());
+    let argument = rest.next_arg().expect("after-dashes argument");
+    assert_eq!(rest.param(&argument), b"two");
+    assert_eq!(rest.value(&argument), Some(&b"2"[..]));
+    let last = rest.next_arg().expect("last argument");
+    assert_eq!(rest.param(&last), b"three");
+}
+
+#[test]
 fn parameq_normalizes_dashes_but_not_other_characters() {
     assert!(parameq(b"acpi-apic-instance", b"acpi_apic_instance"));
     assert!(parameq(b"acpi_apic_instance", b"acpi-apic-instance"));

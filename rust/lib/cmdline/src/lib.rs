@@ -42,6 +42,12 @@ impl<'a> NextArg<'a> {
         arg.value.map(|span| span.slice(self.buf))
     }
 
+    /// Remaining input after the most recently returned token.  Whitespace
+    /// beyond the single consumed separator is left for the next `NextArg`.
+    pub fn remaining(&self) -> &'a [u8] {
+        &self.buf[self.pos..]
+    }
+
     /// Find the first matching parameter using `parse_args` name and
     /// delimiter rules.  A bare `--` ends the kernel-option stream.
     pub fn find_param(&mut self, name: &[u8]) -> Option<Arg> {

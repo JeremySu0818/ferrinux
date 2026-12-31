@@ -5115,6 +5115,15 @@ fn record(text: impl FnOnce(&mut ConsoleOut)) {
     printk_emit(co.msg(), printk::KERN_INFO, ts);
 }
 
+/// One KERN_NOTICE message, including `print_unknown_bootoptions`' pr_notice.
+fn record_notice(text: impl FnOnce(&mut ConsoleOut)) {
+    let ts = sched_clock_now();
+    let mut co = ConsoleOut::new();
+    text(&mut co);
+    co.byte(b'\n');
+    printk_emit(co.msg(), printk::KERN_NOTICE, ts);
+}
+
 /// One KERN_WARNING message (the F.16c FW_BUG arms; the severity
 /// matches the baseline's pr_warn, console-visible at loglevel 7).
 fn record_warn(text: impl FnOnce(&mut ConsoleOut)) {
@@ -8417,6 +8426,9 @@ fn mb25_console_announce(zp: usize) {
             panic_f11b_console_lifecycle(0x1103);
         }
     }
+    // init/main.c:1140-1143: console_init() returns before the deferred
+    // too-many-boot-variables panic; do not move this check into the parser.
+    f5_check_panic_later();
     {
         // The end-state gates (functional verification — the ACTUAL
         // registry/port/ldisc state plus the LIVE port readback; the
@@ -23641,6 +23653,8 @@ static mut F5_BLACKLIST_PARSED: bool = false;
 /// Static fallback command-line storage for the early caller.  Selected init
 /// paths borrowed from this array remain valid for the rest of the boot.
 static mut F5_FALLBACK_CMDLINE: [u8; COMMAND_LINE_SIZE] = [0; COMMAND_LINE_SIZE];
+static mut F5_INIT_OPTIONS: init::unknown::InitOptions<'static> = init::unknown::InitOptions::new();
+static mut F5_UNKNOWN_PRINTED: bool = false;
 static mut F_INIT_EXECUTE_COMMAND: Option<&'static [u8]> = None;
 static mut F_RAMDISK_EXECUTE_COMMAND: &[u8] = b"/init";
 static mut F_RAMDISK_EXECUTE_COMMAND_SET: bool = false;
@@ -23687,11 +23701,11 @@ fn f5_parse_boot_options(
     zp: usize,
     memory: &memblock::RegionList,
     reserved: &mut memblock::RegionList,
-) {
+) -> Option<&'static [u8]> {
     // SAFETY: early boot has one parser and one list owner.  A repeated call
     // is the C handler's one-time boot path, not a request to duplicate nodes.
     if unsafe { *core::ptr::addr_of!(F5_BLACKLIST_PARSED) } {
-        return;
+        return None;
     }
     let head = core::ptr::addr_of_mut!(F5_BLACKLIST_HEAD);
     unsafe {
@@ -23701,6 +23715,11 @@ fn f5_parse_boot_options(
             (*head).buf = core::ptr::null();
         }
     }
+    let options = core::ptr::addr_of_mut!(F5_INIT_OPTIONS);
+    // SAFETY: this is the sole boot-option array owner.  Each operation below
+    // reborrows it only for the current token; no reference crosses a memblock
+    // allocation or a recursive region grower.
+    unsafe { (*options).init() };
 
     // The allocated static copy is the normal post-setup source.  Keep the
     // bounded zeropage fallback for an earlier caller without reading beyond
@@ -23717,20 +23736,25 @@ fn f5_parse_boot_options(
         }
     };
     let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let mut after_dashes: Option<&'static [u8]> = None;
     let mut args = cmdline::NextArg::new(cmdline);
     while let Some(arg) = args.next_arg() {
         let param = args.param(&arg);
         let value = args.value(&arg);
         if value.is_none() && param == b"--" {
+            after_dashes = Some(args.remaining());
             break;
         }
         if cmdline::parameq(param, b"init") {
             if let Some(value) = value {
                 // init_setup stores the value in the allocated static command
-                // line; the slice remains valid through run_init.
-                unsafe { *core::ptr::addr_of_mut!(F_INIT_EXECUTE_COMMAND) = Some(value) };
+                // line and clears only argv_init[1..=MAX_INIT_ARGS].
+                unsafe {
+                    *core::ptr::addr_of_mut!(F_INIT_EXECUTE_COMMAND) = Some(value);
+                    (*options).clear_argv();
+                }
+                continue;
             }
-            continue;
         }
         if cmdline::parameq(param, b"rdinit") {
             if let Some(value) = value {
@@ -23739,20 +23763,135 @@ fn f5_parse_boot_options(
                 unsafe {
                     *core::ptr::addr_of_mut!(F_RAMDISK_EXECUTE_COMMAND) = value;
                     *core::ptr::addr_of_mut!(F_RAMDISK_EXECUTE_COMMAND_SET) = true;
+                    (*options).clear_argv();
                 }
+                continue;
             }
-            continue;
         }
         if cmdline::parameq(param, b"initcall_blacklist") {
-            let Some(value) = value else {
-                // A bare obsolete parameter has no valid handler input in
-                // this model; do not turn it into a silent empty list.
-                panic_model_initcall(b"blacklist-bare-param", param.len() as u64);
-            };
-            f5_blacklist_add(value, memory, reserved, current_limit);
+            if let Some(value) = value {
+                f5_blacklist_add(value, memory, reserved, current_limit);
+                continue;
+            }
         }
+
+        let class = init::unknown::classify_boot_option(param, value);
+        let env = match class {
+            init::unknown::BootOptionClass::Known | init::unknown::BootOptionClass::Ignore => {
+                continue
+            }
+            init::unknown::BootOptionClass::Argv => false,
+            init::unknown::BootOptionClass::Env => true,
+        };
+        let option = init::unknown::InitOption::new(param, value);
+        // Overflow is published as panic_later, not returned as a parser
+        // error.  The console-init check consumes that state after the real
+        // console walk; later tokens retain C's suppression behavior.
+        let _ = unsafe { (*options).push_unknown(env, option) };
     }
     unsafe { *core::ptr::addr_of_mut!(F5_BLACKLIST_PARSED) = true };
+    after_dashes
+}
+
+/// The after-dashes `parse_args(..., set_init_arg)` pass.  It runs after the
+/// first unknown-option notice, so these arguments are not retroactively added
+/// to that notice.  A second bare `--` still terminates this parse.
+fn f5_parse_init_args(cmdline: &'static [u8]) {
+    let options = core::ptr::addr_of_mut!(F5_INIT_OPTIONS);
+    let mut args = cmdline::NextArg::new(cmdline);
+    while let Some(arg) = args.next_arg() {
+        let param = args.param(&arg);
+        let value = args.value(&arg);
+        if value.is_none() && param == b"--" {
+            break;
+        }
+        let option = init::unknown::InitOption::new(param, value);
+        let _ = unsafe { (*options).push_init_arg(option) };
+    }
+}
+
+fn panic_model_boot_options(what: &'static [u8], detail: u64) -> ! {
+    record(|co| {
+        co.bytes(b"FERRINUX-PANIC-MODEL: boot options ");
+        co.bytes(what);
+        co.bytes(b" out of model ");
+        co.hashlx(detail);
+    });
+    halt_forever()
+}
+
+/// `print_unknown_bootoptions` (init/main.c:848-889), including the real
+/// memblock allocation, formatting, notice and release.  The allocation owns
+/// `len` bytes until the notice has been emitted; failure leaves no reservation
+/// and emits the pinned decimal-byte error instead of a fallback message.
+fn f5_print_unknown_bootoptions(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    if unsafe { *core::ptr::addr_of!(F5_UNKNOWN_PRINTED) } {
+        return;
+    }
+    unsafe { *core::ptr::addr_of_mut!(F5_UNKNOWN_PRINTED) = true };
+    let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
+    let Some(len) = options.unknown_len() else {
+        return;
+    };
+    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let address = f_memblock_alloc_range(
+        memory,
+        reserved,
+        len as u64,
+        memblock::alloc::SMP_CACHE_BYTES,
+        0,
+        current_limit,
+    );
+    if address == 0 {
+        record_err(|co| {
+            co.bytes(b"print_unknown_bootoptions: Failed to allocate ");
+            co.dec_width(len as u64, 0);
+            co.bytes(b" bytes");
+        });
+        return;
+    }
+    // SAFETY: the allocator returned an exclusive, identity-mapped extent of
+    // exactly `len` bytes.  It remains reserved until the free below.
+    let buffer = unsafe { core::slice::from_raw_parts_mut(address as *mut u8, len) };
+    let written = match options.write_unknown(buffer) {
+        Ok(written) => written,
+        Err(_) => panic_model_boot_options(b"format", len as u64),
+    };
+    if written != len || written < 2 {
+        panic_model_boot_options(b"length", len as u64);
+    }
+    let text = &buffer[1..written - 1];
+    record_notice(|co| {
+        co.bytes(b"Unknown kernel command line parameters \"");
+        co.bytes(text);
+        co.bytes(b"\", will be passed to user space.");
+    });
+    f_memblock_phys_free(memory, reserved, address, len as u64);
+}
+
+/// The deferred `panic_later` check immediately after `console_init()`.
+fn f5_check_panic_later() {
+    let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
+    let Some(later) = options.panic_later() else {
+        return;
+    };
+    let option = later.option;
+    let mut bytes = [0u8; COMMAND_LINE_SIZE];
+    let len = match option.write_to(&mut bytes) {
+        Ok(len) => len,
+        Err(_) => panic_model_boot_options(b"panic-param", option.len() as u64),
+    };
+    record_emerg(|co| {
+        co.bytes(b"Kernel panic - not syncing: Too many boot ");
+        co.bytes(later.kind.name_bytes());
+        co.bytes(b" vars at `");
+        co.bytes(&bytes[..len]);
+        co.bytes(b"'");
+    });
+    halt_forever()
 }
 
 /// Allocate and publish one comma token in C's failure order.  The node is
@@ -34303,10 +34442,15 @@ fn mb27_cmdline_logbuf(
         co.bytes(cmdline);
     });
 
-    // init/main.c:1038-1042: parse_early_param is already done, then
-    // parse_args consumes static_command_line and reaches the obsolete
-    // initcall_blacklist handler before setup_log_buf(0) at :1058.
-    f5_parse_boot_options(zp, memory, reserved);
+    // init/main.c:1038-1049: parse_early_param is already done, then
+    // parse_args consumes static_command_line.  The first pass collects unknown
+    // options and returns the after-dashes slice; print_unknown_bootoptions runs
+    // before the set_init_arg pass, and both precede setup_log_buf(0) at :1058.
+    let after_dashes = f5_parse_boot_options(zp, memory, reserved);
+    f5_print_unknown_bootoptions(memory, reserved);
+    if let Some(after_dashes) = after_dashes {
+        f5_parse_init_args(after_dashes);
+    }
 
     // --- L96: setup_log_buf(0) (init/main.c:1058) — the FUNCTIONAL
     // path (F.2): the real log_buf_add_cpu() decision (printk.c:1074-

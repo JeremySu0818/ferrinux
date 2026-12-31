@@ -1,0 +1,97 @@
+c[?7l[2J[0mSeaBIOS (version Arch Linux 1.17.0-2-2)
+
+
+iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+7EFD3BA0+7EF33BA0 C900
+Press Ctrl-B to configure iPXE (PCI 00:02.0)...                                                                               
+
+
+Booting from ROM..c[?7l[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Thu Dec 31 18:10:51 CST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 nokaslr
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000007ffdf000-0x000000007fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000080000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] DMI: SMBIOS 2.8 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS Arch Linux 1.17.0-2-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3686.204 MHz processor
+[    0.000257] last_pfn = 0x7ffdf max_arch_pfn = 0x400000000
+[    0.001274] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.001859] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.002437] found SMP MP-table at [mem 0x000f66c0-0x000f66cf]
+[    0.003070] RAMDISK: [mem 0x7ffcf000-0x7ffcffff]
+[    0.003747] ACPI: Early table checksum verification disabled
+[    0.004120] ACPI: RSDP 0x00000000000F6500 000014 (v00 BOCHS )
+[    0.004408] ACPI: RSDT 0x000000007FFE245C 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.004709] ACPI: FACP 0x000000007FFE223C 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005348] ACPI: DSDT 0x000000007FFE0040 0021FC (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005455] ACPI: FACS 0x000000007FFE0000 000040
+[    0.005487] ACPI: APIC 0x000000007FFE2330 000090 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005523] ACPI: HPET 0x000000007FFE23C0 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005555] ACPI: MCFG 0x000000007FFE23F8 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005587] ACPI: WAET 0x000000007FFE2434 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005726] ACPI: Reserving FACP table memory at [mem 0x7ffe223c-0x7ffe232f]
+[    0.005767] ACPI: Reserving DSDT table memory at [mem 0x7ffe0040-0x7ffe223b]
+[    0.005794] ACPI: Reserving FACS table memory at [mem 0x7ffe0000-0x7ffe003f]
+[    0.005820] ACPI: Reserving APIC table memory at [mem 0x7ffe2330-0x7ffe23bf]
+[    0.005847] ACPI: Reserving HPET table memory at [mem 0x7ffe23c0-0x7ffe23f7]
+[    0.005873] ACPI: Reserving MCFG table memory at [mem 0x7ffe23f8-0x7ffe2433]
+[    0.005899] ACPI: Reserving WAET table memory at [mem 0x7ffe2434-0x7ffe245b]
+[    0.007690] No NUMA configuration found
+[    0.007906] Faking a node at [mem 0x0000000000000000-0x000000007ffdefff]
+[    0.008201] NODE_DATA(0) allocated [mem 0x7ffdb680-0x7ffdefff]
+[    0.008620] ACPI: PM-Timer IO Port: 0x608
+[    0.008832] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.009218] IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.009563] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.009980] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.010027] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.010057] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.010125] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.010450] ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.010572] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.011438] CPU topo: Max. logical packages:   1
+[    0.011566] CPU topo: Max. logical nodes:      1
+[    0.011642] CPU topo: Num. nodes per package:  1
+[    0.011787] CPU topo: Max. logical dies:       1
+[    0.011897] CPU topo: Max. dies per package:   1
+[    0.012156] CPU topo: Max. threads per core:   1
+[    0.012312] CPU topo: Num. cores per package:     4
+[    0.012458] CPU topo: Num. threads per package:   4
+[    0.012568] CPU topo: Allowing 4 present CPUs plus 0 hotplug CPUs
+[    0.012981] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.013146] PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+[    0.013239] [gap 0xc0000000-0xfed1bfff] available for PCI devices
+[    0.013373] Booting paravirtualized kernel on bare hardware
+[    0.014169] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.014636] Zone ranges:
+[    0.014678]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.014872]   DMA32    [mem 0x0000000001000000-0x000000007ffdefff]
+[    0.014897]   Normal   empty
+[    0.014931] Movable zone start for each node
+[    0.014995] Early memory node ranges
+[    0.015176]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.015294]   node   0: [mem 0x0000000000100000-0x000000007ffdefff]
+[    0.015326] Initmem setup node 0 [mem 0x0000000000001000-0x000000007ffdefff]
+[    0.015689] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.015834] On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.015890] On node 0, zone DMA32: 33 pages in unavailable ranges
+[    0.039935] setup_percpu: NR_CPUS:64 nr_cpumask_bits:4 nr_cpu_ids:4 nr_node_ids:1
+[    0.040950] percpu: Embedded 10 pages/cpu s144 r8192 d32624 u524288
+[    0.041527] Kernel command line: console=ttyS0 panic=-1 nokaslr
+[    0.042250] Unknown kernel command line parameters "nokaslr", will be passed to user space.
+qemu-system-x86_64: QEMU: Terminated via GDBstub

@@ -1,0 +1,23 @@
+{
+  "id": "b78b8c4426da",
+  "state": "failed",
+  "started": 1798712232.1962576,
+  "head": "189661b4f0b1e4646a4fdf06e040ee1cc4ff8910",
+  "snapshot": "live",
+  "why": "Repeat unknown-options free witness with raw GDB log",
+  "work": "Capture counter transition and preserve intentional kill",
+  "resume": "Inspect repeated witness, then acknowledge both probe jobs",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/unknown-free-qemu-2 sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux/../ferrinux-ref/initramfs-test.cpio.gz --tag unknown-free --timeout 30 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1262 -S'",
+  "log": "/tmp/opencode/unknown-free-qemu-2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2296100,
+  "exit": 4,
+  "ended": 1798712233.1450136,
+  "delivered_at": 1798712233.2854075
+}

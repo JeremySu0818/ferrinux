@@ -172,6 +172,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
   SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.
+- The unknown boot-option follow-up on image `2f1582ce…` adds the pinned
+  argv/envp collection, name-level `__param`/`__setup` classification, and the
+  real memblock print/free producer. Workspace job `9457fe0871c1` passed 2,550
+  tests and Q35 matrix `af198058f495` passed 20/20 with no retries. The shared
+  `NextArg::remaining()` after-dashes accessor is covered by its regression and
+  paired probes. Initial exec-stack argv/envp, malformed setup-handler returns,
+  allocation-failure injection, quiet/loglevel console suppression, overflow
+  termination parity, and the initial NPROC/reservation-geometry DIFF-FAIL remain
+  open; `smp` stays `recheck`.
+  Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

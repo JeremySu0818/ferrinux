@@ -1,0 +1,12 @@
+image_sha256=2f1582ce602f351d6b5681c581f33efb65bcbb993c8af4b8a6580cb8e9a8aa6f
+initramfs_sha256=702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+staged_diff_sha256=eb0003c4f60e565c1ed5ea09771ec05f502df84a19cc71a76b755093af4f4ce4
+staged_rust:
+rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+rust/kernel/init/src/known.rs
+rust/kernel/init/src/lib.rs
+rust/kernel/init/src/unknown.rs
+rust/kernel/init/tests/unknown_tests.rs
+rust/lib/cmdline/src/lib.rs
+rust/lib/cmdline/tests/next_arg.rs
+unstaged_rust:

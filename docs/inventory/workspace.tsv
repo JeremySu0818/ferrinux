@@ -32,7 +32,7 @@ fs-core	rust/fs/core/Cargo.toml	yes	59
 i8259	rust/arch/x86/kernel/i8259/Cargo.toml	yes	2
 idr	rust/lib/idr/Cargo.toml	yes	0
 idt	rust/arch/x86/kernel/idt/Cargo.toml	yes	1
-init	rust/kernel/init/Cargo.toml	yes	1
+init	rust/kernel/init/Cargo.toml	yes	2
 input	rust/drivers/input/Cargo.toml	yes	3
 irq-core	rust/kernel/irq/core/Cargo.toml	yes	1
 irq-matrix	rust/kernel/irq/matrix/Cargo.toml	yes	3

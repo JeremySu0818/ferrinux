@@ -1,0 +1,214 @@
+[
+  {
+    "case": "baseline",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [],
+    "candidate": [],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "bare-unknown",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 zz_unknown",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "env-unknown",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 zz_unknown=value",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=value\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=value\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "dotted-value-and-name",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 zz=value.with.dots zz.module=x",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz=value.with.dots\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz=value.with.dots\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "env-duplicate",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 foo=one foo=two",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"foo=two\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"foo=two\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "bootloader-filter",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 BOOT_IMAGE=/x kexec zz_unknown",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "after-dashes-only",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 -- after=value",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [],
+    "candidate": [],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "unknown-before-dashes",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 unknown -- after=value",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"unknown\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"unknown\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "bare-init",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 init",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"init\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"init\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "bare-blacklist",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 initcall_blacklist",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"initcall_blacklist\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"initcall_blacklist\", will be passed to user space."
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "quiet-control",
+    "expectation": "normal",
+    "append": "console=ttyS0 panic=-1 quiet",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [],
+    "candidate": [],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "argv-overflow",
+    "expectation": "panic",
+    "append": "console=ttyS0 panic=-1 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 a31 a32",
+    "reference_rc": 4,
+    "candidate_rc": 3,
+    "reference": [
+      "Kernel panic - not syncing: Too many boot init vars at `a32'"
+    ],
+    "candidate": [
+      "Kernel panic - not syncing: Too many boot init vars at `a32'"
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "env-overflow",
+    "expectation": "panic",
+    "append": "console=ttyS0 panic=-1 e0=v e1=v e2=v e3=v e4=v e5=v e6=v e7=v e8=v e9=v e10=v e11=v e12=v e13=v e14=v e15=v e16=v e17=v e18=v e19=v e20=v e21=v e22=v e23=v e24=v e25=v e26=v e27=v e28=v e29=v e30=v e31=v",
+    "reference_rc": 4,
+    "candidate_rc": 3,
+    "reference": [
+      "Kernel panic - not syncing: Too many boot env vars at `e31=v'"
+    ],
+    "candidate": [
+      "Kernel panic - not syncing: Too many boot env vars at `e31=v'"
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  },
+  {
+    "case": "after-dashes-overflow",
+    "expectation": "panic",
+    "append": "console=ttyS0 panic=-1 -- i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 i19 i20 i21 i22 i23 i24 i25 i26 i27 i28 i29 i30 i31 i32",
+    "reference_rc": 4,
+    "candidate_rc": 3,
+    "reference": [
+      "Kernel panic - not syncing: Too many boot init vars at `i32'"
+    ],
+    "candidate": [
+      "Kernel panic - not syncing: Too many boot init vars at `i32'"
+    ],
+    "lines_match": true,
+    "harness_match": true,
+    "pass": true
+  }
+]

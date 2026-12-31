@@ -493,6 +493,8 @@
         "docs/evidence/smp-locking/cmdline-alloc-20261231/",
         "dist/build-record-cmdline-alloc-final-20261231.json",
         "docs/evidence/smp-locking/cmdline-alloc-failure-20261231/",
+        "docs/evidence/smp-locking/unknown-bootoptions-20261231/",
+        "dist/build-record-unknown-bootoptions-20261231.json",
         "docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/",
         "dist/build-record-initcall-blacklist-alloc-final-20261231.json",
         "docs/evidence/smp-locking/init-options-20261231/",

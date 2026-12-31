@@ -1,0 +1,107 @@
+[
+  {
+    "case": "quoted-value-space",
+    "append": "console=ttyS0 panic=-1 zz_unknown=\"value with space\"",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=value with space\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=value with space\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "quoted-whole-token",
+    "append": "console=ttyS0 panic=-1 \"zz_unknown=value with space\"",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=value with space\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=value with space\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "quoted-bare-space",
+    "append": "console=ttyS0 panic=-1 \"zz_unknown value\"",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown value\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown value\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "empty-value",
+    "append": "console=ttyS0 panic=-1 zz_unknown=",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "equals-in-value",
+    "append": "console=ttyS0 panic=-1 zz_unknown=\"a=b\"",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=a=b\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=a=b\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "leading-equals",
+    "append": "console=ttyS0 panic=-1 =value",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"=value\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"=value\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  },
+  {
+    "case": "adjacent-quote",
+    "append": "console=ttyS0 panic=-1 zz_unknown=\"bar\"baz",
+    "reference_rc": 0,
+    "candidate_rc": 0,
+    "reference": [
+      "Unknown kernel command line parameters \"zz_unknown=bar\"baz\", will be passed to user space."
+    ],
+    "candidate": [
+      "Unknown kernel command line parameters \"zz_unknown=bar\"baz\", will be passed to user space."
+    ],
+    "message_match": true,
+    "termination_match": true,
+    "message_pass": true
+  }
+]
