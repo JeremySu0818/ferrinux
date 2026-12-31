@@ -38439,6 +38439,7 @@ impl InitSyscallSink {
                 net_core::netlink::SO_PRIORITY
                     | net_core::netlink::SO_DEBUG
                     | net_core::netlink::SO_MARK
+                    | net_core::netlink::SO_SNDBUFFORCE
                     | net_core::netlink::SO_PREFER_BUSY_POLL
                     | net_core::netlink::SO_BUSY_POLL_BUDGET
             )
@@ -38466,6 +38467,9 @@ impl InitSyscallSink {
                     .map_or_else(i64::from, |()| 0),
                 net_core::netlink::SO_MARK => netlinks
                     .user_set_mark(fd, level, optname, value, &cred)
+                    .map_or_else(i64::from, |()| 0),
+                net_core::netlink::SO_SNDBUFFORCE => netlinks
+                    .user_set_sndbuf_force(fd, level, optname, value, &cred)
                     .map_or_else(i64::from, |()| 0),
                 net_core::netlink::SO_PREFER_BUSY_POLL => netlinks
                     .user_set_prefer_busy_poll(fd, level, optname, value, &cred)

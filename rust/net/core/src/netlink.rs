@@ -18,6 +18,7 @@ pub const SO_REUSEADDR: u32 = 2;
 pub const SO_TYPE: u32 = 3;
 pub const SO_ERROR: u32 = 4;
 pub const SO_SNDBUF: u32 = 7;
+pub const SO_SNDBUFFORCE: u32 = 32;
 pub const SO_RXQ_OVFL: u32 = 40;
 pub const SO_WIFI_STATUS: u32 = 41;
 pub const SO_NOFCS: u32 = 43;

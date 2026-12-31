@@ -1,0 +1,11 @@
+job=8767f4278396
+head=75d66eac181be6105e9a89d248ca3fda606dcd99
+reference=d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+groups=401
+passed=2436
+failed=0
+ignored=0
+exit=0
+input_identities_match=true
+workspace_log_sha256=23f5e0319d379d78397e12b4110f8bef9feb518753196fc88c2b934a87c1e63d
+WORKSPACE-EVIDENCE-VALIDATE-PASS

@@ -1,0 +1,9 @@
+# SO_SNDBUFFORCE matrix job 30c7f412b770; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/netlink-sndbuf-force-20261231/matrix-logs.tar.gz
+# archive sha256: 2bf462dbcd62d25e517095b635462cc8a5468374d11e7fd79874fa779385d78b
+# extracted root: /tmp/opencode/matrix-sndbuf-force
+# expected image: 4a4b7392afd09dd2a9767be3d45a5735a53dbcc96aa69d9008f7a808b0d5f659
+# validator: docs/evidence/smp-locking/netlink-sndbuf-force-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# tested inputs: HEAD 75d66eac181be6105e9a89d248ca3fda606dcd99; live; no unstaged/untracked rust/tools/tests
+# result: MATRIX-VALIDATE-PASS

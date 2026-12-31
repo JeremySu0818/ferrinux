@@ -270,6 +270,15 @@ fn normalize_sndbuf(value: i32) -> i32 {
     (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
 }
 
+/// `SO_SNDBUFFORCE` jumps to `set_sndbuf` after the ordinary `sysctl_wmem_max`
+/// clamp.  Negative values are clamped to zero after the capability check;
+/// the ordinary wmem_max clamp is deliberately not applied here.
+fn normalize_sndbuf_force(value: i32) -> i32 {
+    let value = value.max(0);
+    let value = value.min(i32::MAX / 2);
+    (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
+}
+
 const TIMEOUT_HZ: i64 = crate::netlink::LINGER_HZ as i64;
 const USEC_PER_SEC: i64 = 1_000_000;
 
@@ -1541,6 +1550,31 @@ impl NetlinkSockets {
             return Err(EPERM);
         }
         socket.mark = value as u32;
+        self.user_sockets[index] = Some(socket);
+        Ok(())
+    }
+
+    /// `SO_SNDBUFFORCE`: require `CAP_NET_ADMIN` before clamping negative input
+    /// to zero.  The pinned `goto set_sndbuf` skips the ordinary wmem_max clamp.
+    pub fn user_set_sndbuf_force(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        value: i32,
+        cred: &Cred,
+    ) -> Result<(), i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET || optname != crate::netlink::SO_SNDBUFFORCE {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        if !capable(cred, CAP_NET_ADMIN) {
+            return Err(EPERM);
+        }
+        socket.sndbuf = normalize_sndbuf_force(value);
+        socket.userlocks |= crate::netlink::SOCK_SNDBUF_LOCK;
         self.user_sockets[index] = Some(socket);
         Ok(())
     }

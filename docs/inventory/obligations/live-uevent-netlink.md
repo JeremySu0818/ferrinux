@@ -448,6 +448,12 @@ The bounded `SO_MARK` follow-up adds the per-socket u32 mark and namespace
 `dst_portid`/`dst_group` are preserved; generic `sk_dst_cache`/TX-queue reset
 parity remains open.
 
+The bounded `SO_SNDBUFFORCE` follow-up adds the capability-checked force
+normalization verified on image `4a4b7392…`; evidence:
+`docs/evidence/smp-locking/netlink-sndbuf-force-20261231/`. Its `goto set_sndbuf`
+path skips the ordinary wmem_max clamp; sender wakeup/scheduling and
+`SO_RCVBUFFORCE` receive-buffer accounting remain open.
+
 The bounded `SO_CNX_ADVICE` follow-up adds the pinned AF_NETLINK no-op set
 routing. The source-derived zero-initialized txhash/destination-cache proof
 and neighboring busy-poll control are preserved. Focused net-core tests pass
