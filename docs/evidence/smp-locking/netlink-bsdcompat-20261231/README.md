@@ -43,7 +43,9 @@ unchanged. This checks prefix-copy behavior as well as the return code.
   validation is preserved in `workspace-validation.txt` and
   `workspace-validation.meta`. Corrected matrix job
   `83f4d0b70d31` passed **20/20 DIFF-PASS** with one attempt per boot on image
-  `4cb3ab42…`; all eight raw boot logs reached completion without a model panic.
+  `4cb3ab42…`; all eight raw boot logs reached completion without a model panic. Supplemental
+  matrix validation is preserved in `matrix-validation.txt` and
+  `matrix-validation.meta`.
 
 ## Reproduction
 

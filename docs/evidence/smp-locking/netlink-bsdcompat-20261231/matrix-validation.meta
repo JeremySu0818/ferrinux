@@ -1,0 +1,10 @@
+# supplemental review of historical matrix job 83f4d0b70d31; unknown locally
+# no job polling, retry, or acknowledgement was performed
+# source archive: docs/evidence/smp-locking/netlink-bsdcompat-20261231/matrix-logs.tar.gz
+# archive sha256: 8d1cd266d0eb3a309594bb2d16d388c0053c3f37ad2b5436f21a20304d171578
+# extracted root: /tmp/opencode/matrix-netlink-bsdcompat-83-validation
+# expected image: 4cb3ab426986a2daaf0e920e1a271c202ebc2b77a55a25915805b1dba193b332
+# build record image hash matches the expected image
+# build-inputs.txt and workspace-inputs.txt are byte-identical
+# validator: docs/evidence/smp-locking/netlink-incoming-napi-20261231/validate_matrix.py
+# result: MATRIX-VALIDATE-PASS; 20 comparisons, 8 final logs, all attempt 1
