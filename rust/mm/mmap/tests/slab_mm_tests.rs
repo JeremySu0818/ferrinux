@@ -253,6 +253,69 @@ fn insert_exhaustion_is_enomem() {
         .unwrap();
 }
 
+#[test]
+fn release_map_change_failure_preserves_slots_and_clean_release_clears_them() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            fn run(corrupt: bool) {
+                let mut fixture = Fixture::default();
+                let mut model = fixture.seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 9, buddy::MIGRATE_MOVABLE as usize, 0)
+                    .unwrap();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 9, MIGRATE_UNMOVABLE as usize, 512)
+                    .unwrap();
+                if corrupt {
+                    model.zones[ZONE_DMA].free_area[buddy::free::MAX_PAGE_ORDER as usize]
+                        .free_list[MIGRATE_UNMOVABLE as usize]
+                        .next = buddy::LIST_POISON1;
+                }
+                let mut cache = vma_cache();
+                cache.object_size = 4096;
+                cache.size = 4096;
+                cache.oo = KmemCacheOrderObjects::oo_make(9, 4096);
+                cache.min = cache.oo;
+                let mut mm = SlabMmStruct::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .expect("order-9 VMA store");
+                let h0 = mm.insert(vma(0x8000, 0x9000)).unwrap();
+                let h1 = mm.insert(vma(0x2000, 0x3000)).unwrap();
+                let mut parts = mm.into_parts();
+                let slots = parts.slots;
+                let result = parts.free_mm_mut();
+
+                if corrupt {
+                    assert!(matches!(
+                        result,
+                        Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+                    ));
+                    assert_eq!(parts.slots, slots);
+                    assert!(parts.slots[h0].is_some());
+                    assert!(parts.slots[h1].is_some());
+                } else {
+                    result.unwrap();
+                    assert!(parts.slots.iter().all(|slot| slot.is_none()));
+                }
+            }
+
+            run(false);
+            run(true);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn snapshot<S: VmaStore>(mm: &S) -> Vec<VmArea> {
     let mut out = Vec::new();
     mm.for_each_vma(&mut |v| out.push(*v));

@@ -234,3 +234,23 @@ The raw failed probes and this reachability argument are preserved in
 needs an explicit reviewed fault-injection point or a concurrency model that
 changes the usemap between read and write; the later intrusive recovery and SMP
 gates remain open.
+
+## Terminal map-change final-list increment — 2027-01-01
+
+A reachable counterexample was confirmed through `PoolParts::free_pool_mut`:
+an order-9 `UNMOVABLE` slab with an order-9 `MOVABLE` buddy and a poisoned
+final order-10 `UNMOVABLE` list head returned `CorruptList` after the SLUB
+record and vmstat had already changed. The pre-fix vmstat loss is preserved in
+`docs/evidence/pool-map-change-final-preflight-20270101/regression-before.log`.
+The read-only preflight now carries the terminal pageblock change into final
+insertion validation, with the same mobility-disabled write rule as the real
+path. The pool regression checks preserved state and repaired retry; clean and
+poisoned file-table and VMA consumer regressions check slot preservation and
+successful release. Evidence and the remaining boundaries are in
+`docs/evidence/pool-map-change-final-preflight-20270101/`.
+
+This does not close the row. Nonterminal and multi-chunk map changes, later
+intrusive-list recovery, reviewed usemap fault injection, a real production
+teardown caller, consumer-side repaired retry, pinned differential execution,
+and real SMP/hotplug verification remain open. The consuming compatibility
+wrappers still have their documented consume-on-error contract.

@@ -1,0 +1,13 @@
+Q35 verification — 2027-01-01
+
+Job: 7896e1ed5a5c (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: 665ae8c1daab636aae6c7fec9362642541695f07d1db84284365f6b72a82f44e
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, no failure markers
+Boots: 8/8 reached-model on attempt 1; no PIT retries
+Rust worktree diff after the run: empty
+The later PROGRESS.md edit is documentation-only and does not change the image or Rust inputs.
+Raw matrix output: q35-matrix.log
+Raw logs, attempts, metadata, and comparisons: q35-logs.tar.gz
+File manifest: q35-manifest.txt

@@ -159,6 +159,13 @@ every partial transfer. Inject failures after each transfer, after replacement
 cleanup failure, and on retry/reuse. Until then, keep the original old-free and
 dual-error gates open; do not suppress the error or claim rollback.
 
+The 2027-01-01 terminal map-change final-list preflight in
+`docs/evidence/pool-map-change-final-preflight-20270101/` covers one buddy
+failure leg for single-chunk releases. It does not close the large-free
+post-commit matrix above: nonterminal/multi-chunk map changes, later
+intrusive-list recovery, replacement cleanup, and real `krealloc` callers
+remain open.
+
 ## Allocation zeroing increment — 2026-12-30 (scratch)
 
 The scratch candidate now clears the complete slab `object_size` and large

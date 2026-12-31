@@ -217,6 +217,71 @@ fn alloc_get_fget_fput_recycle() {
         .unwrap();
 }
 
+#[test]
+fn release_map_change_failure_preserves_slots_and_clean_release_clears_them() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            fn run(corrupt: bool) {
+                let mut model = seeded_model();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 9, buddy::MIGRATE_MOVABLE as usize, 0)
+                    .unwrap();
+                model
+                    .oracle_seed_buddy_block(ZONE_DMA, 9, MIGRATE_UNMOVABLE as usize, 512)
+                    .unwrap();
+                if corrupt {
+                    model.zones[ZONE_DMA].free_area[buddy::free::MAX_PAGE_ORDER as usize]
+                        .free_list[MIGRATE_UNMOVABLE as usize]
+                        .next = buddy::LIST_POISON1;
+                }
+                let mut cache = file_cache();
+                cache.object_size = 4096;
+                cache.size = 4096;
+                cache.oo = KmemCacheOrderObjects::oo_make(9, 4096);
+                cache.min = cache.oo;
+                let mut table = SlabFileTable::new(
+                    &mut model,
+                    &[ZONE_DMA],
+                    0,
+                    &cache,
+                    0,
+                    gfp::GFP_ALLOWED_MASK_BOOT,
+                    SLAB_ALLOC_DEFAULT,
+                    NUMA_NO_NODE,
+                )
+                .expect("order-9 file table");
+                let h0 = table.alloc_empty_file(O_RDWR).unwrap();
+                let h1 = table.alloc_empty_file(0).unwrap();
+                let mut parts = table.into_parts();
+                let slots = parts.slots;
+                let inuse = parts.inuse();
+                let result = parts.free_table_mut();
+
+                if corrupt {
+                    assert!(matches!(
+                        result,
+                        Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+                    ));
+                    assert_eq!(parts.inuse(), inuse);
+                    assert_eq!(parts.slots, slots);
+                    assert!(parts.slots[h0].is_some());
+                    assert!(parts.slots[h1].is_some());
+                } else {
+                    result.unwrap();
+                    assert_eq!(parts.inuse(), 0);
+                    assert!(parts.slots.iter().all(|slot| slot.is_none()));
+                }
+            }
+
+            run(false);
+            run(true);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn setup_reg() -> (DentryTable, InodeTable, usize) {
     let mut dentries = DentryTable::default();
     let mut inodes = InodeTable::default();

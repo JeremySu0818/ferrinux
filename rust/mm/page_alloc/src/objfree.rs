@@ -272,6 +272,11 @@ pub(crate) enum Slot {
     Head(usize, usize, u8),
 }
 
+/// A terminal pageblock write and the final free-insertion plan used by the
+/// read-only free preflight.
+type PreflightMapChange = (u64, u32, u8);
+type PreflightFreePlan = (u64, u32, u8, Option<PreflightMapChange>);
+
 /// The buddy allocator over real page objects (see the module
 /// documentation).
 pub struct BuddyObjModel<'a> {
@@ -616,6 +621,16 @@ impl<'a> BuddyObjModel<'a> {
         self.get_pfnblock_migratetype(pfn)
     }
 
+    /// The migratetype written by `set_pageblock_migratetype`, including
+    /// the mobility-disabled force shared by the real and preflight paths.
+    fn pageblock_write_mt(&self, mt: u8) -> u8 {
+        if self.mobility_disabled && mt < MIGRATE_PCPTYPES {
+            crate::free::MIGRATE_UNMOVABLE
+        } else {
+            mt
+        }
+    }
+
     /// `change_pageblock_range` (page_alloc.c:918-927 + the
     /// set_pageblock_migratetype mobility force — the count model's
     /// representation).
@@ -629,12 +644,9 @@ impl<'a> BuddyObjModel<'a> {
             return Err(BuddyObjError::OrderUnderflow { order });
         }
         let nr_pageblocks = 1u64 << (order - PAGEBLOCK_ORDER);
+        let mt = self.pageblock_write_mt(mt);
         let mut pfn = buddy_pfn;
         for _ in 0..nr_pageblocks {
-            let mut mt = mt;
-            if self.mobility_disabled && mt < MIGRATE_PCPTYPES {
-                mt = crate::free::MIGRATE_UNMOVABLE;
-            }
             self.set_pageblock_mt(pfn, mt)?;
             pfn += PAGEBLOCK_NR_PAGES;
         }
@@ -1502,16 +1514,18 @@ impl<'a> BuddyObjModel<'a> {
         Ok(())
     }
 
-    /// Validate same-migratetype buddy deletions in merge order without
-    /// changing the intrusive lists. Map-changing merges and later recovery
-    /// retain their own obligations.
+    /// Validate buddy deletions in merge order without changing the
+    /// intrusive lists. A terminal cross-migratetype merge also returns the
+    /// pageblock change so the final insertion can be checked against the
+    /// state the real operation will produce. Nonterminal map changes and
+    /// later intrusive-list recovery retain their own obligations.
     fn preflight_buddy_merges(
         &self,
         zone: usize,
         pfn: u64,
         order: u32,
         mt: u8,
-    ) -> Result<Option<(u64, u32, u8)>, BuddyObjError> {
+    ) -> Result<Option<PreflightFreePlan>, BuddyObjError> {
         let mut pfn = pfn;
         let mut order = order;
         while order < MAX_PAGE_ORDER {
@@ -1536,27 +1550,53 @@ impl<'a> BuddyObjModel<'a> {
             }
             self.preflight_delete_from_free_list(buddy_pfn, zone, order, buddy_mt)?;
             if buddy_mt != mt {
-                // Later iterations can change pageblock metadata. Do not
-                // infer their state from the original model.
-                return Ok(None);
+                if order + 1 < MAX_PAGE_ORDER {
+                    // Later iterations can change pageblock metadata. Do not
+                    // infer their state from the original model.
+                    return Ok(None);
+                }
+                // At the pinned MAX_PAGE_ORDER boundary this is the last
+                // merge iteration. Preserve the planned pageblock write so
+                // the final insertion check uses the post-merge migratetype.
+                let change = (buddy_pfn, order, buddy_mt);
+                pfn &= buddy_pfn;
+                order += 1;
+                return Ok(Some((pfn, order, mt, Some(change))));
             }
             pfn &= buddy_pfn;
             order += 1;
         }
-        Ok(Some((pfn, order, mt)))
+        Ok(Some((pfn, order, mt, None)))
     }
 
     /// Validate the final head insertion's migratetype and `next` link without
     /// changing the free area. `free_frozen_pages` uses `list_add`, not the
-    /// tail-insertion variant.
+    /// tail-insertion variant. A terminal map-changing merge supplies the
+    /// pageblock write that the real operation performs before this insertion.
     fn preflight_add_to_free_list(
         &self,
         pfn: u64,
         zone: usize,
         order: u32,
         mt: u8,
+        map_change: Option<PreflightMapChange>,
     ) -> Result<(), BuddyObjError> {
         let found = self.get_pfnblock_migratetype(pfn);
+        let found = match map_change {
+            Some((start, change_order, old_mt))
+                if pfn >= start && pfn - start < (1u64 << change_order) =>
+            {
+                if found != old_mt {
+                    return Err(BuddyObjError::MigratetypeMismatch {
+                        pfn,
+                        expected: old_mt,
+                        found,
+                    });
+                }
+                self.pageblock_write_mt(mt)
+            }
+            _ => found,
+        };
         if found != mt {
             return Err(BuddyObjError::MigratetypeMismatch {
                 pfn,
@@ -1589,10 +1629,21 @@ impl<'a> BuddyObjModel<'a> {
         loop {
             self.preflight_free_one_page_geometry(zone, chunk_pfn, chunk_order)?;
             let mt = self.get_pfnblock_migratetype(chunk_pfn);
-            if let Some((final_pfn, final_order, final_mt)) =
+            if let Some((final_pfn, final_order, final_mt, map_change)) =
                 self.preflight_buddy_merges(zone, chunk_pfn, chunk_order, mt)?
             {
-                self.preflight_add_to_free_list(final_pfn, zone, final_order, final_mt)?;
+                // A later chunk can observe the preceding chunk's map and
+                // list writes. Keep that recovery outside this increment;
+                // the terminal map-change check is for a single chunk.
+                if map_change.is_none() || order == chunk_order {
+                    self.preflight_add_to_free_list(
+                        final_pfn,
+                        zone,
+                        final_order,
+                        final_mt,
+                        map_change,
+                    )?;
+                }
             }
             let next = chunk_pfn
                 .checked_add(1u64 << chunk_order)

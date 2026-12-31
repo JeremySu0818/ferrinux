@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling fs-core v0.0.0 (/home/jeremy/ferrinux/rust/fs/core)
+   Compiling mmap v0.0.0 (/home/jeremy/ferrinux/rust/mm/mmap)
+    Finished `release` profile [optimized] target(s) in 19.88s
+     Running tests/slab_mm_tests.rs (target/release/deps/slab_mm_tests-0be3f7894393d176)
+
+running 1 test
+test release_map_change_failure_preserves_slots_and_clean_release_clears_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+

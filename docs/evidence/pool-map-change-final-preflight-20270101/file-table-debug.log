@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running tests/slab_file_table_tests.rs (target/debug/deps/slab_file_table_tests-1741e0365f8dde59)
+
+running 1 test
+test release_map_change_failure_preserves_slots_and_clean_release_clears_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.02s
+

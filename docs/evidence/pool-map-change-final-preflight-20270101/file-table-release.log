@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+   Compiling fs-core v0.0.0 (/home/jeremy/ferrinux/rust/fs/core)
+    Finished `release` profile [optimized] target(s) in 27.55s
+     Running tests/slab_file_table_tests.rs (target/release/deps/slab_file_table_tests-fb980f5a86128f67)
+
+running 1 test
+test release_map_change_failure_preserves_slots_and_clean_release_clears_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+

@@ -1,0 +1,21 @@
+Job review — 2027-01-01
+
+14ce7f54c6c2: exit 0; raw workspace-release.log has 2,631 passing tests, zero
+failed markers and zero nonzero-ignored blocks. jobs.py reported
+matches_index=false after the lint cleanup snapshot changed. Superseded; raw
+log retained.
+
+1f5b9118cbad: exit 0; raw workspace-release-final.log has 2,631 passing tests,
+zero failed markers and zero nonzero-ignored blocks. jobs.py reported
+matches_index=true at inspection, but rust/mm/slub/tests/pool_tests.rs had an
+unstaged reverse-direction control. The job therefore did not verify the
+current worktree and is superseded by the final staged verification. Raw log
+retained.
+
+084c0996b4c2: exit 0; raw workspace-verified-release.log has 2,632 passing tests,
+zero failed markers and zero nonzero-ignored blocks. The job and current staged
+input hashes both equal 32c6bbd0e4191de79b899fd54374ecded3ba53e7209c3928e45cf11abce8cfc4,
+and no Rust paths were unstaged. Acknowledged as final workspace evidence only.
+
+The first two ACKs record review/disposition only; neither intermediate job is
+final acceptance for the complete patch.

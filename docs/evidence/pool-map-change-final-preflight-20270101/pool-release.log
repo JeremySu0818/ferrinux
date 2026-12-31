@@ -1,0 +1,10 @@
+   Compiling buddy v0.0.0 (/home/jeremy/ferrinux/rust/mm/page_alloc)
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `release` profile [optimized] target(s) in 9.52s
+     Running tests/pool_tests.rs (target/release/deps/pool_tests-b423b7379c4226a6)
+
+running 1 test
+test pool_release_rejects_map_change_final_list_before_mutation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+

@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/slab_mm_tests.rs (target/debug/deps/slab_mm_tests-a52f35b0ff67f013)
+
+running 1 test
+test release_map_change_failure_preserves_slots_and_clean_release_clears_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.02s
+

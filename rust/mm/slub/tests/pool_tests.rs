@@ -633,6 +633,150 @@ fn pool_release_rejects_corrupt_final_free_list_before_mutation() {
 }
 
 #[test]
+fn pool_release_rejects_map_change_final_list_before_mutation() {
+    let mut model = seeded_model();
+    // The order-9 buddies are adjacent pageblocks with different, but
+    // mergeable, migratypes. The pool allocation takes the UNMOVABLE one.
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 9, buddy::MIGRATE_MOVABLE as usize, 0)
+        .unwrap();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 9, MIGRATE_UNMOVABLE as usize, 512)
+        .unwrap();
+    let mut cache = pool_cache();
+    cache.object_size = 4096;
+    cache.size = 4096;
+    cache.oo = KmemCacheOrderObjects::oo_make(9, 4096);
+    cache.min = cache.oo;
+    let mut pool = BackedObjectPool::new(
+        &mut model,
+        &[ZONE_DMA],
+        0,
+        &cache,
+        0,
+        gfp::GFP_ALLOWED_MASK_BOOT,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .expect("order-9 pool");
+    assert_eq!(pool.base_pfn, 512);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+    let base = parts.base_pfn;
+    let before_free_head = parts.free_head;
+    let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+    let before_buddy_order = model.memmap.page(0).unwrap().buddy_order();
+    let before_buddy_mt = model.pageblock_mt_at(0);
+    let before_buddy_list = list_pfns(&model, 9, buddy::MIGRATE_MOVABLE as usize);
+    let before_zone = (
+        model.zones[ZONE_DMA].nr_free_pages,
+        model.zones[ZONE_DMA].nr_free_pages_blocks,
+        model.zones[ZONE_DMA].free_area[9].nr_free,
+        model.zones[ZONE_DMA].free_area[10].nr_free,
+    );
+
+    // A cross-migratetype order-9 merge reaches order 10. The current
+    // preflight stops after validating that merge, so this final head is
+    // not inspected before the SLUB record and vmstat are changed.
+    let head = &mut model.zones[ZONE_DMA].free_area[buddy::free::MAX_PAGE_ORDER as usize].free_list
+        [MIGRATE_UNMOVABLE as usize];
+    let saved_next = head.next;
+    head.next = buddy::LIST_POISON1;
+
+    assert!(matches!(
+        parts.free_pool_mut(&mut model),
+        Err(SlabError::Buddy(buddy::BuddyObjError::CorruptList { .. }))
+    ));
+    assert_eq!(parts.base_pfn, base);
+    assert_eq!(parts.free_head, before_free_head);
+    assert_eq!(parts.inuse, 1);
+    assert_eq!(
+        (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+        before_vmstat
+    );
+    assert!(slabmem::is_slab(&model, base));
+    assert_eq!(
+        model.memmap.page(0).unwrap().buddy_order(),
+        before_buddy_order
+    );
+    assert_eq!(model.pageblock_mt_at(0), before_buddy_mt);
+    assert_eq!(
+        list_pfns(&model, 9, buddy::MIGRATE_MOVABLE as usize),
+        before_buddy_list
+    );
+    assert_eq!(
+        (
+            model.zones[ZONE_DMA].nr_free_pages,
+            model.zones[ZONE_DMA].nr_free_pages_blocks,
+            model.zones[ZONE_DMA].free_area[9].nr_free,
+            model.zones[ZONE_DMA].free_area[10].nr_free,
+        ),
+        before_zone
+    );
+    assert_eq!(
+        model.zones[ZONE_DMA].free_area[buddy::free::MAX_PAGE_ORDER as usize].free_list
+            [MIGRATE_UNMOVABLE as usize]
+            .next,
+        buddy::LIST_POISON1
+    );
+
+    // Repair only the final link and retry the same owned slab.
+    model.zones[ZONE_DMA].free_area[buddy::free::MAX_PAGE_ORDER as usize].free_list
+        [MIGRATE_UNMOVABLE as usize]
+        .next = saved_next;
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.base_pfn, 0);
+    assert_eq!(parts.free_head, -1);
+    assert_eq!(parts.inuse, 0);
+    assert!(!slabmem::is_slab(&model, base));
+    assert!(model.pfn_in_buddy(0).unwrap());
+    assert_eq!(model.memmap.page(0).unwrap().buddy_order(), 10);
+    assert_eq!(model.pageblock_mt_at(0), MIGRATE_UNMOVABLE);
+    assert!(!list_pfns(&model, 9, buddy::MIGRATE_MOVABLE as usize).contains(&0));
+}
+
+#[test]
+fn pool_release_map_change_higher_buddy_control() {
+    let mut model = seeded_model();
+    // The target stays at PFN 0 while the higher buddy's pageblock changes.
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 9, MIGRATE_UNMOVABLE as usize, 0)
+        .unwrap();
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 9, buddy::MIGRATE_MOVABLE as usize, 512)
+        .unwrap();
+    let mut cache = pool_cache();
+    cache.object_size = 4096;
+    cache.size = 4096;
+    cache.oo = KmemCacheOrderObjects::oo_make(9, 4096);
+    cache.min = cache.oo;
+    let mut pool = BackedObjectPool::new(
+        &mut model,
+        &[ZONE_DMA],
+        0,
+        &cache,
+        0,
+        gfp::GFP_ALLOWED_MASK_BOOT,
+        SLAB_ALLOC_DEFAULT,
+        NUMA_NO_NODE,
+    )
+    .expect("order-9 pool");
+    assert_eq!(pool.base_pfn, 0);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.free_head, -1);
+    assert_eq!(parts.inuse, 0);
+    assert!(!slabmem::is_slab(&model, 0));
+    assert!(model.pfn_in_buddy(0).unwrap());
+    assert_eq!(model.memmap.page(0).unwrap().buddy_order(), 10);
+    assert_eq!(model.pageblock_mt_at(0), MIGRATE_UNMOVABLE);
+    assert_eq!(model.pageblock_mt_at(512), MIGRATE_UNMOVABLE);
+    assert!(!list_pfns(&model, 9, buddy::MIGRATE_MOVABLE as usize).contains(&512));
+}
+
+#[test]
 fn alloc_write_failure_restores_freelist() {
     let mut model = seeded_model();
     model
