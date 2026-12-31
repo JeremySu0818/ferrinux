@@ -12,10 +12,10 @@
 //! `kmalloc_array` overflow → NULL gate, and the
 //! `krealloc` preserve / alloc-copy-free decision.
 //!
-//! Allocation zeroing is performed through the backing for both slab objects
-//! (the complete cache `object_size`) and large allocations (the complete order
-//! span).  Large-object `krealloc` growth still needs a byte copy the buddy
-//! memmap model does not expose, so it fails loud instead of dropping data.
+//! Allocation zeroing and `krealloc` copies are performed through the backing
+//! for both slab objects (the complete cache `object_size`) and large
+//! allocations (the complete order span). Slab copies retain the owning-slab
+//! extent checks; large copies use the checked direct-map page window.
 
 use buddy::BuddyObjModel;
 
@@ -119,10 +119,10 @@ pub fn kcalloc(
 /// align 1): `!new_size` frees and returns `ZERO_SIZE_PTR`;
 /// NULL/`ZERO_SIZE_PTR` behaves like `kmalloc`; a fitting
 /// allocation is preserved; a larger one allocates, copies
-/// `min(new_size, orig_size)` bytes, and frees the old
+/// `min(new_size, orig_size ?: ks)` bytes, and frees the old
 /// object. The `__GFP_THISNODE` node check is inert
-/// (single node). Large-object growth fails loud (see the
-/// module doc).
+/// (single node). Both slab and large objects use the same
+/// allocate-copy-free ownership sequence.
 #[allow(clippy::too_many_arguments)]
 pub fn krealloc(
     state: &mut SlubState,
@@ -147,9 +147,10 @@ pub fn krealloc(
     if p == 0 || p == ZERO_SIZE_PTR {
         return kmalloc(state, model, zonelist, new_size, gfp);
     }
-    // The capacity (ks) and the stored orig_size. Slab
-    // objects: `get_orig_size` ≡ `object_size` without
-    // debug tracking. Large objects: `page_size(page)`.
+    // The capacity (ks) and the copy's orig_size. In the pinned golden
+    // config `slub_debug_orig_size` is false, so slab `get_orig_size` is
+    // `object_size`; large objects leave `orig_size` zero and use `ks` =
+    // `page_size(page)`.
     let (ks, is_slab, old_slab) = match crate::sheaf::virt_to_slab(model, p) {
         Ok(base_pfn) => {
             // The owning cache's object_size (the bucket size).
@@ -180,11 +181,6 @@ pub fn krealloc(
         }
         return Ok(Some(p));
     }
-    if !is_slab {
-        // Growth needs a byte copy out of the buddy memmap,
-        // which the model does not expose (see module doc).
-        return Err(SlabError::KreallocLargeGrow(p));
-    }
     if let Some(base_pfn) = old_slab {
         // The first __slab_free underflow check is before any mutation. Reject
         // that invalid old-object state before allocating a replacement; later
@@ -193,31 +189,43 @@ pub fn krealloc(
             return Err(SlabError::InuseUnderflow(0, 1));
         }
     }
-    // alloc_new: allocate, copy min(new_size, ks) bytes,
+    // alloc_new: allocate, copy min(new_size, orig_size ?: ks) bytes,
     // then free the old object (only on success).
     let Some(new) = kmalloc(state, model, zonelist, new_size, gfp)? else {
         return Ok(None);
     };
-    if let Err(copy_error) = copy_backing(model, p, new, core::cmp::min(new_size, ks)) {
+    // `kmalloc_charge_tracked` selects the large branch at exactly this
+    // threshold. Keeping the selection here avoids another fallible lookup
+    // after the replacement has been published to its owner.
+    let new_is_slab = new_size <= crate::kmalloc::KMALLOC_MAX_CACHE_SIZE;
+    if let Err(copy_error) = copy_backing(
+        model,
+        p,
+        new,
+        core::cmp::min(new_size, ks),
+        is_slab,
+        new_is_slab,
+    ) {
         if new != p {
             free_replacement(state, model, zonelist, new)?;
         }
         return Err(copy_error);
     }
     if new != p {
-        // The slab branch of `kfree` needs the owning cache id. As in the
-        // pinned outer krealloc wrapper, a distinct replacement is required
-        // before the old object is released.
-        let base_pfn = crate::sheaf::virt_to_slab(model, p)?;
-        let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
-        large::kfree(state, model, zonelist, cache_id, p)?;
+        // The outer pinned wrapper frees a distinct old object after a
+        // successful copy. Resolve either owner through the same dispatch;
+        // a later old-free failure remains caller-visible and is not rolled
+        // back here.
+        free_replacement(state, model, zonelist, p)?;
     }
     Ok(Some(new))
 }
 
-/// Release a replacement whose copy failed. Slab and large
-/// allocations use the same ownership dispatch as `kfree`; the old
-/// object has not been freed on this path.
+/// Release an object through the same ownership dispatch as `kfree`.
+///
+/// Used for a replacement whose copy failed and for the distinct old object
+/// after a successful copy. The caller retains the relevant ownership and
+/// error contract; this helper does not roll back either object.
 fn free_replacement(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
@@ -279,22 +287,47 @@ fn zero_window(model: &mut BuddyObjModel<'_>, addr: u64, len: usize) -> Result<(
     Ok(())
 }
 
-/// Byte copy between two slab-backed objects (the
-/// `memcpy(ret, p, min(new_size, orig_size))` of
-/// `__do_krealloc`'s alloc_new path).
+/// Byte copy between two backed objects (the
+/// `memcpy(ret, p, min(new_size, orig_size ?: ks))` of
+/// `__do_krealloc`'s alloc_new path). Slab endpoints retain their owning-slab
+/// extent checks. Large endpoints are direct-map page ranges, so their checked
+/// `PageData` window is the corresponding memory access; each chunk is
+/// all-or-nothing on a window miss.
 fn copy_backing(
     model: &mut BuddyObjModel<'_>,
     src: u64,
     dst: u64,
     len: u32,
+    src_is_slab: bool,
+    dst_is_slab: bool,
 ) -> Result<(), SlabError> {
     let mut remaining = len as usize;
     let mut off = 0usize;
     while remaining > 0 {
         let chunk = remaining.min(256);
+        let src = src
+            .checked_add(off as u64)
+            .ok_or(SlabError::BackingOutOfRange(src, chunk))?;
+        let dst = dst
+            .checked_add(off as u64)
+            .ok_or(SlabError::BackingOutOfRange(dst, chunk))?;
         let mut buf = [0u8; 256];
-        crate::slabmem::read_into(model, src + off as u64, &mut buf[..chunk])?;
-        crate::slabmem::write_bytes(model, dst + off as u64, &buf[..chunk])?;
+        if src_is_slab {
+            crate::slabmem::read_into(model, src, &mut buf[..chunk])?;
+        } else {
+            model
+                .page_data
+                .read_bytes(src, &mut buf[..chunk])
+                .ok_or(SlabError::BackingOutOfRange(src, chunk))?;
+        }
+        if dst_is_slab {
+            crate::slabmem::write_bytes(model, dst, &buf[..chunk])?;
+        } else {
+            model
+                .page_data
+                .write_bytes(dst, &buf[..chunk])
+                .ok_or(SlabError::BackingOutOfRange(dst, chunk))?;
+        }
         off += chunk;
         remaining -= chunk;
     }

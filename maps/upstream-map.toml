@@ -107,6 +107,14 @@ status = "partial-model"
 evidence = ["tools/oracle/slub-init/", "docs/design/x86-memory-slice.md §3.14-3.15"]
 
 [[unit]]
+id = "slub-krealloc-large"
+upstream = ["mm/slub.c:6963-7058 (__do_krealloc/krealloc_node_align_noprof)", "include/linux/slab.h:540-593 (krealloc API)"]
+symbols = ["krealloc", "copy_backing", "free_replacement"]
+rust = ["rust/mm/slub/src/kmalloc_api.rs", "rust/mm/slub/src/slab.rs", "rust/mm/slub/tests/kmalloc_api_tests.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/allocator-krealloc-large-20261231/", "dist/build-record-krealloc-large-20261231.json", "docs/inventory/obligations/live-krealloc-copy.md"]
+
+[[unit]]
 id = "crate-vmalloc"
 upstream = ["mm/vmalloc.c"]
 symbols = ["vmap_area_list", "vmap_area_lock rbtree", "va_color allocation family", "percpu_var setup", "vfree_atomic", "delayed_vfree_work"]

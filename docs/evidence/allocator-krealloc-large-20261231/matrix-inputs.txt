@@ -1,0 +1,18 @@
+# job: 8788f0e35945; state=passed; exit=0; notice=delivered
+# head: f9d8030cbe515ce3175dfb8460f5982886dc85f8
+# snapshot: live (no --rust-snapshot)
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh krealloc-large-20261231
+# image: 47ad7b049587e04c41b43228322985d306fe253b51392edf8067c1195489d4f0
+# build record: dist/build-record-krealloc-large-20261231.json
+# raw job log: /tmp/opencode/matrix-krealloc-large-20261231.log
+# raw matrix root: /tmp/matrix-krealloc-large-20261231
+# archived matrix root validation: /tmp/opencode/matrix-krealloc-large-20261231-archive-8788
+# matrix archive sha256: 01b485b76242dc43078fc98d6bc89b6f17706f64db680afa0e0f4547e814bbb2
+# staged Rust input identities (identical to RUN.log.gz header):
+:100644 100644 3f5ef9be73e2d9b0b1ae34fea03153183bf1cc2b 6708a1d8ac5e0c53259f7a452f3da90437119090 M rust/mm/slub/src/kmalloc_api.rs
+:100644 100644 b824eaf4edc561001da080ba3d0c58f122978c85 5b88f012fa30168e517ac569b54d401646b87e58 M rust/mm/slub/src/slab.rs
+:100644 100644 8167d34ad925b0c69e4a6670e5ce63f5e2685627 498b1e9929db8b32f6b7317d3884a73496f9a9a3 M rust/mm/slub/tests/kmalloc_api_tests.rs
+# no unstaged or untracked Rust/tools/tests inputs at inspection
+# validator: docs/evidence/smp-locking/netlink-incoming-napi-20261231/validate_matrix.py
+# result: MATRIX-VALIDATE-PASS; 20 comparisons, 8 final logs, all attempt 1

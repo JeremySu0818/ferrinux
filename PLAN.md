@@ -20,20 +20,23 @@ and next action in summaries; retrieval limits never limit verification.
 
 ## Current milestone: bounded socket prerequisite evaluation
 
-Keep `smp` active/`recheck`; evidence and unresolved MPS/SMP gates are in
-`PROGRESS.md` and `docs/evidence/smp-locking/`. Earlier socket and MPC units
-remain bounded; do not reopen completed MPC extent/unknown-entry work.
+Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
+`docs/evidence/smp-locking/`. Earlier socket and MPC units remain bounded; do
+not reopen completed MPC extent/unknown-entry work. Earlier netlink units remain
+partial; evidence: `docs/evidence/smp-locking/`.
 
-Earlier netlink units remain partial; evidence: `docs/evidence/smp-locking/`.
-Commit `ec0cfde1` completed the bounded SO_DEVMEM_LINEAR/SO_DEVMEM_DMABUF unit.
-Its image `7aacb8bc9397…` passes `xtask verify`; workspace exercise passed 2,406
-tests; live DIFF-PASS is 363 bytes per side; matrix passed 20/20 with no retries.
-Next establish live current-task comm/exec, net_ratelimit state, and
-credential/user-namespace producers. Do not assume credentials, allocator
-behavior, scheduler support, or blocking waits. Runtime NAPI assignment and
-netns busy-poll sysctl mutation/scheduling remain open. All other socket,
-timestamp, ancillary, filter, buffer, allocator, listener-RCU, route-cache,
-CRNG, and RCU/IRQ/online/SMP gates in the inventory remain open. Kobject follow-up requires real kernfs name/lifetime storage; no kobject refcount substitution.
+Large `krealloc` growth is a bounded model increment, not closure: checked
+copies and owner release pass focused/native/workspace tests and the pinned-QEMU
+matrix 20/20; evidence: `docs/evidence/allocator-krealloc-large-20261231/`.
+No live `krealloc` caller or
+old-free/dual-error closure is claimed. Next establish live current-task
+comm/exec, net_ratelimit state, and credential/user-namespace producers. Do not
+assume credentials, allocator behavior, scheduler support, or blocking waits.
+Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling remain
+open. All other socket, timestamp, ancillary, filter, buffer, allocator,
+listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates remain open.
+Kobject follow-up requires real kernfs name/lifetime storage; no kobject
+refcount substitution.
 
 ## Dependency closure
 

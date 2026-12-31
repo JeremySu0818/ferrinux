@@ -1,16 +1,19 @@
 # Krealloc replacement cleanup
 
-Status: partially addressed in the combined recovery candidate on `35b9db26`; live promotion
-and the remaining ownership cases stay open. This is not a claimed Linux
-differential. The unmodified `kmalloc_api_tests` baseline passes 6/6; see
-`docs/evidence/allocator-recovery-20261228/krealloc-api-tests.log.gz`.
+Status: partially addressed in the combined recovery candidate on `35b9db26`;
+live promotion and the remaining ownership cases stay open. The 2026-12-31
+large-growth increment is recorded in
+`docs/evidence/allocator-krealloc-large-20261231/`. This is not a claimed Linux
+differential. The earlier unmodified `kmalloc_api_tests` baseline passes 6/6;
+see `docs/evidence/allocator-recovery-20261228/krealloc-api-tests.log.gz`.
 
 Pinned `krealloc_node_align_noprof` allocates a replacement, copies with an
 infallible `memcpy`, and frees the old object only when the replacement is
-non-null and distinct (`mm/slub.c:7034-7058`). Rust `krealloc` performs the same
-high-level sequence but uses fallible `copy_backing` after `kmalloc` succeeds.
-If that copy returns an error, the current `?` returns without releasing the new
-allocation. The old object remains allocated, but the replacement is leaked.
+non-null and distinct (`mm/slub.c:7034-7058`). The original Rust implementation
+used fallible `copy_backing` after `kmalloc` succeeds; on its unfixed error path
+it returned without releasing the new allocation. The old object remained
+allocated, but the replacement was leaked. The current bounded increment keeps
+replacement cleanup and extends it to large endpoints.
 
 Required cases before closure:
 
@@ -24,8 +27,8 @@ Required cases before closure:
    copy error if cleanup succeeds.
 4. Failure of the old-object free after a successful copy has explicit ownership
    for both objects and a retry path; do not double-free or lose either identity.
-5. Large-object growth retains the documented `KreallocLargeGrow` boundary and
-   does not alter the old allocation.
+5. Large-object growth uses checked backing copies and releases the old range;
+   the 2026-12-31 increment covers its success and copy-failure cases.
 
 The repair must preserve the existing public result type and old-object ownership
 on every error, with a real `kmalloc_api` caller and failure-injection evidence.
@@ -75,8 +78,11 @@ Still open:
   loud but does not prove that contract.
 - The same-address guard is source-derived; no valid allocator producer for
   `new == p` was found, so it remains an unexercised defensive branch.
-- Large-object growth retains `KreallocLargeGrow`; its byte-copy boundary and
-  all charge reversal cases remain subject to the original `large` gate.
+- The 2026-12-31 increment replaces the former `KreallocLargeGrow` boundary
+  with checked large-endpoint copies and shared owner release. Its success and
+  copy-failure charge observations are in
+  `docs/evidence/allocator-krealloc-large-20261231/`; the original `large` row
+  remains open for the live-caller and ownership cases above.
 
 ## Allocation zeroing increment — 2026-12-30 (scratch)
 
@@ -90,9 +96,10 @@ bytes and accounting after cleanup, and retry after repair. Source-derived
 counterexamples and the debug/release/workspace results are recorded in
 `docs/evidence/kmalloc-zeroing-20261230/README.md`.
 
-This does not close the `large` row. Large-object growth still returns
-`KreallocLargeGrow`; old-object free and dual-error ownership remain open as
-above. The low-level `slab_alloc_node` still records the zeroing decision while
+This increment does not close the `large` row. Large-object growth now uses
+checked backing copies and shared owner release; old-object free, dual-error
+ownership, and the missing real caller remain open as above. The low-level
+`slab_alloc_node` still records the zeroing decision while
 the production zalloc wrappers perform backing writes, so direct external
 callers supplying `__GFP_ZERO` outside those wrappers remain an audit item.
 The in-tree `desc_zalloc` caller is covered by

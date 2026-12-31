@@ -488,27 +488,109 @@ fn krealloc_null_and_unknown() {
 }
 
 #[test]
-fn krealloc_large_grow_fails_loud_and_preserves() {
+fn krealloc_large_grow_copies_and_frees_old() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
     setup(&mut state, &mut model);
+    // Supply an order-5 block for the 70,000-byte replacement. The old
+    // 9,000-byte allocation is served from the order-4 fixture block.
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 5, MIGRATE_UNMOVABLE as usize, 2112)
+        .unwrap();
     let zonelist = [ZONE_DMA];
     let addr = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
         .unwrap()
         .expect("large alloc");
-    // Past the order-4 block capacity (64 KiB): growth would
-    // need a byte copy, which fails loud.
+    let old_order = state.large_kmalloc.order_at(addr >> 12).unwrap();
+    let old_span = (slub::geometry::PAGE_SIZE as usize) << old_order;
+    let pattern = (0..old_span).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+    model.page_data.write_bytes(addr, &pattern).unwrap();
+    let charge_before = state.vmstat.unreclaimable_b;
+
+    let new = krealloc(&mut state, &mut model, &zonelist, addr, 70000, GFP_KERNEL)
+        .unwrap()
+        .expect("large growth");
+    assert_ne!(new, addr, "the replacement is allocated before old free");
+    assert!(!state.large_kmalloc.contains(addr >> 12));
+    assert!(state.large_kmalloc.contains(new >> 12));
+    let new_order = state.large_kmalloc.order_at(new >> 12).unwrap();
+    let new_span = (slub::geometry::PAGE_SIZE as usize) << new_order;
     assert_eq!(
-        krealloc(&mut state, &mut model, &zonelist, addr, 70000, GFP_KERNEL),
-        Err(SlabError::KreallocLargeGrow(addr))
+        state.vmstat.unreclaimable_b,
+        charge_before - old_span as u64 + new_span as u64
     );
-    // The allocation is untouched.
-    assert!(state.large_kmalloc.contains(addr >> 12));
-    // A fitting krealloc preserves it.
-    assert_eq!(
-        krealloc(&mut state, &mut model, &zonelist, addr, 8192, GFP_KERNEL).unwrap(),
-        Some(addr)
+    let mut copied = vec![0u8; old_span];
+    model.page_data.read_bytes(new, &mut copied).unwrap();
+    assert_eq!(copied, pattern, "the complete old page span moves");
+}
+
+#[test]
+fn krealloc_slab_to_large_copies_and_frees_old() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let old = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old slab alloc");
+    let pattern = [0xA5u8; 128];
+    slabmem::write_bytes(&mut model, old, &pattern).unwrap();
+    let small_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][6];
+    let small_main = state.cache_sheaves[small_id as usize].percpu[0].main;
+    let old_sheaf_size = state.sheaf_pool.get(small_main).unwrap().size;
+
+    let new = krealloc(&mut state, &mut model, &zonelist, old, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large replacement");
+    assert_ne!(new, old);
+    assert!(state.large_kmalloc.contains(new >> 12));
+    // The pinned free_to_pcs fast path publishes the old object to the
+    // sheaf; the slab inuse counter is updated by a later slab flush.
+    let sheaf = state.sheaf_pool.get(small_main).unwrap();
+    assert_eq!(sheaf.size, old_sheaf_size + 1);
+    assert_eq!(sheaf.objects[old_sheaf_size as usize], old);
+    let mut copied = [0u8; 128];
+    model.page_data.read_bytes(new, &mut copied).unwrap();
+    assert_eq!(copied, pattern);
+}
+
+#[test]
+fn krealloc_large_source_copy_failure_preserves_old_and_releases_replacement() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 5, MIGRATE_UNMOVABLE as usize, 2112)
+        .unwrap();
+    let zonelist = [ZONE_DMA];
+    let addr = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("large alloc");
+    let old_order = state.large_kmalloc.order_at(addr >> 12).unwrap();
+    let old_span = (slub::geometry::PAGE_SIZE as usize) << old_order;
+    let pattern = (0..old_span).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+    model.page_data.write_bytes(addr, &pattern).unwrap();
+    let large_before = state.large_kmalloc;
+    let charge_before = state.vmstat.unreclaimable_b;
+
+    // Large allocation itself needs no byte window. The source copy does,
+    // so fail before the first read and require replacement cleanup.
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
     );
+    let result = krealloc(&mut state, &mut model, &zonelist, addr, 70000, GFP_KERNEL);
+    model.page_data = original_window;
+    assert!(matches!(result, Err(SlabError::BackingOutOfRange(..))));
+
+    let mut old = vec![0u8; old_span];
+    model.page_data.read_bytes(addr, &mut old).unwrap();
+    assert_eq!(old, pattern, "the old large allocation is untouched");
+    assert_eq!(state.large_kmalloc.len(), large_before.len());
+    for i in 0..large_before.len() {
+        assert_eq!(state.large_kmalloc.range_at(i), large_before.range_at(i));
+    }
+    assert_eq!(state.vmstat.unreclaimable_b, charge_before);
 }
 
 #[test]

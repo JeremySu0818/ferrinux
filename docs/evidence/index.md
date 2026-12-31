@@ -6,6 +6,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [acpi-proc](acpi-proc/README.md)
 - [add-paths](add-paths/README.md)
 - [ahci-banner](ahci-banner/README.md)
+- [allocator-krealloc-large-20261231](allocator-krealloc-large-20261231/README.md)
 - [allocator-recovery-20261228](allocator-recovery-20261228/README.md)
 - [alsa](alsa/README.md)
 - [audit-2026-12-21](audit-2026-12-21/README.md)

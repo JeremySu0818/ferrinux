@@ -69,5 +69,5 @@ separately. A matching message alone never closes an obligation.
 - [next-arg](obligations/live-next-arg.md) · pinned `next_arg` quoting and `parameq` normalization are implemented and integrated into the early idle/APIC pass; other early consumers and broader SMP gates remain open
 - [early-options](obligations/live-early-options.md) · shared first-match/delimiter parsing and early `iommu`/`swiotlb` handlers are implemented; the B-39-1 iommu gate, idle execution, and broader SMP gates remain open
 - [pool-release](obligations/live-pool-release.md) · direct pool release, outstanding objects, stale slots, and failure-atomic teardown remain open
-- [krealloc-copy](obligations/live-krealloc-copy.md) · replacement cleanup after a model copy failure and old-object free failures remain open
+- [krealloc-copy](obligations/live-krealloc-copy.md) · checked large growth and copy-failure cleanup are partially verified; the live caller, old-object free, and dual-error ownership remain open
 - [vma-split](obligations/live-vma-split.md) · backed VMA split rollback, temporary-object cleanup, and failure atomicity remain open

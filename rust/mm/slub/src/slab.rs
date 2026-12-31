@@ -292,9 +292,9 @@ pub enum SlabError {
     /// `krealloc` on an address that is neither a slab object
     /// nor a recorded large allocation.
     KreallocUnknownObject(u64),
-    /// `krealloc` growth of a large allocation: the byte copy
-    /// out of the buddy memmap is not representable in the
-    /// model (the allocation is preserved, not corrupted).
+    /// Legacy large-growth error retained for source compatibility. The
+    /// current implementation copies through `PageData` and does not return
+    /// this variant.
     KreallocLargeGrow(u64),
     /// A full slab (`free <= 0`) on the partial list in
     /// `__kmem_cache_do_shrink` (the upstream `BUG_ON`).
