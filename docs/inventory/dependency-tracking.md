@@ -505,6 +505,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   matrix passed 20/20 with no retries. Route-cache and txhash behavior for
   other families remain open.
   Evidence: `docs/evidence/smp-locking/netlink-cnx-advice-20261231/`.
+- The bounded `SO_DEVMEM_DONTNEED` follow-up adds the pinned AF_NETLINK
+  non-TCP `EBADF` result and common import ordering. Focused net-core tests
+  pass 79/79 in debug and release; the workspace exercise passed 2,404 tests
+  with no failures or ignored cases. Image `5fb467368cf8…` passes
+  `xtask verify`; the complete live differential is `DIFF-PASS` at 285 bytes
+  per side, and the pinned-QEMU matrix passed 20/20 with no retries. TCP token
+  allocation, dmabuf fragment processing, and other socket families remain
+  open.
+  Evidence: `docs/evidence/smp-locking/netlink-devmem-dontneed-20261231/`.
 - `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Negative seconds require
   a zero transition and a rate-limited `pr_info` containing the current
   task's comm and PID. The current task model lacks that live producer and

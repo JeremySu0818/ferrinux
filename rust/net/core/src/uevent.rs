@@ -1447,6 +1447,9 @@ impl NetlinkSockets {
                 }
                 return Err(EOPNOTSUPP);
             }
+            // CONFIG_PAGE_POOL is enabled, but AF_NETLINK is non-TCP. The
+            // pinned helper rejects it before token validation or allocation.
+            crate::netlink::SO_DEVMEM_DONTNEED => return Err(EBADF),
             crate::netlink::SO_BUF_LOCK => {
                 if value & !i32::from(crate::netlink::SOCK_BUF_LOCK_MASK) != 0 {
                     return Err(EINVAL);

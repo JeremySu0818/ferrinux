@@ -1301,6 +1301,48 @@ fn cnx_advice_set_is_netlink_noop() {
 }
 
 #[test]
+fn devmem_dontneed_rejects_non_tcp_before_token_validation() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_DEVMEM_DONTNEED),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, 7),
+        Ok(())
+    );
+    for value in [0, 1, -1, i32::MAX, i32::MIN] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, SO_DEVMEM_DONTNEED, value),
+            Err(EBADF)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+            Ok(7)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, 999, SO_DEVMEM_DONTNEED, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, 999, SO_DEVMEM_DONTNEED),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+}
+
+#[test]
 fn unsupported_family_options_preserve_pinned_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

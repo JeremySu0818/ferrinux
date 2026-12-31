@@ -38418,6 +38418,7 @@ impl InitSyscallSink {
                     | net_core::netlink::SO_ZEROCOPY
                     | net_core::netlink::SO_TXREHASH
                     | net_core::netlink::SO_RESERVE_MEM
+                    | net_core::netlink::SO_DEVMEM_DONTNEED
                     | net_core::netlink::SO_BSDCOMPAT
             )
         {

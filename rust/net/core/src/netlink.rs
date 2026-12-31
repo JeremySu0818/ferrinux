@@ -32,6 +32,7 @@ pub const SO_PASSCRED: u32 = 16;
 pub const SO_PASSSEC: u32 = 34;
 pub const SO_PASSPIDFD: u32 = 76;
 pub const SO_PASSRIGHTS: u32 = 83;
+pub const SO_DEVMEM_DONTNEED: u32 = 80;
 pub const SO_MAX_PACING_RATE: u32 = 47;
 pub const SO_INCOMING_CPU: u32 = 49;
 pub const SO_ZEROCOPY: u32 = 60;

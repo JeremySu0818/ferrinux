@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-devmem-dontneed-20261231/candidate-image.bin (5fb467368cf8f1a7d0e768f7bce0c7b7ffa01ba7d4de5f4b9db26ed1ef930e44)
+# initramfs: /tmp/opencode/devmem-dontneed-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-DEVMEM-DONTNEED:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-30T23:59:27+00:00
