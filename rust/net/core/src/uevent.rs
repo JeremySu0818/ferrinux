@@ -430,6 +430,29 @@ impl NetlinkSockets {
     /// lowest available fd (the init task already owns fds 0, 1 and 2).
     /// Other protocol families and netlink protocols remain unsupported.
     pub fn user_socket(&mut self, family: u32, kind: u32, protocol: u32) -> Result<u32, i32> {
+        self.user_socket_impl(family, kind, protocol, None)
+    }
+
+    /// Create a socket while reserving descriptors owned by another init-task
+    /// file producer. The reserved slice is borrowed only for this allocation;
+    /// existing socket descriptors and their route queues are unchanged.
+    pub fn user_socket_with_reserved(
+        &mut self,
+        family: u32,
+        kind: u32,
+        protocol: u32,
+        reserved: &[u32],
+    ) -> Result<u32, i32> {
+        self.user_socket_impl(family, kind, protocol, Some(reserved))
+    }
+
+    fn user_socket_impl(
+        &mut self,
+        family: u32,
+        kind: u32,
+        protocol: u32,
+        reserved: Option<&[u32]>,
+    ) -> Result<u32, i32> {
         let allowed = SOCK_TYPE_MASK | SOCK_CLOEXEC | SOCK_NONBLOCK;
         if kind & !allowed != 0 {
             return Err(EINVAL);
@@ -453,7 +476,23 @@ impl NetlinkSockets {
         let Some(index) = self.user_sockets.iter().position(|slot| slot.is_none()) else {
             return Err(EMFILE);
         };
-        let fd = index as u32 + 3;
+        let fd = match reserved {
+            Some(reserved) => {
+                let mut candidate = 3u32;
+                loop {
+                    let socket_in_use = self
+                        .user_sockets
+                        .iter()
+                        .flatten()
+                        .any(|socket| socket.fd == candidate);
+                    if !reserved.contains(&candidate) && !socket_in_use {
+                        break candidate;
+                    }
+                    candidate = candidate.checked_add(1).ok_or(EMFILE)?;
+                }
+            }
+            None => index as u32 + 3,
+        };
         self.user_sockets[index] = Some(UserNetlinkSocket {
             fd,
             protocol,

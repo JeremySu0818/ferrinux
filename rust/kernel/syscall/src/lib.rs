@@ -2,6 +2,8 @@
 //! v7.3.9, x86_64 syscall numbers from
 //! `arch/x86/entry/syscalls/syscall_64.tbl`):
 //!
+//! - `read` (0), `open` (2), and `stat` (4): route to the sink's bounded
+//!   initramfs file producer; unimplemented sinks retain -ENOSYS.
 //! - `write` (1): fds 1/2 go to the serial console via
 //!   the sink; other fds → -EBADF.
 //! - `nanosleep` (35): validated `timespec` sleep through the sink's live
@@ -31,15 +33,22 @@
 pub const EINVAL: i32 = 22;
 pub const EBADF: i32 = 9;
 pub const EFAULT: i32 = 14;
+pub const ENOENT: i32 = 2;
+pub const ENAMETOOLONG: i32 = 36;
+pub const EMFILE: i32 = 24;
+pub const EIO: i32 = 5;
 pub const ENOSYS: i32 = 38;
 pub const ESRCH: i32 = 3;
 pub const EPERM: i32 = 1;
 pub const ENOMEM: i32 = 12;
 pub const EAGAIN: i32 = 11;
 
+pub const SYS_READ: u64 = 0;
 pub const SYS_WRITE: u64 = 1;
-pub const SYS_NANOSLEEP: u64 = 35;
+pub const SYS_OPEN: u64 = 2;
 pub const SYS_CLOSE: u64 = 3;
+pub const SYS_STAT: u64 = 4;
+pub const SYS_NANOSLEEP: u64 = 35;
 pub const SYS_SOCKET: u64 = 41;
 pub const SYS_CONNECT: u64 = 42;
 pub const SYS_SENDTO: u64 = 44;
@@ -89,6 +98,54 @@ pub const LINUX_REBOOT_CMD_POWER_OFF: u64 = 0x4321fedc | 0x1000; // not used by 
 /// `struct utsname` (6 × 65 bytes).
 pub const UTSNAME_SIZE: usize = 6 * 65;
 
+/// x86-64 `struct stat` from `arch/x86/include/uapi/asm/stat.h`.
+/// All fields, including explicit padding and reserved words, are initialized
+/// by `zeroed` before the structure is copied to userspace.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct UserStat {
+    pub dev: u64,
+    pub ino: u64,
+    pub nlink: u64,
+    pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+    pub pad0: u32,
+    pub rdev: u64,
+    pub size: i64,
+    pub blksize: i64,
+    pub blocks: i64,
+    pub atim: [u64; 2],
+    pub mtim: [u64; 2],
+    pub ctim: [u64; 2],
+    pub reserved: [u64; 3],
+}
+
+impl UserStat {
+    pub const fn zeroed() -> Self {
+        Self {
+            dev: 0,
+            ino: 0,
+            nlink: 0,
+            mode: 0,
+            uid: 0,
+            gid: 0,
+            pad0: 0,
+            rdev: 0,
+            size: 0,
+            blksize: 0,
+            blocks: 0,
+            atim: [0; 2],
+            mtim: [0; 2],
+            ctim: [0; 2],
+            reserved: [0; 3],
+        }
+    }
+}
+
+pub const USER_STAT_SIZE: usize = core::mem::size_of::<UserStat>();
+const _: () = assert!(USER_STAT_SIZE == 144);
+
 /// The pinned release identity (utsrelease.h / golden
 /// banner): sysname Linux, release 7.3.9, machine
 /// x86_64.
@@ -111,6 +168,18 @@ pub fn build_utsname(out: &mut [u8; UTSNAME_SIZE]) {
 pub trait SyscallSink {
     /// Write `count` bytes from user `buf` to fd.
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64;
+    /// Read a regular file into a user buffer and advance its file position.
+    fn read(&mut self, _fd: u64, _buf: *mut u8, _count: usize) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Open a user path with the supplied flags and mode.
+    fn open(&mut self, _path: *const u8, _flags: u64, _mode: u64) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Resolve a user path and copy its x86-64 `struct stat` to `out`.
+    fn stat(&mut self, _path: *const u8, _out: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Sleep for a user `timespec`, with an optional remainder pointer.
     /// The default preserves the unimplemented-syscall boundary for hosts.
     fn nanosleep(&mut self, _req: *const u8, _rem: *mut u8) -> i64 {
@@ -315,6 +384,9 @@ pub fn dispatch_with_fallible_user_write(
     iopl_out: &mut u32,
 ) -> i64 {
     match nr {
+        SYS_READ => sink.read(args[0], args[1] as *mut u8, args[2] as usize),
+        SYS_OPEN => sink.open(args[0] as *const u8, args[1], args[2]),
+        SYS_STAT => sink.stat(args[0] as *const u8, args[1] as *mut u8),
         SYS_WRITE => {
             let (fd, buf, count) = (args[0], args[1] as *const u8, args[2] as usize);
             if fd > 2 || buf.is_null() {

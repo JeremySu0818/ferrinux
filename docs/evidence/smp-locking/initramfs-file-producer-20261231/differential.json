@@ -1,0 +1,45 @@
+{
+  "verdict": "BOUNDED-LIVE-FILE-AND-HARDLINK-DIFF-PASS; FULL-VFS-PARITY-OPEN",
+  "image_sha256": "cf0cf3f5a4572d6559a9f559e1f34b7b91dbc7f89bbec1093ed9161d10d14fc9",
+  "hardlink_archive_sha256": "1f3dbc7f58a938d42aaf5c3cdfc6f2cc0e197ae90c1f36771356c5339aa5ba55",
+  "reference": {
+    "job": "3bb166a17d52",
+    "result": "passed with orderly shutdown"
+  },
+  "rust": {
+    "job": "4c1840b065ce",
+    "result": "passed with isa-debug-exit shutdown",
+    "path_sets_match": true,
+    "nlink_and_size_match": true,
+    "shared_inode_groups_match": true,
+    "data_match": true,
+    "absolute_inodes_are_allocator_specific": true
+  },
+  "socket_control": {
+    "archive_sha256": "e8895393a786f0ecce1a86ede23c12d3e591977471e51d02791ca4c96c8ed33b",
+    "reference_job": "587ede4c591d",
+    "rust_job": "8a5f4f7270cd",
+    "file_fd": 3,
+    "socket_fd": 4,
+    "distinct": 1,
+    "read": "6 data=second",
+    "match": true
+  },
+  "verification": {
+    "workspace_job": "aaba4a782a96",
+    "workspace_passed": 2513,
+    "workspace_result_groups": 410,
+    "workspace_failed": 0,
+    "workspace_ignored": 0,
+    "build_job": "68295c1bcda2",
+    "verify": "xtask verify passed with byte-exact payload round-trip",
+    "matrix_job": "e804e3533117",
+    "matrix_passed": 20,
+    "matrix_retries": 0,
+    "firmware_tests": "27 passed in debug and release",
+    "syscall_tests": "13 passed in debug and release",
+    "net_core_suite": "passed including fd reservation"
+  },
+  "scope": "Bounded read-only initramfs stat/open/read, hardlink identity/content relations, and coordinated file/netlink descriptors. Full struct stat metadata, write/open modes, general path resolution, non-regular VFS lifecycle, links outside the retained table, and full rootfs/general initramfs parity remain open.",
+  "superseded_receipts": "attempts/pre-lint-fix/"
+}

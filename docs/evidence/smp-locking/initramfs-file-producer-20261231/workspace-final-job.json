@@ -1,0 +1,23 @@
+{
+  "id": "aaba4a782a96",
+  "state": "passed",
+  "started": 1798700829.3333905,
+  "head": "ebcd31efb82a93df44b2b0eb5826ed2513cf0aec",
+  "snapshot": "live",
+  "why": "Run final file producer workspace gate",
+  "work": "Run the staged Rust workspace tests for the lint-clean file producer",
+  "resume": "Inspect original workspace counts, skips, and staged-input identity before acknowledgement",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-file-producer-20261231/workspace-final.log.gz",
+  "log": "/tmp/opencode/initramfs-file-producer-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1917319,
+  "exit": 0,
+  "ended": 1798700839.7843006,
+  "delivered_at": 1798700839.940502
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/hardlink-probe.cpio
+[run_kernel] log:       /tmp/opencode/initramfs-file-producer-probe-qemu/hardlink-file-producer-20261231T070502Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

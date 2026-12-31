@@ -9,15 +9,15 @@ geometry unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-2026
 and `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 VT8237 `a3170006…` is committed; its live/RESUME_EARLY gate remains open.
-Bounded hardlink parser image `f021092c…` passes workspace `698bc60fe8d9`
-(2511), Q35 `6cdcd283f638` (20/20), and build/verify `fe055f608c01`. Live
-rootfs `stat`/`open`/`read` remains DIFF-FAIL (reference `3bb166a17d52`, Rust
-`07ce2a7dc1ca`); earlier `edb19e97…` receipts are under
-`docs/evidence/smp-locking/initramfs-hardlink-20261231/attempts/pre-identity-review/`.
+File producer image `cf0cf3f5…` passes workspace `aaba4a782a96` (2513), Q35
+`e804e3533117` (20/20), and build/verify `68295c1bcda2`. Bounded hardlink and
+file/socket live differentials pass. Full stat metadata, write modes, and
+general rootfs parity remain open; evidence:
+`docs/evidence/smp-locking/initramfs-file-producer-20261231/README.md`.
 
 Credentials/routes remain partial. Open: user namespaces, runtime NPROC/sysctl,
 route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names,
-dynamic SLUB, `krealloc`, and initramfs live-rootfs hardlink, truncation,
+dynamic SLUB, `krealloc`, and initramfs full-stat/write-mode, truncation,
 decompression, and no-init paths. No general socket/sysfs/CRNG/SMP parity is
 claimed.
 

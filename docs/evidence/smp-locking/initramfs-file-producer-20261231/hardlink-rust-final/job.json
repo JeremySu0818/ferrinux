@@ -1,0 +1,23 @@
+{
+  "id": "4c1840b065ce",
+  "state": "passed",
+  "started": 1798700859.133041,
+  "head": "ebcd31efb82a93df44b2b0eb5826ed2513cf0aec",
+  "snapshot": "live",
+  "why": "Boot final hardlink file producer probe",
+  "work": "Run the original hardlink probe on immutable image cf0cf3f5",
+  "resume": "Compare all probed inode relations, link counts, sizes, and data with reference job 3bb166a17d52",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/hardlink-file-producer-final-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/hardlink-probe.cpio --tag hardlink-file-producer-final --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/hardlink-file-producer-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1921662,
+  "exit": 0,
+  "ended": 1798700861.2878072,
+  "delivered_at": 1798700861.5392957
+}

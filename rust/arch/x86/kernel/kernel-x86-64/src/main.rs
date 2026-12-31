@@ -38508,6 +38508,22 @@ fn nproc_credential_error(error: task::CredentialError) -> i64 {
     }
 }
 
+const INIT_FILE_SLOTS: usize = 32;
+
+/// One initramfs regular-file descriptor. The archive and parsed table remain
+/// the owners of the file bytes and inode metadata; this record owns only the
+/// descriptor number and current file position.
+#[derive(Clone, Copy)]
+struct InitFile {
+    fd: u32,
+    file: kernel_firmware::FwFile,
+    pos: usize,
+}
+
+/// The init task's bounded regular-file descriptor table. Netlink descriptors
+/// remain in F25C_NETLINKS; allocation below coordinates both owners.
+static mut INIT_FILES: [Option<InitFile>; INIT_FILE_SLOTS] = [const { None }; INIT_FILE_SLOTS];
+
 struct InitSyscallSink;
 
 use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
@@ -38773,6 +38789,135 @@ impl net_core::netlink::MessageSink for ImportedMessage {
 }
 
 impl InitSyscallSink {
+    /// Import one bounded, NUL-terminated user path. The 4096-byte buffer is
+    /// local to the stopped init task; every byte is checked before reading.
+    fn import_path(path: *const u8, buffer: &mut [u8; 4096]) -> Result<usize, i64> {
+        if path.is_null() {
+            return Err(-i64::from(kernel_syscall::EFAULT));
+        }
+        for (index, slot) in buffer.iter_mut().enumerate() {
+            let current = path.wrapping_add(index);
+            let address = current as usize;
+            if !access_ok(address, 1) || !init_user_range(address, 1) {
+                return Err(-i64::from(kernel_syscall::EFAULT));
+            }
+            // SAFETY: access_ok and init_user_range validated this exact byte;
+            // the init task is stopped and cannot change its mappings here.
+            let byte = unsafe { current.read() };
+            if byte == 0 {
+                return Ok(index);
+            }
+            *slot = byte;
+        }
+        Err(-i64::from(kernel_syscall::ENAMETOOLONG))
+    }
+
+    /// Resolve the bounded regular-file subset of the initramfs root. Leading
+    /// slashes and `./` have the same table spelling as the newc parser. Parent
+    /// components, directory paths, and names outside the retained table are
+    /// rejected rather than guessed.
+    fn lookup_user_file(path: *const u8) -> Result<kernel_firmware::FwFile, i64> {
+        let mut buffer = [0u8; 4096];
+        let len = Self::import_path(path, &mut buffer)?;
+        let raw = &buffer[..len];
+        let mut start = 0usize;
+        while start < raw.len() && raw[start] == b'/' {
+            start += 1;
+        }
+        let mut name = &raw[start..];
+        while name.starts_with(b"./") {
+            name = &name[2..];
+        }
+        if name.is_empty()
+            || name.len() > 128
+            || name.ends_with(b"/")
+            || name.split(|byte| *byte == b'/').any(|part| part == b"..")
+        {
+            return Err(-i64::from(kernel_syscall::ENOENT));
+        }
+        // SAFETY: sole init-side reader of FW_TABLE; the returned FwFile is a
+        // copy and no table borrow survives the user copy or descriptor call.
+        let table = unsafe { &*core::ptr::addr_of!(FW_TABLE) };
+        table
+            .find(name)
+            .copied()
+            .ok_or(-i64::from(kernel_syscall::ENOENT))
+    }
+
+    fn file_slot(fd: u32) -> Option<usize> {
+        // SAFETY: short immutable borrow during the stopped init syscall.
+        let files = unsafe { &*core::ptr::addr_of!(INIT_FILES) };
+        files
+            .iter()
+            .position(|slot| slot.as_ref().is_some_and(|file| file.fd == fd))
+    }
+
+    fn file_at(fd: u32) -> Option<(usize, InitFile)> {
+        let index = Self::file_slot(fd)?;
+        // SAFETY: the slot was found above and the init task cannot close or
+        // replace it during this short copy.
+        let files = unsafe { &*core::ptr::addr_of!(INIT_FILES) };
+        let file = files[index]?;
+        Some((index, file))
+    }
+
+    fn netlink_fd_in_use(fd: u32) -> bool {
+        // SAFETY: short immutable borrow of the independent netlink owner.
+        let sockets = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
+        sockets
+            .user_sockets
+            .iter()
+            .flatten()
+            .any(|socket| socket.fd == fd)
+    }
+
+    /// Allocate the lowest descriptor not owned by either init-side producer.
+    fn allocate_fd() -> Result<u32, i64> {
+        // SAFETY: short immutable borrow; allocation is serialized with open.
+        let has_free = unsafe { &*core::ptr::addr_of!(INIT_FILES) }
+            .iter()
+            .any(|slot| slot.is_none());
+        if !has_free {
+            return Err(-i64::from(kernel_syscall::EMFILE));
+        }
+        let mut fd = 3u32;
+        loop {
+            if Self::file_slot(fd).is_none() && !Self::netlink_fd_in_use(fd) {
+                return Ok(fd);
+            }
+            fd = fd
+                .checked_add(1)
+                .ok_or(-i64::from(kernel_syscall::EMFILE))?;
+        }
+    }
+
+    /// Snapshot file-owned descriptors for the netlink allocator without
+    /// retaining a borrow of either static table.
+    fn reserved_file_fds() -> ([u32; INIT_FILE_SLOTS], usize) {
+        let mut reserved = [0u32; INIT_FILE_SLOTS];
+        let mut len = 0usize;
+        // SAFETY: short immutable borrow; the returned array owns all bytes.
+        let files = unsafe { &*core::ptr::addr_of!(INIT_FILES) };
+        for file in files.iter().flatten() {
+            reserved[len] = file.fd;
+            len += 1;
+        }
+        (reserved, len)
+    }
+
+    fn stat_for(file: &kernel_firmware::FwFile) -> kernel_syscall::UserStat {
+        let mut stat = kernel_syscall::UserStat::zeroed();
+        stat.ino = file.inode_id;
+        stat.nlink = u64::from(file.nlink);
+        stat.mode = file.mode;
+        stat.size = file.len as i64;
+        stat.blksize = 4096;
+        // The bounded initramfs model has no inode ownership, timestamp, or
+        // block allocator yet. Those fields remain zero and are an explicit
+        // full-stat parity obligation, not a claim of cp_new_stat completion.
+        stat
+    }
+
     fn socket_fd(fd: u64) -> Result<u32, i64> {
         // SAFETY: single init task, no callback during descriptor lookup.
         let sockets = unsafe { &*core::ptr::addr_of!(F25C_NETLINKS) };
@@ -39456,6 +39601,102 @@ impl InitSyscallSink {
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
+    fn read(&mut self, fd: u64, buf: *mut u8, count: usize) -> i64 {
+        let fd = fd as u32;
+        let Some((index, open)) = Self::file_at(fd) else {
+            return -i64::from(kernel_syscall::EBADF);
+        };
+        if count == 0 {
+            return 0;
+        }
+        let remaining = open.file.len.saturating_sub(open.pos);
+        let take = count.min(remaining).min(net_core::netlink::MAX_RW_COUNT);
+        if take == 0 {
+            return 0;
+        }
+        if !access_ok(buf as usize, take) || !init_user_range(buf as usize, take) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let Some(start) = open.file.offset.checked_add(open.pos) else {
+            return -i64::from(kernel_syscall::EIO);
+        };
+        let Some(end) = start.checked_add(take) else {
+            return -i64::from(kernel_syscall::EIO);
+        };
+        // SAFETY: INITRAMFS_LEN is bounded by the unpack caller and the archive
+        // static outlives this stopped init syscall.
+        let archive_len = unsafe { *core::ptr::addr_of!(INITRAMFS_LEN) };
+        if archive_len > kernel_firmware::INITRAMFS_MAX {
+            return -i64::from(kernel_syscall::EIO);
+        }
+        let archive = unsafe {
+            core::slice::from_raw_parts(
+                core::ptr::addr_of!(INITRAMFS_CPIO).cast::<u8>(),
+                archive_len,
+            )
+        };
+        let Some(bytes) = archive.get(start..end) else {
+            return -i64::from(kernel_syscall::EIO);
+        };
+        // SAFETY: the source is an initialized archive slice and the destination
+        // extent was validated above. The init user PMDs are disjoint from the
+        // kernel archive, and the stopped task cannot change either extent.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), buf, take) };
+        // SAFETY: the descriptor was reserved before the copy and no callback
+        // or other task can close it in between.
+        let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
+        let Some(slot) = files[index].as_mut() else {
+            return -i64::from(kernel_syscall::EIO);
+        };
+        slot.pos += take;
+        take as i64
+    }
+
+    fn open(&mut self, path: *const u8, flags: u64, _mode: u64) -> i64 {
+        // This bounded producer is read-only. O_LARGEFILE has no effect on the
+        // initramfs regular-file read path; every other flag is left explicit.
+        const O_LARGEFILE: u32 = 0x8000;
+        let flags = flags as u32;
+        if flags & !O_LARGEFILE != 0 || flags & 3 != 0 {
+            return -i64::from(kernel_syscall::ENOSYS);
+        }
+        let file = match Self::lookup_user_file(path) {
+            Ok(file) => file,
+            Err(error) => return error,
+        };
+        let fd = match Self::allocate_fd() {
+            Ok(fd) => fd,
+            Err(error) => return error,
+        };
+        // SAFETY: exclusive init-side descriptor owner; allocation and slot
+        // publication are serialized with socket allocation and close.
+        let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
+        let Some(slot) = files.iter_mut().find(|slot| slot.is_none()) else {
+            return -i64::from(kernel_syscall::EMFILE);
+        };
+        *slot = Some(InitFile { fd, file, pos: 0 });
+        fd as i64
+    }
+
+    fn stat(&mut self, path: *const u8, out: *mut u8) -> i64 {
+        let file = match Self::lookup_user_file(path) {
+            Ok(file) => file,
+            Err(error) => return error,
+        };
+        if out.is_null()
+            || !access_ok(out as usize, kernel_syscall::USER_STAT_SIZE)
+            || !init_user_range(out as usize, kernel_syscall::USER_STAT_SIZE)
+        {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let stat = Self::stat_for(&file);
+        // SAFETY: USER_STAT_SIZE and the x86-64 layout were checked above. The
+        // value is fully initialized by UserStat::zeroed, including padding;
+        // write_unaligned also permits the user's natural alignment.
+        unsafe { out.cast::<kernel_syscall::UserStat>().write_unaligned(stat) };
+        0
+    }
+
     fn write(&mut self, _fd: u64, buf: *const u8, count: usize) -> i64 {
         if count == 0 {
             return 0;
@@ -39518,10 +39759,16 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn socket(&mut self, family: u64, kind: u64, protocol: u64) -> i64 {
+        let (reserved, reserved_len) = Self::reserved_file_fds();
         // SAFETY: the init syscall runs on the BSP with exclusive access to
         // the boot netlink state; no other actor mutates it at this point.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-        match netlinks.user_socket(family as u32, kind as u32, protocol as u32) {
+        match netlinks.user_socket_with_reserved(
+            family as u32,
+            kind as u32,
+            protocol as u32,
+            &reserved[..reserved_len],
+        ) {
             Ok(fd) => fd as i64,
             Err(error) => error as i64,
         }
@@ -39759,6 +40006,12 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if fd < 3 {
             // Descriptor 0/1/2 lifetime is outside this socket unit.
             return -(kernel_syscall::ENOSYS as i64);
+        }
+        if let Some(index) = Self::file_slot(fd) {
+            // SAFETY: exclusive init-side file descriptor owner.
+            let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
+            files[index] = None;
+            return 0;
         }
         // SAFETY: exclusive boot netlink owner at the init syscall boundary.
         let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };

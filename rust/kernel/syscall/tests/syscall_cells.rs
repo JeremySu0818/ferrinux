@@ -806,3 +806,103 @@ fn setreuid_dispatches_both_id_arguments() {
     assert_eq!(rc, 0);
     assert_eq!(sink.0, Some((1000, 1001)));
 }
+
+struct FileSink;
+
+impl SyscallSink for FileSink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+
+    fn read(&mut self, fd: u64, buf: *mut u8, count: usize) -> i64 {
+        assert_eq!((fd, count), (7, 1));
+        assert!(!buf.is_null());
+        6
+    }
+
+    fn open(&mut self, path: *const u8, flags: u64, mode: u64) -> i64 {
+        assert!(!path.is_null());
+        assert_eq!((flags, mode), (0, 0));
+        7
+    }
+
+    fn stat(&mut self, path: *const u8, out: *mut u8) -> i64 {
+        assert!(!path.is_null());
+        assert!(!out.is_null());
+        0
+    }
+
+    fn close(&mut self, fd: u64) -> i64 {
+        assert_eq!(fd, 7);
+        0
+    }
+
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested");
+    }
+
+    fn iopl(&mut self, _level: u64) -> i64 {
+        0
+    }
+
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested");
+    }
+}
+
+#[test]
+fn file_syscalls_route_to_the_file_sink() {
+    let path = b"/a\0";
+    let mut stat = UserStat::zeroed();
+    let mut byte = [0u8; 1];
+    let mut sink = FileSink;
+    let mut iopl_out = u32::MAX;
+    assert_eq!(USER_STAT_SIZE, 144);
+    assert_eq!(
+        dispatch(
+            SYS_STAT,
+            [
+                path.as_ptr() as u64,
+                (&mut stat as *mut UserStat).cast::<u8>() as u64,
+                0,
+                0,
+                0,
+                0,
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+    assert_eq!(
+        dispatch(
+            SYS_OPEN,
+            [path.as_ptr() as u64, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        7
+    );
+    assert_eq!(
+        dispatch(
+            SYS_READ,
+            [7, byte.as_mut_ptr() as u64, 1, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        6
+    );
+    assert_eq!(
+        dispatch(
+            SYS_CLOSE,
+            [7, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+}

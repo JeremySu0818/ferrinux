@@ -1,0 +1,23 @@
+{
+  "id": "7f0a19799a3b",
+  "state": "passed",
+  "started": 1798700671.2431252,
+  "head": "ebcd31efb82a93df44b2b0eb5826ed2513cf0aec",
+  "snapshot": "live",
+  "why": "Build initramfs file producer",
+  "work": "Build the archive-backed stat/open/read candidate and record artifact hashes",
+  "resume": "Verify xtask round-trip, run the live hardlink probe, and run a fresh Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-file-producer-20261231 --record build-record-initramfs-file-producer-20261231.json",
+  "log": "/tmp/opencode/initramfs-file-producer-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1909840,
+  "exit": 0,
+  "ended": 1798700689.468402,
+  "delivered_at": 1798700689.6116514
+}
