@@ -115,7 +115,8 @@
         "docs/evidence/smp-locking/secure-exec-auxv-20261231/",
         "docs/evidence/smp-locking/exec-credentials-20261231/",
         "docs/evidence/smp-locking/iopl-transition-20261231/",
-        "docs/evidence/smp-locking/ioperm-20261231/"
+        "docs/evidence/smp-locking/ioperm-20261231/",
+        "docs/evidence/smp-locking/tss-copy-20261231/"
       ]
     },
     "drivers": {

@@ -529,8 +529,10 @@ pub fn dispatch_with_fallible_user_write(
         }
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
-        SYS_IOPL => sink.iopl(args[0], iopl_out),
-        SYS_IOPERM => sink.ioperm(args[0], args[1], args[2]),
+        // ioport.c declares unsigned int level and int turn_on. Only
+        // from and num consume the full unsigned long register.
+        SYS_IOPL => sink.iopl(u64::from(args[0] as u32), iopl_out),
+        SYS_IOPERM => sink.ioperm(args[0], args[1], u64::from(args[2] as u32)),
         SYS_REBOOT => {
             if args[0] != LINUX_REBOOT_MAGIC1 || args[1] != LINUX_REBOOT_MAGIC2 {
                 return -(EINVAL as i64);

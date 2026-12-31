@@ -125,3 +125,14 @@ fn task_bitmap_ownership_is_lazy_and_reboot_resets_it() {
     task::boot_task_pool(1);
     assert!(task::task_mut(0).io_bitmap().is_none());
 }
+
+#[test]
+fn task_bitmap_ends_at_the_last_port() {
+    let bitmap = IoBitmap::new().unwrap();
+    assert_eq!(core::mem::size_of_val(bitmap.words()), 8192);
+    assert_eq!(core::mem::size_of::<IoBitmap>(), 8208);
+    assert_eq!(
+        bitmap.words().as_ptr() as usize - std::ptr::addr_of!(bitmap.sequence) as usize,
+        16
+    );
+}

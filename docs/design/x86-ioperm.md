@@ -3,7 +3,7 @@
 ## Bounded scope and ownership
 
 The bounded producer is the current task's unshared I/O permission bitmap. The
-first enabling `ioperm` allocates a full 1,025-word bitmap with every permission
+first enabling `ioperm` allocates a full 1,024-word bitmap with every permission
 bit set. A disable request with no bitmap returns `0` without allocating. The
 owner is `Task::io_bitmap`; the hardware TSS receives a copy at the syscall
 boundary. Fork/bitmap sharing, lockdown, and SMP TSS migration are not claimed.
@@ -15,7 +15,8 @@ A refcount other than one fails closed instead of creating an alias.
    and zero-length requests, before allocation or permission checks.
 2. For `turn_on != 0`, require `CAP_SYS_RAWIO` from the current credential.
    Lockdown remains a separate producer obligation.
-3. Allocate lazily with `Vec::try_reserve`; allocation failure returns
+3. Allocate the 16-byte header and words in a single 8,208-byte object.
+   Initialize in place to fit the syscall stack. Allocation failure returns
    `-ENOMEM` without changing the old bitmap or TSS.
 4. Clear bits for `turn_on != 0`, set them for `turn_on == 0`, recompute the
    dirty byte count, and advance the global sequence only when the bitmap
@@ -25,7 +26,9 @@ A refcount other than one fails closed instead of creating an alias.
    TSS base instead of advancing the sequence.
 5. Release the task guard before publishing. `iopl_emul == 3` selects `mapall`;
    otherwise an active bitmap supplies the per-task bitmap and no bitmap
-   invalidates the base. Saved user RFLAGS are not modified.
+   invalidates the base. Neither case erases the previous copy extent.
+   On a sequence change copy the larger of the old and current dirty
+   prefixes before replacing the metadata. Saved user RFLAGS are unchanged.
 
 ## Failure and verification controls
 

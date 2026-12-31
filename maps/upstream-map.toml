@@ -543,12 +543,12 @@ evidence = ["docs/evidence/smp-locking/syscall-register-abi-20261231/"]
 
 [[unit]]
 id = "x86-iopl"
-upstream = ["arch/x86/kernel/ioport.c:179-202 (sys_iopl capability, old-level, return-value, and iopl_emul transitions)", "arch/x86/kernel/ioport.c:24-63 (I/O bitmap update)"]
+upstream = ["arch/x86/kernel/ioport.c:179-202 (sys_iopl capability, old-level, return-value, and iopl_emul transitions)", "arch/x86/kernel/ioport.c:24-162", "arch/x86/kernel/process.c:446-510", "arch/x86/include/asm/processor.h:351-427", "arch/x86/include/asm/io_bitmap.h:8-14", "arch/x86/kernel/cpu/common.c:2399-2412"]
 symbols = ["sys_iopl", "iopl_emul", "task_update_io_bitmap", "InitSyscallSink::iopl"]
-rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::iopl and syscall_dispatch_struct IOPL RFLAGS update)", "rust/kernel/syscall/src/lib.rs (SYS_IOPL dispatch)"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs", "rust/arch/x86/kernel/idt/src/tss.rs", "rust/kernel/task/src/io_bitmap.rs", "rust/kernel/syscall/src/lib.rs (SYS_IOPL dispatch)"]
 status = "partial-model (per-task old-level, CAP_SYS_RAWIO raise checks, return-status/TSS separation, mapall, and unshared ioperm bitmap allocation/range transitions are implemented; bitmap sharing, lockdown, GP-termination, and SMP TSS migration remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_X86_IOPL_IOPERM"]
-evidence = ["docs/evidence/smp-locking/iopl-transition-20261231/", "docs/evidence/smp-locking/ioperm-20261231/", "docs/evidence/smp-locking/gp-termination-20261231/", "docs/inventory/obligations/live-syscall-iopl.md", "docs/inventory/obligations/live-gp-termination.md"]
+evidence = ["docs/evidence/smp-locking/tss-copy-20261231/", "docs/evidence/smp-locking/iopl-transition-20261231/", "docs/evidence/smp-locking/ioperm-20261231/", "docs/evidence/smp-locking/gp-termination-20261231/", "docs/inventory/obligations/live-syscall-iopl.md", "docs/inventory/obligations/live-gp-termination.md"]
 
 [[unit]]
 id = "boot-unknown-options"

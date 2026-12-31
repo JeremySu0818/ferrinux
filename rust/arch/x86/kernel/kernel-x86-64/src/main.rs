@@ -427,6 +427,9 @@ payload_gdt:
     .quad   0x0000000000000000        # [14] reserved
     .quad   0x0000000000000000        # [15] reserved
 payload_gdt_end:
+    .if payload_gdt_end - payload_gdt != 16 * 8
+    .error "unexpected payload GDT size"
+    .endif
     .set    payload_gdt_limit, payload_gdt_end - payload_gdt - 1
     .balign 8
 gdtr32:
@@ -945,7 +948,7 @@ extern "C" {
     static f7c_irq_entries_start: u8;
     /// The F.7c packed spurious-stub table (0xEC-0xFF gates).
     static f7c_spurious_entries_start: u8;
-    static mut payload_gdt: u8;
+    static payload_gdt: [u64; 16];
     fn load_tr();
 }
 
@@ -985,53 +988,9 @@ fn f7c_gate_target(v: usize) -> u64 {
 /// page-aligned; the 4 KiB lives in .bss).
 static mut IDT_TABLE: idt::IdtTable = idt::IdtTable::new();
 
-const IO_BITMAP_LONGS: usize = 1025;
-const IO_MAPALL_END: usize = core::mem::offset_of!(HwTss, mapall)
-    + core::mem::size_of::<[u64; IO_BITMAP_LONGS]>();
-
-/// The 64-bit hardware TSS used for CPL3->CPL0 interrupt stack switches.
-/// IST remains zero; the CPU loads rsp0 on those transitions.
-#[repr(C, packed)]
-struct HwTss {
-    reserved0: u32,
-    rsp0: u64,
-    rsp1: u64,
-    rsp2: u64,
-    reserved1: u64,
-    ist: [u64; 7],
-    reserved2: u64,
-    reserved3: u16,
-    io_map_base: u16,
-    prev_sequence: u64,
-    prev_max: u32,
-    bitmap: [u64; IO_BITMAP_LONGS],
-    mapall: [u64; IO_BITMAP_LONGS],
-}
-
-impl HwTss {
-    const fn new() -> Self {
-        Self {
-            reserved0: 0,
-            rsp0: 0,
-            rsp1: 0,
-            rsp2: 0,
-            reserved1: 0,
-            ist: [0; 7],
-            reserved2: 0,
-            reserved3: 0,
-            io_map_base: 0,
-            prev_sequence: 0,
-            prev_max: 0,
-            bitmap: [0; IO_BITMAP_LONGS],
-            mapall: [0; IO_BITMAP_LONGS],
-        }
-    }
-}
-
-static mut HW_TSS: HwTss = HwTss::new();
+static mut HW_TSS: idt::tss::Tss = idt::tss::Tss::EMPTY;
 #[no_mangle]
 static mut payload_gdt_writable: [u64; 16] = [0; 16];
-const _: [(); 104] = [(); core::mem::offset_of!(HwTss, prev_sequence)];
 
 /// Boundary sentinel (B-F7A-1): the IDT/LAPIC substrate produced
 /// out-of-model state — a MADT LAPIC address outside the identity-
@@ -1050,55 +1009,16 @@ fn panic_model_irq_substrate(what: &'static [u8], detail: u64) -> ! {
     halt_forever()
 }
 
-const fn io_bitmap_base(level: u32, has_bitmap: bool) -> u16 {
-    if level == 3 {
-        core::mem::offset_of!(HwTss, mapall) as u16
-    } else if has_bitmap {
-        core::mem::offset_of!(HwTss, bitmap) as u16
-    } else {
-        IO_MAPALL_END as u16
-    }
-}
-
-const fn io_bitmap_limit() -> u64 {
-    (IO_MAPALL_END - 1) as u64
-}
-
-/// Publish the current task's I/O permission state in the hardware TSS.
-/// `iopl_emul == 3` selects the all-zero mapall array; otherwise an active
-/// unshared bitmap supplies the per-task bitmap, and no bitmap invalidates the
-/// base. Saved user RFLAGS IOPL bits remain unchanged under CONFIG_X86_IOPL_IOPERM.
+/// Publish the current task's permissions before returning to user mode.
 fn f7a_update_io_permission() {
-    // SAFETY: the payload has one BSP and one current task at the syscall
-    // boundary. The task guard protects the bitmap while it is copied to the
-    // singly owned HW_TSS and writable GDT descriptor. SMP migration remains
-    // a separate open obligation.
-    let task = task::current_task_mut()
-        .unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
-    let level = task.iopl_emul();
-    let has_bitmap = task.io_bitmap().is_some();
-    // SAFETY: HW_TSS and payload_gdt_writable have one owner at this boundary.
+    let task = task::current_task_mut().unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
+    let active = task
+        .io_bitmap()
+        .map(|bitmap| (bitmap.words(), bitmap.max, bitmap.sequence));
+    // SAFETY: only the BSP owns this TSS. The guard keeps the bitmap live
+    // during the copy. No VMX or task switch invalidates the installed limit.
     unsafe {
-        let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
-        if let Some(bitmap) = task.io_bitmap() {
-            assert_eq!(bitmap.words().len(), IO_BITMAP_LONGS);
-            core::ptr::copy_nonoverlapping(
-                bitmap.words().as_ptr(),
-                core::ptr::addr_of_mut!(tss.bitmap).cast::<u64>(),
-                IO_BITMAP_LONGS,
-            );
-            tss.prev_sequence = bitmap.sequence;
-            tss.prev_max = bitmap.max as u32;
-        } else {
-            tss.prev_sequence = 0;
-            tss.prev_max = 0;
-        }
-        tss.io_map_base = io_bitmap_base(level, has_bitmap);
-        let limit = io_bitmap_limit();
-        let gdt = core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>().add(8 * 8);
-        *gdt = limit as u8;
-        *gdt.add(1) = (limit >> 8) as u8;
-        *gdt.add(6) = ((limit >> 16) & 0x0f) as u8;
+        (*core::ptr::addr_of_mut!(HW_TSS)).update(task.iopl_emul(), active);
     }
 }
 
@@ -1107,23 +1027,19 @@ fn f7a_update_io_permission() {
 /// CPL0 stack for the BSP; kernel-mode interrupts retain their current
 /// stack because no privilege transition occurs.
 fn f7a_install_tss() {
+    // SAFETY: before LTR the BSP exclusively owns the page-aligned TSS
+    // and destination GDT. The assembly bounds check covers the aligned
+    // 16-entry source. These are distinct tables, and the two descriptor
+    // words at entries 8 and 9 are inside the writable copy.
     unsafe {
-        let tss = &mut *core::ptr::addr_of_mut!(HW_TSS);
-        tss.rsp0 = core::ptr::addr_of!(boot_stack_top) as u64;
-        tss.io_map_base = io_bitmap_base(0, false);
-        // The additional bitmap byte must be all ones and inside the TSS
-        // limit; mapall itself remains zero to grant every port at level 3.
-        tss.bitmap[IO_BITMAP_LONGS - 1] = 0xff00_0000_0000_0000;
-        tss.mapall[IO_BITMAP_LONGS - 1] = 0xff00_0000_0000_0000;
-        // Keep the original GDT read-only after mark_readonly. The TSS
-        // descriptor that changes with iopl_emul lives in this writable copy.
+        (*core::ptr::addr_of_mut!(HW_TSS)).install(core::ptr::addr_of!(boot_stack_top) as u64);
         core::ptr::copy_nonoverlapping(
-            core::ptr::addr_of!(payload_gdt).cast::<u8>(),
-            core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>(),
-            16 * 16,
+            core::ptr::addr_of!(payload_gdt),
+            core::ptr::addr_of_mut!(payload_gdt_writable),
+            1,
         );
         let base = core::ptr::addr_of!(HW_TSS) as u64;
-        let limit = io_bitmap_limit();
+        let limit = idt::tss::LIMIT;
         let desc: [u8; 16] = [
             (limit & 0xff) as u8,
             ((limit >> 8) & 0xff) as u8,
@@ -1142,7 +1058,9 @@ fn f7a_install_tss() {
             0,
             0,
         ];
-        let gdt = core::ptr::addr_of_mut!(payload_gdt_writable).cast::<u8>().add(8 * 8);
+        let gdt = core::ptr::addr_of_mut!(payload_gdt_writable)
+            .cast::<u8>()
+            .add(8 * 8);
         core::ptr::copy_nonoverlapping(desc.as_ptr(), gdt, desc.len());
         // The decompressor still has its smaller stub GDT active here.
         // Load the payload GDT before using selector 0x40 for TR.
@@ -4342,13 +4260,11 @@ fn f_memblock_resize_error(error: memblock::MemblockError) {
                 co.bytes(b" entries !");
             });
         }
-        memblock::MemblockError::ResizeDisabled { kind } => {
-            f_memblock_resize_disabled(kind)
+        memblock::MemblockError::ResizeDisabled { kind } => f_memblock_resize_disabled(kind),
+        memblock::MemblockError::ResizeReserveFailed { kind } => f_memblock_resize_bug(kind),
+        memblock::MemblockError::NoRoom => {
+            f_memblock_resize_bug(memblock::RegionListKind::Reserved)
         }
-        memblock::MemblockError::ResizeReserveFailed { kind } => {
-            f_memblock_resize_bug(kind)
-        }
-        memblock::MemblockError::NoRoom => f_memblock_resize_bug(memblock::RegionListKind::Reserved),
     }
 }
 
@@ -4402,10 +4318,7 @@ unsafe fn f_memblock_grow(
 /// Refresh grower pointers from the exact references used by one mutation.
 /// Reserved-list operations only read `memory`; memory-list ingestion uses the
 /// mutable-provenance variant below. No pointer is carried between operations.
-fn f_memblock_prepare_read(
-    memory: &memblock::RegionList,
-    reserved: &mut memblock::RegionList,
-) {
+fn f_memblock_prepare_read(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
     let state = core::ptr::addr_of_mut!(F_MEMBLOCK_RESIZE_STATE);
     unsafe {
         (*state).memory = core::ptr::addr_of!(*memory);
@@ -5215,11 +5128,7 @@ fn record_notice(text: impl FnOnce(&mut ConsoleOut)) {
 }
 
 /// One early diagnostic with the console state at its command-line token.
-fn record_early(
-    text: impl FnOnce(&mut ConsoleOut),
-    level: u8,
-    cfg: &printk::LogConsoleCfg,
-) {
+fn record_early(text: impl FnOnce(&mut ConsoleOut), level: u8, cfg: &printk::LogConsoleCfg) {
     let ts = sched_clock_now();
     let mut co = ConsoleOut::new();
     text(&mut co);
@@ -5468,12 +5377,7 @@ fn printk_emit(text: &[u8], level: u8, ts_nsec: u64) {
 /// Emit one record with an explicit early-option state snapshot.  The normal
 /// path uses [`printk_emit`]; the early diagnostic replay uses this variant so
 /// a warning keeps the loglevel in force at its own token.
-fn printk_emit_with_cfg(
-    text: &[u8],
-    level: u8,
-    ts_nsec: u64,
-    cfg: &printk::LogConsoleCfg,
-) {
+fn printk_emit_with_cfg(text: &[u8], level: u8, ts_nsec: u64, cfg: &printk::LogConsoleCfg) {
     let _lock = printk_cpu_lock();
     printk_store_locked(text, level, ts_nsec);
     printk_flush_locked_with_cfg(cfg);
@@ -6167,10 +6071,7 @@ fn mb8_reserve_bios_regions(
 const SNB_IDS: [u16; 7] = [0x0102, 0x0112, 0x0122, 0x0106, 0x0116, 0x0126, 0x010a];
 const SNB_BAD_PAGES: [u64; 5] = [0x20050000, 0x20110000, 0x20130000, 0x20138000, 0x40004000];
 
-fn mb8_trim_snb_memory(
-    memory: &memblock::RegionList,
-    reserved: &mut memblock::RegionList,
-) {
+fn mb8_trim_snb_memory(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
     // SAFETY: PCI config ports (0xCF8/0xCFC — QEMU supports word/dword
     // config accesses; the serial-model size==1 assert is device-
     // specific). Single-threaded early boot.
@@ -9966,10 +9867,7 @@ fn f16e_smp_scan_config(
 }
 
 /// M-B.16e era body (`mpparse_find_mptable`, mpparse.c:599-636).
-fn f16e_find_mptable(
-    memory: &memblock::RegionList,
-    reserved: &mut memblock::RegionList,
-) {
+fn f16e_find_mptable(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
     if f16e_smp_scan_config(memory, reserved, 0x0, 0x400)
         || f16e_smp_scan_config(memory, reserved, 639 * 0x400, 0x400)
         || f16e_smp_scan_config(memory, reserved, 0xF0000, 0x10000)
@@ -12064,10 +11962,7 @@ fn f16e_early_alloc_pgt_buf() {
 /// `extend_brk` is reserved with `MEMBLOCK_RSRV_KERN`; unused arena capacity
 /// remains outside the reservation.  Closing the arena prevents a later
 /// allocation from using storage after its ownership has changed.
-fn f16e_reserve_brk(
-    memory: &memblock::RegionList,
-    reserved: &mut memblock::RegionList,
-) {
+fn f16e_reserve_brk(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
     // SAFETY: single-threaded setup_arch owner of all three statics and the
     // linker symbols, which describe the same dedicated arena.
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
@@ -17546,10 +17441,7 @@ extern "C" {
 /// the merge folds the page into the blanket (add()'s union pass =
 /// memblock_merge_regions) — C's exact final state. KHO
 /// (`memblock_clear_kho_scratch`) is out of model. Silent on success.
-fn f21_reserve_real_mode(
-    memory: &memblock::RegionList,
-    reserved: &mut memblock::RegionList,
-) {
+fn f21_reserve_real_mode(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
     // SAFETY: the blob symbols are the .tramp bounds (same section,
     // ordered — link.ld `.tramp`); the two memblock RegionLists are
     // the live mb5c lists at the reservation-phase point, borrowed from the
@@ -24753,9 +24645,7 @@ fn f8b_driver_init() {
     // The memblock MEMORY regions with nids (NUMA_MEMBLKS + the
     // SRAT single-domain pin: every region is node 0). Iterate directly so a
     // dynamically grown list does not need a second fixed-capacity array.
-    let regions = memory_regions
-        .iter()
-        .map(|r| (r.base, r.size, 0i32));
+    let regions = memory_regions.iter().map(|r| (r.base, r.size, 0i32));
     // node_dev_init (node.c:995-1019): panic legs -> print ring +
     // halt.
     if base::nodedev::node_dev_init(
@@ -36075,7 +35965,8 @@ fn f15a_acpi_boot_table_init(
     // an Err here is capacity exhaustion — an out-of-fixture honest
     // fact, loud rather than a silently unreserved table.
     acpi_acpica::tbtables::reserve_initial_tables(list, &mut F15Sink, &mut |start, size| {
-        if f_memblock_add_reserved(memory, reserved, start, size, memblock::MEMBLOCK_NONE).is_err() {
+        if f_memblock_add_reserved(memory, reserved, start, size, memblock::MEMBLOCK_NONE).is_err()
+        {
             panic_model_f15_tables(b"reserve-noroom", start);
         }
     });
@@ -36259,14 +36150,8 @@ fn mb5c_memory_accounting(zp: usize) {
         (*resize_state).reserved = core::ptr::null_mut();
         (*resize_state).current_limit = u64::MAX;
         (*resize_state).can_resize = false;
-        memory.set_grower(
-            resize_state.cast::<core::ffi::c_void>(),
-            f_memblock_grow,
-        );
-        reserved.set_grower(
-            resize_state.cast::<core::ffi::c_void>(),
-            f_memblock_grow,
-        );
+        memory.set_grower(resize_state.cast::<core::ffi::c_void>(), f_memblock_grow);
+        reserved.set_grower(resize_state.cast::<core::ffi::c_void>(), f_memblock_grow);
 
         // --- early reservations (early_reserve_memory, setup.c:797-827) ---
         // 64K low (setup.c:819): BIOS-corruption / L1TF guard. Affects the
@@ -36484,7 +36369,12 @@ fn mb5c_memory_accounting(zp: usize) {
                 // memblock_phys_free of the OLD initrd reservation
                 // (:389; memblock.c:988-1005 early-boot branch =
                 // memblock_remove_range on the reserved list).
-                f_memblock_phys_free(&*memory, reserved, ramdisk_image, ramdisk_end - ramdisk_image);
+                f_memblock_phys_free(
+                    &*memory,
+                    reserved,
+                    ramdisk_image,
+                    ramdisk_end - ramdisk_image,
+                );
             }
         }
 
@@ -41574,11 +41464,10 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if level > 3 {
             return -(kernel_syscall::EINVAL as i64);
         }
-        let mut task = task::current_task_mut()
-            .unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
+        let mut task =
+            task::current_task_mut().unwrap_or_else(|_| panic_model_netfam(b"iopl-current", 0));
         let old = task.iopl_emul();
-        let rawio_capable = level as u32 > old
-            && task::capable(&task.cred, task::CAP_SYS_RAWIO);
+        let rawio_capable = level as u32 > old && task::capable(&task.cred, task::CAP_SYS_RAWIO);
         match kernel_syscall::iopl_transition(level, old, rawio_capable) {
             Ok(new_level) => {
                 task.set_iopl_emul(new_level);

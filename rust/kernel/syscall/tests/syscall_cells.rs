@@ -159,6 +159,17 @@ fn iopl_sets_iopl_out_and_validates_level() {
         0
     );
     assert_eq!(iopl_out, 3);
+    assert_eq!(
+        dispatch(
+            SYS_IOPL,
+            [1 << 32, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+    assert_eq!(iopl_out, 0);
     iopl_out = u32::MAX;
     assert_eq!(
         dispatch(
@@ -250,6 +261,17 @@ fn ioperm_dispatches_range_arguments() {
     );
     assert_eq!(rc, 0);
     assert_eq!(sink.seen, Some((65_535, 1, 1)));
+    assert_eq!(
+        dispatch(
+            SYS_IOPERM,
+            [1 << 40, 1 << 41, 1 << 32, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+    assert_eq!(sink.seen, Some((1 << 40, 1 << 41, 0)));
     assert_eq!(iopl_out, u32::MAX);
 }
 

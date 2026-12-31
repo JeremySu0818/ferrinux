@@ -34,6 +34,8 @@
 //! no interrupt is ever taken. Every IST field is 0 (the IST stacks
 //! are an F.7c prerequisite before the first `sti`).
 
+pub mod tss;
+
 /// Gate type encodings — `enum` in desc_defs.h:90-95
 /// (`GATE_TRAP`, `GATE_INTERRUPT`, `GATE_CALL`, `GATE_TASK`).
 pub const GATE_TRAP: u16 = 0xF;

@@ -5,13 +5,14 @@
 //! explicit obligation; a refcount other than one is rejected by the caller
 //! instead of being handled through an unsafe alias.
 
-use alloc::vec::Vec;
+use alloc::{alloc::alloc, boxed::Box};
+use core::alloc::Layout;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::CredentialError;
 
 pub const IO_BITMAP_BITS: u64 = 65_536;
-pub const IO_BITMAP_LONGS: usize = 1025;
+pub const IO_BITMAP_LONGS: usize = IO_BITMAP_BITS as usize / u64::BITS as usize;
 const IO_BITMAP_BYTES_PER_LONG: usize = core::mem::size_of::<u64>();
 
 static IO_BITMAP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -19,7 +20,9 @@ static IO_BITMAP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// Return the next global bitmap sequence number, matching
 /// `atomic64_inc_return`.
 pub fn next_sequence() -> u64 {
-    IO_BITMAP_SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1
+    IO_BITMAP_SEQUENCE
+        .fetch_add(1, Ordering::SeqCst)
+        .wrapping_add(1)
 }
 
 /// Validate the pinned `(from + num <= from) || (from + num > IO_BITMAP_BITS)`
@@ -35,31 +38,33 @@ pub fn validate_range(from: u64, num: u64) -> Result<(), CredentialError> {
 }
 
 /// An owned, unshared I/O permission bitmap.
+#[repr(C)]
 pub struct IoBitmap {
-    words: Vec<u64>,
-    /// Dirty byte count used for the TSS update, in bytes.
-    pub max: usize,
-    /// Global sequence used to force a TSS refresh.
     pub sequence: u64,
-    /// The bounded model has one owner. Other values are rejected by callers.
-    pub refcount: usize,
+    pub refcount: u32,
+    pub max: u32,
+    words: [u64; IO_BITMAP_LONGS],
 }
 
 impl IoBitmap {
-    /// Allocate the full bitmap with all permissions denied. The allocation is
-    /// fallible and happens only for the first enabling `ioperm` call.
-    pub fn new() -> Result<Self, CredentialError> {
-        let mut words = Vec::new();
-        words
-            .try_reserve(IO_BITMAP_LONGS)
-            .map_err(|_| CredentialError::OutOfMemory)?;
-        words.resize(IO_BITMAP_LONGS, u64::MAX);
-        Ok(Self {
-            words,
-            max: 0,
-            sequence: 0,
-            refcount: 1,
-        })
+    /// Allocate the Linux header and permission bits together. Initialize
+    /// directly in the allocation to avoid a bitmap-sized syscall stack frame.
+    pub fn new() -> Result<Box<Self>, CredentialError> {
+        // SAFETY: Self is nonzero-sized. The global allocator supplies the
+        // exact Box layout or null. Only raw field writes occur before all
+        // fields are initialized. Each word admits the all-ones pattern.
+        // No aliases escape and Box takes sole ownership for deallocation.
+        unsafe {
+            let ptr = alloc(Layout::new::<Self>()).cast::<Self>();
+            if ptr.is_null() {
+                return Err(CredentialError::OutOfMemory);
+            }
+            (&raw mut (*ptr).sequence).write(0);
+            (&raw mut (*ptr).refcount).write(1);
+            (&raw mut (*ptr).max).write(0);
+            (&raw mut (*ptr).words).write_bytes(0xff, 1);
+            Ok(Box::from_raw(ptr))
+        }
     }
 
     pub fn words(&self) -> &[u64] {
@@ -99,7 +104,7 @@ impl IoBitmap {
         let Some(max_long) = max_long else {
             return true;
         };
-        self.max = (max_long + 1) * IO_BITMAP_BYTES_PER_LONG;
+        self.max = ((max_long + 1) * IO_BITMAP_BYTES_PER_LONG) as u32;
         false
     }
 }

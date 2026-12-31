@@ -38,6 +38,7 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use list::ListHead;
 use rcu::reader;
@@ -668,7 +669,7 @@ pub struct Task {
     /// Per-thread emulated I/O privilege level (`thread.iopl_emul`).
     pub(crate) iopl_emul: u32,
     /// Owned I/O permission bitmap, allocated lazily by `ioperm`.
-    pub(crate) io_bitmap: Option<io_bitmap::IoBitmap>,
+    pub(crate) io_bitmap: Option<Box<io_bitmap::IoBitmap>>,
     /// Bounded signal and group-exit state for the current task.
     pub(crate) signal: signal::SignalState,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
@@ -728,18 +729,18 @@ impl Task {
     }
 
     pub fn io_bitmap(&self) -> Option<&io_bitmap::IoBitmap> {
-        self.io_bitmap.as_ref()
+        self.io_bitmap.as_deref()
     }
 
     pub fn io_bitmap_mut(&mut self) -> Option<&mut io_bitmap::IoBitmap> {
-        self.io_bitmap.as_mut()
+        self.io_bitmap.as_deref_mut()
     }
 
-    pub fn set_io_bitmap(&mut self, bitmap: io_bitmap::IoBitmap) {
+    pub fn set_io_bitmap(&mut self, bitmap: Box<io_bitmap::IoBitmap>) {
         self.io_bitmap = Some(bitmap);
     }
 
-    pub fn take_io_bitmap(&mut self) -> Option<io_bitmap::IoBitmap> {
+    pub fn take_io_bitmap(&mut self) -> Option<Box<io_bitmap::IoBitmap>> {
         self.io_bitmap.take()
     }
 

@@ -6,8 +6,8 @@ workspace job `7c0efd2862d7`, 2,582 tests with an exact staged-diff receipt);
 full `ioperm`, lockdown, GP-termination, and SMP behavior remains **open**. The
 active `smp` obligation also remains **recheck**. See
 [the exec credential design](../../design/exec-credential-transition.md) for the
-credential transition that exposed this gate, [the TSS design](../design/x86-iopl-tss.md)
-for layout and ownership, and [the bounded `ioperm` design](../design/x86-ioperm.md)
+credential transition that exposed this gate, [the TSS design](../../design/x86-iopl-tss.md)
+for layout and ownership, and [the bounded `ioperm` design](../../design/x86-ioperm.md)
 for lazy bitmap allocation and failure controls.
 
 The pinned operation is `arch/x86/kernel/ioport.c:179-202` (`SYSCALL_DEFINE1(iopl)`):
@@ -25,8 +25,8 @@ The candidate now has:
 - an explicit syscall output level, separate from the return status, so `-EPERM`
   and `-EINVAL` cannot accidentally change I/O permission;
 - TSS `bitmap`/`mapall` storage and a writable GDT copy. `iopl_emul == 3`
-  selects the all-port `mapall`; other levels place the base beyond the TSS
-  limit. Saved user RFLAGS are no longer written by the payload. Early `entry32`
+  selects the all-port `mapall`; other levels use the active bitmap or
+  invalidate the base when no bitmap exists. Saved user RFLAGS are no longer written by the payload. Early `entry32`
   retains the original `gdtr32`; only `load_payload_gdt` uses the separate
   `gdtr32_writable` copy.
 
@@ -58,3 +58,7 @@ Remaining controls before closing the full gate:
 
 The failed RFLAGS-only and read-only-GDT experiments are retained in the
 scratch evidence history; they are not evidence for the final TSS candidate.
+
+The [TSS copy regression](../../evidence/smp-locking/tss-copy-20261231/)
+supersedes the earlier packed layout and full-copy evidence. Recheck the
+per-CPU cache across migration and VM exits when those producers exist.

@@ -16,22 +16,17 @@ is the ownership boundary; context migration and SMP TSS sharing remain open.
 
 ## TSS and GDT layout
 
-`HwTss` retains the 104-byte hardware header and adds the pinned bitmap and
-`mapall` arrays. The independent host layout probe records:
-
-- fixed header offset: 104;
-- `mapall` offset: 8316;
-- `mapall` end: 16516;
-- inclusive descriptor limit: `0x4083` (16515).
-
-The last byte of each bitmap array is `0xff`, as required for the additional
-byte accessed by the CPU. At level 3, `io_map_base` selects `mapall`, whose zero
-bits grant all ports. At other levels, the base is `IO_MAPALL_END`, beyond the
-inclusive limit, denying all ports in this bounded no-`ioperm` model.
+`idt::tss::Tss` starts on a page boundary. Only its 104-byte hardware
+header is packed. The naturally aligned extension holds the last sequence
+and extent, then the permission arrays at offsets 120 and 8320. Both
+arrays include an extra all-ones word. The inclusive limit is 16519.
+Level 3 selects the all-zero port bits of `mapall`. Other levels select
+the ordinary bitmap if present or an invalid base of 16520.
 
 The original GDT becomes read-only during `mark_readonly`. TSS installation
 therefore copies it to `payload_gdt_writable` before installing the descriptor.
-Runtime updates modify only that copy. Early `entry32` retains the original
+The assembly size check and typed copy cover 16 eight-byte entries.
+The BSP retains the loaded limit across syscall returns. Early `entry32` retains the original
 `gdtr32`; `load_payload_gdt` uses the separate `gdtr32_writable`, and the AP
 trampoline retains its original pointer. This avoids both the post-protection
 write fault and any pre-initialization GDT change.
@@ -47,5 +42,5 @@ write fault and any pre-initialization GDT change.
 - The original set-ID auxv probe separately checks the remaining GP/termination
   difference; it is not used to hide that gate.
 
-Full `ioperm` bitmap allocation and sequence handling, lockdown checks, CLI/STI
+Shared bitmap ownership, lockdown checks, CLI/STI
 fixup, GP signal/panic behavior, and SMP TSS migration remain open obligations.
