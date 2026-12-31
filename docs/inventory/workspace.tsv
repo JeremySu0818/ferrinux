@@ -20,7 +20,7 @@ drivers-block-loop	rust/drivers/block/loop/Cargo.toml	yes	1
 drivers-hid	rust/drivers/hid/Cargo.toml	yes	1
 drivers-i2c	rust/drivers/i2c/Cargo.toml	yes	1
 drivers-md	rust/drivers/md/Cargo.toml	yes	1
-drivers-net-intel	rust/drivers/net/ethernet/intel/Cargo.toml	yes	1
+drivers-net-intel	rust/drivers/net/ethernet/intel/Cargo.toml	yes	2
 drivers-net-marvell	rust/drivers/net/ethernet/marvell/Cargo.toml	yes	1
 drivers-netconsole	rust/drivers/net/netconsole/Cargo.toml	yes	1
 drivers-tty	rust/drivers/tty/Cargo.toml	yes	9

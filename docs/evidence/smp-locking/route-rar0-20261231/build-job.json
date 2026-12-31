@@ -1,0 +1,23 @@
+{
+  "id": "68016b8cb383",
+  "state": "passed",
+  "started": 1798687970.8391385,
+  "head": "d4bbd52ee9a377848a7939a9aff4ecb56d8403e4",
+  "snapshot": "live",
+  "why": "Build RAR0 route-writer candidate",
+  "work": "Review the final route diff and prepare the live BAR0 probe while the payload builds",
+  "resume": "Inspect the build exit, raw log, image hash, and tested inputs before verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone route-rar0-20261231 --record build-record-route-rar0-20261231.json",
+  "log": "/tmp/opencode/route-rar0-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1485851,
+  "exit": 0,
+  "ended": 1798687984.305008,
+  "delivered_at": 1798687984.5556636
+}

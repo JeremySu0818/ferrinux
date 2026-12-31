@@ -1,0 +1,23 @@
+{
+  "id": "870850365bac",
+  "state": "passed",
+  "started": 1798688026.205164,
+  "head": "d4bbd52ee9a377848a7939a9aff4ecb56d8403e4",
+  "snapshot": "live",
+  "why": "Run reference RAR0 differential probe",
+  "work": "Read RAR0 through the QEMU monitor while the reference probe sleeps",
+  "resume": "Inspect the reference log, monitor readback, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/rar0-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/route-rar0-initramfs.cpio.gz --tag rar0-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --marker RAR0:done --extra-qemu '-monitor unix:/tmp/opencode/rar0-reference-monitor.sock,server=on,wait=off'",
+  "log": "/tmp/opencode/route-rar0-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1487145,
+  "exit": 0,
+  "ended": 1798688033.4097383,
+  "delivered_at": 1798688033.5464253
+}

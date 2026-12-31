@@ -1,0 +1,23 @@
+{
+  "id": "60bff07f4116",
+  "state": "passed",
+  "started": 1798687941.4753165,
+  "head": "d4bbd52ee9a377848a7939a9aff4ecb56d8403e4",
+  "snapshot": "live",
+  "why": "Run RAR0 route-writer workspace gate",
+  "work": "Review the route callback, readback, and payload I/O ownership while the exact snapshot is tested",
+  "resume": "Inspect the workspace exit, raw log, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/route-rar0-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/route-rar0-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1481434,
+  "exit": 0,
+  "ended": 1798687950.5196204,
+  "delivered_at": 1798687950.639454
+}

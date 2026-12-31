@@ -55,10 +55,14 @@ pub const XDP_FLAGS_MASK: u32 = XDP_FLAGS_UPDATE_IF_NOEXIST | XDP_FLAGS_MODES | 
 pub const IFNAMSIZ: usize = 16;
 pub const MAX_ADDR_LEN: usize = 32;
 pub const ETH_ALEN: usize = 6;
+/// Optional route-MAC writer: context, ifindex, requested address, and the
+/// address read back from the device. Negative returns are errors.
+pub type RouteMacWriteFn = fn(*mut (), i32, &[u8], &mut [u8; ETH_ALEN]) -> i32;
 pub const ETH_MTU: u32 = 1500;
 pub const LOOPBACK_MTU: u32 = 64 * 1024;
 
 const EADDRNOTAVAIL: i32 = -99;
+const EIO: i32 = -5;
 const ENOSPC: i32 = -28;
 const NLA_TYPE_MASK: u16 = 0x3fff;
 const NLA_HDRLEN: usize = 4;
@@ -357,8 +361,7 @@ impl DeviceRegistry {
         Ok(())
     }
 
-    fn set_mac(&mut self, ifindex: i32, address: &[u8]) -> Result<(), i32> {
-        let device = self.device_mut(ifindex).ok_or(ENODEV)?;
+    fn validate_mac_for(device: &Device, address: &[u8]) -> Result<(), i32> {
         if address.len() != device.address_len || !device.mac_supported {
             return Err(if address.len() != device.address_len {
                 EINVAL
@@ -366,10 +369,24 @@ impl DeviceRegistry {
                 EOPNOTSUPP
             });
         }
+        if device.address[..device.address_len] != address[..]
+            && device.address_len == ETH_ALEN
+            && !valid_ether_addr(address)
+        {
+            return Err(EADDRNOTAVAIL);
+        }
+        Ok(())
+    }
+
+    fn validate_mac(&self, ifindex: i32, address: &[u8]) -> Result<(), i32> {
+        let device = self.device(ifindex).ok_or(ENODEV)?;
+        Self::validate_mac_for(device, address)
+    }
+
+    fn set_mac(&mut self, ifindex: i32, address: &[u8]) -> Result<(), i32> {
+        let device = self.device_mut(ifindex).ok_or(ENODEV)?;
+        Self::validate_mac_for(device, address)?;
         if device.address[..device.address_len] != address[..] {
-            if device.address_len == ETH_ALEN && !valid_ether_addr(address) {
-                return Err(EADDRNOTAVAIL);
-            }
             device.address[..device.address_len].copy_from_slice(address);
         }
         Ok(())
@@ -702,7 +719,33 @@ fn do_setlink(
 
     let mut modified = false;
     if let Some(address) = attrs.address {
-        let error = sockets.devices.set_mac(ifindex, &address[..address_len]);
+        if let Err(error) = sockets.devices.validate_mac(ifindex, address) {
+            return finish_setlink(sockets, ifindex, error, modified, now);
+        }
+        let unchanged = sockets
+            .devices
+            .device(ifindex)
+            .is_some_and(|device| device.address() == address);
+        let mut published = address;
+        let mut programmed = [0u8; ETH_ALEN];
+        if !unchanged && sockets.route_mac_ifindex == ifindex && address_len == ETH_ALEN {
+            if let Some(writer) = sockets.route_mac_writer {
+                let rc = writer(
+                    sockets.route_mac_context,
+                    ifindex,
+                    &address[..address_len],
+                    &mut programmed,
+                );
+                if rc < 0 {
+                    return finish_setlink(sockets, ifindex, rc, modified, now);
+                }
+                if programmed[..address_len] != address[..] {
+                    return finish_setlink(sockets, ifindex, EIO, modified, now);
+                }
+                published = &programmed[..address_len];
+            }
+        }
+        let error = sockets.devices.set_mac(ifindex, published);
         if let Err(error) = error {
             return finish_setlink(sockets, ifindex, error, modified, now);
         }

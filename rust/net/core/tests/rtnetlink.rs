@@ -327,3 +327,139 @@ fn route_without_kernel_ack_uses_existing_user_datagram_queue() {
     let received = sockets.user_recvmsg(receiver, 4096, MSG_DONTWAIT).unwrap();
     assert_eq!(received.message.as_bytes(), payload);
 }
+
+struct MockMacWriter {
+    calls: usize,
+    readback: [u8; ETH_ALEN],
+    fail: i32,
+}
+
+fn mock_write_mac(
+    context: *mut (),
+    _ifindex: i32,
+    _address: &[u8],
+    out: &mut [u8; ETH_ALEN],
+) -> i32 {
+    // SAFETY: the test owns `writer` for the complete send call and clears the
+    // socket's context before dropping it. No callback outlives that interval.
+    let writer = unsafe { &mut *(context as *mut MockMacWriter) };
+    writer.calls += 1;
+    if writer.fail < 0 {
+        return writer.fail;
+    }
+    out.copy_from_slice(&writer.readback);
+    0
+}
+
+fn clear_route_writer(sockets: &mut NetlinkSockets) {
+    sockets.route_mac_writer = None;
+    sockets.route_mac_context = core::ptr::null_mut();
+    sockets.route_mac_ifindex = 0;
+}
+
+#[test]
+fn route_mac_writer_reads_back_before_registry_publication() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let ifindex = sockets.devices.device_by_name(b"eth0").unwrap().ifindex();
+    let mac = [2, 0, 0, 0, 0, 7];
+    let mut writer = MockMacWriter {
+        calls: 0,
+        readback: mac,
+        fail: 0,
+    };
+    sockets.route_mac_ifindex = ifindex;
+    // SAFETY: `writer` remains live and stationary until the context is cleared.
+    sockets.route_mac_context = &mut writer as *mut MockMacWriter as *mut ();
+    sockets.route_mac_writer = Some(mock_write_mac);
+
+    let request = make_request(1, mac, None);
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+        Ok(56)
+    );
+    clear_route_writer(&mut sockets);
+    assert_eq!(writer.calls, 1);
+    assert_eq!(
+        sockets.devices.device_by_name(b"eth0").unwrap().address(),
+        &mac
+    );
+}
+
+#[test]
+fn route_mac_writer_failures_preserve_the_previous_address() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    for (fail, readback) in [(-5, [2, 0, 0, 0, 0, 8]), (0, [2, 0, 0, 0, 0, 9])] {
+        reset_rate_limit();
+        let mut sockets = sockets();
+        let fd = route_socket(&mut sockets);
+        let ifindex = sockets.devices.device_by_name(b"eth0").unwrap().ifindex();
+        let original = sockets
+            .devices
+            .device_by_name(b"eth0")
+            .unwrap()
+            .address()
+            .to_vec();
+        let requested = [2, 0, 0, 0, 0, 10];
+        let mut writer = MockMacWriter {
+            calls: 0,
+            readback,
+            fail,
+        };
+        sockets.route_mac_ifindex = ifindex;
+        // SAFETY: `writer` remains live and stationary until the context is cleared.
+        sockets.route_mac_context = &mut writer as *mut MockMacWriter as *mut ();
+        sockets.route_mac_writer = Some(mock_write_mac);
+
+        let request = make_request(1, requested, None);
+        assert_eq!(
+            send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+            Ok(56)
+        );
+        clear_route_writer(&mut sockets);
+        assert_eq!(writer.calls, 1);
+        assert_eq!(
+            sockets.devices.device_by_name(b"eth0").unwrap().address(),
+            original
+        );
+        let received = sockets.user_recvmsg(fd, 4096, MSG_DONTWAIT).unwrap();
+        assert_eq!(
+            i32::from_le_bytes(received.message.as_bytes()[16..20].try_into().unwrap()),
+            -5
+        );
+        assert!(sockets.route_events.is_empty());
+    }
+}
+
+#[test]
+fn route_mac_writer_is_scoped_to_the_intel_ifindex() {
+    let _guard = RATE_TEST_LOCK.lock().unwrap();
+    reset_rate_limit();
+    let mut sockets = sockets();
+    let fd = route_socket(&mut sockets);
+    let intel_ifindex = sockets.devices.device_by_name(b"eth0").unwrap().ifindex();
+    let mut writer = MockMacWriter {
+        calls: 0,
+        readback: [2, 0, 0, 0, 0, 11],
+        fail: 0,
+    };
+    sockets.route_mac_ifindex = intel_ifindex;
+    // SAFETY: `writer` remains live and stationary until the context is cleared.
+    sockets.route_mac_context = &mut writer as *mut MockMacWriter as *mut ();
+    sockets.route_mac_writer = Some(mock_write_mac);
+
+    let mut request = make_request(1, [2, 0, 0, 0, 0, 11], None);
+    request[36..41].copy_from_slice(b"lo\0\0\0");
+    assert_eq!(
+        send_at(&mut sockets, fd, &request, 0, &Cred::root()),
+        Ok(56)
+    );
+    clear_route_writer(&mut sockets);
+    assert_eq!(writer.calls, 0);
+    assert_eq!(
+        sockets.devices.device_by_name(b"lo").unwrap().address(),
+        &[2, 0, 0, 0, 0, 11]
+    );
+}

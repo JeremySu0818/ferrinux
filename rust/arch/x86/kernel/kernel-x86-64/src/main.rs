@@ -36315,12 +36315,18 @@ fn panic_model_net(what: &'static [u8], detail: u64) -> ! {
 
 /// The `ProbeIo` adapter over the F.9b-1 conf1 ops + physical
 /// MMIO for the 00:02.0 BAR0 window.
+#[derive(Clone, Copy)]
 struct F24bIo {
     t: *mut pci::PciTable,
     io: pci::PciIo,
     devfn: u32,
     bar: u64,
 }
+
+/// Route-time BAR0 adapter. It is initialized once during the Intel probe and
+/// remains alive for every later RTM_SETLINK caller; no stack I/O pointer is
+/// retained by the route registry.
+static mut F24B_ROUTE_IO: core::mem::MaybeUninit<F24bIo> = core::mem::MaybeUninit::uninit();
 
 impl drivers_net_intel::ProbeIo for F24bIo {
     fn cfg_read(&mut self, reg: u32, len: u8) -> (i32, u32) {
@@ -36350,6 +36356,27 @@ impl drivers_net_intel::LegacyProbeIo for F24bIo {
     fn sleep_ms(&mut self, ms: u32) {
         f24_sleep_ms(ms);
     }
+}
+
+/// Program RAR0 through the same BAR0 adapter used by the Intel probe, then
+/// return the device's actual readback for route-registry publication.
+fn f24_route_write_mac(
+    context: *mut (),
+    _ifindex: i32,
+    address: &[u8],
+    out: &mut [u8; drivers_net_intel::ETH_ALEN],
+) -> i32 {
+    if address.len() != drivers_net_intel::ETH_ALEN {
+        return -(kernel_syscall::EINVAL as i32);
+    }
+    // SAFETY: F24B_ROUTE_IO is initialized during the Intel probe and is never
+    // dropped. The route registry stores this context only for that lifetime.
+    let io = unsafe { &mut *(context as *mut F24bIo) };
+    let address: [u8; drivers_net_intel::ETH_ALEN] = address.try_into().unwrap();
+    drivers_net_intel::write_mac_addr(io, &address);
+    let readback = drivers_net_intel::read_mac_addr(io);
+    out.copy_from_slice(&readback);
+    0
 }
 
 fn f24b_register_driver(
@@ -36413,7 +36440,7 @@ fn f_route_events() {
 /// Publish the loopback and the successfully probed Intel netdevice to the
 /// route registry.  The MAC comes from RAR0 after the driver's real reset and
 /// probe; the Ethernet name/ifindex come from the registry algorithms.
-fn f24b_register_route_device(mac: [u8; drivers_net_intel::ETH_ALEN]) {
+fn f24b_register_route_device(mac: [u8; drivers_net_intel::ETH_ALEN]) -> i32 {
     // SAFETY: sole boot-time writer; route syscalls start only after init.
     let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
     if netlinks.devices.device_by_name(b"lo").is_none() {
@@ -36421,12 +36448,14 @@ fn f24b_register_route_device(mac: [u8; drivers_net_intel::ETH_ALEN]) {
             panic_model_net(b"loopback-register", u64::from(error.unsigned_abs()));
         }
     }
-    if let Err(error) = netlinks
+    let ifindex = match netlinks
         .devices
         .register_ethernet(&mac, net_core::rtnetlink::ETH_MTU)
     {
-        panic_model_net(b"ethernet-register", u64::from(error.unsigned_abs()));
-    }
+        Ok(ifindex) => ifindex,
+        Err(error) => panic_model_net(b"ethernet-register", u64::from(error.unsigned_abs())),
+    };
+    ifindex
 }
 
 /// The Intel Ethernet registration era (e100/e1000/e1000e
@@ -36507,7 +36536,7 @@ fn f24b_net_init() {
             None
         };
     let (t, _tree) = f9_pci_state();
-    let mut io = F24bIo {
+    let route_io = F24bIo {
         t: t as *mut _,
         io: pci::PciIo {
             rin: pci_io_in,
@@ -36516,6 +36545,7 @@ fn f24b_net_init() {
         devfn: u32::from(devfn),
         bar: bar_start,
     };
+    let mut io = route_io;
     let mut name_buf = [0u8; 16];
     let pci_name = f24_pci_name(devfn, &mut name_buf);
     {
@@ -36566,7 +36596,20 @@ fn f24b_net_init() {
         }
     }
     let mac = drivers_net_intel::read_mac_addr(&io);
-    f24b_register_route_device(mac);
+    // SAFETY: the route adapter is copied into static storage for all later
+    // route callers. The raw write avoids creating a mutable static reference.
+    unsafe {
+        core::ptr::addr_of_mut!(F24B_ROUTE_IO)
+            .cast::<F24bIo>()
+            .write(route_io);
+    }
+    let route_ifindex = f24b_register_route_device(mac);
+    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+    netlinks.route_mac_ifindex = route_ifindex;
+    netlinks.route_mac_context = core::ptr::addr_of_mut!(F24B_ROUTE_IO)
+        .cast::<F24bIo>()
+        .cast();
+    netlinks.route_mac_writer = Some(f24_route_write_mac);
     if legacy_first {
         f24b_register_driver(reg, drivers_net_intel::e1000e_init_module);
     }

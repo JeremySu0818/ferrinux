@@ -22,7 +22,7 @@
 
 use crate::genetlink::{GenlFamily, GenlRegistry};
 use crate::netlink::{UserNetlinkSocket, MAX_USER_SOCKETS};
-use crate::rtnetlink::{DeviceRegistry, RouteEvent};
+use crate::rtnetlink::{DeviceRegistry, RouteEvent, RouteMacWriteFn};
 use crate::socket::{NetProtoFamily, SocketCore, PF_INET6, PF_PACKET};
 use crate::uevent::{UeventListener, AUTOBIND_ROVER_START, MAX_UEVENT_LISTENERS};
 use alloc::vec::Vec;
@@ -120,6 +120,11 @@ pub struct NetlinkSockets {
     pub user_sockets: [Option<UserNetlinkSocket>; MAX_USER_SOCKETS],
     /// Real network-device records used by the bounded route producer.
     pub devices: DeviceRegistry,
+    /// Optional hardware MAC writer for the registered Intel ifindex. A zero
+    /// ifindex disables the writer; other devices retain registry-only state.
+    pub route_mac_ifindex: i32,
+    pub route_mac_context: *mut (),
+    pub route_mac_writer: Option<RouteMacWriteFn>,
     /// Dynamically owned route ACK messages, queued per userspace fd.
     pub route_acks: [Option<Vec<Vec<u8>>>; MAX_USER_SOCKETS],
     /// Route warning/reset events awaiting the payload's printk adapter.
@@ -145,6 +150,9 @@ impl NetlinkSockets {
             uevent_listeners: [const { None }; MAX_UEVENT_LISTENERS],
             user_sockets: [const { None }; MAX_USER_SOCKETS],
             devices: DeviceRegistry::new(),
+            route_mac_ifindex: 0,
+            route_mac_context: core::ptr::null_mut(),
+            route_mac_writer: None,
             route_acks: [const { None }; MAX_USER_SOCKETS],
             route_events: Vec::new(),
             uevent_dropped: 0,

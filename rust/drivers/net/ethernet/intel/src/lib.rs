@@ -85,6 +85,8 @@ pub const PCI_COMMAND_MASTER: u32 = 1 << 2;
 pub const E1000_RAL: u32 = 0x5400;
 /// `E1000_RAH(0)` (Receive Address High) register offset (BAR0, regs.h:110).
 pub const E1000_RAH: u32 = 0x5404;
+/// `E1000_RAH_AV` (Receive Address Valid).
+pub const E1000_RAH_AV: u32 = 0x8000_0000;
 /// `ETH_ALEN` (include/linux/if_ether.h).
 pub const ETH_ALEN: usize = 6;
 
@@ -413,6 +415,22 @@ pub fn read_mac_addr(io: &dyn ProbeIo) -> [u8; ETH_ALEN] {
     mac[..4].copy_from_slice(&rar_low.to_le_bytes());
     mac[4..].copy_from_slice(&rar_high.to_le_bytes()[..2]);
     mac
+}
+
+/// `e1000e_rar_set_generic` for RAR0.  The two MMIO writes are separated by
+/// the pinned STATUS read flush so a bridge cannot combine them into a bad
+/// burst write.  A zero address leaves `RAH_AV` clear; any nonzero address
+/// sets it.
+pub fn write_mac_addr(io: &mut dyn ProbeIo, address: &[u8; ETH_ALEN]) {
+    let rar_low = u32::from_le_bytes(address[..4].try_into().unwrap());
+    let mut rar_high = u32::from(address[4]) | (u32::from(address[5]) << 8);
+    if rar_low != 0 || rar_high != 0 {
+        rar_high |= E1000_RAH_AV;
+    }
+    io.mmio_write(E1000_RAL, rar_low);
+    let _ = io.mmio_read(E1000_STATUS);
+    io.mmio_write(E1000_RAH, rar_high);
+    let _ = io.mmio_read(E1000_STATUS);
 }
 
 fn append_dec(buf: &mut [u8; 128], n: &mut usize, v: u32) {

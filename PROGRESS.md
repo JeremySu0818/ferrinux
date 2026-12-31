@@ -18,11 +18,11 @@ general LSM/audit, runtime NPROC/sysctl, and runtime/SMP parity remain open.
 Busy-poll/SO_MARK/SO_SNDBUFFORCE: `4a7971d3…`/`260f0091…`/`4a4b7392…`;
 matrix 20/20 (workspace 2434).
 
-Route/deferred image `5b36a0fb…` implements dynamic RTM_SETLINK/ACK storage,
-MAC/XDP warnings, deferred printk, and real `nanosleep`; differentials/2444
-tests/matrix `5b4612a639bd` (20/20) pass (evidence
-`docs/evidence/smp-locking/route-deferred-20261231/`). RAR0/MMIO and broader
-route/scheduler/SMP gates remain open.
+Route/deferred `5b36a0fb…` and RAR0 `49681702…` implement dynamic
+RTM_SETLINK/ACK, deferred printk, real `nanosleep`, and RAR0 write/readback.
+RAR0 has a 13-line DIFF-PASS, workspace 2468 tests, and matrix 20/20. Evidence:
+`docs/evidence/smp-locking/route-rar0-20261231/`. Broader route/scheduler/SMP
+gates remain open.
 
 Earlier netlink/MPC/allocator units and `krealloc` remain partial. Open: CRNG,
 allocation/RCU, socket/sysfs, sysctls/qdisc, SMP/IRQ/online, MADT IRQ0,

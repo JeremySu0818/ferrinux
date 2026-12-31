@@ -1,7 +1,10 @@
 # Deferred net_ratelimit reset logging
 
 Status: bounded route producer and deferred reset path implemented and
-differentially verified on image `5b36a0fb…`; general console offload, IRQ
+differentially verified on image `5b36a0fb…`. The RAR0 candidate on image
+`49681702…` passes `xtask verify`, workspace 2468 tests (job `60bff07f4116`),
+and a 13-line live DIFF-PASS with matching QEMU-monitor RAR0 readback; standard
+Q35 matrix job `d18dc867dc73` passed 20/20 with all boots on attempt 1. General console offload, IRQ
 contention, scheduler, route, and SMP parity remain open.
 
 ## Implemented producer and ownership
@@ -30,6 +33,13 @@ jiffies or clock value is synthesized.
 
 ## Evidence
 
+- Current RAR0 candidate: focused RAR register tests pass 2/2 and route tests
+  pass 9/9 in debug and release, with Clippy and formatting checks clean.
+  Workspace job `60bff07f4116` passed **2,468 tests** with zero failures or
+  ignored cases. Build job `68016b8cb383` produced image `49681702…` and passed
+  `xtask verify`. Live probe jobs `870850365bac` and `70bd85c1b5f2` produced a
+  **13-line DIFF-PASS** and identical QEMU-monitor RAR0 values (`RAL=0x00000002`,
+  `RAH=0x80004200`); standard Q35 matrix job `d18dc867dc73` passed 20/20 with all boots on attempt 1.
 - Final image `5b36a0fb0eea4b28d05c8d2871732a4041cf333fe37304da047c69a176d2d1d6`
   passed `xtask verify`; build job `ad669a31a879` passed and was acknowledged
   after raw-log and input-identity review.
@@ -54,11 +64,20 @@ interrupt-disabled timeout attempt are under
 
 ## Remaining boundaries
 
-The registry models route-visible device state, not RAR0/MMIO programming or
-route-cache/TX-queue reset.  Live Intel MTU ranges and other route attributes,
+The registry models route-visible device state. The current candidate adds an
+optional route-MAC writer for the probed Intel ifindex: it validates the request,
+writes RAR0 through the existing BAR0 `ProbeIo` adapter, reads the address back,
+and publishes the registry only after a successful matching readback. Other
+ifindices retain registry-only behavior. Writer errors and readback mismatches
+preserve the previous registry address.
+
+Live Intel MTU ranges and other route attributes, route-cache/TX-queue reset,
 XDP program attachment, extended-ACK producer messages, mixed kernel-ACK/user
-datagram ordering, and general route operations remain open.  The event adapter
-runs after the send syscall rather than reproducing every console-offload and
-IRQ-contention interleaving.  `nanosleep` is a bounded jiffies spin, not a
-hrtimer/scheduler implementation.  Full RCU/IRQ/online/SMP parity, user
-namespaces, LSM/audit, and the other pre-existing foundation gates remain open.
+datagram ordering, and general route operations remain open. The live
+differential covers one valid MAC transition and its monitor readback; it does
+not establish route-cache/TX reset, other RAR entries, or general hardware
+parity. The event adapter runs after the send syscall rather than reproducing every
+console-offload and IRQ-contention interleaving. `nanosleep` is a bounded
+jiffies spin, not a hrtimer/scheduler implementation. Full RCU/IRQ/online/SMP
+parity, user namespaces, LSM/audit, and the other pre-existing foundation gates
+remain open.

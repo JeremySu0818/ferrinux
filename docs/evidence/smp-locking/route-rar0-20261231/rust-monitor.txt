@@ -1,0 +1,4 @@
+QEMU 11.1.4 monitor - type 'help' for more information
+(qemu) x[K[Dxp[K[D[Dxp [K[D[D[Dxp /[K[D[D[D[Dxp /2[K[D[D[D[D[Dxp /2w[K[D[D[D[D[D[Dxp /2wx[K[D[D[D[D[D[D[Dxp /2wx [K[D[D[D[D[D[D[D[Dxp /2wx 0[K[D[D[D[D[D[D[D[D[Dxp /2wx 0x[K[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xf[K[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfe[K[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb[K[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb8[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb85[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb854[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb8540[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /2wx 0xfeb85400[K
+feb85400: 0x00000002 0x80004200
+(qemu) 

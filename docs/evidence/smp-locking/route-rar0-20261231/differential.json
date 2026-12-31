@@ -1,0 +1,16 @@
+{
+  "reference_job": "870850365bac",
+  "rust_job": "70bd85c1b5f2",
+  "normalized_lines": 13,
+  "equal": true,
+  "reference_sha256": "a85f77fbacb5b78bd237ab94450d946a726e0b28149a341ab1ba524c960621a5",
+  "rust_sha256": "802d5cb63611e730d257136a713c46d6f0d72eb1260d8ccd99459324194d8e10",
+  "reference_monitor_sha256": "f2abb7706979095e4d42c0f4f7ef3800bdcbd393688b25aa0455638830156548",
+  "rust_monitor_sha256": "f2abb7706979095e4d42c0f4f7ef3800bdcbd393688b25aa0455638830156548",
+  "image_sha256": "496817026e1f4330869815cd207aeb3b68e1042006b896f50a04ab404f144d30",
+  "initramfs_sha256": "1baafaa6cabbd294cb0f195e1a1baa9a106c37c90c7c3ef5109913695d400317",
+  "rar0": {
+    "ral": "0x00000002",
+    "rah": "0x80004200"
+  }
+}

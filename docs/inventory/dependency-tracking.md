@@ -105,6 +105,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `task`, and `smp` remain `recheck`: mixed-queue ordering, hrtimer scheduling,
   console-offload/IRQ interleaving, and full RCU/IRQ/online/SMP parity are not
   closed by this bounded evidence.
+- The RAR0 candidate adds an optional route-MAC writer for the probed Intel
+  ifindex, with validation, BAR0 MMIO writes, readback verification, and
+  failure-preserving registry publication. Image `49681702…` passes `xtask
+  verify`, workspace job `60bff07f4116` with 2,468 tests, and a 13-line live
+  DIFF-PASS with identical QEMU-monitor RAR0 values; standard Q35 matrix job
+  `d18dc867dc73` passed 20/20 with all boots on attempt 1. Route-cache/TX reset, other RAR entries, live Intel
+  MTU ranges, broader route operations, and full RCU/IRQ/online/SMP parity remain
+  open. Evidence: `docs/evidence/smp-locking/route-rar0-20261231/`.
 - The `setreuid` prerequisite unit adds dynamic user/ucount ownership,
   prepared-credential commit/abort, commoncap/SELinux prepare and fix hooks,
   syscall 113, and fail-closed handling for unpublished task slots. Initial
