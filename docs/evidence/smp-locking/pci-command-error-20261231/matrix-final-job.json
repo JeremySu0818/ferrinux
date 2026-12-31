@@ -1,0 +1,23 @@
+{
+  "id": "6c3ab71b8a7a",
+  "state": "passed",
+  "started": 1798692493.5177395,
+  "head": "e29e2b8ff7b74f4ac68c5938407006282b8ca515",
+  "snapshot": "live",
+  "why": "Run PCI command error Q35 matrix",
+  "work": "Prepare the bounded differential record and inspect the payload probe while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-command-error-20261231-qemu bash tools/tests/run_matrix.sh pci-command-error-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-command-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1656685,
+  "exit": 0,
+  "ended": 1798692508.7943325,
+  "delivered_at": 1798692509.0019722
+}

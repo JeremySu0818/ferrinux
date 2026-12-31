@@ -1,0 +1,23 @@
+{
+  "id": "0740fb64db8d",
+  "state": "passed",
+  "started": 1798692469.5697646,
+  "head": "e29e2b8ff7b74f4ac68c5938407006282b8ca515",
+  "snapshot": "live",
+  "why": "Run PCI command error workspace gate",
+  "work": "Inspect Rust payload symbols for the matching fault-injection probe",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-command-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-command-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1652413,
+  "exit": 0,
+  "ended": 1798692479.4284713,
+  "delivered_at": 1798692479.5740793
+}

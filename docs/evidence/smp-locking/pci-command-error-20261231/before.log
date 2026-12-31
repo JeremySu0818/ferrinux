@@ -1,0 +1,24 @@
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/debug/deps/pci-b7fb6b7406375e59)
+
+running 1 test
+test probe::tests::command_read_error_preserves_decode_restore_writes ... FAILED
+
+failures:
+
+---- probe::tests::command_read_error_preserves_decode_restore_writes stdout ----
+
+thread 'probe::tests::command_read_error_preserves_decode_restore_writes' (1650463) panicked at drivers/pci/src/probe.rs:2725:9:
+assertion `left == right` failed
+  left: []
+ right: [65532, 65535]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    probe::tests::command_read_error_preserves_decode_restore_writes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p pci --lib`

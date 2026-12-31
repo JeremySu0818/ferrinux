@@ -75,6 +75,9 @@
 
 #![no_std]
 
+#[cfg(test)]
+extern crate std;
+
 pub mod direct;
 pub mod irq;
 pub mod mmcfg;

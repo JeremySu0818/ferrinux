@@ -287,6 +287,11 @@ pub fn pcibus_class_init(model: &mut DeviceModel, tab: &mut KobjectTable) -> i32
 
 const PCIBIOS_BAD_REGISTER_NUMBER: i32 = 0x87;
 
+#[cfg(test)]
+std::thread_local! {
+    static FAIL_COMMAND_READ: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
 fn config_aligned(reg: u32, len: u8) -> bool {
     matches!(len, 1 | 2 | 4) && reg & (u32::from(len) - 1) == 0
 }
@@ -299,6 +304,16 @@ pub fn cfg_read(t: &PciTable, io: &PciIo, bus: u32, devfn: u32, reg: u32, len: u
     if !config_aligned(reg, len) {
         // The C wrapper leaves its out parameter untouched in this case.
         return (PCIBIOS_BAD_REGISTER_NUMBER, 0);
+    }
+    #[cfg(test)]
+    if reg == u32::from(PCI_COMMAND) && len == 2 && FAIL_COMMAND_READ.with(|flag| flag.get()) {
+        // Test-only fault injection at the same wrapper boundary as the
+        // pinned gdb probe. The wrapper publishes the width-specific error
+        // response even though the raw operation failed.
+        return (
+            crate::PCIBIOS_DEVICE_NOT_FOUND,
+            u32::MAX >> (32 - u32::from(len) * 8),
+        );
     }
     let (rc, data) = match t.raw_pci_ops {
         RawOps::Conf1 => direct::conf1_read(io, 0, bus, devfn, reg, len),
@@ -1215,8 +1230,10 @@ fn pci_read_bases(
     devfn: u8,
 ) {
     // :341-349 the "No printks while decoding is disabled" wrap.
-    let (rc, cmd) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
-    let cmd = if rc == 0 { cmd as u16 } else { 0 };
+    let (_, cmd) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
+    // pci_read_bases ignores the read result. The wrapper has already
+    // published PCI_ERROR_RESPONSE, which must drive both decode writes.
+    let cmd = cmd as u16;
     if cmd & PCI_COMMAND_DECODE_ENABLE != 0 {
         cfg_write(
             t,
@@ -2654,5 +2671,56 @@ pub fn pcibios_resource_survey_bus(
     pcibios_resource_survey(o, t, tree, io, bus);
     if t.pci_probe & crate::PCI_ASSIGN_ROMS == 0 {
         pcibios_allocate_rom_resources(o, t, tree);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::vec::Vec;
+
+    std::thread_local! {
+        static COMMAND_WRITES: RefCell<Vec<u32>> = RefCell::new(Vec::new());
+    }
+
+    fn conf2_in(port: u16, len: u8) -> u32 {
+        // devfn 0x08 maps to Conf2 device 1; PCI_COMMAND is port 0xc104.
+        if port == 0xc104 && len == 2 {
+            0x0007 // IO | MEM | BUS MASTER
+        } else {
+            0
+        }
+    }
+
+    fn conf2_out(port: u16, _len: u8, value: u32) {
+        if port == 0xc104 {
+            COMMAND_WRITES.with(|writes| writes.borrow_mut().push(value));
+        }
+    }
+
+    fn run_command_case(fault: bool) -> Vec<u32> {
+        COMMAND_WRITES.with(|writes| writes.borrow_mut().clear());
+        FAIL_COMMAND_READ.with(|flag| flag.set(fault));
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut objects = PciObjects::NEW;
+        let mut tree = ResourceTree::NEW;
+        let io = PciIo {
+            rin: conf2_in,
+            rout: conf2_out,
+        };
+        pci_read_bases(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
+        FAIL_COMMAND_READ.with(|flag| flag.set(false));
+        COMMAND_WRITES.with(|writes| writes.borrow().clone())
+    }
+
+    #[test]
+    fn command_read_error_preserves_decode_restore_writes() {
+        let normal = run_command_case(false);
+        assert_eq!(normal.as_slice(), &[0x0004, 0x0007]);
+
+        let error = run_command_case(true);
+        assert_eq!(error.as_slice(), &[0xfffc, 0xffff]);
     }
 }

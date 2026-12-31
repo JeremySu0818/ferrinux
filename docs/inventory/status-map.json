@@ -152,6 +152,7 @@
         "docs/evidence/smp-locking/review-85-20261230/",
         "docs/evidence/smp-locking/review-85-20261230/RUN-mode.log.gz",
         "docs/evidence/smp-locking/pci-uevent-20261230/",
+        "docs/evidence/smp-locking/pci-command-error-20261231/",
         "docs/evidence/smp-locking/kobject-link-20261231/"
       ]
     },
@@ -193,7 +194,8 @@
         "docs/evidence/smp-locking/netlink-scm-20261231/",
         "docs/evidence/smp-locking/netlink-pacing-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/",
-        "docs/evidence/smp-locking/pci-uevent-20261230/"
+        "docs/evidence/smp-locking/pci-uevent-20261230/",
+        "docs/evidence/smp-locking/pci-command-error-20261231/"
       ]
     },
     "security": {
@@ -281,6 +283,7 @@
         "docs/evidence/smp-locking/netlink-uevent-20261230/",
         "docs/evidence/smp-locking/review-85-20261230/",
         "docs/evidence/smp-locking/pci-uevent-20261230/",
+        "docs/evidence/smp-locking/pci-command-error-20261231/",
         "docs/evidence/smp-locking/review-85-20261230/RUN-slub.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-rcu.log.gz",
         "docs/evidence/smp-locking/review-85-20261230/RUN-acpi-tty.log.gz",

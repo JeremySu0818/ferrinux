@@ -33,9 +33,16 @@ regression changed the size from `0` to `0xffffffff`. Workspace job
 passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-bar-sizing-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, the separate
-`PCI_COMMAND` decode-error variant, other configuration-read error variants,
-CPU/auxiliary and multi-ID ACPI/OF MODALIAS,
+Command-decode follow-up: the bounded `pci_read_bases` `PCI_COMMAND` read-error
+path is corrected on image `adc4d57a…`. The pinned gdb probe observed the
+`0xfffc` decode-disable and `0xffff` restore writes with `PCI_SETUP_RC=0`; the
+Rust regression observes the same writes and retains its pre-fix empty-write
+failure. Workspace job `0740fb64db8d` passed 2,486 tests, and final Q35 matrix
+job `6c3ab71b8a7a` passed 20/20 with no retries. Evidence:
+`docs/evidence/smp-locking/pci-command-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, other
+configuration-read error variants, CPU/auxiliary and multi-ID ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,
 listener teardown, allocation-failure injection, and full RCU/IRQ/online,

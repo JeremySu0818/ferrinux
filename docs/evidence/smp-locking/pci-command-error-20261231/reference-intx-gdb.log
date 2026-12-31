@@ -1,0 +1,38 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8194a417
+Breakpoint 2 at 0xffffffff81945ff0
+Breakpoint 3 at 0xffffffff81945e80
+PCI_COMMAND_READ rcx=0xffffc900000139b0 esi=0xf8 edx=0x4
+#0  0xffffffff81945e80 in pci_bus_read_config_word ()
+#1  0xffffffff81223bdc in pci_setup_device[cold] ()
+#2  0x00000000000000f8 in ?? ()
+#3  0xffff00008155c550 in ?? ()
+PCI_COMMAND_WRITE rcx=0xfbff cx=0xfffffffffffffbff esi=0xf8 edx=0x4
+#0  0xffffffff81945ff0 in pci_bus_write_config_word ()
+#1  0xffffffff81223bf7 in pci_setup_device[cold] ()
+#2  0x000000000000fbff in ?? ()
+#3  0xffff00008155c550 in ?? ()
+PCI_COMMAND_WRITE rcx=0xffff cx=0xffffffffffffffff esi=0xf8 edx=0x4
+#0  0xffffffff81945ff0 in pci_bus_write_config_word ()
+#1  0xffffffff81223c1b in pci_setup_device[cold] ()
+#2  0x000000000000fbff in ?? ()
+#3  0xffff00008155c550 in ?? ()
+PCI_COMMAND_WRITE rcx=0x504 cx=0x504 esi=0xf8 edx=0x4
+#0  0xffffffff81945ff0 in pci_bus_write_config_word ()
+#1  0xffffffff81224428 in pci_setup_device[cold] ()
+#2  0x000000000000fbff in ?? ()
+#3  0x050700008155c550 in ?? ()
+PCI_COMMAND_WRITE rcx=0x507 cx=0x507 esi=0xf8 edx=0x4
+#0  0xffffffff81945ff0 in pci_bus_write_config_word ()
+#1  0xffffffff81224454 in pci_setup_device[cold] ()
+#2  0x0000000000000014 in ?? ()
+#3  0x050700008155c550 in ?? ()
+PCI_SETUP_RC=0
+[Inferior 1 (process 1) killed]

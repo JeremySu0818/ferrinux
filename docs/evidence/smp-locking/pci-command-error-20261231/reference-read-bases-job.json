@@ -1,0 +1,23 @@
+{
+  "id": "dd4141c5f001",
+  "state": "failed",
+  "started": 1798692362.6214113,
+  "head": "e29e2b8ff7b74f4ac68c5938407006282b8ca515",
+  "snapshot": "live",
+  "why": "Probe pinned pci_read_bases command error",
+  "work": "Prepare a third-command-read gdb probe while the reference VM is stopped",
+  "resume": "Verify the exact decode disable/restore values and PCI_SETUP_RC, then preserve the raw evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-command-reference3-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-command-reference3 --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-command-reference3-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1649528,
+  "exit": 4,
+  "ended": 1798692366.8128428,
+  "delivered_at": 1798692367.0121436
+}
