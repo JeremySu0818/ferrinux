@@ -70,6 +70,9 @@ Still open:
    including unwinding and nested guard order. Preserve the documented unsafe
    invariants and add compile-fail coverage where safe callers could violate them.
 3. Real SMP scheduling, IRQ interleaving, CPU migration/hotplug, and direct
-   pinned-C differential execution remain unverified. Serialized fixtures do not close those gates.
+   pinned-C differential execution remain unverified. The current initramfs only
+   reports `uname` and shuts down; a live concurrent allocator workload is
+   required before that differential can run. Serialized fixtures do not close
+   those gates.
 4. The separate VMA, pool, `krealloc`, public-bulk remainder, and prefill/Maple
    Tree obligations remain open independently of this lock repair.

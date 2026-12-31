@@ -15,7 +15,7 @@ TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35
 
 Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
 
-Shared lock: 3cb55923… Q35 OK; evidence
+Shared lock: SMP blocked; evidence lock
 Task RCU `7f57e272…`: active_task_ids, workspace e374a1f4b3ce (2619), Q35 7c3e52b3a3df 20/20.
 Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
 Interface review routing: 5fb52d65429f (42 tool tests).
