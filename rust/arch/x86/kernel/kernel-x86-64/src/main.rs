@@ -302,57 +302,60 @@ hang64:
     hlt
     jmp     hang64
 
-    # ---- Syscall entry (arch/x86/entry/syscall_64.c) ----
-    # `syscall` clobbers rcx (user rip) and r11 (rflags);
-    # save them plus the args, switch to the kernel
-    # syscall stack, build [nr, a1..a6] and dispatch.
+    # entry_SYSCALL_64: the BSP owns sp2 until the saved user rsp
+    # reaches pt_regs. No user stack memory is accessed by the stub.
     .globl syscall_entry
 syscall_entry:
-    push %r11
-    push %rcx
-    push %r9
-    push %r8
-    mov %rsp, syscall_saved_rsp(%rip)
+    movq %rsp, {tss}+{sp2}(%rip)
     movabsq $syscall_stack_top, %rsp
-    push %r9
-    push %r8
-    push %r10
-    push %rdx
-    push %rsi
-    push %rdi
-    push %rax
-    mov %rsp, %rdi
+    pushq $0x2b
+    pushq {tss}+{sp2}(%rip)
+    pushq %r11
+    pushq $0x33
+    pushq %rcx
+    pushq %rax
+    pushq %rdi
+    pushq %rsi
+    pushq %rdx
+    pushq %rcx
+    pushq $-{enosys}
+    pushq %r8
+    pushq %r9
+    pushq %r10
+    pushq %r11
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, %rdi
+    subq $8, %rsp                 # align for the Rust call
     call syscall_dispatch_struct
-    # Keep the dispatcher's return value in rax while restoring the
-    # caller-saved argument registers.  The saved array is [nr, rdi, rsi,
-    # rdx, r10, r8, r9]; r8/r9 are restored from the user frame below.
     addq $8, %rsp
-    pop %rdi
-    pop %rsi
-    pop %rdx
-    pop %r10
-    addq $16, %rsp
-    mov syscall_saved_rsp(%rip), %rsp
-    pop %r8
-    pop %r9
-    pop %rcx
-    pop %r11
-    # FMASK clears IF on syscall entry. Preserve the user's IF here:
-    # CPL3 interrupts use TSS.rsp0, not the user stack.
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rax
+    popq %rcx
+    popq %rdx
+    popq %rsi
+    popq %rdi
+    movq 32(%rsp), %rsp          # orig_ax, ip, cs, flags, sp
     sysretq
 
     .section .bss, "aw", @nobits
-    .balign 16
+    .balign 4096
 syscall_stack:
-    .fill   8192, 0, 0
-    .globl  syscall_stack_top
+    .zero 16384                   # THREAD_SIZE, x86-64 without KASAN
 syscall_stack_top:
-    # Saved user-frame rsp slot: ABOVE the stack top so the
-    # argument pushes (which grow down from the top) can
-    # never overwrite it.
-    .balign 16
-syscall_saved_rsp:
-    .quad   0
 
     .section .entry64, "ax"
     .code64
@@ -732,7 +735,10 @@ f21_trampoline_pgtable:
     .quad   0
     .globl  f21_trampoline_end
 f21_trampoline_end:
-"#
+"#,
+    tss = sym HW_TSS,
+    sp2 = const idt::tss::SP2,
+    enosys = const kernel_syscall::ENOSYS,
 );
 
 // ---- F.7a/F.7c: the IDT entry stubs (the gate TARGETS) ----
@@ -4786,10 +4792,6 @@ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
 extern "C" {
     static __per_cpu_start: u8;
     static __per_cpu_end: u8;
-    /// The `syscall_entry` stub's saved user-rsp slot (global_asm .bss),
-    /// used by the assembly to restore the user frame before sysretq.
-    #[allow(dead_code)] // referenced by global_asm, not by Rust code
-    static syscall_saved_rsp: u64;
 }
 
 unsafe fn rd8(a: usize) -> u8 {
@@ -24061,6 +24063,22 @@ fn f5_panic_delay(timeout: i32) {
     }
 }
 
+fn panic_reboot_if_requested() {
+    // SAFETY: the parser's sole boot-time writer completed before console_init.
+    let timeout = unsafe { *core::ptr::addr_of!(F5_PANIC_TIMEOUT) };
+    if timeout > 0 {
+        record_emerg(|co| {
+            co.bytes(b"Rebooting in ");
+            co.dec_signed(timeout);
+            co.bytes(b" seconds..");
+        });
+        f5_panic_delay(timeout);
+    }
+    if timeout != 0 {
+        f5_emergency_restart();
+    }
+}
+
 /// The deferred `panic_later` check immediately after `console_init()`.
 fn f5_check_panic_later() {
     let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
@@ -24080,19 +24098,7 @@ fn f5_check_panic_later() {
         co.bytes(&bytes[..len]);
         co.bytes(b"'");
     });
-    // SAFETY: the parser's sole boot-time writer completed before console_init.
-    let timeout = unsafe { *core::ptr::addr_of!(F5_PANIC_TIMEOUT) };
-    if timeout > 0 {
-        record_emerg(|co| {
-            co.bytes(b"Rebooting in ");
-            co.dec_signed(timeout);
-            co.bytes(b" seconds..");
-        });
-        f5_panic_delay(timeout);
-    }
-    if timeout != 0 {
-        f5_emergency_restart();
-    }
+    panic_reboot_if_requested();
     record_emerg(|co| {
         co.bytes(b"---[ end Kernel panic - not syncing: Too many boot ");
         co.bytes(later.kind.name_bytes());
@@ -41524,24 +41530,40 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         0
     }
     fn exit(&mut self, code: u64) -> ! {
-        // `do_exit` on global init (kernel/exit.c):
-        // "Attempted to kill init! exitcode=0x%08x".
-        let prefix = b"Attempted to kill init! exitcode=0x";
-        for &c in prefix {
-            serial_putc(c);
-        }
-        let mut v = (code & 0xffff_ffff) as u32;
-        let mut digits = [0u8; 8];
-        for d in digits.iter_mut().rev() {
-            *d = b"0123456789abcdef"[(v & 0xf) as usize];
-            v >>= 4;
-        }
-        for c in digits {
-            serial_putc(c);
-        }
-        serial_putc(b'\n');
-        halt_forever()
+        let decision = task::current_task_mut()
+            .expect("exit requires current")
+            .exit_from_user(code);
+        finish_init_exit(decision)
     }
+
+    fn exit_group(&mut self, code: u64) -> ! {
+        let decision = task::current_task_mut()
+            .expect("exit_group requires current")
+            .do_group_exit(task::signal::sys_exit_code(code));
+        finish_init_exit(decision)
+    }
+}
+
+fn finish_init_exit(decision: task::signal::ExitDecision) -> ! {
+    let task::signal::ExitDecision::GlobalInitPanic(code) = decision else {
+        panic!("non-init exit requires a task reaper");
+    };
+    let reason = |co: &mut ConsoleOut| {
+        co.bytes(b"Kernel panic - not syncing: Attempted to kill init! exitcode=0x");
+        co.hex(u64::from(code as u32), 8);
+    };
+    record_emerg(reason);
+    printk_trigger_flush();
+    uart_drain();
+    panic_reboot_if_requested();
+    record_emerg(|co| {
+        co.bytes(b"---[ end ");
+        reason(co);
+        co.bytes(b" ]---");
+    });
+    printk_trigger_flush();
+    uart_drain();
+    halt_forever()
 }
 
 extern "C" {
@@ -41553,22 +41575,31 @@ extern "C" {
     fn reload_cr3();
 }
 
-/// `syscall_dispatch_struct` (called from syscall_entry):
-/// args are [nr, a1..a6] on the kernel syscall stack.
+/// # Safety
+/// The BSP entry stub supplies exclusive access to a complete, aligned
+/// x86-64 pt_regs frame on its kernel stack for the duration of this call.
 #[no_mangle]
-pub unsafe extern "C" fn syscall_dispatch_struct(args: *const [u64; 7]) -> i64 {
-    // SAFETY: the stub built this array on the kernel stack.
-    let a = unsafe { *args };
-    if a[0] == kernel_syscall::SYS_UNAME
-        && !init_user_range(a[1] as usize, kernel_syscall::UTSNAME_SIZE)
+pub unsafe extern "C" fn syscall_dispatch_struct(regs: *mut [u64; 21]) {
+    // SAFETY: all 21 slots are initialized by syscall_entry before the call.
+    let regs = unsafe { &mut *regs };
+    // asm/ptrace.h: ax at 80, orig_ax at 120. The six arguments are
+    // di, si, dx, r10, r8, r9. Preserve orig_ax for the return path.
+    let nr = regs[15] as i32 as u64;
+    let args = [regs[14], regs[13], regs[12], regs[7], regs[9], regs[8]];
+    regs[10] = dispatch_init_syscall(nr, args) as u64;
+}
+
+fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
+    if nr == kernel_syscall::SYS_UNAME
+        && !init_user_range(args[0] as usize, kernel_syscall::UTSNAME_SIZE)
     {
         return -i64::from(kernel_syscall::EFAULT);
     }
     let mut iopl_out = u32::MAX;
     let mut sink = InitSyscallSink::default();
     let rc = kernel_syscall::dispatch_with_fallible_user_write(
-        a[0],
-        [a[1], a[2], a[3], a[4], a[5], a[6]],
+        nr,
+        args,
         &mut sink,
         &mut |p, bytes| {
             if !access_ok(p as usize, bytes.len()) || !init_user_range(p as usize, bytes.len()) {
@@ -42035,7 +42066,9 @@ fn exec_init_file<'a>(
     // (0x33) and 0x08 for user DS (0x2b), matching the GDT above.
     wrmsr(0xc000_0081, (0x23u64 << 48) | (0x10u64 << 32));
     wrmsr(0xc000_0082, syscall_entry as usize as u64);
-    wrmsr(0xc000_0084, 0x200);
+    // idt_syscall_init masks CF/PF/AF/ZF/SF/TF/IF/DF/OF/IOPL/NT/RF/AC/ID
+    // on entry. The original flags remain in r11 for SYSRET.
+    wrmsr(0xc000_0084, 0x25_7fd5);
     // Reload the payload GDT (entry32 never ran — the
     // decompressor hands off to entry64 with its stub
     // GDT loaded), then far jump to ring 3.

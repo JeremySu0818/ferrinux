@@ -180,3 +180,23 @@ fn group_exit_replaces_unkillable_flag() {
     assert_eq!(state.flags(), task::signal::SIGNAL_GROUP_EXIT);
     assert_eq!(flags, PF_EXITING | 8);
 }
+
+#[test]
+fn last_init_thread_publishes_wait_status_before_panic() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for code in [0, 298, u64::MAX] {
+        task::boot_task_pool(1);
+        task::create_init_task().unwrap();
+        let mut task = task::current_task_mut().unwrap();
+        let status = ((code & 255) << 8) as i32;
+        assert_eq!(
+            task.exit_from_user(code),
+            ExitDecision::GlobalInitPanic(status)
+        );
+        assert_eq!(task.signal_state().flags(), task::signal::SIGNAL_GROUP_EXIT);
+        assert_eq!(task.signal_state().group_exit_code(), status);
+        assert_eq!(task.signal_state().exit_code(), 0);
+        assert_eq!(task.flags() & PF_SIGNALED, 0);
+        assert_ne!(task.flags() & PF_EXITING, 0);
+    }
+}

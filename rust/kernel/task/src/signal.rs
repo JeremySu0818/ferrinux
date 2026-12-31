@@ -279,8 +279,18 @@ impl SignalState {
         self.do_exit(code, global_init, task_flags)
     }
 
-    fn do_exit(&mut self, code: i32, global_init: bool, task_flags: &mut u32) -> ExitDecision {
-        // synchronize_group_exit precedes exit_signals.
+    pub(crate) fn do_exit(
+        &mut self,
+        code: i32,
+        global_init: bool,
+        task_flags: &mut u32,
+    ) -> ExitDecision {
+        // synchronize_group_exit precedes exit_signals. The sole thread
+        // always reaches quick_threads == 0, including direct sys_exit.
+        if self.flags & SIGNAL_GROUP_EXIT == 0 {
+            self.flags = SIGNAL_GROUP_EXIT;
+            self.group_exit_code = code;
+        }
         *task_flags |= PF_POSTCOREDUMP;
         *task_flags |= PF_EXITING;
         if global_init {

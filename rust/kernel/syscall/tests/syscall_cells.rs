@@ -284,6 +284,16 @@ fn getpid_and_unknown() {
     };
     assert_eq!(
         dispatch(
+            (1 << 32) | SYS_GETPID,
+            [0; 6],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        1
+    );
+    assert_eq!(
+        dispatch(
             SYS_GETPID,
             [0, 0, 0, 0, 0, 0],
             &mut sink,

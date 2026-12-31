@@ -85,6 +85,7 @@ pub const SYS_GETPID: u64 = 39;
 pub const SYS_IOPL: u64 = 172;
 pub const SYS_IOPERM: u64 = 173;
 pub const SYS_EXIT: u64 = 60;
+pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
@@ -373,6 +374,11 @@ pub trait SyscallSink {
     /// `exit(code)` (kernel/exit.c): the init task
     /// cannot exit; the sink panics / halts.
     fn exit(&mut self, code: u64) -> !;
+
+    /// A single-thread sink may share the final exit decision.
+    fn exit_group(&mut self, code: u64) -> ! {
+        self.exit(code)
+    }
 }
 
 /// Dispatch one syscall. `user_mem` writes uname data
@@ -420,7 +426,8 @@ pub fn dispatch_with_fallible_user_write(
     user_write: &mut dyn FnMut(*mut u8, &[u8]) -> i64,
     iopl_out: &mut u32,
 ) -> i64 {
-    match nr {
+    // entry_SYSCALL_64 sign extends eax before do_syscall_64.
+    match nr as i32 as u64 {
         SYS_READ => sink.read(args[0], args[1] as *mut u8, args[2] as usize),
         SYS_OPEN => sink.open(args[0] as *const u8, args[1], args[2]),
         SYS_STAT => sink.stat(args[0] as *const u8, args[1] as *mut u8),
@@ -529,6 +536,7 @@ pub fn dispatch_with_fallible_user_write(
         }
         SYS_GETSID | SYS_GETPGID => 1,
         SYS_EXIT => sink.exit(args[0]),
+        SYS_EXIT_GROUP => sink.exit_group(args[0]),
         // ioport.c declares unsigned int level and int turn_on. Only
         // from and num consume the full unsigned long register.
         SYS_IOPL => sink.iopl(u64::from(args[0] as u32), iopl_out),

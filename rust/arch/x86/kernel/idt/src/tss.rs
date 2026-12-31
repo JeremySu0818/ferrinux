@@ -25,6 +25,8 @@ pub struct Tss {
     mapall: [u64; WORDS + 1],
 }
 
+/// entry_SYSCALL_64 uses sp2 as scratch before the first push.
+pub const SP2: usize = offset_of!(Tss, hardware) + offset_of!(Hardware, rsp) + 2 * size_of::<u64>();
 const MAP: u16 = offset_of!(Tss, bitmap) as u16;
 const ALL: u16 = offset_of!(Tss, mapall) as u16;
 const INVALID: u16 = ALL + size_of::<[u64; WORDS + 1]>() as u16;
@@ -84,6 +86,7 @@ mod tests {
 
     #[test]
     fn hardware_offsets_include_padding_and_both_extra_words() {
+        assert_eq!(SP2, 20);
         assert_eq!(offset_of!(Hardware, io_map_base), 102);
         assert_eq!(offset_of!(Tss, prev_sequence), 104);
         assert_eq!((MAP, ALL, LIMIT), (120, 8320, 16519));

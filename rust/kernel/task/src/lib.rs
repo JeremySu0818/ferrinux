@@ -760,9 +760,13 @@ impl Task {
             .do_group_exit(code, self.pid == 1, &mut self.flags)
     }
 
-    /// Apply the syscall exit argument conversion before group exit.
+    /// sys_exit enters do_exit directly. The last thread synchronizes group state.
     pub fn exit_from_user(&mut self, error_code: u64) -> signal::ExitDecision {
-        self.do_group_exit(signal::sys_exit_code(error_code))
+        self.signal.do_exit(
+            signal::sys_exit_code(error_code),
+            self.pid == 1,
+            &mut self.flags,
+        )
     }
 
     pub fn signal_state(&self) -> &signal::SignalState {

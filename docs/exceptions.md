@@ -83,8 +83,19 @@ and lock operations. This lets the test observe the arguments and
 reference lifetime at the VFS boundary without changing the pin.
 Only the host probe consumes these fragments.
 
+## E-003 — x86-64 syscall transition
+
+The syscall_entry block in rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+uses global_asm for the stack switch, register frame and SYSRET. Rust
+requires an established stack before entry. The 21-word frame follows
+asm/ptrace.h and calling.h. Only the BSP enters this path. Dispatch and
+exit policy stay in Rust. The syscall-frame-20261231 test uses assembly
+to inspect the red zone before any compiler-generated stack use.
+
 ## Status
 
 | id | component | status |
 |---|---|---|
-| E-001 | x86_64 real-mode/PM/LME boot stubs | implemented; verified in QEMU boot (M-B.1, 2026-12-17) || E-002 | VMA reference driver | host verification only |
+| E-001 | x86_64 real-mode/PM/LME boot stubs | implemented; verified in QEMU boot (M-B.1, 2026-12-17) |
+| E-002 | VMA reference driver | host verification only |
+| E-003 | x86-64 syscall stub | Q35 frame and register tests |

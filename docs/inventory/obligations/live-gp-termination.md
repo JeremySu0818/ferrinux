@@ -47,3 +47,8 @@ group exit through the published init task. The six non-RT synchronous
 numbers each occupy at most one slot. The bounded state cannot represent
 sigqueue allocation failure, realtime multiplicity, traced tasks, shared
 queues or scheduler wakeups. No hardware fault or signal-frame claim follows.
+
+[Syscall exit](../../evidence/smp-locking/syscall-frame-20261231/) now
+reaches the current task and panic restart policy for both x86-64 exit
+calls. The hardware #GP path, full panic trace, general thread groups
+and reaping remain open.

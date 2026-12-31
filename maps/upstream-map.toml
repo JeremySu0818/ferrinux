@@ -534,12 +534,12 @@ evidence = ["rust/kernel/init/tests/initcall_tests.rs (12 cells: PREL32 round-tr
 
 [[unit]]
 id = "x86-syscall-register-abi"
-upstream = ["arch/x86/entry/entry_64.S:49-80,100-166 (64-bit syscall register frame and full user-register restoration on return)"]
+upstream = ["arch/x86/entry/entry_64.S:91-157", "arch/x86/include/asm/ptrace.h:103-165", "kernel/exit.c:877-941,1095-1142", "kernel/panic.c:648-765"]
 symbols = ["entry_SYSCALL_64", "syscall_entry", "syscall_dispatch_struct"]
-rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs (syscall_entry global_asm register save/restore)"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs", "rust/kernel/syscall/src/lib.rs", "rust/kernel/task/src/signal.rs"]
 status = "partial-model (bounded valid-write argument-register preservation is verified; full syscall dispatch, devtmpfs, process address spaces, and SMP remain open)"
 kconfig = ["CONFIG_X86_64"]
-evidence = ["docs/evidence/smp-locking/syscall-register-abi-20261231/"]
+evidence = ["docs/evidence/smp-locking/syscall-register-abi-20261231/", "docs/evidence/smp-locking/syscall-frame-20261231/"]
 
 [[unit]]
 id = "x86-iopl"
