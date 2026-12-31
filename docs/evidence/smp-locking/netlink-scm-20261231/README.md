@@ -41,9 +41,12 @@ and rights. The `0x5a`-filled failed-get buffer remains `0x5a5a5a5a`
 - Workspace job `772fca25463f` passed **2,375 tests** across 392 result groups
   with zero failures or ignored cases and `Exit 0`; its header matches the four
   changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt` preserve
-  the result. Q35 matrix job `11f772e37c5c` passed **20/20 DIFF-PASS** with one
-  attempt per boot on image `4eec840a…`; all eight raw boot logs reached
-  completion without a model panic.
+  the result. Supplemental workspace evidence validation is preserved in
+  `workspace-validation.txt` and `workspace-validation.meta`. Q35 matrix job
+  `11f772e37c5c` passed **20/20 DIFF-PASS** with one attempt per boot on image
+  `4eec840a…`; all eight raw boot logs reached completion without a model panic.
+  Supplemental matrix validation is preserved in `matrix-validation.txt` and
+  `matrix-validation.meta`.
 
 ## Remaining boundary
 
