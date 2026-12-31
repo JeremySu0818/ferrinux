@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/docs/evidence/smp-locking/netlink-devmem-unsupported-20261231/candidate-image.bin (7aacb8bc9397964d3c5484c9ad502af517d83ff409601e04003b8bee34719250)
+# initramfs: /tmp/opencode/devmem-unsupported-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-DEVMEM-UNSUPPORTED:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-31T00:11:53+00:00

@@ -1,0 +1,6 @@
+# workspace exercise: exit 0; 2406 passed; 392 result groups; no detached job ID
+# HEAD and reference pin match the raw log header; staged Rust inputs match its snapshot
+:100644 100644 fe34e29de708dcc5d81c727c31b37d3ca2bd545a 4c5ad4c922dd67db4977173723c7e841bd5fbd1a M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 c968ee52c4faed1a27e98bcda5bb0a26d4b7660d e7bc6c203134558509734c5054085b76428284f8 M	rust/net/core/src/netlink.rs
+:100644 100644 77c6a4999346525745ac6c116b1fb0a75111c717 7f325a8c725678dbc8a69bf26da081458ad5bebf M	rust/net/core/src/uevent.rs
+:100644 100644 06d41fd72d029acd80fca0d909696605c8368531 4d13d1cb3beaa403b428ad47f16c6f29a54ad1b1 M	rust/net/core/tests/userspace_uevent.rs

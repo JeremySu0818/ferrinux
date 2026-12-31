@@ -1451,6 +1451,11 @@ impl NetlinkSockets {
                 }
                 return Err(EOPNOTSUPP);
             }
+            // These options have no generic set/get case in the pinned path;
+            // the common four-byte import still precedes ENOPROTOOPT.
+            crate::netlink::SO_DEVMEM_LINEAR | crate::netlink::SO_DEVMEM_DMABUF => {
+                return Err(ENOPROTOOPT);
+            }
             // CONFIG_PAGE_POOL is enabled, but AF_NETLINK is non-TCP. The
             // pinned helper rejects it before token validation or allocation.
             crate::netlink::SO_DEVMEM_DONTNEED => return Err(EBADF),

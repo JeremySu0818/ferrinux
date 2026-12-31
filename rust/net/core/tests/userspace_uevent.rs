@@ -1394,6 +1394,50 @@ fn incoming_napi_id_defaults_to_zero() {
 }
 
 #[test]
+fn devmem_unsupported_options_preserve_import_errors() {
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL, 7),
+        Ok(())
+    );
+    for optname in [SO_DEVMEM_LINEAR, SO_DEVMEM_DMABUF] {
+        assert_eq!(
+            sockets.user_socket_option(fd, SOL_SOCKET, optname),
+            Err(ENOPROTOOPT)
+        );
+        for value in [0, 1, -1, i32::MAX, i32::MIN] {
+            assert_eq!(
+                sockets.user_set_socket_option(fd, SOL_SOCKET, optname, value),
+                Err(ENOPROTOOPT)
+            );
+        }
+        assert_eq!(
+            sockets.user_set_socket_option(fd, 999, optname, 1),
+            Err(ENOPROTOOPT)
+        );
+        assert_eq!(
+            sockets.user_socket_option(fd, 999, optname),
+            Err(ENOPROTOOPT)
+        );
+    }
+    assert_eq!(
+        sockets.user_set_socket_option(fd, SOL_SOCKET, 999, 1),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, 999),
+        Err(ENOPROTOOPT)
+    );
+    assert_eq!(
+        sockets.user_socket_option(fd, SOL_SOCKET, SO_BUSY_POLL),
+        Ok(7)
+    );
+}
+
+#[test]
 fn unsupported_family_options_preserve_pinned_errors() {
     let (mut sockets, _table) = initialized();
     let fd = sockets

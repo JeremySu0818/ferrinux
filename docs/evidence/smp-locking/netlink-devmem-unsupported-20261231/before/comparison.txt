@@ -1,0 +1,27 @@
+rust missing required fields: SHORT_SET=-22, BAD_SET=-14
+rust missing one option's short/fault case
+--- reference
++++ rust
+@@ -3,8 +3,8 @@
+ CONTROL_SET=0
+ LINEAR=-92
+ SET_VALID=-92
+-SHORT_SET=-22
+-BAD_SET=-14
++SHORT_SET=-92
++BAD_SET=-92
+ NEG_LEN=-22
+ BAD_LEVEL_GET=-92
+ BAD_LEVEL_SET=-92
+@@ -12,8 +12,8 @@
+ UNKNOWN_SET=-92
+ DMABUF=-92
+ SET_VALID=-92
+-SHORT_SET=-22
+-BAD_SET=-14
++SHORT_SET=-92
++BAD_SET=-92
+ NEG_LEN=-22
+ BAD_LEVEL_GET=-92
+ BAD_LEVEL_SET=-92
+

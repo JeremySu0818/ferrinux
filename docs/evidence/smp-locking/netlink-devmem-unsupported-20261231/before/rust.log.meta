@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (43d2512d9f4ea9bfa4a14cfc618d0b15fb70aba705f34843ad8b3cbb88de4098)
+# initramfs: /tmp/opencode/devmem-unsupported-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SO-DEVMEM-UNSUPPORTED:done
+# extra: 
+# qemu_exit=99 timeout=180s
+# date_utc: 2026-12-31T00:10:56+00:00
