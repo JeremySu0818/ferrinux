@@ -1,0 +1,6 @@
+command: env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-syscall-register-abi-20261231-qemu bash tools/tests/run_matrix.sh syscall-register-abi-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+head: eacc9a4f074ae2502d9fe715d3a7e21a52e26760
+reference_pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+image_sha256: 0f4314a6b1563d00777cb7875cafddc55fa725d3781c464f41e07e99b54de100
+staged_rust_input: rust/arch/x86/kernel/kernel-x86-64/src/main.rs@0ed4143925d43b0056e7c7c3ba69d6a4fd130570
+runner_and_golden_inputs: unchanged from HEAD

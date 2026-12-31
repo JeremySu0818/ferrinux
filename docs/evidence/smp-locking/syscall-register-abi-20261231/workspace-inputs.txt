@@ -1,0 +1,8 @@
+raw_log: docs/evidence/smp-locking/syscall-register-abi-20261231/workspace.log.gz
+Base eacc9a4f074ae2502d9fe715d3a7e21a52e26760
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+:100644 100644 cdc1196c72028020a6e80c003aa2d4bd485b2ac2 0ed4143925d43b0056e7c7c3ba69d6a4fd130570 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+
+current_staged_raw:
+:100644 100644 cdc1196c72028020a6e80c003aa2d4bd485b2ac2 0ed4143925d43b0056e7c7c3ba69d6a4fd130570 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+unstaged_or_untracked_rust_tools_tests:

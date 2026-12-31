@@ -1,0 +1,157 @@
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:4252:
+                 co.bytes(b" entries !");
+             });
+         }
+-        memblock::MemblockError::ResizeDisabled { kind } => {
+-            f_memblock_resize_disabled(kind)
++        memblock::MemblockError::ResizeDisabled { kind } => f_memblock_resize_disabled(kind),
++        memblock::MemblockError::ResizeReserveFailed { kind } => f_memblock_resize_bug(kind),
++        memblock::MemblockError::NoRoom => {
++            f_memblock_resize_bug(memblock::RegionListKind::Reserved)
+         }
+-        memblock::MemblockError::ResizeReserveFailed { kind } => {
+-            f_memblock_resize_bug(kind)
+-        }
+-        memblock::MemblockError::NoRoom => f_memblock_resize_bug(memblock::RegionListKind::Reserved),
+     }
+ }
+ 
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:4312:
+ /// Refresh grower pointers from the exact references used by one mutation.
+ /// Reserved-list operations only read `memory`; memory-list ingestion uses the
+ /// mutable-provenance variant below. No pointer is carried between operations.
+-fn f_memblock_prepare_read(
+-    memory: &memblock::RegionList,
+-    reserved: &mut memblock::RegionList,
+-) {
++fn f_memblock_prepare_read(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
+     let state = core::ptr::addr_of_mut!(F_MEMBLOCK_RESIZE_STATE);
+     unsafe {
+         (*state).memory = core::ptr::addr_of!(*memory);
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:5125:
+ }
+ 
+ /// One early diagnostic with the console state at its command-line token.
+-fn record_early(
+-    text: impl FnOnce(&mut ConsoleOut),
+-    level: u8,
+-    cfg: &printk::LogConsoleCfg,
+-) {
++fn record_early(text: impl FnOnce(&mut ConsoleOut), level: u8, cfg: &printk::LogConsoleCfg) {
+     let ts = sched_clock_now();
+     let mut co = ConsoleOut::new();
+     text(&mut co);
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:5378:
+ /// Emit one record with an explicit early-option state snapshot.  The normal
+ /// path uses [`printk_emit`]; the early diagnostic replay uses this variant so
+ /// a warning keeps the loglevel in force at its own token.
+-fn printk_emit_with_cfg(
+-    text: &[u8],
+-    level: u8,
+-    ts_nsec: u64,
+-    cfg: &printk::LogConsoleCfg,
+-) {
++fn printk_emit_with_cfg(text: &[u8], level: u8, ts_nsec: u64, cfg: &printk::LogConsoleCfg) {
+     let _lock = printk_cpu_lock();
+     printk_store_locked(text, level, ts_nsec);
+     printk_flush_locked_with_cfg(cfg);
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:6077:
+ const SNB_IDS: [u16; 7] = [0x0102, 0x0112, 0x0122, 0x0106, 0x0116, 0x0126, 0x010a];
+ const SNB_BAD_PAGES: [u64; 5] = [0x20050000, 0x20110000, 0x20130000, 0x20138000, 0x40004000];
+ 
+-fn mb8_trim_snb_memory(
+-    memory: &memblock::RegionList,
+-    reserved: &mut memblock::RegionList,
+-) {
++fn mb8_trim_snb_memory(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
+     // SAFETY: PCI config ports (0xCF8/0xCFC — QEMU supports word/dword
+     // config accesses; the serial-model size==1 assert is device-
+     // specific). Single-threaded early boot.
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:9876:
+ }
+ 
+ /// M-B.16e era body (`mpparse_find_mptable`, mpparse.c:599-636).
+-fn f16e_find_mptable(
+-    memory: &memblock::RegionList,
+-    reserved: &mut memblock::RegionList,
+-) {
++fn f16e_find_mptable(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
+     if f16e_smp_scan_config(memory, reserved, 0x0, 0x400)
+         || f16e_smp_scan_config(memory, reserved, 639 * 0x400, 0x400)
+         || f16e_smp_scan_config(memory, reserved, 0xF0000, 0x10000)
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:11974:
+ /// `extend_brk` is reserved with `MEMBLOCK_RSRV_KERN`; unused arena capacity
+ /// remains outside the reservation.  Closing the arena prevents a later
+ /// allocation from using storage after its ownership has changed.
+-fn f16e_reserve_brk(
+-    memory: &memblock::RegionList,
+-    reserved: &mut memblock::RegionList,
+-) {
++fn f16e_reserve_brk(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
+     // SAFETY: single-threaded setup_arch owner of all three statics and the
+     // linker symbols, which describe the same dedicated arena.
+     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:17456:
+ /// the merge folds the page into the blanket (add()'s union pass =
+ /// memblock_merge_regions) — C's exact final state. KHO
+ /// (`memblock_clear_kho_scratch`) is out of model. Silent on success.
+-fn f21_reserve_real_mode(
+-    memory: &memblock::RegionList,
+-    reserved: &mut memblock::RegionList,
+-) {
++fn f21_reserve_real_mode(memory: &memblock::RegionList, reserved: &mut memblock::RegionList) {
+     // SAFETY: the blob symbols are the .tramp bounds (same section,
+     // ordered — link.ld `.tramp`); the two memblock RegionLists are
+     // the live mb5c lists at the reservation-phase point, borrowed from the
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:24481:
+     // The memblock MEMORY regions with nids (NUMA_MEMBLKS + the
+     // SRAT single-domain pin: every region is node 0). Iterate directly so a
+     // dynamically grown list does not need a second fixed-capacity array.
+-    let regions = memory_regions
+-        .iter()
+-        .map(|r| (r.base, r.size, 0i32));
++    let regions = memory_regions.iter().map(|r| (r.base, r.size, 0i32));
+     // node_dev_init (node.c:995-1019): panic legs -> print ring +
+     // halt.
+     if base::nodedev::node_dev_init(
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:35803:
+     // an Err here is capacity exhaustion — an out-of-fixture honest
+     // fact, loud rather than a silently unreserved table.
+     acpi_acpica::tbtables::reserve_initial_tables(list, &mut F15Sink, &mut |start, size| {
+-        if f_memblock_add_reserved(memory, reserved, start, size, memblock::MEMBLOCK_NONE).is_err() {
++        if f_memblock_add_reserved(memory, reserved, start, size, memblock::MEMBLOCK_NONE).is_err()
++        {
+             panic_model_f15_tables(b"reserve-noroom", start);
+         }
+     });
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:35987:
+         (*resize_state).reserved = core::ptr::null_mut();
+         (*resize_state).current_limit = u64::MAX;
+         (*resize_state).can_resize = false;
+-        memory.set_grower(
+-            resize_state.cast::<core::ffi::c_void>(),
+-            f_memblock_grow,
+-        );
+-        reserved.set_grower(
+-            resize_state.cast::<core::ffi::c_void>(),
+-            f_memblock_grow,
+-        );
++        memory.set_grower(resize_state.cast::<core::ffi::c_void>(), f_memblock_grow);
++        reserved.set_grower(resize_state.cast::<core::ffi::c_void>(), f_memblock_grow);
+ 
+         // --- early reservations (early_reserve_memory, setup.c:797-827) ---
+         // 64K low (setup.c:819): BIOS-corruption / L1TF guard. Affects the
+Diff in /tmp/opencode/syscall-regs-baseline-eacc9a4f/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:36212:
+                 // memblock_phys_free of the OLD initrd reservation
+                 // (:389; memblock.c:988-1005 early-boot branch =
+                 // memblock_remove_range on the reserved list).
+-                f_memblock_phys_free(&*memory, reserved, ramdisk_image, ramdisk_end - ramdisk_image);
++                f_memblock_phys_free(
++                    &*memory,
++                    reserved,
++                    ramdisk_image,
++                    ramdisk_end - ramdisk_image,
++                );
+             }
+         }
+ 

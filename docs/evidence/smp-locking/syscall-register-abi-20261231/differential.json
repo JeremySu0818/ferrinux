@@ -1,0 +1,46 @@
+{
+  "verdict": "DIFF-PASS for bounded x86-64 syscall argument-register preservation",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "primary_same_input": {
+    "probe_sha256": "c7d4a155a54072dde0ed01ed53d79ef73c433bb3a18c9f4c34195ee110d6e163",
+    "probe_source": "before/syscall_regs_probe.rs",
+    "append": "console=ttyS0 panic=-1",
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "before": {
+      "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+      "candidate_image_sha256": "9110a6b6b7978f791eb040bac5e0a2731e8b1024ac057e17f595632068cac21b",
+      "reference_log": "before/reference.log",
+      "candidate_log": "before/candidate.log",
+      "reference_observed": {"RDI":"0000000000000001","RSI":"00007fff35aa1f1f","RDX":"0000000000000001","R10":"4444444444444444","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"},
+      "candidate_observed": {"RDI":"0000000000000001","RSI":"000000000ffffda0","RDX":"00000000000003f8","R10":"0000000000000001","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"}
+    },
+    "after": {
+      "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+      "candidate_image_sha256": "0f4314a6b1563d00777cb7875cafddc55fa725d3781c464f41e07e99b54de100",
+      "reference_log": "after/legacy/reference.log",
+      "candidate_log": "after/legacy/candidate.log",
+      "reference_observed": {"RDI":"0000000000000001","RSI":"00007fffe1f411ff","RDX":"0000000000000001","R10":"4444444444444444","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"},
+      "candidate_observed": {"RDI":"0000000000000001","RSI":"000000000ffffd9f","RDX":"0000000000000001","R10":"4444444444444444","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"}
+    },
+    "matching_fields_after": ["RDI", "RDX", "R10", "R8", "R9", "RET"],
+    "before_candidate_mismatch": {"RDX":"00000000000003f8","R10":"0000000000000001"},
+    "after_candidate_matches_reference": true
+  },
+  "pointer_control": {
+    "probe_sha256": "4701e802d02151abf6e2e4114849e0fdd6caafb943207d9e54c3d93d29750f77",
+    "reference_log": "after/reference.log",
+    "candidate_log": "after/candidate.log",
+    "reference_observed": {"EXP":"00007fff5993b597","RDI":"0000000000000001","RSI":"00007fff5993b597","RDX":"0000000000000001","R10":"4444444444444444","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"},
+    "candidate_observed": {"EXP":"000000000ffffd77","RDI":"0000000000000001","RSI":"000000000ffffd77","RDX":"0000000000000001","R10":"4444444444444444","R8":"5555555555555555","R9":"6666666666666666","RET":"0000000000000001"},
+    "rsi_equals_exp": {"reference": true, "candidate": true},
+    "all_six_arguments_preserved": true
+  },
+  "limits": [
+    "The primary probe checks the register return ABI for one valid one-byte write; it does not establish complete syscall semantics.",
+    "Absolute RSI and EXP values are per-boot addresses and are not compared across kernels; the pointer control checks equality within each boot.",
+    "Discarded probe attempts under discarded/ are not passing evidence."
+  ]
+}

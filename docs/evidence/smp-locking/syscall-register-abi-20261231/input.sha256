@@ -1,0 +1,3 @@
+0f4314a6b1563d00777cb7875cafddc55fa725d3781c464f41e07e99b54de100  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3  ../ferrinux-ref/initramfs-test.cpio.gz

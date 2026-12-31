@@ -1,0 +1,23 @@
+{
+  "id": "4033634e50fa",
+  "state": "passed",
+  "started": 1798716221.7726223,
+  "head": "eacc9a4f074ae2502d9fe715d3a7e21a52e26760",
+  "snapshot": "live",
+  "why": "Run syscall ABI workspace gate",
+  "work": "Preserve the focused register differential and prepare payload verification",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/syscall-register-abi-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/syscall-regs-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2408709,
+  "exit": 0,
+  "ended": 1798716231.6363633,
+  "delivered_at": 1798716231.8092973
+}

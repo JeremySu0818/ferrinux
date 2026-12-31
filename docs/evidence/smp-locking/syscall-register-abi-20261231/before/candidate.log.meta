@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (9110a6b6b7978f791eb040bac5e0a2731e8b1024ac057e17f595632068cac21b)
+# initramfs: /tmp/opencode/syscall-regs-write-probe2.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1
+# marker: RDI=
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T11:20:59+00:00

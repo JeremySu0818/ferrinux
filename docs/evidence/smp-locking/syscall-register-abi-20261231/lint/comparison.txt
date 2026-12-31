@@ -1,0 +1,9 @@
+target_clippy_current_exit=0
+target_clippy_baseline_exit=0
+current=46 baseline=46
+new_or_increased=[]
+removed_or_decreased=[]
+normalized_fmt_equal=true
+fmt_current_exit=1
+fmt_baseline_exit=1
+host_clippy_exit=101

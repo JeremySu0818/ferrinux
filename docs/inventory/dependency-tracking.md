@@ -1271,6 +1271,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and [shrink evidence](../evidence/cache-shrink/README.md). For the
   `reclaim` / `discard` cycle, sheaf callbacks can bulk-free objects,
   triggering another deferred slab release. Verify both directions.
+- Bounded x86-64 syscall register ABI follow-up on image `0f4314a6…`:
+  `syscall_entry` restores `rdi`, `rsi`, `rdx`, and `r10` while retaining the
+  dispatcher result. The same-input valid-write and pointer-control
+  differentials pass; workspace job `4033634e50fa` passed 2,560 tests and Q35
+  matrix job `9936947cdf74` passed 20/20 with no retries. `dispatch` remains
+  `recheck` for full syscall, devtmpfs, process-address-space, and SMP gates;
+  complete initial-stack auxv/stack randomization also remains open. Evidence:
+  `docs/evidence/smp-locking/syscall-register-abi-20261231/`.
 - [Source comparison and remaining limits](../engineering/dependency-audit.md).
   [Earlier subsystem records](08-functional-obligations.md) remain in scope.
   Promote actionable dependencies as their callers are traced.

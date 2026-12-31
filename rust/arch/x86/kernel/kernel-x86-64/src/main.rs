@@ -323,7 +323,15 @@ syscall_entry:
     push %rax
     mov %rsp, %rdi
     call syscall_dispatch_struct
-    addq $56, %rsp
+    # Keep the dispatcher's return value in rax while restoring the
+    # caller-saved argument registers.  The saved array is [nr, rdi, rsi,
+    # rdx, r10, r8, r9]; r8/r9 are restored from the user frame below.
+    addq $8, %rsp
+    pop %rdi
+    pop %rsi
+    pop %rdx
+    pop %r10
+    addq $16, %rsp
     mov syscall_saved_rsp(%rip), %rsp
     pop %r8
     pop %r9

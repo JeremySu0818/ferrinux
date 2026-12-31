@@ -1,0 +1,23 @@
+{
+  "id": "b013b5e3a348",
+  "state": "passed",
+  "started": 1798716093.2158198,
+  "head": "eacc9a4f074ae2502d9fe715d3a7e21a52e26760",
+  "snapshot": "live",
+  "why": "Build syscall register preservation candidate",
+  "work": "Prepare the focused register differential and inspect payload diagnostics",
+  "resume": "Inspect build exit and image identity, then run the register probe before workspace and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone syscall-regs-20261231 --record /tmp/opencode/build-syscall-regs-20261231.json",
+  "log": "/tmp/opencode/syscall-regs-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2405142,
+  "exit": 0,
+  "ended": 1798716109.763542,
+  "delivered_at": 1798716109.9401324
+}

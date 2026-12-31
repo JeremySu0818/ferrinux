@@ -533,6 +533,15 @@ status = "implemented (F.5/F.5b LIVE: the engine runs at the boot-stream positio
 evidence = ["rust/kernel/init/tests/initcall_tests.rs (12 cells: PREL32 round-trip w/ signed offsets, level-order + names pin, early-only pre_smp walk, slice and intrusive-list blacklist -EPERM + list_empty fast-path no-symbolization, IF-imbalance leg w/ live restore, preempt+irq msgbuf byte order, silent nonzero ret, comma-split incl. empty tokens + capacity overflow, >8-node and non-UTF-8 list coverage, parse-before-walk order)", "docs/evidence/f5-initcall-20261219/", "docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/", "dist/build-record-initcall-blacklist-alloc-final-20261231.json", "docs/evidence/smp-locking/memblock-region-growth-20261231/"]
 
 [[unit]]
+id = "x86-syscall-register-abi"
+upstream = ["arch/x86/entry/entry_64.S:49-80,100-166 (64-bit syscall register frame and full user-register restoration on return)"]
+symbols = ["entry_SYSCALL_64", "syscall_entry", "syscall_dispatch_struct"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs (syscall_entry global_asm register save/restore)"]
+status = "partial-model (bounded valid-write argument-register preservation is verified; full syscall dispatch, devtmpfs, process address spaces, and SMP remain open)"
+kconfig = ["CONFIG_X86_64"]
+evidence = ["docs/evidence/smp-locking/syscall-register-abi-20261231/"]
+
+[[unit]]
 id = "boot-unknown-options"
 upstream = ["init/main.c:198-200 (argv_init/envp_init defaults and panic_later), :500-614 (set_init_arg, unknown_bootoption, init_setup/rdinit_setup), :848-889 (print_unknown_bootoptions), :1036-1049 and :1140-1143 (parse/print/after-dashes and deferred panic order), :1485-1498 (run_init_process argv[0] replacement)", "lib/cmdline.c:248-295 (next_arg destructive tokenization), kernel/params.c:86-99 and :117-212 (parameq/parse_one/parse_args), fs/proc/proc_sysctl.c:1575-1614 (sysctl aliases)", "fs/exec.c:546-595 and :1971-2014 (kernel_execve filename/envp/argv copy order), fs/binfmt_elf.c:164-360 (create_elf_tables pointer layout and STACK_ROUND), include/uapi/linux/binfmts.h:15-16 (argument limits)"]
 symbols = ["argv_init", "envp_init", "unknown_bootoption", "set_init_arg", "print_unknown_bootoptions", "panic_later", "NextArg::remaining", "kernel_execve", "copy_string_kernel", "create_elf_tables", "build_initial_stack", "StackString", "exec_init_file"]
