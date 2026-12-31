@@ -1487,6 +1487,49 @@ impl<'a> BuddyObjModel<'a> {
         self.preflight_split_large_buddy(zone, pfn, order)
     }
 
+    /// Resolve a link for a preflight list operation and check the list
+    /// invariant that the real intrusive links rely on: a page neighbor is a
+    /// buddy head in the same zone, order, and migratetype. Checking only that
+    /// an address names some page would miss cross-list links whose failure is
+    /// exposed by an earlier deletion.
+    fn preflight_resolve_list_slot(
+        &self,
+        addr: u64,
+        head: Slot,
+        owner_pfn: u64,
+    ) -> Result<Slot, BuddyObjError> {
+        let slot = self.resolve_slot(addr, head)?;
+        let Slot::Page(pfn) = slot else {
+            return Ok(slot);
+        };
+        let Slot::Head(_, order, mt) = head else {
+            return Ok(slot);
+        };
+        let page = self
+            .memmap
+            .page(pfn)
+            .ok_or(BuddyObjError::PfnOutOfRange { pfn })?;
+        let owner = self
+            .memmap
+            .page(owner_pfn)
+            .ok_or(BuddyObjError::PfnOutOfRange { pfn: owner_pfn })?;
+        if page.zone_id() != owner.zone_id()
+            || !page.is_buddy()
+            || page.buddy_order() != order as u64
+        {
+            return Err(BuddyObjError::NotOnList { pfn });
+        }
+        let found = self.get_pfnblock_migratetype(pfn);
+        if found != mt {
+            return Err(BuddyObjError::MigratetypeMismatch {
+                pfn,
+                expected: mt,
+                found,
+            });
+        }
+        Ok(slot)
+    }
+
     /// Validate the first buddy deletion without changing its intrusive
     /// list.  This is the read-only counterpart of the migratetype gate and
     /// the two link resolutions in `del_page_from_free_list`.
@@ -1509,8 +1552,8 @@ impl<'a> BuddyObjModel<'a> {
         let entry = Slot::Page(pfn);
         let next = self.read_next(entry);
         let prev = self.read_prev(entry);
-        self.resolve_slot(next, head)?;
-        self.resolve_slot(prev, head)?;
+        self.preflight_resolve_list_slot(next, head, pfn)?;
+        self.preflight_resolve_list_slot(prev, head, pfn)?;
         Ok(())
     }
 
@@ -1606,7 +1649,7 @@ impl<'a> BuddyObjModel<'a> {
         }
         let head = Slot::Head(zone, order as usize, mt);
         let next = self.read_next(head);
-        self.resolve_slot(next, head)?;
+        self.preflight_resolve_list_slot(next, head, pfn)?;
         Ok(())
     }
 

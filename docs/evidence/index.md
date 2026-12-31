@@ -333,6 +333,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [perflib](perflib/README.md)
 - [pipe-error-precedence-20261230](pipe-error-precedence-20261230/README.md)
 - [pipe-fd-rollback-20261230](pipe-fd-rollback-20261230/README.md)
+- [pool-cross-list-preflight-20270101](pool-cross-list-preflight-20270101/README.md)
 - [pool-inuse-20261229](pool-inuse-20261229/README.md)
 - [pool-map-change-final-preflight-20270101](pool-map-change-final-preflight-20270101/README.md)
 - [pool-pcp-preflight-20261230](pool-pcp-preflight-20261230/README.md)

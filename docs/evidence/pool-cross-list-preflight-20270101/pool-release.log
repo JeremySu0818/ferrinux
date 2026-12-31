@@ -1,0 +1,8 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/pool_tests.rs (target/release/deps/pool_tests-b423b7379c4226a6)
+
+running 1 test
+test pool_release_rejects_cross_list_links_before_mutation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+

@@ -254,3 +254,23 @@ intrusive-list recovery, reviewed usemap fault injection, a real production
 teardown caller, consumer-side repaired retry, pinned differential execution,
 and real SMP/hotplug verification remain open. The consuming compatibility
 wrappers still have their documented consume-on-error contract.
+
+## Cross-list link increment — 2027-01-01
+
+A second reachable failure was confirmed through `PoolParts::free_pool_mut`:
+with slab PFN 0, order-0 buddy PFN 1, and order-1 buddy PFN 2, cross-list
+`next`/`prev` links passed the old independent preflight but made the second
+real deletion fail after SLUB and buddy mutations. The pre-fix vmstat loss is
+in `docs/evidence/pool-cross-list-preflight-20270101/regression-before.log`.
+This is a model fail-loud regression for deliberately corrupt metadata, not a
+claim of pinned-C error equivalence: the pinned hardening checks are local,
+while the model's named-head resolver is stricter. The preflight now rejects
+page neighbors that are not buddy heads of the same
+zone, order, and migratetype before mutation; the regression checks preserved
+state and repaired retry. Evidence is in
+`docs/evidence/pool-cross-list-preflight-20270101/`.
+
+This does not close the row. Dynamic recovery after multiple intrusive list
+mutations, nonterminal/multi-chunk map changes, reviewed usemap fault
+injection, a real production teardown caller, consumer-side repaired retry,
+pinned differential execution, and real SMP/hotplug verification remain open.

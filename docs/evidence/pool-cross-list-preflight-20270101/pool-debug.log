@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/pool_tests.rs (target/debug/deps/pool_tests-47e213c5de154ae1)
+
+running 1 test
+test pool_release_rejects_cross_list_links_before_mutation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+

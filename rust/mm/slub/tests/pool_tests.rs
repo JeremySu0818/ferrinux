@@ -777,6 +777,70 @@ fn pool_release_map_change_higher_buddy_control() {
 }
 
 #[test]
+fn pool_release_rejects_cross_list_links_before_mutation() {
+    let mut model = seeded_model();
+    for (order, pfn) in [(0, 0), (0, 1), (1, 2)] {
+        model
+            .oracle_seed_buddy_block(ZONE_DMA, order, MIGRATE_UNMOVABLE as usize, pfn)
+            .unwrap();
+    }
+    let mut pool = new_pool(&mut model);
+    assert_eq!(pool.base_pfn, 0);
+    pool.alloc(&mut model).unwrap();
+    let mut parts = pool.into_parts();
+    let base = parts.base_pfn;
+    let before_free_head = parts.free_head;
+    let before_vmstat = (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b);
+    let before_zone = (
+        model.zones[ZONE_DMA].nr_free_pages,
+        model.zones[ZONE_DMA].free_area[0].nr_free,
+        model.zones[ZONE_DMA].free_area[1].nr_free,
+        model.zones[ZONE_DMA].free_area[2].nr_free,
+    );
+    let saved_next = model.memmap.page(1).unwrap().next;
+    let saved_prev = model.memmap.page(2).unwrap().prev;
+
+    // Each link resolves to an arena page in isolation. The first real
+    // deletion changes page 2's prev link to the order-0 list head, making
+    // the second deletion fail only after the SLUB and buddy mutations.
+    model.memmap.page_mut(1).unwrap().next = model.memmap.list_key_of(2);
+    model.memmap.page_mut(2).unwrap().prev = model.memmap.list_key_of(1);
+
+    assert!(parts.free_pool_mut(&mut model).is_err());
+    assert_eq!(parts.base_pfn, base);
+    assert_eq!(parts.free_head, before_free_head);
+    assert_eq!(
+        (parts.vmstat.reclaimable_b, parts.vmstat.unreclaimable_b),
+        before_vmstat
+    );
+    assert!(slabmem::is_slab(&model, base));
+    assert!(model.memmap.page(1).unwrap().is_buddy());
+    assert_eq!(model.memmap.page(1).unwrap().buddy_order(), 0);
+    assert!(model.memmap.page(2).unwrap().is_buddy());
+    assert_eq!(model.memmap.page(2).unwrap().buddy_order(), 1);
+    assert_eq!(
+        (
+            model.zones[ZONE_DMA].nr_free_pages,
+            model.zones[ZONE_DMA].free_area[0].nr_free,
+            model.zones[ZONE_DMA].free_area[1].nr_free,
+            model.zones[ZONE_DMA].free_area[2].nr_free,
+        ),
+        before_zone
+    );
+
+    // Restore only the two cross-list links and retry the same slab.
+    model.memmap.page_mut(1).unwrap().next = saved_next;
+    model.memmap.page_mut(2).unwrap().prev = saved_prev;
+    parts.free_pool_mut(&mut model).unwrap();
+    assert_eq!(parts.base_pfn, 0);
+    assert_eq!(parts.free_head, -1);
+    assert_eq!(parts.inuse, 0);
+    assert!(!slabmem::is_slab(&model, base));
+    assert!(model.pfn_in_buddy(0).unwrap());
+    assert_eq!(model.memmap.page(0).unwrap().buddy_order(), 2);
+}
+
+#[test]
 fn alloc_write_failure_restores_freelist() {
     let mut model = seeded_model();
     model

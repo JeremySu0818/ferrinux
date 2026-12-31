@@ -161,10 +161,11 @@ dual-error gates open; do not suppress the error or claim rollback.
 
 The 2027-01-01 terminal map-change final-list preflight in
 `docs/evidence/pool-map-change-final-preflight-20270101/` covers one buddy
-failure leg for single-chunk releases. It does not close the large-free
-post-commit matrix above: nonterminal/multi-chunk map changes, later
-intrusive-list recovery, replacement cleanup, and real `krealloc` callers
-remain open.
+failure leg for single-chunk releases. The following cross-list increment in
+`docs/evidence/pool-cross-list-preflight-20270101/` validates neighbor identity
+before mutation. Neither closes the large-free post-commit matrix above:
+nonterminal/multi-chunk map changes, dynamic intrusive-list recovery,
+replacement cleanup, and real `krealloc` callers remain open.
 
 ## Allocation zeroing increment — 2026-12-30 (scratch)
 
