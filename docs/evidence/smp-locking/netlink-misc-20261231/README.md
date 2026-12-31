@@ -36,7 +36,8 @@ large-datagram, and `SO_ERROR` controls. Reference and pre-change logs are in
   `build-validation.txt` and `build-validation.meta`. Workspace job `a97f19b050c5` passed **2,370 tests** across 392 result
   groups with zero failures or ignored cases and `Exit 0`; its header matches
   the four changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt`
-  preserve the result. Matrix job `26bcea1521e5` passed **20/20 DIFF-PASS** with
+  preserve the result. Supplemental workspace evidence validation is preserved in
+  `workspace-validation.txt` and `workspace-validation.meta`. Matrix job `26bcea1521e5` passed **20/20 DIFF-PASS** with
   one attempt per boot on image `bfa97c4e…`; all eight raw boot logs reached
   completion without a model panic.
 
