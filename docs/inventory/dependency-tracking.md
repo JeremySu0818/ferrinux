@@ -815,6 +815,15 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   and other SMP gates stay open; `smp` stays `recheck`.  Evidence:
   `docs/evidence/smp-locking/initrd-scan-20261230/final/` and
   `matrix-consumed-retry/`.
+- The bounded initramfs malformed-boundary follow-up validates all newc header
+  fields, clean EOF, raw/gzip boundary diagnostics, unterminated names, and
+  broken padding while retaining partial extraction state. Final image
+  `2ec22ef8…` passes 20 selected raw/gzip differentials, workspace job
+  `b046b2a6a528` (2,493 tests), and Q35 matrix job `8138ee8c5158` (20/20, no
+  retries). Mid-body/partial-header truncation, trailing junk/concatenated
+  archives, other compression/decompression failures, no-init panic behavior,
+  and full rootfs/general parity remain open. Evidence:
+  `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`.
 - Local commit `ae0ae86b` replaces the Q35-only count/order assertion with
   live index, signature, revision, and flag validation.  Build `d906a9e7e2a6`
   produced image `12db72b5…`; workspace `06474b72b636` passed 2,248 tests and

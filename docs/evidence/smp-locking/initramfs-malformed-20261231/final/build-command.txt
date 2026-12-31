@@ -1,0 +1,7 @@
+Build (from the repository root):
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-malformed-final-20261231 --record build-record-initramfs-malformed-final-20261231.json
+
+Verify the immutable image:
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Image SHA-256: 2ec22ef85367d58205f8b733b30533b12f91fcb844bfda834f380dc7ad2ff50c

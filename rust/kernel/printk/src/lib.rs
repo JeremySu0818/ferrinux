@@ -111,8 +111,10 @@ pub const KERN_WARNING: u8 = 4;
 /// `KERN_NOTICE` severity (the calibrate_delay_direct pr_notice-
 /// style printk arms, init/calibrate.c:101/:140/:146/:166).
 pub const KERN_NOTICE: u8 = 5;
-/// `KERN_ERR` severity (pci-gap pr_err arm).
+/// `KERN_ERR` severity (pci-gap pr_err arm and initramfs name diagnostics).
 pub const KERN_ERR: u8 = 3;
+/// `KERN_EMERG` severity (external initramfs unpack failure).
+pub const KERN_EMERG: u8 = 0;
 
 /// The result of evaluating one `WARN_ON_ONCE` call site.
 ///

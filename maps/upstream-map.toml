@@ -1201,3 +1201,12 @@ symbols = ["acpi_ex_opcode_2A_1T_1R", "acpi_pci_irq_add_prt", "autoconfig_irq"]
 rust = ["rust/drivers/acpi/acpi-parse/src/exec.rs", "rust/drivers/acpi/acpi-parse/src/pci_irq.rs", "rust/drivers/tty/src/serial8250_port.rs", "rust/drivers/base/src/cpudev.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
 status = "partial-model"
 evidence = ["docs/evidence/smp-locking/review-85-20261230/README.md"]
+
+[[unit]]
+id = "initramfs-malformed-boundary"
+upstream = ["init/initramfs.c:197-220,267-460,474-580,721-743", "lib/decompress.c:45-82"]
+symbols = ["parse_cpio_newc", "unpack_initramfs", "InitramfsError", "mb45f_initramfs_keyring_workingset"]
+rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/kernel/printk/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model — bounded newc header/EOF/padding and raw/gzip diagnostics are implemented and verified on image 2ec22ef8…; workspace b046b2a6a528 (2493) and matrix 8138ee8c5158 (20/20) pass"
+deviations = ["Mid-body/partial-header truncation, trailing junk and concatenated archives, zero/oversized name_len, non-regular entries with bodies, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, dynamic storage, and general initramfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-malformed-20261231/final/README.md", "docs/evidence/smp-locking/initramfs-malformed-20261231/final/differential.json", "docs/evidence/smp-locking/initramfs-malformed-20261231/final/matrix-final/"]

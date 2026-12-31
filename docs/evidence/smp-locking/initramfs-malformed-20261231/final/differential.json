@@ -1,0 +1,84 @@
+{
+  "verdict": "DIFF-PASS for 20 bounded raw/gzip initramfs parser and diagnostic cases",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "image_sha256": "2ec22ef85367d58205f8b733b30533b12f91fcb844bfda834f380dc7ad2ff50c",
+  "comparison": "Selected normalized initramfs/name diagnostics, Run /init, panic presence, and orderly-shutdown observations; timestamps and build metadata are not compared.",
+  "groups": [
+    {
+      "name": "raw-core",
+      "count": 6,
+      "tags": ["valid-raw", "truncated-tail", "old-cpio-tail", "damaged-header-tail", "unterminated-name-tail", "bad-magic-tail"],
+      "reference_dir": "reference-raw/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH"
+    },
+    {
+      "name": "raw-unaligned-padding",
+      "count": 3,
+      "tags": ["padding-1", "padding-2", "padding-3"],
+      "reference_dir": "reference-padding-raw/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH: broken padding on both sides"
+    },
+    {
+      "name": "raw-eof-padding-control",
+      "count": 3,
+      "tags": ["eof-padding-1", "eof-padding-2", "eof-padding-3"],
+      "reference_dir": "reference-eof/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH: trailing zero bytes alone are accepted"
+    },
+    {
+      "name": "gzip-core",
+      "count": 4,
+      "tags": ["old-cpio-tail", "bad-magic-tail", "truncated-tail", "unterminated-name-tail"],
+      "reference_dir": "reference-gzip/",
+      "rust_dir": "rust-after-gzip/",
+      "result": "MATCH"
+    },
+    {
+      "name": "gzip-unaligned-padding",
+      "count": 3,
+      "tags": ["padding-1", "padding-2", "padding-3"],
+      "reference_dir": "reference-padding-gzip/",
+      "rust_dir": "rust-after-gzip/",
+      "result": "MATCH: broken padding on both sides"
+    },
+    {
+      "name": "bad-crc-control",
+      "count": 1,
+      "reference_log": "reference-bad-crc.log",
+      "rust_tag": "bad-crc-control",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH: bad data checksum"
+    }
+  ],
+  "workspace": {
+    "job": "b046b2a6a528",
+    "passed": 2493,
+    "groups": 409,
+    "failed": 0,
+    "ignored": 0,
+    "staged_input_identity": true
+  },
+  "matrix": {
+    "job": "8138ee8c5158",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0,
+    "raw_dir": "matrix-final/"
+  },
+  "open_gaps": [
+    "Mid-file-body and partial-header truncation retain different Rust model-panic paths; the reference can reach No working init found or the VFS root panic.",
+    "Zero-only/no-init input has a different later Rust init-absent model panic instead of the reference VFS root panic.",
+    "Trailing junk, concatenated archives, zero/oversized name_len, and non-regular entries with nonempty bodies remain unverified.",
+    "Other compression formats, decompressor failures, and partial-output recovery remain fail-loud/open.",
+    "Full rootfs population, dynamic storage, and general initramfs/log parity remain open."
+  ],
+  "historical_attempt": {
+    "image_sha256": "3b207b550da533a1c00bf26d9565dea3cd86a1bd4608f9935b8105a774a7087c",
+    "workspace_job": "c9636a6348ee",
+    "matrix_job": "280d8e3dee2d",
+    "reason_not_final": "The first candidate accepted unaligned nonzero headers without the pinned broken padding diagnostic."
+  }
+}

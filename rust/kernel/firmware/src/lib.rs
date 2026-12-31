@@ -40,6 +40,64 @@ pub const INITRAMFS_MAX: usize = 65536;
 /// Maximum file-table entries retained.
 pub const FW_TABLE_MAX: usize = 256;
 
+/// The pinned initramfs errors which have an external-initrd diagnostic.
+///
+/// These are parser states, not errno values.  Keeping the state separate from
+/// `EINVAL` lets the boot caller preserve the already extracted files and emit
+/// the same message as `unpack_to_rootfs` instead of collapsing every malformed
+/// archive into one panic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InitramfsError {
+    NoCpioMagic,
+    IncorrectCpioMethod,
+    DamagedHeader,
+    MalformedArchive,
+    BrokenPadding,
+    BadDataChecksum,
+    InvalidMagicAtStart,
+    JunkWithinCompressedArchive,
+}
+
+impl InitramfsError {
+    /// The exact string passed to `error()` in `init/initramfs.c`.
+    pub const fn message(self) -> &'static [u8] {
+        match self {
+            Self::NoCpioMagic => b"no cpio magic",
+            Self::IncorrectCpioMethod => b"incorrect cpio method used: use -H newc option",
+            Self::DamagedHeader => b"damaged header",
+            Self::MalformedArchive => b"malformed archive",
+            Self::BrokenPadding => b"broken padding",
+            Self::BadDataChecksum => b"bad data checksum",
+            Self::InvalidMagicAtStart => b"invalid magic at start of compressed archive",
+            Self::JunkWithinCompressedArchive => b"junk within compressed archive",
+        }
+    }
+}
+
+/// Location of a name which lacks its terminating NUL.
+///
+/// The offset and length refer to the unpacked archive.  No name bytes are
+/// copied into the table, so the archive remains the owner of the diagnostic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InitramfsName {
+    pub offset: usize,
+    pub len: usize,
+    pub symlink: bool,
+}
+
+/// A pinned parser failure and its optional name diagnostic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InitramfsFailure {
+    pub kind: InitramfsError,
+    pub name: Option<InitramfsName>,
+}
+
+impl InitramfsFailure {
+    pub const fn new(kind: InitramfsError) -> Self {
+        Self { kind, name: None }
+    }
+}
+
 /// One newc regular-file entry: `name` (leading `./`
 /// stripped, e.g. `lib/firmware/...`), `offset`/`len`
 /// into the decompressed archive.
@@ -71,6 +129,8 @@ pub struct FwTable {
     pub checksum_error: bool,
     /// Decompressed archive length, retained for partial-extraction consumers.
     pub archive_len: usize,
+    /// The first pinned parser error, including any name diagnostic location.
+    pub failure: Option<InitramfsFailure>,
 }
 
 impl FwTable {
@@ -80,6 +140,7 @@ impl FwTable {
             n_files: 0,
             checksum_error: false,
             archive_len: 0,
+            failure: None,
         }
     }
 
@@ -116,47 +177,149 @@ fn hex_field(data: &[u8], off: usize) -> Result<u32, i32> {
     hex_field_n(data, off, 8)
 }
 
-/// Parse a newc (`070701` or CRC `070702`) cpio archive into the regular
-/// file table (`init/initramfs.c` do_start/do_header
-/// semantics: 110-byte header, hex fields, name NUL-
-/// terminated and 4-byte aligned, data 4-byte aligned).
-/// Directories, symlinks, and device nodes are skipped
-/// (only regular files are firmware candidates). CRC archives verify each
-/// regular file's data checksum before publication. A malformed archive is
-/// `-EINVAL`; a table overflow is `-ENOSPC`.
-pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CpioBoundary {
+    Raw,
+    Compressed,
+}
+
+/// The two-byte formats recognized by `lib/decompress.c`.  They are not
+/// silently treated as an unknown newc header: the current boot model does not
+/// implement those decompressors and must remain fail-loud for them.
+fn has_compression_magic(data: &[u8]) -> bool {
+    data.len() >= 2
+        && matches!(
+            (data[0], data[1]),
+            (0x1f, 0x8b)
+                | (0x1f, 0x9e)
+                | (0x42, 0x5a)
+                | (0x5d, 0x00)
+                | (0xfd, 0x37)
+                | (0x89, 0x4c)
+                | (0x02, 0x21)
+                | (0x28, 0xb5)
+        )
+}
+
+fn fail(table: &mut FwTable, kind: InitramfsError) -> i32 {
+    table.failure = Some(InitramfsFailure::new(kind));
+    table.checksum_error = kind == InitramfsError::BadDataChecksum;
+    EINVAL
+}
+
+fn fail_name(table: &mut FwTable, name: InitramfsName) -> i32 {
+    table.failure = Some(InitramfsFailure {
+        kind: InitramfsError::MalformedArchive,
+        name: Some(name),
+    });
+    table.checksum_error = false;
+    EINVAL
+}
+
+fn parse_cpio_newc_with_boundary(
+    data: &[u8],
+    table: &mut FwTable,
+    boundary: CpioBoundary,
+) -> Result<usize, i32> {
     let mut pos = 0usize;
     let mut count = 0usize;
     table.checksum_error = false;
+    table.failure = None;
     table.archive_len = data.len();
     loop {
-        if pos + 110 > data.len() {
-            return Err(EINVAL);
+        // The outer unpack loop consumes zero padding between entries.  EOF
+        // after a complete entry is successful even without TRAILER!!!.
+        while pos < data.len() && data[pos] == 0 {
+            pos += 1;
         }
+        if pos >= data.len() {
+            return Ok(count);
+        }
+        // do_reset diagnoses a nonzero header left unaligned after consuming
+        // zero padding.  EOF itself is allowed to end at any byte count.
+        if pos & 3 != 0 {
+            return Err(fail(table, InitramfsError::BrokenPadding));
+        }
+        if data[pos] != b'0' {
+            // A raw outer loop tries another decompressor at a non-newc
+            // boundary.  Inside an already decompressed stream the same byte
+            // is instead "junk within compressed archive" (flush_buffer).
+            if has_compression_magic(&data[pos..]) {
+                return Err(EINVAL);
+            }
+            let kind = match boundary {
+                CpioBoundary::Raw => InitramfsError::InvalidMagicAtStart,
+                CpioBoundary::Compressed => InitramfsError::JunkWithinCompressedArchive,
+            };
+            return Err(fail(table, kind));
+        }
+        let header_end = match pos.checked_add(110) {
+            Some(end) if end <= data.len() => end,
+            _ => return Err(EINVAL),
+        };
         let crc_present = match &data[pos..pos + 6] {
             b"070701" => false,
             b"070702" => true,
+            b"070707" => {
+                return Err(fail(table, InitramfsError::IncorrectCpioMethod));
+            }
+            _ => return Err(fail(table, InitramfsError::NoCpioMagic)),
+        };
+
+        // parse_header runs hex2bin over all 13 fields, including fields not
+        // needed by the firmware table.  Validate every field before using any
+        // of them so a damaged header cannot be partially accepted.
+        let mut fields = [0u32; 13];
+        for (i, field) in fields.iter_mut().enumerate() {
+            *field = match hex_field(data, pos + 6 + i * 8) {
+                Ok(value) => value,
+                Err(_) => return Err(fail(table, InitramfsError::DamagedHeader)),
+            };
+        }
+        let mode = fields[1];
+        let filesize = fields[6] as usize;
+        let namesize = fields[11] as usize;
+        let expected_csum = if crc_present { fields[12] } else { 0 };
+        if namesize == 0 || namesize > 4096 {
+            // PATH_MAX/name_len handling is outside this bounded parser
+            // milestone; do not turn it into a fabricated diagnostic.
+            return Err(EINVAL);
+        }
+        let name_start = header_end;
+        let name_end = match name_start.checked_add(namesize) {
+            Some(end) if end <= data.len() => end,
             _ => return Err(EINVAL),
         };
-        let mode = hex_field(data, pos + 14)?;
-        let filesize = hex_field(data, pos + 54)? as usize;
-        let namesize = hex_field(data, pos + 94)? as usize;
-        let expected_csum = if crc_present {
-            hex_field(data, pos + 102)?
-        } else {
-            0
+        if data[name_end - 1] != 0 {
+            return Err(fail_name(
+                table,
+                InitramfsName {
+                    offset: name_start,
+                    len: namesize,
+                    symlink: mode & 0o170000 == 0o120000,
+                },
+            ));
+        }
+        let data_start = match name_end.checked_add(3) {
+            Some(value) => value & !3,
+            None => return Err(EINVAL),
         };
-        let name_start = pos + 110;
-        let name_end = name_start + namesize;
-        if name_end > data.len() || namesize == 0 || data[name_end - 1] != 0 {
+        let data_end_unaligned = match data_start.checked_add(filesize) {
+            Some(value) => value,
+            None => return Err(EINVAL),
+        };
+        let data_end = match data_end_unaligned.checked_add(3) {
+            Some(value) => value & !3,
+            None => return Err(EINVAL),
+        };
+        if data_start < name_end
+            || data_end_unaligned < data_start
+            || data_end < data_end_unaligned
+            || data_end_unaligned > data.len()
+        {
             return Err(EINVAL);
         }
         let raw_name = &data[name_start..name_end - 1];
-        let data_start = name_end + ((4 - (name_end % 4)) % 4);
-        let data_end = data_start + filesize;
-        if data_end > data.len() {
-            return Err(EINVAL);
-        }
         // Strip the leading "./" the archiver emits.
         let name = if raw_name.starts_with(b"./") {
             &raw_name[2..]
@@ -183,20 +346,32 @@ pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
             table.n_files += 1;
             count += 1;
             if crc_present {
-                let actual_csum = data[data_start..data_end]
+                let actual_csum = data[data_start..data_end_unaligned]
                     .iter()
                     .fold(0u32, |sum, &byte| sum.wrapping_add(byte as u32));
                 if actual_csum != expected_csum {
                     // The pinned writer has already retained this file when it
                     // detects the bad checksum.  Preserve that partial state for
                     // the caller's ordered error handling.
-                    table.checksum_error = true;
-                    return Err(EINVAL);
+                    return Err(fail(table, InitramfsError::BadDataChecksum));
                 }
             }
         }
-        pos = data_end + ((4 - (data_end % 4)) % 4);
+        pos = data_end;
     }
+}
+
+/// Parse a newc (`070701` or CRC `070702`) cpio archive into the regular
+/// file table (`init/initramfs.c` do_start/do_header semantics: 110-byte
+/// header, hex fields, name NUL-terminated and 4-byte aligned, data 4-byte
+/// aligned). Directories, symlinks, and device nodes are skipped (only regular
+/// files are firmware candidates). CRC archives verify each regular file's
+/// data checksum while retaining the already written partial file on mismatch.
+/// Clean EOF after a complete entry is accepted. Pinned parser failures are
+/// retained in `table.failure`; malformed
+/// input returns `-EINVAL`, and a table overflow returns `-ENOSPC`.
+pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
+    parse_cpio_newc_with_boundary(data, table, CpioBoundary::Raw)
 }
 
 /// One regular-file result from the early newc directory walk.
@@ -308,18 +483,32 @@ pub fn find_cpio_data<'a>(
 /// file table (`unpack_initramfs`'s gzip leg). Returns the
 /// decompressed length.
 pub fn unpack_initramfs_gz(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Result<usize, i32> {
+    table.checksum_error = false;
+    table.failure = None;
+    table.archive_len = 0;
     let n = decompress_gz::gzip::gunzip_to(src, dst).map_err(|_| EINVAL)?;
-    parse_cpio_newc(&dst[..n], table)?;
+    parse_cpio_newc_with_boundary(&dst[..n], table, CpioBoundary::Compressed)?;
     Ok(n)
 }
 
 /// Unpack either a gzip or an uncompressed newc initramfs into `dst` and
 /// parse its regular-file table.  The ACPI initrd override scanner consumes
 /// the uncompressed archive directly, so the boot path must accept both
-/// forms rather than treating every initrd as gzip.
+/// forms rather than treating every initrd as gzip. Other recognized
+/// compression formats and decompressor failures remain fail-loud until their
+/// real producers are implemented.
 pub fn unpack_initramfs(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Result<usize, i32> {
+    table.checksum_error = false;
+    table.failure = None;
+    table.archive_len = 0;
     if src.starts_with(&[0x1f, 0x8b, 0x08]) {
         return unpack_initramfs_gz(src, dst, table);
+    }
+    if has_compression_magic(src) {
+        // The pinned configuration has other decompressors, but this crate
+        // does not.  Keep that unsupported path fail-loud rather than
+        // misreporting it as an unknown newc magic.
+        return Err(EINVAL);
     }
     if src.len() > dst.len() {
         return Err(ENOSPC);

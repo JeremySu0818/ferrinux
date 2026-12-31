@@ -1,0 +1,23 @@
+{
+  "id": "8138ee8c5158",
+  "state": "passed",
+  "started": 1798696857.6684134,
+  "head": "5d9639c701851c09c709f7de464b17e2c3925774",
+  "snapshot": "live",
+  "why": "Run final initramfs malformed-archive Q35 matrix",
+  "work": "Prepare the final differential record and inventory updates while the matrix runs",
+  "resume": "Inspect final matrix exit, raw logs, retries, comparisons, and exact image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-initramfs-malformed-final-20261231-qemu bash tools/tests/run_matrix.sh initramfs-malformed-final-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/initramfs-malformed-final-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1813911,
+  "exit": 0,
+  "ended": 1798696872.1765308,
+  "delivered_at": 1798696872.3065908
+}

@@ -1,0 +1,23 @@
+{
+  "id": "b046b2a6a528",
+  "state": "passed",
+  "started": 1798696815.2775416,
+  "head": "5d9639c701851c09c709f7de464b17e2c3925774",
+  "snapshot": "live",
+  "why": "Run final initramfs malformed-archive workspace gate",
+  "work": "Preserve final raw/gzip/padding differential evidence and review the corrected staged snapshot while the workspace runs",
+  "resume": "Inspect final workspace exit, raw counts, skipped tests, and exact staged-input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-malformed-20261231/final/workspace.log.gz",
+  "log": "/tmp/opencode/initramfs-malformed-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1809863,
+  "exit": 0,
+  "ended": 1798696827.0045896,
+  "delivered_at": 1798696827.217156
+}

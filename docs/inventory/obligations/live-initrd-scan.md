@@ -20,13 +20,21 @@ The following remain open and must not be inferred from that result:
    allocation domain, caller synchronization, and per-HID bus-id removal;
    see [live-ida-xarray.md](live-ida-xarray.md).
 3. Malformed copied-blob parity remains partially open. Valid `070702`
-   archives and regular-file checksum mismatches are now covered on image
+   archives and regular-file checksum mismatches are covered on image
    `45b6aef7…`: valid archives boot normally, and a bad checksum logs
    `Initramfs unpacking failed: bad data checksum` before orderly init
    shutdown on both sides. Workspace job `4d1daaf217d0` passed 2,486 tests,
    and final Q35 matrix job `e28df750230b` passed 20/20 with no retries.
-   Other malformed archive forms and decompression failures remain open;
-   evidence is in `docs/evidence/smp-locking/firmware-crc-20261231/`.
+   The bounded malformed-boundary follow-up on image `2ec22ef8…` adds clean
+   EOF, all-header validation, raw/gzip boundary errors, unterminated names,
+   and broken-padding diagnostics. Twenty selected raw/gzip cases match;
+   workspace job `b046b2a6a528` passed 2,493 and final Q35 matrix job
+   `8138ee8c5158` passed 20/20 with no retries. Evidence:
+   `docs/evidence/smp-locking/firmware-crc-20261231/` and
+   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`.
+   Mid-body/partial-header truncation, trailing junk/concatenated archives,
+   other compression/decompression failures, no-init panic behavior, and full
+   rootfs/general parity remain open; see the final README for the raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning

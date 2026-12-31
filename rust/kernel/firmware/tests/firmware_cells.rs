@@ -3,7 +3,7 @@
 
 use kernel_firmware::{
     find_cpio_data, fw_get_filesystem_firmware, parse_cpio_newc, request_firmware,
-    unpack_initramfs, FwTable, ENOENT,
+    unpack_initramfs, FwTable, InitramfsError, ENOENT,
 };
 
 fn hex8(v: u32) -> [u8; 8] {
@@ -68,6 +68,34 @@ fn build_archive_with_magic(entries: &[(&[u8], u32, &[u8])], magic: &[u8; 6]) ->
     while out.len() % 4 != 0 {
         out.push(0);
     }
+    out
+}
+
+fn trailer_header_offset(archive: &[u8]) -> usize {
+    let name = archive
+        .windows(b"TRAILER!!!".len())
+        .position(|window| window == b"TRAILER!!!")
+        .unwrap();
+    name - 110
+}
+
+/// A one-block gzip stream for the small parser fixtures.  The decompressor
+/// intentionally does not enforce the trailer, so zero CRC/ISIZE bytes are
+/// sufficient and keep this test helper independent of a compression crate.
+fn gzip_stored(data: &[u8]) -> Vec<u8> {
+    assert!(data.len() <= u16::MAX as usize);
+    let len = data.len() as u16;
+    let nlen = !len;
+    let mut out = vec![0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0x03];
+    out.extend_from_slice(&[
+        1,
+        len as u8,
+        (len >> 8) as u8,
+        nlen as u8,
+        (nlen >> 8) as u8,
+    ]);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&[0; 8]);
     out
 }
 
@@ -206,4 +234,161 @@ fn crc_newc_archive_is_accepted_and_checksum_is_verified() {
     assert!(bad_table.checksum_error);
     assert_eq!(bad_table.archive_len, bad.len());
     assert!(bad_table.find(b"x").is_some());
+    assert_eq!(
+        bad_table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::BadDataChecksum)
+    );
+    assert_eq!(
+        bad_table.failure.unwrap().kind.message(),
+        b"bad data checksum"
+    );
+}
+
+#[test]
+fn clean_eof_after_complete_entry_is_accepted() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let end = trailer_header_offset(&archive);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive[..end], &mut table), Ok(1));
+    assert!(table.find(b"init").is_some());
+    assert!(table.failure.is_none());
+
+    for padding in [1, 2, 3, 8] {
+        let mut padded = archive[..end].to_vec();
+        padded.resize(end + padding, 0);
+        let mut padded_table = FwTable::new();
+        assert_eq!(parse_cpio_newc(&padded, &mut padded_table), Ok(1));
+        assert!(padded_table.find(b"init").is_some());
+    }
+
+    let gz = gzip_stored(&archive[..end]);
+    let mut output = vec![0; end];
+    let mut gzip_table = FwTable::new();
+    assert_eq!(unpack_initramfs(&gz, &mut output, &mut gzip_table), Ok(end));
+    assert!(gzip_table.find(b"init").is_some());
+}
+
+#[test]
+fn unaligned_nonzero_header_reports_broken_padding() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let trailer = trailer_header_offset(&archive);
+    for padding in [1, 2, 3] {
+        let mut bad = archive[..trailer].to_vec();
+        bad.resize(trailer + padding, 0);
+        bad.extend_from_slice(&archive[trailer..]);
+        let mut table = FwTable::new();
+        assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+        let failure = table.failure.unwrap();
+        assert_eq!(failure.kind, InitramfsError::BrokenPadding);
+        assert_eq!(failure.kind.message(), b"broken padding");
+        assert!(table.find(b"init").is_some());
+
+        let gz = gzip_stored(&bad);
+        let mut output = vec![0; bad.len()];
+        let mut gzip_table = FwTable::new();
+        assert_eq!(
+            unpack_initramfs(&gz, &mut output, &mut gzip_table),
+            Err(-22)
+        );
+        assert_eq!(
+            gzip_table.failure.map(|failure| failure.kind),
+            Some(InitramfsError::BrokenPadding)
+        );
+        assert!(gzip_table.find(b"init").is_some());
+    }
+}
+
+#[test]
+fn malformed_header_states_are_preserved() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let trailer = trailer_header_offset(&archive);
+    let cases = [
+        (
+            b"070707",
+            InitramfsError::IncorrectCpioMethod,
+            &b"incorrect cpio method used: use -H newc option"[..],
+        ),
+        (
+            b"070700",
+            InitramfsError::NoCpioMagic,
+            &b"no cpio magic"[..],
+        ),
+        (
+            b"XXXXXX",
+            InitramfsError::InvalidMagicAtStart,
+            &b"invalid magic at start of compressed archive"[..],
+        ),
+    ];
+    for (magic, kind, message) in cases {
+        let mut bad = archive.clone();
+        bad[trailer..trailer + 6].copy_from_slice(magic);
+        let mut table = FwTable::new();
+        assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+        let failure = table.failure.unwrap();
+        assert_eq!(failure.kind, kind);
+        assert_eq!(failure.kind.message(), message);
+        assert!(table.find(b"init").is_some());
+    }
+
+    // Every header field goes through hex2bin in the pinned parser, including
+    // fields which the firmware file table does not consume.
+    for offset in [6, 14, 102] {
+        let mut bad = archive.clone();
+        bad[trailer + offset] = b'X';
+        let mut table = FwTable::new();
+        assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+        assert_eq!(
+            table.failure.map(|failure| failure.kind),
+            Some(InitramfsError::DamagedHeader)
+        );
+        assert!(table.find(b"init").is_some());
+    }
+}
+
+#[test]
+fn unterminated_name_retains_its_diagnostic_location() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let trailer = trailer_header_offset(&archive);
+    let name_start = trailer + 110;
+    let mut bad = archive;
+    bad[name_start + 10] = b'X';
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+    let failure = table.failure.unwrap();
+    assert_eq!(failure.kind, InitramfsError::MalformedArchive);
+    let name = failure.name.unwrap();
+    assert_eq!(name.offset, name_start);
+    assert_eq!(name.len, 11);
+    assert!(!name.symlink);
+    assert_eq!(&bad[name.offset..name.offset + name.len], b"TRAILER!!!X");
+    assert!(table.find(b"init").is_some());
+}
+
+#[test]
+fn symlink_name_diagnostic_is_distinguished() {
+    let archive = build_archive(&[(&b"./link"[..], 0o120777, b"target")]);
+    let mut bad = archive;
+    bad[110 + 6] = b'X';
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+    let failure = table.failure.unwrap();
+    assert_eq!(failure.kind, InitramfsError::MalformedArchive);
+    assert!(failure.name.unwrap().symlink);
+}
+
+#[test]
+fn compressed_boundary_uses_flush_buffer_diagnostic() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let trailer = trailer_header_offset(&archive);
+    let mut bad = archive;
+    bad[trailer..trailer + 6].copy_from_slice(b"XXXXXX");
+    let gz = gzip_stored(&bad);
+    let mut output = vec![0; bad.len()];
+    let mut table = FwTable::new();
+    assert_eq!(unpack_initramfs(&gz, &mut output, &mut table), Err(-22));
+    assert_eq!(
+        table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::JunkWithinCompressedArchive)
+    );
+    assert!(table.find(b"init").is_some());
 }

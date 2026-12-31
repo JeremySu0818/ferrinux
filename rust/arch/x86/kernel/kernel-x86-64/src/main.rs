@@ -4917,9 +4917,10 @@ impl ConsoleOut {
 /// vprintk_store (the trailing newline → LOG_NEWLINE) + the
 /// vprintk_emit legacy_direct console flush (record_print_text adds
 /// one prefix per line and re-adds the trailing newline; the SerialCr
-/// write emits the CRLFs). All payload producers are pr_info-shaped
-/// (level 6 < console_loglevel 7 prints; the per-message level pins
-/// are a tracked follow-up in docs/inventory/08 F.2).
+/// write emits the CRLFs). Most payload producers are pr_info-shaped
+/// (level 6 < console_loglevel 7 prints); record_err and record_emerg cover
+/// the pinned higher-severity initramfs diagnostics. Other per-message level
+/// pins remain a tracked follow-up in docs/inventory/08 F.2).
 fn record(text: impl FnOnce(&mut ConsoleOut)) {
     // F.6d: vprintk_store grabs `ts_nsec = local_clock()` at its
     // ENTRY (printk.c:2290-2296, "grab the timestamp now … close to
@@ -4990,6 +4991,15 @@ fn record_err(text: impl FnOnce(&mut ConsoleOut)) {
     text(&mut co);
     co.byte(b'\n');
     printk_emit(co.msg(), printk::KERN_ERR, ts);
+}
+
+/// One KERN_EMERG message (external initramfs unpack failure).
+fn record_emerg(text: impl FnOnce(&mut ConsoleOut)) {
+    let ts = sched_clock_now();
+    let mut co = ConsoleOut::new();
+    text(&mut co);
+    co.byte(b'\n');
+    printk_emit(co.msg(), printk::KERN_EMERG, ts);
 }
 
 /// One KERN_DEBUG message.  The default console loglevel is 7, so this is
@@ -27351,9 +27361,9 @@ fn mb45f_totalram_base(memory: &memblock::RegionList, reserved: &memblock::Regio
 /// @ffffffff83703794). Line 1: populate_rootfs (init/initramfs.c:
 /// 802-808, rootfs_initcall) schedules do_populate_rootfs ->
 /// unpack_initramfs (:722-747): with CONFIG_BLK_DEV_RAM off the
-/// "Unpacking initramfs..." print (:734) — ANNOUNCEMENT MODEL (no
-/// cpio unpack / rootfs population; the initramfs subsystem is an
-/// OPEN obligation). Line 2: do_populate_rootfs (:750-781) ->
+/// "Unpacking initramfs..." print (:734). The bounded newc extraction below
+/// populates the retained firmware file table; full rootfs population remains
+/// an OPEN obligation. Line 2: do_populate_rootfs (:750-781) ->
 /// free_initrd_mem(initrd_start, initrd_end) — the x86 STRONG
 /// override (arch/x86/mm/init.c:984-996): free_init_pages("initrd",
 /// start, PAGE_ALIGN(end)) -> free_reserved_area -> memblock_-
@@ -27406,9 +27416,10 @@ fn mb45f_initramfs_keyring_workingset(
     }
 
     // ---- line 1: populate_rootfs -> unpack_initramfs
-    // (ANNOUNCEMENT MODEL; the initrd presence itself is a model
-    // precondition — with initrd_start = 0 unpack_initramfs
-    // returns before the print and the whole run shape breaks).
+    // The initrd presence is a model precondition — with initrd_start = 0
+    // unpack_initramfs returns before the print and the whole run shape
+    // breaks. The bounded archive extraction below is functional; full rootfs
+    // population is not claimed.
     let rd_img = unsafe { get_ramdisk_image(zp) };
     let rd_size = unsafe { get_ramdisk_size(zp) };
     if rd_img == 0 || rd_size == 0 {
@@ -27438,11 +27449,54 @@ fn mb45f_initramfs_keyring_workingset(
                 unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(n) };
             }
             Err(_) => {
-                if table.checksum_error {
-                    // The pinned writer retains the partial archive and reports
-                    // the checksum failure without aborting the later init path.
-                    unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(table.archive_len) };
-                    record(|co| co.bytes(b"Initramfs unpacking failed: bad data checksum"));
+                // For an external initrd, unpack_initramfs logs the first
+                // pinned parser error and continues with the files already
+                // extracted.  Errors without a pinned failure are model
+                // capacity, unsupported compression, or decompressor cases
+                // and remain fail-loud until their real producers exist.
+                let failure = table.failure;
+                let archive_len = table.archive_len;
+                if archive_len > kernel_firmware::INITRAMFS_MAX {
+                    panic_model_initramfs_keyring_workingset();
+                }
+                unsafe { core::ptr::addr_of_mut!(INITRAMFS_LEN).write(archive_len) };
+                if let Some(failure) = failure {
+                    // SAFETY: the unpack operations above bound archive_len by
+                    // INITRAMFS_CPIO, and the name location is checked before
+                    // it is used for the pinned pr_err diagnostic.
+                    let archive = unsafe {
+                        core::slice::from_raw_parts(
+                            core::ptr::addr_of!(INITRAMFS_CPIO) as *const u8,
+                            archive_len,
+                        )
+                    };
+                    if let Some(name) = failure.name {
+                        let name_bytes = name
+                            .offset
+                            .checked_add(name.len)
+                            .and_then(|end| archive.get(name.offset..end));
+                        let Some(name_bytes) = name_bytes else {
+                            panic_model_initramfs_keyring_workingset();
+                        };
+                        // %.*s stops at the first NUL even when the declared
+                        // name length extends beyond it.
+                        let name_bytes = &name_bytes[..name_bytes
+                            .iter()
+                            .position(|&b| b == 0)
+                            .unwrap_or(name_bytes.len())];
+                        record_err(|co| {
+                            co.bytes(if name.symlink {
+                                b"initramfs symlink without nulterm: "
+                            } else {
+                                b"initramfs name without nulterm: "
+                            });
+                            co.bytes(name_bytes);
+                        });
+                    }
+                    record_emerg(|co| {
+                        co.bytes(b"Initramfs unpacking failed: ");
+                        co.bytes(failure.kind.message());
+                    });
                 } else {
                     panic_model_initramfs_keyring_workingset();
                 }

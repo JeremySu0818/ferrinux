@@ -3,26 +3,24 @@
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in
 `../ferrinux-ref/linux`; active ID `smp` is `recheck` and blocks `workers`.
 
-Final NPROC milestone `c0304329…` implements flag-aware memblock reservations,
-a dedicated brk arena/used-extent reservation, a pre-ACPI memblock snapshot, and
-bounded NPROC `getrlimit`. It passes `xtask verify`, workspace 2478 tests (job
-`5d90d795388a`), and Q35 matrix 20/20 (job `0348e1744672`). Exact probe is a
-DIFF-FAIL: reference 7881 versus Rust 8030; cross-image reservation geometry is
-unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`.
-Runtime mutation follow-up `ef69b96b…` adds current/max pairs and current-init
-`setrlimit`/`prlimit64`. Workspace job `68fa78cc773b` passed 2,483 tests;
-final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. All 31
-post-initial transition lines match, while the initial `7881`/`8030`
-geometry DIFF-FAIL remains open. Evidence:
+NPROC `c0304329…` adds flag-aware memblock reservations, a brk arena/used-extent
+reservation, pre-ACPI snapshot, and bounded `getrlimit`; `xtask verify`,
+workspace 2478 (job `5d90d795388a`), and Q35 20/20 (job `0348e1744672`) pass.
+Exact probe remains DIFF-FAIL: reference 7881 versus Rust 8030; reservation
+geometry is unresolved. Runtime mutation `ef69b96b…` adds current/max pairs
+and current-init `setrlimit`/`prlimit64`; workspace `68fa78cc773b` passed 2,483
+and Q35 `c8f86ca41c01` passed 20/20. All 31 post-initial transition lines match;
+the initial geometry DIFF-FAIL remains open. Evidence:
+`docs/evidence/smp-locking/nproc-order-final-20261231/` and
 `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-PCI/initramfs `adc4d57a…`; VT8235 `10cf69ef…`; workspace `08ab31924c1c`
-(2,487); Q35 `c03a37028cb5` 20/20 (no retries).
-Credentials/routes WIP: setregid `bc6feb26…`, setreuid
-`13776c26…`, route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user
-namespaces, runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP,
-socket/sysfs, kobject lifetime (early-allocator blocked)/names, dynamic SLUB
-registry, and `krealloc`.
+PCI/initramfs `adc4d57a…`; VT8235 `10cf69ef…`; malformed `2ec22ef8…`
+(workspace `b046b2a6a528` 2,493; Q35 `8138ee8c5158` 20/20).
+Credentials/routes WIP: setregid `bc6feb26…`, setreuid `13776c26…`,
+route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user namespaces,
+runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs,
+kobject lifetime (early-allocator blocked)/names, dynamic SLUB, `krealloc`,
+and initramfs truncation, decompression, and no-init paths.
 No general socket/sysfs/CRNG/SMP parity is claimed.
 
 ```sh
