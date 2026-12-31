@@ -41,7 +41,8 @@ and state after faults. The `0x5a`-filled get buffer remains `0x5a5a5a5a`
 - Workspace job `d4a607dd6e04` passed **2,373 tests** across 392 result groups
   with zero failures or ignored cases and `Exit 0`; its header matches the four
   changed Rust inputs. `RUN-workspace.log.gz` and `workspace-inputs.txt` preserve
-  the result. Q35 matrix job `e5544969a4a4` passed **20/20 DIFF-PASS** with one
+  the result. Supplemental workspace evidence validation is preserved in
+  `workspace-validation.txt` and `workspace-validation.meta`. Q35 matrix job `e5544969a4a4` passed **20/20 DIFF-PASS** with one
   attempt per boot on image `1bd6a53d…`; all eight raw boot logs reached
   completion without a model panic.
 
