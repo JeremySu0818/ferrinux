@@ -37,7 +37,8 @@ and pre-change logs are in `before/`.
   preserve the result. Supplemental workspace evidence validation is preserved in
   `workspace-validation.txt` and `workspace-validation.meta`. Matrix job `212266cf25e7` passed **20/20 DIFF-PASS** with
   one attempt per boot on image `8b11561b…`; all eight raw boot logs reached
-  completion without a model panic.
+  completion without a model panic. Supplemental matrix validation is preserved in
+  `matrix-validation.txt` and `matrix-validation.meta`.
 
 ## Reproduction
 
