@@ -114,6 +114,11 @@ pub struct Cred {
     /// Permitted capability bitmask used when effective capabilities are
     /// restored after an effective-UID transition.
     pub cap_permitted: u64,
+    /// Capabilities inherited by children and combined with the bounding set
+    /// for privileged-root exec transitions.
+    pub cap_inheritable: u64,
+    /// Capability bounding set used by `handle_privileged_root`.
+    pub cap_bset: u64,
     /// Ambient capability bitmask; cleared on a root-to-nonroot UID drop.
     pub cap_ambient: u64,
     /// Current user-namespace identity (initial namespace at boot).
@@ -139,6 +144,8 @@ impl Cred {
             fsgid: gid,
             caps: 0,
             cap_permitted: 0,
+            cap_inheritable: 0,
+            cap_bset: 0,
             cap_ambient: 0,
             user_ns: UserNamespace::initial(),
             security: CredSecurity::kernel(),
@@ -162,6 +169,8 @@ impl Cred {
             fsgid: 0,
             caps: CAP_FULL_SET,
             cap_permitted: CAP_FULL_SET,
+            cap_inheritable: 0,
+            cap_bset: CAP_FULL_SET,
             cap_ambient: 0,
             user_ns: UserNamespace::initial(),
             security: CredSecurity::kernel(),

@@ -12,7 +12,7 @@ Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), bu
 
 Initial argv/envp `d52fbea4…`: probes pass; auxv/randomization open.
 
-Auxv `74b6910a…`/`7e774af8…`: 19/20 entries; workspace `d8faf4cb…` (2,568) pass; Q35 `0b9c02e3…` 20/20. Full auxv/randomization/AT_EUID/AT_EGID open. Evidence: `docs/evidence/smp-locking/`.
+Auxv/exec: set-ID commit; four auxv passes on 38fec2f6…; workspace 97212ca7… (2,574), Q35 a6841670… 20/20. auxv/randomization, cred_jar alloc, iopl open. Evidence: docs/evidence/smp-locking/.
 
 Syscall ABI `0f4314a6…`: diff passes; workspace `4033634e50fa` (2,560), Q35 `9936947cdf74` (20/20). `dispatch`/SMP open.
 

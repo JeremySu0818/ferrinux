@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/exec-credentials-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+[run_kernel] log:       /tmp/opencode/exec-credential-inline-probes/setuid/raw/candidate-20261231T123828Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

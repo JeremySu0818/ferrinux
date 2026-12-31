@@ -1,0 +1,23 @@
+{
+  "id": "a445b385dc3e",
+  "state": "passed",
+  "started": 1798720457.8738418,
+  "head": "ff07fa6698cf089477c8b9ab75c53d15c2d0ba68",
+  "snapshot": "live",
+  "why": "Run exec credential live differentials",
+  "work": "Compare ordinary, setuid, setgid, and no-group-execute initramfs auxv against the pinned reference",
+  "resume": "Inspect all four probe exits, scalar comparisons, raw boots, and image identities before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode python3 /tmp/opencode/run_exec_credential_probes.py",
+  "log": "/tmp/opencode/exec-credentials-probes-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2581477,
+  "exit": 0,
+  "ended": 1798720472.1588788,
+  "delivered_at": 1798720472.35223
+}

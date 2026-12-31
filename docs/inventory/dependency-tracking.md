@@ -211,6 +211,18 @@ control also passed. Full panic
   on attempt 2 after one PIT retry); VDSO, CRNG, stack randomization, file
   capabilities, other LSM transitions, and `smp` remain open. Evidence:
   `docs/evidence/smp-locking/secure-exec-auxv-20261231/`.
+  The inline exec-credential follow-up on image `38fec2f6…` commits set-ID and
+  filesystem IDs before auxv construction. Build job `cf0a7e675810` and verify
+  pass; workspace job `97212ca70d3c` passed 2,574 tests with zero failed or
+  ignored, and probe job `94deaa95a108` matched all 20 producer-backed entries in
+  ordinary, setuid, setgid, and no-group-execute variants. The 4096 MiB
+  prepared-credential allocation experiment was reverted after a live page fault;
+  its failed matrix is preserved. The inline cred_jar allocation model gap,
+  VDSO, CRNG, stack randomization, file capabilities, other LSM transitions,
+  and the independent `iopl` syscall/boot gate remain open. Q35 matrix job
+  `a68416708d5b` passed 20/20; `reg256` reached the model on attempt 2 after one
+  PIT retry, and both 4096 MiB cases passed on attempt 1. Evidence:
+  `docs/evidence/smp-locking/exec-credentials-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

@@ -1,0 +1,6 @@
+5da6430353c0888e82a6f03d760165ca72b5edad2fd2c0bbc076d4fa05b179be  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+782f0ef015cb531c3c4172f4b2f32fe88bd7c88020dbd84a10fa48fd84e0d573  rust/kernel/task/src/credential.rs
+412a454e87c5b19b8947ec937cb4685a641b9a7817b3c0c33fcbf9ce703c1d4f  rust/kernel/task/src/exec.rs
+76b551283b12b8adbf39750dad682a86d181cb2aecd3d13ae88e6af38afa7190  rust/kernel/task/src/lib.rs
+4963a6c6b20bce95898d0c2d04b12c8e0d7b138d045e1477e3cab3be0985a146  rust/kernel/task/tests/exec_security.rs
+bbf4618239135951d49591d38c61c00cc2d67d356dd508a28509fb8342d6a10f  rust/kernel/task/tests/exec_credentials.rs

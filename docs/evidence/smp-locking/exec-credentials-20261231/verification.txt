@@ -1,0 +1,9 @@
+job=cf0a7e675810
+exit=0
+snapshot=live
+head=ff07fa6698cf089477c8b9ab75c53d15c2d0ba68
+image_sha256=38fec2f65304286ea2978dbd46b387ae4238105015085b8fe5e6cdb36c6791db
+verify_exit=0
+raw_log_lines=219
+image_round_trip=byte-exact
+superseded_allocation_evidence=superseded-allocation/

@@ -1,0 +1,13 @@
+job=94deaa95a108
+exit=0
+snapshot=live
+head=ff07fa6698cf089477c8b9ab75c53d15c2d0ba68
+variants=ordinary,setuid,setgid,no-group-exec
+auxv_comparisons=4/4 DIFF-PASS
+producer_backed_entries=20 per side per variant
+candidate_image_sha256=38fec2f65304286ea2978dbd46b387ae4238105015085b8fe5e6cdb36c6791db
+reference_image_sha256=eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+missing_producers=AT_RANDOM,AT_SYSINFO_EHDR
+raw_boot_limitation=setuid reference iopl(3) is denied after EUID=1000; reference faults on out and panics, candidate exits through isa-debug-exit
+open_gate=sys_iopl CAP_SYS_RAWIO, old-level, return-value, and I/O-bitmap parity
+full_auxv_and_stack_randomization_parity=false

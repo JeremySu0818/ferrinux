@@ -1,0 +1,23 @@
+{
+  "id": "40a442707ab7",
+  "state": "failed",
+  "started": 1798720534.0077004,
+  "head": "ff07fa6698cf089477c8b9ab75c53d15c2d0ba68",
+  "snapshot": "live",
+  "why": "Run exec credential Q35 matrix",
+  "work": "Validate the immutable exec credential image across the standard Q35 matrix",
+  "resume": "Inspect all 20 comparisons, retries, raw boots, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/exec-credentials-matrix-qemu bash tools/tests/run_matrix.sh exec-credentials-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/exec-credentials-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2583464,
+  "exit": 1,
+  "ended": 1798720547.8005192,
+  "delivered_at": 1798720547.9785905
+}

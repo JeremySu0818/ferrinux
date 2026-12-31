@@ -1,0 +1,6 @@
+job=40a442707ab7
+exit=1
+reported_comparisons=20 DIFF-PASS
+reg4096=no-completion-sentinel PF cr2 at Run /init
+flag4096=no-completion-sentinel PF cr2 at Run /init
+image_sha256=a8860692272fa00042b4aa58a68117748d34aec11cf37fb246c335866456037a

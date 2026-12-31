@@ -19,6 +19,7 @@ pub const LSM_SETID_RE: u32 = 2;
 pub const LSM_SETID_RES: u32 = 4;
 pub const LSM_SETID_FS: u32 = 8;
 pub const PF_NPROC_EXCEEDED: u32 = 0x0000_1000;
+pub const SECBIT_NOROOT: u32 = 1 << 0;
 pub const SECBIT_NO_SETUID_FIXUP: u32 = 1 << 2;
 pub const SECBIT_KEEP_CAPS: u32 = 1 << 4;
 pub const UCOUNT_RLIMIT_NPROC: usize = 0;

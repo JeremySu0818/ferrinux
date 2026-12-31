@@ -1,38 +1,44 @@
 # Exec credential transition
 
-Status: open; the active `smp` obligation remains **recheck**. See
+Status: the bounded newc transition is implemented and verified on inline image
+`38fec2f6…`; the general prepared-credential lifecycle remains **open**, and
+the active `smp` obligation remains **recheck**. See
 [the exec credential transition design](../design/exec-credential-transition.md).
 
 The secure-exec auxv producer is separate from the credentials installed for the
 new execution context. The pinned order is `prepare_bprm_creds` → file set-ID
-fill → `begin_new_exec` credential commit → auxv construction. The secure flag
-must be captured from the pre-exec state before that commit. The Rust caller
-currently builds auxv before its init-task transition and must be reordered with
-failure-atomic credential handling.
+fill → `begin_new_exec` credential commit → auxv construction. The Rust caller
+now captures `AT_SECURE` before the guarded commit and constructs auxv from the
+committed IDs. Preparation/commit errors return before ELF segment and page-table
+writes; later stack failures are past the point of no return.
 
-An isolated `prepare_creds` → `set_cred_ucounts` → `commit` probe confirmed that
-effective IDs can become `1000` while real IDs remain `0`. Its raw log is
-preserved at
-`docs/evidence/smp-locking/secure-exec-auxv-20261231/diagnostics/credential-commit-probe.log`.
-A second isolated failure-injection probe confirmed that retention failure
-preserves the old credential and a retry succeeds; its raw log is
-`docs/evidence/smp-locking/secure-exec-auxv-20261231/diagnostics/credential-failure-probe.log`.
-Both are design evidence, not production parity.
+The bounded transition includes set-ID and filesystem IDs, the no-file-capability
+permitted/effective/ambient transitions, privileged-root bounding/inheritable
+handling, securebits, initial-namespace ID mapping checks, and saved secureexec.
+Ordinary, setuid, setgid, and no-group-execute probes match all 20
+producer-backed auxv entries on image `38fec2f6…`, including `AT_EUID=1000`
+and `AT_EGID=1000` where applicable. Q35 matrix job `a68416708d5b` passed 20/20;
+`reg256` used one PIT retry and both 4096 MiB cases passed on attempt 1. The earlier isolated
+`prepare_creds` → `set_cred_ucounts` → `commit` and retention-failure probes remain
+design evidence under
+`docs/evidence/smp-locking/secure-exec-auxv-20261231/diagnostics/`.
 
-The next implementation must cover the complete prepared-credential lifecycle:
-set-ID and filesystem IDs, capability and securebits transitions, user/ucount
-ownership, LSM prepare/commit hooks, allocation and commit failure unwind, and
-the actual auxv consumer. Linux `commit_creds` returns zero after preparation;
-a Rust `Busy` result instead denotes a stale snapshot and must not be hidden as
-success. Setuid and setgid live probes currently retain the
-independent `AT_EUID`/`AT_EGID` mismatches; do not hide them by changing only
-the auxv printer or inferring IDs from `AT_SECURE`. The syscall-oriented
-`cap_emulate_setxuid` helper is not proof of the exec `cap_bprm_creds_from_file`
-capability rules; implement and test that path separately, including
-`handle_privileged_root`, downgrade, ambient/permitted/effective capability,
-and `NO_NEW_PRIVS` legs. Inject allocation failure
-before and after user/ucount retention and at commit; verify the old credential
-and handles remain intact, then retry successfully.
+The prepared credential is intentionally inline after a disposable allocation
+experiment caused a 4096 MiB exec page fault. The experiment and failed matrix are
+preserved under `docs/evidence/smp-locking/exec-credentials-20261231/`; they are
+not hidden. The inline model does not cover cred_jar allocation failure at
+`prepare_creds`. Existing tests cover retention allocation failure before and
+after user/ucount retention, stale commit preservation, and successful retry.
+A set-ID exec changes effective IDs but not the real UID, so its normal live path
+does not allocate a new user/ucount object.
 
-General VFS/rootfs exec, dynamic loader support, file capabilities, other LSM
-transitions, and the recorded SMP/RCU/IRQ gates remain separate open work.
+The raw setuid probe also exposes an independent syscall/boot mismatch: the
+reference denies `iopl(3)` after EUID becomes 1000 and faults on `out`, while the
+candidate still exits through isa-debug-exit. That gate is tracked separately in
+[live-syscall-iopl.md](live-syscall-iopl.md); the auxv DIFF-PASS is not full boot
+parity.
+
+Still open: cred_jar allocation failure, LSM prepare/commit hooks, file
+capabilities, unsafe/ptracer and NO_NEW_PRIVS transitions, mixed real/effective
+IDs, real audit contexts, personality `per_clear`/dumpability, general VFS/rootfs
+exec, dynamic loader support, and the recorded SMP/RCU/IRQ gates.

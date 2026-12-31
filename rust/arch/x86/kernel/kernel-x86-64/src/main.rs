@@ -41786,12 +41786,10 @@ fn mark_readonly() {
 }
 
 /// Collect the initial-stack metadata from the live boot producers. Missing
-/// VDSO, CRNG, and stack-randomization producers stay absent; secure-exec is
-/// computed from the newc file metadata and current task security state.
-fn f_initial_stack_aux<'a>(
-    init_path: &'a [u8],
-    file: &kernel_firmware::FwFile,
-) -> fs_binfmt_elf::StackAux<'a> {
+/// VDSO, CRNG, and stack-randomization producers stay absent.  The secure flag
+/// is saved from the prepared pre-commit exec transition; IDs come from the
+/// committed current credential.
+fn f_initial_stack_aux<'a>(init_path: &'a [u8], secure: u64) -> fs_binfmt_elf::StackAux<'a> {
     // SAFETY: the CPU capability producer runs before init exec. A missing
     // producer is a boot invariant failure, not a zero-capability result.
     if !unsafe { core::ptr::addr_of!(F_CPU_PRODUCER_READY).read() } {
@@ -41815,10 +41813,6 @@ fn f_initial_stack_aux<'a>(
     } else {
         0
     };
-    let secure = task::exec::secure_exec_initramfs(
-        &cred,
-        task::exec::ExecFile::new(file.mode, file.uid, file.gid),
-    );
     fs_binfmt_elf::StackAux {
         exec_fn: Some(fs_binfmt_elf::StackString::whole(init_path)),
         base_platform: None, // x86-64 ELF_BASE_PLATFORM defaults to NULL
@@ -41839,6 +41833,24 @@ fn f_initial_stack_aux<'a>(
         rseq: Some(fs_binfmt_elf::rseq_aux()), // pinned CONFIG_RSEQ=y
         execfd: None,
         stack_random_offset: 0, // no real stack-randomization producer yet
+    }
+}
+
+fn exec_prepare_error(error: task::CredentialError) -> i32 {
+    match error {
+        task::CredentialError::OutOfMemory => -12, // -ENOMEM
+        task::CredentialError::Again => -11,       // -EAGAIN
+        task::CredentialError::Security(code) => code,
+        _ => panic_model_netfam(b"exec-cred-prepare", 0),
+    }
+}
+
+fn exec_commit_error(error: task::CredentialError) -> i32 {
+    match error {
+        task::CredentialError::OutOfMemory => -12, // -ENOMEM
+        task::CredentialError::Again => -11,       // -EAGAIN
+        task::CredentialError::Security(code) => code,
+        _ => panic_model_netfam(b"exec-cred-commit", 0),
     }
 }
 
@@ -41864,6 +41876,48 @@ fn exec_init_file<'a>(
         Ok(p) => p,
         Err(error) => return Err(-error),
     };
+    // run_init_process() starts with the collected argv_init/envp_init
+    // arrays and replaces only argv_init[0] with the selected filename.
+    // The parser has finished before run_init; these local views borrow the
+    // immutable boot command line and live only until the stack is copied.
+    // SAFETY: F5_INIT_OPTIONS has one boot-time owner and is not mutated by
+    // the exec/fallback path. No reference escapes the builder call.
+    let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
+    let mut argv: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ARGS + 2] =
+        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ARGS + 2];
+    let mut envp: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ENVS + 2] =
+        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ENVS + 2];
+    let mut argc = 0usize;
+    for entry in options.argv().iter().take_while(|entry| entry.is_some()) {
+        let option = entry.as_ref().unwrap();
+        argv[argc] = fs_binfmt_elf::StackString::new(option.param, option.value);
+        argc += 1;
+    }
+    if argc == 0 {
+        // kernel_execve rejects an empty argv before creating the stack.
+        return Err(-fs_binfmt_elf::EINVAL);
+    }
+    argv[0] = fs_binfmt_elf::StackString::whole(init_path);
+    let mut envc = 0usize;
+    for entry in options.envp().iter().take_while(|entry| entry.is_some()) {
+        let option = entry.as_ref().unwrap();
+        envp[envc] = fs_binfmt_elf::StackString::new(option.param, option.value);
+        envc += 1;
+    }
+    // prepare_bprm_creds -> bprm_creds_from_file -> set_cred_ucounts ->
+    // commit_creds precedes ELF setup and create_elf_tables.  Save secureexec
+    // before the commit, then construct auxv from the committed credential.
+    // All errors before this point leave the old credential and memory setup
+    // untouched; later stack failures are past the exec point of no return.
+    let exec_file = task::exec::ExecFile::new(file.mode, file.uid, file.gid);
+    let exec_creds = match task::exec::prepare_exec_initramfs(exec_file) {
+        Ok(credentials) => credentials,
+        Err(error) => return Err(exec_prepare_error(error)),
+    };
+    let secure = exec_creds.secure();
+    if let Err(error) = exec_creds.commit() {
+        return Err(exec_commit_error(error));
+    }
     for seg in plan.segments[..plan.n_segments].iter().flatten() {
         // SAFETY: vaddr is in the identity-mapped 2 MiB
         // page range (US=1); the segment fits the file.
@@ -41935,35 +41989,7 @@ fn exec_init_file<'a>(
             USER_STACK_SIZE,
         )
     };
-    // run_init_process() starts with the collected argv_init/envp_init
-    // arrays and replaces only argv_init[0] with the selected filename.
-    // The parser has finished before run_init; these local views borrow the
-    // immutable boot command line and live only until the stack is copied.
-    // SAFETY: F5_INIT_OPTIONS has one boot-time owner and is not mutated by
-    // the exec/fallback path. No reference escapes the builder call.
-    let options = unsafe { &*core::ptr::addr_of!(F5_INIT_OPTIONS) };
-    let mut argv: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ARGS + 2] =
-        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ARGS + 2];
-    let mut envp: [fs_binfmt_elf::StackString<'a>; init::unknown::MAX_INIT_ENVS + 2] =
-        [fs_binfmt_elf::StackString::whole(&[]); init::unknown::MAX_INIT_ENVS + 2];
-    let mut argc = 0usize;
-    for entry in options.argv().iter().take_while(|entry| entry.is_some()) {
-        let option = entry.as_ref().unwrap();
-        argv[argc] = fs_binfmt_elf::StackString::new(option.param, option.value);
-        argc += 1;
-    }
-    if argc == 0 {
-        // kernel_execve rejects an empty argv before creating the stack.
-        return Err(-fs_binfmt_elf::EINVAL);
-    }
-    argv[0] = fs_binfmt_elf::StackString::whole(init_path);
-    let mut envc = 0usize;
-    for entry in options.envp().iter().take_while(|entry| entry.is_some()) {
-        let option = entry.as_ref().unwrap();
-        envp[envc] = fs_binfmt_elf::StackString::new(option.param, option.value);
-        envc += 1;
-    }
-    let aux = f_initial_stack_aux(init_path, &file);
+    let aux = f_initial_stack_aux(init_path, secure);
     let rsp = match fs_binfmt_elf::build_initial_stack_with_aux(
         stack_slice,
         USER_STACK_TOP,

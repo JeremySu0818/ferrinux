@@ -1,0 +1,13 @@
+38fec2f65304286ea2978dbd46b387ae4238105015085b8fe5e6cdb36c6791db  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+3be823d4028d25e2ba33ec6809c04b7c79a100099ad4327f1b9de7a12bbf922f  docs/evidence/smp-locking/exec-credentials-20261231/workspace-final.log.gz
+c8dcef2e88ee3fbb630e4c1624f94441c102fee9d58c32b38fcca717ea1c3e63  docs/evidence/smp-locking/exec-credentials-20261231/initramfs/auxv-probe-no-group-exec-norandmaps.cpio.gz
+90e0f3f444d02b14b92ba68fb69f8ba67e26249d3a201628afebaa7b43dc6352  docs/evidence/smp-locking/exec-credentials-20261231/initramfs/auxv-probe-norandmaps.cpio.gz
+05352fa9ee7fb294c2ebbbd0b7b32aec54c0cd0088c22d25a3424fd7d11df9f3  docs/evidence/smp-locking/exec-credentials-20261231/initramfs/auxv-probe-setgid-norandmaps.cpio.gz
+ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23  docs/evidence/smp-locking/exec-credentials-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+5da6430353c0888e82a6f03d760165ca72b5edad2fd2c0bbc076d4fa05b179be  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+c19aeac9a13724cc1e1b8bcd3f36778c4e23511431a4d50d39734c934a577775  rust/kernel/task/src/credential.rs
+412a454e87c5b19b8947ec937cb4685a641b9a7817b3c0c33fcbf9ce703c1d4f  rust/kernel/task/src/exec.rs
+76b551283b12b8adbf39750dad682a86d181cb2aecd3d13ae88e6af38afa7190  rust/kernel/task/src/lib.rs
+4963a6c6b20bce95898d0c2d04b12c8e0d7b138d045e1477e3cab3be0985a146  rust/kernel/task/tests/exec_security.rs
+5a20f674c64d4de3415b5951fa17f62d5165db9fd43f403e1f939c2d09dfb9d6  rust/kernel/task/tests/exec_credentials.rs

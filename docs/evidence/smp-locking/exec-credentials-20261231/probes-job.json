@@ -1,0 +1,23 @@
+{
+  "id": "94deaa95a108",
+  "state": "passed",
+  "started": 1798720701.4810457,
+  "head": "ff07fa6698cf089477c8b9ab75c53d15c2d0ba68",
+  "snapshot": "live",
+  "why": "Run corrected inline exec credential differentials",
+  "work": "Compare final inline image auxv and preserve the independent iopl boot limitation",
+  "resume": "Inspect all four comparisons, raw boots, and final image identities before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode EXEC_CREDENTIALS_OUT=/tmp/opencode/exec-credential-inline-probes python3 docs/evidence/smp-locking/exec-credentials-20261231/run_differentials.py",
+  "log": "/tmp/opencode/exec-credentials-inline-probes-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2598772,
+  "exit": 0,
+  "ended": 1798720716.5241945,
+  "delivered_at": 1798720716.761173
+}

@@ -1,0 +1,8 @@
+job=a5f4d1ed6cf1
+exit=0
+snapshot=live
+head=ff07fa6698cf089477c8b9ab75c53d15c2d0ba68
+image_sha256=a8860692272fa00042b4aa58a68117748d34aec11cf37fb246c335866456037a
+verify_exit=0
+raw_log_lines=238
+image_round_trip=byte-exact

@@ -1,0 +1,6 @@
+release_task_groups=13
+release_task_passed=53
+release_task_failed=0
+release_task_ignored=0
+task_fmt_check=pass
+task_clippy_exit=0

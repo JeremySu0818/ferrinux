@@ -1,0 +1,18 @@
+Dependency closure for the inline exec credential candidate
+
+Commands run from /home/jeremy/ferrinux against the final staged Rust inputs:
+
+python3 tools/tests/dependencies.py task
+python3 tools/tests/dependencies.py --reopen task
+python3 tools/tests/dependencies.py policy
+python3 tools/tests/dependencies.py --reopen policy
+python3 tools/tests/dependencies.py dispatch
+python3 tools/tests/dependencies.py --reopen dispatch
+
+Results: task, policy, and dispatch remain [recheck]. No row was closed by this
+change. The active smp row also remains [recheck], blocking workers. The new
+x86-iopl obligation remains open and is linked from the upstream map and
+functional obligations.
+
+The failed 4096 MiB allocation experiment is retained under
+matrix-failed-40a442707ab7/; it is not evidence for the inline candidate.

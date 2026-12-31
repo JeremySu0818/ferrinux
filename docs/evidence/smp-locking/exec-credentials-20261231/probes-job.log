@@ -1,0 +1,148 @@
+reference runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/ordinary/raw/reference-20261231T123821Z.log
+candidate runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/ordinary/raw/candidate-20261231T123824Z.log
+{
+  "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 0,
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}
+reference runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/setuid/raw/reference-20261231T123825Z.log
+candidate runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/setuid/raw/candidate-20261231T123828Z.log
+{
+  "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 1,
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}
+reference runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/setgid/raw/reference-20261231T123829Z.log
+candidate runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/setgid/raw/candidate-20261231T123831Z.log
+{
+  "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 1,
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}
+reference runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/no-group-exec/raw/reference-20261231T123832Z.log
+candidate runner_exit 0 log /tmp/opencode/exec-credential-inline-probes/no-group-exec/raw/candidate-20261231T123835Z.log
+{
+  "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 0,
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}
+{
+  "verdict": "DIFF-PASS for all producer-backed auxv entries in four variants",
+  "candidate_image_sha256": "38fec2f65304286ea2978dbd46b387ae4238105015085b8fe5e6cdb36c6791db",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "full_auxv_and_stack_randomization_parity": false,
+  "variants": [
+    {
+      "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+      "reference_entries_filtered": 20,
+      "candidate_entries": 20,
+      "at_secure": 0,
+      "missing_producers_left_open": [
+        25,
+        33
+      ],
+      "scalar_values_match": true,
+      "execfn": "/init",
+      "platform": "x86_64",
+      "alignment_and_pointer_order_checked": true,
+      "full_auxv_and_stack_randomization_parity": false,
+      "variant": "ordinary",
+      "initramfs_sha256": "90e0f3f444d02b14b92ba68fb69f8ba67e26249d3a201628afebaa7b43dc6352"
+    },
+    {
+      "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+      "reference_entries_filtered": 20,
+      "candidate_entries": 20,
+      "at_secure": 1,
+      "missing_producers_left_open": [
+        25,
+        33
+      ],
+      "scalar_values_match": true,
+      "execfn": "/init",
+      "platform": "x86_64",
+      "alignment_and_pointer_order_checked": true,
+      "full_auxv_and_stack_randomization_parity": false,
+      "variant": "setuid",
+      "initramfs_sha256": "ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23"
+    },
+    {
+      "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+      "reference_entries_filtered": 20,
+      "candidate_entries": 20,
+      "at_secure": 1,
+      "missing_producers_left_open": [
+        25,
+        33
+      ],
+      "scalar_values_match": true,
+      "execfn": "/init",
+      "platform": "x86_64",
+      "alignment_and_pointer_order_checked": true,
+      "full_auxv_and_stack_randomization_parity": false,
+      "variant": "setgid",
+      "initramfs_sha256": "05352fa9ee7fb294c2ebbbd0b7b32aec54c0cd0088c22d25a3424fd7d11df9f3"
+    },
+    {
+      "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+      "reference_entries_filtered": 20,
+      "candidate_entries": 20,
+      "at_secure": 0,
+      "missing_producers_left_open": [
+        25,
+        33
+      ],
+      "scalar_values_match": true,
+      "execfn": "/init",
+      "platform": "x86_64",
+      "alignment_and_pointer_order_checked": true,
+      "full_auxv_and_stack_randomization_parity": false,
+      "variant": "no-group-exec",
+      "initramfs_sha256": "c8dcef2e88ee3fbb630e4c1624f94441c102fee9d58c32b38fcca717ea1c3e63"
+    }
+  ]
+}
