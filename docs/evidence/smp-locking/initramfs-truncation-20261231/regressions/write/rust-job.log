@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/trunc-final-2e7d.bin
+[run_kernel] initramfs: /tmp/opencode/write-modes.cpio
+[run_kernel] log:       /tmp/opencode/trunc-write-modes-rust-final-clean-qemu/trunc-write-modes-rust-final-clean-20261231T081014Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

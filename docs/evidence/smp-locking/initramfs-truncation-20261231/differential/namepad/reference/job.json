@@ -1,0 +1,23 @@
+{
+  "id": "2cc6138b14cb",
+  "state": "passed",
+  "started": 1798704312.675645,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Reference complete name missing padding",
+  "work": "Boot the pinned reference with a complete newc name but missing alignment padding",
+  "resume": "Confirm clean EOF does not create the named file",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/trunc-read-namepad-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/trunc-read-namepad.cpio --tag trunc-read-namepad-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/trunc-read-namepad-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2054026,
+  "exit": 0,
+  "ended": 1798704315.3091705,
+  "delivered_at": 1798704315.5415702
+}

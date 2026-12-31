@@ -1,0 +1,18 @@
+{
+  "case": "namepad",
+  "match": true,
+  "reference_job": "2cc6138b14cb",
+  "rust_job": "52f6c00adc00",
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "fixture_sha256": "45b81d928604b4300ec48a7f9638b82c826f235ec3ffb3d7fc6b9837a72e0652",
+  "reference": [
+    "STAT_RC:-2",
+    "OPEN_RC:-2"
+  ],
+  "rust": [
+    "STAT_RC:-2",
+    "OPEN_RC:-2"
+  ],
+  "reference_log": "trunc-read-namepad-reference-20261231T080512Z.log",
+  "rust_log": "trunc-read-namepad-rust-final-20261231T080833Z.log"
+}

@@ -1,0 +1,20 @@
+{
+  "image": "/tmp/opencode/trunc-before-939407.bin",
+  "image_sha256": "939407aebab41db9b9e5a2392cc5a18224983efadc5850706ad5307c60dcbf18",
+  "cases": {
+    "header": {
+      "job": "a4ed6ccf0e97",
+      "exit": 3,
+      "verdict": "TIMEOUT after 60s",
+      "fixture_sha256": "af534db7c9496e63820f8963816536a7772e4e0c2e90550d38049c162a1cd360",
+      "raw_log": "trunc-read-header-rust-before-20261231T080057Z.log"
+    },
+    "body2": {
+      "job": "bf081f90c469",
+      "exit": 3,
+      "verdict": "TIMEOUT after 60s",
+      "fixture_sha256": "e8218bdd52193faeeaa879c9897a04e272efd9b45cca80cb851f6e2a69ab6c2d",
+      "raw_log": "trunc-read-body2-rust-before-20261231T080057Z.log"
+    }
+  }
+}

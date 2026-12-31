@@ -10,11 +10,10 @@ Rust 8030); reservation geometry unresolved. Evidence:
 
 VT8237 `a3170006…`: live/RESUME_EARLY open. Ctime `7ddb22fa…`: bounded
 metadata/ctime differentials pass (`docs/evidence/smp-locking/initramfs-ctime-20261231/`).
-Initramfs `61c3b99f…`/`939407ae…`: bounded device/write differentials pass.
-Workspaces `6553c88cacf5`/`fdf252584914` (2519/2523), builds
-`51a75432e2e7`/`742975240646`, Q35 `6e33e9d30727`/`c88d9412f795` (20/20).
-Evidence: `docs/evidence/smp-locking/initramfs-anon-bdev-20261231/` and
-`docs/evidence/smp-locking/initramfs-write-modes-20261231/`.
+Initramfs device/write `61c3b99f…`/`939407ae…` and truncation `2e7d3817…`
+pass bounded live differentials. Final: workspace-final 2530, build
+`76ee13ed6c42`, Q35 `4186443e1cf4` (20/20, no retries). Evidence:
+`docs/evidence/smp-locking/initramfs-truncation-20261231/`.
 
 Credentials/routes partial. Open: user namespaces, runtime NPROC/sysctl,
 route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names,

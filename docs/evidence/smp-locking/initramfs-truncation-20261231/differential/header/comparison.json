@@ -1,0 +1,18 @@
+{
+  "case": "header",
+  "match": true,
+  "reference_job": "b3d8925d7d1d",
+  "rust_job": "282613978ca3",
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "fixture_sha256": "af534db7c9496e63820f8963816536a7772e4e0c2e90550d38049c162a1cd360",
+  "reference": [
+    "STAT_RC:-2",
+    "OPEN_RC:-2"
+  ],
+  "rust": [
+    "STAT_RC:-2",
+    "OPEN_RC:-2"
+  ],
+  "reference_log": "trunc-read-header-reference-20261231T075843Z.log",
+  "rust_log": "trunc-read-header-rust-final-20261231T080833Z.log"
+}

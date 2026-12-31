@@ -10,6 +10,7 @@ fn table(entries: &[(u64, usize, usize)]) -> FwTable {
         file.inode_id = *inode_id;
         file.offset = *offset;
         file.len = *len;
+        file.allocated_len = *len;
         file.name[0] = b'a' + index as u8;
         file.name_len = 1;
         table.files[index] = Some(file);
@@ -43,6 +44,7 @@ fn writes_share_inode_and_move_later_extents() {
     assert_eq!(io.table.files[2].unwrap().offset, 17);
     assert_eq!(io.table.files[2].unwrap().len, 6);
     assert_eq!(io.table.files[0].unwrap().len, 6);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 6);
     assert_eq!(io.table.files[0].unwrap().mtime, 12);
     assert_eq!(io.table.files[2].unwrap().mtime, 11);
 }
@@ -58,6 +60,7 @@ fn growth_beyond_eof_zero_fills_the_gap() {
     data.write(&mut io, 1, 4, b"Z", (1, 2)).unwrap();
     assert_eq!(&io.bytes[2..7], b"ab\0\0Z");
     assert_eq!(io.table.files[0].unwrap().len, 5);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 5);
     assert_eq!(io.table.files[0].unwrap().offset, 2);
 }
 
@@ -72,14 +75,18 @@ fn truncate_shrinks_then_regrows_and_zero_truncate_is_reusable() {
     data.truncate(&mut io, 1, 2, (3, 4)).unwrap();
     assert_eq!(&io.bytes[5..7], b"fi");
     assert_eq!(io.table.files[0].unwrap().len, 2);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 2);
     data.truncate(&mut io, 1, 4, (5, 6)).unwrap();
     assert_eq!(&io.bytes[5..9], b"fi\0\0");
     assert_eq!(io.table.files[0].unwrap().len, 4);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 2);
     data.truncate(&mut io, 1, 0, (7, 8)).unwrap();
     assert_eq!(io.table.files[0].unwrap().len, 0);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 0);
     data.write(&mut io, 1, 0, b"Q", (9, 10)).unwrap();
     assert_eq!(io.bytes[io.table.files[0].unwrap().offset], b'Q');
     assert_eq!(io.table.files[0].unwrap().len, 1);
+    assert_eq!(io.table.files[0].unwrap().allocated_len, 1);
 }
 
 #[test]

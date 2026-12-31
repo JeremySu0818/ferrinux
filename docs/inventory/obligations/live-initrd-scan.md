@@ -48,16 +48,19 @@ The following remain open and must not be inferred from that result:
    `docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/`.
    Bounded regular-file hardlink identity, current-inode relations and
    `nlink > 1` content sharing are implemented through archive-history lookup
-   and firmware consumers. The init task now provides bounded `stat`/`open`/`read`/`write` for retained
-   regular files with coordinated file/netlink descriptors and mutable extents.
-   On image `939407ae…`, hardlink and file-plus-socket controls match, live ctime
-   matches with timing tolerance, and bounded rootfs device/write-mode probes
-   match the reference (workspaces `6553c88cacf5`/`fdf252584914`, builds
-   `51a75432e2e7`/`742975240646`, Q35 `6e33e9d30727`/`c88d9412f795` 20/20).
-   Full `struct stat` metadata, general path resolution, non-regular VFS lifecycle,
-   links outside the retained table, and full rootfs/general parity remain open. Mid-body/partial-header truncation, other
-   compression/concatenated streams, and no-init panic behavior also remain open;
-   see the final READMEs for raw traces.
+   and firmware consumers. The init task provides bounded `stat`/`open`/`read`/`write`
+   for retained regular files with coordinated descriptors and mutable extents.
+   On image `939407ae…`, hardlink and file-plus-socket controls match and live
+   ctime matches with timing tolerance. Final image `2e7d3817…` additionally
+   passes seven clean-EOF header/name/body differentials, including zero-filled
+   unread bodies and allocated block counts, plus write/mode-3, hardlink, and
+   deterministic full-stat regressions (workspace-final 2530, build
+   `76ee13ed6c42`, Q35 `4186443e1cf4` 20/20). Full `struct stat` metadata,
+   general path resolution, non-regular VFS lifecycle, links outside the retained
+   table, general sparse allocation, and full rootfs/general parity remain open.
+   Other compression/concatenated streams and no-init panic behavior also remain
+   open; immutable direct-parse unread tails are an explicit bounded-model gap.
+   See the final READMEs for raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning

@@ -1,0 +1,23 @@
+{
+  "id": "a4ed6ccf0e97",
+  "state": "failed",
+  "started": 1798704057.481133,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Rust truncated header before fix",
+  "work": "Reproduce the current Rust parser on a partial newc header",
+  "resume": "Preserve the pre-fix stat and unpack behavior for comparison",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/trunc-read-header-rust-before-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/trunc-before-939407.bin --initramfs /tmp/opencode/trunc-read-header.cpio --tag trunc-read-header-rust-before --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/trunc-read-header-rust-before-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2042024,
+  "exit": 3,
+  "ended": 1798704117.5323582,
+  "delivered_at": 1798704117.6812603
+}

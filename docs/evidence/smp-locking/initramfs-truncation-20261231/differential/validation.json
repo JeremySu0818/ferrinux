@@ -1,0 +1,42 @@
+{
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "pass": 7,
+  "fail": 0,
+  "cases": {
+    "header": {
+      "match": true,
+      "rust_job": "282613978ca3",
+      "comparison": "comparison.json"
+    },
+    "name": {
+      "match": true,
+      "rust_job": "34ca7644002f",
+      "comparison": "comparison.json"
+    },
+    "namepad": {
+      "match": true,
+      "rust_job": "52f6c00adc00",
+      "comparison": "comparison.json"
+    },
+    "body0": {
+      "match": true,
+      "rust_job": "9a468b8dffaa",
+      "comparison": "comparison.json"
+    },
+    "body2": {
+      "match": true,
+      "rust_job": "28c63efc4098",
+      "comparison": "comparison.json"
+    },
+    "body4": {
+      "match": true,
+      "rust_job": "8b75ad74ccab",
+      "comparison": "comparison.json"
+    },
+    "body5": {
+      "match": true,
+      "rust_job": "8e1a29367135",
+      "comparison": "comparison.json"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "9f4642a15448",
+  "state": "passed",
+  "started": 1798703923.9062998,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Reference empty truncated body read probe",
+  "work": "Boot the pinned reference with no body bytes and read probe",
+  "resume": "Record stat, open, read length, and zero-filled bytes",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/trunc-read-body0-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/trunc-read-body0.cpio --tag trunc-read-body0-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/trunc-read-body0-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2040567,
+  "exit": 0,
+  "ended": 1798703926.7233806,
+  "delivered_at": 1798703927.0046897
+}

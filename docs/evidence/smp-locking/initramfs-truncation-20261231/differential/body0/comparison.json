@@ -1,0 +1,26 @@
+{
+  "case": "body0",
+  "match": true,
+  "reference_job": "9f4642a15448",
+  "rust_job": "9a468b8dffaa",
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "fixture_sha256": "8c1413428d86fb967e8eed715d7711c91064f0b6e2b965c4f3af40a3eba34444",
+  "reference": [
+    "STAT_RC:0",
+    "SIZE:5",
+    "BLOCKS:0",
+    "OPEN_RC:3",
+    "READ_RC:5",
+    "READ_HEX:0000000000"
+  ],
+  "rust": [
+    "STAT_RC:0",
+    "SIZE:5",
+    "BLOCKS:0",
+    "OPEN_RC:3",
+    "READ_RC:5",
+    "READ_HEX:0000000000"
+  ],
+  "reference_log": "trunc-read-body0-reference-20261231T075843Z.log",
+  "rust_log": "trunc-read-body0-rust-final-20261231T080833Z.log"
+}

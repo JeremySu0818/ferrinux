@@ -39146,7 +39146,7 @@ impl InitSyscallSink {
         stat.gid = file.gid;
         stat.size = file.len as i64;
         stat.blksize = 4096;
-        stat.blocks = kernel_syscall::simple_getattr_blocks(file.len) as i64;
+        stat.blocks = kernel_syscall::simple_getattr_blocks(file.allocated_len) as i64;
         stat.atim = [u64::from(file.mtime), 0];
         stat.mtim = [u64::from(file.mtime), 0];
         stat.ctim = [file.ctime_sec as u64, file.ctime_nsec as u64];

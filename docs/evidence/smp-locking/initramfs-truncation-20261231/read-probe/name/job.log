@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/trunc-read-name.cpio
+[run_kernel] log:       /tmp/opencode/trunc-read-name-reference-qemu/trunc-read-name-reference-20261231T075843Z.log
+[run_kernel] VERDICT: RAN-TO-END (guest orderly shutdown)

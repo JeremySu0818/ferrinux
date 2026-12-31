@@ -1,0 +1,21 @@
+{
+  "header": {
+    "stat_rc": -2
+  },
+  "name": {
+    "stat_rc": -2
+  },
+  "body0": {
+    "size": 5,
+    "blocks": 0
+  },
+  "body2": {
+    "size": 5,
+    "blocks": 8
+  },
+  "body4": {
+    "size": 5,
+    "blocks": 8
+  },
+  "scope": "reference truncation observations; byte-level read probe pending"
+}

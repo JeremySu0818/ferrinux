@@ -1,0 +1,13 @@
+{
+  "job": "76ee13ed6c42",
+  "exit": 0,
+  "verify_exit": 0,
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "staged_rust_inputs": [
+    "rust/arch/x86/kernel/kernel-x86-64/src/main.rs",
+    "rust/kernel/firmware/src/data.rs",
+    "rust/kernel/firmware/src/lib.rs",
+    "rust/kernel/firmware/tests/data_cells.rs",
+    "rust/kernel/firmware/tests/firmware_cells.rs"
+  ]
+}

@@ -181,11 +181,18 @@ impl FwDataTable {
         }
     }
 
-    fn publish(&self, io: &mut FwDataIo<'_>, inode_id: u64, time: (i64, i64)) {
+    fn publish(
+        &self,
+        io: &mut FwDataIo<'_>,
+        inode_id: u64,
+        time: (i64, i64),
+        allocated_len: usize,
+    ) {
         self.sync_all(io.table);
         let (sec, nsec) = time;
         for file in io.table.files.iter_mut().flatten() {
             if file.inode_id == inode_id {
+                file.allocated_len = allocated_len;
                 file.mtime = sec as u32;
                 file.ctime_sec = sec;
                 file.ctime_nsec = nsec;
@@ -198,6 +205,7 @@ impl FwDataTable {
         for file in io.table.files.iter_mut().flatten() {
             if file.inode_id == inode_id {
                 file.len = 0;
+                file.allocated_len = 0;
                 file.mtime = sec as u32;
                 file.ctime_sec = sec;
                 file.ctime_nsec = nsec;
@@ -223,6 +231,7 @@ impl FwDataTable {
             .map_or((*io.used, file.len), |extent| (extent.offset, extent.len));
         let relative_end = pos.checked_add(data.len()).ok_or(EINVAL)?;
         let new_len = base_len.max(relative_end);
+        let allocated_len = file.allocated_len.max(relative_end);
         let start = offset.checked_add(pos).ok_or(EINVAL)?;
         let end = start.checked_add(data.len()).ok_or(EINVAL)?;
         self.ensure_capacity(io, inode_id, new_len)?;
@@ -233,7 +242,7 @@ impl FwDataTable {
         self.make_room(io, inode_id, new_len)?;
         debug_assert_eq!(self.get(inode_id).map(|extent| extent.offset), Some(offset));
         io.bytes[start..end].copy_from_slice(data);
-        self.publish(io, inode_id, time);
+        self.publish(io, inode_id, time, allocated_len);
         Ok(())
     }
 
@@ -245,7 +254,8 @@ impl FwDataTable {
         time: (i64, i64),
     ) -> Result<(), i32> {
         Self::validate_time(time)?;
-        Self::file(io.table, inode_id).ok_or(ENOENT)?;
+        let file = Self::file(io.table, inode_id).ok_or(ENOENT)?;
+        let allocated_len = file.allocated_len.min(new_len);
         if new_len == 0 && self.get(inode_id).is_none() {
             self.publish_zero(io, inode_id, time);
             return Ok(());
@@ -253,7 +263,7 @@ impl FwDataTable {
         self.ensure_capacity(io, inode_id, new_len)?;
         self.ensure(io, inode_id)?;
         self.make_room(io, inode_id, new_len)?;
-        self.publish(io, inode_id, time);
+        self.publish(io, inode_id, time, allocated_len);
         Ok(())
     }
 }

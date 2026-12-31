@@ -1,0 +1,23 @@
+{
+  "id": "76ee13ed6c42",
+  "state": "passed",
+  "started": 1798704474.0613344,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Initramfs truncation final payload build",
+  "work": "Build the corrected truncation and allocation-metadata candidate",
+  "resume": "Inspect the final build exit, raw log, verify result, and exact image hash",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-truncation-final-20261231 --record build-record-initramfs-truncation-final-20261231.json",
+  "log": "/tmp/opencode/trunc-build-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2061617,
+  "exit": 0,
+  "ended": 1798704491.2694938,
+  "delivered_at": 1798704491.440055
+}

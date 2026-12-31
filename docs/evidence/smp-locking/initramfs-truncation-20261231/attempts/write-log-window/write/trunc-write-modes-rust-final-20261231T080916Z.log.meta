@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /tmp/opencode/trunc-final-2e7d.bin (2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54)
+# initramfs: /tmp/opencode/write-modes.cpio
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T08:09:18+00:00

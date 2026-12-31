@@ -117,6 +117,9 @@ pub struct FwFile {
     pub name_len: usize,
     pub offset: usize,
     pub len: usize,
+    /// Allocated page-cache prefix length in the bounded contiguous-extent
+    /// model.  A declared size alone does not allocate tmpfs pages.
+    pub allocated_len: usize,
     /// Archive identity used by `find_link` history.  It is not sufficient for
     /// current VFS identity: ordinary entries can reuse it and a trailer starts
     /// a new hash epoch.
@@ -150,6 +153,7 @@ impl FwFile {
             name_len: 0,
             offset: 0,
             len: 0,
+            allocated_len: 0,
             ino: 0,
             major: 0,
             minor: 0,
@@ -174,7 +178,9 @@ pub struct FwTable {
     pub n_files: usize,
     /// Set when a CRC-mismatched regular file was retained before the error.
     pub checksum_error: bool,
-    /// Decompressed archive length, retained for partial-extraction consumers.
+    /// Logical initialized archive length, retained for partial-extraction
+    /// consumers.  For an immutable partial-body parse this can exceed the
+    /// input slice until `unpack_initramfs` supplies the zero-filled tail.
     pub archive_len: usize,
     /// Raw `dev_t` of the initramfs rootfs superblock.  The live boot producer
     /// supplies this from its allocated rootfs superblock; host-only parsers
@@ -282,6 +288,18 @@ fn fail_name(table: &mut FwTable, name: InitramfsName) -> i32 {
     EINVAL
 }
 
+fn check_partial_body_capacity(
+    partial_body_end: Option<usize>,
+    output_capacity: Option<usize>,
+) -> Result<(), i32> {
+    if let (Some(end), Some(capacity)) = (partial_body_end, output_capacity) {
+        if end > capacity {
+            return Err(ENOSPC);
+        }
+    }
+    Ok(())
+}
+
 fn decompressor_failure(error: decompress_gz::GzError) -> InitramfsError {
     use decompress_gz::{GzError, InflateError};
     match error {
@@ -355,6 +373,7 @@ fn store_file_with_ctime(
                     table.files[i] = Some(FwFile {
                         offset: file.offset,
                         len: file.len,
+                        allocated_len: file.allocated_len,
                         mode: file.mode,
                         uid: file.uid,
                         gid: file.gid,
@@ -520,10 +539,23 @@ fn store_hardlink(
     data: &[u8],
     pos: usize,
     mut file: FwFile,
+    partial_body_end: Option<usize>,
+    output_capacity: Option<usize>,
 ) -> Result<bool, i32> {
-    let Some(old_name) =
-        find_link_in_archive(data, pos, file.major, file.minor, file.ino, file.mode)
-    else {
+    let old_name = find_link_in_archive(data, pos, file.major, file.minor, file.ino, file.mode);
+    // Determine whether do_name would actually open and copy a body before
+    // doing the destination cleanup.  A failed link must not be rejected just
+    // because the declared partial body does not fit the destination.
+    let will_copy = match old_name {
+        None => true,
+        Some(old_name) => {
+            old_name != &file.name[..file.name_len] && file_index(table, old_name).is_some()
+        }
+    };
+    if will_copy {
+        check_partial_body_capacity(partial_body_end, output_capacity)?;
+    }
+    let Some(old_name) = old_name else {
         // find_link inserted this identity even when no prior name matched.
         store_file(table, file)?;
         return Ok(true);
@@ -563,6 +595,7 @@ fn store_hardlink(
     if body_len == 0 {
         file.offset = old.offset;
         file.len = old.len;
+        file.allocated_len = old.allocated_len;
     } else {
         for i in 0..table.n_files {
             if let Some(existing) = table.files[i] {
@@ -570,6 +603,7 @@ fn store_hardlink(
                     table.files[i] = Some(FwFile {
                         offset: body_offset,
                         len: body_len,
+                        allocated_len: file.allocated_len,
                         ..existing
                     });
                 }
@@ -595,6 +629,7 @@ fn parse_cpio_newc_with_boundary(
     data: &[u8],
     table: &mut FwTable,
     boundary: CpioBoundary,
+    output_capacity: Option<usize>,
 ) -> Result<usize, i32> {
     let mut pos = 0usize;
     let mut count = 0usize;
@@ -630,7 +665,11 @@ fn parse_cpio_newc_with_boundary(
         }
         let header_end = match pos.checked_add(110) {
             Some(end) if end <= data.len() => end,
-            _ => return Err(EINVAL),
+            // read_into collects a complete header before GotHeader runs.
+            // Clean EOF while collecting therefore preserves earlier entries
+            // and creates no new file.
+            Some(_) => return Ok(count),
+            None => return Err(EINVAL),
         };
         let crc_present = match &data[pos..pos + 6] {
             b"070701" => false,
@@ -663,19 +702,9 @@ fn parse_cpio_newc_with_boundary(
         }
         let name_start = header_end;
         let name_end = match name_start.checked_add(namesize) {
-            Some(end) if end <= data.len() => end,
-            _ => return Err(EINVAL),
+            Some(end) => end,
+            None => return Err(EINVAL),
         };
-        if data[name_end - 1] != 0 {
-            return Err(fail_name(
-                table,
-                InitramfsName {
-                    offset: name_start,
-                    len: namesize,
-                    symlink: mode & 0o170000 == 0o120000,
-                },
-            ));
-        }
         let data_start = match name_end.checked_add(3) {
             Some(value) => value & !3,
             None => return Err(EINVAL),
@@ -688,12 +717,38 @@ fn parse_cpio_newc_with_boundary(
             Some(value) => value & !3,
             None => return Err(EINVAL),
         };
-        if data_start < name_end
-            || data_end_unaligned < data_start
-            || data_end < data_end_unaligned
-            || data_end_unaligned > data.len()
+        if data_start < name_end || data_end_unaligned < data_start || data_end < data_end_unaligned
         {
             return Err(EINVAL);
+        }
+        let is_regular = mode & 0o170000 == 0o100000;
+        let is_symlink = mode & 0o170000 == 0o120000;
+        // N_ALIGN(name_len) includes the name's alignment bytes.  A symlink
+        // collects its body in the same pass; other entries collect only the
+        // aligned name before do_name can run.
+        let name_collection_end = if is_symlink {
+            data_end_unaligned
+        } else {
+            data_start
+        };
+        if name_collection_end > data.len() {
+            // do_collect returns at clean EOF before GotName/GotSymlink.
+            return Ok(count);
+        }
+        if !is_regular && !is_symlink && filesize != 0 && data_end_unaligned > data.len() {
+            // Non-regular entries with a body take the SkipIt path rather than
+            // do_name.  EOF before that skip completes has no type cleanup.
+            return Ok(count);
+        }
+        if data[name_end - 1] != 0 {
+            return Err(fail_name(
+                table,
+                InitramfsName {
+                    offset: name_start,
+                    len: namesize,
+                    symlink: is_symlink,
+                },
+            ));
         }
         let raw_name = &data[name_start..name_end - 1];
         // Strip the leading "./" the archiver emits.
@@ -708,16 +763,28 @@ fn parse_cpio_newc_with_boundary(
             pos = data_end;
             continue;
         }
-        if mode & 0o170000 == 0o100000 {
+        if is_regular {
             // Regular file.
             if name.len() > 128 {
                 return Err(ENAMETOOLONG);
+            }
+            let partial_body = data_end_unaligned > data.len();
+            if partial_body && nlink < 2 {
+                // The destination cannot represent the declared inode extent.
+                // Reject before store_file publishes any part of this entry.
+                check_partial_body_capacity(
+                    partial_body.then_some(data_end_unaligned),
+                    output_capacity,
+                )?;
             }
             let mut f = FwFile::empty();
             f.name[..name.len()].copy_from_slice(name);
             f.name_len = name.len();
             f.offset = data_start;
             f.len = filesize;
+            // vfs_truncate establishes the declared size, but only bytes
+            // actually copied by do_copy allocate tmpfs page-cache pages.
+            f.allocated_len = data.len().saturating_sub(data_start).min(filesize);
             f.ino = fields[0];
             f.major = fields[7];
             f.minor = fields[8];
@@ -731,9 +798,26 @@ fn parse_cpio_newc_with_boundary(
                 store_file(table, f)?;
                 true
             } else {
-                store_hardlink(table, data, pos, f)?
+                store_hardlink(
+                    table,
+                    data,
+                    pos,
+                    f,
+                    partial_body.then_some(data_end_unaligned),
+                    output_capacity,
+                )?
             };
             count += 1;
+            if partial_body {
+                if copy_body {
+                    // do_copy has written the available prefix and left the
+                    // declared-size inode in place at clean EOF.  The unpack
+                    // caller zero-fills the unread tail in its destination.
+                    table.archive_len = data_end_unaligned;
+                }
+                // A partial body never reaches the checksum/close branch.
+                return Ok(count);
+            }
             if crc_present && copy_body {
                 let actual_csum = data[data_start..data_end_unaligned]
                     .iter()
@@ -763,12 +847,15 @@ fn parse_cpio_newc_with_boundary(
 /// while failed links leave the destination removed and skip body processing.
 /// CRC archives verify each copied regular file's data checksum while retaining
 /// the already written partial file on mismatch. Clean EOF after a complete
-/// entry is accepted. Pinned parser failures are retained in `table.failure`;
+/// entry is accepted, as is EOF while collecting a header or aligned name; the
+/// latter creates no new entry. A partial regular body retains its declared
+/// size and extends `archive_len`; `unpack_initramfs` zero-fills the unread tail
+/// in its destination. Pinned parser failures are retained in `table.failure`;
 /// malformed input returns `-EINVAL`, and a table overflow returns `-ENOSPC`.
 /// Non-regular VFS lifecycle and links outside the retained regular-file table
 /// remain outside this bounded model.
 pub fn parse_cpio_newc(data: &[u8], table: &mut FwTable) -> Result<usize, i32> {
-    parse_cpio_newc_with_boundary(data, table, CpioBoundary::Raw)
+    parse_cpio_newc_with_boundary(data, table, CpioBoundary::Raw, None)
 }
 
 /// One regular-file result from the early newc directory walk.
@@ -876,19 +963,43 @@ pub fn find_cpio_data<'a>(
     None
 }
 
+/// Finish a clean-EOF partial body in the destination which owns the
+/// decompressed archive.  The parser has already retained the declared inode
+/// length; only bytes beyond the decompressor's initialized output are zero.
+fn finish_partial_body(dst: &mut [u8], source_len: usize, table: &FwTable) -> Result<(), i32> {
+    let archive_len = table.archive_len;
+    if archive_len < source_len {
+        return Err(EINVAL);
+    }
+    if archive_len == source_len {
+        return Ok(());
+    }
+    if archive_len > dst.len() {
+        return Err(ENOSPC);
+    }
+    dst[source_len..archive_len].fill(0);
+    Ok(())
+}
+
 /// Decompress a gzip initrd into `dst` and parse its newc
 /// file table (`unpack_initramfs`'s gzip leg). Returns the
-/// decompressed length.
+/// initialized decompressed length, including a retained partial body.
 pub fn unpack_initramfs_gz(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Result<usize, i32> {
     table.checksum_error = false;
     table.failure = None;
     table.archive_len = 0;
     let (n, decompress_result) = decompress_gz::gzip::gunzip_to_partial(src, dst);
-    let parse_result = parse_cpio_newc_with_boundary(&dst[..n], table, CpioBoundary::Compressed);
+    if n > dst.len() {
+        return Err(ENOSPC);
+    }
+    let parse_result =
+        parse_cpio_newc_with_boundary(&dst[..n], table, CpioBoundary::Compressed, Some(dst.len()));
+    let archive_len = table.archive_len;
+    finish_partial_body(dst, n, table)?;
     match decompress_result {
         Ok(()) => {
             parse_result?;
-            Ok(n)
+            Ok(archive_len)
         }
         Err(error) => {
             let parse_errno = match parse_result {
@@ -929,9 +1040,18 @@ pub fn unpack_initramfs(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Resu
     if src.len() > dst.len() {
         return Err(ENOSPC);
     }
-    dst[..src.len()].copy_from_slice(src);
-    parse_cpio_newc(&dst[..src.len()], table)?;
-    Ok(src.len())
+    let source_len = src.len();
+    dst[..source_len].copy_from_slice(src);
+    let parse_result = parse_cpio_newc_with_boundary(
+        &dst[..source_len],
+        table,
+        CpioBoundary::Raw,
+        Some(dst.len()),
+    );
+    let archive_len = table.archive_len;
+    finish_partial_body(dst, source_len, table)?;
+    parse_result?;
+    Ok(archive_len)
 }
 
 /// `fw_get_filesystem_firmware` (main.c:489): walk the
@@ -978,7 +1098,11 @@ pub fn fw_get_filesystem_firmware<'a>(
             n += part.len();
         }
         if let Some(f) = table.find(&path[..n]) {
-            return Ok(&archive[f.offset..f.offset + f.len]);
+            let end = f.offset.checked_add(f.len).ok_or(EINVAL)?;
+            // An immutable parse of a partial body has metadata but no
+            // initialized unread tail.  The unpack path supplies that tail;
+            // never turn an invalid direct caller into an out-of-bounds read.
+            return archive.get(f.offset..end).ok_or(EINVAL);
         }
     }
     Err(ENOENT)

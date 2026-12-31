@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/trunc-candidate-12bc.bin
+[run_kernel] initramfs: /tmp/opencode/trunc-read-body0.cpio
+[run_kernel] log:       /tmp/opencode/trunc-read-body0-rust-candidate-qemu/trunc-read-body0-rust-candidate-20261231T080634Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

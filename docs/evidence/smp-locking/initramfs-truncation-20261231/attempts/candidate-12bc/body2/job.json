@@ -1,0 +1,23 @@
+{
+  "id": "29672cfcc608",
+  "state": "passed",
+  "started": 1798704394.788848,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Rust two-byte prefix candidate control",
+  "work": "Run the candidate image on a two-byte partial body with stat and read probe",
+  "resume": "Record the candidate block count and retained prefix",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/trunc-read-body2-rust-candidate-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/trunc-candidate-12bc.bin --initramfs /tmp/opencode/trunc-read-body2.cpio --tag trunc-read-body2-rust-candidate --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/trunc-read-body2-rust-candidate-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2055364,
+  "exit": 0,
+  "ended": 1798704396.9093611,
+  "delivered_at": 1798704397.1425302
+}

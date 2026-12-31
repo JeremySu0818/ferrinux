@@ -1,0 +1,98 @@
+{
+  "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "probe": {
+    "trunc-read-probe.rs": "2a158528603f1850a50f11815a5282dc7208f7302e2a82ad57b02befe2736997",
+    "trunc-read-init": "fbc057f5e8362af51335d04f0ef881fa7c57ec78d8bd75b46986523971447122",
+    "trunc-read-valid.cpio": "7859d1ddef8cc1f4d9827c51ef8057da898775cf0745998380d419836368b904"
+  },
+  "cases": {
+    "header": {
+      "job": "b3d8925d7d1d",
+      "fixture": "trunc-read-header.cpio",
+      "fixture_sha256": "af534db7c9496e63820f8963816536a7772e4e0c2e90550d38049c162a1cd360",
+      "raw_log": "trunc-read-header-reference-20261231T075843Z.log"
+    },
+    "name": {
+      "job": "d3c909816486",
+      "fixture": "trunc-read-name.cpio",
+      "fixture_sha256": "8c9623ff921895cae4aa8a40711ee0f9b51a32a7a017268db4470ee024244a80",
+      "raw_log": "trunc-read-name-reference-20261231T075843Z.log"
+    },
+    "body0": {
+      "job": "9f4642a15448",
+      "fixture": "trunc-read-body0.cpio",
+      "fixture_sha256": "8c1413428d86fb967e8eed715d7711c91064f0b6e2b965c4f3af40a3eba34444",
+      "raw_log": "trunc-read-body0-reference-20261231T075843Z.log"
+    },
+    "body2": {
+      "job": "cf6bc268d7a6",
+      "fixture": "trunc-read-body2.cpio",
+      "fixture_sha256": "e8218bdd52193faeeaa879c9897a04e272efd9b45cca80cb851f6e2a69ab6c2d",
+      "raw_log": "trunc-read-body2-reference-20261231T075843Z.log"
+    },
+    "body4": {
+      "job": "1419a2c9dcb2",
+      "fixture": "trunc-read-body4.cpio",
+      "fixture_sha256": "e6bd9e4fc17edd46fde15315b5db6e5eb7c95477b85e61c1c80a42274b7fc278",
+      "raw_log": "trunc-read-body4-reference-20261231T075843Z.log"
+    },
+    "namepad": {
+      "job": "2cc6138b14cb",
+      "fixture": "trunc-read-namepad.cpio",
+      "fixture_sha256": "45b81d928604b4300ec48a7f9638b82c826f235ec3ffb3d7fc6b9837a72e0652",
+      "raw_log": "trunc-read-namepad-reference-20261231T080512Z.log"
+    },
+    "body5": {
+      "job": "1ea423eb9d20",
+      "fixture": "trunc-read-body5.cpio",
+      "fixture_sha256": "85f8b0f93615994afb74fc5f31394274014de45c517a44d3b168caf78be690de",
+      "raw_log": "trunc-read-body5-reference-20261231T080512Z.log"
+    }
+  },
+  "observations": {
+    "header": {
+      "stat_rc": -2,
+      "open_rc": -2
+    },
+    "name": {
+      "stat_rc": -2,
+      "open_rc": -2
+    },
+    "body0": {
+      "stat_rc": 0,
+      "size": 5,
+      "blocks": 0,
+      "open_rc": 3,
+      "read_rc": 5,
+      "read_hex": "0000000000"
+    },
+    "body2": {
+      "stat_rc": 0,
+      "size": 5,
+      "blocks": 8,
+      "open_rc": 3,
+      "read_rc": 5,
+      "read_hex": "6669000000"
+    },
+    "body4": {
+      "stat_rc": 0,
+      "size": 5,
+      "blocks": 8,
+      "open_rc": 3,
+      "read_rc": 5,
+      "read_hex": "6669727300"
+    },
+    "namepad": {
+      "stat_rc": -2,
+      "open_rc": -2
+    },
+    "body5": {
+      "stat_rc": 0,
+      "size": 5,
+      "blocks": 8,
+      "open_rc": 3,
+      "read_rc": 5,
+      "read_hex": "6669727374"
+    }
+  }
+}

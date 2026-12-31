@@ -1,0 +1,13 @@
+{
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "write": "PROBE-DIFF-PASS",
+  "mode3": "PROBE-DIFF-PASS",
+  "hardlink": "normalized DIFF-PASS",
+  "full_stat": "deterministic DIFF-PASS",
+  "jobs": {
+    "write": "c674193da13b",
+    "mode3": "c148b86197fc",
+    "hardlink": "b40697c19069",
+    "full_stat": "edf6e924b79c"
+  }
+}

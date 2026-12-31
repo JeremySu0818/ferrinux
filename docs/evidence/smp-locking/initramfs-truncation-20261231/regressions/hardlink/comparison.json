@@ -1,0 +1,45 @@
+{
+  "match": true,
+  "normalized_out": [
+    "allocator-specific inode numbers"
+  ],
+  "reference": [
+    "HARDLINK:start",
+    "/a ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/b ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/empty ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/old ino=<allocator> nlink=2 size=3",
+    "data=new",
+    "/x ino=<allocator> nlink=2 size=3",
+    "data=new",
+    "/replace ino=<allocator> nlink=2 size=4",
+    "data=last",
+    "/new ino=<allocator> nlink=2 size=4",
+    "data=last",
+    "HARDLINK:done"
+  ],
+  "rust": [
+    "HARDLINK:start",
+    "/a ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/b ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/empty ino=<allocator> nlink=3 size=6",
+    "data=second",
+    "/old ino=<allocator> nlink=2 size=3",
+    "data=new",
+    "/x ino=<allocator> nlink=2 size=3",
+    "data=new",
+    "/replace ino=<allocator> nlink=2 size=4",
+    "data=last",
+    "/new ino=<allocator> nlink=2 size=4",
+    "data=last",
+    "HARDLINK:done"
+  ],
+  "job": "b40697c19069",
+  "image_sha256": "2e7d381720ec0456664e7ba8ba8308efa6bbccacd61afc1776d17182d78f1c54",
+  "fixture_sha256": "1f3dbc7f58a938d42aaf5c3cdfc6f2cc0e197ae90c1f36771356c5339aa5ba55"
+}

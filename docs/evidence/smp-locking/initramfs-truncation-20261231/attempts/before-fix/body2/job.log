@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/trunc-before-939407.bin
+[run_kernel] initramfs: /tmp/opencode/trunc-read-body2.cpio
+[run_kernel] log:       /tmp/opencode/trunc-read-body2-rust-before-qemu/trunc-read-body2-rust-before-20261231T080057Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

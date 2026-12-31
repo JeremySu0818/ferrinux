@@ -1,0 +1,23 @@
+{
+  "id": "7df41b79c3a5",
+  "state": "passed",
+  "started": 1798704251.1293626,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Initramfs truncation workspace gate",
+  "work": "Run the complete Rust workspace test suite on the staged truncation candidate",
+  "resume": "Inspect the workspace result, raw log, test counts, and staged input identity",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked'",
+  "log": "/tmp/opencode/trunc-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2046150,
+  "exit": 0,
+  "ended": 1798704261.443725,
+  "delivered_at": 1798704261.6287088
+}

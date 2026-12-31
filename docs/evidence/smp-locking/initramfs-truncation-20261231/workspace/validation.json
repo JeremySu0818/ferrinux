@@ -1,0 +1,22 @@
+{
+  "job": "7df41b79c3a5",
+  "exit": 0,
+  "result_groups": 412,
+  "passed": 2529,
+  "failed": 0,
+  "ignored": 0,
+  "staged_rust_inputs": [
+    {
+      "path": "rust/kernel/firmware/src/lib.rs",
+      "sha256": "bfb97d138274e2a4e6f289a3cde85b8a8f2350cb6d1dd6d3711b9867d8496872",
+      "index_blob": "246da15f15c5a2d550d1068f00a16f4cdd7d5d46"
+    },
+    {
+      "path": "rust/kernel/firmware/tests/firmware_cells.rs",
+      "sha256": "28978a1407734006e5bf46c8670655336a29e6570e4101b022f2bddb48025bf2",
+      "index_blob": "69ebfc2438a252f0ad40abfcb2de7a63c01d6755"
+    }
+  ],
+  "snapshot": "live",
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea"
+}

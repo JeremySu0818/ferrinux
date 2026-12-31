@@ -1,0 +1,23 @@
+{
+  "id": "9a468b8dffaa",
+  "state": "passed",
+  "started": 1798704513.0150456,
+  "head": "8fb8ad75d8a4452d5e200154ed85615d73c443ea",
+  "snapshot": "live",
+  "why": "Rust final zero-prefix body differential",
+  "work": "Run the final image on the zero-byte partial body probe",
+  "resume": "Compare size, allocated blocks, and zero-filled read bytes",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/trunc-read-body0-rust-final-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/trunc-final-2e7d.bin --initramfs /tmp/opencode/trunc-read-body0.cpio --tag trunc-read-body0-rust-final --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/trunc-read-body0-rust-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2062402,
+  "exit": 0,
+  "ended": 1798704514.8604782,
+  "delivered_at": 1798704515.1370883
+}

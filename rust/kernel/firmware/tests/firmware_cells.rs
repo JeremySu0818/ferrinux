@@ -3,7 +3,7 @@
 
 use kernel_firmware::{
     find_cpio_data, fw_get_filesystem_firmware, parse_cpio_newc, request_firmware,
-    unpack_initramfs, FwTable, InitramfsError, ENOENT,
+    unpack_initramfs, FwTable, InitramfsError, ENOENT, ENOSPC,
 };
 
 fn hex8(v: u32) -> [u8; 8] {
@@ -168,6 +168,31 @@ fn trailer_header_offset(archive: &[u8]) -> usize {
         .position(|window| window == b"TRAILER!!!")
         .unwrap();
     name - 110
+}
+
+fn truncation_archive() -> Vec<u8> {
+    build_archive(&[
+        (&b"./init"[..], REGULAR, b"init"),
+        (&b"./a"[..], REGULAR, b"first"),
+    ])
+}
+
+/// Return the last named entry's header, name, and body offsets.  Fixture
+/// payloads do not contain their entry names, so the name field is unique.
+fn named_entry_layout(archive: &[u8], name: &[u8]) -> (usize, usize, usize) {
+    let name_offset = archive
+        .windows(name.len())
+        .rposition(|window| window == name)
+        .unwrap();
+    let header = name_offset - 110;
+    let name_start = header + 110;
+    let namesize = name.len() + 1;
+    let data_start = (name_start + namesize + 3) & !3;
+    (header, name_start, data_start)
+}
+
+fn second_entry_layout(archive: &[u8]) -> (usize, usize, usize) {
+    named_entry_layout(archive, b"./a")
 }
 
 /// A one-block gzip stream for the small parser fixtures.  The decompressor
@@ -357,6 +382,189 @@ fn clean_eof_after_complete_entry_is_accepted() {
     let mut gzip_table = FwTable::new();
     assert_eq!(unpack_initramfs(&gz, &mut output, &mut gzip_table), Ok(end));
     assert!(gzip_table.find(b"init").is_some());
+}
+
+#[test]
+fn clean_eof_partial_header_and_name_do_not_create_file() {
+    let archive = truncation_archive();
+    let (header, name_start, _) = second_entry_layout(&archive);
+    for (label, end) in [
+        ("header", header + 20),
+        ("name", name_start + 2),
+        // The name NUL is present, but its aligned name field is not complete.
+        ("name-padding", name_start + 4),
+    ] {
+        let input = &archive[..end];
+        let mut output = vec![0; input.len()];
+        let mut table = FwTable::new();
+        assert_eq!(
+            unpack_initramfs(input, &mut output, &mut table),
+            Ok(input.len()),
+            "{label}"
+        );
+        assert!(table.find(b"init").is_some(), "{label}");
+        assert!(table.find(b"a").is_none(), "{label}");
+        assert!(table.failure.is_none(), "{label}");
+    }
+}
+
+#[test]
+fn clean_eof_partial_body_retains_declared_size_and_zero_fill() {
+    let archive = truncation_archive();
+    let (_, _, data_start) = second_entry_layout(&archive);
+    let declared_end = data_start + 5;
+    for available in [0usize, 2, 4] {
+        let input = &archive[..data_start + available];
+        let mut output = vec![0; declared_end];
+        let mut table = FwTable::new();
+        assert_eq!(
+            unpack_initramfs(input, &mut output, &mut table),
+            Ok(declared_end),
+            "available={available}"
+        );
+        assert_eq!(&output[..input.len()], input);
+        let file = table.find(b"a").unwrap();
+        assert_eq!(file.len, 5);
+        assert_eq!(file.allocated_len, available);
+        assert_eq!(table.archive_len, declared_end);
+        let mut expected = [0u8; 5];
+        expected[..available].copy_from_slice(&b"first"[..available]);
+        assert_eq!(&output[data_start..declared_end], &expected[..]);
+        assert!(table.failure.is_none());
+    }
+}
+
+#[test]
+fn clean_eof_partial_body_in_gzip_uses_the_same_zero_fill() {
+    let archive = truncation_archive();
+    let (_, _, data_start) = second_entry_layout(&archive);
+    let input = &archive[..data_start + 2];
+    let gz = gzip_stored(input);
+    let declared_end = data_start + 5;
+    let mut output = vec![0; declared_end];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(&gz, &mut output, &mut table),
+        Ok(declared_end)
+    );
+    assert_eq!(table.find(b"a").map(|file| file.len), Some(5));
+    assert_eq!(table.find(b"a").unwrap().allocated_len, 2);
+    assert_eq!(&output[data_start..declared_end], b"fi\0\0\0");
+    assert!(table.failure.is_none());
+}
+
+#[test]
+fn partial_hardlink_body_shares_zero_filled_extent() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"second",
+        },
+    ]);
+    let (_, _, data_start) = named_entry_layout(&archive, b"./b");
+    let input = &archive[..data_start + 2];
+    let declared_end = data_start + 6;
+    let mut output = vec![0; declared_end];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(input, &mut output, &mut table),
+        Ok(declared_end)
+    );
+    let a = table.find(b"a").unwrap();
+    let b = table.find(b"b").unwrap();
+    assert_eq!(a.inode_id, b.inode_id);
+    assert_eq!((a.len, b.len), (6, 6));
+    for file in [a, b] {
+        assert_eq!(file.allocated_len, 2);
+        assert_eq!(&output[file.offset..file.offset + file.len], b"se\0\0\0\0");
+    }
+    assert!(table.failure.is_none());
+}
+
+#[test]
+fn failed_partial_hardlink_does_not_require_body_capacity() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 0,
+            minor: 0,
+            nlink: 2,
+            data: b"second",
+        },
+    ]);
+    let (_, _, data_start) = named_entry_layout(&archive, b"./a");
+    let input = &archive[..data_start + 2];
+    let mut output = vec![0; input.len()];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(input, &mut output, &mut table),
+        Ok(input.len())
+    );
+    assert!(table.find(b"a").is_none());
+    assert_eq!(table.archive_len, input.len());
+    assert!(table.failure.is_none());
+}
+
+#[test]
+fn partial_large_body_allocates_only_the_copied_prefix() {
+    let body = vec![b'x'; 5000];
+    let archive = build_archive(&[(&b"./a"[..], REGULAR, &body)]);
+    let (_, _, data_start) = named_entry_layout(&archive, b"./a");
+    let input = &archive[..data_start + 2];
+    let declared_end = data_start + body.len();
+    let mut output = vec![0; declared_end];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(input, &mut output, &mut table),
+        Ok(declared_end)
+    );
+    let file = table.find(b"a").unwrap();
+    assert_eq!(file.len, 5000);
+    assert_eq!(file.allocated_len, 2);
+    assert_eq!(&output[data_start..data_start + 2], b"xx");
+    assert!(output[data_start + 2..declared_end]
+        .iter()
+        .all(|byte| *byte == 0));
+}
+
+#[test]
+fn partial_body_destination_capacity_is_checked_before_publication() {
+    let archive = truncation_archive();
+    let (_, _, data_start) = second_entry_layout(&archive);
+    let input = &archive[..data_start + 2];
+    let mut output = vec![0; input.len()];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(input, &mut output, &mut table),
+        Err(ENOSPC)
+    );
+    assert!(table.find(b"init").is_some());
+    assert!(table.find(b"a").is_none());
 }
 
 #[test]

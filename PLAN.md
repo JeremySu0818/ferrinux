@@ -42,8 +42,8 @@ Ctime `7ddb22fa…`: workspace `09fdfbe53dc1` (2515), Q35 `ddda47942cd9`
 block, and live-ctime differentials pass with timing tolerance. Route/deferred/
 RAR0 and `nanosleep` are partial; large `krealloc`, runtime NAPI, netns
 busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
-kobject lifetime/names, and initramfs dev/write-mode, truncation/decompression/
-no-init gates remain open.
+kobject lifetime/names, and initramfs general VFS, decompression, and no-init
+gates remain open.
 
 ## Dependency closure
 
