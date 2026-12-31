@@ -150,6 +150,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with no retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881
   versus Rust 8029); allocation-failure induction and other reservation producers
   remain open. Evidence: `docs/evidence/smp-locking/nosave-alloc-20261231/`.
+  The command-line buffer follow-up on image `c0365831…` allocates saved and
+  static copies in C's failure order and wires them to the echo and blacklist
+  consumers. Workspace job `27fda5d88bdb` passed 2,532 tests, build/verify
+  `63c4f72f22ca` passed, and Q35 matrix `53d7834c3c71` passed 20/20 with no
+  retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881 versus Rust
+  8029); allocation-failure induction and other direct zeropage consumers remain
+  open. Evidence: `docs/evidence/smp-locking/cmdline-alloc-20261231/`.
   Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
   SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.

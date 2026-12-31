@@ -1,0 +1,58 @@
+{
+  "verdict": "DIFF-FAIL initial NPROC geometry; command-line allocation observed",
+  "image_sha256": "c03658318be53ceb96d65a2b1088b43d971ddb5564168b8fa7f2db65bb7e7398",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "configuration": {
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "append": "console=ttyS0 panic=-1 nokaslr",
+    "marker": "NPROC:done"
+  },
+  "reference": {
+    "log": "nproc-probe/reference.log",
+    "metadata": "nproc-probe/reference.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 0,
+    "RC": 0,
+    "CUR": 7881,
+    "MAX": 7881,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "snapshot_pages": "0x7b240"
+  },
+  "rust": {
+    "log": "nproc-probe/rust.log",
+    "metadata": "nproc-probe/rust.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 99,
+    "RC": 0,
+    "CUR": 8029,
+    "MAX": 8029,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "snapshot_pages": "0x7d778"
+  },
+  "matching_fields": [
+    "RC",
+    "BADRC",
+    "NULLRC",
+    "command_line_echo"
+  ],
+  "geometry_observation": {
+    "raw_log": "geometry-rust/gdb.log",
+    "ready": 1,
+    "saved_len": 31,
+    "static_len": 31,
+    "saved_address": "0x7ffd6240",
+    "static_address": "0x7ffd6200",
+    "contents": "console=ttyS0 panic=-1 nokaslr plus NUL in both buffers",
+    "reserved_kernel_total": "0x2805b8e",
+    "prior_nosave_reserved_kernel_total": "0x2804b50",
+    "observed_delta": "0x103e",
+    "note": "The delta includes image-layout and other reservation changes as well as the two 31-byte buffers. The snapshot estimate changed from 0x7d779 to 0x7d778, while the resulting NPROC limit remains 8029."
+  },
+  "note": "Both probes completed with the same inputs. Initial NPROC values remain different because cross-image reservation geometry is unresolved; this is not an exact parity claim."
+}

@@ -23424,25 +23424,32 @@ fn f5_blacklist_from_cmdline(zp: usize) -> &'static [&'static str] {
     if clp == 0 {
         return &[]; // no command line (the cmdline_has convention)
     }
-    // saved_command_line = the zeropage cmdline verbatim (the L95
-    // window's fact — setup_command_line :627-660 with empty extra
-    // and builtin copies).
-    let dst = core::ptr::addr_of_mut!(F5_BL_CMD).cast::<u8>();
-    let mut len = 0usize;
-    while len < COMMAND_LINE_SIZE {
-        let c = unsafe { rd8(clp as usize + len) };
-        if c == 0 {
-            break;
+    // Use the allocated static copy once setup_command_line has published
+    // it; retain the bounded zeropage fallback for earlier callers.
+    let (bytes, len): (&'static [u8], usize) = if let Some(bytes) = f_static_command_line() {
+        (bytes, bytes.len())
+    } else {
+        // saved_command_line = the zeropage cmdline verbatim (the L95
+        // window's fact — setup_command_line :627-660 with empty extra
+        // and builtin copies).
+        let dst = core::ptr::addr_of_mut!(F5_BL_CMD).cast::<u8>();
+        let mut len = 0usize;
+        while len < COMMAND_LINE_SIZE {
+            let c = unsafe { rd8(clp as usize + len) };
+            if c == 0 {
+                break;
+            }
+            // SAFETY: len < COMMAND_LINE_SIZE; the buffer is exclusive to
+            // this scan until the immutable reference below.
+            unsafe { core::ptr::write_volatile(dst.add(len), c) };
+            len += 1;
         }
-        // SAFETY: len < COMMAND_LINE_SIZE; the buffer is exclusive to
-        // this scan until the immutable reference below.
-        unsafe { core::ptr::write_volatile(dst.add(len), c) };
-        len += 1;
-    }
-    // SAFETY: the immutable reference is created after the last
-    // write (single boot CPU at this era); the contents never change
-    // again.
-    let bytes: &'static [u8; COMMAND_LINE_SIZE] = unsafe { &*core::ptr::addr_of!(F5_BL_CMD) };
+        // SAFETY: the immutable reference is created after the last
+        // write (single boot CPU at this era); the contents never change
+        // again.
+        let bytes: &'static [u8; COMMAND_LINE_SIZE] = unsafe { &*core::ptr::addr_of!(F5_BL_CMD) };
+        (&bytes[..], len)
+    };
     let text = match core::str::from_utf8(&bytes[..len]) {
         Ok(t) => t,
         // A non-UTF-8 saved command line cannot be compared with Rust
@@ -33781,13 +33788,143 @@ fn string_get_size_2(size_in: u64, buf: &mut [u8; 32]) -> usize {
     out
 }
 
+/// Allocated command-line buffers from `setup_command_line` (init/main.c:
+/// 627-680).  The pinned configuration has `CONFIG_BOOT_CONFIG` unset, so
+/// `extra_command_line` and `extra_init_args` are null and both copies contain
+/// the loader command line plus its terminating NUL.  Other direct zeropage
+/// readers remain separate consumers; this unit wires the saved print and the
+/// static initcall-blacklist paths rather than claiming their migration.
+struct FCommandLineBuffers {
+    saved: *mut u8,
+    saved_len: usize,
+    static_cmd: *mut u8,
+    static_len: usize,
+    ready: bool,
+}
+
+static mut F_COMMAND_LINE_BUFFERS: FCommandLineBuffers = FCommandLineBuffers {
+    saved: core::ptr::null_mut(),
+    saved_len: 0,
+    static_cmd: core::ptr::null_mut(),
+    static_len: 0,
+    ready: false,
+};
+
+/// The saved command line, excluding its terminating NUL.  The allocation is
+/// never freed during this boot slice, so the pointer and extent remain valid.
+fn f_saved_command_line() -> Option<&'static [u8]> {
+    let state = core::ptr::addr_of!(F_COMMAND_LINE_BUFFERS);
+    // SAFETY: the state is only published after both allocations and copies
+    // complete; the reserved extent is never released or moved.
+    unsafe {
+        if !(*state).ready {
+            return None;
+        }
+        Some(core::slice::from_raw_parts(
+            (*state).saved,
+            (*state).saved_len - 1,
+        ))
+    }
+}
+
+/// The static command line used by parameter parsing, excluding its NUL.
+fn f_static_command_line() -> Option<&'static [u8]> {
+    let state = core::ptr::addr_of!(F_COMMAND_LINE_BUFFERS);
+    // SAFETY: same publication and lifetime invariant as the saved buffer.
+    unsafe {
+        if !(*state).ready {
+            return None;
+        }
+        Some(core::slice::from_raw_parts(
+            (*state).static_cmd,
+            (*state).static_len - 1,
+        ))
+    }
+}
+
+/// Fail-loud model of `__memblock_alloc_or_panic` for a command-line buffer.
+fn f_setup_alloc_fail(function: &'static [u8], size: usize) -> ! {
+    record_emerg(|co| {
+        co.bytes(function);
+        co.bytes(b": Failed to allocate ");
+        co.hash018llx(size as u64);
+        co.bytes(b" bytes");
+    });
+    halt_forever()
+}
+
+/// `setup_command_line` for the pinned `CONFIG_BOOT_CONFIG=n` configuration.
+/// Allocate the saved and static copies through the live memblock producer,
+/// copy the bounded command line including its NUL, and publish them only
+/// after both copies complete.  The first pointer is installed before the
+/// second allocation, matching the C failure ordering.
+fn f_setup_command_line(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    let mut bytes = [0u8; COMMAND_LINE_SIZE];
+    let len = cmdline_copy(zp, &mut bytes);
+    if len == COMMAND_LINE_SIZE {
+        // The boot ABI supplies a NUL within COMMAND_LINE_SIZE.  Do not read
+        // past the local array if a malformed loader violates that contract.
+        panic_model_cmdline_logbuf();
+    }
+    let allocation_len = len + 1;
+    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+
+    let saved = memblock::alloc::alloc_range(
+        memory,
+        reserved,
+        allocation_len as u64,
+        64,
+        0,
+        current_limit,
+    );
+    if saved == 0 {
+        f_setup_alloc_fail(b"setup_command_line", allocation_len);
+    }
+    let state = core::ptr::addr_of_mut!(F_COMMAND_LINE_BUFFERS);
+    // SAFETY: the saved extent is reserved and identity-mapped.  Zero it
+    // immediately, as memblock_alloc does, and install its pointer before
+    // the second allocation.  The local array is a separate source.
+    unsafe {
+        core::ptr::write_bytes(saved as *mut u8, 0, allocation_len);
+        core::ptr::addr_of_mut!((*state).saved).write(saved as *mut u8);
+        core::ptr::addr_of_mut!((*state).saved_len).write(allocation_len);
+    }
+
+    let static_cmd = memblock::alloc::alloc_range(
+        memory,
+        reserved,
+        allocation_len as u64,
+        64,
+        0,
+        current_limit,
+    );
+    if static_cmd == 0 {
+        f_setup_alloc_fail(b"setup_command_line", allocation_len);
+    }
+    // SAFETY: both extents are reserved and identity-mapped.  C allocates
+    // both buffers before copying either one; a second-allocation failure
+    // therefore leaves the saved allocation zeroed, not partially copied.
+    unsafe {
+        core::ptr::write_bytes(static_cmd as *mut u8, 0, allocation_len);
+        core::ptr::addr_of_mut!((*state).static_cmd).write(static_cmd as *mut u8);
+        core::ptr::addr_of_mut!((*state).static_len).write(allocation_len);
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), saved as *mut u8, allocation_len);
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), static_cmd as *mut u8, allocation_len);
+        core::ptr::addr_of_mut!((*state).ready).write(true);
+    }
+}
+
 /// M-B.27: the command-line echo + printk log-buffer window (golden
 /// L95-L96; design docs/design/boot-mid-window-slice.md §8). Position:
 /// after the per-cpu setup (L93-94 stay deferred — §8 note), before
 /// the mb14 Dentry/Inode window; real order init/main.c:1036
 /// print_kernel_cmdline + :1058 setup_log_buf(0) < :1059
 /// vfs_caches_init_early — the golden order.
-fn mb27_cmdline_logbuf(zp: usize) {
+fn mb27_cmdline_logbuf(zp: usize, saved: Option<&[u8]>) {
     // SAFETY: the zeropage cmdline read (the mb25/mb26 accessor
     // pattern).
     let clp = unsafe {
@@ -33805,7 +33942,10 @@ fn mb27_cmdline_logbuf(zp: usize) {
             clen += 1;
         }
     }
-    let cmdline = &clbuf[..clen];
+    let cmdline = match saved {
+        Some(bytes) => bytes,
+        None => &clbuf[..clen],
+    };
 
     // A log_buf_len= override resizes the ring outside the default-env
     // derivation (B-27-2).
@@ -33833,7 +33973,7 @@ fn mb27_cmdline_logbuf(zp: usize) {
     const IDEAL_CMDLINE_LEN: usize = 1021 - KCP.len(); // IDEAL_CMDLINE_LEN
                                                        // = 1021 - 21 = 1000
                                                        // (init/main.c:911-913)
-    if clen > IDEAL_CMDLINE_LEN {
+    if cmdline.len() > IDEAL_CMDLINE_LEN {
         panic_model_cmdline_logbuf();
     }
     record(|co| {
@@ -35739,6 +35879,9 @@ fn mb5c_memory_accounting(zp: usize) {
         // zonelist + Memory:). The `percpu: Embedded`
         // announcement prints from the real embed flow
         // inside mb18f3_percpu_setup.
+        // setup_command_line (init/main.c:1029) allocates the saved and
+        // static copies before setup_per_cpu_areas and the command-line echo.
+        f_setup_command_line(zp, memory, reserved);
         f17a_setup_per_cpu_areas(memory, reserved);
 
         // --- M-B.27: the command-line echo + the printk log-buffer
@@ -35746,7 +35889,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // Position: after the per-cpu setup (the L93-94 lines stay a
         // recorded deferral — §8), before the mb14 window; real order
         // init/main.c:1036/:1058 < :1059 (golden order identical).
-        mb27_cmdline_logbuf(zp);
+        mb27_cmdline_logbuf(zp, f_saved_command_line());
 
         // --- M-B.14: the vfs-caches-early window (design §3.17): the
         // Dentry/Inode hash prints (vfs_caches_init_early — main.c:1059,

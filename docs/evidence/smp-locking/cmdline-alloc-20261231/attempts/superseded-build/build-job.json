@@ -1,0 +1,23 @@
+{
+  "id": "87a2d4e50c8c",
+  "state": "passed",
+  "started": 1798707147.0849156,
+  "head": "960693a4dbce31abafc872c59a3126d5b4a8f1f3",
+  "snapshot": "live",
+  "why": "Build the command-line buffer allocation candidate",
+  "work": "Inspect the target build and artifact hash while reviewing buffer publication",
+  "resume": "Verify the image and run command-line/NPROC/Q35 checks; preserve any failed attempt",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone cmdline-alloc-20261231 --record build-record-cmdline-alloc-20261231.json",
+  "log": "/tmp/opencode/cmdline-alloc-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2152693,
+  "exit": 0,
+  "ended": 1798707160.6413028,
+  "delivered_at": 1798707160.77815
+}

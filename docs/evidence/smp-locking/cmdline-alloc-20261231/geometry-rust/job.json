@@ -1,0 +1,23 @@
+{
+  "id": "5c09b6d0a8ab",
+  "state": "failed",
+  "started": 1798707229.4821208,
+  "head": "960693a4dbce31abafc872c59a3126d5b4a8f1f3",
+  "snapshot": "live",
+  "why": "Verify command-line buffers and reservations in the live payload",
+  "work": "Run the prepared GDB state/buffer dump and preserve the intentional diagnostic",
+  "resume": "Inspect buffer contents and reservation totals, then run workspace and Q35 gates",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/cmdline-geometry-rust-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag cmdline-geometry-rust --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/cmdline-geometry-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2154567,
+  "exit": 4,
+  "ended": 1798707230.6773446,
+  "delivered_at": 1798707230.792102
+}
