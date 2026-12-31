@@ -108,3 +108,75 @@ fn published_init_uses_the_same_signal_producer() {
         ExitDecision::GlobalInitPanic(SIGSEGV as i32)
     );
 }
+
+#[test]
+fn prepare_flushes_opposites_before_ignoring_continue() {
+    let mut state = SignalState::new(false);
+    for sig in 19..=22 {
+        assert_eq!(state.force_sig(sig, false), Ok(SignalQueue::Queued));
+    }
+    let cont = state.force_sig(18, false);
+    assert_eq!((cont, state.pending()), (Ok(SignalQueue::Dropped), 0));
+    assert_eq!(state.get_signal(false, &mut 0), SignalDelivery::None);
+    for sig in [17, 23, 28] {
+        assert_eq!(state.force_sig(sig, false), Ok(SignalQueue::Dropped));
+    }
+    state.set_action_masks(0, mask(18));
+    assert_eq!(state.force_sig(18, false), Ok(SignalQueue::Queued));
+    assert_eq!(state.force_sig(SIGSTOP, false), Ok(SignalQueue::Queued));
+    assert_eq!(state.pending(), mask(SIGSTOP));
+    assert_eq!(
+        state.get_signal(false, &mut 0),
+        SignalDelivery::Stop(SIGSTOP)
+    );
+}
+
+#[test]
+fn forced_synchronous_handlers_keep_order_and_skip_blocked_entries() {
+    let mut state = SignalState::new(false);
+    let order = [1, 31, 11, 8, 7, 5, 4, 31];
+    state.set_action_masks(0, order.iter().fold(0, |m, &sig| m | mask(sig)));
+    for sig in order {
+        state.force_sig(sig, false).unwrap();
+    }
+    state.set_blocked(mask(31));
+    assert_eq!(state.get_signal(false, &mut 0), SignalDelivery::Handler(11));
+    state.set_blocked(0);
+    state.force_sig(11, false).unwrap();
+    for sig in [31, 8, 7, 5, 4, 11, 1] {
+        assert_eq!(
+            state.get_signal(false, &mut 0),
+            SignalDelivery::Handler(sig)
+        );
+    }
+    assert_eq!(state.pending(), 0);
+}
+
+#[test]
+fn non_core_fatal_starts_group_exit_before_dequeue() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    task::boot_task_pool(1);
+    task::create_init_task().unwrap();
+    let mut task = task::current_task_mut().unwrap();
+    assert_eq!(task.force_sig(SIGSTOP), Ok(SignalQueue::Dropped));
+    assert_eq!(task.force_sig(15), Ok(SignalQueue::Queued));
+    assert_eq!(task.signal_state().pending(), mask(15) | mask(9));
+    assert_eq!(task.signal_state().group_exit_code(), 15);
+    assert_eq!(task.force_sig(SIGSEGV), Ok(SignalQueue::Dropped));
+    assert_eq!(task.get_signal(), SignalDelivery::Fatal(9));
+    assert_eq!(task.signal_state().pending(), mask(15));
+    assert_eq!(task.do_group_exit(9), ExitDecision::GlobalInitPanic(15));
+    assert_eq!(
+        task.flags() & (PF_SIGNALED | PF_EXITING | 8),
+        PF_SIGNALED | PF_EXITING | 8
+    );
+}
+
+#[test]
+fn group_exit_replaces_unkillable_flag() {
+    let mut state = SignalState::new(true);
+    let mut flags = 0;
+    state.do_group_exit(0, true, &mut flags);
+    assert_eq!(state.flags(), task::signal::SIGNAL_GROUP_EXIT);
+    assert_eq!(flags, PF_EXITING | 8);
+}

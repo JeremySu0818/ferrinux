@@ -40,3 +40,10 @@ returned explicitly. This is not connected to the hardware #GP entry yet: the
 original set-ID mismatch remains open, as do custom signal frames, core dumps,
 and the other gates listed above. The failed reproduction and its raw logs are
 preserved under `docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/`.
+
+The [order regressions](../../evidence/smp-locking/signal-order-20261231/)
+exercise private pending bits, successful synchronous siginfo ordering and
+group exit through the published init task. The six non-RT synchronous
+numbers each occupy at most one slot. The bounded state cannot represent
+sigqueue allocation failure, realtime multiplicity, traced tasks, shared
+queues or scheduler wakeups. No hardware fault or signal-frame claim follows.

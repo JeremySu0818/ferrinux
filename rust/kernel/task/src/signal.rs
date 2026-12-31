@@ -10,6 +10,7 @@
 
 pub const SIGKILL: u32 = 9;
 pub const SIGSEGV: u32 = 11;
+pub const SIGCONT: u32 = 18;
 pub const SIGSTOP: u32 = 19;
 
 /// `SIGNAL_GROUP_EXIT` and `SIGNAL_UNKILLABLE` from
@@ -19,11 +20,19 @@ pub const SIGNAL_UNKILLABLE: u32 = 0x0000_0040;
 
 /// `PF_EXITING` and `PF_SIGNALED` from `include/linux/sched.h`.
 pub const PF_EXITING: u32 = 0x0000_0004;
+pub const PF_POSTCOREDUMP: u32 = 0x0000_0008;
 pub const PF_SIGNALED: u32 = 0x0000_0400;
 
 const SIG_KERNEL_ONLY_MASK: u64 = sigmask(SIGKILL) | sigmask(SIGSTOP);
 const SIG_KERNEL_STOP_MASK: u64 = sigmask(SIGSTOP) | sigmask(20) | sigmask(21) | sigmask(22);
-const SIG_KERNEL_IGNORE_MASK: u64 = sigmask(18) | sigmask(17) | sigmask(28) | sigmask(23);
+const SIG_KERNEL_IGNORE_MASK: u64 = sigmask(SIGCONT) | sigmask(17) | sigmask(28) | sigmask(23);
+
+// kernel/signal.c SYNCHRONOUS_MASK and include/linux/signal.h on x86.
+const SYNCHRONOUS_MASK: u64 =
+    sigmask(SIGSEGV) | sigmask(7) | sigmask(4) | sigmask(5) | sigmask(8) | sigmask(31);
+const SIG_KERNEL_COREDUMP_MASK: u64 =
+    SYNCHRONOUS_MASK | sigmask(3) | sigmask(6) | sigmask(24) | sigmask(25);
+const NSYNC: usize = SYNCHRONOUS_MASK.count_ones() as usize;
 
 const fn sigmask(sig: u32) -> u64 {
     1u64 << (sig - 1)
@@ -83,6 +92,10 @@ pub enum ExitDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SignalState {
     pending: u64,
+    // force_sig supplies positive SI_KERNEL. Each synchronous signal is
+    // non-RT, so at most one entry per number can be pending. Zero marks
+    // an unused tail. Other ready signals use next_signal's bit order.
+    sync_order: [u8; NSYNC],
     blocked: u64,
     /// `sighand` actions which are SIG_IGN or a non-default userspace handler.
     /// Default actions are represented by a clear bit.
@@ -99,6 +112,7 @@ impl SignalState {
     pub const fn new(global_init: bool) -> Self {
         Self {
             pending: 0,
+            sync_order: [0; NSYNC],
             blocked: 0,
             ignored: 0,
             custom_handlers: 0,
@@ -133,12 +147,12 @@ impl SignalState {
     /// means a non-default handler.  The two sets are disjoint by contract.
     pub fn set_action_masks(&mut self, ignored: u64, custom_handlers: u64) {
         assert_eq!(ignored & custom_handlers, 0);
-        self.ignored = ignored;
-        self.custom_handlers = custom_handlers;
+        self.ignored = ignored & !SIG_KERNEL_ONLY_MASK;
+        self.custom_handlers = custom_handlers & !SIG_KERNEL_ONLY_MASK;
     }
 
     pub fn set_blocked(&mut self, mask: u64) {
-        self.blocked = mask;
+        self.blocked = mask & !SIG_KERNEL_ONLY_MASK;
     }
 
     /// `force_sig_info_to_task` followed by `send_signal_locked` for the
@@ -150,10 +164,6 @@ impl SignalState {
             return Err(SignalError::InvalidSignal);
         }
         let mask = sigmask(sig);
-        if self.flags & SIGNAL_GROUP_EXIT != 0 {
-            return Ok(SignalQueue::Dropped);
-        }
-
         if self.blocked & mask != 0 || self.ignored & mask != 0 {
             self.blocked &= !mask;
             self.ignored &= !mask;
@@ -163,22 +173,63 @@ impl SignalState {
             self.flags &= !SIGNAL_UNKILLABLE;
         }
 
-        // Global init cannot receive SIGKILL/SIGSTOP through this path, even
-        // when force was requested.  Other signals follow the normal queue.
-        if global_init && sig_kernel_only(sig) {
+        // prepare_signal flushes opposite pending signals even when the
+        // incoming signal will be ignored. Only the private queue exists here.
+        if self.flags & SIGNAL_GROUP_EXIT != 0 {
             return Ok(SignalQueue::Dropped);
         }
+        if sig_kernel_stop(sig) {
+            self.pending &= !sigmask(SIGCONT);
+        } else if sig == SIGCONT {
+            self.pending &= !SIG_KERNEL_STOP_MASK;
+        }
+        let default = self.custom_handlers & mask == 0;
+        if (global_init && sig_kernel_only(sig)) || (default && sig_kernel_ignore(sig)) {
+            return Ok(SignalQueue::Dropped);
+        }
+        if self.pending & mask != 0 && sig < 32 {
+            return Ok(SignalQueue::Dropped);
+        }
+        if mask & SYNCHRONOUS_MASK != 0 {
+            let index = (self.pending & SYNCHRONOUS_MASK).count_ones() as usize;
+            self.sync_order[index] = sig as u8;
+        }
         self.pending |= mask;
+
+        // complete_signal starts group exit immediately for a default
+        // fatal non-core signal. Keep the original code across the SIGKILL
+        // delivery, including for PID 1 after force_sig cleared unkillable.
+        if default && !sig_kernel_stop(sig) && mask & SIG_KERNEL_COREDUMP_MASK == 0 {
+            self.flags = SIGNAL_GROUP_EXIT;
+            self.group_exit_code = sig as i32;
+            self.pending |= sigmask(SIGKILL);
+        }
         Ok(SignalQueue::Queued)
     }
 
-    /// Dequeue one ready signal and select its default action.  The lowest
-    /// signal number is selected, matching `next_signal` for this bounded
-    /// single-threaded state.  `task_flags` receives `PF_SIGNALED` at the same
-    /// fatal transition as `get_signal` in the pin.
+    fn dequeue_ready(&mut self, ready: u64) -> u32 {
+        let sig = if let Some(i) = self
+            .sync_order
+            .iter()
+            .position(|&sig| sig != 0 && ready & sigmask(u32::from(sig)) != 0)
+        {
+            let sig = self.sync_order[i];
+            self.sync_order.copy_within(i + 1.., i);
+            self.sync_order[NSYNC - 1] = 0;
+            u32::from(sig)
+        } else {
+            ready.trailing_zeros() + 1
+        };
+        self.pending &= !sigmask(sig);
+        sig
+    }
+
+    /// Select the first unblocked synchronous siginfo before trying
+    /// next_signal. Fatal delivery sets PF_SIGNALED on the receiving task.
     pub fn get_signal(&mut self, global_init: bool, task_flags: &mut u32) -> SignalDelivery {
         loop {
             if self.flags & SIGNAL_GROUP_EXIT != 0 {
+                self.pending &= !sigmask(SIGKILL);
                 *task_flags |= PF_SIGNALED;
                 return SignalDelivery::Fatal(SIGKILL);
             }
@@ -186,9 +237,8 @@ impl SignalState {
             if ready == 0 {
                 return SignalDelivery::None;
             }
-            let sig = ready.trailing_zeros() + 1;
+            let sig = self.dequeue_ready(ready);
             let mask = sigmask(sig);
-            self.pending &= !mask;
 
             if self.ignored & mask != 0 {
                 continue;
@@ -224,12 +274,14 @@ impl SignalState {
             code = self.group_exit_code;
         } else {
             self.group_exit_code = code;
-            self.flags |= SIGNAL_GROUP_EXIT;
+            self.flags = SIGNAL_GROUP_EXIT;
         }
         self.do_exit(code, global_init, task_flags)
     }
 
     fn do_exit(&mut self, code: i32, global_init: bool, task_flags: &mut u32) -> ExitDecision {
+        // synchronize_group_exit precedes exit_signals.
+        *task_flags |= PF_POSTCOREDUMP;
         *task_flags |= PF_EXITING;
         if global_init {
             let panic_code = if self.group_exit_code != 0 {

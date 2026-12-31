@@ -1,0 +1,19 @@
+{
+  "id": "370a19dd3847",
+  "state": "passed",
+  "started": 1798724397.0399196,
+  "head": "e61fae4759f3000dedfaf11898deda1e8484b891",
+  "snapshot": "live",
+  "why": "Verify payload and Q35 for signal-order-20261231",
+  "work": "Trace I/O bitmap allocation size and TSS consumers against arch/x86/kernel/ioport.c",
+  "resume": "Validate build record, Q35 attempts, compare logs and image hash",
+  "command": "bash -ec 'cargo run --locked -p xtask -- build --milestone signal-order-20261231 --record build-record-signal-order-20261231.json && cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin && FERRINUX_QEMU=\"$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64\" bash tools/tests/run_matrix.sh signal-order-20261231'",
+  "log": "/tmp/ferrinux-162.1A202l/signal-order-20261231-payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 2752136,
+  "exit": 0,
+  "ended": 1798724425.3964045
+}

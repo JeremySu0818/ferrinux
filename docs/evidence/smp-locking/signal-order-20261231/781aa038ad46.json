@@ -1,0 +1,19 @@
+{
+  "id": "781aa038ad46",
+  "state": "passed",
+  "started": 1798724396.9639754,
+  "head": "e61fae4759f3000dedfaf11898deda1e8484b891",
+  "snapshot": "live",
+  "why": "Verify staged signal-order-20261231 sources",
+  "work": "Trace I/O bitmap allocation size and TSS consumers against arch/x86/kernel/ioport.c",
+  "resume": "Check workspace failures and snapshot receipt before commit",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/signal-order-20261231/workspace.log.gz",
+  "log": "/tmp/ferrinux-162.1A202l/signal-order-20261231-exercise.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 2752070,
+  "exit": 0,
+  "ended": 1798724407.2381155
+}
