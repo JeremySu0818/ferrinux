@@ -29,13 +29,13 @@ Commit `851b85d3` completed the bounded SO_INCOMING_NAPI_ID unit. Its image
 `43d2512d9f4e…` passes `xtask verify`; workspace exercise passed 2,405 tests;
 live DIFF-PASS is 498 bytes per side; matrix passed 20/20 with no retries.
 Next establish live current-task comm/exec and net_ratelimit state, jiffies,
-and locking for SO_RCVTIMEO/SO_SNDTIMEO negative-second logging, plus live
-credential or user-namespace producers for privilege-dependent options. Do
-not assume credentials, allocator behavior, scheduler support, or blocking
-waits. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling
-remain open. All other socket, timestamp, ancillary, filter, buffer, allocator,
-listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates in the inventory
-remain open; `SO_PRIORITY` still needs live credentials.
+and locking for SO_RCVTIMEO/SO_SNDTIMEO negative-second logging. The fs-core
+`Cred` model is test-only; no live current-credential/user-namespace producer
+exists for SO_PRIORITY/SO_DEBUG. Do not assume credentials, allocator behavior,
+scheduler support, or blocking waits. Runtime NAPI assignment and netns
+busy-poll sysctl mutation/scheduling remain open. All other socket, timestamp,
+ancillary, filter, buffer, allocator, listener-RCU, route-cache, CRNG, and
+RCU/IRQ/online/SMP gates in the inventory remain open.
 
 ## Dependency closure
 

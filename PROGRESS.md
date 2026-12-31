@@ -18,8 +18,9 @@ matrix passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/netlink-incoming-napi-20261231/`.
 SO_RCVTIMEO/SO_SNDTIMEO negative-second logging remains blocked: the task
 model has PID but no comm/exec producer, and net_ratelimit lacks persistent
-state, jiffies, and locking. Next: establish those live producers and
-credential/user-namespace state; no hard-coded log or general socket/SMP
+state, jiffies, and locking. The credential audit also found only test/model
+`Cred` values, no live current-credential/user-namespace producer for
+SO_PRIORITY/SO_DEBUG. Next: establish those producers; no hard-coded log or
 parity is claimed.
 
 ```sh
