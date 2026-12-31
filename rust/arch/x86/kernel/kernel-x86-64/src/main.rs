@@ -41035,8 +41035,9 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         let Some((index, open)) = Self::file_at(fd) else {
             return -i64::from(kernel_syscall::EBADF);
         };
-        // O_WRONLY does not grant read access; modes 0, 2, and 3 do.
-        if open.flags & 3 == 1 {
+        // OPEN_FMODE(flags) (fs/file_table.c:203, include/linux/fs.h:3579):
+        // O_RDONLY and O_RDWR set FMODE_READ; O_WRONLY and O_ACCMODE (3) do not.
+        if fs_core::open::fmode_from_acc_mode(open.flags) & fs_core::FMODE_READ == 0 {
             return -i64::from(kernel_syscall::EBADF);
         }
         // vfs_read checks the requested range before filemap_read can
@@ -41166,8 +41167,8 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             let Some((index, open)) = Self::file_at(fd) else {
                 return -i64::from(kernel_syscall::EBADF);
             };
-            // Only O_WRONLY and O_RDWR grant write access.
-            if !matches!(open.flags & 3, 1 | 2) {
+            // OPEN_FMODE(flags): only O_WRONLY and O_RDWR set FMODE_WRITE.
+            if fs_core::open::fmode_from_acc_mode(open.flags) & fs_core::FMODE_WRITE == 0 {
                 return -i64::from(kernel_syscall::EBADF);
             }
             Some((index, open))
