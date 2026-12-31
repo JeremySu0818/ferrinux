@@ -1,0 +1,23 @@
+{
+  "id": "943a0bcf1467",
+  "state": "passed",
+  "started": 1798709253.6220238,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Run the final Q35 matrix for the panic-prefix-corrected candidate",
+  "work": "Inspect all final comparisons and attempts while the expected panic probes finish",
+  "resume": "Review the final matrix receipt and preserve the init-option evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-init-options-panic-prefix-20261231-qemu bash tools/tests/run_matrix.sh init-options-panic-prefix-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/init-options-panic-prefix-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2226443,
+  "exit": 0,
+  "ended": 1798709268.9966397,
+  "delivered_at": 1798709269.2016027
+}

@@ -1,0 +1,11 @@
+{
+  "reference_log": "/tmp/opencode/init-option-qemu-reference-priority-rdinit/init-option-reference-priority-rdinit-20261231T092300Z.log",
+  "rust_log": "/tmp/opencode/init-option-qemu-prefix-priority-rdinit/init-option-prefix-priority-rdinit-20261231T092714Z.log",
+  "match": true,
+  "reference": [
+    "Run /altinit as init process"
+  ],
+  "rust": [
+    "Run /altinit as init process"
+  ]
+}

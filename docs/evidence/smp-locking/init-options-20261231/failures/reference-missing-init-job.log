@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/init-options/initramfs-priority.cpio.gz
+[run_kernel] log:       /tmp/opencode/init-option-qemu-reference-missing-init/init-option-reference-missing-init-20261231T092203Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

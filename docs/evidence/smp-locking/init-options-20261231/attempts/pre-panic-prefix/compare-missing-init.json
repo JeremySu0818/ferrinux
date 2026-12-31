@@ -1,0 +1,17 @@
+{
+  "reference_log": "/tmp/opencode/init-option-qemu-reference-missing-init/init-option-reference-missing-init-20261231T092203Z.log",
+  "rust_log": "/tmp/opencode/init-option-qemu-final-missing-init/init-option-final-missing-init-20261231T092501Z.log",
+  "match": false,
+  "reference": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /missing as init process",
+    "Kernel panic - not syncing: Requested init /missing failed (error -2)."
+  ],
+  "rust": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /missing as init process",
+    "Requested init /missing failed (error -2)."
+  ]
+}

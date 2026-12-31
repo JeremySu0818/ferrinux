@@ -1,0 +1,23 @@
+{
+  "id": "56358714077e",
+  "state": "passed",
+  "started": 1798708756.0263152,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Reproduce init= path selection on reference",
+  "work": "Trace the selected init path while the reference probe runs",
+  "resume": "Preserve the counterexample and implement the pinned option consumer",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/init-option-qemu-reference-init sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/init-options/initramfs.cpio.gz --tag init-option-reference-init --timeout 60 --append 'console=ttyS0 panic=-1 init=/altinit'",
+  "log": "/tmp/opencode/init-option-reference-init-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2199525,
+  "exit": 0,
+  "ended": 1798708758.7001417,
+  "delivered_at": 1798708758.8791294
+}

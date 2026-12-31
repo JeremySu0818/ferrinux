@@ -1,0 +1,23 @@
+{
+  "id": "d0eeda5c644a",
+  "state": "passed",
+  "started": 1798709208.0536938,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Run the workspace gate for the panic-prefix-corrected candidate",
+  "work": "Inspect the fresh workspace result without concurrent build load",
+  "resume": "Review the workspace receipt before final init-option and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/init-options-20261231/workspace-panic-prefix.log.gz",
+  "log": "/tmp/opencode/init-options-panic-prefix-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2221546,
+  "exit": 0,
+  "ended": 1798709217.6849852,
+  "delivered_at": 1798709217.8514097
+}

@@ -740,6 +740,15 @@ kconfig = ["CONFIG_BOOT_CONFIG=n", "CONFIG_CMDLINE_BOOL=n"]
 evidence = ["docs/evidence/smp-locking/cmdline-alloc-20261231/", "dist/build-record-cmdline-alloc-final-20261231.json"]
 
 [[unit]]
+id = "init-options"
+desc = "init=/rdinit= selection and ramdisk/execute-command/fallback init paths"
+upstream = ["init/main.c:586-614 (init_setup and rdinit_setup)", "init/main.c:1603-1641 (ramdisk, execute_command, default init, and fallback order)", "init/main.c:1699-1707 (init_eaccess and rdinit warning/root-access path)"]
+symbols = ["init_setup", "rdinit_setup", "execute_command", "ramdisk_execute_command", "ramdisk_execute_command_set", "run_init_process", "try_to_run_init_process", "f5_parse_boot_options", "run_execute_command", "run_init"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs (F_INIT_EXECUTE_COMMAND, F_RAMDISK_EXECUTE_COMMAND, F_RAMDISK_EXECUTE_COMMAND_SET, F5_FALLBACK_CMDLINE, f5_parse_boot_options, run_execute_command, run_init)"]
+status = "implemented (bounded init=/rdinit= selection and distinct failure paths; init argument arrays, full VFS/rootfs behavior, dynamic RegionList growth, NPROC geometry, and other SMP gates remain open)"
+evidence = ["docs/evidence/smp-locking/init-options-20261231/", "dist/build-record-init-options-panic-prefix-20261231.json"]
+
+[[unit]]
 id = "initial-processor-scan"
 upstream = ["drivers/acpi/scan.c:2896-2959 (acpi_scan_init registers the processor handler and walks the namespace)", "drivers/acpi/acpi_processor.c:227-267 (acpi_processor_hotadd_init map/register/print sequence) + :419-454 (acpi_processor_add enabled-device and binding path)", "drivers/base/cpu.c:689-697 (cpu_dev_init registers present CPU devices)"]
 symbols = ["payload f13_scan_processor_devices runs after mb38f_interrupt_link_window and before mb39f_l4_initcall_window; it skips absent namespace objects and present CPU devices, then calls f13_device_check/f13_attempt_hotadd for remaining entries and fails loudly on scan errors"]

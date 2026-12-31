@@ -494,6 +494,8 @@
         "dist/build-record-cmdline-alloc-final-20261231.json",
         "docs/evidence/smp-locking/initcall-blacklist-alloc-final-20261231/",
         "dist/build-record-initcall-blacklist-alloc-final-20261231.json",
+        "docs/evidence/smp-locking/init-options-20261231/",
+        "dist/build-record-init-options-panic-prefix-20261231.json",
         "tests/golden/ferrinux-mb5c-reg.log",
         "tests/golden/ferrinux-mb5c-reg.meta",
         "tests/golden/ferrinux-mb5c-flag.log",

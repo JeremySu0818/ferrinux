@@ -23403,6 +23403,28 @@ fn f5_initcall_span(
 static mut F5_BLACKLIST_HEAD: init::BlacklistEntry = init::BlacklistEntry::new();
 static mut F5_BLACKLIST_PARSED: bool = false;
 
+/// Static fallback command-line storage for the early caller.  Selected init
+/// paths borrowed from this array remain valid for the rest of the boot.
+static mut F5_FALLBACK_CMDLINE: [u8; COMMAND_LINE_SIZE] = [0; COMMAND_LINE_SIZE];
+static mut F_INIT_EXECUTE_COMMAND: Option<&'static [u8]> = None;
+static mut F_RAMDISK_EXECUTE_COMMAND: &[u8] = b"/init";
+static mut F_RAMDISK_EXECUTE_COMMAND_SET: bool = false;
+
+fn f_init_execute_command() -> Option<&'static [u8]> {
+    // SAFETY: the post-echo parser is the sole writer before run_init.
+    unsafe { *core::ptr::addr_of!(F_INIT_EXECUTE_COMMAND) }
+}
+
+fn f_ramdisk_execute_command() -> &'static [u8] {
+    // SAFETY: the post-echo parser is the sole writer before run_init.
+    unsafe { *core::ptr::addr_of!(F_RAMDISK_EXECUTE_COMMAND) }
+}
+
+fn f_ramdisk_execute_command_set() -> bool {
+    // SAFETY: the post-echo parser is the sole writer before run_init.
+    unsafe { *core::ptr::addr_of!(F_RAMDISK_EXECUTE_COMMAND_SET) }
+}
+
 const _: () = assert!(core::mem::size_of::<init::BlacklistEntry>() == 24);
 const _: () = assert!(core::mem::align_of::<init::BlacklistEntry>() == 8);
 const F5_BLACKLIST_SMP_CACHE_BYTES: u64 = 64;
@@ -23426,7 +23448,7 @@ fn f5_blacklist_view() -> init::Blacklist<'static> {
 /// from the post-echo `parse_args` path.  Each comma token, including an empty
 /// token, gets its own zeroed 24-byte node and NUL-terminated string.  The
 /// node is linked only after both allocations and the string copy complete.
-fn f5_blacklist_parse(
+fn f5_parse_boot_options(
     zp: usize,
     memory: &memblock::RegionList,
     reserved: &mut memblock::RegionList,
@@ -23447,13 +23469,16 @@ fn f5_blacklist_parse(
 
     // The allocated static copy is the normal post-setup source.  Keep the
     // bounded zeropage fallback for an earlier caller without reading beyond
-    // COMMAND_LINE_SIZE.
-    let mut fallback = [0u8; COMMAND_LINE_SIZE];
-    let cmdline: &[u8] = match f_static_command_line() {
+    // COMMAND_LINE_SIZE.  The fallback is static so selected init paths cannot
+    // borrow a temporary stack array.
+    let cmdline: &'static [u8] = match f_static_command_line() {
         Some(bytes) => bytes,
         None => {
-            let len = cmdline_copy(zp, &mut fallback);
-            &fallback[..len]
+            let ptr = core::ptr::addr_of_mut!(F5_FALLBACK_CMDLINE).cast::<u8>();
+            // SAFETY: this is the sole early-boot fallback owner.  The array
+            // remains allocated and unchanged after the bounded copy.
+            let len = unsafe { cmdline_copy(zp, &mut *(ptr as *mut [u8; COMMAND_LINE_SIZE])) };
+            unsafe { core::slice::from_raw_parts(ptr, len) }
         }
     };
     let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
@@ -23463,6 +23488,25 @@ fn f5_blacklist_parse(
         let value = args.value(&arg);
         if value.is_none() && param == b"--" {
             break;
+        }
+        if cmdline::parameq(param, b"init") {
+            if let Some(value) = value {
+                // init_setup stores the value in the allocated static command
+                // line; the slice remains valid through run_init.
+                unsafe { *core::ptr::addr_of_mut!(F_INIT_EXECUTE_COMMAND) = Some(value) };
+            }
+            continue;
+        }
+        if cmdline::parameq(param, b"rdinit") {
+            if let Some(value) = value {
+                // rdinit_setup also records that the request was explicit, so
+                // an access failure can emit its pinned warning.
+                unsafe {
+                    *core::ptr::addr_of_mut!(F_RAMDISK_EXECUTE_COMMAND) = value;
+                    *core::ptr::addr_of_mut!(F_RAMDISK_EXECUTE_COMMAND_SET) = true;
+                }
+            }
+            continue;
         }
         if cmdline::parameq(param, b"initcall_blacklist") {
             let Some(value) = value else {
@@ -34029,7 +34073,7 @@ fn mb27_cmdline_logbuf(
     // init/main.c:1038-1042: parse_early_param is already done, then
     // parse_args consumes static_command_line and reaches the obsolete
     // initcall_blacklist handler before setup_log_buf(0) at :1058.
-    f5_blacklist_parse(zp, memory, reserved);
+    f5_parse_boot_options(zp, memory, reserved);
 
     // --- L96: setup_log_buf(0) (init/main.c:1058) — the FUNCTIONAL
     // path (F.2): the real log_buf_add_cpu() decision (printk.c:1074-
@@ -41293,9 +41337,38 @@ fn run_init_fallback(table: &kernel_firmware::FwTable, archive: &[u8]) -> ! {
     panic_no_working_init()
 }
 
-/// Load and run `/init` (init/main.c:1567-1641).  `init_eaccess` failure
-/// enters `prepare_namespace` before the first exec attempt; an accessible
-/// but invalid `/init` instead continues through the fallback search.
+/// `run_init_process` for an explicit `init=` request.  Unlike the ramdisk and
+/// fallback paths, failure here is a requested-init panic, not a reason to try
+/// the ordinary fallback list.
+fn run_execute_command(path: &'static [u8], table: &kernel_firmware::FwTable, archive: &[u8]) -> ! {
+    record(|co| {
+        co.bytes(b"Run ");
+        co.bytes(path);
+        co.bytes(b" as init process");
+    });
+    let result = match find_init_file(table, path) {
+        Some(file) => exec_init_file(file, archive, path),
+        None => Err(-2),
+    };
+    match result {
+        Ok(()) => panic_model_netfam(b"init-return", 0),
+        Err(error) => {
+            record_emerg(|co| {
+                co.bytes(b"Kernel panic - not syncing: Requested init ");
+                co.bytes(path);
+                co.bytes(b" failed (error ");
+                co.dec_signed(error);
+                co.bytes(b").");
+            });
+            halt_forever()
+        }
+    }
+}
+
+/// Run the selected ramdisk init (init/main.c:1567-1641).  `init_eaccess`
+/// failure enters `prepare_namespace` before the first exec attempt; an
+/// accessible but invalid ramdisk init reports its exec error and continues
+/// through `execute_command` or the ordinary fallback search.
 fn run_init() -> ! {
     // The timer_list wheel exercise (timer.c) runs here, just
     // before ring-3 entry: silent, on the kernel stack, against
@@ -41312,21 +41385,38 @@ fn run_init() -> ! {
             *core::ptr::addr_of!(INITRAMFS_LEN),
         )
     };
-    let Some(file) = find_init_file(table, b"/init") else {
+    let ramdisk_path = f_ramdisk_execute_command();
+    let Some(file) = find_init_file(table, ramdisk_path) else {
+        if f_ramdisk_execute_command_set() {
+            record_warn(|co| {
+                co.bytes(b"check access for rdinit=");
+                co.bytes(ramdisk_path);
+                co.bytes(b" failed: ");
+                co.dec_signed(-2);
+                co.bytes(b", ignoring");
+            });
+        }
         panic_vfs_root();
     };
     let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
     record(|co| {
-        co.bytes(b"Run /init as init process");
+        co.bytes(b"Run ");
+        co.bytes(ramdisk_path);
+        co.bytes(b" as init process");
     });
-    match exec_init_file(file, archive, b"/init") {
+    match exec_init_file(file, archive, ramdisk_path) {
         Ok(()) => panic_model_netfam(b"init-return", 0),
         Err(error) => {
             record_err(|co| {
-                co.bytes(b"Failed to execute /init (error ");
+                co.bytes(b"Failed to execute ");
+                co.bytes(ramdisk_path);
+                co.bytes(b" (error ");
                 co.dec_signed(error);
                 co.bytes(b")");
             });
+            if let Some(path) = f_init_execute_command() {
+                run_execute_command(path, table, archive);
+            }
             run_init_fallback(table, archive);
         }
     }

@@ -1,0 +1,23 @@
+{
+  "id": "5da997533770",
+  "state": "failed",
+  "started": 1798709101.690088,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Test final missing rdinit= failure",
+  "work": "Inspect the access warning and root failure on the final image",
+  "resume": "Compare with the preserved reference failure and retain the expected panic runner result",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/init-option-qemu-final-missing-rdinit sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/init-options/initramfs-full.cpio.gz --tag init-option-final-missing-rdinit --timeout 60 --append 'console=ttyS0 panic=-1 rdinit=/missing'",
+  "log": "/tmp/opencode/init-option-final-missing-rdinit-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2217634,
+  "exit": 3,
+  "ended": 1798709161.756988,
+  "delivered_at": 1798709161.9575226
+}

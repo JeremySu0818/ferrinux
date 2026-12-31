@@ -1,0 +1,23 @@
+{
+  "id": "9f3bd4398a3b",
+  "state": "passed",
+  "started": 1798708916.584803,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Build the init-option candidate",
+  "work": "Inspect the build while preserving the prior candidate",
+  "resume": "Verify the image and run init=/rdinit= differentials plus the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone init-options-20261231 --record build-record-init-options-20261231.json",
+  "log": "/tmp/opencode/init-options-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2203016,
+  "exit": 0,
+  "ended": 1798708932.0652485,
+  "delivered_at": 1798708932.2242754
+}

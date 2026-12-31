@@ -1,0 +1,71 @@
+{
+  "verdict": "BOUNDED DIFF-PASS for init=/rdinit= selection; general VFS/rootfs and allocator parity remain open",
+  "base_head": "9408b3d258edb340d280381674f3844aae668a19",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate_image_sha256": "72dae2211d876eff15c2082b8c50fb0261f1e2dd27a845a4d52b7b8361942aaf",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "build": {
+    "job": "275422bb61d9",
+    "record": "build-panic-prefix/build-record.json",
+    "verify": "build-panic-prefix/verify.log"
+  },
+  "workspace": {
+    "job": "d0eeda5c644a",
+    "passed": 2534,
+    "failed": 0,
+    "ignored": 0,
+    "groups": 412
+  },
+  "q35_matrix": {
+    "job": "943a0bcf1467",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0
+  },
+  "successful_differentials": [
+    {
+      "case": "valid /init priority with init=/altinit",
+      "reference_job": "56358714077e",
+      "candidate_job": "e9d620699447",
+      "comparison": "success-prefix/compare-valid-init.json"
+    },
+    {
+      "case": "rdinit=/altinit selection",
+      "reference_job": "53408a9bfdfe",
+      "candidate_job": "958cd3635f21",
+      "comparison": "success-prefix/compare-rdinit.json"
+    },
+    {
+      "case": "non-executable /init then init=/altinit",
+      "reference_job": "637b88e8f615",
+      "candidate_job": "a391cf41fce7",
+      "comparison": "success-prefix/compare-priority-init.json"
+    },
+    {
+      "case": "priority rdinit=/altinit selection",
+      "reference_job": "633b6bfc004f",
+      "candidate_job": "8afbf84b4b95",
+      "comparison": "success-prefix/compare-priority-rdinit.json"
+    }
+  ],
+  "failure_observations": {
+    "missing_rdinit": {
+      "reference_job": "f5df3e5e92f5",
+      "candidate_job": "f1994ef2fe30",
+      "expected": "check access for rdinit=/missing failed: -2, ignoring; bounded root panic",
+      "comparison": "failures-prefix/compare-missing-rdinit.json"
+    },
+    "missing_init": {
+      "reference_job": "f23ed3ab4d2d",
+      "candidate_job": "0993e717fc4c",
+      "expected": "Run /missing as init process; Kernel panic - not syncing: Requested init /missing failed (error -2).",
+      "comparison": "failures-prefix/compare-missing-init.json"
+    }
+  },
+  "open_gates": [
+    "init argument arrays and full VFS path resolution/non-regular files/root mounting",
+    "dynamic memblock RegionList growth and the 64-token fixed-capacity failure",
+    "initial cross-image NPROC geometry DIFF-FAIL (reference 7881 versus Rust 8029)",
+    "VT8237 RESUME_EARLY and the previously recorded VFS/SMP gates"
+  ]
+}

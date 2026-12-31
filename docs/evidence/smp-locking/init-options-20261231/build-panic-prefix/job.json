@@ -1,0 +1,23 @@
+{
+  "id": "275422bb61d9",
+  "state": "passed",
+  "started": 1798709187.6867044,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Build the panic-prefix-corrected init-option candidate",
+  "work": "Inspect the build while preserving the prefix-mismatch attempt",
+  "resume": "Verify the image, rerun workspace and init-option differentials, then run Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone init-options-panic-prefix-20261231 --record build-record-init-options-panic-prefix-20261231.json",
+  "log": "/tmp/opencode/init-options-panic-prefix-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2220449,
+  "exit": 0,
+  "ended": 1798709200.6820183,
+  "delivered_at": 1798709200.8378422
+}

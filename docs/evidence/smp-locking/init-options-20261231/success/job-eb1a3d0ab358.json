@@ -1,0 +1,23 @@
+{
+  "id": "eb1a3d0ab358",
+  "state": "passed",
+  "started": 1798708979.9694536,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Test candidate init= execute_command fallback",
+  "work": "Inspect the non-executable ramdisk init fallback on the new image",
+  "resume": "Compare with the reference priority trace",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/init-option-qemu-candidate-priority-init sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/init-options/initramfs-priority.cpio.gz --tag init-option-candidate-priority-init --timeout 60 --append 'console=ttyS0 panic=-1 init=/altinit'",
+  "log": "/tmp/opencode/init-option-candidate-priority-init-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2210018,
+  "exit": 0,
+  "ended": 1798708981.6199832,
+  "delivered_at": 1798708981.889764
+}

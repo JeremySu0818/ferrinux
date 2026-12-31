@@ -1,0 +1,3 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/init-options/initramfs-priority.cpio.gz
+[run_kernel] log:       /tmp/opencode/init-option-qemu-rust-priority/init-option-rust-priority-20261231T092004Z.log

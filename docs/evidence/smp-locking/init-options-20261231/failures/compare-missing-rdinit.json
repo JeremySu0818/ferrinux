@@ -1,0 +1,17 @@
+{
+  "reference_log": "/tmp/opencode/init-option-qemu-reference-missing-rdinit/init-option-reference-missing-rdinit-20261231T092203Z.log",
+  "rust_log": "/tmp/opencode/init-option-qemu-final-missing-rdinit/init-option-final-missing-rdinit-20261231T092501Z.log",
+  "match": true,
+  "reference": [
+    "check access for rdinit=/missing failed: -2, ignoring",
+    "/dev/root: Can't lookup blockdev",
+    "VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+    "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+  ],
+  "rust": [
+    "check access for rdinit=/missing failed: -2, ignoring",
+    "/dev/root: Can't lookup blockdev",
+    "VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+    "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+  ]
+}

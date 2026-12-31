@@ -1,0 +1,2 @@
+docs/evidence/smp-locking/init-options-20261231/workspace.log.gz (exit 101)
+Command '['cargo', 'test', '--workspace', '--locked']' returned non-zero exit status 101.

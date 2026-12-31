@@ -1,0 +1,15 @@
+{
+  "reference_log": "/tmp/opencode/init-option-qemu-reference-priority/init-option-reference-priority-20261231T092004Z.log",
+  "rust_log": "/tmp/opencode/init-option-qemu-final-priority-init/init-option-final-priority-init-20261231T092501Z.log",
+  "match": true,
+  "reference": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /altinit as init process"
+  ],
+  "rust": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /altinit as init process"
+  ]
+}

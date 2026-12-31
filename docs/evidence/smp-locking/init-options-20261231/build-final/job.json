@@ -1,0 +1,23 @@
+{
+  "id": "dff9f6162281",
+  "state": "passed",
+  "started": 1798709050.5429099,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Build the lifetime-fixed init-option candidate",
+  "work": "Inspect the final build while preserving all superseded attempts",
+  "resume": "Verify the image, then run workspace, init-option differentials, and Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone init-options-final-20261231 --record build-record-init-options-final-20261231.json",
+  "log": "/tmp/opencode/init-options-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2212569,
+  "exit": 0,
+  "ended": 1798709063.1912258,
+  "delivered_at": 1798709063.350733
+}

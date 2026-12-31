@@ -1,0 +1,23 @@
+{
+  "id": "241ec74445f7",
+  "state": "passed",
+  "started": 1798709077.2407002,
+  "head": "9408b3d258edb340d280381674f3844aae668a19",
+  "snapshot": "live",
+  "why": "Run the final workspace gate for init option selection",
+  "work": "Inspect the final workspace result without concurrent build load",
+  "resume": "Review the final workspace receipt before init-option and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/init-options-20261231/workspace-final.log.gz",
+  "log": "/tmp/opencode/init-options-final-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2213507,
+  "exit": 0,
+  "ended": 1798709086.7047462,
+  "delivered_at": 1798709086.8449132
+}
