@@ -1,0 +1,40 @@
+c[?7l[2J[0mSeaBIOS (version Arch Linux 1.17.0-2-2)
+
+
+iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+7EFD3BA0+7EF33BA0 C900
+Press Ctrl-B to configure iPXE (PCI 00:02.0)...                                                                               
+
+
+Booting from ROM..c[?7l[2J[    0.000000] Linux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026
+[    0.061514] Kernel command line: console=ttyS0 panic=-1 loglevel=6
+[    0.254872] VFS: Disk quotas dquot_6.6.0
+[    0.022835] calibrate_delay_direct() dropping max bogoMips estimate 0 = 7096238
+[    0.022835] calibrate_delay_direct() dropping max bogoMips estimate 2 = 6911808
+[    0.022835] calibrate_delay_direct() dropping max bogoMips estimate 0 = 21076512
+[    0.022835] calibrate_delay_direct() dropping min bogoMips estimate 2 = 9096477
+[    0.022835] calibrate_delay_direct() dropping min bogoMips estimate 4 = 10093903
+[    0.652949] audit: type=2000 audit(1798752078.494:1): state=initialized audit_enabled=0 res=1
+[    0.661359] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.661415] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.661459] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.752376] SCSI subsystem initialized
+[    0.784345] ACPI: IRQ 4 override to edge(!), high(!)
+[    0.843061] Initialise system trusted keyrings
+[    0.847165] NFS: Registering the id_resolver key type
+[    0.847394] Key type id_resolver registered
+[    0.847412] Key type id_legacy registered
+[    0.851848] Key type asymmetric registered
+[    0.851910] Asymmetric key parser 'x509' registered
+[    1.016264] nf_conntrack_irc: The irc conntrack helper is scheduled for removal.
+[    1.016264] Please contact the netfilter-devel mailing list if you still need this.
+[    1.024162] Key type dns_resolver registered
+[    1.041461] Loading compiled-in X.509 certificates
+[    1.050778] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    1.061949] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    1.062283] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    1.063376] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[    1.236447] scsi 2:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
+[    1.276142] sr 2:0:0:0: Attached scsi generic sg0 type 5
+FERRINUX-INIT: initramfs init started
+FERRINUX-INIT: uname sysname=Linux release=7.3.9 machine=x86_64
+FERRINUX-INIT: done, requesting orderly shutdown

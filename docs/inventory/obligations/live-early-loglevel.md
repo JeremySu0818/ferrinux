@@ -24,10 +24,17 @@ message to `KERN_NOTICE`: its `loglevel=6` record now matches the reference,
 and the `loglevel=5` and default controls also match. Workspace job
 `fdaa3c432078` passed 2,560 tests, and Q35 matrix job `2d2be4465838` passed
 20/20 with no retries. Full `loglevel=6` severity and debug-record parity
-remains open. Complete initial-stack auxv/stack randomization, overflow
-termination parity, NPROC geometry, and the other recorded VFS/PM/registry/SMP
-gates remain open. The bounded argv/envp consumer and unknown-string
-allocation-failure diagnostic are verified separately on image `d52fbea4…`.
+remains open. The follow-up image `1732264b…` passes build/verify and workspace
+job `7c567dc3485b` (2,624 tests); `loglevel=5` has a zero-line normalized diff,
+and the mapped `loglevel=6` notice/warning records match. The deferred
+`audit: type=2000` record keeps that probe **DIFF-FAIL**; calibration drops need
+the structural permitted-outcome review, and announcement-model subsystems
+remain open. The first Q35 matrix attempt failed with two truncated flag
+captures; unchanged-image focused checks passed, and fresh full-matrix retry job
+`00022c66d90c` passed **20/20** (`reg256` attempt 2, `flag2048` attempt 3). Complete initial-stack auxv/stack randomization, overflow termination
+parity, NPROC geometry, and the other recorded VFS/PM/registry/SMP gates remain
+open. The bounded argv/envp consumer and unknown-string allocation-failure
+diagnostic are verified separately on image `d52fbea4…`.
 
 Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/` and
 `docs/evidence/smp-locking/dquot-notice-20261231/`.

@@ -1,0 +1,28 @@
+replace reference 9..9 candidate 9..9
+REF Booting from ROM..c[?7l[2JLinux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Fri Jan  1 05:09:27 CST 2027
+CAND Booting from ROM..c[?7l[2JLinux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Fri Jan  1 05:20:50 CST 2027
+replace reference 32..32 candidate 32..32
+REF tsc: Detected 3686.241 MHz processor
+CAND tsc: Detected 3686.214 MHz processor
+replace reference 123..124 candidate 123..124
+REF clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a4521205aa, max_idle_ns: 881591141487 ns
+REF Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.48 BogoMIPS (lpj=3686241)
+CAND clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a44ef7f757, max_idle_ns: 881590953253 ns
+CAND Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.42 BogoMIPS (lpj=3686214)
+delete reference 148..151 candidate 148..147
+REF calibrate_delay_direct() dropping max bogoMips estimate 2 = 4935209
+REF calibrate_delay_direct() dropping max bogoMips estimate 1 = 4754903
+REF calibrate_delay_direct() dropping max bogoMips estimate 3 = 4369166
+REF calibrate_delay_direct() dropping max bogoMips estimate 0 = 4422207
+replace reference 153..153 candidate 149..149
+REF smpboot: Total of 4 processors activated (29766.21 BogoMIPS)
+CAND smpboot: Total of 4 processors activated (29537.32 BogoMIPS)
+replace reference 158..158 candidate 154..154
+REF PM: RTC time: 21:13:49, date: 2026-12-31
+CAND PM: RTC time: 21:21:32, date: 2026-12-31
+replace reference 363..363 candidate 359..359
+REF sched_clock: Marking stable (664495632, 0)->(701630129, -37134497)
+CAND sched_clock: Marking stable (597403086, 0)->(608240294, -10837208)
+replace reference 367..367 candidate 363..363
+REF PM:  Magic number: 6:764:248
+CAND PM:  Magic number: 6:420:400

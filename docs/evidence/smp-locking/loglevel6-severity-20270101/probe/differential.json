@@ -1,0 +1,26 @@
+{
+  "verdict": "DIFF-FAIL with bounded severity progress",
+  "reason": "The deferred audit record and other open subsystem/geometry gates remain; calibration drop values are measurement-derived and require the structural permitted-outcome review",
+  "head": "d1ca390b79fede4422cb9caffe44480551e097d9",
+  "candidate_image_sha256": "1732264b672e580f9d79b3fc29366aa2baa4ed0653b22112f6fd81270f9d5264",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "reference_log_sha256": "80ec3699dee7493d76a07ef033aec8904cbb26c94992ae6a8d610603fd4ed9d2",
+  "candidate_log_sha256": "a7cf8560fcf7d27e0f0420f4be55ec910b6e4534d5fab447e63d5e47221e7445",
+  "loglevel6": {
+    "normalized_remaining": [
+      "per-build Linux banner metadata differs as expected",
+      "calibration drop count, estimates, and timing differ; these are measurement-derived and require the structural permitted-outcome review, not synthesized values",
+      "reference audit type=2000 record is still deferred by the candidate"
+    ],
+    "matched": "All other normalized message lines in this probe match, including the corrected notice/warning records and their order"
+  },
+  "loglevel5_normalized_diff_lines": 0,
+  "default_control": "The default comparison retains the pre-existing geometry, timing, ordering, audit, and termination differences; old/new candidate comparison shows no new severity-related output change",
+  "remaining": [
+    "full calibration and debug/severity parity",
+    "deferred audit type=2000 producer and wall-clock record",
+    "announcement-model subsystem obligations and general loglevel/debug parity",
+    "NPROC reservation geometry and other recorded VFS/SMP gates"
+  ],
+  "note": "This is not a full loglevel or boot parity claim. Raw logs and unfiltered differences are retained in this directory."
+}

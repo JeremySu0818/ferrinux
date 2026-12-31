@@ -2,9 +2,9 @@
 
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; `smp` is `recheck`, blocking `workers`.
 
-GP registers: `9560c02c…` build/workspace 2,624 + Q35 20/20 pass; probe DIFF-FAIL (SP/RBX/R14/trace/core-dump/VMA; reg256 retry 2).
+GP/loglevel: `d1ca390b…` committed; `1732264b…` build/ws 2,624 + Q35 20/20 pass; SP/trace/core-dump/VMA + calibration/audit open.
 
-NPROC DIFF-FAIL: ref 7880 vs `0e1dc669…` 8029; geometry open.
+NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
 Other open milestones: Region growth `0e1dc669…`, unknown options `2f1582ce…`, initial argv/envp `d52fbea4…`; see PLAN.md.
 
 Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), Q35 `25fc49748491` 20/20; backtrace/EFI/BIOS open.

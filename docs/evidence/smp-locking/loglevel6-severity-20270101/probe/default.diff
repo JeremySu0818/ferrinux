@@ -1,0 +1,81 @@
+replace reference 9..9 candidate 9..9
+REF Booting from ROM..c[?7l[2JLinux version 7.3.9 (jeremy@jeremy-desktop) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu Dec 17 10:18:13 CST 2026
+CAND Booting from ROM..c[?7l[2JLinux version 7.3.9 (jeremy@jeremy-desktop) (rustc 1.99.1 (58cf8f9c3 2026-10-13); setup-block: gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 Fri Jan  1 05:20:50 CST 2027
+replace reference 32..32 candidate 32..32
+REF tsc: Detected 3686.246 MHz processor
+CAND tsc: Detected 3686.214 MHz processor
+replace reference 95..95 candidate 95..95
+REF percpu: Embedded 53 pages/cpu s176920 r8192 d31976 u524288
+CAND percpu: Embedded 10 pages/cpu s144 r8192 d32624 u524288
+replace reference 123..124 candidate 123..124
+REF clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a452965dab, max_idle_ns: 881590882671 ns
+REF Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.49 BogoMIPS (lpj=3686246)
+CAND clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a44ef7f757, max_idle_ns: 881590953253 ns
+CAND Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.42 BogoMIPS (lpj=3686214)
+replace reference 149..150 candidate 149..150
+REF smpboot: Total of 4 processors activated (29477.08 BogoMIPS)
+REF Memory: 2012576K/2096628K available (20938K kernel code, 2988K rwdata, 8104K rodata, 2932K init, 604K bss, 79728K reserved, 0K cma-reserved)
+CAND smpboot: Total of 4 processors activated (29537.32 BogoMIPS)
+CAND Memory: 2054808K/2096628K available (1369K kernel code, 1048K rwdata, 173K rodata, 0K init, 2371K bss, 41736K reserved, 0K cma-reserved)
+replace reference 154..154 candidate 154..154
+REF PM: RTC time: 21:21:33, date: 2026-12-31
+CAND PM: RTC time: 21:21:32, date: 2026-12-31
+delete reference 157..157 candidate 157..156
+REF audit: type=2000 audit(1798752092.484:1): state=initialized audit_enabled=0 res=1
+insert reference 304..303 candidate 303..310
+CAND i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+CAND serio: i8042 KBD port at 0x60,0x64 irq 1
+CAND serio: i8042 AUX port at 0x60,0x64 irq 12
+CAND rtc_cmos PNP0B00:00: RTC can wake from S4
+CAND input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+CAND rtc_cmos PNP0B00:00: registered as rtc0
+CAND rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+CAND input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+delete reference 336..342 candidate 343..342
+REF i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+REF serio: i8042 KBD port at 0x60,0x64 irq 1
+REF serio: i8042 AUX port at 0x60,0x64 irq 12
+REF rtc_cmos PNP0B00:00: RTC can wake from S4
+REF input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+REF rtc_cmos PNP0B00:00: registered as rtc0
+REF rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+insert reference 345..344 candidate 345..345
+CAND i801_smbus 0000:00:1f.3: SMBus using PCI interrupt
+delete reference 347..347 candidate 348..347
+REF i801_smbus 0000:00:1f.3: SMBus using PCI interrupt
+delete reference 353..353 candidate 353..352
+REF input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+replace reference 360..360 candidate 359..359
+REF sched_clock: Marking stable (988792652, 26324153)->(1021421042, -6304237)
+CAND sched_clock: Marking stable (597403086, 0)->(608240294, -10837208)
+replace reference 364..364 candidate 363..363
+REF PM:   Magic number: 6:420:400
+CAND PM:  Magic number: 6:420:400
+delete reference 367..367 candidate 366..365
+REF kworker/u16:11 (87) used greatest stack depth: 14456 bytes left
+insert reference 370..369 candidate 368..370
+CAND init (1) used greatest stack depth: 56120 bytes left
+CAND ALSA device list:
+CAND   No soundcards found.
+replace reference 372..376 candidate 373..374
+REF ALSA device list:
+REF   No soundcards found.
+REF ata4: SATA link down (SStatus 0 SControl 300)
+REF ata6: SATA link down (SStatus 0 SControl 300)
+REF ata5: SATA link down (SStatus 0 SControl 300)
+CAND ata1: SATA link down (SStatus 0 SControl 300)
+CAND ata2: SATA link down (SStatus 0 SControl 300)
+delete reference 378..378 candidate 376..375
+REF ata2: SATA link down (SStatus 0 SControl 300)
+delete reference 381..381 candidate 378..377
+REF ata1: SATA link down (SStatus 0 SControl 300)
+insert reference 383..382 candidate 379..381
+CAND ata4: SATA link down (SStatus 0 SControl 300)
+CAND ata5: SATA link down (SStatus 0 SControl 300)
+CAND ata6: SATA link down (SStatus 0 SControl 300)
+replace reference 387..390 candidate 386..386
+REF Freeing unused kernel image (initmem) memory: 2932K
+REF Write protecting the kernel read-only data: 30720k
+REF Freeing unused kernel image (text/rodata gap) memory: 1588K
+REF Freeing unused kernel image (rodata/data gap) memory: 88K
+CAND Write protecting the kernel read-only data: 1544k

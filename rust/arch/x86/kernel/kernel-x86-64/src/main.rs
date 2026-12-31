@@ -22383,7 +22383,7 @@ fn mb39f_l4_initcall_window(zp: usize) {
     });
 
     // -- init_scsi (scsi.c:1062, KERN_NOTICE) --
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"SCSI subsystem initialized");
     });
 
@@ -27000,7 +27000,7 @@ fn mb42f_pnp_resource_window(zp: usize) {
     // init and found printks, in add order).
     let mut bus = pnp::PnpBus::new();
     let add = pnp::pnpacpi_add_devices(ns, &mut ops, &policy, &*set, &mut bus, &mut |w| {
-        record(|co| {
+        record_warn(|co| {
             co.bytes(b"ACPI: IRQ ");
             co.dec_width(u64::from(w.gsi), 0);
             co.bytes(if w.level {
@@ -28617,7 +28617,7 @@ fn mb45f_initramfs_keyring_workingset(
 
     // ---- line 3: system_trusted_keyring_init (ANNOUNCEMENT
     // MODEL — the keyring subsystem is an OPEN obligation).
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"Initialise system trusted keyrings");
     });
 
@@ -33851,13 +33851,13 @@ fn mb46f_level6_device_run(zp: usize) {
 
     // ---- lines 1-3: nfs_idmap_init via init_nfs_v4 (ANNOUNCEMENT
     // MODEL — the whole NFS/idmap/keyring machinery is OPEN).
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"NFS: Registering the id_resolver key type");
     });
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"Key type id_resolver registered");
     });
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"Key type id_legacy registered");
     });
 
@@ -33877,10 +33877,10 @@ fn mb46f_level6_device_run(zp: usize) {
 
     // ---- lines 7-8: the asymmetric key type + the x509 parser
     // (ANNOUNCEMENT MODEL).
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"Key type asymmetric registered");
     });
-    record(|co| {
+    record_notice(|co| {
         co.bytes(b"Asymmetric key parser 'x509' registered");
     });
 
@@ -34785,7 +34785,7 @@ fn mb27_cmdline_logbuf(
     if cmdline.len() > IDEAL_CMDLINE_LEN {
         panic_model_cmdline_logbuf();
     }
-    record(|co| {
+    record_notice(|co| {
         co.bytes(KCP);
         co.bytes(cmdline);
     });
@@ -38307,7 +38307,7 @@ fn f25c_net_families() {
         record_warn(|co| {
             co.bytes(b"nf_conntrack_irc: The irc conntrack helper is scheduled for removal.");
         });
-        record(|co| {
+        record_warn(|co| {
             co.bytes(b"Please contact the netfilter-devel mailing list if you still need this.");
         });
         // SAFETY: sole accessor at this era (BSP only).
@@ -38396,7 +38396,7 @@ fn f25c_net_families() {
         if security_keys::dns_resolver_init(keys) != 0 {
             panic_model_netfam(b"dns-resolver-init", 0);
         }
-        record(|co| {
+        record_notice(|co| {
             co.bytes(b"Key type dns_resolver registered");
         });
     }
@@ -38764,7 +38764,7 @@ fn f26a_tail_initcalls(zp: usize) {
     {
         // SAFETY: sole accessor at this era (BSP only).
         let kr = unsafe { &mut *core::ptr::addr_of_mut!(F26A_SYSTEM_KEYRING) };
-        record(|co| {
+        record_notice(|co| {
             co.bytes(b"Loading compiled-in X.509 certificates");
         });
         let mut descs = [([0u8; 128], 0usize); 8];
@@ -38894,7 +38894,7 @@ fn f26a_tail_initcalls(zp: usize) {
     {
         // SAFETY: sole accessor at this era (BSP only).
         let kr = unsafe { &mut *core::ptr::addr_of_mut!(F26A_REGDB_KEYRING) };
-        record(|co| {
+        record_notice(|co| {
             co.bytes(b"cfg80211: Loading compiled-in X.509 certificates for regulatory database");
         });
         let mut descs = [([0u8; 128], 0usize); 8];
@@ -38909,7 +38909,7 @@ fn f26a_tail_initcalls(zp: usize) {
                     line[..19].copy_from_slice(b"Loaded X.509 cert '");
                     line[19..19 + dlen].copy_from_slice(&desc[..*dlen]);
                     line[19 + dlen] = b'\'';
-                    record(|co| {
+                    record_notice(|co| {
                         co.bytes(&line[..19 + dlen + 1]);
                     });
                 }
@@ -39042,7 +39042,7 @@ fn f26b_tail_remainder() {
         Ok(_) => panic_model_tail(b"regdb-unexpected-hit", 0),
         Err(e) => {
             let (line, n) = kernel_tail::firmware_load_failed_line("regulatory.db", e);
-            record(|co| {
+            record_warn(|co| {
                 co.bytes(&line[..n]);
             });
             record(|co| {
@@ -39270,7 +39270,7 @@ fn f27b_scsi_sr_cdrom_sg() {
             panic_model_scsi(b"inquiry-drift", u64::from(inq.dev_type));
         }
         let line = drivers_ata::scsi_add_lun_line(host_no, 0, devno as u32, 0, &inq);
-        record(|co| {
+        record_notice(|co| {
             co.bytes(line.as_slice());
         });
 
@@ -39299,7 +39299,7 @@ fn f27b_scsi_sr_cdrom_sg() {
         record(|co| {
             co.bytes(drivers_ata::cdrom_banner_line().as_slice());
         });
-        record(|co| {
+        record_notice(|co| {
             co.bytes(
                 drivers_ata::sg_attached_line(host_no, 0, devno as u32, 0, 0, inq.dev_type)
                     .as_slice(),
@@ -39356,7 +39356,7 @@ fn f27b_scsi_sr_cdrom_sg() {
         panic_model_scsi(b"inquiry-drift", u64::from(inq.dev_type));
     }
     let line = drivers_ata::scsi_add_lun_line(2, 0, 0, 0, &inq);
-    record(|co| {
+    record_notice(|co| {
         co.bytes(line.as_slice());
     });
     // get_capabilities: MODE SENSE (10) — ATAPI devices set
@@ -39396,7 +39396,7 @@ fn f27b_scsi_sr_cdrom_sg() {
     record(|co| {
         co.bytes(drivers_ata::cdrom_banner_line().as_slice());
     });
-    record(|co| {
+    record_notice(|co| {
         co.bytes(drivers_ata::sg_attached_line(2, 0, 0, 0, 0, inq.dev_type).as_slice());
     });
 }
@@ -39468,7 +39468,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
         //    build_info_gen.rs (xtask-injected); migration-state UTS_VERSION:
         //    "#1 <timestamp>" — no SMP/PREEMPT claims until those
         //    subsystems land (design doc identity decision).
-        record(|co| {
+        record_notice(|co| {
             co.bytes(b"Linux version ");
             co.bytes(UTS_RELEASE_IDENTITY.as_bytes());
             co.bytes(b" (");
