@@ -166,3 +166,55 @@ must preserve initial migratetype reads while independently failing the later
 usemap write, or use another production-backed counterexample. See
 [the audit evidence](../../evidence/map-changing-reachability-20261230/README.md).
 The map-changing recovery gate remains open.
+
+## Release-policy audit — 2027-01-01 (read-only)
+
+The pinned `kmem_cache_destroy` path calls `__kmem_cache_shutdown`, warns when
+objects remain, unlinks the cache, and returns without final release if shutdown
+reports an error (`mm/slab_common.c:577-605`). `__slab_free` reaches
+`discard_slab` only when `new.inuse == 0` (`mm/slub.c:5874-5904`). Therefore the
+pool's whole-slab release with nonzero `inuse` is a model-specific teardown
+policy, not an upstream `free_pool` operation. The selected policy must be
+justified by a real consumer rather than inferred from cache destruction.
+
+The current baselines pass in debug and release: pool 11/11, file-table 8/8, and
+slab-mm 22/22. The next discriminating fixture should use a pool with one
+allocated and one free record, force a failure after the buddy preflight has
+passed, and observe the pool's local and authoritative head/inuse values, every
+file/VMA slot, buddy membership, vmstat, and repaired retry. A second case must
+fail after the buddy return commits to determine whether slot clearing is safe;
+preflight-only success is not sufficient. No implementation or test edit was
+made for this audit, and `pool` remains `recheck`.
+
+### Contract options requiring consumer evidence
+
+1. **Reject release while `inuse != 0`.** This would preserve every handle and
+   backing object, but there is no pinned `free_pool` error or consumer contract
+   establishing that result. It must not be chosen merely because it is easy to
+   make failure-atomic.
+2. **Flush outstanding objects before releasing the slab.** This would require
+   a real grouped-free path, exact ordering, RCU/deferred handling, and a
+   definition of stale handles. It is not equivalent to returning a whole slab
+   and must not be synthesized as a slot-only cleanup.
+3. **Whole-slab teardown with explicit invalidation.** The current model uses
+   this policy. If retained, the contract must state that all handles die at the
+   successful buddy-return commit, that failed preflight leaves every slot and
+   part intact, and that a later buddy failure cannot silently clear them.
+
+### Required failure-injection matrix
+
+- zero and nonzero `inuse`, with local and authoritative head/count observations;
+- failure before the first record write, between record and accounting writes,
+  and after the buddy return commits;
+- file-table and VMA consumers with distinct live handles, checking that no
+  stale handle survives a successful release and that a failed release preserves
+  every slot for repair and retry;
+- repeated teardown and reuse after repair, checking for double-free and for
+  reuse of the same backing identity;
+- a real production teardown caller and a pinned differential or an explicitly
+  approved model contract. Host-only fixtures cannot close that integration
+  gate.
+
+The consuming compatibility wrappers need an explicit consume-on-error contract
+if they remain. The `&mut self` methods are the retryable boundary; a wrapper
+that drops its parts on error must not be described as preserving ownership.

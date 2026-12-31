@@ -5,8 +5,9 @@
 GP/loglevel: `1732264b…` build/ws 2,624 + Q35 20/20; SP/trace/core-dump/VMA/calibration/audit open.
 
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
-Large/krealloc: ownership record; tests/build/verify + Q35 20/20 pass; live/post-commit gates open.
-Other: region growth, options, argv/envp open; see PLAN.md.
+Large/krealloc: `ea36f73a`; Q35 20/20; live/post-commit gates open.
+Pool: release-policy audit documented; implementation open.
+Other: region/options/argv open; see PLAN.md.
 
 Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), Q35 `25fc49748491` 20/20; backtrace/EFI/BIOS open.
 
