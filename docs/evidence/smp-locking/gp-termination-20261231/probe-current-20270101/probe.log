@@ -1,0 +1,2 @@
+reference runner_exit 0 log /home/jeremy/ferrinux/docs/evidence/smp-locking/gp-termination-20261231/probe-current-20270101/raw/reference-20261231T205350Z.log
+candidate runner_exit 0 log /home/jeremy/ferrinux/docs/evidence/smp-locking/gp-termination-20261231/probe-current-20270101/raw/candidate-20261231T205352Z.log

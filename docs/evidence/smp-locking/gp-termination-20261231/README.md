@@ -12,18 +12,31 @@ reaches a general-protection fault and the global-init panic with exit code
 `0x0000000b`; the candidate reaches `AUX_NULL` and times out. The job's exit 1
 is the probe runner's expected rejection of that mismatch, not a passing test.
 
-## Bounded state unit
+## Bounded state unit and current candidate
 
 `rust/kernel/task/src/signal.rs` and `rust/kernel/task/tests/signal.rs` implement
-and test the default-action state transitions needed by a future real exception
-caller: forced-signal pending state, unblock/ignore reset, fatal delivery,
-`PF_SIGNALED`, group-exit code preservation, and the syscall exit-code shift.
-Handler and stop deliveries are returned explicitly rather than discarded.
-Custom signal frames, job-control scheduling, core dumps, and the hardware #GP
-entry remain open.
+and test the default-action state transitions: forced-signal pending state,
+unblock/ignore reset, fatal delivery, `PF_SIGNALED`, group-exit code preservation,
+and the syscall exit-code shift. Handler and stop deliveries are returned
+explicitly rather than discarded. The new user-#GP entry consumes the default
+SIGSEGV path; custom signal frames, job-control scheduling, core dumps, the full
+register/call trace, CLI/STI fixup, and general VMA semantics remain open.
 
-Focused debug and release signal tests pass (5 tests each), as do the complete
-`task` test suite, formatting, and Clippy. Workspace job `b468b4b2e5ef` passed
-**2,587 tests** with zero failed and zero ignored across 419 result groups;
-its original compressed log and exercise receipt are preserved here. No runtime
-GP gate is claimed: the original GP/termination obligation remains open.
+The earlier focused debug/release signal tests and complete `task` suite passed,
+and workspace job `b468b4b2e5ef` passed **2,587 tests** with zero failed and zero
+ignored across 419 result groups. That historical result does not close the
+runtime GP gate.
+
+## Current differential evidence
+
+- `build-final-20270101/` records the `c2cf1deb…` build and image verification.
+- `probe-final-20270101/` records the exact set-ID differential: the trap
+  prefix, IP, VMA suffix, panic text/exit code, and orderly exit match, but the
+  initial-stack SP and full register/call-trace records still differ.
+- `matrix-final-20270101/` records the final **20/20** Q35 matrix with all boots
+  on attempt 1. `matrix-final-failed-20270101/` and `matrix-final-repro-20270101/`
+  preserve the earlier truncated capture and its successful focused reproduction.
+- `workspace-checked-20270101/` and `workspace-gp-final-20270101.log.gz` record
+  **2,621 passed, 0 failed, 0 ignored** across 421 groups.
+- `workspace-attempt-20270101/` preserves an invocation that selected an existing
+  log path and ran no tests; it is not a passing result.

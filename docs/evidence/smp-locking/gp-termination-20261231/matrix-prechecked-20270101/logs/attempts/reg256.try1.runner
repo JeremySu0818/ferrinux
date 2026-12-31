@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-gp-entry-20270101c-qemu/mxb-gp-entry-20270101c-reg256-20261231T205556Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

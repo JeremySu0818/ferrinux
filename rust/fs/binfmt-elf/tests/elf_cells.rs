@@ -40,6 +40,76 @@ fn parses_exec_and_phdr_addr() {
     assert_eq!(seg.mem_size, 0x200);
 }
 
+fn make_vma_elf() -> Vec<u8> {
+    let mut b = make_elf(0x201f02, 0x200000);
+    b.resize(0x2000, 0);
+    b[56..58].copy_from_slice(&3u16.to_le_bytes());
+    // The text PT_LOAD has a non-zero page offset.  Its file mapping is
+    // [0x201000, 0x203000), with file offset zero at the VMA start.
+    let text = 64;
+    b[text..text + 4].copy_from_slice(&1u32.to_le_bytes());
+    b[text + 4..text + 8].copy_from_slice(&5u32.to_le_bytes());
+    b[text + 8..text + 16].copy_from_slice(&0x370u64.to_le_bytes());
+    b[text + 16..text + 24].copy_from_slice(&0x201370u64.to_le_bytes());
+    b[text + 32..text + 40].copy_from_slice(&0x14d5u64.to_le_bytes());
+    b[text + 40..text + 48].copy_from_slice(&0x14d5u64.to_le_bytes());
+    // A separate read-only PT_LOAD starts in the next page and has pgoff=1.
+    let rodata = 120;
+    b[rodata..rodata + 4].copy_from_slice(&1u32.to_le_bytes());
+    b[rodata + 4..rodata + 8].copy_from_slice(&4u32.to_le_bytes());
+    b[rodata + 8..rodata + 16].copy_from_slice(&0x1848u64.to_le_bytes());
+    b[rodata + 16..rodata + 24].copy_from_slice(&0x203848u64.to_le_bytes());
+    b[rodata + 32..rodata + 40].copy_from_slice(&0x1ccu64.to_le_bytes());
+    b[rodata + 40..rodata + 48].copy_from_slice(&0x1ccu64.to_le_bytes());
+    b
+}
+
+#[test]
+fn file_vma_lookup_uses_elf_map_extents_and_rejects_overlap() {
+    let b = make_vma_elf();
+    let plan = parse_elf(&b).unwrap();
+    assert_eq!(
+        plan.file_vma_at(0x201f02).unwrap(),
+        Some(FileVma {
+            start: 0x201000,
+            size: 0x2000,
+            offset: 0xf02,
+        })
+    );
+    assert_eq!(
+        plan.file_vma_at(0x203904).unwrap(),
+        Some(FileVma {
+            start: 0x203000,
+            size: 0x1000,
+            offset: 0x1904,
+        })
+    );
+    assert_eq!(plan.file_vma_at(0x200000).unwrap(), None);
+
+    let mut overlap = make_vma_elf();
+    let third = 176;
+    overlap[third..third + 4].copy_from_slice(&1u32.to_le_bytes());
+    overlap[third + 4..third + 8].copy_from_slice(&5u32.to_le_bytes());
+    overlap[third + 8..third + 16].copy_from_slice(&0x370u64.to_le_bytes());
+    overlap[third + 16..third + 24].copy_from_slice(&0x201370u64.to_le_bytes());
+    overlap[third + 32..third + 40].copy_from_slice(&0x14d5u64.to_le_bytes());
+    overlap[third + 40..third + 48].copy_from_slice(&0x14d5u64.to_le_bytes());
+    let plan = parse_elf(&overlap).unwrap();
+    assert_eq!(plan.file_vma_at(0x201f02), Err(VmaLookupError::Ambiguous));
+}
+
+#[test]
+fn file_vma_lookup_rejects_unrepresentable_roundup() {
+    let segment = LoadSegment {
+        vaddr: 4095,
+        file_offset: 0,
+        file_size: u64::MAX - 4095,
+        mem_size: u64::MAX - 4095,
+        flags: PF_R,
+    };
+    assert_eq!(segment.file_vma_at(4095), Err(VmaLookupError::Overflow));
+}
+
 #[test]
 fn rejects_bad_magic_and_dyn() {
     assert_eq!(parse_elf(&[0u8; 64]), Err(ENOEXEC));

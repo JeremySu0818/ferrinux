@@ -1,11 +1,15 @@
 # User general-protection and termination parity
 
-Status: **open**. The bounded IOPL and unshared-`ioperm` transitions are
-implemented, but the original set-ID auxv probe still differs after the denied
-`iopl(3)`: the pinned reference reports a general-protection fault and panics
-with `Attempted to kill init! exitcode=0x0000000b`, while the candidate halts
-without the same diagnostic. The active `smp` obligation also remains
-**recheck**.
+Status: partially addressed; the active `smp` obligation remains **recheck**.
+The bounded IOPL and unshared-`ioperm` transitions are implemented, and a new
+user-#GP entry captures the hardware `pt_regs`, emits the pinned trap/VMA
+record, and drives the existing SIGSEGV/init-exit producer. On image
+`c2cf1deb5f3e89ab51db64a840c71b6707a8b1490fe3f1f0947c6e98d0bd1dcd`, the
+set-ID probe matches the trap prefix, IP, VMA suffix, panic text/exit code, and
+orderly QEMU exit. Its initial-stack SP still differs, and the reference
+CPU/call-trace/register-dump records are not produced. The full GP termination
+gate therefore remains open; see `docs/evidence/smp-locking/gp-termination-20261231/probe-final-20270101/`.
+The final Q35 matrix passed 20/20 with all boots on attempt 1; see `docs/evidence/smp-locking/gp-termination-20261231/matrix-final-20270101/`.
 
 Raw reference and candidate logs, metadata, and the earlier RFLAGS/GDT
 experiments are preserved under `docs/evidence/smp-locking/iopl-transition-20261231/`
@@ -36,10 +40,11 @@ A bounded per-task signal/group-exit state unit now exists in
 `rust/kernel/task/tests/signal.rs`. It covers forced-signal pending state,
 unkillable/default-action transitions, fatal delivery, first group-exit code
 preservation, and syscall exit-code shifting. Handler and stop deliveries are
-returned explicitly. This is not connected to the hardware #GP entry yet: the
-original set-ID mismatch remains open, as do custom signal frames, core dumps,
-and the other gates listed above. The failed reproduction and its raw logs are
-preserved under `docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/`.
+returned explicitly. The new user-#GP entry uses this producer for the default
+SIGSEGV path; custom signal frames, core dumps, handler/stop delivery, and the
+other gates listed above remain open. The earlier failed reproduction and its
+raw logs are preserved under
+`docs/evidence/smp-locking/gp-termination-20261231/repro-head3227/`.
 
 The [order regressions](../../evidence/smp-locking/signal-order-20261231/)
 exercise private pending bits, successful synchronous siginfo ordering and
@@ -50,10 +55,10 @@ queues or scheduler wakeups. No hardware fault or signal-frame claim follows.
 
 [Syscall exit](../../evidence/smp-locking/syscall-frame-20261231/) now
 reaches the current task and panic restart policy for both x86-64 exit
-calls. The hardware #GP path, full panic trace, general thread groups
+calls. The full hardware #GP path, panic trace, general thread groups
 and reaping remain open.
 
 [Native init entry](../../evidence/smp-locking/elf-entry-20261231/)
 now supplies the tested initial register and selector state before the
-first user instruction. The control observes a valid IRET frame. User
-exception entry and signal delivery still need independent tests.
+first user instruction. The control observes a valid IRET frame. Full user
+exception frames and signal delivery still need independent tests.

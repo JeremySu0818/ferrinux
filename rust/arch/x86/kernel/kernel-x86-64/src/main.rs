@@ -812,6 +812,62 @@ f7a_idt_fatal:
 1:  hlt
     jmp 1b
 
+    # User general-protection entry (vector 13).  The CPU has already
+    # pushed error-code, RIP, CS, RFLAGS, RSP and SS.  Saving the fifteen
+    # general registers leaves that hardware frame in pt_regs order:
+    # orig_ax=error at +120, ip=+128, cs=+136, flags=+144, sp=+152, ss=+160.
+    # Kernel-mode #GP stays on the deterministic fatal path; only a CPL3
+    # frame can return through the signal/exit producer below.
+    .balign 16
+    .globl f7a_gp_entry
+f7a_gp_entry:
+    test byte ptr [rsp+16], 3
+    jz f7a_idt_fatal
+    push rdi
+    push rsi
+    push rdx
+    push rcx
+    push rax
+    push r8
+    push r9
+    push r10
+    push r11
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbp, rsp
+    mov rdi, rsp
+    mov rsi, [rsp+120]
+    and rsp, -16
+    # The user root cannot execute the supervisor entry or Rust handler.
+    # r12 preserves the user root in the saved register frame.
+    mov r12, cr3
+    mov rax, [rip + {kernel_root}]
+    mov cr3, rax
+    call gp_entry
+    mov cr3, r12
+    mov rsp, rbp
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rax
+    pop rcx
+    pop rdx
+    pop rsi
+    pop rdi
+    add rsp, 8            /* discard the hardware error code */
+    iretq
+
     # Page-fault handler (vector 14): print CR2, the error
     # code and RIP from the exception frame to COM1, then
     # halt. Frame: [rsp]=err, [rsp+8]=RIP, [rsp+16]=CS.
@@ -1008,6 +1064,8 @@ f7c_spurious_common:
 extern "C" {
     /// The exception-range stub (0x00-0x1F gates).
     static f7a_idt_fatal: u8;
+    /// The user general-protection handler (vector 13).
+    static f7a_gp_entry: u8;
     /// The page-fault handler (vector 14).
     static f7a_pf_handler: u8;
     /// The F.7c packed device-stub table (0x20-0xEB gates, 8-byte
@@ -1023,6 +1081,9 @@ extern "C" {
 /// families above; also the `f7a_idt_install` verification pin).
 fn f7c_gate_target(v: usize) -> u64 {
     let fatal = core::ptr::addr_of!(f7a_idt_fatal) as u64;
+    if v == 13 {
+        return core::ptr::addr_of!(f7a_gp_entry) as u64;
+    }
     if v == 14 {
         return core::ptr::addr_of!(f7a_pf_handler) as u64;
     }
@@ -39783,6 +39844,17 @@ static INIT_CAD_ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::At
 static mut INIT_CR3: u64 = 0;
 static mut SUPERVISOR_CR3: u64 = 0;
 
+// The successful init exec retains the immutable initramfs file identity for
+// `print_vma_addr`.  The archive owns the bytes; these fields only identify
+// the current file and are published immediately before the first ring-3
+// entry.  They are replaced only by a later successful exec.
+const INIT_EXEC_NAME_CAP: usize = 128;
+static mut INIT_EXEC_FILE_OFFSET: usize = 0;
+static mut INIT_EXEC_FILE_LEN: usize = 0;
+static mut INIT_EXEC_NAME: [u8; INIT_EXEC_NAME_CAP] = [0; INIT_EXEC_NAME_CAP];
+static mut INIT_EXEC_NAME_LEN: usize = 0;
+static mut INIT_EXEC_VALID: bool = false;
+
 fn init_user_range(address: usize, len: usize) -> bool {
     // SAFETY: the BSP publishes a permanent tree before ring 3. All
     // syscalls run on the supervisor direct map with init stopped.
@@ -39798,6 +39870,78 @@ fn init_user_write(address: usize, len: usize) -> bool {
 // the original user range. Embedded user pointers retain their ABI values.
 fn user_alias<T>(ptr: *const T) -> *mut T {
     (ptr as usize | init_mm::ALIAS) as *mut T
+}
+
+/// Resolve the current init file's file-backed VMA for `print_vma_addr`.
+/// The immutable initramfs archive is reparsed rather than keeping a second
+/// mutable VMA model.  Invalid identity, malformed ELF, or ambiguous overlapping
+/// mappings fail loudly instead of inventing a diagnostic suffix.
+fn current_exec_vma(ip: u64) -> Option<fs_binfmt_elf::FileVma> {
+    let (archive_ptr, archive_len, offset, len, valid) = unsafe {
+        (
+            core::ptr::addr_of!(INITRAMFS_CPIO).cast::<u8>(),
+            *core::ptr::addr_of!(INITRAMFS_LEN),
+            *core::ptr::addr_of!(INIT_EXEC_FILE_OFFSET),
+            *core::ptr::addr_of!(INIT_EXEC_FILE_LEN),
+            *core::ptr::addr_of!(INIT_EXEC_VALID),
+        )
+    };
+    if !valid {
+        return None;
+    }
+    if offset > archive_len || len > archive_len - offset {
+        panic_model_netfam(b"gp-exec-file-range", offset as u64);
+    }
+    let archive = unsafe { core::slice::from_raw_parts(archive_ptr, archive_len) };
+    let bytes = &archive[offset..offset + len];
+    let plan = match fs_binfmt_elf::parse_elf(bytes) {
+        Ok(plan) => plan,
+        Err(_) => panic_model_netfam(b"gp-exec-elf", offset as u64),
+    };
+    match plan.file_vma_at(ip) {
+        Ok(vma) => vma,
+        Err(_) => panic_model_netfam(b"gp-vma-ambiguous", ip),
+    }
+}
+
+/// `show_signal` for a user general-protection fault.  The instruction
+/// pointer and stack pointer come from the actual hardware pt_regs frame;
+/// the optional file/VMA suffix is derived from the successful exec's ELF.
+fn show_gp_signal(identity: &task::TaskIdentity, regs: &[u64; 21], error_code: u64) {
+    record(|co| {
+        co.bytes(b"traps: ");
+        co.bytes(identity.comm_bytes());
+        co.byte(b'[');
+        co.dec_signed(identity.pid);
+        co.bytes(b"] general protection fault ip:");
+        co.hexmin(regs[16]);
+        co.bytes(b" sp:");
+        co.hexmin(regs[19]);
+        co.bytes(b" error:");
+        co.hexmin(error_code);
+        if let Some(vma) = current_exec_vma(regs[16]) {
+            let (name, name_len) = unsafe {
+                (
+                    core::slice::from_raw_parts(
+                        core::ptr::addr_of!(INIT_EXEC_NAME).cast::<u8>(),
+                        *core::ptr::addr_of!(INIT_EXEC_NAME_LEN),
+                    ),
+                    *core::ptr::addr_of!(INIT_EXEC_NAME_LEN),
+                )
+            };
+            if name_len != 0 {
+                co.bytes(b" in ");
+                co.bytes(name);
+                co.byte(b'[');
+                co.hexmin(vma.offset);
+                co.byte(b',');
+                co.hexmin(vma.start);
+                co.byte(b'+');
+                co.hexmin(vma.size);
+                co.byte(b']');
+            }
+        }
+    });
 }
 
 struct InitFrames;
@@ -41872,6 +42016,36 @@ fn finish_init_exit(decision: task::signal::ExitDecision) -> ! {
     halt_forever()
 }
 
+/// User #GP entry called by `f7a_gp_entry` with a complete hardware
+/// pt_regs frame.  The assembly has already selected CPL3 and switched to the
+/// supervisor root; a kernel-mode frame never reaches this function.
+#[no_mangle]
+pub unsafe extern "C" fn gp_entry(regs: *mut [u64; 21], error_code: u64) {
+    let regs = unsafe { &mut *regs };
+    if regs[17] & 3 == 0 {
+        halt_forever();
+    }
+    let identity = task::current_userspace_identity()
+        .unwrap_or_else(|_| panic_model_netfam(b"gp-current-identity", 0));
+    show_gp_signal(&identity, regs, error_code);
+
+    let mut current =
+        task::current_task_mut().unwrap_or_else(|_| panic_model_netfam(b"gp-current-task", 0));
+    if current.force_sig(task::signal::SIGSEGV).is_err() {
+        panic_model_netfam(b"gp-force-signal", 0);
+    }
+    match current.get_signal() {
+        task::signal::SignalDelivery::Fatal(signal) => {
+            let decision = current.do_group_exit(signal as i32);
+            finish_init_exit(decision)
+        }
+        // A handler, stop, or empty queue cannot be silently converted into
+        // a successful return to the faulting instruction.  The bounded
+        // default-action producer must make that distinction explicit.
+        _ => panic_model_netfam(b"gp-signal-delivery", 0),
+    }
+}
+
 extern "C" {
     fn syscall_entry();
     fn enter_user_mode(rsp: u64, entry: u64, null_seg: u32) -> !;
@@ -42363,6 +42537,26 @@ fn exec_init_file<'a>(
     unsafe {
         let cpu = &*core::ptr::addr_of!(F_CPU_INFO);
         load_payload_gdt();
+        // Publish the file identity only after every fallible exec step has
+        // succeeded.  The archive remains the byte owner; no VMA or expected
+        // diagnostic value is synthesized here.
+        if file.name_len > INIT_EXEC_NAME_CAP {
+            panic_model_netfam(b"exec-file-name", file.name_len as u64);
+        }
+        core::ptr::write_bytes(
+            core::ptr::addr_of_mut!(INIT_EXEC_NAME).cast::<u8>(),
+            0,
+            INIT_EXEC_NAME_CAP,
+        );
+        core::ptr::copy_nonoverlapping(
+            file.name.as_ptr(),
+            core::ptr::addr_of_mut!(INIT_EXEC_NAME).cast::<u8>(),
+            file.name_len,
+        );
+        INIT_EXEC_FILE_OFFSET = file.offset;
+        INIT_EXEC_FILE_LEN = file.len;
+        INIT_EXEC_NAME_LEN = file.name_len;
+        INIT_EXEC_VALID = true;
         enter_user_mode(
             rsp,
             plan.entry,

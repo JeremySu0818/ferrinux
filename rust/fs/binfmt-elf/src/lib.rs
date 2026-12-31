@@ -186,6 +186,68 @@ pub struct LoadSegment {
     pub flags: u32,
 }
 
+/// The file-backed VMA extent needed by `print_vma_addr` (`mm/memory.c`).
+/// `offset` is the file offset corresponding to the queried instruction pointer;
+/// `start` and `size` describe the page-aligned `elf_map` VMA.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileVma {
+    pub start: u64,
+    pub size: u64,
+    pub offset: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VmaLookupError {
+    /// More than one file mapping contains the address.  Guessing one would
+    /// hide the ELF/VMA replacement semantics instead of reporting them.
+    Ambiguous,
+    /// An address or ELF page-rounded extent cannot be represented.
+    Overflow,
+}
+
+impl LoadSegment {
+    /// Reproduce `elf_map`'s file-backed extent: the VMA starts at the
+    /// page boundary and its size is `ELF_PAGEALIGN(p_filesz + page_offset)`.
+    /// A zero-file-size segment is anonymous BSS, not a file VMA.
+    fn mapping(&self) -> Result<Option<(u64, u64, u64)>, VmaLookupError> {
+        if self.file_size == 0 {
+            return Ok(None);
+        }
+        let page_offset = self.vaddr & (PAGE - 1);
+        let size = self
+            .file_size
+            .checked_add(page_offset)
+            .ok_or(VmaLookupError::Overflow)?;
+        let size = size.checked_add(PAGE - 1).ok_or(VmaLookupError::Overflow)? & !(PAGE - 1);
+        let start = self.vaddr & !(PAGE - 1);
+        let file_offset = self
+            .file_offset
+            .checked_sub(page_offset)
+            .ok_or(VmaLookupError::Overflow)?;
+        Ok(Some((start, size, file_offset / PAGE)))
+    }
+
+    /// Look up this segment's file VMA at `ip`, including the pgoff adjustment
+    /// used by `print_vma_addr`.
+    pub fn file_vma_at(&self, ip: u64) -> Result<Option<FileVma>, VmaLookupError> {
+        let Some((start, size, pgoff)) = self.mapping()? else {
+            return Ok(None);
+        };
+        let end = start.checked_add(size).ok_or(VmaLookupError::Overflow)?;
+        if ip < start || ip >= end {
+            return Ok(None);
+        }
+        let offset = (ip - start)
+            .checked_add(pgoff.checked_mul(PAGE).ok_or(VmaLookupError::Overflow)?)
+            .ok_or(VmaLookupError::Overflow)?;
+        Ok(Some(FileVma {
+            start,
+            size,
+            offset,
+        }))
+    }
+}
+
 const PHENT: usize = 56;
 const PAGE: u64 = 4096;
 
@@ -233,6 +295,24 @@ impl ElfPlan<'_> {
                 file_size: rd64(h, 32),
                 mem_size: rd64(h, 40),
             })
+    }
+
+    /// Find the file-backed VMA containing `ip` for `print_vma_addr`.
+    /// Overlapping file mappings are rejected rather than silently choosing
+    /// one; the general VMA replacement/merging implementation remains a
+    /// separate obligation.  `Ok(None)` means there is no file-backed VMA to
+    /// print, just as `print_vma_addr` prints nothing for an anonymous VMA.
+    pub fn file_vma_at(&self, ip: u64) -> Result<Option<FileVma>, VmaLookupError> {
+        let mut found = None;
+        for segment in self.segments() {
+            if let Some(vma) = segment.file_vma_at(ip)? {
+                if found.is_some() {
+                    return Err(VmaLookupError::Ambiguous);
+                }
+                found = Some(vma);
+            }
+        }
+        Ok(found)
     }
 
     /// elf_map maps from the preceding page boundary. padzero clears

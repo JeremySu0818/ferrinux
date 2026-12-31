@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/secure-exec-auxv-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux/docs/evidence/smp-locking/gp-termination-20261231/probe-prefix-20270101/raw/candidate-20261231T205456Z.log
+[run_kernel] VERDICT: RAN-TO-END (guest orderly shutdown)

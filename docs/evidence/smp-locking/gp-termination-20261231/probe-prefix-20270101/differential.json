@@ -1,0 +1,16 @@
+{
+  "verdict": "DIFF-FAIL with bounded GP/panic progress",
+  "reason": "The traps prefix, instruction pointer, VMA suffix, init panic, and orderly QEMU exit now match; the initial-stack SP and the reference register/call-trace records still differ",
+  "head": "6781bc0a696a07778e90d3ea51a4d407e954f445",
+  "candidate_image_sha256": "d804d0a569ffdc75c81fe3dd18b4a64e01fbc9803e48871412a3993c859f9356",
+  "fixture_sha256": "ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23",
+  "reference_trap": "traps: init[1] general protection fault ip:201f02 sp:7fffffffedc0 error:0 in init[f02,201000+2000]",
+  "candidate_trap": "traps: init[1] general protection fault ip:201f02 sp:7fffffffee00 error:0 in init[f02,201000+2000]",
+  "reference_panic": "Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b",
+  "candidate_panic": "Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b",
+  "matching": ["traps prefix", "comm/pid", "IP", "error code", "VMA suffix", "panic text/exit code", "QEMU orderly exit"],
+  "remaining": ["initial-stack SP differs (reference 0x7fffffffedc0, candidate 0x7fffffffee00)", "reference CPU/call-trace/register dump is not produced by the candidate", "core dump, CLI/STI fixup, and general VMA semantics remain open"],
+  "reference_runner_exit": 0,
+  "candidate_runner_exit": 0,
+  "note": "This is not a full GP parity claim. Do not normalize the SP difference or omit the remaining trace/core-dump gates."
+}
