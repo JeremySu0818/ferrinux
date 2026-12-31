@@ -1,0 +1,9 @@
+command=env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh acpi-empty-handlers-20261231
+image_sha256=22398c04f81688d7c54bfad111e71e7268914c0ca26a170f274cc36857ae9997
+staged_diff_sha256=0886db98f4023e78060c4fdc40cad214e700dea0362919e963158752bdd073c4
+staged_rust:
+rust/kernel/init/src/unknown.rs
+rust/kernel/init/tests/unknown_tests.rs
+unstaged_rust_tools_tests:
+M  rust/kernel/init/src/unknown.rs
+M  rust/kernel/init/tests/unknown_tests.rs

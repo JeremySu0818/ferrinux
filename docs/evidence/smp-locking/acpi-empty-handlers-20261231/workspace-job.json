@@ -1,0 +1,23 @@
+{
+  "id": "fbd9059adfd5",
+  "state": "passed",
+  "started": 1798715060.1049874,
+  "head": "8249a451b90e3181585659890496956621895ae8",
+  "snapshot": "live",
+  "why": "Run ACPI empty-handler workspace gate",
+  "work": "Preserve paired ACPI probes and review the staged parser change",
+  "resume": "Inspect workspace result, then run the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/acpi-empty-handlers-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/acpi-empty-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2368671,
+  "exit": 0,
+  "ended": 1798715068.765464,
+  "delivered_at": 1798715068.874893
+}

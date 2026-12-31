@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (22398c04f81688d7c54bfad111e71e7268914c0ca26a170f274cc36857ae9997)
+# initramfs: /tmp/opencode/argv-probe-v5.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 acpi_os_name=
+# marker: PROBE argc=
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T11:04:06+00:00

@@ -246,3 +246,14 @@ fn nofsgsbase_rejects_only_nonempty_setup_suffixes() {
         .unwrap();
     assert_eq!(options.unknown_len(), Some(16));
 }
+
+#[test]
+fn empty_acpi_values_fall_through_but_nonempty_values_stay_known() {
+    for name in [&b"acpi_os_name"[..], &b"acpi_enforce_resources"[..]] {
+        assert_eq!(classify_boot_option(name, Some(b"")), BootOptionClass::Env);
+        assert_eq!(
+            classify_boot_option(name, Some(b"value")),
+            BootOptionClass::Known
+        );
+    }
+}

@@ -416,6 +416,13 @@ fn setup_known(option: &InitOption<'_>) -> bool {
             // name therefore fall through to unknown_bootoption.
             return false;
         }
+        if (text == b"acpi_os_name=" || text == b"acpi_enforce_resources=")
+            && option.value.is_some_and(|value| value.is_empty())
+        {
+            // Both pinned handlers return zero for an empty value and thus
+            // fall through to unknown_bootoption.
+            return false;
+        }
         if *early {
             if matches!(option.byte_at(text.len()), None | Some(b'=')) {
                 had_early_param = true;

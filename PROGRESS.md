@@ -6,7 +6,7 @@ NPROC DIFF-FAIL: reference 7880 versus `0e1dc669…` 8029 (64 tokens); reservati
 
 Region growth `0e1dc669…`: workspace/Q35 pass; geometry and slab/failure diagnostics remain open. Evidence: `docs/evidence/smp-locking/`.
 
-Unknown options `2f1582ce…`: workspace/Q35 and allocation/nofsgsbase witnesses pass; other handlers/overflow open. Evidence: `docs/evidence/smp-locking/`.
+Unknown options `2f1582ce…`: workspace/Q35 and allocation/suffix+ACPI witnesses pass; handlers/overflow open. Evidence: `docs/evidence/smp-locking/`.
 
 Initial argv/envp `d52fbea4…`: seven focused tests pass in debug/release; workspace `e5c62d05c89e` passed 2,558 (zero failed/ignored), and Q35 `af1515357a98` passed 20/20 with no retries. Paired probes match. Complete auxv/stack randomization and other gates remain open. Evidence: `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
 

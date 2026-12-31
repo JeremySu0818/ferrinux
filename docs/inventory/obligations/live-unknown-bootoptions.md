@@ -48,13 +48,20 @@ Paired bare, empty-value, valued, and suffixed-name probes match the reference;
 other malformed handlers remain open. Evidence:
 `docs/evidence/smp-locking/nofsgsbase-handler-20261231/`.
 
+The ACPI empty-value follow-up on image
+`22398c04f81688d7c54bfad111e71e7268914c0ca26a170f274cc36857ae9997`
+passes workspace job `fbd9059adfd5` (**2,560 passed**, zero failed and zero
+ignored) and Q35 matrix job `3a960265d580` (**20/20 DIFF-PASS**, no retries).
+Paired empty-value and nonempty controls match for both handlers. Evidence:
+`docs/evidence/smp-locking/acpi-empty-handlers-20261231/`.
+
 The following remain open:
 
 1. Complete initial-stack auxv, filename/platform/random strings, and stack
    randomization; general VFS/rootfs exec and userspace execve remain separate.
 2. Other malformed non-early setup-handler return values and complete handler
    integration; the generated tables contain names only. The `nofsgsbase`
-   suffix rule is verified separately.
+   suffix and ACPI empty-value rules are verified separately.
 3. Full per-message severity and debug-record parity, including `loglevel=6`;
    see [early loglevel](live-early-loglevel.md) for the replay producer.
 4. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
@@ -62,5 +69,6 @@ The following remain open:
 
 Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
 `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`,
-`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`, and
-`docs/evidence/smp-locking/nofsgsbase-handler-20261231/`.
+`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`,
+`docs/evidence/smp-locking/nofsgsbase-handler-20261231/`, and
+`docs/evidence/smp-locking/acpi-empty-handlers-20261231/`.
