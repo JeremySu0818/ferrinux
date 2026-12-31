@@ -1,0 +1,52 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $fixup = 0
+set $command_done = 0
+set $rom = 0
+set $rom_done = 0
+break *0xffffffff82425770 if *(unsigned int*)($rdi + 0x38) == 0x08
+commands
+  silent
+  printf "PCI_FIXUP_VIDEO entered devfn=0x08\n"
+  set $fixup = 1
+  continue
+end
+break *0xffffffff81945e80 if $fixup && !$command_done && $esi == 0x08 && $edx == 0x04
+commands
+  silent
+  printf "PCI_FIXUP_COMMAND_READ forced-error\n"
+  set $command_done = 1
+  set *(unsigned short*)$rcx = 0xffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81959be0 if $fixup && !$rom
+commands
+  silent
+  printf "PCI_DISABLE_ROM entered\n"
+  set $rom = 1
+  continue
+end
+break *0xffffffff81945f20 if $rom && !$rom_done && $esi == 0x08 && $edx == 0x30
+commands
+  silent
+  printf "PCI_ROM_READ forced-error\n"
+  set $rom_done = 1
+  set *(unsigned int*)$rcx = 0xffffffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff81946030 if $rom_done && $esi == 0x08 && $edx == 0x30
+commands
+  silent
+  printf "PCI_ROM_WRITE value=%#x\n", $ecx
+  kill
+end
+continue

@@ -600,10 +600,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   error handling is verified on image `71b7c6f7…` with workspace job
   `45620a075eb8` (2,486 tests). Final Q35 matrix job `8f94a87791f3` passed
   20/20 with one `flag4096` PIT retry.
-  The `pci_fixup_video` and `pcibios_allocate_dev_resources` command/ROM
-  read-error variants and other configuration/header paths remain open; `smp`
-  stays `recheck`. Evidence: `docs/evidence/smp-locking/pci-command-error-20261231/`
-  and `docs/evidence/smp-locking/pci-capability-error-20261231/`.
+  The `pci_fixup_video` command/ROM error path is verified on image `4133e204…`
+  with workspace job `ef63321e3abf` (2,486 tests) and final Q35 matrix job
+  `b33ff94ed313` (20/20, no retries). The `pcibios_allocate_dev_resources`
+  command/ROM variant and other configuration/header paths remain open; `smp`
+  stays `recheck`. Evidence: `docs/evidence/smp-locking/pci-command-error-20261231/`,
+  `docs/evidence/smp-locking/pci-capability-error-20261231/`, and
+  `docs/evidence/smp-locking/pci-video-error-20261231/`.
 - The F21 follow-up clears the architecture online mask inside the owner walk,
   before RCU reporting and the device-core offline commit; a later teardown
   error leaves it cleared without publishing the device flag.  The pre-fix

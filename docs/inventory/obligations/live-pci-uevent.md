@@ -50,9 +50,17 @@ with results `0x40`, `0x40`, and `0xfc`. The pre-fix Rust results were `0x40`,
 matrix job `8f94a87791f3` passed 20/20 with one `flag4096` PIT retry; both
 attempts are preserved. Evidence: `docs/evidence/smp-locking/pci-capability-error-20261231/`.
 
+Video-fixup follow-up: `pci_fixup_video` now uses the wrapper's command error
+response and performs the ROM read/modify/write after a ROM read error. The
+combined pinned probe observed `PCI_ROM_WRITE value=0xfffffffe`; the Rust
+regression observes the same write and shadow transition. Workspace job
+`ef63321e3abf` passed 2,486 tests, and final Q35 matrix job `b33ff94ed313`
+passed 20/20 with no retries. Evidence:
+`docs/evidence/smp-locking/pci-video-error-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths, the
-`pci_fixup_video` and `pcibios_allocate_dev_resources` command/ROM read-error
-variants, other configuration-read error variants, CPU/auxiliary and multi-ID
+`pcibios_allocate_dev_resources` command/ROM read-error variant, other
+configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,

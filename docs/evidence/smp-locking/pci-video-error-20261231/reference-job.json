@@ -1,0 +1,23 @@
+{
+  "id": "d9c2e52e45a1",
+  "state": "failed",
+  "started": 1798693089.5707216,
+  "head": "07b808482ceaafc777ba53e7715b9c5191fa266f",
+  "snapshot": "live",
+  "why": "Probe pinned PCI video fixup errors",
+  "work": "Prepare the combined command and ROM gdb probe while the reference VM is stopped",
+  "resume": "Inspect the pinned ROM write and fixup continuation, then preserve the raw evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-video-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-video-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-video-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1673002,
+  "exit": 4,
+  "ended": 1798693117.2752998,
+  "delivered_at": 1798693117.4159935
+}

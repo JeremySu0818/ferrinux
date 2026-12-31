@@ -35,8 +35,8 @@ final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. All 31
 post-initial transition lines match; the initial geometry DIFF-FAIL remains open.
 Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-PCI/initramfs: `adc4d57a…`; capability `71b7c6f7…`
-(`45620a075eb8` 2,486; Q35 `8f94a87791f3` 20/20, PIT retry=1);
+PCI/initramfs: `adc4d57a…`; video `4133e204…`
+(`ef63321e3abf` 2,486; Q35 `b33ff94ed313` 20/20, no retries);
 route/deferred/RAR0 and `nanosleep` partial;
 large `krealloc`, runtime NAPI assignment, netns busy-poll mutation/scheduling,
 route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs, and kobject

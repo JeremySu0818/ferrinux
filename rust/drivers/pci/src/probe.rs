@@ -1618,8 +1618,10 @@ fn pci_fixup_video(
     bus: u8,
     devfn: u8,
 ) {
-    let (rc, config) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
-    let config = if rc == 0 { config as u16 } else { 0 };
+    let (_, config) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
+    // pci_fixup_video ignores the command read result; the wrapper's error
+    // response still enables the IO/MEM leg.
+    let config = config as u16;
     if config & (PCI_COMMAND_IO | PCI_COMMAND_MEMORY) == 0 {
         return; // :383
     }
@@ -1628,18 +1630,18 @@ fn pci_fixup_video(
     let rom = &o.devs[slot_i].res[PCI_ROM_RESOURCE];
     if rom.flags & resource::IORESOURCE_ROM_SHADOW == 0 {
         let rom_reg = o.devs[slot_i].rom_base_reg;
-        let (rc, reg) = cfg_read(t, io, bus as u32, devfn as u32, rom_reg as u32, 4);
-        if rc == 0 {
-            cfg_write(
-                t,
-                io,
-                bus as u32,
-                devfn as u32,
-                rom_reg as u32,
-                4,
-                reg & !PCI_ROM_ADDRESS_ENABLE,
-            );
-        }
+        let (_, reg) = cfg_read(t, io, bus as u32, devfn as u32, rom_reg as u32, 4);
+        // pci_disable_rom ignores the ROM read result and always writes the
+        // cleared-enable value, including the wrapper's 0xffffffff response.
+        cfg_write(
+            t,
+            io,
+            bus as u32,
+            devfn as u32,
+            rom_reg as u32,
+            4,
+            reg & !PCI_ROM_ADDRESS_ENABLE,
+        );
     }
     // :386-387 `if (res->parent) release_resource(res)` — never
     // true at this era (the claims run in pcibios_resource_survey).
@@ -2764,5 +2766,75 @@ mod tests {
         let status = run_cap_case(Some((u32::from(PCI_STATUS), 2)));
         let pointer = run_cap_case(Some((u32::from(PCI_CAPABILITY_LIST), 1)));
         assert_eq!((normal, status, pointer), (0x40, 0x40, 0xfc));
+    }
+
+    std::thread_local! {
+        static VIDEO_WRITES: RefCell<Vec<u32>> = RefCell::new(Vec::new());
+    }
+
+    fn video_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc104, 2) => 0x0007,
+            (0xc130, 4) => 0x0000_0001,
+            _ => 0,
+        }
+    }
+
+    fn video_out(port: u16, _len: u8, value: u32) {
+        if port == 0xc130 {
+            VIDEO_WRITES.with(|writes| writes.borrow_mut().push(value));
+        }
+    }
+
+    fn run_video_case(fault: Option<(u32, u8)>) -> (bool, Vec<u32>, usize) {
+        VIDEO_WRITES.with(|writes| writes.borrow_mut().clear());
+        FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.vendor = 0x1234;
+        device.device = 0x1111;
+        device.class = 0x030000;
+        device.rom_base_reg = PCI_ROM_ADDRESS;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        device.res[PCI_ROM_RESOURCE] = DevRes {
+            rid: RNIL,
+            flags: resource::IORESOURCE_MEM | resource::IORESOURCE_ROM_ENABLE,
+            start: 0xfebc_0000,
+            end: 0xfebc_ffff,
+        };
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut tree = ResourceTree::NEW;
+        let io = PciIo {
+            rin: video_in,
+            rout: video_out,
+        };
+        pci_fixup_video(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let rom = objects.devs[0].res[PCI_ROM_RESOURCE];
+        let shadow = rom.start == 0x000c_0000 && rom.flags & resource::IORESOURCE_ROM_SHADOW != 0;
+        let writes = VIDEO_WRITES.with(|writes| writes.borrow().clone());
+        (shadow, writes, table.nprints())
+    }
+
+    #[test]
+    fn video_fixup_preserves_command_and_rom_error_responses() {
+        let normal = run_video_case(None);
+        let command = run_video_case(Some((u32::from(PCI_COMMAND), 2)));
+        let rom = run_video_case(Some((u32::from(PCI_ROM_ADDRESS), 4)));
+        assert_eq!(
+            (normal, command, rom),
+            (
+                (true, Vec::from([0]), 1),
+                (true, Vec::from([0]), 1),
+                (true, Vec::from([0xffff_fffe]), 1),
+            )
+        );
     }
 }

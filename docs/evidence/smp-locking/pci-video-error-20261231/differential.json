@@ -1,0 +1,30 @@
+{
+  "verdict": "DIFF-PASS for pinned video fixup command and ROM error responses",
+  "reference": {
+    "kind": "pinned Linux v7.3.9 Q35 combined gdb fault injection",
+    "log": "reference-gdb.log",
+    "script": "reference-gdb.script",
+    "command_read_error": true,
+    "rom_read_error": true,
+    "disable_rom_reached": true,
+    "rom_write": "0xfffffffe"
+  },
+  "rust": {
+    "kind": "host regression through pci_fixup_video with Conf2 write observation",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal": {"shadow": true, "writes": ["0x0"], "prints": 1},
+    "command_error": {"shadow": true, "writes": ["0x0"], "prints": 1},
+    "rom_error": {"shadow": true, "writes": ["0xfffffffe"], "prints": 1},
+    "before_command_error": {"shadow": false, "writes": [], "prints": 0},
+    "before_rom_error": {"shadow": true, "writes": [], "prints": 1}
+  },
+  "image_sha256": "4133e204376f25a212a9e1d5cadb34d6d919295d17eb7baec30e1e72ae95d9f2",
+  "workspace_job": "ef63321e3abf",
+  "workspace_passed": 2486,
+  "workspace_groups": 409,
+  "matrix_job": "b33ff94ed313",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Only pci_fixup_video command and ROM read-error responses are covered. pcibios_allocate_dev_resources and other PCI config variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}
