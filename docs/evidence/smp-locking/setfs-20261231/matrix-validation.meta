@@ -1,0 +1,8 @@
+# setfs matrix job 6f08d18eec52; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/setfs-20261231/matrix-logs.tar.gz
+# archive sha256: 6d78962aef2147db947f210ab700f2c4462a925b676810c99ab867044008c303
+# extracted root: /tmp/opencode/matrix-setfs
+# expected image: 4b773d9d3589a91e12c52c49a663e39d14b9dd587a1e441cce5ee7dfb7b6b869
+# validator: docs/evidence/smp-locking/setfs-20261231/validate_matrix.py
+# all eight boots reached the model on attempt 1; no retries; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS

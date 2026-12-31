@@ -57,6 +57,8 @@ pub const SYS_SETRESUID: u64 = 117;
 pub const SYS_GETRESUID: u64 = 118;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
+pub const SYS_SETFSUID: u64 = 122;
+pub const SYS_SETFSGID: u64 = 123;
 pub const SYS_GETGID: u64 = 104;
 pub const SYS_GETPPID: u64 = 110;
 pub const SYS_GETTID: u64 = 186;
@@ -186,6 +188,12 @@ pub trait SyscallSink {
         -(ENOSYS as i64)
     }
     fn setresgid(&mut self, _rgid: u32, _egid: u32, _sgid: u32) -> i64 {
+        -(ENOSYS as i64)
+    }
+    fn setfsuid(&mut self, _uid: u32) -> i64 {
+        -(ENOSYS as i64)
+    }
+    fn setfsgid(&mut self, _gid: u32) -> i64 {
         -(ENOSYS as i64)
     }
 
@@ -328,6 +336,8 @@ pub fn dispatch_with_fallible_user_write(
         SYS_SETGID => sink.setgid(args[0] as u32),
         SYS_SETRESUID => sink.setresuid(args[0] as u32, args[1] as u32, args[2] as u32),
         SYS_SETRESGID => sink.setresgid(args[0] as u32, args[1] as u32, args[2] as u32),
+        SYS_SETFSUID => sink.setfsuid(args[0] as u32),
+        SYS_SETFSGID => sink.setfsgid(args[0] as u32),
         SYS_GETUID => sink.uid() as i64,
         SYS_GETGID => sink.gid() as i64,
         // The init task has no parent.

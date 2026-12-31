@@ -259,3 +259,65 @@ fn setresgid_split_saved_and_denied_transitions() {
         (300, 300, 300, 300)
     );
 }
+
+#[test]
+fn setfs_capability_mask_and_previous_ids() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+
+    assert_eq!(task::set_current_fsuid(1000), Ok(0));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(cred.fsuid, 1000);
+    assert_eq!(cred.caps, task::CAP_FULL_SET & !task::CAP_FS_SET);
+    assert_eq!(cred.cap_permitted, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_fsuid(0), Ok(1000));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(cred.fsuid, 0);
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+    assert_eq!(task::set_current_fsuid(u32::MAX), Ok(0));
+
+    assert_eq!(task::set_current_fsgid(1000), Ok(0));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(cred.fsgid, 1000);
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+    assert_eq!(task::set_current_fsgid(0), Ok(1000));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(cred.fsgid, 0);
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+    assert_eq!(task::set_current_fsgid(u32::MAX), Ok(0));
+}
+
+#[test]
+fn setfs_unprivileged_saved_real_and_denied() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+    {
+        let mut task = task::current_task_mut().unwrap();
+        task.cred.uid = 100;
+        task.cred.euid = 200;
+        task.cred.suid = 300;
+        task.cred.fsuid = 200;
+        task.cred.gid = 400;
+        task.cred.egid = 500;
+        task.cred.sgid = 600;
+        task.cred.fsgid = 500;
+        task.cred.caps = 0;
+        task.cred.cap_permitted = 0;
+        task.cred.cap_ambient = 0;
+    }
+
+    assert_eq!(task::set_current_fsuid(300), Ok(200));
+    assert_eq!(task::set_current_fsuid(100), Ok(300));
+    assert_eq!(task::set_current_fsuid(200), Ok(100));
+    assert_eq!(task::set_current_fsuid(400), Ok(200));
+    assert_eq!(task::set_current_fsuid(u32::MAX), Ok(200));
+    assert_eq!(task::current_cred().unwrap().fsuid, 200);
+
+    assert_eq!(task::set_current_fsgid(600), Ok(500));
+    assert_eq!(task::set_current_fsgid(400), Ok(600));
+    assert_eq!(task::set_current_fsgid(500), Ok(400));
+    assert_eq!(task::set_current_fsgid(700), Ok(500));
+    assert_eq!(task::set_current_fsgid(u32::MAX), Ok(500));
+    assert_eq!(task::current_cred().unwrap().fsgid, 500);
+}

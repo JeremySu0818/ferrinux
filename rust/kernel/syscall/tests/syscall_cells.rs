@@ -518,6 +518,12 @@ impl SyscallSink for NonzeroIds {
     fn setresgid(&mut self, rgid: u32, egid: u32, sgid: u32) -> i64 {
         ((rgid as i64) << 16) | ((egid as i64) << 8) | sgid as i64
     }
+    fn setfsuid(&mut self, uid: u32) -> i64 {
+        uid as i64
+    }
+    fn setfsgid(&mut self, gid: u32) -> i64 {
+        gid as i64
+    }
     fn uid(&self) -> u32 {
         1000
     }
@@ -592,6 +598,26 @@ fn id_syscalls_use_the_credential_producer() {
             &mut iopl_out
         ),
         0x040506
+    );
+    assert_eq!(
+        dispatch(
+            SYS_SETFSUID,
+            [1000, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        1000
+    );
+    assert_eq!(
+        dispatch(
+            SYS_SETFSGID,
+            [1001, 0, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out
+        ),
+        1001
     );
 }
 

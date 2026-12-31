@@ -38015,6 +38015,22 @@ fn f_setresgid(rgid: u32, egid: u32, sgid: u32) -> i64 {
     }
 }
 
+/// `__sys_setfsuid`: return the previous filesystem UID on every path.
+fn f_setfsuid(uid: u32) -> i64 {
+    match task::set_current_fsuid(uid) {
+        Ok(old) => old as i64,
+        Err(_) => panic_model_netfam(b"cred-transition", 0),
+    }
+}
+
+/// `__sys_setfsgid`: return the previous filesystem GID on every path.
+fn f_setfsgid(gid: u32) -> i64 {
+    match task::set_current_fsgid(gid) {
+        Ok(old) => old as i64,
+        Err(_) => panic_model_netfam(b"cred-transition", 0),
+    }
+}
+
 /// `__sys_setgid` with the pinned real/effective/saved/filesystem ID rules.
 fn f_setgid(gid: u32) -> i64 {
     match task::set_current_gid(gid) {
@@ -39224,6 +39240,12 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
     fn setresgid(&mut self, rgid: u32, egid: u32, sgid: u32) -> i64 {
         f_setresgid(rgid, egid, sgid)
+    }
+    fn setfsuid(&mut self, uid: u32) -> i64 {
+        f_setfsuid(uid)
+    }
+    fn setfsgid(&mut self, gid: u32) -> i64 {
+        f_setfsgid(gid)
     }
 
     fn uid(&self) -> u32 {

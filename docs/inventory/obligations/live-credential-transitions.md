@@ -1,8 +1,8 @@
 # Credential transition prerequisites
 
 Status: bounded initial-namespace setuid/setgid/setresuid/setresgid/getresuid/
-getresgid transition implementation; no general credential, user-namespace, or
-runtime parity is claimed.
+getresgid/setfsuid/setfsgid transition implementation; no general credential,
+user-namespace, or runtime parity is claimed.
 
 The socket credential producer is limited to the initial user namespace and the
 published init task.  A live unprivileged control uses the real per-task
@@ -33,7 +33,11 @@ unprivileged denials.  Evidence is under
 `docs/evidence/smp-locking/setresgid-20261231/`.  `getresuid` and `getresgid`
 use ordered, fallible per-pointer writes and preserve earlier writes when a
 later pointer faults; their corrected probe covers all three fault positions.
-Evidence is under `docs/evidence/smp-locking/getres-20261231/`.
+Evidence is under `docs/evidence/smp-locking/getres-20261231/`.  `setfsuid` and
+`setfsgid` return the previous filesystem ID on every path, permit only current
+real/effective/saved/filesystem IDs unless capable, and apply the pinned FS
+capability mask on UID filesystem transitions.  Evidence is under
+`docs/evidence/smp-locking/setfs-20261231/`.
 
 The shared `Cred` model lives in the lower-level task crate and includes
 real/effective/saved/filesystem IDs plus permitted, effective, and ambient

@@ -25,12 +25,13 @@ Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
 not reopen completed MPC extent/unknown-entry work.
 
 The initial-namespace `setuid`/`setgid`/`setresuid`/`setresgid`/`getresuid`/
-`getresgid` units are implemented and verified on image `3aab7e18…`; evidence:
-`docs/evidence/smp-locking/getres-20261231/`. They do not close user namespaces,
-exec, `prepare_creds`/ucounts, LSM/audit, general user-memory mappings beyond the
-init ELF/stack, or general runtime parity. Next analyze user-namespace
-creation/mapping, then connect a genuine `net_ratelimit()` producer and deferred
-printk path. Do not assume scheduler support, blocking waits, or SMP parity.
+`getresgid`/`setfsuid`/`setfsgid` units are implemented and verified on image
+`4b773d9d…`; evidence: `docs/evidence/smp-locking/setfs-20261231/`. They do not
+close user namespaces, exec, `prepare_creds`/ucounts, LSM/audit, general
+user-memory mappings beyond the init ELF/stack, or general runtime parity. Next
+analyze user-namespace creation/mapping, then connect a genuine `net_ratelimit()`
+producer and deferred printk path. Do not assume scheduler support, blocking
+waits, or SMP parity.
 
 Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
 is claimed. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling

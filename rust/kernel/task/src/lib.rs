@@ -152,6 +152,24 @@ impl Cred {
 pub const CAP_SETGID: u32 = 6;
 pub const CAP_SETUID: u32 = 7;
 pub const CAP_LAST_CAP: u32 = 40;
+const CAP_CHOWN: u32 = 0;
+const CAP_DAC_OVERRIDE: u32 = 1;
+const CAP_DAC_READ_SEARCH: u32 = 2;
+const CAP_FOWNER: u32 = 3;
+const CAP_FSETID: u32 = 4;
+const CAP_LINUX_IMMUTABLE: u32 = 9;
+const CAP_MKNOD: u32 = 27;
+const CAP_MAC_OVERRIDE: u32 = 32;
+/// `CAP_FS_MASK` from include/linux/capability.h.
+pub const CAP_FS_MASK: u64 = (1u64 << CAP_CHOWN)
+    | (1u64 << CAP_DAC_OVERRIDE)
+    | (1u64 << CAP_DAC_READ_SEARCH)
+    | (1u64 << CAP_FOWNER)
+    | (1u64 << CAP_FSETID)
+    | (1u64 << CAP_MKNOD)
+    | (1u64 << CAP_MAC_OVERRIDE);
+/// `CAP_FS_SET`, including `CAP_LINUX_IMMUTABLE`.
+pub const CAP_FS_SET: u64 = CAP_FS_MASK | (1u64 << CAP_LINUX_IMMUTABLE);
 /// `CAP_VALID_MASK`/`CAP_FULL_SET` from include/linux/capability.h.
 pub const CAP_VALID_MASK: u64 = (1u64 << (CAP_LAST_CAP + 1)) - 1;
 pub const CAP_FULL_SET: u64 = CAP_VALID_MASK;
@@ -376,6 +394,68 @@ pub fn set_current_resgid(rgid: u32, egid: u32, sgid: u32) -> Result<(), Credent
     new.fsgid = new.egid;
     task.cred = new;
     Ok(())
+}
+
+/// Apply the `LSM_SETID_FS` commoncap rule for a filesystem UID transition.
+fn fix_setfsuid_capabilities(new: &mut Cred, old: &Cred) {
+    if old.fsuid == 0 && new.fsuid != 0 {
+        new.caps &= !CAP_FS_SET;
+    }
+    if old.fsuid != 0 && new.fsuid == 0 {
+        new.caps |= new.cap_permitted & CAP_FS_SET;
+    }
+}
+
+/// Decide whether `setfsuid` needs to publish a new filesystem UID.  Invalid,
+/// unchanged, and unpermitted requests all return the old ID without a commit.
+fn fsuid_commit_needed(old: &Cred, uid: u32) -> bool {
+    if old.user_ns.id != 0 || uid == u32::MAX || uid == old.fsuid {
+        return false;
+    }
+    uid == old.uid || uid == old.euid || uid == old.suid || ns_capable(old, old.user_ns, CAP_SETUID)
+}
+
+/// `__sys_setfsuid`: return the previous filesystem UID on every path.
+pub fn set_current_fsuid(uid: u32) -> Result<u32, CredentialError> {
+    let old = current_cred().map_err(credential_error)?;
+    if !fsuid_commit_needed(&old, uid) {
+        return Ok(old.fsuid);
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if !fsuid_commit_needed(&old, uid) {
+        return Ok(old.fsuid);
+    }
+    let mut new = old;
+    new.fsuid = uid;
+    fix_setfsuid_capabilities(&mut new, &old);
+    task.cred = new;
+    Ok(old.fsuid)
+}
+
+/// Decide whether `setfsgid` needs to publish a new filesystem GID.
+fn fsgid_commit_needed(old: &Cred, gid: u32) -> bool {
+    if old.user_ns.id != 0 || gid == u32::MAX || gid == old.fsgid {
+        return false;
+    }
+    gid == old.gid || gid == old.egid || gid == old.sgid || ns_capable(old, old.user_ns, CAP_SETGID)
+}
+
+/// `__sys_setfsgid`: return the previous filesystem GID on every path.
+pub fn set_current_fsgid(gid: u32) -> Result<u32, CredentialError> {
+    let old = current_cred().map_err(credential_error)?;
+    if !fsgid_commit_needed(&old, gid) {
+        return Ok(old.fsgid);
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if !fsgid_commit_needed(&old, gid) {
+        return Ok(old.fsgid);
+    }
+    let mut new = old;
+    new.fsgid = gid;
+    task.cred = new;
+    Ok(old.fsgid)
 }
 
 /// A snapshot of the userspace task identity used by syscall consumers.
