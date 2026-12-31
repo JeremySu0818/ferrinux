@@ -1,0 +1,33 @@
+{
+  "fixture_sha256": "e14ebc4c25756c537b125c7cc587447e1fe314ad0c8858c1e7142097597f6238",
+  "rust_image_sha256": "61c3b99f28a1584af8e3a5e8ce4feb2af14597dcfef9dca64a3bd4dbf7dd00f9",
+  "deterministic_fields_match": true,
+  "fields": {
+    "dev": "3",
+    "nlink": "3",
+    "mode": "33188",
+    "uid": "0",
+    "gid": "0",
+    "rdev": "0",
+    "size": "6",
+    "blksize": "4096",
+    "blocks": "8",
+    "atim_sec": "0",
+    "atim_nsec": "0",
+    "mtim_sec": "0",
+    "mtim_nsec": "0"
+  },
+  "allocator_specific_ino": {
+    "rust": "1",
+    "reference": "5"
+  },
+  "ctime_seconds": {
+    "rust": "1798702998",
+    "reference": "1798702998"
+  },
+  "ctime_nanoseconds_timing_dependent": {
+    "rust": "364176196",
+    "reference": "747000002"
+  },
+  "scope": "bounded full-stat probe; not complete struct stat or VFS parity"
+}

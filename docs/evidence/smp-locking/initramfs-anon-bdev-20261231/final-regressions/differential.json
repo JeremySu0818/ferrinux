@@ -1,0 +1,18 @@
+{
+  "hardlink": {
+    "rust_job": "7468064e40c6",
+    "reference_job": "3bb166a17d52",
+    "normalized_match": true,
+    "normalization": "allocator-specific inode numbers only"
+  },
+  "file_socket": {
+    "rust_job": "ea7ee6a92e02",
+    "reference_job": "587ede4c591d",
+    "normalized_match": true,
+    "file_fd": 3,
+    "socket_fd": 4,
+    "distinct": 1,
+    "read": "6 data=second"
+  },
+  "image_sha256": "fbb5462d2bd33463308d7a311193ca3a5ebabcfd433add99937744c880ab0d94"
+}

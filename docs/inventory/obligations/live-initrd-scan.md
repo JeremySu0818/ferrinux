@@ -53,10 +53,7 @@ The following remain open and must not be inferred from that result:
    `7ddb22fa…`, the hardlink probe matches the reference for path sets, shared
    inode relations, link counts, sizes, and data; the file-plus-socket control
    matches descriptor distinctness and reads. Live ctime matches with timing
-   tolerance. Full `struct stat` anonymous-superblock device production,
-   write/open modes, general path resolution, non-regular VFS lifecycle, links
-   outside the retained table, and full
-   rootfs/general parity remain open. Mid-body/partial-header truncation, other
+   tolerance. The bounded anonymous-superblock rootfs device producer matches `dev=3` on final image `61c3b99f…` (workspace `6553c88cacf5`, build `5512ffa79466`, Q35 `6e33e9d30727` 20/20); full `struct stat` metadata, write/open modes, general path resolution, non-regular VFS lifecycle, links outside the retained table, and full rootfs/general parity remain open. Mid-body/partial-header truncation, other
    compression/concatenated streams, and no-init panic behavior also remain open;
    see the final READMEs for raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general

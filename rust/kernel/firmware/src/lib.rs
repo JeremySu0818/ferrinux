@@ -121,6 +121,9 @@ pub struct FwFile {
     pub ino: u32,
     pub major: u32,
     pub minor: u32,
+    /// Raw `dev_t` of the superblock which owns this current inode.  This is
+    /// distinct from the archive header's major/minor identity.
+    pub dev: u64,
     pub mode: u32,
     pub uid: u32,
     pub gid: u32,
@@ -148,6 +151,7 @@ impl FwFile {
             ino: 0,
             major: 0,
             minor: 0,
+            dev: 0,
             mode: 0,
             uid: 0,
             gid: 0,
@@ -170,6 +174,10 @@ pub struct FwTable {
     pub checksum_error: bool,
     /// Decompressed archive length, retained for partial-extraction consumers.
     pub archive_len: usize,
+    /// Raw `dev_t` of the initramfs rootfs superblock.  The live boot producer
+    /// supplies this from its allocated rootfs superblock; host-only parsers
+    /// leave it zero until they model a mount.
+    pub superblock_dev: u64,
     /// The first pinned parser error, including any name diagnostic location.
     pub failure: Option<InitramfsFailure>,
     /// Allocator for current-inode identities.  Zero is reserved for an
@@ -189,6 +197,7 @@ impl FwTable {
             n_files: 0,
             checksum_error: false,
             archive_len: 0,
+            superblock_dev: 0,
             failure: None,
             next_inode_id: 1,
             ctime_clock: None,
@@ -360,6 +369,7 @@ fn store_file_with_ctime(
         file.ino = existing.ino;
         file.major = existing.major;
         file.minor = existing.minor;
+        file.dev = existing.dev;
         file.inode_id = existing.inode_id;
         file.nlink = existing.nlink;
         file.linked = existing.linked;
@@ -569,6 +579,7 @@ fn store_hardlink(
     file.ino = old.ino;
     file.major = old.major;
     file.minor = old.minor;
+    file.dev = old.dev;
     file.inode_id = old.inode_id;
     file.nlink = old.nlink;
     file.linked = old.linked;
@@ -708,6 +719,7 @@ fn parse_cpio_newc_with_boundary(
             f.ino = fields[0];
             f.major = fields[7];
             f.minor = fields[8];
+            f.dev = table.superblock_dev;
             f.mode = mode;
             f.uid = fields[2];
             f.gid = fields[3];

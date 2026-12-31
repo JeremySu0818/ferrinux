@@ -1,0 +1,23 @@
+{
+  "id": "a178f6f19e47",
+  "state": "passed",
+  "started": 1798702760.0379596,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Final Rust live differential",
+  "work": "Boot the immutable final candidate with the original full-stat archive",
+  "resume": "Compare deterministic fields and the rootfs device, then run the final Q35 matrix",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-final-rust-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/ferrinux-anon-bdev-final-fbb546.bin --initramfs /tmp/opencode/stat-full.cpio --tag anon-bdev-final-rust --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/anon-bdev-final-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1997622,
+  "exit": 0,
+  "ended": 1798702762.6083925,
+  "delivered_at": 1798702762.7763026
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/ferrinux-anon-bdev-pre-refactor-c4730c.bin
+[run_kernel] initramfs: /tmp/opencode/stat-full.cpio
+[run_kernel] log:       /tmp/opencode/anon-bdev-rust-pre-refactor-qemu/anon-bdev-rust-pre-refactor-20261231T073621Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

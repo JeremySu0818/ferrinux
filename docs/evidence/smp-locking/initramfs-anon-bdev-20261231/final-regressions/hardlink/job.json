@@ -1,0 +1,23 @@
+{
+  "id": "7468064e40c6",
+  "state": "passed",
+  "started": 1798702821.5092394,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Final hardlink regression",
+  "work": "Run the original hardlink probe on the immutable final image",
+  "resume": "Compare path sets, inode relations, link counts, sizes, and data with the preserved pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-final-hardlink-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/ferrinux-anon-bdev-final-fbb546.bin --initramfs /tmp/opencode/hardlink-probe.cpio --tag anon-bdev-final-hardlink --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/anon-bdev-final-hardlink-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1999309,
+  "exit": 0,
+  "ended": 1798702823.7934558,
+  "delivered_at": 1798702823.952905
+}

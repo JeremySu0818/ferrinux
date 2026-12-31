@@ -1,0 +1,23 @@
+{
+  "id": "8c2a0b84fe39",
+  "state": "passed",
+  "started": 1798702997.9500873,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Ownership-final Rust live differential",
+  "work": "Boot the immutable ownership-final image with the original full-stat archive",
+  "resume": "Verify the rootfs device and deterministic fields on the new image, then rerun regressions and Q35",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-ownership-final-rust-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/ferrinux-anon-bdev-ownership-final-61c3.bin --initramfs /tmp/opencode/stat-full.cpio --tag ownership-final-rust --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/anon-bdev-ownership-final-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2014200,
+  "exit": 0,
+  "ended": 1798703000.4016879,
+  "delivered_at": 1798703000.5722997
+}

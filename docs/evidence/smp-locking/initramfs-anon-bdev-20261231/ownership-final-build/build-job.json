@@ -1,0 +1,23 @@
+{
+  "id": "51a75432e2e7",
+  "state": "passed",
+  "started": 1798702969.552393,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Build ownership-final anonymous-bdev image",
+  "work": "Rebuild after the registry ownership fix and record the resulting image identity",
+  "resume": "Compare the image hash, verify it, and rerun live gates if the image changed",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-anon-bdev-ownership-final-20261231 --record build-record-initramfs-anon-bdev-ownership-final-20261231.json",
+  "log": "/tmp/opencode/anon-bdev-ownership-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2013265,
+  "exit": 0,
+  "ended": 1798702983.838298,
+  "delivered_at": 1798702983.9849634
+}

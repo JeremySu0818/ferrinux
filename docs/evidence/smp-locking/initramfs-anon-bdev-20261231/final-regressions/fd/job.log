@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/ferrinux-anon-bdev-final-fbb546.bin
+[run_kernel] initramfs: /tmp/opencode/fd-probe.cpio
+[run_kernel] log:       /tmp/opencode/anon-bdev-final-fd-qemu/anon-bdev-final-fd-20261231T074021Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

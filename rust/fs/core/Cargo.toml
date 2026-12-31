@@ -16,6 +16,9 @@ task = { path = "../../kernel/task" }
 # The SlabFileTable migration: File records live in SLUB backing.
 slub = { path = "../../mm/slub" }
 buddy = { path = "../../mm/page_alloc" }
+# The pinned global anonymous-bdev IDA uses the existing XArray implementation.
+idr = { path = "../../lib/idr" }
+rcu = { path = "../../kernel/rcu" }
 
 [dev-dependencies]
 memblock = { path = "../../mm/memblock" }

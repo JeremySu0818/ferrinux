@@ -1237,3 +1237,12 @@ rust = ["rust/lib/decompress/src/inflate.rs", "rust/lib/decompress/src/gzip.rs",
 status = "partial-model — partial gzip output and pinned inner diagnostics are implemented; image 969eb871… passes truncated-stream continuation and malformed-gzip diagnostics, workspace 15c409668482 (2498), and matrix 619c13ac267e (20/20)"
 deviations = ["Other compression formats, concatenated compressed streams, malformed partial newc state, no-init panic behavior, hardlink identity, mid-body/partial-header truncation, full rootfs population, and general initramfs parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/README.md", "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/differential.json", "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/matrix-final/"]
+
+[[unit]]
+id = "initramfs-anon-bdev"
+upstream = ["fs/super.c:1267-1325", "fs/namespace.c:6434-6503", "mm/shmem.c:5468-5489", "init/do_mounts.c:497-518", "include/linux/kdev_t.h:7-44"]
+symbols = ["get_anon_bdev", "free_anon_bdev", "set_anon_super_fc", "get_tree_nodev", "init_mount_tree", "new_encode_dev"]
+rust = ["rust/fs/core/src/superblock.rs", "rust/fs/core/src/mount.rs", "rust/drivers/base/src/devtmpfs_mount.rs", "rust/kernel/firmware/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model — real early nodev mount and anonymous-bdev producers; final image 61c3b99f… passes workspace 6553c88cacf5 (2519), the live dev=3 differential, and Q35 6e33e9d30727 (20/20)"
+deviations = ["Later mount order and devtmpfs allocation, full struct stat and inode identity, general path resolution, non-regular VFS lifecycle, full IDA domain/synchronization/production RCU, and general rootfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-anon-bdev-20261231/README.md", "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/ownership-final-live/differential.json", "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/ownership-final-matrix/validation.json"]

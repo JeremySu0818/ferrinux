@@ -136,6 +136,19 @@ impl MountTable {
         Ok(handle)
     }
 
+    /// Attach an existing mount below `parent` at `mountpoint` without
+    /// allocating another mount or superblock (`attach_mnt` in the mount
+    /// namespace path).
+    pub fn attach_mnt(&mut self, mnt: usize, parent: usize, mountpoint: usize) -> Result<(), i32> {
+        if self.get(mnt).is_none() || self.get(parent).is_none() {
+            return Err(-EINVAL);
+        }
+        let mount = self.get_mut(mnt).unwrap();
+        mount.mnt_parent = parent;
+        mount.mnt_mountpoint = mountpoint;
+        Ok(())
+    }
+
     /// `lookup_mnt` by id.
     pub fn find_by_id(&self, id: u32) -> Option<usize> {
         self.mounts

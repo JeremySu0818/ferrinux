@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/ferrinux-anon-bdev-final-fbb546.bin
+[run_kernel] initramfs: /tmp/opencode/hardlink-probe.cpio
+[run_kernel] log:       /tmp/opencode/anon-bdev-final-hardlink-qemu/anon-bdev-final-hardlink-20261231T074021Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

@@ -1,0 +1,10 @@
+{
+  "job": "6e33e9d30727",
+  "image_sha256": "61c3b99f28a1584af8e3a5e8ce4feb2af14597dcfef9dca64a3bd4dbf7dd00f9",
+  "pass": 20,
+  "fail": 0,
+  "boots": 8,
+  "retries": 0,
+  "comparison_files": 20,
+  "all_metadata_image_hashes_match": true
+}

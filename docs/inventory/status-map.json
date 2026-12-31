@@ -127,6 +127,7 @@
         "docs/evidence/smp-locking/initramfs-trailing-20261231/",
         "docs/evidence/smp-locking/initramfs-duplicate-20261231/",
         "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/",
+        "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/",
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
         "docs/evidence/smp-locking/offline-log-20261230/",
@@ -182,7 +183,8 @@
         "rust/fs/core/"
       ],
       "evidence": [
-        "docs/evidence/vfs-range/"
+        "docs/evidence/vfs-range/",
+        "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/"
       ]
     },
     "net": {
@@ -498,6 +500,7 @@
         "docs/evidence/smp-locking/initramfs-trailing-20261231/",
         "docs/evidence/smp-locking/initramfs-duplicate-20261231/",
         "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/",
+        "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/",
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
         "docs/evidence/smp-locking/offline-log-20261230/",

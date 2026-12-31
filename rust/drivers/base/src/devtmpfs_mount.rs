@@ -16,6 +16,69 @@ pub const DEVTMPFS_MFLAGS: u32 = MS_SILENT | MS_NOEXEC | MS_NOSUID;
 /// The default mount options string used by `devtmpfs_init`.
 pub const DEVTMPFS_MOUNT_OPTS: &[u8] = b"mode=0755";
 
+/// Filesystem-specific root inode mode and superblock magic for an anonymous
+/// nodev mount.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NodevRoot {
+    pub mode: u32,
+    pub magic: u32,
+}
+
+/// Build the root inode, dentry, and mount for an already selected
+/// superblock.  Anonymous mounts have a unique new superblock and therefore
+/// can be unwound completely if a later allocation fails.
+fn build_mount(
+    reg: &mut FileSystemRegistry,
+    inodes: &mut InodeTable,
+    dentries: &mut DentryTable,
+    mounts: &mut MountTable,
+    sb: usize,
+    root: NodevRoot,
+    flags: u32,
+) -> Result<(usize, usize, usize), i32> {
+    let anonymous = reg.get(sb).is_some_and(|sb| sb.anon_dev);
+    let root_inode = match inodes.new_inode(sb) {
+        Ok(handle) => handle,
+        Err(error) => {
+            if anonymous {
+                reg.sput(sb);
+            }
+            return Err(error);
+        }
+    };
+    if let Some(inode) = inodes.get_mut(root_inode) {
+        inode.i_mode = S_IFDIR | root.mode;
+        inode.i_nlink = 2;
+    }
+    let root = match dentries.d_alloc(NIL, b"/") {
+        Ok(handle) => handle,
+        Err(error) => {
+            if anonymous {
+                inodes.iput(root_inode);
+                reg.sput(sb);
+            }
+            return Err(error);
+        }
+    };
+    dentries.get_mut(root).unwrap().sb = sb;
+    dentries.d_instantiate(root, root_inode);
+    reg.get_mut(sb).unwrap().s_root = root;
+    let mnt = match mounts.mount_nodev(sb, root, flags) {
+        Ok(handle) => handle,
+        Err(error) => {
+            if anonymous {
+                // This dentry was just allocated and has not been published in
+                // a mount.  Evict it before dropping the inode and superblock.
+                dentries.dentries[root] = None;
+                inodes.iput(root_inode);
+                reg.sput(sb);
+            }
+            return Err(error);
+        }
+    };
+    Ok((sb, root, mnt))
+}
+
 /// `vfs_kern_mount()` (fs/super.c) over the model: `sget`
 /// the superblock for `type`/`dev`, create the root
 /// directory inode + dentry, and build a mount.
@@ -33,17 +96,71 @@ pub fn vfs_kern_mount(
         sb.s_blocksize = 4096;
         sb.s_blocksize_bits = 12;
     })?;
-    let root_inode = inodes.new_inode(sb)?;
-    if let Some(inode) = inodes.get_mut(root_inode) {
-        inode.i_mode = S_IFDIR | 0o755;
-        inode.i_nlink = 2;
+    build_mount(
+        reg,
+        inodes,
+        dentries,
+        mounts,
+        sb,
+        NodevRoot {
+            mode: 0o755,
+            magic: 0x64617666,
+        },
+        flags,
+    )
+}
+
+/// Anonymous nodev mount with filesystem-specific root mode and magic.  The
+/// superblock receives its device from `get_anon_bdev`, just as
+/// `get_tree_nodev` reaches `set_anon_super_fc` in the pinned kernel.
+pub fn vfs_kern_mount_anon_with(
+    reg: &mut FileSystemRegistry,
+    inodes: &mut InodeTable,
+    dentries: &mut DentryTable,
+    mounts: &mut MountTable,
+    fs_type: &[u8],
+    flags: u32,
+    root: NodevRoot,
+) -> Result<(usize, usize, usize), i32> {
+    // Do not consume an IDA entry if any object table cannot provide the root
+    // and mount.  The mutable tables are serialized by the fs-core model.
+    if reg.superblocks.iter().all(|slot| slot.is_some())
+        || inodes.inodes.iter().all(|slot| slot.is_some())
+        || dentries.dentries.iter().all(|slot| slot.is_some())
+        || mounts.mounts.iter().all(|slot| slot.is_some())
+    {
+        return Err(-ENOMEM);
     }
-    let root = dentries.d_alloc(NIL, b"/")?;
-    dentries.get_mut(root).unwrap().sb = sb;
-    dentries.d_instantiate(root, root_inode);
-    reg.get_mut(sb).unwrap().s_root = root;
-    let mnt = mounts.mount_nodev(sb, root, flags)?;
-    Ok((sb, root, mnt))
+    let sb = reg.sget_anon(fs_type, |sb| {
+        sb.s_magic = root.magic;
+        sb.s_blocksize = 4096;
+        sb.s_blocksize_bits = 12;
+    })?;
+    build_mount(reg, inodes, dentries, mounts, sb, root, flags)
+}
+
+/// Anonymous nodev mount with the devtmpfs root defaults.  Filesystem-specific
+/// callers use `vfs_kern_mount_anon_with` for their own root mode and magic.
+pub fn vfs_kern_mount_anon(
+    reg: &mut FileSystemRegistry,
+    inodes: &mut InodeTable,
+    dentries: &mut DentryTable,
+    mounts: &mut MountTable,
+    fs_type: &[u8],
+    flags: u32,
+) -> Result<(usize, usize, usize), i32> {
+    vfs_kern_mount_anon_with(
+        reg,
+        inodes,
+        dentries,
+        mounts,
+        fs_type,
+        flags,
+        NodevRoot {
+            mode: 0o755,
+            magic: 0x64617666,
+        },
+    )
 }
 
 /// The `devtmpfs_init()` failure stage (devtmpfs.c:500):

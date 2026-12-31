@@ -630,6 +630,38 @@ fn hardlinks_share_content_and_empty_body_preserves_it() {
 }
 
 #[test]
+fn superblock_device_is_distinct_from_archive_identity() {
+    let archive = build_link_archive(&[
+        LinkEntry {
+            name: b"./a",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 3,
+            nlink: 2,
+            data: b"first",
+        },
+        LinkEntry {
+            name: b"./b",
+            mode: REGULAR,
+            ino: 7,
+            major: 2,
+            minor: 3,
+            nlink: 2,
+            data: b"second",
+        },
+    ]);
+    let mut table = FwTable::new();
+    table.superblock_dev = 0x123;
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(2));
+    for name in [b"a".as_slice(), b"b".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!(file.dev, 0x123);
+        assert_eq!((file.major, file.minor), (2, 3));
+    }
+}
+
+#[test]
 fn hardlink_firmware_consumer_and_gzip_share_content() {
     let archive = build_link_archive(&[
         LinkEntry {

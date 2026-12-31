@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/ferrinux-anon-bdev-final-fbb546.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-initramfs-anon-bdev-final-20261231-qemu/mxb-initramfs-anon-bdev-final-20261231-reg2048-20261231T073947Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

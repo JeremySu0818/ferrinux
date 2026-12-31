@@ -1,0 +1,23 @@
+{
+  "id": "ae142fd2fc7e",
+  "state": "passed",
+  "started": 1798702539.6808825,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Build anonymous bdev candidate",
+  "work": "Build the initramfs anonymous-bdev candidate and record exact artifact hashes",
+  "resume": "Verify the xtask round-trip, run the live full-stat differential, and run the Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-anon-bdev-20261231 --record build-record-initramfs-anon-bdev-20261231.json",
+  "log": "/tmp/opencode/initramfs-anon-bdev-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1982336,
+  "exit": 0,
+  "ended": 1798702557.8722837,
+  "delivered_at": 1798702558.0977602
+}

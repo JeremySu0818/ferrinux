@@ -51,6 +51,75 @@ fn kern_mount_reuses_superblock() {
 }
 
 #[test]
+fn anonymous_mount_sequence_allocates_each_superblock_once() {
+    let (mut reg, mut inodes, mut dentries, mut mounts) = fresh();
+    let (tmpfs_sb, _, _) = vfs_kern_mount_anon_with(
+        &mut reg,
+        &mut inodes,
+        &mut dentries,
+        &mut mounts,
+        b"tmpfs",
+        0,
+        NodevRoot {
+            mode: 0o1777,
+            magic: 0x0102_1994,
+        },
+    )
+    .unwrap();
+    let (nullfs_sb, nullfs_root, nullfs_mnt) = vfs_kern_mount_anon_with(
+        &mut reg,
+        &mut inodes,
+        &mut dentries,
+        &mut mounts,
+        b"nullfs",
+        0,
+        NodevRoot {
+            mode: 0o755,
+            magic: 0x4e55_4c4c,
+        },
+    )
+    .unwrap();
+    let (rootfs_sb, rootfs_root, rootfs_mnt) = vfs_kern_mount_anon_with(
+        &mut reg,
+        &mut inodes,
+        &mut dentries,
+        &mut mounts,
+        b"rootfs",
+        0,
+        NodevRoot {
+            mode: 0o1777,
+            magic: 0x0102_1994,
+        },
+    )
+    .unwrap();
+    let (private_sb, _, _) = vfs_kern_mount_anon_with(
+        &mut reg,
+        &mut inodes,
+        &mut dentries,
+        &mut mounts,
+        b"nullfs",
+        fs_core::MS_RDONLY,
+        NodevRoot {
+            mode: 0o755,
+            magic: 0x4e55_4c4c,
+        },
+    )
+    .unwrap();
+    assert_eq!(reg.get(tmpfs_sb).unwrap().s_dev, 1);
+    assert_eq!(reg.get(nullfs_sb).unwrap().s_dev, 2);
+    assert_eq!(reg.get(rootfs_sb).unwrap().s_dev, 3);
+    assert_eq!(reg.get(private_sb).unwrap().s_dev, 4);
+    assert!(reg.get(rootfs_sb).unwrap().anon_dev);
+    mounts
+        .attach_mnt(rootfs_mnt, nullfs_mnt, nullfs_root)
+        .unwrap();
+    assert_eq!(mounts.get(rootfs_mnt).unwrap().mnt_parent, nullfs_mnt);
+    assert_eq!(mounts.get(rootfs_mnt).unwrap().mnt_mountpoint, nullfs_root);
+    assert_eq!(reg.get(rootfs_sb).unwrap().s_root, rootfs_root);
+    assert_eq!(mounts.allocated_count(), 4);
+}
+
+#[test]
 fn init_registers_type_and_thread_gate() {
     let (mut reg, mut inodes, mut dentries, mut mounts) = fresh();
     assert_eq!(

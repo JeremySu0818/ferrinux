@@ -8507,8 +8507,10 @@ fn mb26_pid_security_vfs_window(nr_kernel_pages: u64, nr_all_pages: u64, zp: usi
         });
     }
 
-    // --- init_mount_tree (namespace.c:6434+ via mnt_init :6534): the
+    // --- shmem_init + init_mount_tree (namespace.c:6434+ via mnt_init
+    // :6534): allocate the real nodev superblocks before publishing the
     // unconditional nullfs announce (:6471).
+    init_vfs_mount_tree();
     record(|co| co.bytes(b"VFS: Finished mounting rootfs on nullfs"));
 
     // The boot verification pass (silent on success): the environment-
@@ -27463,6 +27465,7 @@ fn mb45f_initramfs_keyring_workingset(
         // SAFETY: sole accessor at this era (BSP only).
         let dst = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
         let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
+        table.superblock_dev = initramfs_rootfs_dev();
         table.ctime_clock = Some(initramfs_ctime);
         let src = unsafe { core::slice::from_raw_parts(rd_img as *const u8, rd_size as usize) };
         match kernel_firmware::unpack_initramfs(src, dst, table) {
@@ -37298,6 +37301,168 @@ static mut INITRAMFS_CPIO: [u8; kernel_firmware::INITRAMFS_MAX] =
 static mut INITRAMFS_LEN: usize = 0;
 static mut FW_TABLE: kernel_firmware::FwTable = kernel_firmware::FwTable::new();
 
+/// The early boot nodev object graph which owns the initramfs rootfs.  The
+/// tables are published only after the complete mount sequence succeeds; the
+/// root handles let the stat producer follow mount -> root dentry -> superblock
+/// instead of carrying a parser-owned device constant.
+struct InitVfs {
+    reg: fs_core::superblock::FileSystemRegistry,
+    inodes: fs_core::inode::InodeTable,
+    dentries: fs_core::dentry::DentryTable,
+    mounts: fs_core::mount::MountTable,
+    rootfs_sb: usize,
+    rootfs_root: usize,
+    rootfs_mnt: usize,
+}
+
+impl InitVfs {
+    fn new() -> Self {
+        Self {
+            reg: Default::default(),
+            inodes: Default::default(),
+            dentries: Default::default(),
+            mounts: Default::default(),
+            rootfs_sb: fs_core::NIL,
+            rootfs_root: fs_core::NIL,
+            rootfs_mnt: fs_core::NIL,
+        }
+    }
+
+    fn cleanup_anon_superblocks(&mut self) {
+        for handle in 0..self.reg.superblocks.len() {
+            if self
+                .reg
+                .get(handle)
+                .is_some_and(|sb| sb.allocated && sb.anon_dev)
+            {
+                self.reg.sput(handle);
+            }
+        }
+    }
+}
+
+static mut INIT_VFS: Option<InitVfs> = None;
+
+/// Build the early `shmem_init` and `init_mount_tree` nodev mounts.  The
+/// allocation order is the pinned boot order: tmpfs, nullfs, rootfs, then the
+/// private nullfs.  The nullfs file stand-in and later mount users remain
+/// separate open VFS work; they are not needed to publish this rootfs.
+fn try_init_vfs_mount_tree() -> Result<InitVfs, i32> {
+    let mut vfs = InitVfs::new();
+    let result = (|| -> Result<(), i32> {
+        // shmem_init registers tmpfs before its long-term kern_mount.
+        let mut tmpfs_type = fs_core::superblock::FileSystemType {
+            name_len: 5,
+            ..Default::default()
+        };
+        tmpfs_type.name[..5].copy_from_slice(b"tmpfs");
+        let error = vfs.reg.register_filesystem(tmpfs_type);
+        if error != 0 {
+            return Err(error);
+        }
+        let _ = base::devtmpfs_mount::vfs_kern_mount_anon_with(
+            &mut vfs.reg,
+            &mut vfs.inodes,
+            &mut vfs.dentries,
+            &mut vfs.mounts,
+            b"tmpfs",
+            0,
+            base::devtmpfs_mount::NodevRoot {
+                mode: 0o1777,
+                magic: 0x0102_1994, // TMPFS_MAGIC
+            },
+        )?;
+
+        let (_, nullfs_root, nullfs_mnt) = base::devtmpfs_mount::vfs_kern_mount_anon_with(
+            &mut vfs.reg,
+            &mut vfs.inodes,
+            &mut vfs.dentries,
+            &mut vfs.mounts,
+            b"nullfs",
+            0,
+            base::devtmpfs_mount::NodevRoot {
+                mode: 0o755,
+                magic: 0x4e55_4c4c, // NULL_FS_MAGIC
+            },
+        )?;
+        let (rootfs_sb, rootfs_root, rootfs_mnt) = base::devtmpfs_mount::vfs_kern_mount_anon_with(
+            &mut vfs.reg,
+            &mut vfs.inodes,
+            &mut vfs.dentries,
+            &mut vfs.mounts,
+            b"rootfs",
+            0,
+            base::devtmpfs_mount::NodevRoot {
+                mode: 0o1777,
+                magic: 0x0102_1994, // rootfs uses tmpfs in this configuration
+            },
+        )?;
+        vfs.mounts.attach_mnt(rootfs_mnt, nullfs_mnt, nullfs_root)?;
+
+        // kern_mount(&nullfs_fs_type) creates the private nullfs superblock;
+        // its regular-file clone does not allocate another superblock and is
+        // intentionally left to the non-regular VFS milestone.
+        let _ = base::devtmpfs_mount::vfs_kern_mount_anon_with(
+            &mut vfs.reg,
+            &mut vfs.inodes,
+            &mut vfs.dentries,
+            &mut vfs.mounts,
+            b"nullfs",
+            fs_core::MS_RDONLY,
+            base::devtmpfs_mount::NodevRoot {
+                mode: 0o755,
+                magic: 0x4e55_4c4c,
+            },
+        )?;
+        vfs.rootfs_sb = rootfs_sb;
+        vfs.rootfs_root = rootfs_root;
+        vfs.rootfs_mnt = rootfs_mnt;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        vfs.cleanup_anon_superblocks();
+        return Err(error);
+    }
+    Ok(vfs)
+}
+
+fn init_vfs_mount_tree() {
+    // SAFETY: this is the sole early-BSP initializer.  No other accessor can
+    // run until the completed object graph is published below.
+    let slot = unsafe { &mut *core::ptr::addr_of_mut!(INIT_VFS) };
+    if slot.is_some() {
+        panic_model_vfs_window();
+    }
+    match try_init_vfs_mount_tree() {
+        Ok(vfs) => *slot = Some(vfs),
+        Err(_) => panic_model_vfs_window(),
+    }
+}
+
+/// Return the raw device of the mounted initramfs rootfs.  Following the mount
+/// and root handles makes a missing or inconsistent producer fail loud instead
+/// of silently turning `stat.st_dev` back into zero.
+fn initramfs_rootfs_dev() -> u64 {
+    // SAFETY: initialized once by init_vfs_mount_tree and never replaced.
+    let vfs = unsafe { &*core::ptr::addr_of!(INIT_VFS) };
+    let Some(vfs) = vfs.as_ref() else {
+        panic_model_vfs_window();
+    };
+    let Some(mnt) = vfs.mounts.get(vfs.rootfs_mnt) else {
+        panic_model_vfs_window();
+    };
+    if mnt.mnt_sb != vfs.rootfs_sb || mnt.mnt_root != vfs.rootfs_root {
+        panic_model_vfs_window();
+    }
+    let Some(sb) = vfs.reg.get(vfs.rootfs_sb) else {
+        panic_model_vfs_window();
+    };
+    if !sb.allocated || !sb.anon_dev || sb.s_dev == 0 || sb.s_root != vfs.rootfs_root {
+        panic_model_vfs_window();
+    }
+    sb.s_dev
+}
+
 static mut F26A_GENL: net_core::genetlink::GenlRegistry = net_core::genetlink::GenlRegistry::new();
 static mut F26A_TASKSTATS_FAMILY: net_core::genetlink::GenlFamily = kernel_tail::taskstats_family();
 static mut F26A_SYSTEM_KEYRING: asymmetric_keys::Keyring =
@@ -38928,8 +39093,9 @@ impl InitSyscallSink {
         stat.atim = [u64::from(file.mtime), 0];
         stat.mtim = [u64::from(file.mtime), 0];
         stat.ctim = [file.ctime_sec as u64, file.ctime_nsec as u64];
-        // The anonymous-superblock device allocator is a separate producer and
-        // remains open; do not invent its value.
+        // `generic_fillattr` retains the raw superblock dev_t; cp_new_stat
+        // applies new_encode_dev for the native x86-64 struct stat.
+        stat.dev = fs_core::superblock::new_encode_dev(file.dev) as u64;
         stat
     }
 

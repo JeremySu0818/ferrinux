@@ -28,7 +28,7 @@ drivers-usb	rust/drivers/usb/Cargo.toml	yes	1
 e820	rust/arch/x86/kernel/e820/Cargo.toml	yes	2
 fs-binfmt-elf	rust/fs/binfmt-elf/Cargo.toml	yes	1
 fs-chardev	rust/fs/chardev/Cargo.toml	yes	1
-fs-core	rust/fs/core/Cargo.toml	yes	58
+fs-core	rust/fs/core/Cargo.toml	yes	59
 i8259	rust/arch/x86/kernel/i8259/Cargo.toml	yes	2
 idr	rust/lib/idr/Cargo.toml	yes	0
 idt	rust/arch/x86/kernel/idt/Cargo.toml	yes	1

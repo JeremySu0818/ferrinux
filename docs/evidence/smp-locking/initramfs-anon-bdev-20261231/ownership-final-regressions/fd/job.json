@@ -1,0 +1,23 @@
+{
+  "id": "27acf4db425d",
+  "state": "passed",
+  "started": 1798703018.5347998,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Ownership-final file and socket regression",
+  "work": "Run the file-plus-socket control on the ownership-final image",
+  "resume": "Confirm descriptor distinctness and reads against the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-ownership-final-fd-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/ferrinux-anon-bdev-ownership-final-61c3.bin --initramfs /tmp/opencode/fd-probe.cpio --tag ownership-final-fd --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/anon-bdev-ownership-final-fd-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2014730,
+  "exit": 0,
+  "ended": 1798703020.7987466,
+  "delivered_at": 1798703020.982779
+}

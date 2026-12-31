@@ -1,0 +1,23 @@
+{
+  "id": "5512ffa79466",
+  "state": "passed",
+  "started": 1798702696.1878328,
+  "head": "ae0c96f079cc9651a6466f33df2b0eb5b27a69b1",
+  "snapshot": "live",
+  "why": "Build final anonymous-bdev candidate",
+  "work": "Build the final refactored initramfs anonymous-bdev image and record hashes",
+  "resume": "Verify the image, rerun the live full-stat differential, and run the final Q35 matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-anon-bdev-final-20261231 --record build-record-initramfs-anon-bdev-final-20261231.json",
+  "log": "/tmp/opencode/initramfs-anon-bdev-final-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1995910,
+  "exit": 0,
+  "ended": 1798702711.982219,
+  "delivered_at": 1798702712.1330912
+}
