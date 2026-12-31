@@ -2,8 +2,8 @@
 
 ## Bounded resume
 
-Limit the three startup files to 12 KiB combined. Use the AGENTS.md startup
-procedure once. Check the working tree, recent commits and reference HEAD.
+Keep startup files within 12 KiB. Use the AGENTS.md startup procedure once;
+check the working tree, recent commits and reference HEAD.
 
 ```sh
 git status --short -- . ':(top,exclude)prompts/**'
@@ -11,59 +11,59 @@ git log -3 --format=fuller -- . ':(top,exclude)prompts/**'
 git -C ../ferrinux-ref/linux rev-parse HEAD
 ```
 
-Verify the pin against docs/provenance.md; recover a missing checkout from it.
-Run `python3 tools/tests/dependencies.py` for actionable work. Use [the index](docs/index.md)
-for the active obligation/evidence. Verify claims against code, tests and raw logs.
-Read at most three supporting documents per lookup (120 lines each), locate symbols
-first, and repeat targeted lookups. Keep pin, task, invariants, evidence, blockers
-and next action in summaries; retrieval limits never limit verification.
+Verify the pin in docs/provenance.md; recover missing checkouts from it.
+Run `python3 tools/tests/dependencies.py`; use [the index](docs/index.md).
+Verify claims against code, tests and raw logs. Read at most three supporting
+documents (120 lines each) per lookup, locate symbols first, and keep pin, task,
+invariants, evidence, blockers and next action in summaries.
 
-## Current milestone: bounded credential transitions
+## Milestone: credentials
 
-Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
-`docs/evidence/smp-locking/`. Earlier socket/netlink/MPC units remain partial; do
-not reopen completed MPC extent/unknown-entry work.
+Keep `smp` active/`recheck`; earlier socket/netlink/MPC units remain partial;
+do not reopen completed MPC extent/unknown-entry work.
 
-Initial-namespace credential transitions through `setregid` pass on image
-`bc6feb26…` (evidence `docs/evidence/smp-locking/setregid-20261231/`; workspace
-2432, matrix 20/20). They do not close user namespaces, exec, ucounts/LSM/audit,
-general mappings, or runtime parity. Busy-poll/SO_MARK/SO_SNDBUFFORCE also pass
-on `4a7971d3…`/`260f0091…`/`4a4b7392…`.
+Initial-namespace transitions through `setregid` pass on `bc6feb26…`
+(evidence `docs/evidence/smp-locking/setregid-20261231/`; workspace 2432,
+matrix 20/20). Final2 `setreuid` image `13776c26…` adds pool-slot fail-closed
+ownership and passes `xtask verify`, workspace 2461 tests (job `e6d6bdada950`),
+and the 42-line live DIFF-PASS (job `04ec2deace72`); Q35 matrix job
+`b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry). Evidence:
+`docs/evidence/smp-locking/setreuid-final2-20261231/`. User namespaces, exec,
+general LSM/audit, runtime NPROC, general mappings, and runtime parity remain
+open. The exact memblock-estimated NPROC producer is the next credential
+prerequisite.
 
 The bounded route/deferred producer and real `nanosleep` pass final
 differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
 `5b36a0fb…`; details: `docs/evidence/smp-locking/route-deferred-20261231/`.
-Next analyze `setreuid`/ucount and route/scheduler prerequisites. Do not assume
-scheduler support, blocking waits, or SMP parity.
-
-Large `krealloc` remains model-only; no live caller or old-free/dual-error closure
-is claimed. Runtime NAPI assignment and netns busy-poll sysctl mutation/scheduling
-remain open. All other socket, timestamp, ancillary, filter, buffer, allocator,
-listener-RCU, route-cache, CRNG, and RCU/IRQ/online/SMP gates remain open. Kobject
-follow-up requires real kernfs name/lifetime storage; no refcount substitution.
+Large `krealloc` remains model-only; runtime NAPI assignment and netns
+busy-poll sysctl mutation/scheduling remain open. Other socket, timestamp,
+ancillary, filter, buffer, allocator, listener-RCU, route-cache, CRNG, and
+RCU/IRQ/online/SMP gates remain open. Kobject follow-up requires real kernfs
+name/lifetime storage, not a refcount substitution.
 
 ## Dependency closure
 
 After prerequisite changes, check the [register](docs/inventory/dependency-tracking.md)
 against both call graphs; record missing inputs, indirect consumers and config
-variants. For every changed, corrected or newly available input, even closed
-ones, run both commands; the second invalidates that input and affected consumers.
+variants. For every changed or newly available input, run both commands; the
+second invalidates that input and affected consumers.
 
 ```sh
 python3 tools/tests/dependencies.py ID
 python3 tools/tests/dependencies.py --reopen ID
 ```
 
-Treat prior proof as historical. Integrate real producers and reverify state,
-errors, effects and logs through each consumer while preserving original gates.
-In cycles keep a viable entry active and repeat impact checks until every edge
-is resolved; close cycles together only after testing both directions. Partial
-work never discharges a gate.
+Treat prior proof as historical. Reverify producers, state, errors, effects and
+logs through each consumer without closing original gates. In cycles keep a
+viable entry active and repeat impact checks until every edge is resolved; close
+cycles together only after testing both directions. Partial work never discharges
+a gate.
 
 ## Dependency gates
 
-Follow actual callers for each configuration. An edge means a prerequisite
-for a functional claim. Bootstrap dependencies may require several passes.
+Follow actual callers for each configuration; an edge is a functional
+prerequisite. Bootstrap dependencies may require several passes.
 
 1. Pin and reproduce each reference configuration/fixture. Maintain source
    inventory, Kconfig/ABI mappings, exceptions and build interfaces across

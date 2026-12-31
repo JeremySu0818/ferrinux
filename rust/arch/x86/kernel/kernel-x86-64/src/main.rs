@@ -18046,6 +18046,7 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
         panic_model_smpbringup();
     }
     task::boot_task_pool(ncpus);
+    task::set_init_nproc_rlimit(f_init_nproc_rlimit());
     if task::create_init_task().is_err() {
         panic_model_smpbringup();
     }
@@ -38081,6 +38082,32 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     halt_forever()
 }
 
+/// `fork_init`'s initial `RLIMIT_NPROC` value: `max_threads / 2`, derived
+/// from the live free-page count and the pinned thread-size formula.
+fn f_init_nproc_rlimit() -> u64 {
+    fn fls64(value: u64) -> u64 {
+        if value == 0 {
+            0
+        } else {
+            64 - value.leading_zeros() as u64
+        }
+    }
+    // SAFETY: the buddy object model is initialized before init publication;
+    // this is the same live owner used by the memory accounting path.
+    let obj =
+        unsafe { &*core::ptr::addr_of!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>() };
+    let nr_pages = obj.nr_free_pages();
+    let page_size = 4096u64;
+    let thread_size = kernel_exit::THREAD_SIZE;
+    let suggested = 0x3fff_ffffu64; // FUTEX_TID_MASK
+    let threads = if fls64(nr_pages) + fls64(page_size) > 64 {
+        suggested
+    } else {
+        nr_pages.wrapping_mul(page_size) / (thread_size * 8)
+    };
+    threads.clamp(20, suggested) / 2
+}
+
 /// Snapshot the current task's credential for socket checks and ID syscalls.
 fn f_current_cred() -> fs_core::permission::Cred {
     task::current_cred().unwrap_or_else(|_| panic_model_netfam(b"cred-identity", 0))
@@ -38093,6 +38120,9 @@ fn f_setuid(uid: u32) -> i64 {
         Ok(()) => 0,
         Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
         Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+        Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+        Err(task::CredentialError::Security(code)) => code as i64,
         Err(_) => panic_model_netfam(b"cred-transition", 0),
     }
 }
@@ -38103,6 +38133,9 @@ fn f_setresuid(ruid: u32, euid: u32, suid: u32) -> i64 {
         Ok(()) => 0,
         Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
         Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+        Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+        Err(task::CredentialError::Security(code)) => code as i64,
         Err(_) => panic_model_netfam(b"cred-transition", 0),
     }
 }
@@ -38113,6 +38146,9 @@ fn f_setresgid(rgid: u32, egid: u32, sgid: u32) -> i64 {
         Ok(()) => 0,
         Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
         Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+        Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+        Err(task::CredentialError::Security(code)) => code as i64,
         Err(_) => panic_model_netfam(b"cred-transition", 0),
     }
 }
@@ -38139,6 +38175,9 @@ fn f_setregid(rgid: u32, egid: u32) -> i64 {
         Ok(()) => 0,
         Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
         Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+        Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+        Err(task::CredentialError::Security(code)) => code as i64,
         Err(_) => panic_model_netfam(b"cred-transition", 0),
     }
 }
@@ -38149,6 +38188,9 @@ fn f_setgid(gid: u32) -> i64 {
         Ok(()) => 0,
         Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
         Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+        Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+        Err(task::CredentialError::Security(code)) => code as i64,
         Err(_) => panic_model_netfam(b"cred-transition", 0),
     }
 }
@@ -39438,6 +39480,17 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
     fn setfsgid(&mut self, gid: u32) -> i64 {
         f_setfsgid(gid)
+    }
+    fn setreuid(&mut self, ruid: u32, euid: u32) -> i64 {
+        match task::credential::set_current_reuid(ruid, euid) {
+            Ok(()) => 0,
+            Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
+            Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+            Err(task::CredentialError::OutOfMemory) => -(kernel_syscall::ENOMEM as i64),
+            Err(task::CredentialError::Again) => -(kernel_syscall::EAGAIN as i64),
+            Err(task::CredentialError::Security(code)) => code as i64,
+            Err(_) => panic_model_netfam(b"setreuid", 0),
+        }
     }
     fn setregid(&mut self, rgid: u32, egid: u32) -> i64 {
         f_setregid(rgid, egid)

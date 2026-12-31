@@ -1,0 +1,23 @@
+{
+  "id": "26b3234b2062",
+  "state": "passed",
+  "started": 1798686668.2152202,
+  "head": "d4ba4dfa4841753254207c1ea9981d2d10546c0e",
+  "snapshot": "live",
+  "why": "Run final setreuid credential workspace gate after skills refresh",
+  "work": "Finish the staged diff and evidence-layout review while the exact snapshot is tested",
+  "resume": "Inspect the workspace exit, raw log, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/setreuid-final-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/setreuid-final-workspace-job-3.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1405653,
+  "exit": 0,
+  "ended": 1798686682.0061307,
+  "delivered_at": 1798686682.212322
+}

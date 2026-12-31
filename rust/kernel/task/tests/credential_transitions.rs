@@ -5,6 +5,7 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn boot_init() {
     task::boot_task_pool(1);
+    task::set_init_nproc_rlimit(1024);
     task::create_init_task().unwrap();
 }
 

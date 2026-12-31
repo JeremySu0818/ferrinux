@@ -1,0 +1,9 @@
+{
+  "reference": "/tmp/opencode/setreuid-reference-qemu/setreuid-reference-20261231T030013Z.log",
+  "rust": "/tmp/opencode/setreuid-rust-static-qemu/setreuid-rust-static-20261231T030308Z.log",
+  "normalized_lines": 42,
+  "equal": true,
+  "reference_sha256": "8558b0a48a170877764eb7af5bad7d905e5895247464ab07f8f854c8b5ff5e85",
+  "rust_sha256": "511d84b3a66695c0d408fe4fb9b8b2ba015677c81df85f87dd6ea33e18ef7dee",
+  "initramfs_sha256": "fb74297bb8b54262f8018c78c962b003e2b6e23bfd490cc6d91228a0265000f0"
+}

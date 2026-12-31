@@ -36,10 +36,14 @@
 #![no_std]
 #![allow(non_snake_case)]
 
-use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+extern crate alloc;
+
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use list::ListHead;
 use rcu::reader;
 use rcu::slot::{Guard, Slot};
+
+pub mod credential;
 
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
 /// `B <n>` boot takes 1..=NUM_TASKS.
@@ -67,6 +71,31 @@ impl UserNamespace {
     }
 }
 
+/// SELinux credential security blob from the pinned configuration.
+/// `SECINITSID_KERNEL` is 1; the remaining creation SIDs start at zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CredSecurity {
+    pub osid: u32,
+    pub sid: u32,
+    pub exec_sid: u32,
+    pub create_sid: u32,
+    pub keycreate_sid: u32,
+    pub sockcreate_sid: u32,
+}
+
+impl CredSecurity {
+    pub const fn kernel() -> Self {
+        Self {
+            osid: 1,
+            sid: 1,
+            exec_sid: 0,
+            create_sid: 0,
+            keycreate_sid: 0,
+            sockcreate_sid: 0,
+        }
+    }
+}
+
 /// `struct cred` value model (include/linux/cred.h): real/effective/saved and
 /// filesystem IDs, capabilities, supplementary groups, and user namespace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +117,10 @@ pub struct Cred {
     pub cap_ambient: u64,
     /// Current user-namespace identity (initial namespace at boot).
     pub user_ns: UserNamespace,
+    /// SELinux security blob copied by `security_prepare_creds`.
+    pub security: CredSecurity,
+    /// Securebits mask; zero is `SECUREBITS_DEFAULT`.
+    pub securebits: u32,
     pub groups: [u32; 16],
     pub ngroups: usize,
 }
@@ -107,6 +140,8 @@ impl Cred {
             cap_permitted: 0,
             cap_ambient: 0,
             user_ns: UserNamespace::initial(),
+            security: CredSecurity::kernel(),
+            securebits: 0,
             groups: [0; 16],
             ngroups: 0,
         }
@@ -128,6 +163,8 @@ impl Cred {
             cap_permitted: CAP_FULL_SET,
             cap_ambient: 0,
             user_ns: UserNamespace::initial(),
+            security: CredSecurity::kernel(),
+            securebits: 0,
             groups: [0; 16],
             ngroups: 0,
         }
@@ -190,35 +227,20 @@ pub fn capable(cred: &Cred, cap: u32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialError {
     InvalidId,
+    InvalidHandle,
     PermissionDenied,
     NotCreated,
     Busy,
+    OutOfMemory,
+    Again,
+    Security(i32),
 }
 
 fn credential_error(error: InitTaskError) -> CredentialError {
     match error {
         InitTaskError::NotCreated => CredentialError::NotCreated,
         InitTaskError::Busy | InitTaskError::AlreadyCreated => CredentialError::Busy,
-    }
-}
-
-/// `cap_emulate_setxuid`: clear capabilities on a root-to-nonroot UID drop and
-/// restore effective capabilities from the permitted set when euid becomes 0.
-fn fix_setuid_capabilities(new: &mut Cred, old: &Cred) {
-    if (old.uid == 0 || old.euid == 0 || old.suid == 0)
-        && new.uid != 0
-        && new.euid != 0
-        && new.suid != 0
-    {
-        new.cap_permitted = 0;
-        new.caps = 0;
-        new.cap_ambient = 0;
-    }
-    if old.euid == 0 && new.euid != 0 {
-        new.caps = 0;
-    }
-    if old.euid != 0 && new.euid == 0 {
-        new.caps = new.cap_permitted;
+        InitTaskError::OutOfMemory => CredentialError::OutOfMemory,
     }
 }
 
@@ -227,23 +249,35 @@ pub fn set_current_uid(uid: u32) -> Result<(), CredentialError> {
     if !init_published() {
         return Err(CredentialError::NotCreated);
     }
-    let mut task = current_task_mut().map_err(credential_error)?;
-    let old = task.cred;
+    let old = current_cred().map_err(credential_error)?;
     if uid == u32::MAX || old.user_ns.id != 0 {
         return Err(CredentialError::InvalidId);
     }
-    let mut new = old;
+    let mut prepared = credential::prepare_creds()?;
+    let old = *prepared.cred();
     if ns_capable(&old, old.user_ns, CAP_SETUID) {
-        new.suid = uid;
-        new.uid = uid;
+        prepared.cred_mut().suid = uid;
+        prepared.cred_mut().uid = uid;
+        if uid != old.uid {
+            prepared.set_user()?;
+        }
     } else if uid != old.uid && uid != old.suid {
         return Err(CredentialError::PermissionDenied);
     }
-    new.fsuid = uid;
-    new.euid = uid;
-    fix_setuid_capabilities(&mut new, &old);
-    task.cred = new;
-    Ok(())
+    prepared.cred_mut().fsuid = uid;
+    prepared.cred_mut().euid = uid;
+    let rc = credential::security_task_fix_setuid(
+        None,
+        prepared.cred_mut(),
+        &old,
+        credential::LSM_SETID_ID,
+    );
+    if rc < 0 {
+        return Err(CredentialError::Security(rc));
+    }
+    prepared.set_cred_ucounts()?;
+    prepared.update_nproc_flag()?;
+    prepared.commit()
 }
 
 /// `uid_valid(make_kuid(initial_namespace, id))` for the bounded namespace.
@@ -288,25 +322,36 @@ pub fn set_current_resuid(ruid: u32, euid: u32, suid: u32) -> Result<(), Credent
     if !resuid_commit_needed(&old, ruid, euid, suid)? {
         return Ok(());
     }
-    let mut task = current_task_mut().map_err(credential_error)?;
-    let old = task.cred;
+    let mut prepared = credential::prepare_creds()?;
+    let old = *prepared.cred();
     if !resuid_commit_needed(&old, ruid, euid, suid)? {
         return Ok(());
     }
-    let mut new = old;
     if ruid != u32::MAX {
-        new.uid = ruid;
+        prepared.cred_mut().uid = ruid;
+        if ruid != old.uid {
+            prepared.set_user()?;
+        }
     }
     if euid != u32::MAX {
-        new.euid = euid;
+        prepared.cred_mut().euid = euid;
     }
     if suid != u32::MAX {
-        new.suid = suid;
+        prepared.cred_mut().suid = suid;
     }
-    new.fsuid = new.euid;
-    fix_setuid_capabilities(&mut new, &old);
-    task.cred = new;
-    Ok(())
+    prepared.cred_mut().fsuid = prepared.cred().euid;
+    let rc = credential::security_task_fix_setuid(
+        None,
+        prepared.cred_mut(),
+        &old,
+        credential::LSM_SETID_RES,
+    );
+    if rc < 0 {
+        return Err(CredentialError::Security(rc));
+    }
+    prepared.set_cred_ucounts()?;
+    prepared.update_nproc_flag()?;
+    prepared.commit()
 }
 
 /// `__sys_setgid` with the analogous saved-ID and commit rules.
@@ -331,7 +376,7 @@ pub fn set_current_gid(gid: u32) -> Result<(), CredentialError> {
         new.egid = gid;
         new.fsgid = gid;
     }
-    task.cred = new;
+    credential::publish_current_cred(&mut task, new)?;
     Ok(())
 }
 
@@ -392,18 +437,13 @@ pub fn set_current_resgid(rgid: u32, egid: u32, sgid: u32) -> Result<(), Credent
         new.sgid = sgid;
     }
     new.fsgid = new.egid;
-    task.cred = new;
+    credential::publish_current_cred(&mut task, new)?;
     Ok(())
 }
 
 /// Apply the `LSM_SETID_FS` commoncap rule for a filesystem UID transition.
 fn fix_setfsuid_capabilities(new: &mut Cred, old: &Cred) {
-    if old.fsuid == 0 && new.fsuid != 0 {
-        new.caps &= !CAP_FS_SET;
-    }
-    if old.fsuid != 0 && new.fsuid == 0 {
-        new.caps |= new.cap_permitted & CAP_FS_SET;
-    }
+    credential::cap_emulate_setfsuid(new, old);
 }
 
 /// Decide whether `setfsuid` needs to publish a new filesystem UID.  Invalid,
@@ -429,7 +469,7 @@ pub fn set_current_fsuid(uid: u32) -> Result<u32, CredentialError> {
     let mut new = old;
     new.fsuid = uid;
     fix_setfsuid_capabilities(&mut new, &old);
-    task.cred = new;
+    credential::publish_current_cred(&mut task, new)?;
     Ok(old.fsuid)
 }
 
@@ -454,7 +494,7 @@ pub fn set_current_fsgid(gid: u32) -> Result<u32, CredentialError> {
     }
     let mut new = old;
     new.fsgid = gid;
-    task.cred = new;
+    credential::publish_current_cred(&mut task, new)?;
     Ok(old.fsgid)
 }
 
@@ -507,7 +547,7 @@ pub fn set_current_regid(rgid: u32, egid: u32) -> Result<(), CredentialError> {
         new.sgid = new.egid;
     }
     new.fsgid = new.egid;
-    task.cred = new;
+    credential::publish_current_cred(&mut task, new)?;
     Ok(())
 }
 
@@ -539,6 +579,7 @@ pub enum InitTaskError {
     AlreadyCreated,
     NotCreated,
     Busy,
+    OutOfMemory,
 }
 
 /// `union rcu_special` (sched.h:790-798, this pin's form): the
@@ -606,6 +647,15 @@ pub struct Task {
     /// padding.  The RCU oracle does not read it; the userspace init publisher
     /// and syscall consumers do.
     pub comm: [u8; TASK_COMM_LEN],
+    /// Owned user/ucount registry handles for the current credential.
+    /// Zero means that no owner has been published yet.
+    pub(crate) user_handle: u64,
+    pub(crate) ucount_handle: u64,
+    /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
+    pub(crate) flags: u32,
+    /// `RLIMIT_NPROC` for `flag_nproc_exceeded`; `None` means that the boot
+    /// producer has not supplied a value yet.
+    pub(crate) rlimit_nproc: Option<u64>,
     /// Current task credentials, including saved and filesystem IDs.
     pub cred: Cred,
 }
@@ -623,10 +673,34 @@ impl Task {
             rcu_tasks_holdout: 0,
             pid: 0,
             comm: [0; TASK_COMM_LEN],
+            user_handle: 0,
+            ucount_handle: 0,
+            flags: 0,
+            rlimit_nproc: None,
             // Only the separately published init task receives init_cred.
             // Other task slots fail closed until a real credential producer exists.
             cred: Cred::new(0, 0),
         }
+    }
+
+    pub fn user_handle(&self) -> u64 {
+        self.user_handle
+    }
+
+    pub fn ucount_handle(&self) -> u64 {
+        self.ucount_handle
+    }
+
+    pub fn flags(&self) -> u32 {
+        self.flags
+    }
+
+    pub fn rlimit_nproc(&self) -> Option<u64> {
+        self.rlimit_nproc
+    }
+
+    pub fn set_rlimit_nproc(&mut self, value: Option<u64>) {
+        self.rlimit_nproc = value;
     }
 
     /// `__set_task_comm`: copy at most `TASK_COMM_LEN - 1` bytes from the
@@ -776,6 +850,15 @@ static G_INIT_TASK: Slot<Task> = Slot::new(Task::new());
 // 0 = uncreated, 1 = creation claimed, 2 = published.  The creating state
 // prevents a concurrent exec reader from observing a half-initialized task.
 static G_INIT_STATE: AtomicU8 = AtomicU8::new(0);
+static INIT_NPROC_RLIMIT: AtomicU64 = AtomicU64::new(0);
+static INIT_NPROC_RLIMIT_SET: AtomicBool = AtomicBool::new(false);
+
+/// Supply the boot-time RLIMIT_NPROC producer before publishing init.
+pub fn set_init_nproc_rlimit(value: u64) {
+    INIT_NPROC_RLIMIT.store(value, Ordering::Release);
+    INIT_NPROC_RLIMIT_SET.store(true, Ordering::Release);
+}
+
 const INIT_UNCREATED: u8 = 0;
 const INIT_CREATING: u8 = 1;
 const INIT_PUBLISHED: u8 = 2;
@@ -838,6 +921,9 @@ pub fn nr_tasks() -> usize {
 
 pub fn boot_task_pool(n: usize) {
     assert!((1..=NUM_TASKS).contains(&n), "task count out of range");
+    credential::reset_registries();
+    INIT_NPROC_RLIMIT_SET.store(false, Ordering::Release);
+    INIT_NPROC_RLIMIT.store(0, Ordering::Release);
     // A new boot invalidates the separate userspace identity as well.  Publish
     // the invalid state before reusing its storage, so no reader can retain a
     // stale init snapshot across a pool reboot.
@@ -888,8 +974,18 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
         }
     };
     *task = Task::new();
-    // init/init_task.c: the initial task alone starts with init_cred.
-    task.cred = Cred::root();
+    task.rlimit_nproc = if INIT_NPROC_RLIMIT_SET.load(Ordering::Acquire) {
+        Some(INIT_NPROC_RLIMIT.load(Ordering::Acquire))
+    } else {
+        None
+    };
+    // init/init_task.c: the initial task alone starts with init_cred.  The
+    // registry retains its user/ucount objects before publication.
+    if credential::initialize_task_cred(&mut task).is_err() {
+        *task = Task::new();
+        G_INIT_STATE.store(INIT_UNCREATED, Ordering::Release);
+        return Err(InitTaskError::OutOfMemory);
+    }
     task.rcu_node_entry.init();
     task.pid = 1;
     // INIT_TASK_COMM from include/linux/init_task.h.
@@ -951,7 +1047,11 @@ pub fn current_cred() -> Result<Cred, InitTaskError> {
     if !init_published() {
         return Err(InitTaskError::NotCreated);
     }
-    Ok(try_current()?.cred)
+    let task = try_current()?;
+    if task.user_handle == 0 || task.ucount_handle == 0 {
+        return Err(InitTaskError::NotCreated);
+    }
+    Ok(task.cred)
 }
 
 /// Snapshot the current userspace init identity for syscall consumers.  After

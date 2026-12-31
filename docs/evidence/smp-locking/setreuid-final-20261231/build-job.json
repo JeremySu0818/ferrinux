@@ -1,0 +1,23 @@
+{
+  "id": "32076c332529",
+  "state": "passed",
+  "started": 1798686709.695154,
+  "head": "d4ba4dfa4841753254207c1ea9981d2d10546c0e",
+  "snapshot": "live",
+  "why": "Build corrected setreuid credential candidate",
+  "work": "Review the final credential diff and prepare the live probe while the payload builds",
+  "resume": "Inspect the build exit, raw log, image hash, and tested inputs before verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone setreuid-final-20261231 --record build-record-setreuid-final-20261231.json",
+  "log": "/tmp/opencode/setreuid-final-build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1424832,
+  "exit": 0,
+  "ended": 1798686725.4159095,
+  "delivered_at": 1798686725.5705175
+}

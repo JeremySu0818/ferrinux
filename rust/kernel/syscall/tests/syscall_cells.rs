@@ -766,3 +766,43 @@ fn nanosleep_dispatches_the_user_timespec_pointers() {
     assert_eq!(rc, 0);
     assert!(sink.0);
 }
+
+struct ReuidSink(Option<(u32, u32)>);
+
+impl SyscallSink for ReuidSink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+
+    fn setreuid(&mut self, ruid: u32, euid: u32) -> i64 {
+        self.0 = Some((ruid, euid));
+        0
+    }
+
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested");
+    }
+
+    fn iopl(&mut self, _level: u64) -> i64 {
+        0
+    }
+
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested");
+    }
+}
+
+#[test]
+fn setreuid_dispatches_both_id_arguments() {
+    let mut sink = ReuidSink(None);
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_SETREUID,
+        [1000, 1001, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(sink.0, Some((1000, 1001)));
+}

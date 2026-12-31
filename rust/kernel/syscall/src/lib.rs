@@ -33,6 +33,8 @@ pub const EBADF: i32 = 9;
 pub const EFAULT: i32 = 14;
 pub const ENOSYS: i32 = 38;
 pub const EPERM: i32 = 1;
+pub const ENOMEM: i32 = 12;
+pub const EAGAIN: i32 = 11;
 
 pub const SYS_WRITE: u64 = 1;
 pub const SYS_NANOSLEEP: u64 = 35;
@@ -60,6 +62,7 @@ pub const SYS_SETRESUID: u64 = 117;
 pub const SYS_GETRESUID: u64 = 118;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
+pub const SYS_SETREUID: u64 = 113;
 pub const SYS_SETREGID: u64 = 114;
 pub const SYS_SETFSUID: u64 = 122;
 pub const SYS_SETFSGID: u64 = 123;
@@ -203,6 +206,9 @@ pub trait SyscallSink {
         -(ENOSYS as i64)
     }
     fn setfsgid(&mut self, _gid: u32) -> i64 {
+        -(ENOSYS as i64)
+    }
+    fn setreuid(&mut self, _ruid: u32, _euid: u32) -> i64 {
         -(ENOSYS as i64)
     }
     fn setregid(&mut self, _rgid: u32, _egid: u32) -> i64 {
@@ -351,6 +357,7 @@ pub fn dispatch_with_fallible_user_write(
         SYS_SETRESGID => sink.setresgid(args[0] as u32, args[1] as u32, args[2] as u32),
         SYS_SETFSUID => sink.setfsuid(args[0] as u32),
         SYS_SETFSGID => sink.setfsgid(args[0] as u32),
+        SYS_SETREUID => sink.setreuid(args[0] as u32, args[1] as u32),
         SYS_SETREGID => sink.setregid(args[0] as u32, args[1] as u32),
         SYS_GETUID => sink.uid() as i64,
         SYS_GETGID => sink.gid() as i64,

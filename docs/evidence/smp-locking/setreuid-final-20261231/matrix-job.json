@@ -1,0 +1,23 @@
+{
+  "id": "6af0b196db41",
+  "state": "passed",
+  "started": 1798686772.3412974,
+  "head": "d4ba4dfa4841753254207c1ea9981d2d10546c0e",
+  "snapshot": "live",
+  "why": "Run final setreuid Q35 matrix",
+  "work": "Update the bounded credential handoff and obligation records while the matrix runs",
+  "resume": "Inspect all matrix results, retries, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-setreuid-final-20261231-qemu bash tools/tests/run_matrix.sh setreuid-final-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/setreuid-final-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1426659,
+  "exit": 0,
+  "ended": 1798686787.963474,
+  "delivered_at": 1798686788.116169
+}

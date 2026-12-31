@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (160e0564033ab914913b49ab2ed26962c69707be65241feb911474d22156be82)
+# initramfs: /tmp/opencode/setreuid-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: SETREUID:done
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T03:12:31+00:00

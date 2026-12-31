@@ -101,6 +101,23 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `task`, and `smp` remain `recheck`: mixed-queue ordering, hrtimer scheduling,
   console-offload/IRQ interleaving, and full RCU/IRQ/online/SMP parity are not
   closed by this bounded evidence.
+- The `setreuid` prerequisite unit adds dynamic user/ucount ownership,
+  prepared-credential commit/abort, commoncap/SELinux prepare and fix hooks,
+  syscall 113, and fail-closed handling for unpublished task slots. Initial
+  root objects remain static for early boot; later objects use fallible dynamic
+  storage. `set_user`/`set_cred_ucounts` allocation failures map to `EAGAIN`,
+  preparation failures to `ENOMEM`, same-ucount no-ops do not require an NPROC
+  producer, and UID transitions update the destination NPROC flag. Final2 image
+  `13776c26…` passes `xtask verify`, workspace 2461 tests (job `e6d6bdada950`),
+  and the 42-line live DIFF-PASS (job `04ec2deace72`); Q35 matrix job
+  `b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry; the other seven boots
+  were first-attempt successes). Evidence:
+  `docs/evidence/smp-locking/setreuid-final2-20261231/`; earlier candidates are
+  superseded. The exact memblock-estimated NPROC producer remains unresolved:
+  the Rust producer reads the buddy counter, while pinned `fork_init` uses
+  memblock’s flag-sensitive reserved-kernel total. Full user-namespace, LSM/audit,
+  runtime-NPROC/sysctl, and SMP gates remain open; `task`, `policy`, `dispatch`,
+  `irq`, and `smp` stay `recheck`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

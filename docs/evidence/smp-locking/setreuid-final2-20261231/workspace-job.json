@@ -1,0 +1,23 @@
+{
+  "id": "e6d6bdada950",
+  "state": "passed",
+  "started": 1798686935.5058641,
+  "head": "d4ba4dfa4841753254207c1ea9981d2d10546c0e",
+  "snapshot": "live",
+  "why": "Run pool-slot-fixed setreuid workspace gate",
+  "work": "Review the final ownership diff and prepare the next candidate evidence while the exact snapshot is tested",
+  "resume": "Inspect the workspace exit, raw log, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/setreuid-final2-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/setreuid-final2-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1430681,
+  "exit": 0,
+  "ended": 1798686948.0463023,
+  "delivered_at": 1798686948.1893141
+}

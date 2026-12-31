@@ -1,0 +1,11 @@
+{
+  "job": "90238315350b",
+  "reference": "/tmp/opencode/setreuid-reference-qemu/setreuid-reference-20261231T030013Z.log",
+  "rust": "/tmp/opencode/setreuid-rust-final-qemu/setreuid-rust-final-20261231T031229Z.log",
+  "normalized_lines": 42,
+  "equal": true,
+  "reference_sha256": "8558b0a48a170877764eb7af5bad7d905e5895247464ab07f8f854c8b5ff5e85",
+  "rust_sha256": "62d64af4098cf701f91894c86ff76531d16872ab5815b347820026e8f23bb483",
+  "image_sha256": "160e0564033ab914913b49ab2ed26962c69707be65241feb911474d22156be82",
+  "initramfs_sha256": "fb74297bb8b54262f8018c78c962b003e2b6e23bfd490cc6d91228a0265000f0"
+}
