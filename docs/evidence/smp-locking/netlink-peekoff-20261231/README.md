@@ -34,7 +34,9 @@ and state after faults. The `0x5a`-filled get buffer remains `0x5a5a5a5a`
   debug and release. Net-core Clippy and rustfmt checks pass.
 - Build job `ea502f781850` exited 0 and produced image
   `1bd6a53d3a1ebe48937307c1e3271adce4f4098079629f5eeea318d3236e5ea0`;
-  `verify.log.gz` records successful `xtask verify`. The complete normalized
+  `verify.log.gz` records successful `xtask verify`. Supplemental build evidence
+  validation is preserved in `build-validation.txt` and `build-validation.meta`.
+  The complete normalized
   reference/candidate transcript is **DIFF-PASS** at 9,208 bytes per side.
 - Workspace job `d4a607dd6e04` passed **2,373 tests** across 392 result groups
   with zero failures or ignored cases and `Exit 0`; its header matches the four
