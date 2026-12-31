@@ -1,0 +1,7 @@
+candidate_image_sha256=7e774af824ef32fcf3a52dded25b236a4cdce2a6aebd3e92c0504c662acd257f
+probes_norandmaps=DIFF-PASS at_secure=0
+probes_setuid=targeted DIFF-PASS at_secure=1; open AT_EUID reference=1000 candidate=0
+probes_setgid=targeted DIFF-PASS at_secure=1; open AT_EGID reference=1000 candidate=0
+probes_no_group_exec=DIFF-PASS at_secure=0
+image_metadata_mismatches=[]
+runner_completion_failures=[]

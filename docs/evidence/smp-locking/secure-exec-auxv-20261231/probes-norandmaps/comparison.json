@@ -1,0 +1,15 @@
+{
+  "verdict": "DIFF-PASS for producer-backed auxv including AT_SECURE",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 0,
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}

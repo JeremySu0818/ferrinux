@@ -1,0 +1,16 @@
+matrix_job=0b9c02e32727
+exit=0
+comparisons=20
+all_verdicts=DIFF-PASS
+hard_check_failures=0
+final_logs=8
+completion_markers=8
+model_sentinels=0
+metadata_qemu_exit_99=8
+image_sha256=7e774af824ef32fcf3a52dded25b236a4cdce2a6aebd3e92c0504c662acd257f
+image_metadata_mismatches=0
+reg512_attempts=2
+flag2048_attempts=2
+retries=PIT-fail attempt 1 on reg512 and flag2048; both reached model on attempt 2
+other_attempts=1
+strict_inspection_errors=[]

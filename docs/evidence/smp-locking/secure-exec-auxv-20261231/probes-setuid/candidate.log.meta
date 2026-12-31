@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (7e774af824ef32fcf3a52dded25b236a4cdce2a6aebd3e92c0504c662acd257f)
+# initramfs: /tmp/opencode/auxv-probe-setuid-norandmaps.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 norandmaps
+# marker: AUXPTR 
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T12:17:35+00:00

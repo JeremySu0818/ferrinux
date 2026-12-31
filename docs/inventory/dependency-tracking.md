@@ -202,6 +202,15 @@ control also passed. Full panic
   backtrace, non-System-IO/PCI reset-register producers, EFI/BIOS restart, and
   `reboot=` modes remain open; `smp` stays `recheck`. Evidence:
   `docs/evidence/smp-locking/overflow-termination-20261231/`.
+  The secure-exec auxv follow-up on image `7e774af8…` adds the bounded newc
+  `AT_SECURE` producer and live ordinary/set-ID/no-group-execute evidence.
+  Workspace job `d8faf4cb…` passed 2,568 tests; ordinary entries match with
+  `AT_SECURE=0`, and set-ID controls match `AT_SECURE=1` while retaining the
+  open `AT_EUID`/`AT_EGID` exec-credential mismatches. Q35 matrix job
+  `0b9c02e32727` passed 20/20 (`reg512` and `flag2048` each reached the model
+  on attempt 2 after one PIT retry); VDSO, CRNG, stack randomization, file
+  capabilities, other LSM transitions, and `smp` remain open. Evidence:
+  `docs/evidence/smp-locking/secure-exec-auxv-20261231/`.
   The early-loglevel follow-up on replay image `91e07a19…` adds the signed
   early state producer and live console configuration. Workspace job
   `1c08538c6663` passed 2,554 tests; Q35 matrix `aabb1f3df00e` passed 20/20

@@ -1,0 +1,23 @@
+{
+  "id": "aec375caa7a8",
+  "state": "passed",
+  "started": 1798719089.161774,
+  "head": "e37b89b624796974bf92623e1c03d6de93090383",
+  "snapshot": "live",
+  "why": "Build secure-exec auxv candidate",
+  "work": "Prepare the live AT_SECURE differential and remaining auxv controls",
+  "resume": "Inspect build exit, image hash, and AT_SECURE producer evidence before workspace and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone secure-exec-auxv-20261231 --record /tmp/opencode/secure-exec-auxv-build-record.json",
+  "log": "/tmp/opencode/secure-exec-auxv-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2486181,
+  "exit": 0,
+  "ended": 1798719106.7560139,
+  "delivered_at": 1798719106.9238882
+}

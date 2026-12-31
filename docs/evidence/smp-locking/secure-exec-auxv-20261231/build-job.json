@@ -1,0 +1,23 @@
+{
+  "id": "f3576e671e6a",
+  "state": "passed",
+  "started": 1798719424.0062778,
+  "head": "e37b89b624796974bf92623e1c03d6de93090383",
+  "snapshot": "live",
+  "why": "Build setgid-corrected secure-exec candidate",
+  "work": "Recheck ordinary and set-ID auxv producers after the S_ISGID/S_IXGRP fix",
+  "resume": "Inspect corrected build, image hash, and all affected gates before final commit",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone secure-exec-auxv-setgid-fix-20261231 --record /tmp/opencode/secure-exec-setgid-fix-build-record.json",
+  "log": "/tmp/opencode/secure-exec-setgid-fix-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2514723,
+  "exit": 0,
+  "ended": 1798719435.4395642,
+  "delivered_at": 1798719435.5446234
+}

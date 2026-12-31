@@ -1,0 +1,21 @@
+{
+  "verdict": "targeted DIFF-PASS for AT_SECURE; exec credential transition remains open",
+  "reference_entries_filtered": 20,
+  "candidate_entries": 20,
+  "at_secure": 1,
+  "open_credential": {
+    "key": "AT_EUID",
+    "reference": 1000,
+    "candidate": 0
+  },
+  "open_scalar_differences": [
+    12
+  ],
+  "missing_producers_left_open": [
+    25,
+    33
+  ],
+  "scalar_values_except_open_credential_match": true,
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}

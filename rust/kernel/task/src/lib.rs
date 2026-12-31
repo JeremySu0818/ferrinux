@@ -44,6 +44,7 @@ use rcu::reader;
 use rcu::slot::{Guard, Slot};
 
 pub mod credential;
+pub mod exec;
 
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
 /// `B <n>` boot takes 1..=NUM_TASKS.

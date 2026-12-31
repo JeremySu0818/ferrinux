@@ -1,0 +1,16 @@
+matrix_job=c020ab8502c2
+exit=0
+comparisons=20
+all_verdicts=DIFF-PASS
+hard_check_failures=0
+final_logs=8
+completion_markers=8
+model_sentinels=0
+metadata_qemu_exit_99=8
+image_sha256=38c40fcb7906d2f929d0427abcd24c34cd55be504e9293c4ab06de9dff4a7284
+image_metadata_mismatches=0
+flag512_attempts=2
+flag512_retry=PIT-fail attempt 1; attempt 2 reached model
+other_attempts=1
+strict_inspection_errors=[]
+status=superseded by the S_ISGID/S_IXGRP predicate correction

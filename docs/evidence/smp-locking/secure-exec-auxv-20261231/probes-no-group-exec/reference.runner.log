@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/auxv-probe-no-group-exec-norandmaps.cpio.gz
+[run_kernel] log:       /tmp/opencode/secure-exec-setgid-fix-no-group-exec/raw/reference-20261231T121752Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

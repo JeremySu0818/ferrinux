@@ -41786,9 +41786,12 @@ fn mark_readonly() {
 }
 
 /// Collect the initial-stack metadata from the live boot producers. Missing
-/// VDSO, secure-exec, CRNG, and stack-randomization producers stay absent;
-/// no value is synthesized for those entries.
-fn f_initial_stack_aux<'a>(init_path: &'a [u8]) -> fs_binfmt_elf::StackAux<'a> {
+/// VDSO, CRNG, and stack-randomization producers stay absent; secure-exec is
+/// computed from the newc file metadata and current task security state.
+fn f_initial_stack_aux<'a>(
+    init_path: &'a [u8],
+    file: &kernel_firmware::FwFile,
+) -> fs_binfmt_elf::StackAux<'a> {
     // SAFETY: the CPU capability producer runs before init exec. A missing
     // producer is a boot invariant failure, not a zero-capability result.
     if !unsafe { core::ptr::addr_of!(F_CPU_PRODUCER_READY).read() } {
@@ -41812,6 +41815,10 @@ fn f_initial_stack_aux<'a>(init_path: &'a [u8]) -> fs_binfmt_elf::StackAux<'a> {
     } else {
         0
     };
+    let secure = task::exec::secure_exec_initramfs(
+        &cred,
+        task::exec::ExecFile::new(file.mode, file.uid, file.gid),
+    );
     fs_binfmt_elf::StackAux {
         exec_fn: Some(fs_binfmt_elf::StackString::whole(init_path)),
         base_platform: None, // x86-64 ELF_BASE_PLATFORM defaults to NULL
@@ -41828,7 +41835,7 @@ fn f_initial_stack_aux<'a>(init_path: &'a [u8]) -> fs_binfmt_elf::StackAux<'a> {
         euid: Some(u64::from(cred.euid)),
         gid: Some(u64::from(cred.gid)),
         egid: Some(u64::from(cred.egid)),
-        secure: None,                          // secure-exec producer remains open
+        secure: Some(secure),
         rseq: Some(fs_binfmt_elf::rseq_aux()), // pinned CONFIG_RSEQ=y
         execfd: None,
         stack_random_offset: 0, // no real stack-randomization producer yet
@@ -41956,7 +41963,7 @@ fn exec_init_file<'a>(
         envp[envc] = fs_binfmt_elf::StackString::new(option.param, option.value);
         envc += 1;
     }
-    let aux = f_initial_stack_aux(init_path);
+    let aux = f_initial_stack_aux(init_path, &file);
     let rsp = match fs_binfmt_elf::build_initial_stack_with_aux(
         stack_slice,
         USER_STACK_TOP,

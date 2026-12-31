@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/auxv-probe-setgid-norandmaps.cpio.gz
+[run_kernel] log:       /tmp/opencode/secure-exec-setgid-fix-setgid/raw/candidate-20261231T121740Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

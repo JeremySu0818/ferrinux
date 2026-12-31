@@ -560,12 +560,12 @@ evidence = ["docs/evidence/smp-locking/overflow-termination-20261231/"]
 
 [[unit]]
 id = "init-stack-auxv"
-upstream = ["fs/binfmt_elf.c:164-360 (create_elf_tables string order, arch alignment, and auxv sequence)", "fs/exec.c:1971-2014 (kernel_execve filename/envp/argv copy order)", "arch/x86/include/asm/elf.h:219-249,329-335 (x86-64 platform, HWCAP, and architecture auxv)", "include/uapi/linux/rseq.h:102-208 and include/linux/rseq.h:163-173 (rseq layout and allocation alignment)"]
-symbols = ["create_elf_tables", "build_initial_stack_with_aux", "f_initial_stack_aux", "rseq_aux"]
-rust = ["rust/fs/binfmt-elf/src/lib.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f_initial_stack_aux and exec_init_file)"]
-status = "partial-model (19 producer-backed auxv entries and filename/platform strings are verified; VDSO, secure-exec, CRNG bytes, and nonzero stack randomization remain open)"
+upstream = ["fs/binfmt_elf.c:164-360 (create_elf_tables string order, arch alignment, and auxv sequence)", "fs/exec.c:1513-1527,1846-1870,1971-2014 (bprm allocation, security hook, and kernel_execve copy order)", "security/commoncap.c:930-1008 (set-ID and privilege-gain secureexec predicate)", "arch/x86/include/asm/elf.h:219-249,329-335 (x86-64 platform, HWCAP, and architecture auxv)", "include/uapi/linux/rseq.h:102-208 and include/linux/rseq.h:163-173 (rseq layout and allocation alignment)"]
+symbols = ["create_elf_tables", "build_initial_stack_with_aux", "f_initial_stack_aux", "rseq_aux", "secure_exec_initramfs"]
+rust = ["rust/fs/binfmt-elf/src/lib.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "rust/kernel/task/src/exec.rs", "rust/kernel/task/tests/exec_security.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f_initial_stack_aux and exec_init_file)"]
+status = "partial-model (19 producer-backed auxv entries plus the bounded newc AT_SECURE producer are verified; VDSO, CRNG bytes, stack randomization, file capabilities, other LSM transitions, and the AT_EUID exec-credential transition remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_RSEQ"]
-evidence = ["docs/evidence/smp-locking/init-stack-auxv-20261231/"]
+evidence = ["docs/evidence/smp-locking/init-stack-auxv-20261231/", "docs/evidence/smp-locking/secure-exec-auxv-20261231/"]
 
 [[unit]]
 id = "early-loglevel"
