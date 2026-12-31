@@ -1,0 +1,9 @@
+# supplemental review of historical workspace job 19db0c771fe4; unknown locally
+# no job polling, retry, rerun, or acknowledgement was performed
+# raw log: docs/evidence/smp-locking/netlink-sndbuf-20261231/RUN-workspace.log.gz
+# base: d36b8029e121564e895befc2cf73b27df172f05b
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# workspace log sha256: ade2a4c7bc4c0a3b197bff83fe795e08aa9e99fabd75b75bbd9e993b826935f5
+# input records: RUN-workspace.log.gz header matches workspace-inputs.txt exactly
+# observations: 392 result groups; 2372 passed; 0 failed; 0 ignored; Exit 0
+# result: WORKSPACE-EVIDENCE-VALIDATE-PASS
