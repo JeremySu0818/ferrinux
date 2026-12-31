@@ -16,7 +16,7 @@ The bounded SO_DEVMEM_LINEAR/SO_DEVMEM_DMABUF image `7aacb8bc9397…` passes
 `xtask verify`; workspace exercise passed 2,406 tests; live DIFF-PASS is 363
 bytes per side; matrix passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/netlink-devmem-unsupported-20261231/`; timeout probe:
-`docs/evidence/smp-locking/timeout-producer-20261231/`. Kobject follow-up requires real kernfs name/lifetime storage; no kobject refcount substitution.
+`docs/evidence/smp-locking/timeout-producer-20261231/`. Kobject matrix revalidated 20/20; kernfs name/lifetime storage remains open; no refcount substitution.
 SO_RCVTIMEO/SO_SNDTIMEO negative-second logging remains blocked: the task
 model has PID but no comm/exec producer, and net_ratelimit lacks persistent
 state, jiffies, and locking. The credential audit also found only test/model
