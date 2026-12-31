@@ -1,0 +1,23 @@
+{
+  "id": "65479d20c949",
+  "state": "passed",
+  "started": 1798694307.2551978,
+  "head": "adcd4dd303d35b6af97da261b88132c3127373c0",
+  "snapshot": "live",
+  "why": "Run PCI PIIX4 res_a error workspace gate",
+  "work": "Prepare the pinned res_a differential record and ICH control analysis while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-piix4-res-a-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1721637,
+  "exit": 0,
+  "ended": 1798694317.8085804,
+  "delivered_at": 1798694317.9633417
+}

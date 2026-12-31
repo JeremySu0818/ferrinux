@@ -1870,10 +1870,9 @@ fn quirk_piix4_acpi(
         PCI_BRIDGE_RESOURCES + 1,
         b"PIIX4 SMB",
     );
-    let (rc, res_a) = cfg_read(t, io, bus as u32, devfn as u32, 0x5c, 4);
-    if rc != 0 {
-        return;
-    }
+    let (_, res_a) = cfg_read(t, io, bus as u32, devfn as u32, 0x5c, 4);
+    // quirk_piix4_acpi ignores the read result; the wrapper's all-ones
+    // response enables the device-12 and device-13 legs as in the pinned path.
     piix4_io_quirk(
         o,
         t,
@@ -3134,6 +3133,91 @@ mod tests {
                 _ => None,
             });
         (table.nprints(), last)
+    }
+
+    fn piix4_acpi_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc140, 2) => 0x0600,
+            (0xc190, 2) => 0x0700,
+            (0xc160, 4) | (0xc164, 4) | (0xc168, 4) | (0xc170, 4) | (0xc178, 4) | (0xc17c, 4) => {
+                0x0077_0040
+            }
+            (0xc16c, 4) | (0xc174, 4) => 0x0010_0082,
+            _ => 0,
+        }
+    }
+
+    fn run_piix4_acpi_case(fault: bool) -> (usize, Vec<(Vec<u8>, u64, u64, bool)>) {
+        FAIL_READ.with(|cell| cell.set(if fault { (0x5c, 4) } else { (u32::MAX, 0) }));
+        let mut objects = PciObjects::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.vendor = 0x8086;
+        device.device = 0x7113;
+        device.class = 0x0601_0000;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        let mut tree = ResourceTree::NEW;
+        objects.wins[0] = tree.new_resource(0, 0xffff, b"PCI IO", resource::IORESOURCE_IO, 0);
+        objects.nwin = 1;
+        let io = PciIo {
+            rin: piix4_acpi_in,
+            rout: piix4_out,
+        };
+        pci_fixup_device_header(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let prints = table
+            .prints()
+            .iter()
+            .flatten()
+            .filter_map(|print| match print {
+                PciPrint::Piix4Resource {
+                    label,
+                    label_len,
+                    start,
+                    end,
+                    memory,
+                    ..
+                } => Some((label[..*label_len as usize].to_vec(), *start, *end, *memory)),
+                _ => None,
+            })
+            .collect();
+        (objects.fixups_run, prints)
+    }
+
+    #[test]
+    fn piix4_acpi_res_a_read_error_preserves_devres_walk() {
+        let normal = run_piix4_acpi_case(false);
+        let error = run_piix4_acpi_case(true);
+        assert_eq!((normal.0, error.0), (1, 1));
+        assert_eq!(
+            normal.1,
+            Vec::from([
+                (b"PIIX4 devres B".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres C".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres I".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres J".to_vec(), 0x40, 0x47, false),
+            ])
+        );
+        assert_eq!(
+            error.1,
+            Vec::from([
+                (b"PIIX4 devres B".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres C".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres E".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres F".to_vec(), 0x10_0000, 0x13_ffff, true),
+                (b"PIIX4 devres G".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres H".to_vec(), 0x10_0000, 0x13_ffff, true),
+                (b"PIIX4 devres I".to_vec(), 0x40, 0x47, false),
+                (b"PIIX4 devres J".to_vec(), 0x40, 0x47, false),
+            ])
+        );
     }
 
     #[test]

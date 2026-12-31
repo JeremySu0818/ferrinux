@@ -1,0 +1,39 @@
+{
+  "verdict": "DIFF-PASS for the pinned PIIX4 res_a read-error continuation",
+  "reference": {
+    "kind": "controlled pinned Linux v7.3.9 Q35 gdb probe with PIIX4 ID injection",
+    "job": "c18766b31bf4",
+    "job_exit": 4,
+    "job_exit_reason": "intentional GDB kill after capturing the sequence; not a passing reference suite",
+    "log": "reference-gdb.log",
+    "script": "reference-gdb.script",
+    "id_injected": "0x71138086",
+    "res_a_read_error": true,
+    "sequence": [
+      {"name": "PIIX4 devres B", "start": "0x40", "end": "0x47", "memory": false},
+      {"name": "PIIX4 devres C", "start": "0x40", "end": "0x47", "memory": false},
+      {"name": "PIIX4 devres E", "start": "0x40", "end": "0x47", "memory": false},
+      {"name": "PIIX4 devres F", "start": "0x100000", "end": "0x13ffff", "memory": true},
+      {"name": "PIIX4 devres G", "start": "0x40", "end": "0x47", "memory": false},
+      {"name": "PIIX4 devres H", "start": "0x100000", "end": "0x13ffff", "memory": true},
+      {"name": "PIIX4 devres I", "start": "0x40", "end": "0x47", "memory": false},
+      {"name": "PIIX4 devres J", "start": "0x40", "end": "0x47", "memory": false}
+    ]
+  },
+  "rust": {
+    "kind": "host regression through pci_fixup_device_header and quirk_piix4_acpi",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal_sequence": ["PIIX4 devres B", "PIIX4 devres C", "PIIX4 devres I", "PIIX4 devres J"],
+    "error_sequence": ["PIIX4 devres B", "PIIX4 devres C", "PIIX4 devres E", "PIIX4 devres F", "PIIX4 devres G", "PIIX4 devres H", "PIIX4 devres I", "PIIX4 devres J"],
+    "before_error_sequence": []
+  },
+  "image_sha256": "6886ca01b59e2b23f17cacb729918c3859397121f88a1a4130bc4330473586d6",
+  "workspace_job": "65479d20c949",
+  "workspace_passed": 2487,
+  "workspace_groups": 409,
+  "matrix_job": "3be976c40c3f",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "Only the quirk_piix4_acpi res_a read-error continuation is covered. The PIIX4 ID injection and deterministic devres inputs are explicit. ICH paths, other PCI config/header variants, general PCI parity, and a Rust VM fault-injection differential remain unclaimed."
+}

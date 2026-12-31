@@ -1,0 +1,44 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81945f20
+Breakpoint 2 at 0xffffffff81974390
+Breakpoint 3 at 0xffffffff81945f20
+Breakpoint 4 at 0xffffffff81945f20
+Breakpoint 5 at 0xffffffff81241990
+[Switching to thread 3 (Thread 1.3)]
+PCI_ID_READ injected-PIIX4
+PIIX4_ACPI entered devfn=0xf8
+PIIX4_RES_A_READ forced-error
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres B base=0x40 end=0x47
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres C base=0x40 end=0x47
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres E base=0x40 end=0x47
+PCI_INFO fmt=%s MMIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres F base=0x100000 end=0x13ffff
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres G base=0x40 end=0x47
+PCI_INFO fmt=%s MMIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres H base=0x100000 end=0x13ffff
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres I base=0x40 end=0x47
+PCI_INFO fmt=%s PIO at %04x-%04x
+
+PCI_INFO name=PIIX4 devres J base=0x40 end=0x47
+[Inferior 1 (process 1) killed]
+/tmp/opencode/pci-piix4-res-a-reference.gdb:63: Error in sourced command file:
+The program is not being run.

@@ -16,8 +16,8 @@ post-initial transition lines match, while the initial `7881`/`8030`
 geometry DIFF-FAIL remains open. Evidence:
 `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-PCI/initramfs: `adc4d57a…`; PIIX4 `292b8297…`
-`f7c192fea3eb` 2,487; Q35 `1a5d22ae8803` 20/20 (no retries).
+PCI/initramfs `adc4d57a…`; res_a `6886ca01…`; workspace `65479d20c949`
+(2,487); Q35 `3be976c40c3f` 20/20 (no retries).
 Credentials/routes WIP: setregid `bc6feb26…`, setreuid
 `13776c26…`, route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user
 namespaces, runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP,

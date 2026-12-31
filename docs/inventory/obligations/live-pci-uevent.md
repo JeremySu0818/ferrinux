@@ -88,9 +88,15 @@ I/O error range and the corresponding memory-error range. Workspace job
 `f7c192fea3eb` passed 2,487 tests, and final Q35 matrix job `1a5d22ae8803`
 passed 20/20 with no retries. Evidence: `docs/evidence/smp-locking/pci-piix4-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, the
-`quirk_piix4_acpi` `res_a` path, ICH paths, other configuration-read error
-variants, CPU/auxiliary and multi-ID
+PIIX4 `res_a` follow-up: `quirk_piix4_acpi` now ignores its `0x5c` dword read
+result like the pinned path. A controlled ID-injected reference probe emitted
+all eight devres prints after the forced error; the Rust dispatch regression
+matches their order and ranges. Image `6886ca01…`, workspace job `65479d20c949`
+(2,487 tests), and final Q35 matrix job `3be976c40c3f` (20/20, no retries).
+Evidence: `docs/evidence/smp-locking/pci-piix4-res-a-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, ICH paths,
+other configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,
