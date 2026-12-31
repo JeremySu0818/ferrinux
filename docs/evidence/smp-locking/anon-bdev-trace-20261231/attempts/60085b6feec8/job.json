@@ -1,0 +1,23 @@
+{
+  "id": "60085b6feec8",
+  "state": "failed",
+  "started": 1798701605.7149076,
+  "head": "e0af597446c3d4c83737afd676be8f1de4056bd0",
+  "snapshot": "live",
+  "why": "Check GDB attach without resume",
+  "work": "Boot a paused VM and inspect registers without continuing",
+  "resume": "Determine whether target attach resumes the guest before breakpoints",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/gdb-paused-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/stat-full.cpio --tag gdb-paused --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/gdb-paused-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1950744,
+  "exit": 4,
+  "ended": 1798701606.5747788,
+  "delivered_at": 1798701606.6936934
+}

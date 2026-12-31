@@ -14,6 +14,10 @@ Ctime `7ddb22fa…`: workspace `09fdfbe53dc1` (2515), Q35 `ddda47942cd9`
 block, and live-ctime differentials pass with timing tolerance. `dev`, write
 modes, and general rootfs parity remain open; evidence:
 `docs/evidence/smp-locking/initramfs-ctime-20261231/README.md`.
+Anonymous-bdev trace `docs/evidence/smp-locking/anon-bdev-trace-20261231/` records
+reference mount-order `rootfs` `dev=3`; Rust still reports `dev=0` because the
+real superblock/mount/anonymous-bdev producers are missing. Next is a real
+allocator/mount producer or another bounded VFS gap, not a hard-coded `dev=3`.
 
 Credentials/routes remain partial. Open: user namespaces, runtime NPROC/sysctl,
 route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names,

@@ -1,0 +1,23 @@
+{
+  "id": "2aedc3517bd5",
+  "state": "passed",
+  "started": 1798701512.4678407,
+  "head": "e0af597446c3d4c83737afd676be8f1de4056bd0",
+  "snapshot": "live",
+  "why": "Trace anonymous bdev allocations",
+  "work": "Boot the pinned kernel paused for get_anon_bdev tracing",
+  "resume": "Inspect allocation backtraces and return values, then stop the disposable trace VM",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/stat-full.cpio --tag anon-bdev-trace --timeout 45 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/anon-bdev-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1948885,
+  "exit": 0,
+  "ended": 1798701538.639231,
+  "delivered_at": 1798701538.7479873
+}

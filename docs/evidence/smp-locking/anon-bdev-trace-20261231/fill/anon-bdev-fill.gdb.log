@@ -1,0 +1,56 @@
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.archlinux.org>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835cc900
+Breakpoint 2 at 0xffffffff8170fb40
+Breakpoint 3 at 0xffffffff815fa520
+Breakpoint 4 at 0xffffffff8164c2f0
+Breakpoint 5 at 0xffffffff814ead30
+
+START_KERNEL
+
+SHMEM dev=1 sb=0xffff888003dcd800
+0xffffffff82ceb316:	"tmpfs"
+#0  0xffffffff814ead30 in shmem_fill_super ()
+#1  0xffffffff815980b9 in get_tree_nodev ()
+#2  0xffff888003cc59c0 in ?? ()
+#3  0x0000000000000000 in ?? ()
+
+NULLFS dev=2 sb=0xffff888003dcd000
+0xffffffff82cc04b9:	"nullfs"
+#0  0xffffffff815fa520 in nullfs_fs_fill_super ()
+#1  0xffffffff815980b9 in get_tree_nodev ()
+#2  0xffff888003cc59c0 in ?? ()
+#3  0x0000000000000000 in ?? ()
+
+SHMEM dev=3 sb=0xffff888003dcc800
+0xffffffff82cc04cd:	"rootfs"
+#0  0xffffffff814ead30 in shmem_fill_super ()
+#1  0xffffffff815980b9 in get_tree_nodev ()
+#2  0xffff888003cc59c0 in ?? ()
+#3  0x0000000000000000 in ?? ()
+
+NULLFS dev=4 sb=0xffff888003dcc000
+0xffffffff82cc04b9:	"nullfs"
+#0  0xffffffff815fa520 in nullfs_fs_fill_super ()
+#1  0xffffffff815980b9 in get_tree_nodev ()
+#2  0xffff888003cc59c0 in ?? ()
+#3  0x0000000000000000 in ?? ()
+
+SHMEM dev=9 sb=0xffff888003dc8000
+0xffffffff82ceb313:	"devtmpfs"
+#0  0xffffffff814ead30 in shmem_fill_super ()
+#1  0xffffffff815980b9 in get_tree_nodev ()
+#2  0xffff888003d82000 in ?? ()
+#3  0xffffc90000013ede in ?? ()
+#4  0xffffffff81595567 in vfs_get_tree ()
+#5  0xffffc90000013ee3 in ?? ()
+#6  0xffff888003d82000 in ?? ()
+#7  0xffffffff82ceb313 in .LC10 ()
+[Inferior 1 (process 1) exited normally]
+(gdb) 

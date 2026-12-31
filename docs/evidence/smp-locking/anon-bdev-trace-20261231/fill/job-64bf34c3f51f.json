@@ -1,0 +1,23 @@
+{
+  "id": "64bf34c3f51f",
+  "state": "passed",
+  "started": 1798701776.8221962,
+  "head": "e0af597446c3d4c83737afd676be8f1de4056bd0",
+  "snapshot": "live",
+  "why": "Trace initramfs fill superblock",
+  "work": "Boot a paused VM and inspect ramfs and nullfs fill calls",
+  "resume": "Identify the initramfs device and its allocation order",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/anon-bdev-fill-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/stat-full.cpio --tag anon-bdev-fill --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/anon-bdev-fill-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1954596,
+  "exit": 0,
+  "ended": 1798701779.8274996,
+  "delivered_at": 1798701779.944837
+}
