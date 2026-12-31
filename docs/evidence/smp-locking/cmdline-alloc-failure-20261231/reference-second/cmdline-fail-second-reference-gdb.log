@@ -1,0 +1,6 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835ccb18
+Breakpoint 2 at 0xffffffff8360befe
+FAIL_SECOND saved=0xffff88807ffd5a40 saved_len=0 static=0
+[Inferior 1 (process 1) killed]

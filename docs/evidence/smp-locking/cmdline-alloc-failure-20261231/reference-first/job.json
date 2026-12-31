@@ -1,0 +1,23 @@
+{
+  "id": "fec368d31378",
+  "state": "failed",
+  "started": 1798711077.5232375,
+  "head": "9c88bea28db3babea86cc345c14c0e1e8df9dbc9",
+  "snapshot": "live",
+  "why": "Inject reference first saved-command-line allocation failure",
+  "work": "Run the reference first-failure GDB probe and inspect publication state",
+  "resume": "Compare with the candidate first-failure probe",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/cmdline-fail-first-reference sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag cmdline-fail-first-reference --timeout 30 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1262 -S'",
+  "log": "/tmp/opencode/cmdline-fail-first-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2281199,
+  "exit": 4,
+  "ended": 1798711080.7414732,
+  "delivered_at": 1798711080.8581283
+}

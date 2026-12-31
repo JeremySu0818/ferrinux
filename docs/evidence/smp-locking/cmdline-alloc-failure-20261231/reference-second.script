@@ -1,0 +1,20 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1263
+set $memblock = 0xffffffff836b07e0
+break *0xffffffff835ccb18
+commands
+  silent
+  set *(unsigned long*)($memblock+8) = 0x1000
+  continue
+end
+break *0xffffffff8360befe
+commands
+  silent
+  printf "FAIL_SECOND saved=%#lx saved_len=%lu static=%#lx\n", *(unsigned long*)0xffffffff82d1b028, *(unsigned long*)0xffffffff82d1b020, *(unsigned long*)0xffffffff838ad030
+  kill
+end
+continue

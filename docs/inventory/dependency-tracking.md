@@ -155,8 +155,9 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   consumers. Workspace job `27fda5d88bdb` passed 2,532 tests, build/verify
   `63c4f72f22ca` passed, and Q35 matrix `53d7834c3c71` passed 20/20 with no
   retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881 versus Rust
-  8029); allocation-failure induction and other direct zeropage consumers remain
-  open. Evidence: `docs/evidence/smp-locking/cmdline-alloc-20261231/`.
+  8029). First/second allocation-failure state witnesses are preserved in
+  `docs/evidence/smp-locking/cmdline-alloc-failure-20261231/`; other direct
+  zeropage consumers remain open. Evidence: `docs/evidence/smp-locking/cmdline-alloc-20261231/`.
   The initcall-blacklist follow-up on image `29137e8c…` replaces the fixed
   entry array with real per-token memblock nodes/strings and a persistent
   intrusive list. Workspace job `1fb507664a1e` passed 2,534 tests, build/verify

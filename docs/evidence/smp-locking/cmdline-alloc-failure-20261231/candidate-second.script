@@ -1,0 +1,20 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1261
+break *0x1059653
+commands
+  silent
+  set *(unsigned char*)($rsp+0x153d0) = 0
+  set $pc = 0x1059658
+  continue
+end
+break *0x102e030
+commands
+  silent
+  printf "FAIL_SECOND saved=%#lx saved_len=%lu static=%#lx static_len=%lu ready=%u\n", *(unsigned long*)0x137eec0, *(unsigned long*)0x137eec8, *(unsigned long*)0x137eed0, *(unsigned long*)0x137eed8, *(unsigned char*)0x137eee0
+  kill
+end
+continue

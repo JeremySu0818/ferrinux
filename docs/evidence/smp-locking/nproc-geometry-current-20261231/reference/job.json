@@ -1,0 +1,23 @@
+{
+  "id": "ae5ae591b7e4",
+  "state": "failed",
+  "started": 1798710927.4064865,
+  "head": "9c88bea28db3babea86cc345c14c0e1e8df9dbc9",
+  "snapshot": "live",
+  "why": "Capture current reference NPROC geometry",
+  "work": "Run the reference snapshot GDB script and inspect live producers",
+  "resume": "Compare the snapshot with the candidate",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/nproc-geometry-current-reference sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-geometry-current-reference --timeout 30 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr initcall_blacklist=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,' --extra-qemu '-gdb tcp::1257 -S'",
+  "log": "/tmp/opencode/nproc-geometry-current-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2279219,
+  "exit": 4,
+  "ended": 1798710929.760518,
+  "delivered_at": 1798710929.8709545
+}

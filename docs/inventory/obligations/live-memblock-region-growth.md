@@ -26,8 +26,13 @@ Evidence under `docs/evidence/smp-locking/memblock-region-growth-20261231/`:
   reference failure-branch state witness `a9681c9770dc`.
 
 The 64-token reference reports NPROC 7880 while the candidate reports 8029;
-that remains **DIFF-FAIL**. The reference serial failure-log attempt
-`10c23bc0e3da` is inconclusive and is not a differential pass.
+that remains **DIFF-FAIL**. Current snapshot probes in
+`docs/evidence/smp-locking/nproc-geometry-current-20261231/` show the reference
+reserving a larger full-kernel image extent while Rust reserves its actual
+smaller loaded image (`ferrinux_image_end == ferrinux_bss_end`). Copying that
+extent would be synthetic geometry and is not an accepted fix. The reference
+serial failure-log attempt `10c23bc0e3da` is inconclusive and is not a
+differential pass.
 
 Still open: slab-resident replacement arrays, post-buddy discard, full NUMA
 node assignment, general reservation geometry, the reference serial failure

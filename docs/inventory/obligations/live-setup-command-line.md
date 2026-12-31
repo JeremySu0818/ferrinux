@@ -16,8 +16,10 @@ NPROC probe remains DIFF-FAIL: reference `7881` versus Rust `8029`; the snapshot
 estimate is `0x7d778`, while the resulting limit is unchanged by the integer
 formula.
 
-Allocation failure was source-reviewed but not induced in Q35. Other direct
-zeropage consumers, exact NPROC/reservation geometry, other early producers,
-VT8237 RESUME_EARLY, and general VFS/SMP gates remain open.
+First- and second-allocation failure witnesses now confirm the publication
+ordering on both implementations; see `docs/evidence/smp-locking/cmdline-alloc-failure-20261231/`.
+They are intentional-kill state witnesses, not serial-log differentials. Other
+direct zeropage consumers, exact NPROC/reservation geometry, other early
+producers, VT8237 RESUME_EARLY, and general VFS/SMP gates remain open.
 
 Evidence: [command-line milestone](../../evidence/smp-locking/cmdline-alloc-20261231/README.md).
