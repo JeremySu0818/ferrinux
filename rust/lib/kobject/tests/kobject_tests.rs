@@ -557,3 +557,24 @@ fn sysfs_link_names_use_c_strings_and_dynamic_storage() {
     t.sysfs_remove_link(parent, &with_nul);
     assert_eq!(t.nlinks, 0);
 }
+
+#[test]
+fn sysfs_remove_link_ignores_unused_zero_slots() {
+    let mut t = table();
+    // Unused tail slots hold LinkRec::ZERO (from == NIL, empty name); removing
+    // a missing empty root link must be a no-op rather than matching them.
+    t.sysfs_remove_link(NIL, b"");
+    t.sysfs_remove_link(NIL, b"\0ignored");
+    assert_eq!(t.nlinks, 0);
+
+    let target = t.kobject_create_and_add(b"target", NIL);
+    assert_eq!(t.sysfs_create_link(NIL, target, b"root"), 0);
+    t.sysfs_remove_link(NIL, b"");
+    t.sysfs_remove_link(NIL, b"\0ignored");
+    assert_eq!(t.nlinks, 1);
+    assert_eq!(t.links_of(NIL).next().unwrap().name_bytes(), b"root");
+
+    // Control: removing the actual live root link still succeeds.
+    t.sysfs_remove_link(NIL, b"root");
+    assert_eq!(t.nlinks, 0);
+}

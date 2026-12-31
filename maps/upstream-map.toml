@@ -1434,3 +1434,12 @@ rust = ["rust/drivers/net/ethernet/intel/src/lib.rs (pcie_link_width, PCI_EXP_LN
 status = "partial-model (pcie_link_width enforces PCI_STATUS_CAP_LIST, config-read error propagation, PCI_STD_HEADER_SIZEOF/4-byte alignment, 0xff termination, PCI_FIND_CAP_TTL=48 cycle bound, and FIELD_GET(0x03f0) NLW extraction. CardBus start, dynamic link-speed formatting, EEPROM PBA and full NIC TX/RX/IRQ remain open)"
 kconfig = ["CONFIG_PCI", "CONFIG_E1000E"]
 evidence = ["docs/evidence/smp-locking/e1000e-cap-walk-20261231/", "dist/build-record-e1000e-cap-walk-20261231.json"]
+
+[[unit]]
+id = "kobject-remove-link-bounds"
+upstream = ["fs/sysfs/symlink.c:146-156", "fs/kernfs/dir.c:1784-1809"]
+symbols = ["sysfs_remove_link", "kernfs_remove_by_name_ns"]
+rust = ["rust/lib/kobject/src/lib.rs (KobjectTable::sysfs_remove_link)", "rust/lib/kobject/tests/kobject_tests.rs"]
+status = "partial-model (sysfs_remove_link scans only active self.links[..self.nlinks] entries so unused LinkRec::ZERO tail slots cannot match empty root link names and panic. Full kernfs/sysfs backing and missing-parent WARN remain open)"
+kconfig = ["CONFIG_SYSFS"]
+evidence = ["docs/evidence/smp-locking/kobject-remove-link-bounds-20270101/", "dist/build-record-kobject-remove-link-bounds-20270101.json"]

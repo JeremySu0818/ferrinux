@@ -196,7 +196,9 @@
         "docs/evidence/smp-locking/fadt-gas-bounds-20261231/",
         "dist/build-record-fadt-gas-bounds-20261231.json",
         "docs/evidence/smp-locking/e1000e-cap-walk-20261231/",
-        "dist/build-record-e1000e-cap-walk-20261231.json"
+        "dist/build-record-e1000e-cap-walk-20261231.json",
+        "docs/evidence/smp-locking/kobject-remove-link-bounds-20270101/",
+        "dist/build-record-kobject-remove-link-bounds-20270101.json"
       ]
     },
     "fs": {

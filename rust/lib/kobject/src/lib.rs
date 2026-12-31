@@ -1039,8 +1039,7 @@ impl KobjectTable {
     /// `sysfs_remove_link()` (fs/sysfs/link.c).
     pub fn sysfs_remove_link(&mut self, from: Kid, name: &[u8]) {
         let name = link_name(name);
-        if let Some(i) = self
-            .links
+        if let Some(i) = self.links[..self.nlinks]
             .iter()
             .position(|l| l.from == from && self.link_name_bytes(l) == name)
         {
