@@ -1,0 +1,31 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running unittests src/lib.rs (target/debug/deps/slub-01eabdc46c9db143)
+
+running 2 tests
+
+thread 'shared::tests::failed_shared_unlock_during_unwind_preserves_owner_and_preemption' (391181) panicked at mm/slub/src/shared.rs:1169:13:
+wrong-owner unwind
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'shared::tests::failed_shared_unlock_preserves_owner_and_preemption_for_recovery' (391182) panicked at mm/slub/src/shared.rs:1154:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+thread 'shared::tests::failed_shared_unlock_during_unwind_preserves_owner_and_preemption' (391181) panicked at mm/slub/src/shared.rs:1174:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+test shared::tests::failed_shared_unlock_preserves_owner_and_preemption_for_recovery ... FAILED
+test shared::tests::failed_shared_unlock_during_unwind_preserves_owner_and_preemption ... FAILED
+
+failures:
+
+failures:
+    shared::tests::failed_shared_unlock_during_unwind_preserves_owner_and_preemption
+    shared::tests::failed_shared_unlock_preserves_owner_and_preemption_for_recovery
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --lib`

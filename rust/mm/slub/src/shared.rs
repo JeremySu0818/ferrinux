@@ -247,6 +247,8 @@ impl Drop for ReadGuard<'_> {
 /// Owns one shared per-(cache, CPU) sheaf lock and its preemption bracket.
 /// Normal exits use `unlock` so an unlock error is not hidden; unwinding uses
 /// `Drop` to make a best-effort cleanup while the original panic is retained.
+/// A failed owner unlock leaves both the owner and preemption depth intact for
+/// explicit recovery. Preemption is released only after a successful unlock.
 struct SharedSheafLockGuard<'a> {
     lock: &'a CpuLock,
     cpu: &'a CpuState,
@@ -269,18 +271,19 @@ impl<'a> SharedSheafLockGuard<'a> {
     }
 
     fn unlock(mut self) -> Result<(), SlabError> {
-        self.active = false;
-        let result = self.lock.unlock_shared(self.owner);
+        self.lock.unlock_shared(self.owner)?;
         self.cpu.sub_preempt_depth();
-        result
+        self.active = false;
+        Ok(())
     }
 }
 
 impl Drop for SharedSheafLockGuard<'_> {
     fn drop(&mut self) {
         if self.active {
-            let _ = self.lock.unlock_shared(self.owner);
-            self.cpu.sub_preempt_depth();
+            if self.lock.unlock_shared(self.owner).is_ok() {
+                self.cpu.sub_preempt_depth();
+            }
             self.active = false;
         }
     }
@@ -1121,5 +1124,61 @@ impl<'a> SharedSlub<'a> {
         // SAFETY: `_guard` holds the shared state/model lock for this access.
         let state = unsafe { &*self.state.get() };
         state.deferred[state.current_cpu].sheaf_pending_len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use super::*;
+    use crate::lock::UNLOCKED_OWNER;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn successful_shared_unlock_releases_owner_and_preemption() {
+        let lock = CpuLock::new();
+        let cpu = CpuState::new();
+        let guard = SharedSheafLockGuard::acquire(&lock, &cpu, 0).unwrap();
+        guard.unlock().unwrap();
+        assert_eq!(lock.shared_owner(), UNLOCKED_OWNER);
+        assert_eq!(cpu.preempt_depth(), 0);
+    }
+
+    #[test]
+    fn failed_shared_unlock_preserves_owner_and_preemption_for_recovery() {
+        let lock = CpuLock::new();
+        let cpu = CpuState::new();
+        let mut guard = SharedSheafLockGuard::acquire(&lock, &cpu, 0).unwrap();
+        guard.owner = 1;
+
+        assert_eq!(guard.unlock(), Err(SlabError::LocalUnlockUnheld));
+        assert_eq!(lock.shared_owner(), 0);
+        assert_eq!(cpu.preempt_depth(), 1);
+
+        lock.unlock_shared(0).unwrap();
+        cpu.sub_preempt_depth();
+        assert_eq!(lock.shared_owner(), UNLOCKED_OWNER);
+        assert_eq!(cpu.preempt_depth(), 0);
+    }
+
+    #[test]
+    fn failed_shared_unlock_during_unwind_preserves_owner_and_preemption() {
+        let lock = CpuLock::new();
+        let cpu = CpuState::new();
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut guard = SharedSheafLockGuard::acquire(&lock, &cpu, 0).unwrap();
+            guard.owner = 1;
+            panic!("wrong-owner unwind");
+        }));
+
+        assert!(result.is_err());
+        assert_eq!(lock.shared_owner(), 0);
+        assert_eq!(cpu.preempt_depth(), 1);
+
+        lock.unlock_shared(0).unwrap();
+        cpu.sub_preempt_depth();
+        assert_eq!(lock.shared_owner(), UNLOCKED_OWNER);
+        assert_eq!(cpu.preempt_depth(), 0);
     }
 }

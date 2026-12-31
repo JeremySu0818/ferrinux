@@ -19,6 +19,23 @@ state, writer election sets a pending bit to stop new readers, and writer
 publication changes pending to writer only after the reader count reaches zero.
 The fast path remains concurrent; it is not replaced by a global mutex.
 
+## Wrong-owner unlock follow-up
+
+A focused audit found that `SharedSheafLockGuard::unlock` cleared `active` and
+decremented preemption even when `unlock_shared` failed. New wrong-owner and
+unwind regressions reproduced the resulting owner/depth mismatch. The guard now
+releases preemption only after a successful owner unlock; `Drop` retries the
+owner unlock and releases preemption only on success, leaving both intact for
+explicit recovery after a persistent failure. Both production call sites
+propagate the error. Focused debug/release tests pass 3/3, full SLUB debug and
+release suites pass 410/410 each, and debug workspace job `e0677dae2d1d` passed
+2,628 tests; release workspace job `96093a772e01` also passed 2,628 tests.
+The corrected payload builds and verifies as image `3cb55923…`; Q35 matrix job
+`15f68e55e514` passed **20/20 DIFF-PASS** with all boots on attempt 1. Payload
+target check passes with the same eight warnings; release Clippy retains the
+pre-existing `main.rs:41618` error. Evidence:
+`docs/evidence/smp-locking/shared-lock-unlock-20270101/`.
+
 ## Evidence and remaining gates
 
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/README.md`

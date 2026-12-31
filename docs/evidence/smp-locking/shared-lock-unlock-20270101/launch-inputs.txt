@@ -1,0 +1,5 @@
+Jobs c37829b5261a and 07d20e836ebc failed before test execution.
+Base 4bab01ff904e7fd5d8386c13f238ee73a529ad1d
+Staged rust/mm/slub/src/shared.rs blob 6b622f20314d13a76e635dcf1c8bd558fa3bd77e
+Commands used the repository-root workspace and failed with: package ID specification `slub` did not match any packages.
+Raw logs: launch-debug.log and launch-release.log. Relaunch uses --manifest-path rust/Cargo.toml.

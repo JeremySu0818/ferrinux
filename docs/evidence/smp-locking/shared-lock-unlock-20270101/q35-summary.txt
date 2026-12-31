@@ -1,0 +1,35 @@
+Job 15f68e55e514: passed, exit 0; 20/20 checks DIFF-PASS; failed=0.
+Base 4bab01ff904e7fd5d8386c13f238ee73a529ad1d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image 3cb559230594ffb51bd298c4c2a75201aa3c9912fc26a2b17d68519392c49915
+Staged :100644 100644 5ae7d98ea9e1051a0b342b1c42dbdc429f4fe133 6b622f20314d13a76e635dcf1c8bd558fa3bd77e M	rust/mm/slub/src/shared.rs
+Attempts (all attempt 1):
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+cmp-flag-2048-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-2048.log])
+cmp-flag-2048-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-2048-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-2048.log])
+cmp-flag-2048-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-256.log])
+cmp-flag-256-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-256-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-256.log])
+cmp-flag-256-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-4096-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-4096.log])
+cmp-flag-4096-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-4096-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-4096.log])
+cmp-flag-4096-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-512-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-512.log])
+cmp-flag-512-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-512-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-shared-lock-unlock-20270101/logs/flag-512.log])
+cmp-flag-512-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-reg-2048.txt: VERDICT: DIFF-PASS
+cmp-reg-256.txt: VERDICT: DIFF-PASS
+cmp-reg-4096.txt: VERDICT: DIFF-PASS
+cmp-reg-512.txt: VERDICT: DIFF-PASS

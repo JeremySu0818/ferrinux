@@ -1,0 +1,16 @@
+Base 4bab01ff904e7fd5d8386c13f238ee73a529ad1d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged rust/mm/slub/src/shared.rs blob 6b622f20314d13a76e635dcf1c8bd558fa3bd77e
+Unstaged rust/tools/tests changes: none
+
+Debug job 1ded2e2835f4: exit 0; 410 passed; 0 failed; 0 ignored; 33 result groups.
+Command cargo test --manifest-path rust/Cargo.toml --locked -p slub
+Raw log (archived): slub-debug-full.log.gz
+Raw log sha256 (uncompressed): c3339e2a9adf07de7028578c9c365446586a9e683b2ff28c74e3bbcc97df3205
+Debug archive sha256: 41906149b86b9d99ce255b0c988f49272a1d1e1190ec6b20f56e978f51025621
+
+Release job b64bf0e98883: exit 0; 410 passed; 0 failed; 0 ignored; 33 result groups.
+Command cargo test --manifest-path rust/Cargo.toml --locked --release -p slub
+Raw log (archived): slub-release-full.log.gz
+Raw log sha256 (uncompressed): ed9846bbf18765d2113455b9f89ffc348ff000b43ec55c71022d640a6cfeb9a1
+Release archive sha256: 454b70d95389ccb21e6f75a4671e9756df615df1c46b394d0e26218d36380059
