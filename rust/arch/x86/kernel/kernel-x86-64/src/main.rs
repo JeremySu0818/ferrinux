@@ -41155,49 +41155,44 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
 
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64 {
         let fd = fd as u32;
-        if fd == 1 || fd == 2 {
-            if count == 0 {
-                return 0;
+        let target = if fd == 1 || fd == 2 {
+            None
+        } else {
+            let Some((index, open)) = Self::file_at(fd) else {
+                return -i64::from(kernel_syscall::EBADF);
+            };
+            // Only O_WRONLY and O_RDWR grant write access.
+            if !matches!(open.flags & 3, 1 | 2) {
+                return -i64::from(kernel_syscall::EBADF);
             }
-            if !init_user_range(buf as usize, count) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // Raw serial output (no printk timestamp): the init's
-            // FERRINUX-INIT lines are plain userspace writes.
-            // SAFETY: user buffer in the checked supervisor alias; the init
-            // writes static string literals.
-            let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
-            for &c in bytes {
-                serial_putc(c);
-            }
-            return count as i64;
-        }
-        let (index, open) = match Self::file_at(fd) {
-            Some(value) => value,
-            None => return -i64::from(kernel_syscall::EBADF),
+            Some((index, open))
         };
-        // Only O_WRONLY and O_RDWR grant write access. Modes 0 and 3 are
-        // read-only for this producer, matching the pinned mode-3 probe.
-        if open.flags & 3 != 1 && open.flags & 3 != 2 {
-            return -i64::from(kernel_syscall::EBADF);
+        // vfs_write checks the original range even for an empty transfer.
+        if !access_ok(buf as usize, count) {
+            return -i64::from(kernel_syscall::EFAULT);
         }
         if count == 0 {
             return 0;
         }
+        let count = count.min(net_core::netlink::MAX_RW_COUNT);
         if !init_user_range(buf as usize, count) {
             return -i64::from(kernel_syscall::EFAULT);
         }
-        let count = count.min(net_core::netlink::MAX_RW_COUNT);
+        // SAFETY: the nonempty range is readable through its supervisor
+        // alias. Init is stopped and its pages are disjoint from the archive.
+        let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
+        let Some((index, open)) = target else {
+            for &c in bytes {
+                serial_putc(c);
+            }
+            return count as i64;
+        };
         let file = Self::current_file(&open);
         let pos = if open.flags & 0x400 != 0 {
             file.len
         } else {
             open.pos
         };
-        // SAFETY: the complete user extent was validated above. The init user
-        // mapping is disjoint from the kernel archive and metadata tables, and
-        // the stopped task cannot change it during this copy.
-        let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
         if let Err(error) = Self::write_data(file.inode_id, pos, bytes) {
             return error as i64;
         }

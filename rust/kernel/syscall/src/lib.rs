@@ -4,8 +4,8 @@
 //!
 //! - `read` (0), `open` (2), and `stat` (4): route to the sink's bounded
 //!   initramfs file producer; unimplemented sinks retain -ENOSYS.
-//! - `write` (1): fds 1/2 go to the serial console via
-//!   the sink; other fds → -EBADF.
+//! - `write` (1): the sink selects the console or an open initramfs file
+//!   and checks the descriptor before validating the user buffer.
 //! - `nanosleep` (35): validated `timespec` sleep through the sink's live
 //!   timer seam; unimplemented sinks retain -ENOSYS.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
@@ -195,7 +195,8 @@ pub fn build_utsname(out: &mut [u8; UTSNAME_SIZE]) {
 
 /// Host-side sink for syscall effects.
 pub trait SyscallSink {
-    /// Write `count` bytes from user `buf` to fd.
+    /// Write `count` bytes from user `buf` to fd. The address is unchecked,
+    /// including for zero-length writes. Validate it after resolving fd.
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64;
     /// Read a regular file into a user buffer and advance its file position.
     fn read(&mut self, _fd: u64, _buf: *mut u8, _count: usize) -> i64 {
@@ -431,13 +432,11 @@ pub fn dispatch_with_fallible_user_write(
         SYS_READ => sink.read(args[0], args[1] as *mut u8, args[2] as usize),
         SYS_OPEN => sink.open(args[0] as *const u8, args[1], args[2]),
         SYS_STAT => sink.stat(args[0] as *const u8, args[1] as *mut u8),
-        SYS_WRITE => {
-            let (fd, buf, count) = (args[0], args[1] as *const u8, args[2] as usize);
-            if buf.is_null() {
-                return -(EBADF as i64);
-            }
-            sink.write(fd, buf, count)
-        }
+        SYS_WRITE => sink.write(
+            u64::from(args[0] as u32),
+            args[1] as *const u8,
+            args[2] as usize,
+        ),
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
         SYS_CLOSE => sink.close(args[0]),
         SYS_SOCKET => sink.socket(args[0], args[1], args[2]),

@@ -1,5 +1,7 @@
 use kernel_syscall::*;
 
+static MESSAGE: &[u8] = b"hello\n";
+
 struct Sink {
     out: Vec<u8>,
     fds: Vec<u64>,
@@ -8,7 +10,15 @@ struct Sink {
 impl SyscallSink for Sink {
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64 {
         self.fds.push(fd);
-        let bytes = unsafe { core::slice::from_raw_parts(buf, count) };
+        if fd > 3 {
+            return -i64::from(EBADF);
+        }
+        if count == 0 {
+            return 0;
+        }
+        let Some(bytes) = MESSAGE.get(..count).filter(|_| buf == MESSAGE.as_ptr()) else {
+            return -i64::from(EFAULT);
+        };
         self.out.extend_from_slice(bytes);
         count as i64
     }
@@ -77,7 +87,7 @@ fn write_routes_to_sink() {
         out: Vec::new(),
         fds: Vec::new(),
     };
-    let msg = b"hello\n";
+    let msg = MESSAGE;
     let r = dispatch(
         SYS_WRITE,
         [1, msg.as_ptr() as u64, msg.len() as u64, 0, 0, 0],
@@ -98,16 +108,26 @@ fn write_routes_to_sink() {
         1
     );
     assert_eq!(sink.fds, [1, 3]);
-    assert_eq!(
-        dispatch(
-            SYS_WRITE,
-            [3, 0, 1, 0, 0, 0],
-            &mut sink,
-            &mut |_, _| {},
-            &mut iopl_out,
-        ),
-        -9
-    );
+    for (fd, count, want) in [
+        (3, 1, -i64::from(EFAULT)),
+        (1, 0, 0),
+        (0x1_0000_0002, 0, 0),
+        (4, 0, -i64::from(EBADF)),
+        (4, 1, -i64::from(EBADF)),
+    ] {
+        assert_eq!(
+            dispatch(
+                SYS_WRITE,
+                [fd, 0, count, 0, 0, 0],
+                &mut sink,
+                &mut |_, _| {},
+                &mut iopl_out,
+            ),
+            want
+        );
+    }
+    assert_eq!(sink.fds, [1, 3, 3, 1, 2, 4, 4]);
+    assert_eq!(sink.out, b"hello\nh");
 }
 
 #[test]
