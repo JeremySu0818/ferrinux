@@ -216,6 +216,41 @@ fn fail_name(table: &mut FwTable, name: InitramfsName) -> i32 {
     EINVAL
 }
 
+fn file_index(table: &FwTable, name: &[u8]) -> Option<usize> {
+    table.files[..table.n_files].iter().position(|entry| {
+        entry
+            .as_ref()
+            .is_some_and(|file| &file.name[..file.name_len] == name)
+    })
+}
+
+/// Remove a stale regular-file candidate when a later non-regular entry takes
+/// the same path. Hardlink identity is outside this bounded nlink == 1 path.
+fn remove_file(table: &mut FwTable, name: &[u8]) {
+    if let Some(index) = file_index(table, name) {
+        for i in index..table.n_files - 1 {
+            table.files[i] = table.files[i + 1];
+        }
+        table.files[table.n_files - 1] = None;
+        table.n_files -= 1;
+    }
+}
+
+/// Publish one regular file, replacing an existing same-name entry just as
+/// the pinned O_TRUNC open does. A replacement does not consume a new slot.
+fn store_file(table: &mut FwTable, file: FwFile) -> Result<(), i32> {
+    if let Some(index) = file_index(table, &file.name[..file.name_len]) {
+        table.files[index] = Some(file);
+        return Ok(());
+    }
+    if table.n_files >= FW_TABLE_MAX {
+        return Err(ENOSPC);
+    }
+    table.files[table.n_files] = Some(file);
+    table.n_files += 1;
+    Ok(())
+}
+
 fn parse_cpio_newc_with_boundary(
     data: &[u8],
     table: &mut FwTable,
@@ -277,6 +312,7 @@ fn parse_cpio_newc_with_boundary(
             };
         }
         let mode = fields[1];
+        let nlink = fields[4];
         let filesize = fields[6] as usize;
         let namesize = fields[11] as usize;
         let expected_csum = if crc_present { fields[12] } else { 0 };
@@ -337,16 +373,23 @@ fn parse_cpio_newc_with_boundary(
             if name.len() > 128 {
                 return Err(ENAMETOOLONG);
             }
-            if table.n_files >= FW_TABLE_MAX {
-                return Err(ENOSPC);
-            }
             let mut f = FwFile::empty();
             f.name[..name.len()].copy_from_slice(name);
             f.name_len = name.len();
             f.offset = data_start;
             f.len = filesize;
-            table.files[table.n_files] = Some(f);
-            table.n_files += 1;
+            if nlink == 1 {
+                store_file(table, f)?;
+            } else {
+                // Hardlink identity is not modeled in this milestone. Keep
+                // the previous bounded path explicit rather than claiming
+                // replacement semantics for hardlinked entries.
+                if table.n_files >= FW_TABLE_MAX {
+                    return Err(ENOSPC);
+                }
+                table.files[table.n_files] = Some(f);
+                table.n_files += 1;
+            }
             count += 1;
             if crc_present {
                 let actual_csum = data[data_start..data_end_unaligned]
@@ -359,6 +402,10 @@ fn parse_cpio_newc_with_boundary(
                     return Err(fail(table, InitramfsError::BadDataChecksum));
                 }
             }
+        } else if nlink == 1 {
+            // A later non-regular object removes a stale regular candidate
+            // at the same path. Hardlink type transitions remain open.
+            remove_file(table, name);
         }
         pos = data_end;
     }

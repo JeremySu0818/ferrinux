@@ -457,3 +457,34 @@ fn concatenated_archives_and_prefixed_trailer_name_are_distinguished() {
     assert_eq!(parse_cpio_newc(&prefixed, &mut prefixed_table), Ok(1));
     assert!(prefixed_table.find(b"TRAILER!!!").is_some());
 }
+
+#[test]
+fn duplicate_regular_entries_replace_and_type_changes_remove() {
+    let duplicate = build_archive(&[
+        (&b"./x"[..], REGULAR, b"first"),
+        (&b"./x"[..], REGULAR, b"second"),
+    ]);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&duplicate, &mut table), Ok(2));
+    assert_eq!(table.n_files, 1);
+    let file = table.find(b"x").unwrap();
+    assert_eq!(file.len, 6);
+    assert_eq!(&duplicate[file.offset..file.offset + file.len], b"second");
+
+    let removed = build_archive(&[(&b"./x"[..], REGULAR, b"first"), (&b"./x"[..], DIR, b"")]);
+    let mut removed_table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&removed, &mut removed_table), Ok(1));
+    assert_eq!(removed_table.n_files, 0);
+    assert!(removed_table.find(b"x").is_none());
+
+    let recreated = build_archive(&[
+        (&b"./x"[..], REGULAR, b"first"),
+        (&b"./x"[..], DIR, b""),
+        (&b"./x"[..], REGULAR, b"last"),
+    ]);
+    let mut recreated_table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&recreated, &mut recreated_table), Ok(2));
+    assert_eq!(recreated_table.n_files, 1);
+    let file = recreated_table.find(b"x").unwrap();
+    assert_eq!(&recreated[file.offset..file.offset + file.len], b"last");
+}

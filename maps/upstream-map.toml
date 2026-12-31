@@ -1217,5 +1217,14 @@ upstream = ["init/initramfs.c:370-460,474-580,721-743"]
 symbols = ["parse_cpio_newc", "unpack_initramfs", "TRAILER!!!", "mb45f_initramfs_keyring_workingset"]
 rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
 status = "partial-model — trailing data and concatenated archives resume the outer newc walk; image 316be2bc… passes eight targeted differentials plus two controls, workspace dbe6177ad153 (2495), and matrix 6882cacb36b3 (20/20)"
-deviations = ["Duplicate-name replacement, other malformed/truncated forms, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, and general initramfs parity remain open"]
+deviations = ["Hardlink/inode identity and nlink > 1 transitions, other malformed/truncated forms, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, and general initramfs parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-trailing-20261231/README.md", "docs/evidence/smp-locking/initramfs-trailing-20261231/differential.json", "docs/evidence/smp-locking/initramfs-trailing-20261231/matrix-final/"]
+
+[[unit]]
+id = "initramfs-duplicate-boundary"
+upstream = ["init/initramfs.c:355-420"]
+symbols = ["parse_cpio_newc", "FwTable::find", "store_file", "remove_file", "mb45f_initramfs_keyring_workingset"]
+rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model — nlink == 1 duplicate regular replacement and non-regular removal/re-creation are implemented; image 7d9e3fb3… passes raw/gzip duplicate-init differentials, workspace b0f3828b6e6d (2496), and matrix 2ab25c135fea (20/20)"
+deviations = ["Hardlink/inode identity and nlink > 1 transitions, other malformed/truncated forms, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, and general initramfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-duplicate-20261231/README.md", "docs/evidence/smp-locking/initramfs-duplicate-20261231/differential.json", "docs/evidence/smp-locking/initramfs-duplicate-20261231/matrix-final/"]

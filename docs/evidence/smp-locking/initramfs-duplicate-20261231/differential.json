@@ -1,0 +1,50 @@
+{
+  "verdict": "DIFF-PASS for raw and gzip duplicate-init replacement",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "image_sha256": "7d9e3fb39396cdc711c3a7fb58ac11081aa5a79786d8dcd5fb6ac586f979e64a",
+  "comparison": "Selected normalized initramfs diagnostics, Run /init, init markers, panic presence, and orderly shutdown; timestamps and build metadata are excluded.",
+  "groups": [
+    {
+      "name": "duplicate-init-raw",
+      "count": 1,
+      "reference_dir": "reference-raw/",
+      "rust_before_dir": "rust-before-raw/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH: second marker after fix; pre-fix first marker retained"
+    },
+    {
+      "name": "duplicate-init-gzip",
+      "count": 1,
+      "reference_dir": "reference-gzip/",
+      "rust_before_dir": "rust-before-gzip/",
+      "rust_dir": "rust-after-gzip/",
+      "result": "MATCH: second marker after fix; pre-fix first marker retained"
+    }
+  ],
+  "host_regressions": {
+    "test": "duplicate_regular_entries_replace_and_type_changes_remove",
+    "covers": ["same-name replacement", "non-regular removal", "later re-creation"]
+  },
+  "workspace": {
+    "job": "b0f3828b6e6d",
+    "passed": 2496,
+    "groups": 409,
+    "failed": 0,
+    "ignored": 0,
+    "staged_input_identity": true
+  },
+  "matrix": {
+    "job": "2ab25c135fea",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0,
+    "raw_dir": "matrix-final/"
+  },
+  "open_gaps": [
+    "Hardlink/inode identity and nlink > 1 duplicate/type transitions remain unimplemented.",
+    "Mid-body/partial-header truncation and zero-only/no-init panic behavior remain different.",
+    "Zero/oversized name_len, non-regular entries with bodies, and other malformed forms remain unverified.",
+    "Other compression formats, decompressor failures, and partial-output recovery remain fail-loud/open.",
+    "Full rootfs population and general initramfs/log parity remain open."
+  ]
+}

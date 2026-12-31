@@ -1,0 +1,7 @@
+Build (from the repository root):
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-duplicate-20261231 --record build-record-initramfs-duplicate-20261231.json
+
+Verify the immutable image:
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Image SHA-256: 7d9e3fb39396cdc711c3a7fb58ac11081aa5a79786d8dcd5fb6ac586f979e64a

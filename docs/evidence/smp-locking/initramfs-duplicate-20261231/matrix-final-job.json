@@ -1,0 +1,23 @@
+{
+  "id": "2ab25c135fea",
+  "state": "passed",
+  "started": 1798697366.3911335,
+  "head": "41a261b46d126b1e07b965fe33242de7b809680f",
+  "snapshot": "live",
+  "why": "Run initramfs duplicate-name Q35 matrix",
+  "work": "Prepare the duplicate differential record and inventory updates while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and exact image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-initramfs-duplicate-20261231-qemu bash tools/tests/run_matrix.sh initramfs-duplicate-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/initramfs-duplicate-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1831682,
+  "exit": 0,
+  "ended": 1798697381.6968682,
+  "delivered_at": 1798697381.827217
+}

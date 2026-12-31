@@ -32,13 +32,19 @@ The following remain open and must not be inferred from that result:
    `8138ee8c5158` passed 20/20 with no retries. The trailer follow-up on image
    `316be2bc…` resumes after `TRAILER!!!`, covering raw/gzip trailing errors
    and concatenated-init consumption; workspace job `dbe6177ad153` passed 2,495
-   and Q35 matrix job `6882cacb36b3` passed 20/20 with no retries. Evidence:
+   and Q35 matrix job `6882cacb36b3` passed 20/20 with no retries. The
+   duplicate-name follow-up on image `7d9e3fb3…` replaces same-name `nlink == 1`
+   regular entries and handles non-regular removal/re-creation; raw and gzip
+   duplicate-init probes match. Workspace job `b0f3828b6e6d` passed 2,496 and
+   Q35 matrix job `2ab25c135fea` passed 20/20 with no retries. Evidence:
    `docs/evidence/smp-locking/firmware-crc-20261231/`,
-   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`, and
-   `docs/evidence/smp-locking/initramfs-trailing-20261231/`.
-   Duplicate-name replacement, mid-body/partial-header truncation, other
-   compression/decompression failures, no-init panic behavior, and full
-   rootfs/general parity remain open; see the final READMEs for raw traces.
+   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`,
+   `docs/evidence/smp-locking/initramfs-trailing-20261231/`, and
+   `docs/evidence/smp-locking/initramfs-duplicate-20261231/`.
+   Hardlink/inode identity and `nlink > 1` transitions, mid-body/partial-header
+   truncation, other compression/decompression failures, no-init panic behavior,
+   and full rootfs/general parity remain open; see the final READMEs for raw
+   traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning

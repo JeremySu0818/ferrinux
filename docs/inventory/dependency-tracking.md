@@ -820,7 +820,7 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   broken padding while retaining partial extraction state. Final image
   `2ec22ef8…` passes 20 selected raw/gzip differentials, workspace job
   `b046b2a6a528` (2,493 tests), and Q35 matrix job `8138ee8c5158` (20/20, no
-  retries). Mid-body/partial-header truncation, trailing junk/concatenated
+  retries). Mid-body/partial-header truncation, other trailing malformed forms
   archives, other compression/decompression failures, no-init panic behavior,
   and full rootfs/general parity remain open. Evidence:
   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`.
@@ -828,9 +828,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   raw/gzip trailing errors, and proves concatenated-init consumption on image
   `316be2bc…`. Eight targeted differentials plus two controls match; workspace
   job `dbe6177ad153` passed 2,495 and Q35 matrix job `6882cacb36b3` passed
-  20/20 with no retries. Duplicate-name replacement, other malformed/truncated
+  20/20 with no retries. Hardlink/inode identity and nlink > 1 transitions, other malformed/truncated
   forms, decompression failures, and full rootfs/general parity remain open.
   Evidence: `docs/evidence/smp-locking/initramfs-trailing-20261231/`.
+- The duplicate-name follow-up replaces same-name `nlink == 1` regular entries
+  and handles non-regular removal/re-creation on image `7d9e3fb3…`. Raw and
+  gzip duplicate-init probes run the second marker on both sides; workspace job
+  `b0f3828b6e6d` passed 2,496 and Q35 matrix job `2ab25c135fea` passed 20/20
+  with no retries. Hardlink/inode identity and `nlink > 1` transitions, other
+  truncation/decompression cases, and full rootfs/general parity remain open.
+  Evidence: `docs/evidence/smp-locking/initramfs-duplicate-20261231/`.
 - Local commit `ae0ae86b` replaces the Q35-only count/order assertion with
   live index, signature, revision, and flag validation.  Build `d906a9e7e2a6`
   produced image `12db72b5…`; workspace `06474b72b636` passed 2,248 tests and
