@@ -38,7 +38,7 @@ irq-core	rust/kernel/irq/core/Cargo.toml	yes	1
 irq-matrix	rust/kernel/irq/matrix/Cargo.toml	yes	3
 irq-work	rust/kernel/irq_work/Cargo.toml	yes	0
 kernel-exit	rust/kernel/exit/Cargo.toml	yes	1
-kernel-firmware	rust/kernel/firmware/Cargo.toml	yes	1
+kernel-firmware	rust/kernel/firmware/Cargo.toml	yes	2
 kernel-idle	rust/kernel/idle/Cargo.toml	yes	1
 kernel-syscall	rust/kernel/syscall/Cargo.toml	yes	2
 kernel-tail	rust/kernel/tail/Cargo.toml	yes	1

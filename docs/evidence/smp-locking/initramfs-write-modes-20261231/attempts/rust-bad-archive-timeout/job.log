@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/write-flags.cpio
+[run_kernel] log:       /tmp/opencode/write-flags-rust-qemu/write-flags-rust-20261231T074651Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

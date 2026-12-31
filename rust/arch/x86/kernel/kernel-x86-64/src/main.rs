@@ -27465,6 +27465,12 @@ fn mb45f_initramfs_keyring_workingset(
         // SAFETY: sole accessor at this era (BSP only).
         let dst = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
         let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
+        // SAFETY: unpack is the sole initializer of the mutable extent index;
+        // the archive length is published by unpack_initramfs below.
+        unsafe {
+            core::ptr::addr_of_mut!(INIT_DATA_TABLE)
+                .write(kernel_firmware::data::FwDataTable::new());
+        }
         table.superblock_dev = initramfs_rootfs_dev();
         table.ctime_clock = Some(initramfs_ctime);
         let src = unsafe { core::slice::from_raw_parts(rd_img as *const u8, rd_size as usize) };
@@ -38693,11 +38699,14 @@ struct InitFile {
     fd: u32,
     file: kernel_firmware::FwFile,
     pos: usize,
+    flags: u32,
 }
 
 /// The init task's bounded regular-file descriptor table. Netlink descriptors
 /// remain in F25C_NETLINKS; allocation below coordinates both owners.
 static mut INIT_FILES: [Option<InitFile>; INIT_FILE_SLOTS] = [const { None }; INIT_FILE_SLOTS];
+static mut INIT_DATA_TABLE: kernel_firmware::data::FwDataTable =
+    kernel_firmware::data::FwDataTable::new();
 
 struct InitSyscallSink;
 
@@ -39078,6 +39087,54 @@ impl InitSyscallSink {
             len += 1;
         }
         (reserved, len)
+    }
+
+    /// Refresh a descriptor's archive metadata after another descriptor may
+    /// have changed the shared inode. The extent index also covers an unlinked
+    /// path whose descriptor remains alive.
+    fn current_file(open: &InitFile) -> kernel_firmware::FwFile {
+        // SAFETY: short immutable borrows during the stopped init syscall; the
+        // returned file is a copy and no table borrow survives the operation.
+        let table = unsafe { &*core::ptr::addr_of!(FW_TABLE) };
+        let mut file = table
+            .files
+            .iter()
+            .flatten()
+            .find(|file| file.inode_id == open.file.inode_id)
+            .copied()
+            .unwrap_or(open.file);
+        // SAFETY: the extent index is a separate init-side owner and is only
+        // read here; no mutable borrow is retained after this copy.
+        if let Some(extent) =
+            unsafe { &*core::ptr::addr_of!(INIT_DATA_TABLE) }.get(open.file.inode_id)
+        {
+            file.offset = extent.offset;
+            file.len = extent.len;
+        }
+        file
+    }
+
+    fn write_data(inode_id: u64, pos: usize, data: &[u8]) -> Result<(), i32> {
+        // SAFETY: the init task is the sole writer of these disjoint static
+        // owners. The user buffer is validated by the caller and does not
+        // overlap the kernel archive or metadata tables.
+        let data_table = unsafe { &mut *core::ptr::addr_of_mut!(INIT_DATA_TABLE) };
+        let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
+        let bytes = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
+        let used = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_LEN) };
+        let mut io = kernel_firmware::data::FwDataIo::new(table, bytes, used);
+        data_table.write(&mut io, inode_id, pos, data, initramfs_ctime())
+    }
+
+    fn truncate_data(inode_id: u64, len: usize) -> Result<(), i32> {
+        // SAFETY: same exclusive init-side ownership and disjoint static
+        // owners as write_data; no descriptor table borrow is retained.
+        let data_table = unsafe { &mut *core::ptr::addr_of_mut!(INIT_DATA_TABLE) };
+        let table = unsafe { &mut *core::ptr::addr_of_mut!(FW_TABLE) };
+        let bytes = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_CPIO) };
+        let used = unsafe { &mut *core::ptr::addr_of_mut!(INITRAMFS_LEN) };
+        let mut io = kernel_firmware::data::FwDataIo::new(table, bytes, used);
+        data_table.truncate(&mut io, inode_id, len, initramfs_ctime())
     }
 
     fn stat_for(file: &kernel_firmware::FwFile) -> kernel_syscall::UserStat {
@@ -39787,10 +39844,15 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         let Some((index, open)) = Self::file_at(fd) else {
             return -i64::from(kernel_syscall::EBADF);
         };
+        // O_WRONLY does not grant read access; modes 0, 2, and 3 do.
+        if open.flags & 3 == 1 {
+            return -i64::from(kernel_syscall::EBADF);
+        }
+        let file = Self::current_file(&open);
         if count == 0 {
             return 0;
         }
-        let remaining = open.file.len.saturating_sub(open.pos);
+        let remaining = file.len.saturating_sub(open.pos);
         let take = count.min(remaining).min(net_core::netlink::MAX_RW_COUNT);
         if take == 0 {
             return 0;
@@ -39798,7 +39860,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         if !access_ok(buf as usize, take) || !init_user_range(buf as usize, take) {
             return -i64::from(kernel_syscall::EFAULT);
         }
-        let Some(start) = open.file.offset.checked_add(open.pos) else {
+        let Some(start) = file.offset.checked_add(open.pos) else {
             return -i64::from(kernel_syscall::EIO);
         };
         let Some(end) = start.checked_add(take) else {
@@ -39834,28 +39896,46 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
 
     fn open(&mut self, path: *const u8, flags: u64, _mode: u64) -> i64 {
-        // This bounded producer is read-only. O_LARGEFILE has no effect on the
-        // initramfs regular-file read path; every other flag is left explicit.
+        const O_ACCMODE: u32 = 3;
+        const O_TRUNC: u32 = 0x200;
+        const O_APPEND: u32 = 0x400;
         const O_LARGEFILE: u32 = 0x8000;
+        if flags > u32::MAX as u64 {
+            return -i64::from(kernel_syscall::ENOSYS);
+        }
         let flags = flags as u32;
-        if flags & !O_LARGEFILE != 0 || flags & 3 != 0 {
+        if flags & !(O_ACCMODE | O_TRUNC | O_APPEND | O_LARGEFILE) != 0 {
             return -i64::from(kernel_syscall::ENOSYS);
         }
         let file = match Self::lookup_user_file(path) {
             Ok(file) => file,
             Err(error) => return error,
         };
+        let inode_id = file.inode_id;
         let fd = match Self::allocate_fd() {
             Ok(fd) => fd,
             Err(error) => return error,
         };
         // SAFETY: exclusive init-side descriptor owner; allocation and slot
-        // publication are serialized with socket allocation and close.
+        // publication are serialized with socket allocation and close. The
+        // placeholder reserves the descriptor before O_TRUNC, and is removed
+        // if truncation fails.
         let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
-        let Some(slot) = files.iter_mut().find(|slot| slot.is_none()) else {
+        let Some(slot) = files.iter_mut().position(|slot| slot.is_none()) else {
             return -i64::from(kernel_syscall::EMFILE);
         };
-        *slot = Some(InitFile { fd, file, pos: 0 });
+        files[slot] = Some(InitFile {
+            fd,
+            file,
+            pos: 0,
+            flags,
+        });
+        if flags & O_TRUNC != 0 {
+            if let Err(error) = Self::truncate_data(inode_id, 0) {
+                files[slot] = None;
+                return error as i64;
+            }
+        }
         fd as i64
     }
 
@@ -39878,22 +39958,61 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         0
     }
 
-    fn write(&mut self, _fd: u64, buf: *const u8, count: usize) -> i64 {
+    fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64 {
+        let fd = fd as u32;
+        if fd == 1 || fd == 2 {
+            if count == 0 {
+                return 0;
+            }
+            if !init_user_range(buf as usize, count) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // Raw serial output (no printk timestamp): the init's
+            // FERRINUX-INIT lines are plain userspace writes.
+            // SAFETY: user buffer in the identity-mapped space; the init
+            // writes static string literals.
+            let bytes = unsafe { core::slice::from_raw_parts(buf, count) };
+            for &c in bytes {
+                serial_putc(c);
+            }
+            return count as i64;
+        }
+        let (index, open) = match Self::file_at(fd) {
+            Some(value) => value,
+            None => return -i64::from(kernel_syscall::EBADF),
+        };
+        // Only O_WRONLY and O_RDWR grant write access. Modes 0 and 3 are
+        // read-only for this producer, matching the pinned mode-3 probe.
+        if open.flags & 3 != 1 && open.flags & 3 != 2 {
+            return -i64::from(kernel_syscall::EBADF);
+        }
         if count == 0 {
             return 0;
         }
         if !init_user_range(buf as usize, count) {
             return -i64::from(kernel_syscall::EFAULT);
         }
-        // Raw serial output (no printk timestamp): the
-        // init's FERRINUX-INIT lines are plain userspace
-        // writes, exactly as the reference boot shows.
-        // SAFETY: user buffer in the identity-mapped space;
-        // the init writes static string literals.
+        let count = count.min(net_core::netlink::MAX_RW_COUNT);
+        let file = Self::current_file(&open);
+        let pos = if open.flags & 0x400 != 0 {
+            file.len
+        } else {
+            open.pos
+        };
+        // SAFETY: the complete user extent was validated above. The init user
+        // mapping is disjoint from the kernel archive and metadata tables, and
+        // the stopped task cannot change it during this copy.
         let bytes = unsafe { core::slice::from_raw_parts(buf, count) };
-        for &c in bytes {
-            serial_putc(c);
+        if let Err(error) = Self::write_data(file.inode_id, pos, bytes) {
+            return error as i64;
         }
+        // SAFETY: the descriptor was reserved before the write and cannot be
+        // closed by another task during this syscall.
+        let files = unsafe { &mut *core::ptr::addr_of_mut!(INIT_FILES) };
+        let Some(slot) = files[index].as_mut() else {
+            return -i64::from(kernel_syscall::EIO);
+        };
+        slot.pos = pos + count;
         count as i64
     }
 

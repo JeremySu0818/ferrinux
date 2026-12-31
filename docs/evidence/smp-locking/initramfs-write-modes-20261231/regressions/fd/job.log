@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/write-modes-fix-9394.bin
+[run_kernel] initramfs: /tmp/opencode/fd-probe.cpio
+[run_kernel] log:       /tmp/opencode/write-modes-fd-qemu/write-modes-fd-20261231T075413Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

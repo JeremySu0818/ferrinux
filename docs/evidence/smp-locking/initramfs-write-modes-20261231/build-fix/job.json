@@ -1,0 +1,23 @@
+{
+  "id": "742975240646",
+  "state": "passed",
+  "started": 1798703591.0109985,
+  "head": "fa89de9dff484e680d041290d5dfc3a4f9f30c04",
+  "snapshot": "live",
+  "why": "Build corrected write-mode candidate",
+  "work": "Build the candidate with regular-file write dispatch enabled",
+  "resume": "Verify the image and rerun the write-mode probes",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-write-modes-fix-20261231 --record build-record-initramfs-write-modes-fix-20261231.json",
+  "log": "/tmp/opencode/write-modes-build-fix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2029793,
+  "exit": 0,
+  "ended": 1798703603.619248,
+  "delivered_at": 1798703603.7315476
+}

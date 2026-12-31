@@ -1,0 +1,23 @@
+{
+  "id": "752b6fa4d74e",
+  "state": "passed",
+  "started": 1798703252.347366,
+  "head": "fa89de9dff484e680d041290d5dfc3a4f9f30c04",
+  "snapshot": "live",
+  "why": "Reference open flags with explicit marker",
+  "work": "Rerun the corrected reference probe with its actual completion marker",
+  "resume": "Capture valid open-flag results and preserve the earlier marker-mismatch attempt",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/write-flags-marker-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/write-flags-v2.cpio --tag write-flags-marker-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --marker WRITE_FLAGS_DONE",
+  "log": "/tmp/opencode/write-flags-marker-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2018896,
+  "exit": 0,
+  "ended": 1798703254.6780598,
+  "delivered_at": 1798703254.9149432
+}

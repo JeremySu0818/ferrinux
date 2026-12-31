@@ -1,0 +1,5 @@
+{
+  "issue": "shared syscall dispatcher rejected fd > 2 before the mutable-file producer",
+  "rust_image_sha256": "c18b0177b21de153bf522a55538128b252cfed365df8155d5703a63cb78b6692",
+  "write_results": -9
+}

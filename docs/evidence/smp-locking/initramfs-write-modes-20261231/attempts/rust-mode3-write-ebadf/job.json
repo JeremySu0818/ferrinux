@@ -1,0 +1,23 @@
+{
+  "id": "fe94ddd4dec2",
+  "state": "passed",
+  "started": 1798703556.1644359,
+  "head": "fa89de9dff484e680d041290d5dfc3a4f9f30c04",
+  "snapshot": "live",
+  "why": "Rust access-mode-3 differential",
+  "work": "Run the access-mode-3 probe on the new mutable-file image",
+  "resume": "Compare mode-3 read and write behavior with the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/write-modes-v4-rust-new-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/write-modes-c18b.bin --initramfs /tmp/opencode/write-modes-v4.cpio --tag write-modes-v4-rust-new --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/write-modes-v4-rust-new-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2028609,
+  "exit": 0,
+  "ended": 1798703558.3358026,
+  "delivered_at": 1798703558.4982245
+}

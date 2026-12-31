@@ -16,6 +16,8 @@
 
 #![no_std]
 
+pub mod data;
+
 /// `-ENOENT` (errno.h).
 pub const ENOENT: i32 = -2;
 /// `-ENAMETOOLONG` (errno.h).

@@ -1,0 +1,36 @@
+{
+  "fixture_sha256": "f73b089a4c5a135692eaaad0516455cd03a12ddd4e1c1b91ca0a41a370edd527",
+  "reference": {
+    "A_OPEN_RDWR": 3,
+    "A_WRITE": 2,
+    "A_CONTENT": "XYrst",
+    "A_SIZE": 5,
+    "B_OPEN_APPEND": 3,
+    "B_WRITE": 1,
+    "B_CONTENT": "firstZ",
+    "B_SIZE": 6,
+    "C_OPEN_TRUNC": 3,
+    "C_WRITE": 1,
+    "C_CONTENT": "Q",
+    "C_SIZE": 1,
+    "D_WRITE_RDONLY": -9,
+    "D_CONTENT": "first",
+    "E_OPEN_RDONLY_TRUNC": 3,
+    "E_SIZE": 0,
+    "E_READ": 0,
+    "BAD_FD_WRITE": -9
+  },
+  "baseline": {
+    "write_open_errors": -38,
+    "contents_unchanged": true
+  },
+  "scope": "bounded regular-file write/open differential; general VFS remains open",
+  "mode3": {
+    "open": 3,
+    "write": -9,
+    "read": 5,
+    "content": "first",
+    "size": 5,
+    "fixture_sha256": "2b7c22770ac77b27c2530d6855fdcde6b1e850c611cfab805affb126d7987124"
+  }
+}

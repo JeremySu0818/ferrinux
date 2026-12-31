@@ -1,0 +1,13 @@
+{
+  "result": "PROBE-DIFF-PASS",
+  "rust_image_sha256": "939407aebab41db9b9e5a2392cc5a18224983efadc5850706ad5307c60dcbf18",
+  "write_fixture_sha256": "f73b089a4c5a135692eaaad0516455cd03a12ddd4e1c1b91ca0a41a370edd527",
+  "mode3_fixture_sha256": "2b7c22770ac77b27c2530d6855fdcde6b1e850c611cfab805affb126d7987124",
+  "jobs": {
+    "rust": "e23f2fb491ba",
+    "mode3_rust": "15f2ad9938dc",
+    "reference": "a7b552a983c3",
+    "mode3_reference": "5d8e5e57b5a2"
+  },
+  "scope": "bounded regular-file write/open differential"
+}

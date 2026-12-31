@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/write-modes-fix-9394.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-write-modes-fix-20261231-qemu/mxb-initramfs-write-modes-fix-20261231-flag2048-20261231T075437Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

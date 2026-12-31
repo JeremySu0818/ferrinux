@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (61c3b99f28a1584af8e3a5e8ce4feb2af14597dcfef9dca64a3bd4dbf7dd00f9)
+# initramfs: /tmp/opencode/write-flags-v2.cpio
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: WRITE_FLAGS_DONE
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T07:47:34+00:00

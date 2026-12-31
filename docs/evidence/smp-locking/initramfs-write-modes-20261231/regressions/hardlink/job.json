@@ -1,0 +1,23 @@
+{
+  "id": "26eecedcb87b",
+  "state": "passed",
+  "started": 1798703653.1161275,
+  "head": "fa89de9dff484e680d041290d5dfc3a4f9f30c04",
+  "snapshot": "live",
+  "why": "Hardlink regression after write-mode fix",
+  "work": "Run the original hardlink probe on the fixed image",
+  "resume": "Compare hardlink relations and content with the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/write-modes-hardlink-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/write-modes-fix-9394.bin --initramfs /tmp/opencode/hardlink-probe.cpio --tag write-modes-hardlink --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/write-modes-hardlink-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2034874,
+  "exit": 0,
+  "ended": 1798703654.9756982,
+  "delivered_at": 1798703655.1390343
+}

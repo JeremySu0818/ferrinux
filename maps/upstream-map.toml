@@ -1246,3 +1246,12 @@ rust = ["rust/fs/core/src/superblock.rs", "rust/fs/core/src/mount.rs", "rust/dri
 status = "partial-model — real early nodev mount and anonymous-bdev producers; final image 61c3b99f… passes workspace 6553c88cacf5 (2519), the live dev=3 differential, and Q35 6e33e9d30727 (20/20)"
 deviations = ["Later mount order and devtmpfs allocation, full struct stat and inode identity, general path resolution, non-regular VFS lifecycle, full IDA domain/synchronization/production RCU, and general rootfs parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-anon-bdev-20261231/README.md", "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/ownership-final-live/differential.json", "docs/evidence/smp-locking/initramfs-anon-bdev-20261231/ownership-final-matrix/validation.json"]
+
+[[unit]]
+id = "initramfs-write-modes"
+upstream = ["fs/open.c:1202-1418", "fs/read_write.c:560-753", "fs/namei.c:4794-4853", "include/uapi/asm-generic/fcntl.h:20-66"]
+symbols = ["do_sys_openat2", "build_open_flags", "vfs_write", "ksys_write", "do_ftruncate", "handle_truncate"]
+rust = ["rust/kernel/firmware/src/data.rs", "rust/kernel/firmware/src/lib.rs", "rust/kernel/syscall/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs", "rust/kernel/firmware/tests/data_cells.rs", "rust/kernel/syscall/tests/syscall_cells.rs"]
+status = "partial-model — bounded mutable regular-file write/open producers; image 939407ae… passes workspace fdf252584914 (2523), PROBE-DIFF-PASS, and Q35 c88d9412f795 (20/20)"
+deviations = ["Fixed 64 KiB extent capacity and unsupported flags, general path resolution, non-regular VFS lifecycle, full dynamic storage/IDA/production RCU, and general rootfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-write-modes-20261231/README.md", "docs/evidence/smp-locking/initramfs-write-modes-20261231/differential/comparison.json", "docs/evidence/smp-locking/initramfs-write-modes-20261231/matrix/validation.json"]

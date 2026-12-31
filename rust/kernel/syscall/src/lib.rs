@@ -397,7 +397,7 @@ pub fn dispatch_with_fallible_user_write(
         SYS_STAT => sink.stat(args[0] as *const u8, args[1] as *mut u8),
         SYS_WRITE => {
             let (fd, buf, count) = (args[0], args[1] as *const u8, args[2] as usize);
-            if fd > 2 || buf.is_null() {
+            if buf.is_null() {
                 return -(EBADF as i64);
             }
             sink.write(fd, buf, count)

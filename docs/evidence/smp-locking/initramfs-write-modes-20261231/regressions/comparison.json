@@ -1,0 +1,18 @@
+{
+  "image_sha256": "939407aebab41db9b9e5a2392cc5a18224983efadc5850706ad5307c60dcbf18",
+  "full_stat_deterministic_match": true,
+  "dev": "3",
+  "hardlink_normalized_match": true,
+  "file_socket": {
+    "file_fd": 3,
+    "socket_fd": 4,
+    "distinct": 1,
+    "read": "6 data=second"
+  },
+  "jobs": {
+    "hardlink": "26eecedcb87b",
+    "fd": "380f612e7f25",
+    "full-rust": "ec29e452dd33",
+    "full-reference": "153bbb84996e"
+  }
+}

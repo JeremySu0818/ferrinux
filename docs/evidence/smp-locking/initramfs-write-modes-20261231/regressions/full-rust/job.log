@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/write-modes-fix-9394.bin
+[run_kernel] initramfs: /tmp/opencode/stat-full.cpio
+[run_kernel] log:       /tmp/opencode/write-modes-full-rust-qemu/write-modes-full-rust-20261231T075413Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

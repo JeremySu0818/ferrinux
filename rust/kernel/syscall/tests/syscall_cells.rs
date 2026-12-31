@@ -94,6 +94,17 @@ fn write_routes_to_sink() {
             &mut |_, _| {},
             &mut iopl_out,
         ),
+        1
+    );
+    assert_eq!(sink.fds, [1, 3]);
+    assert_eq!(
+        dispatch(
+            SYS_WRITE,
+            [3, 0, 1, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
         -9
     );
 }

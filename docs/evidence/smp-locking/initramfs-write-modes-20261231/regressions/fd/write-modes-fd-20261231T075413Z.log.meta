@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /tmp/opencode/write-modes-fix-9394.bin (939407aebab41db9b9e5a2392cc5a18224983efadc5850706ad5307c60dcbf18)
+# initramfs: /tmp/opencode/fd-probe.cpio
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T07:54:15+00:00
