@@ -1,0 +1,8 @@
+Formatting verification for the cleaned snapshot:
+
+- `cargo fmt --check -p kernel-firmware -p kernel-x86-64` passes.
+- `cargo fmt --check -p decompress-gz` reports existing whole-file formatting
+  differences in crc32.rs, inflate.rs, tests/common/mod.rs, and gz_tests.rs.
+  Those unrelated formatting changes are intentionally not included in this
+  patch; the staged diff contains only the partial-decompression operation and
+  its regression test.

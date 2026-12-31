@@ -1,0 +1,4 @@
+short-header: MATCH diagnostic; later no-init panic remains open
+bad-cm: MATCH diagnostic; later no-init panic remains open
+truncated-deflate: MATCH full-init-shutdown
+corrupt-deflate: MATCH diagnostic; later no-init panic remains open

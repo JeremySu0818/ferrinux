@@ -56,6 +56,10 @@ pub enum InitramfsError {
     BadDataChecksum,
     InvalidMagicAtStart,
     JunkWithinCompressedArchive,
+    NotAGzipFile,
+    HeaderError,
+    ReadError,
+    UncompressionError,
 }
 
 impl InitramfsError {
@@ -70,6 +74,10 @@ impl InitramfsError {
             Self::BadDataChecksum => b"bad data checksum",
             Self::InvalidMagicAtStart => b"invalid magic at start of compressed archive",
             Self::JunkWithinCompressedArchive => b"junk within compressed archive",
+            Self::NotAGzipFile => b"Not a gzip file",
+            Self::HeaderError => b"header error",
+            Self::ReadError => b"read error",
+            Self::UncompressionError => b"uncompression error",
         }
     }
 }
@@ -214,6 +222,16 @@ fn fail_name(table: &mut FwTable, name: InitramfsName) -> i32 {
     });
     table.checksum_error = false;
     EINVAL
+}
+
+fn decompressor_failure(error: decompress_gz::GzError) -> InitramfsError {
+    use decompress_gz::{GzError, InflateError};
+    match error {
+        GzError::NotAGzipFile => InitramfsError::NotAGzipFile,
+        GzError::HeaderError => InitramfsError::HeaderError,
+        GzError::Inflate(InflateError::InputExhausted) => InitramfsError::ReadError,
+        GzError::Inflate(_) => InitramfsError::UncompressionError,
+    }
 }
 
 fn file_index(table: &FwTable, name: &[u8]) -> Option<usize> {
@@ -536,9 +554,28 @@ pub fn unpack_initramfs_gz(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> R
     table.checksum_error = false;
     table.failure = None;
     table.archive_len = 0;
-    let n = decompress_gz::gzip::gunzip_to(src, dst).map_err(|_| EINVAL)?;
-    parse_cpio_newc_with_boundary(&dst[..n], table, CpioBoundary::Compressed)?;
-    Ok(n)
+    let (n, decompress_result) = decompress_gz::gzip::gunzip_to_partial(src, dst);
+    let parse_result = parse_cpio_newc_with_boundary(&dst[..n], table, CpioBoundary::Compressed);
+    match decompress_result {
+        Ok(()) => {
+            parse_result?;
+            Ok(n)
+        }
+        Err(error) => {
+            let parse_errno = match parse_result {
+                Ok(_) => 0,
+                Err(errno) => errno,
+            };
+            if parse_errno != 0 && parse_errno != EINVAL {
+                return Err(parse_errno);
+            }
+            if table.failure.is_none() {
+                table.failure = Some(InitramfsFailure::new(decompressor_failure(error)));
+                table.checksum_error = false;
+            }
+            Err(EINVAL)
+        }
+    }
 }
 
 /// Unpack either a gzip or an uncompressed newc initramfs into `dst` and
@@ -551,7 +588,7 @@ pub fn unpack_initramfs(src: &[u8], dst: &mut [u8], table: &mut FwTable) -> Resu
     table.checksum_error = false;
     table.failure = None;
     table.archive_len = 0;
-    if src.starts_with(&[0x1f, 0x8b, 0x08]) {
+    if src.starts_with(&[0x1f, 0x8b]) {
         return unpack_initramfs_gz(src, dst, table);
     }
     if has_compression_magic(src) {

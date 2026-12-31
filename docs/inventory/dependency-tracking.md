@@ -838,6 +838,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   with no retries. Hardlink/inode identity and `nlink > 1` transitions, other
   truncation/decompression cases, and full rootfs/general parity remain open.
   Evidence: `docs/evidence/smp-locking/initramfs-duplicate-20261231/`.
+- The gzip-error follow-up preserves partial inflate output and pinned inner
+  diagnostics on image `969eb871…`. The truncated stream matches full init and
+  shutdown; short-header, bad-CM, and corrupt-DEFLATE diagnostics also match.
+  Workspace job `15c409668482` passed 2,498 and Q35 matrix job `619c13ac267e`
+  passed 20/20 with no retries. Other compression/concatenated streams, no-init
+  panic behavior, hardlink identity, and full rootfs/general parity remain open.
+  Evidence: `docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/`.
 - Local commit `ae0ae86b` replaces the Q35-only count/order assertion with
   live index, signature, revision, and flag validation.  Build `d906a9e7e2a6`
   produced image `12db72b5…`; workspace `06474b72b636` passed 2,248 tests and

@@ -18,7 +18,9 @@
 #[path = "common/mod.rs"]
 mod fixtures;
 
-use decompress_gz::{crc32, gunzip_to, inflate_to, GzError, InflateError};
+use decompress_gz::{
+    crc32, gunzip_to, gunzip_to_partial, inflate_to, inflate_to_partial, GzError, InflateError,
+};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -147,6 +149,29 @@ fn error_truncated_stream() {
     if let Err(GzError::Inflate(InflateError::InputExhausted)) = r {
         // expected for half-truncation
     }
+}
+
+#[test]
+fn partial_stream_retains_output_and_error_class() {
+    let mut dst = vec![0u8; 65536];
+    let (n, result) = gunzip_to_partial(fixtures::GZ_TRUNCATED, &mut dst);
+    assert!(n > 0, "truncated stream must retain a nonempty prefix");
+    assert!(matches!(
+        result,
+        Err(GzError::Inflate(InflateError::InputExhausted))
+    ));
+
+    let (valid_n, valid_result) = gunzip_to_partial(fixtures::GZ_DYNAMIC, &mut dst);
+    assert!(valid_result.is_ok());
+    assert_eq!(&dst[..valid_n], fixtures::DYNAMIC_CONTENT);
+
+    let (raw_n, raw_result) = inflate_to_partial(fixtures::RAW_DYNAMIC, &mut dst);
+    assert!(raw_result.is_ok());
+    assert_eq!(&dst[..raw_n], fixtures::DYNAMIC_CONTENT);
+
+    let (short_n, short_result) = gunzip_to_partial(&[], &mut dst);
+    assert_eq!(short_n, 0);
+    assert_eq!(short_result, Err(GzError::NotAGzipFile));
 }
 
 #[test]

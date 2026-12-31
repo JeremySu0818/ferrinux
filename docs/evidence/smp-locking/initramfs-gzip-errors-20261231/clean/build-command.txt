@@ -1,0 +1,7 @@
+Build (from the repository root):
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-gzip-errors-clean-20261231 --record build-record-initramfs-gzip-errors-clean-20261231.json
+
+Verify the immutable image:
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Image SHA-256: 969eb871d6e0b6e1510fde3174a0c85b00a2ca01384f626fea5b0b580862a0ba

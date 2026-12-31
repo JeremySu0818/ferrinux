@@ -1228,3 +1228,12 @@ rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_
 status = "partial-model — nlink == 1 duplicate regular replacement and non-regular removal/re-creation are implemented; image 7d9e3fb3… passes raw/gzip duplicate-init differentials, workspace b0f3828b6e6d (2496), and matrix 2ab25c135fea (20/20)"
 deviations = ["Hardlink/inode identity and nlink > 1 transitions, other malformed/truncated forms, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, and general initramfs parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-duplicate-20261231/README.md", "docs/evidence/smp-locking/initramfs-duplicate-20261231/differential.json", "docs/evidence/smp-locking/initramfs-duplicate-20261231/matrix-final/"]
+
+[[unit]]
+id = "initramfs-gzip-errors"
+upstream = ["lib/decompress_inflate.c:100-196", "init/initramfs.c:520-580,721-743"]
+symbols = ["inflate_to_partial", "gunzip_to_partial", "unpack_initramfs_gz", "InitramfsError", "mb45f_initramfs_keyring_workingset"]
+rust = ["rust/lib/decompress/src/inflate.rs", "rust/lib/decompress/src/gzip.rs", "rust/lib/decompress/src/lib.rs", "rust/lib/decompress/tests/gz_tests.rs", "rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model — partial gzip output and pinned inner diagnostics are implemented; image 969eb871… passes truncated-stream continuation and malformed-gzip diagnostics, workspace 15c409668482 (2498), and matrix 619c13ac267e (20/20)"
+deviations = ["Other compression formats, concatenated compressed streams, malformed partial newc state, no-init panic behavior, hardlink identity, mid-body/partial-header truncation, full rootfs population, and general initramfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/README.md", "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/differential.json", "docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/matrix-final/"]

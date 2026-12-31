@@ -1,0 +1,27 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling decompress-gz v0.0.0 (/home/jeremy/ferrinux/rust/lib/decompress)
+    Finished `release` profile [optimized] target(s) in 3.12s
+     Running tests/gz_tests.rs (target/release/deps/gz_tests-a2d4fe436ea1c0ec)
+
+running 16 tests
+test baseline_error_strings ... ok
+test crc32_known_vectors ... ok
+test error_corrupt_stream_never_panics ... ok
+test error_header_truncated ... ok
+test error_dst_exhausted ... ok
+test error_not_a_gzip_file ... ok
+test error_truncated_stream ... ok
+test gunzip_dynamic_huffman ... ok
+test gunzip_tolerates_trailing_data ... ok
+test gunzip_header_variants ... ok
+test gunzip_stored_blocks ... ok
+test inflate_dynamic ... ok
+test inflate_fixed_huffman ... ok
+test inflate_stored ... ok
+test partial_stream_retains_output_and_error_class ... ok
+test baseline_payload_differential ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+

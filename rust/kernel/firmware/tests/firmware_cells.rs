@@ -488,3 +488,55 @@ fn duplicate_regular_entries_replace_and_type_changes_remove() {
     let file = recreated_table.find(b"x").unwrap();
     assert_eq!(&recreated[file.offset..file.offset + file.len], b"last");
 }
+
+#[test]
+fn gzip_errors_keep_partial_output_and_pinned_messages() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let gz = gzip_stored(&archive);
+    let truncated = &gz[..gz.len() - 20];
+    let mut output = vec![0; archive.len()];
+    let mut table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(truncated, &mut output, &mut table),
+        Err(-22)
+    );
+    assert_eq!(
+        table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::ReadError)
+    );
+    assert!(table.find(b"init").is_some());
+
+    let mut corrupt = gz.clone();
+    corrupt[13] ^= 0xff; // stored-block NLEN no longer matches LEN
+    let mut corrupt_table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(&corrupt, &mut output, &mut corrupt_table),
+        Err(-22)
+    );
+    assert_eq!(
+        corrupt_table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::UncompressionError)
+    );
+
+    let mut short_table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(&[0x1f, 0x8b, 0x08], &mut [0u8; 16], &mut short_table),
+        Err(-22)
+    );
+    assert_eq!(
+        short_table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::NotAGzipFile)
+    );
+
+    let mut bad_cm = gz.clone();
+    bad_cm[2] = 7;
+    let mut bad_cm_table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(&bad_cm, &mut output, &mut bad_cm_table),
+        Err(-22)
+    );
+    assert_eq!(
+        bad_cm_table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::NotAGzipFile)
+    );
+}

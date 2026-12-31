@@ -14,8 +14,8 @@ the initial geometry DIFF-FAIL remains open. Evidence:
 `docs/evidence/smp-locking/nproc-order-final-20261231/` and
 `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-PCI/initramfs `adc4d57a…`; VT8235 `10cf69ef…`; duplicate `7d9e3fb3…`
-(workspace `b0f3828b6e6d` 2,496; Q35 `2ab25c135fea` 20/20).
+PCI/initramfs `adc4d57a…`; VT8235 `10cf69ef…`; gzip `969eb871…`
+(workspace `15c409668482` 2,498; Q35 `619c13ac267e` 20/20).
 Credentials/routes WIP: setregid `bc6feb26…`, setreuid `13776c26…`,
 route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user namespaces,
 runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs,

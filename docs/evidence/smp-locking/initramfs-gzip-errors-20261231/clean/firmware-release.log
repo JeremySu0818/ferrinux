@@ -1,0 +1,27 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling kernel-firmware v0.0.0 (/home/jeremy/ferrinux/rust/kernel/firmware)
+    Finished `release` profile [optimized] target(s) in 6.22s
+     Running tests/firmware_cells.rs (target/release/deps/firmware_cells-ba026809f63e3f14)
+
+running 17 tests
+test compressed_boundary_uses_flush_buffer_diagnostic ... ok
+test clean_eof_after_complete_entry_is_accepted ... ok
+test crc_newc_archive_is_accepted_and_checksum_is_verified ... ok
+test directories_are_not_candidates_and_dotdot_is_refused ... ok
+test duplicate_regular_entries_replace_and_type_changes_remove ... ok
+test early_cpio_walk_uses_the_exact_directory_and_next_offset ... ok
+test fw_path_candidates_in_upstream_order ... ok
+test fixture_shaped_archive_searches_miss ... ok
+test concatenated_archives_and_prefixed_trailer_name_are_distinguished ... ok
+test gzip_errors_keep_partial_output_and_pinned_messages ... ok
+test malformed_archive_is_einval ... ok
+test symlink_name_diagnostic_is_distinguished ... ok
+test malformed_header_states_are_preserved ... ok
+test uncompressed_initramfs_is_accepted ... ok
+test unaligned_nonzero_header_reports_broken_padding ... ok
+test trailing_data_is_parsed_after_trailer ... ok
+test unterminated_name_retains_its_diagnostic_location ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -412,30 +412,41 @@ fn dynamic_block(
 // top level
 // ---------------------------------------------------------------------------
 
+/// Decompress a raw DEFLATE stream while retaining the valid output prefix.
+/// The returned error is `Err` unless a final block was reached; the prefix
+/// length is still meaningful to a streaming caller such as initramfs.
+pub fn inflate_to_partial(src: &[u8], dst: &mut [u8]) -> (usize, Result<(), InflateError>) {
+    let mut br = BitReader::new(src);
+    let mut written = 0usize;
+    let result = (|| -> Result<(), InflateError> {
+        loop {
+            let bfinal = br.bits(1)?;
+            let btype = br.bits(2)?;
+            match btype {
+                0 => stored_block(&mut br, dst, &mut written)?,
+                1 => {
+                    let lit_lens = fixed_lit_lengths();
+                    let dist_lens = fixed_dist_lengths();
+                    let lit = Huffman::build(&lit_lens)?;
+                    let dist = Huffman::build(&dist_lens)?;
+                    huffman_block(&mut br, &lit, &dist, dst, &mut written)?;
+                }
+                2 => dynamic_block(&mut br, dst, &mut written)?,
+                _ => return Err(InflateError::InvalidBlockType),
+            }
+            if bfinal == 1 {
+                break;
+            }
+        }
+        Ok(())
+    })();
+    (written, result)
+}
+
 /// Decompress a raw DEFLATE stream (RFC 1951) from `src` into `dst`.
 /// Returns the number of bytes written. Errors mirror the baseline's
 /// fatal classes (see `InflateError`).
 pub fn inflate_to(src: &[u8], dst: &mut [u8]) -> Result<usize, InflateError> {
-    let mut br = BitReader::new(src);
-    let mut written = 0usize;
-    loop {
-        let bfinal = br.bits(1)?;
-        let btype = br.bits(2)?;
-        match btype {
-            0 => stored_block(&mut br, dst, &mut written)?,
-            1 => {
-                let lit_lens = fixed_lit_lengths();
-                let dist_lens = fixed_dist_lengths();
-                let lit = Huffman::build(&lit_lens)?;
-                let dist = Huffman::build(&dist_lens)?;
-                huffman_block(&mut br, &lit, &dist, dst, &mut written)?;
-            }
-            2 => dynamic_block(&mut br, dst, &mut written)?,
-            _ => return Err(InflateError::InvalidBlockType),
-        }
-        if bfinal == 1 {
-            break;
-        }
-    }
-    Ok(written)
+    let (written, result) = inflate_to_partial(src, dst);
+    result.map(|_| written)
 }

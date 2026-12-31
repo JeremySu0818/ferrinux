@@ -1,0 +1,70 @@
+{
+  "verdict": "DIFF-PASS for malformed gzip diagnostics and truncated-stream continuation",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "image_sha256": "969eb871d6e0b6e1510fde3174a0c85b00a2ca01384f626fea5b0b580862a0ba",
+  "comparison": "Selected normalized initramfs diagnostics, Run /init, init markers, panic presence, and orderly shutdown; timestamps and build metadata are excluded.",
+  "groups": [
+    {
+      "name": "short-header",
+      "message": "Not a gzip file",
+      "reference_dir": "reference/",
+      "rust_before_dir": "rust-before/",
+      "rust_dir": "rust-after/",
+      "result": "diagnostic MATCH; later no-init panic open"
+    },
+    {
+      "name": "bad-cm",
+      "message": "Not a gzip file",
+      "reference_dir": "reference/",
+      "rust_before_dir": "rust-before/",
+      "rust_dir": "rust-after/",
+      "result": "diagnostic MATCH; later no-init panic open"
+    },
+    {
+      "name": "truncated-deflate",
+      "message": "read error",
+      "reference_dir": "reference/",
+      "rust_before_dir": "rust-before/",
+      "rust_dir": "rust-after/",
+      "result": "MATCH including init and orderly shutdown"
+    },
+    {
+      "name": "corrupt-deflate",
+      "message": "uncompression error",
+      "reference_dir": "reference/",
+      "rust_before_dir": "rust-before/",
+      "rust_dir": "rust-after/",
+      "result": "diagnostic MATCH; later no-init panic open"
+    }
+  ],
+  "workspace": {
+    "job": "15c409668482",
+    "passed": 2498,
+    "groups": 409,
+    "failed": 0,
+    "ignored": 0,
+    "staged_input_identity": true
+  },
+  "matrix": {
+    "job": "619c13ac267e",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0,
+    "raw_dir": "matrix-final/"
+  },
+  "open_gaps": [
+    "No-init cases retain a different later Rust model panic instead of the reference VFS root panic.",
+    "Other compression formats, concatenated compressed streams, and malformed partial newc state remain open.",
+    "Hardlink identity, mid-body/partial-header truncation, full rootfs population, and general initramfs/log parity remain open."
+  ],
+  "historical_attempts": [
+    {
+      "image_sha256": "250a634cbe4ab85ee774635d26811e815cb4b8650cacb7c90d672079fd99ab1c",
+      "reason": "Bad-CM input initially bypassed gzip detection because Rust required a third 0x08 byte."
+    },
+    {
+      "image_sha256": "effb1248edc91847febe253410d2205042af1e32af602e57dbf0dc0a382d596c",
+      "reason": "The first partial-decompression build contained unrelated whole-file rustfmt changes; it is retained only as historical evidence."
+    }
+  ]
+}

@@ -56,5 +56,5 @@ pub mod gzip;
 pub mod inflate;
 
 pub use crc32::crc32;
-pub use gzip::{gunzip_to, GzError};
-pub use inflate::{inflate_to, InflateError};
+pub use gzip::{gunzip_to, gunzip_to_partial, GzError};
+pub use inflate::{inflate_to, inflate_to_partial, InflateError};

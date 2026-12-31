@@ -36,13 +36,18 @@ The following remain open and must not be inferred from that result:
    duplicate-name follow-up on image `7d9e3fb3…` replaces same-name `nlink == 1`
    regular entries and handles non-regular removal/re-creation; raw and gzip
    duplicate-init probes match. Workspace job `b0f3828b6e6d` passed 2,496 and
-   Q35 matrix job `2ab25c135fea` passed 20/20 with no retries. Evidence:
+   Q35 matrix job `2ab25c135fea` passed 20/20 with no retries. The gzip-error
+   follow-up on image `969eb871…` preserves partial output and pinned inner
+   diagnostics; the truncated stream matches full init/shutdown and the other
+   malformed-gzip diagnostics match. Workspace job `15c409668482` passed 2,498
+   and Q35 matrix job `619c13ac267e` passed 20/20 with no retries. Evidence:
    `docs/evidence/smp-locking/firmware-crc-20261231/`,
    `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`,
-   `docs/evidence/smp-locking/initramfs-trailing-20261231/`, and
-   `docs/evidence/smp-locking/initramfs-duplicate-20261231/`.
+   `docs/evidence/smp-locking/initramfs-trailing-20261231/`,
+   `docs/evidence/smp-locking/initramfs-duplicate-20261231/`, and
+   `docs/evidence/smp-locking/initramfs-gzip-errors-20261231/clean/`.
    Hardlink/inode identity and `nlink > 1` transitions, mid-body/partial-header
-   truncation, other compression/decompression failures, no-init panic behavior,
+   truncation, other compression/concatenated streams, no-init panic behavior,
    and full rootfs/general parity remain open; see the final READMEs for raw
    traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general

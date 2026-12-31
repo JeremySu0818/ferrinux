@@ -16,7 +16,7 @@
 // stream end past the trailer). Mirrored: gunzip_to does not enforce the
 // trailer. decompress_gz::crc32 is provided for tooling/tests.
 
-use crate::inflate::{inflate_to, InflateError};
+use crate::inflate::{inflate_to_partial, InflateError};
 use core::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,12 +53,9 @@ impl fmt::Display for GzError {
     }
 }
 
-/// Decompress a gzip stream (RFC 1952 wrapping RFC 1951 DEFLATE) from
-/// `src` into `dst`. Returns the number of output bytes written.
-///
-/// The trailer is not enforced (baseline semantics, see module docs);
-/// `src` may contain trailing data after the DEFLATE stream.
-pub fn gunzip_to(src: &[u8], dst: &mut [u8]) -> Result<usize, GzError> {
+/// Return the payload offset after the fixed and optional gzip header fields.
+/// The trailer is not inspected here; inflate determines the stream boundary.
+fn gzip_header_end(src: &[u8]) -> Result<usize, GzError> {
     // Baseline header check (:100-107): len >= 10 and magic 1f 8b 08.
     if src.len() < 10 || src[0] != 0x1f || src[1] != 0x8b || src[2] != 0x08 {
         return Err(GzError::NotAGzipFile);
@@ -110,8 +107,27 @@ pub fn gunzip_to(src: &[u8], dst: &mut [u8]) -> Result<usize, GzError> {
         }
         pos += 2;
     }
+    Ok(pos)
+}
 
-    // Raw DEFLATE payload (baseline: zlib_inflateInit2(-MAX_WBITS))
-    let n = inflate_to(&src[pos..], dst).map_err(GzError::Inflate)?;
-    Ok(n)
+/// Decompress a gzip stream while retaining the valid output prefix. Header
+/// errors have no output; inflate errors return the bytes produced before the
+/// failure together with the original error class.
+pub fn gunzip_to_partial(src: &[u8], dst: &mut [u8]) -> (usize, Result<(), GzError>) {
+    let pos = match gzip_header_end(src) {
+        Ok(pos) => pos,
+        Err(error) => return (0, Err(error)),
+    };
+    let (n, result) = inflate_to_partial(&src[pos..], dst);
+    (n, result.map_err(GzError::Inflate))
+}
+
+/// Decompress a gzip stream (RFC 1952 wrapping RFC 1951 DEFLATE) from
+/// `src` into `dst`. Returns the number of output bytes written.
+///
+/// The trailer is not enforced (baseline semantics, see module docs);
+/// `src` may contain trailing data after the DEFLATE stream.
+pub fn gunzip_to(src: &[u8], dst: &mut [u8]) -> Result<usize, GzError> {
+    let (n, result) = gunzip_to_partial(src, dst);
+    result.map(|_| n)
 }
