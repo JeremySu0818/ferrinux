@@ -53,13 +53,34 @@ fn init_identity_syscalls() {
         (SYS_GETPPID, 0),
         (SYS_GETEUID, 0),
         (SYS_GETEGID, 0),
-        (SYS_GETSID, 1),
-        (SYS_GETPGID, 1),
+        (SYS_GETSID, 0),
+        (SYS_GETPGID, 0),
     ] {
         assert_eq!(
             dispatch(nr, [0; 6], &mut sink, &mut |_, _| {}, &mut iopl_out),
             want
         );
+    }
+    for nr in [SYS_GETSID, SYS_GETPGID] {
+        for (pid, want) in [
+            (0u64, 0i64),
+            (1, 0),
+            (0x1_0000_0000, 0),
+            (0x1_0000_0001, 0),
+            (9999, -(ESRCH as i64)),
+            (u64::MAX, -(ESRCH as i64)),
+        ] {
+            assert_eq!(
+                dispatch(
+                    nr,
+                    [pid, 0, 0, 0, 0, 0],
+                    &mut sink,
+                    &mut |_, _| {},
+                    &mut iopl_out
+                ),
+                want
+            );
+        }
     }
 }
 
@@ -157,7 +178,7 @@ fn uname_fills_identity() {
             &mut |_, _| {},
             &mut iopl_out
         ),
-        -22
+        -(EFAULT as i64)
     );
 }
 

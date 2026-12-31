@@ -1398,3 +1398,12 @@ rust = ["rust/kernel/task/src/lib.rs (CAP_SYS_BOOT)", "rust/kernel/syscall/src/l
 status = "partial-model (CAP_SYS_BOOT gating, 32-bit magic1/magic2/cmd narrowing, MAGIC2A/B/C, CAD_ON/OFF, POWER_OFF and RESTART. Child pid_namespace reboot, HALT/RESTART2/SW_SUSPEND/KEXEC and full ACPI S5 remain open)"
 kconfig = ["CONFIG_X86_64"]
 evidence = ["docs/evidence/smp-locking/reboot-cap-20261231/", "dist/build-record-reboot-cap-20261231.json"]
+
+[[unit]]
+id = "init-pid-uname-validation"
+upstream = ["kernel/sys.c:1194-1257,1354-1369", "kernel/fork.c:2535-2540"]
+symbols = ["do_getpgid", "__do_sys_getsid", "__do_sys_newuname", "copy_process"]
+rust = ["rust/kernel/task/src/lib.rs (Task)", "rust/kernel/syscall/src/lib.rs (dispatch_with_fallible_user_write)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::getsid, InitSyscallSink::getpgid, dispatch_init_syscall)"]
+status = "partial-model (init pgid/sid 0 inheritance, 32-bit pid_t lookup returning -ESRCH for unknown/negative PIDs, and uname(NULL) -EFAULT. Multi-task PID table, kthreadd, setsid/setpgid and UTS mutation remain open)"
+kconfig = ["CONFIG_X86_64"]
+evidence = ["docs/evidence/smp-locking/pid-uname-20261231/", "dist/build-record-pid-uname-20261231.json"]

@@ -659,6 +659,12 @@ pub struct Task {
     /// PID 1 for the separately published userspace init slot (the full
     /// task_struct carries much more; tracked by the row's later slices).
     pub pid: i32,
+    /// `pids[PIDTYPE_PGID]` (`kernel/fork.c:2538`): init inherits `init_struct_pid`
+    /// (0) from `init_task` until `setpgid()`/`setsid()`.
+    pub pgid: i32,
+    /// `pids[PIDTYPE_SID]` (`kernel/fork.c:2539`): init inherits `init_struct_pid`
+    /// (0) from `init_task` until `setsid()`.
+    pub sid: i32,
     /// `comm[TASK_COMM_LEN]`: the executable name, including NUL and zero
     /// padding.  The RCU oracle does not read it; the userspace init publisher
     /// and syscall consumers do.
@@ -697,6 +703,8 @@ impl Task {
             rcu_blocked_node: None,
             rcu_tasks_holdout: 0,
             pid: 0,
+            pgid: 0,
+            sid: 0,
             comm: [0; TASK_COMM_LEN],
             user_handle: 0,
             ucount_handle: 0,

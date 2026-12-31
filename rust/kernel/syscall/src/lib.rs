@@ -368,6 +368,24 @@ pub trait SyscallSink {
     fn sgid(&self) -> u32 {
         0
     }
+    /// `getsid(pid)` (`kernel/sys.c:1232-1257`): narrowed `pid_t` lookup.
+    /// Defaults to single-init PID 1 inheriting `init_struct_pid` (0).
+    fn getsid(&self, pid: i32) -> i64 {
+        if pid == 0 || pid == 1 {
+            0
+        } else {
+            -(ESRCH as i64)
+        }
+    }
+    /// `getpgid(pid)` (`kernel/sys.c:1194-1221`): narrowed `pid_t` lookup.
+    /// Defaults to single-init PID 1 inheriting `init_struct_pid` (0).
+    fn getpgid(&self, pid: i32) -> i64 {
+        if pid == 0 || pid == 1 {
+            0
+        } else {
+            -(ESRCH as i64)
+        }
+    }
 
     /// Whether the current task holds `CAP_SYS_BOOT` (`kernel/reboot.c:746`).
     /// Defaults to `true` for root-only host fixtures; the payload checks the
@@ -504,7 +522,7 @@ pub fn dispatch_with_fallible_user_write(
         SYS_CONNECT => sink.connect(args[0], args[1] as *const u8, args[2]),
         SYS_UNAME => {
             if args[0] == 0 {
-                return -(EINVAL as i64);
+                return -(EFAULT as i64);
             }
             let mut uts = [0u8; UTSNAME_SIZE];
             build_utsname(&mut uts);
@@ -559,7 +577,8 @@ pub fn dispatch_with_fallible_user_write(
         SYS_GETRESGID => {
             write_id_triplet(&args, [sink.gid(), sink.egid(), sink.sgid()], user_write)
         }
-        SYS_GETSID | SYS_GETPGID => 1,
+        SYS_GETSID => sink.getsid(args[0] as i32),
+        SYS_GETPGID => sink.getpgid(args[0] as i32),
         SYS_EXIT => sink.exit(args[0]),
         SYS_EXIT_GROUP => sink.exit_group(args[0]),
         // ioport.c declares unsigned int level and int turn_on. Only

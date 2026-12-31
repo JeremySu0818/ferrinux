@@ -41685,6 +41685,26 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     fn sgid(&self) -> u32 {
         f_current_cred().sgid
     }
+    fn getsid(&self, pid: i32) -> i64 {
+        let Ok(task) = task::try_current() else {
+            return -(kernel_syscall::ESRCH as i64);
+        };
+        if pid == 0 || pid == task.pid {
+            i64::from(task.sid)
+        } else {
+            -(kernel_syscall::ESRCH as i64)
+        }
+    }
+    fn getpgid(&self, pid: i32) -> i64 {
+        let Ok(task) = task::try_current() else {
+            return -(kernel_syscall::ESRCH as i64);
+        };
+        if pid == 0 || pid == task.pid {
+            i64::from(task.pgid)
+        } else {
+            -(kernel_syscall::ESRCH as i64)
+        }
+    }
 
     fn iopl(&mut self, level: u64, iopl_out: &mut u32) -> i64 {
         // `sys_iopl` (arch/x86/kernel/ioport.c:179-202): validate first,
@@ -41813,11 +41833,6 @@ pub unsafe extern "C" fn syscall_dispatch_struct(regs: *mut [u64; 21]) {
 }
 
 fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
-    if nr == kernel_syscall::SYS_UNAME
-        && !init_user_write(args[0] as usize, kernel_syscall::UTSNAME_SIZE)
-    {
-        return -i64::from(kernel_syscall::EFAULT);
-    }
     let mut iopl_out = u32::MAX;
     let mut sink = InitSyscallSink::default();
     let rc = kernel_syscall::dispatch_with_fallible_user_write(
