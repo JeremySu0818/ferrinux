@@ -44,7 +44,8 @@ earlier socket controls are retained.
   the result. Supplemental workspace evidence validation is preserved in
   `workspace-validation.txt` and `workspace-validation.meta`. Q35 matrix job `2896e210b31c` passed **20/20 DIFF-PASS** with one
   attempt per boot on image `da9837e9…`; all eight raw boot logs reached
-  completion without a model panic.
+  completion without a model panic. Supplemental matrix validation is preserved in
+  `matrix-validation.txt` and `matrix-validation.meta`.
 
 ## Remaining boundary
 
