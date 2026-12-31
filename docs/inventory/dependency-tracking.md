@@ -113,9 +113,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry; the other seven boots
   were first-attempt successes). Evidence:
   `docs/evidence/smp-locking/setreuid-final2-20261231/`; earlier candidates are
-  superseded. The exact memblock-estimated NPROC producer remains unresolved:
-  the Rust producer reads the buddy counter, while pinned `fork_init` uses
-  memblock’s flag-sensitive reserved-kernel total. Full user-namespace, LSM/audit,
+  superseded. The exact memblock-estimated NPROC producer remains blocked:
+  the Rust producer reads the buddy counter, pinned `fork_init` uses memblock’s
+  flag-sensitive reserved-kernel total, and the payload records the reachable
+  brk/page-table reservation as a no-op. The producer must be snapshotted before
+  `acpi_subsystem_init`. Full user-namespace, LSM/audit,
   runtime-NPROC/sysctl, and SMP gates remain open; `task`, `policy`, `dispatch`,
   `irq`, and `smp` stay `recheck`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to

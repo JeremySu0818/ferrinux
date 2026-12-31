@@ -61,9 +61,11 @@ The pinned `fork_init` (`kernel/fork.c:798-817`) computes initial `RLIMIT_NPROC`
 from `memblock_estimated_nr_free_pages()` (`mm/memblock.c:1925-1963`), which
 subtracts the flag-sensitive reserved-kernel total from memblock memory. The
 Rust producer currently reads the buddy `nr_free_pages()` counter instead. The
-memblock crate deliberately collapses reservation flags, so exact producer
-parity is unresolved and remains an open prerequisite; the bounded probe does
-not close it.
+memblock crate deliberately collapses reservation flags, and the payload also
+records the reachable brk/page-table reservation as a no-op. The producer must
+be snapshotted before `acpi_subsystem_init`, not during later SMP bring-up.
+Exact producer parity therefore remains blocked on flag-aware reservation and
+brk/page-table models; the bounded probe does not close it.
 
 User-namespace creation and ID mapping, credential-slab allocation, general
 LSM/audit hooks, runtime NPROC/sysctl mutation, securebits/keep-caps producers

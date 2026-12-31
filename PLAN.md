@@ -1,4 +1,4 @@
-# Dependency order
+# Dependencies
 
 ## Bounded resume
 
@@ -17,7 +17,7 @@ Verify claims against code, tests and raw logs. Read at most three supporting
 documents (120 lines each) per lookup, locate symbols first, and keep pin, task,
 invariants, evidence, blockers and next action in summaries.
 
-## Milestone: credentials
+## Credentials
 
 Keep `smp` active/`recheck`; earlier socket/netlink/MPC units remain partial;
 do not reopen completed MPC extent/unknown-entry work.
@@ -30,8 +30,7 @@ and the 42-line live DIFF-PASS (job `04ec2deace72`); Q35 matrix job
 `b2bfad5e50ff` passed 20/20 (one `reg2048` PIT retry). Evidence:
 `docs/evidence/smp-locking/setreuid-final2-20261231/`. User namespaces, exec,
 general LSM/audit, runtime NPROC, general mappings, and runtime parity remain
-open. The exact memblock-estimated NPROC producer is the next credential
-prerequisite.
+open. NPROC producer is blocked on flag-aware memblock and brk/page-table state.
 
 The bounded route/deferred producer and real `nanosleep` pass final
 differentials, 2444 workspace tests, and matrix `5b4612a639bd` (20/20) on image
