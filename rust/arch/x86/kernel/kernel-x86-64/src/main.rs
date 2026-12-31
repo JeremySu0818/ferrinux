@@ -815,7 +815,8 @@ f7a_idt_fatal:
     # User general-protection entry (vector 13).  The CPU has already
     # pushed error-code, RIP, CS, RFLAGS, RSP and SS.  Saving the fifteen
     # general registers leaves that hardware frame in pt_regs order:
-    # orig_ax=error at +120, ip=+128, cs=+136, flags=+144, sp=+152, ss=+160.
+    # orig_ax=error at +120 before the entry stub clears it to -1,
+    # ip=+128, cs=+136, flags=+144, sp=+152, ss=+160.
     # Kernel-mode #GP stays on the deterministic fatal path; only a CPL3
     # frame can return through the signal/exit producer below.
     .balign 16
@@ -841,6 +842,8 @@ f7a_gp_entry:
     mov rbp, rsp
     mov rdi, rsp
     mov rsi, [rsp+120]
+    # idtentry_body: the error code was passed above; no syscall restart.
+    mov qword ptr [rsp+120], -1
     and rsp, -16
     # The user root cannot execute the supervisor entry or Rust handler.
     # r12 preserves the user root in the saved register frame.
@@ -5216,6 +5219,16 @@ impl ConsoleOut {
     fn uid2(&mut self, v: u64) {
         self.byte(b'0' + (v / 10) as u8);
         self.byte(b'0' + (v % 10) as u8);
+    }
+}
+
+impl core::fmt::Write for ConsoleOut {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        // Keep the record builder's reserve-cap truncation semantics.  The
+        // formatter never needs to fail: bytes beyond the cap are dropped by
+        // `byte`, just as they are for the existing byte-slice producers.
+        self.bytes(s.as_bytes());
+        Ok(())
     }
 }
 
@@ -39944,6 +39957,50 @@ fn show_gp_signal(identity: &task::TaskIdentity, regs: &[u64; 21], error_code: u
     });
 }
 
+/// Copy the 64 bytes used by `show_opcodes` from the current init user
+/// mapping.  The checked range is the complete no-pagefault copy domain: a
+/// hole or an invalid user range takes the upstream failure diagnostic rather
+/// than exposing supervisor bytes or inventing opcode data.
+fn copy_user_opcodes(ip: u64) -> dumpstack::OpcodeCopy {
+    let prologue = dumpstack::opcode_prologue(ip);
+    let address = prologue as usize;
+    if !access_ok(address, dumpstack::OPCODE_BUFSIZE)
+        || !init_user_range(address, dumpstack::OPCODE_BUFSIZE)
+    {
+        return Err(prologue);
+    }
+    let mut bytes = [0u8; dumpstack::OPCODE_BUFSIZE];
+    // SAFETY: `access_ok` and `init_user_range` have checked every byte in the
+    // current supervisor root.  The supervisor alias is readable for this
+    // range, and the stack destination cannot overlap the user alias.
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            user_alias(address as *const u8),
+            bytes.as_mut_ptr(),
+            bytes.len(),
+        )
+    };
+    Ok(bytes)
+}
+
+/// The bounded register portion of the post-init-panic `dump_stack()` output.
+/// CPU identity, taint, hardware name, and the call trace remain separate open
+/// producers; this function emits only records derivable from the live frame
+/// and its checked user mapping.
+fn show_gp_register_dump(regs: &dumpstack::PtRegs) {
+    record_warn(|co| dumpstack::write_rip(co, regs).expect("ConsoleOut formatting is infallible"));
+    let opcodes = copy_user_opcodes(regs[16]);
+    record_warn(|co| {
+        dumpstack::write_opcodes(co, opcodes).expect("ConsoleOut formatting is infallible")
+    });
+    for line in dumpstack::SHORT_REGISTER_LINES {
+        record_warn(|co| {
+            dumpstack::write_register_line(co, regs, line)
+                .expect("ConsoleOut formatting is infallible")
+        });
+    }
+}
+
 struct InitFrames;
 
 impl Frames for InitFrames {
@@ -41983,18 +42040,21 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         let decision = task::current_task_mut()
             .expect("exit requires current")
             .exit_from_user(code);
-        finish_init_exit(decision)
+        finish_init_exit(decision, None)
     }
 
     fn exit_group(&mut self, code: u64) -> ! {
         let decision = task::current_task_mut()
             .expect("exit_group requires current")
             .do_group_exit(task::signal::sys_exit_code(code));
-        finish_init_exit(decision)
+        finish_init_exit(decision, None)
     }
 }
 
-fn finish_init_exit(decision: task::signal::ExitDecision) -> ! {
+/// `regs` is present only for the captured user-#GP frame.  The bounded panic
+/// dump emits its short register records; it does not invent the upstream CPU,
+/// identity, taint, hardware-name, or call-trace records.
+fn finish_init_exit(decision: task::signal::ExitDecision, regs: Option<&dumpstack::PtRegs>) -> ! {
     let task::signal::ExitDecision::GlobalInitPanic(code) = decision else {
         panic!("non-init exit requires a task reaper");
     };
@@ -42003,6 +42063,9 @@ fn finish_init_exit(decision: task::signal::ExitDecision) -> ! {
         co.hex(u64::from(code as u32), 8);
     };
     record_emerg(reason);
+    if let Some(regs) = regs {
+        show_gp_register_dump(regs);
+    }
     printk_trigger_flush();
     uart_drain();
     panic_reboot_if_requested();
@@ -42037,7 +42100,7 @@ pub unsafe extern "C" fn gp_entry(regs: *mut [u64; 21], error_code: u64) {
     match current.get_signal() {
         task::signal::SignalDelivery::Fatal(signal) => {
             let decision = current.do_group_exit(signal as i32);
-            finish_init_exit(decision)
+            finish_init_exit(decision, Some(&*regs))
         }
         // A handler, stop, or empty queue cannot be silently converted into
         // a successful return to the faulting instruction.  The bounded

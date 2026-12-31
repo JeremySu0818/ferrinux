@@ -2,7 +2,7 @@
 
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; `smp` is `recheck`, blocking `workers`.
 
-GP entry: `c2cf1deb…` matches trap/VMA/panic/exit and Q35 20/20; SP/trace/core-dump/VMA gates open.
+GP registers: `9560c02c…` build/workspace 2,624 + Q35 20/20 pass; probe DIFF-FAIL (SP/RBX/R14/trace/core-dump/VMA; reg256 retry 2).
 
 NPROC DIFF-FAIL: ref 7880 vs `0e1dc669…` 8029; geometry open.
 Other open milestones: Region growth `0e1dc669…`, unknown options `2f1582ce…`, initial argv/envp `d52fbea4…`; see PLAN.md.

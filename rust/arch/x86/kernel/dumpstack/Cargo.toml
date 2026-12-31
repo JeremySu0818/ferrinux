@@ -1,0 +1,10 @@
+[package]
+name = "x86-dumpstack"
+version = "0.0.0"
+edition = "2021"
+description = "Ferrinux x86-64 exception register-record formatting (arch/x86/kernel/dumpstack.c and process_64.c mirror subset)"
+publish = false
+
+[lib]
+name = "dumpstack"
+path = "src/lib.rs"

@@ -66,6 +66,9 @@ apic = { path = "../apic" }
 x86-cpuid = { path = "../cpuid" }
 mpparse = { path = "../mpparse" }
 idt = { path = "../idt" }
+# User exception register/opcode record formatting (arch/x86/kernel/dumpstack.c
+# and process_64.c mirror subset); the payload owns the live frame and user copy.
+x86-dumpstack = { path = "../dumpstack" }
 i8259 = { path = "../i8259" }
 irq-matrix = { path = "../../../../kernel/irq/matrix" }
 # F.7c: the first live-interrupt era — the generic irq layer

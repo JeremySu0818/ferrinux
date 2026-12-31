@@ -38,5 +38,13 @@ runtime GP gate.
   preserve the earlier truncated capture and its successful focused reproduction.
 - `workspace-checked-20270101/` and `workspace-gp-final-20270101.log.gz` record
   **2,621 passed, 0 failed, 0 ignored** across 421 groups.
+- `build-regs-20270101/`, `workspace-regs-20270101/`, and
+  `probe-regs-20270101/` record the `9560c02c…` register-dump candidate:
+  build/verify, **2,624 passed, 0 failed, 0 ignored**, and the exact differential.
+  The probe remains **DIFF-FAIL** for SP/RBX/R14, missing CPU/hardware/call-trace
+  records, and the other open termination gates; the auxv comparison also
+  identifies the missing CRNG/VDSO producers behind the initial-stack geometry.
+- `matrix-regs-20270101/` records the `9560c02c…` Q35 matrix: **20/20 checks**,
+  with `reg256` on attempt 2 after one PIT retry and every other boot on attempt 1.
 - `workspace-attempt-20270101/` preserves an invocation that selected an existing
   log path and ran no tests; it is not a passing result.

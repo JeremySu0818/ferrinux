@@ -334,6 +334,7 @@ dependencies = [
  "vmalloc",
  "workqueue",
  "x86-cpuid",
+ "x86-dumpstack",
  "x86-hpet",
  "x86-irq",
  "x86-signal",
@@ -537,6 +538,10 @@ dependencies = [
 
 [[package]]
 name = "x86-cpuid"
+version = "0.0.0"
+
+[[package]]
+name = "x86-dumpstack"
 version = "0.0.0"
 
 [[package]]

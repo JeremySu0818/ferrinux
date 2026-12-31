@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (9560c02c48843d4dd8d14dfa9a697cfefde10358fea0a7d82c3671bbbe0a717b)
+# initramfs: /home/jeremy/ferrinux/docs/evidence/smp-locking/secure-exec-auxv-20261231/initramfs/auxv-probe-setuid-norandmaps.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 norandmaps
+# marker: AUXPTR 
+# extra: 
+# qemu_exit=0 timeout=60s
+# date_utc: 2026-12-31T21:10:07+00:00

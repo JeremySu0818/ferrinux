@@ -1,0 +1,30 @@
+{
+  "verdict": "DIFF-FAIL with bounded GP register progress",
+  "reason": "The candidate now emits real post-panic RIP, opcode, RSP/EFLAGS and general-register records from the captured frame, but the initial-stack SP, RBX and R14 values, CPU/hardware/call-trace records, and the other termination gates still differ",
+  "head": "e82e0a4f576f7604749514f1d6c715e2114649f3",
+  "candidate_image_sha256": "9560c02c48843d4dd8d14dfa9a697cfefde10358fea0a7d82c3671bbbe0a717b",
+  "fixture_sha256": "ddc1198075628fd1cd931d5844a5a9077e162794d103e465d9f7acfe727baa23",
+  "reference_trap": "traps: init[1] general protection fault ip:201f02 sp:7fffffffedc0 error:0 in init[f02,201000+2000]",
+  "candidate_trap": "traps: init[1] general protection fault ip:201f02 sp:7fffffffee00 error:0 in init[f02,201000+2000]",
+  "reference_panic": "Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b",
+  "candidate_panic": "Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b",
+  "matching": [
+    "traps prefix, comm/pid, IP, error code and VMA suffix",
+    "init panic text and exit code",
+    "orderly QEMU exit",
+    "RIP record and all 64 opcode bytes",
+    "EFLAGS value",
+    "RDX/RSI/RDI, RBP/R08/R09, and R10/R11/R12 records"
+  ],
+  "remaining": [
+    "initial-stack SP differs (reference 0x7fffffffedc0, candidate 0x7fffffffee00)",
+    "reference AT_SYSINFO_EHDR/AT_RANDOM and its 16-byte random area are absent from the candidate auxv/string producer; no SP constant was substituted",
+    "RBX differs (reference 0x7fffffffee40, candidate 0x7fffffffee80)",
+    "R14 differs (reference 0x15, candidate 0x13)",
+    "reference CPU, hardware-name and call-trace records are not produced by the candidate",
+    "core dump, CLI/STI fixup, and general VMA semantics remain open"
+  ],
+  "reference_runner_exit": 0,
+  "candidate_runner_exit": 0,
+  "note": "This is not a full GP parity claim. The register records come from the live hardware frame and checked user mapping; no call trace, taint state, or hardware identity was synthesized. Do not normalize the remaining differences."
+}

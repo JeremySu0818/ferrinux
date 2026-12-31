@@ -3,13 +3,21 @@
 Status: partially addressed; the active `smp` obligation remains **recheck**.
 The bounded IOPL and unshared-`ioperm` transitions are implemented, and a new
 user-#GP entry captures the hardware `pt_regs`, emits the pinned trap/VMA
-record, and drives the existing SIGSEGV/init-exit producer. On image
-`c2cf1deb5f3e89ab51db64a840c71b6707a8b1490fe3f1f0947c6e98d0bd1dcd`, the
-set-ID probe matches the trap prefix, IP, VMA suffix, panic text/exit code, and
-orderly QEMU exit. Its initial-stack SP still differs, and the reference
-CPU/call-trace/register-dump records are not produced. The full GP termination
-gate therefore remains open; see `docs/evidence/smp-locking/gp-termination-20261231/probe-final-20270101/`.
-The final Q35 matrix passed 20/20 with all boots on attempt 1; see `docs/evidence/smp-locking/gp-termination-20261231/matrix-final-20270101/`.
+record, drives the existing SIGSEGV/init-exit producer, and emits the bounded
+post-panic short register records from that frame and the checked user mapping.
+On image `9560c02c48843d4dd8d14dfa9a697cfefde10358fea0a7d82c3671bbbe0a717b`,
+the set-ID probe matches the trap prefix, IP, VMA suffix, panic text/exit code,
+orderly QEMU exit, RIP/opcode records, EFLAGS, and several general-register
+records. Its initial-stack SP, RBX, and R14 still differ, and the reference
+CPU/hardware-name/call-trace records are not produced. The full GP termination
+gate therefore remains open; see
+`docs/evidence/smp-locking/gp-termination-20261231/probe-regs-20270101/`.
+The new image's Q35 matrix passed 20/20; `reg256` used attempt 2 after one PIT
+retry and every other boot used attempt 1; see
+`docs/evidence/smp-locking/gp-termination-20261231/matrix-regs-20270101/`.
+The initial-stack comparison
+also exposes missing `AT_SYSINFO_EHDR`/`AT_RANDOM` and random-byte producers;
+those remain tracked in [the initial exec-stack auxv obligation](live-init-stack-auxv.md).
 
 Raw reference and candidate logs, metadata, and the earlier RFLAGS/GDT
 experiments are preserved under `docs/evidence/smp-locking/iopl-transition-20261231/`
@@ -18,16 +26,19 @@ and `docs/evidence/smp-locking/ioperm-20261231/`.
 The remaining work must trace the actual exception and signal path rather than
 printing a sentinel:
 
-- Decode the user #GP frame and instruction pointer, and determine when the
-  fault is an I/O permission failure versus an unrelated kernel exception.
-- Implement the pinned user-mode signal delivery and init termination behavior,
-  including signal number, error code, register state, log content, severity,
-  and ordering.
+- Complete the user #GP fixup classification, including when the fault is an
+  I/O permission failure versus an unrelated kernel exception; the basic CPL3
+  frame decode and register records are already bounded progress, not closure.
+- Complete the pinned user-mode signal delivery and init termination behavior,
+  including the remaining signal, register, log-content, severity, and ordering
+  requirements.
 - Preserve the CLI/STI #GP fixup for `iopl_emul == 3`, including its one-time
   diagnostic and instruction-pointer advancement, without confusing it with an
   `out` permission failure.
-- Compare the original set-ID probe after the fix, including QEMU exit status,
-  panic text, register dump, and any permitted timing variation.
+- Complete the original set-ID comparison after the remaining fixes, including
+  QEMU exit status, panic text, register dump, and permitted timing variation;
+  the bounded register comparison is in `probe-regs-20270101/` and remains
+  DIFF-FAIL.
 - Keep fork/exec bitmap inheritance, lockdown, and SMP TSS migration as separate
   open obligations; they are not discharged by GP termination parity.
 
