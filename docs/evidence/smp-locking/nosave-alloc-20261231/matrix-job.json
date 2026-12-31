@@ -1,0 +1,23 @@
+{
+  "id": "3b8183f43399",
+  "state": "passed",
+  "started": 1798706883.7992313,
+  "head": "0a9c3ef258e22ab5cea844fe063fdb397233fb66",
+  "snapshot": "live",
+  "why": "Run the full Q35 matrix for the nosave allocation candidate",
+  "work": "Inspect all comparisons, attempts, and raw logs while preserving the live nosave witness",
+  "resume": "Review the matrix result and investigate any mismatch without retrying non-PIT failures",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-nosave-alloc-20261231-qemu bash tools/tests/run_matrix.sh nosave-alloc-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/nosave-alloc-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2147540,
+  "exit": 0,
+  "ended": 1798706898.7331693,
+  "delivered_at": 1798706898.8804355
+}

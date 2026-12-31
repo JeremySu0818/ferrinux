@@ -1,0 +1,23 @@
+{
+  "id": "716de328b4f7",
+  "state": "passed",
+  "started": 1798706849.8556175,
+  "head": "0a9c3ef258e22ab5cea844fe063fdb397233fb66",
+  "snapshot": "live",
+  "why": "Run the full workspace gate for real nosave node allocation",
+  "work": "Inspect all workspace results and raw logs while preserving the live nosave list witness",
+  "resume": "Review the workspace result, then run target verification and the Q35 matrix on the immutable candidate",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/nosave-alloc-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/nosave-alloc-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2143386,
+  "exit": 0,
+  "ended": 1798706860.3143094,
+  "delivered_at": 1798706860.4911335
+}

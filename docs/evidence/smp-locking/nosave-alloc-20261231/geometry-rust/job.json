@@ -1,0 +1,23 @@
+{
+  "id": "75b4eb6299dc",
+  "state": "failed",
+  "started": 1798706829.8110456,
+  "head": "0a9c3ef258e22ab5cea844fe063fdb397233fb66",
+  "snapshot": "live",
+  "why": "Verify allocated nosave nodes and reservation geometry in the live payload",
+  "work": "Run the prepared GDB list/reservation dump and preserve the intentional diagnostic",
+  "resume": "Inspect node links and reserved extents, then run the full workspace and Q35 gates",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/nosave-geometry-rust-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nosave-geometry-rust --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/nosave-geometry-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2142804,
+  "exit": 4,
+  "ended": 1798706831.4073968,
+  "delivered_at": 1798706831.517258
+}

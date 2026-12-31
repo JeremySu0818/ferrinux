@@ -12392,7 +12392,7 @@ fn f16c_dmi_setup() {
 //     snapshot era — honest ABSENT consumer, tracked); the PRINT
 //     always reports the ARGUMENT segment (goto Report shares both
 //     paths — verified against the source). C's list allocation is
-//     memblock_alloc_or_panic ⇒ the loud `nosave-cap` analogue.
+//     memblock_alloc_or_panic ⇒ the loud allocation-failure path.
 //   * e820__setup_pci_gap: e820_search_gap (:629-678) walks ALL
 //     entry types for the largest gap in [0, MAX_GAP_END=SZ_4G)
 //     (seeded 4MB minimum, `>=` ties take the LAST — literal),
@@ -12404,41 +12404,115 @@ fn f16c_dmi_setup() {
 //     resource era's state — retained, debt recorded).
 // ===========================================================================
 
-/// C's `static LIST_HEAD(nosave_regions)` node bound: the fixture
-/// registers 2-3; 32 is generous and the overflow is the loud
-/// memblock_alloc_or_panic analogue.
-const F16D1_NOSAVE_MAX: usize = 32;
+/// `struct nosave_region` (kernel/power/snapshot.c:955-959).  The two
+/// list pointers and two PFN fields are 32 bytes on x86_64; the allocation
+/// is 64-byte aligned like the pinned `SMP_CACHE_BYTES` request.
+#[repr(C)]
+struct F16d1NosaveRegion {
+    list_next: *mut F16d1NosaveRegion,
+    list_prev: *mut F16d1NosaveRegion,
+    start_pfn: u64,
+    end_pfn: u64,
+}
+
+impl F16d1NosaveRegion {
+    const fn new() -> Self {
+        Self {
+            list_next: core::ptr::null_mut(),
+            list_prev: core::ptr::null_mut(),
+            start_pfn: 0,
+            end_pfn: 0,
+        }
+    }
+}
+
+const _: () = assert!(core::mem::size_of::<F16d1NosaveRegion>() == 32);
+const _: () = assert!(core::mem::align_of::<F16d1NosaveRegion>() == 8);
+const F16D1_NOSAVE_REGION_SIZE: u64 = core::mem::size_of::<F16d1NosaveRegion>() as u64;
+const F16D1_SMP_CACHE_BYTES: u64 = 64;
 const F16D1_SZ_4M: u64 = 4 * 1024 * 1024;
 const F16D1_SZ_1M: u64 = 1024 * 1024;
 const F16D1_MAX_GAP_END: u64 = 4 * 1024 * 1024 * 1024; // SZ_4G
 
-/// (start_pfn, end_pfn) merged list — the snapshot era's state
-/// (honest ABSENT consumer, recorded debt).
-static mut F16D1_NOSAVE: [(u64, u64); F16D1_NOSAVE_MAX] = [(0, 0); F16D1_NOSAVE_MAX];
+/// The self-linked `nosave_regions` list head.  Nodes are allocated from
+/// the live memblock reserved list, not from this static storage.
+static mut F16D1_NOSAVE_HEAD: F16d1NosaveRegion = F16d1NosaveRegion::new();
 static mut F16D1_NOSAVE_NR: usize = 0;
 /// `pci_mem_start` (arch/x86/kernel/pci-nommr... the common static,
 /// setup-res consumers later): retained state.
 static mut F16D1_PCI_MEM_START: u64 = 0;
 
+/// Fail-loud model of `__memblock_alloc_or_panic` for a nosave node.  No
+/// node or list link is published on this path.
+fn f16d1_nosave_alloc_fail() -> ! {
+    record_emerg(|co| {
+        co.bytes(b"register_nosave_region: Failed to allocate ");
+        co.hash018llx(F16D1_NOSAVE_REGION_SIZE);
+        co.bytes(b" bytes");
+    });
+    halt_forever()
+}
+
 /// register_nosave_region (kernel/power/snapshot.c:996-1021).
-fn f16d1_register_nosave_region(start_pfn: u64, end_pfn: u64) {
+fn f16d1_register_nosave_region(
+    start_pfn: u64,
+    end_pfn: u64,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
     if start_pfn >= end_pfn {
         return;
     }
-    // SAFETY: sole accessor; single-threaded early boot.
-    let nr = unsafe { *core::ptr::addr_of!(F16D1_NOSAVE_NR) };
-    let adjacent = nr > 0 && unsafe { (*core::ptr::addr_of!(F16D1_NOSAVE))[nr - 1].1 == start_pfn };
-    if adjacent {
-        // "Try to extend the previous region (they should be
-        // sorted)" — the merged pair is list state only.
-        unsafe { (*core::ptr::addr_of_mut!(F16D1_NOSAVE))[nr - 1].1 = end_pfn };
-    } else {
-        if nr >= F16D1_NOSAVE_MAX {
-            // C: memblock_alloc_or_panic.
-            panic_model_f16(b"nosave-cap", nr as u64);
+
+    // SAFETY: the head is static and is self-linked before its first use.
+    // `previous` is either that head or a previously published node.  The
+    // allocator returns an exclusive, identity-mapped 32-byte extent with
+    // 64-byte alignment; it is initialized completely before publication.
+    // The memory and reserved lists are distinct boot owners and are passed
+    // down from the existing caller rather than re-borrowed here.
+    let head = core::ptr::addr_of_mut!(F16D1_NOSAVE_HEAD);
+    unsafe {
+        if (*head).list_next.is_null() {
+            (*head).list_next = head;
+            (*head).list_prev = head;
         }
-        unsafe { (*core::ptr::addr_of_mut!(F16D1_NOSAVE))[nr] = (start_pfn, end_pfn) };
-        unsafe { *core::ptr::addr_of_mut!(F16D1_NOSAVE_NR) = nr + 1 };
+    }
+    let nr = unsafe { *core::ptr::addr_of!(F16D1_NOSAVE_NR) };
+    let previous = unsafe { (*head).list_prev };
+    let adjacent = nr > 0 && !previous.is_null() && unsafe { (*previous).end_pfn == start_pfn };
+    if adjacent {
+        // Extend the previous region without allocating another node.
+        unsafe { (*previous).end_pfn = end_pfn };
+    } else {
+        let address = memblock::alloc::alloc_range(
+            memory,
+            reserved,
+            F16D1_NOSAVE_REGION_SIZE,
+            F16D1_SMP_CACHE_BYTES,
+            0,
+            current_limit,
+        );
+        if address == 0 {
+            f16d1_nosave_alloc_fail();
+        }
+        let node = address as *mut F16d1NosaveRegion;
+        unsafe {
+            // The extent is reserved and identity-mapped, and no other
+            // owner can access it until the list links below publish it.
+            core::ptr::write_bytes(node.cast::<u8>(), 0, F16D1_NOSAVE_REGION_SIZE as usize);
+            core::ptr::addr_of_mut!((*node).start_pfn).write(start_pfn);
+            core::ptr::addr_of_mut!((*node).end_pfn).write(end_pfn);
+
+            // list_add_tail(&node->list, &nosave_regions), with the head
+            // self-linked on the first insertion.
+            let previous = (*head).list_prev;
+            core::ptr::addr_of_mut!((*node).list_next).write(head);
+            core::ptr::addr_of_mut!((*node).list_prev).write(previous);
+            core::ptr::addr_of_mut!((*previous).list_next).write(node);
+            core::ptr::addr_of_mut!((*head).list_prev).write(node);
+            *core::ptr::addr_of_mut!(F16D1_NOSAVE_NR) = nr + 1;
+        }
     }
     // Report: the ARGUMENT range on both paths.
     record(|co| {
@@ -12452,7 +12526,13 @@ fn f16d1_register_nosave_region(start_pfn: u64, end_pfn: u64) {
 
 /// e820__register_nosave_regions (e820.c:784-801) over the LIVE
 /// kernel table.
-fn f16d1_register_nosave_regions(entries: &[e820::E820Entry], limit_pfn: u64) {
+fn f16d1_register_nosave_regions(
+    entries: &[e820::E820Entry],
+    limit_pfn: u64,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
     let mut last_addr = 0u64;
     for entry in entries {
         if entry.r#type != e820::E820_TYPE_RAM {
@@ -12462,11 +12542,20 @@ fn f16d1_register_nosave_regions(entries: &[e820::E820Entry], limit_pfn: u64) {
             f16d1_register_nosave_region(
                 memblock::pfn_down(last_addr),
                 memblock::pfn_up(entry.addr),
+                memory,
+                reserved,
+                current_limit,
             );
         }
         last_addr = entry.addr + entry.size;
     }
-    f16d1_register_nosave_region(memblock::pfn_down(last_addr), limit_pfn);
+    f16d1_register_nosave_region(
+        memblock::pfn_down(last_addr),
+        limit_pfn,
+        memory,
+        reserved,
+        current_limit,
+    );
 }
 
 /// e820_search_gap (e820.c:629-678) — literal, including the
@@ -12534,8 +12623,17 @@ fn f16d1_setup_pci_gap(entries: &[e820::E820Entry], max_pfn: u64) {
 }
 
 /// The F.16d-1 era body (setup.c:1257 + :1261).
-fn f16d1_nosave_and_pci_gap(entries: &[e820::E820Entry], max_pfn: u64) {
-    f16d1_register_nosave_regions(entries, max_pfn);
+fn f16d1_nosave_and_pci_gap(
+    entries: &[e820::E820Entry],
+    max_pfn: u64,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+) {
+    // setup.c:1158 sets current_limit to get_max_mapped().  The payload's
+    // direct-map bound is the highest RAM extent, capped at its 4 GiB
+    // identity map; this is the concrete end used by memblock_alloc().
+    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    f16d1_register_nosave_regions(entries, max_pfn, memory, reserved, current_limit);
     f16d1_setup_pci_gap(entries, max_pfn);
     // Fixture-shape gate: all four goldens carry BOTH universal
     // nosave lines (the zero-page split + the BIOS-area gap) and a
@@ -35459,7 +35557,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // paging_init-oversized max_pfn.
         {
             let nr_kt = *kernel_nr as usize;
-            f16d1_nosave_and_pci_gap(&kernel_table[..nr_kt], max_pfn);
+            f16d1_nosave_and_pci_gap(&kernel_table[..nr_kt], max_pfn, &*memory, &mut *reserved);
         }
 
         // --- F.16d-2 (part 2): x86_init.oem.banner() (setup.c:

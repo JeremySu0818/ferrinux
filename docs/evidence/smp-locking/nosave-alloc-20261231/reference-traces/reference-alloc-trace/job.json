@@ -1,0 +1,23 @@
+{
+  "id": "69ff9e8cf39f",
+  "state": "failed",
+  "started": 1798706546.6322453,
+  "head": "0a9c3ef258e22ab5cea844fe063fdb397233fb66",
+  "snapshot": "live",
+  "why": "Identify callers of pinned early memblock allocations",
+  "work": "Capture allocator entry return addresses through the fork_init snapshot and preserve the intentional diagnostic",
+  "resume": "Map allocation callers to source producers and determine the next real Rust increment",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/nproc-reference-alloc-trace-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-reference-alloc-trace --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/nproc-reference-alloc-trace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2137553,
+  "exit": 4,
+  "ended": 1798706548.3532805,
+  "delivered_at": 1798706548.483268
+}

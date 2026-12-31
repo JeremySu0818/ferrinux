@@ -1,0 +1,48 @@
+{
+  "verdict": "DIFF-FAIL initial NPROC geometry; real nosave allocation observed",
+  "image_sha256": "09ba408d04fc1c45dc1e12443651c9b47a39c87c3e847c0fe653b34015f64bf3",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "0fa5f3720c4ebfef830fe54e79e07f8a1642e63f18de820967da4047cb036ac5",
+  "configuration": {
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "append": "console=ttyS0 panic=-1 nokaslr",
+    "marker": "NPROC:done"
+  },
+  "reference": {
+    "log": "nproc-probe/reference.log",
+    "metadata": "nproc-probe/reference.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 0,
+    "RC": 0,
+    "CUR": 7881,
+    "MAX": 7881,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "nosave_lines": 2
+  },
+  "rust": {
+    "log": "nproc-probe/rust.log",
+    "metadata": "nproc-probe/rust.meta",
+    "completion": "RAN-TO-END",
+    "qemu_exit": 99,
+    "RC": 0,
+    "CUR": 8029,
+    "MAX": 8029,
+    "BADRC": -22,
+    "NULLRC": -14,
+    "nosave_lines": 2
+  },
+  "matching_fields": ["RC", "BADRC", "NULLRC", "nosave_lines"],
+  "geometry_observation": {
+    "raw_log": "geometry-rust/gdb.log",
+    "nosave_node_count": 2,
+    "reserved_kernel_delta_from_prior_candidate": "0x40",
+    "rust_snapshot_pages": "0x7d779",
+    "reference_snapshot_pages": "0x7b240",
+    "note": "The two 32-byte nodes are present and linked. Their reservations do not cross a page boundary in the NPROC estimate, so CUR/MAX remain 8029. Exact reservation geometry remains different."
+  },
+  "note": "Both probes completed with the same inputs. The initial NPROC values remain different because the images have different kernel-image and other reservation geometry. This is not an exact NPROC parity claim."
+}

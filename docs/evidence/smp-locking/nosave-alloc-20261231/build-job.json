@@ -1,0 +1,23 @@
+{
+  "id": "ef9ef577ce91",
+  "state": "passed",
+  "started": 1798706778.9010494,
+  "head": "0a9c3ef258e22ab5cea844fe063fdb397233fb66",
+  "snapshot": "live",
+  "why": "Build the nosave allocation candidate for target and live verification",
+  "work": "Inspect the target build and artifact hash while reviewing the new list invariants",
+  "resume": "Run xtask verify and the affected NPROC/Q35 checks; preserve any failed attempt",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone nosave-alloc-20261231 --record build-record-nosave-alloc-20261231.json",
+  "log": "/tmp/opencode/nosave-alloc-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2141598,
+  "exit": 0,
+  "ended": 1798706794.4657178,
+  "delivered_at": 1798706794.6655412
+}

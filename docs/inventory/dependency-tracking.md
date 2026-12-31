@@ -144,6 +144,12 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   matrix `e63b8a7c2f2f` passed 20/20 with no retries. Its initial NPROC probe is
   still DIFF-FAIL (reference 7881 versus Rust 8029); reservation geometry remains
   open. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`.
+  The nosave allocation follow-up on image `09ba408d…` allocates and links real
+  32-byte nosave nodes. Workspace job `716de328b4f7` passed 2,532 tests,
+  build/verify `ef9ef577ce91` passed, and Q35 matrix `3b8183f43399` passed 20/20
+  with no retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881
+  versus Rust 8029); allocation-failure induction and other reservation producers
+  remain open. Evidence: `docs/evidence/smp-locking/nosave-alloc-20261231/`.
   Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
   SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.

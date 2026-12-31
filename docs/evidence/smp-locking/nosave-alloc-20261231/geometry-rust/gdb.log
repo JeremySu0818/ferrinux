@@ -1,0 +1,27 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1069208
+MEMREG 0 base=0x1000 size=0x9e000 flags=0
+MEMREG 1 base=0x100000 size=0x7fedf000 flags=0
+RSVREG 0 base=0 size=0x9e000 flags=0
+RSVREG 1 base=0x9e000 size=0x1000 flags=0x20
+RSVREG 2 base=0x9f000 size=0x61000 flags=0
+RSVREG 3 base=0x1000000 size=0x4bfe10 flags=0x20
+RSVREG 4 base=0x14c0000 size=0x11000 flags=0x20
+RSVREG 5 base=0x7da00000 size=0x20a000 flags=0x20
+RSVREG 6 base=0x7dc80000 size=0xa000 flags=0x20
+RSVREG 7 base=0x7dd00000 size=0xa000 flags=0x20
+RSVREG 8 base=0x7dd80000 size=0xa000 flags=0x20
+RSVREG 9 base=0x7de00000 size=0x2000000 flags=0x20
+RSVREG 10 base=0x7fecf000 size=0x101000 flags=0x20
+RSVREG 11 base=0x7ffd5280 size=0x63a0 flags=0x20
+RSVREG 12 base=0x7ffdb640 size=0x20 flags=0x20
+RSVREG 13 base=0x7ffdb680 size=0x3980 flags=0x20
+RSVREG 14 base=0x7ffe0000 size=0x245c flags=0
+NOSAVE_NR=2 HEAD_NEXT=0x7ffdb640 HEAD_PREV=0x7ffdb600 HEAD_START=0 HEAD_END=0
+NODE 0 addr=0x7ffdb640 next=0x7ffdb600 prev=0x137ae98 start=0 end=0x1
+NODE 1 addr=0x7ffdb600 next=0x137ae98 prev=0x7ffdb640 start=0x9f end=0x100
+RUST_NR_PAGES=0x7d779 MEM_TOTAL_FIELD=0x7ff7dc00 MEM_REGION_SUM=0x7ff7d000 RSV_TOTAL_FIELD=0x2905fac RSV_REGION_SUM=0x2905fac RSV_KERN=0x2804b50 MCNT=2 RCNT=15
+[Inferior 1 (process 1) killed]
