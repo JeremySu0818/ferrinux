@@ -326,8 +326,11 @@ fn parse_cpio_newc_with_boundary(
         } else {
             raw_name
         };
-        if name == b"TRAILER!!!" {
-            return Ok(count);
+        // do_name recognizes only the unprefixed trailer. It then returns to
+        // the outer unpack loop, so trailing bytes are not invisible.
+        if raw_name == b"TRAILER!!!" {
+            pos = data_end;
+            continue;
         }
         if mode & 0o170000 == 0o100000 {
             // Regular file.

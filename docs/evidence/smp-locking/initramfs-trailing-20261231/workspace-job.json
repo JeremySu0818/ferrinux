@@ -1,0 +1,23 @@
+{
+  "id": "dbe6177ad153",
+  "state": "passed",
+  "started": 1798697115.3416233,
+  "head": "107eff4a81c67c31e5446593044bd249a69971ad",
+  "snapshot": "live",
+  "why": "Run initramfs trailing-data workspace gate",
+  "work": "Preserve trailing raw/gzip differential evidence and review the staged trailer change while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, skipped tests, and exact staged-input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-trailing-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/initramfs-trailing-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1819183,
+  "exit": 0,
+  "ended": 1798697126.6024532,
+  "delivered_at": 1798697126.7503865
+}

@@ -1,0 +1,7 @@
+Build (from the repository root):
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-trailing-20261231 --record build-record-initramfs-trailing-20261231.json
+
+Verify the immutable image:
+CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin
+
+Image SHA-256: 316be2bc277474b6c060a546e5a063e59a1109c5d476d2f5d9d4a0e64decd6f0

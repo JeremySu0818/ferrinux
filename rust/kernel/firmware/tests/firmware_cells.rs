@@ -392,3 +392,68 @@ fn compressed_boundary_uses_flush_buffer_diagnostic() {
     );
     assert!(table.find(b"init").is_some());
 }
+
+#[test]
+fn trailing_data_is_parsed_after_trailer() {
+    let archive = build_archive(&[(&b"./init"[..], REGULAR, b"#!/bin/sh\n")]);
+    let mut bad = archive.clone();
+    bad.push(b'X');
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+    assert_eq!(
+        table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::InvalidMagicAtStart)
+    );
+    assert!(table.find(b"init").is_some());
+
+    let gz = gzip_stored(&bad);
+    let mut output = vec![0; bad.len()];
+    let mut gzip_table = FwTable::new();
+    assert_eq!(
+        unpack_initramfs(&gz, &mut output, &mut gzip_table),
+        Err(-22)
+    );
+    assert_eq!(
+        gzip_table.failure.map(|failure| failure.kind),
+        Some(InitramfsError::JunkWithinCompressedArchive)
+    );
+
+    for (magic, kind) in [
+        (b"070707", InitramfsError::IncorrectCpioMethod),
+        (b"070700", InitramfsError::NoCpioMagic),
+    ] {
+        let mut bad = archive.clone();
+        bad.extend_from_slice(magic);
+        bad.resize(bad.len() + 104, 0);
+        let mut table = FwTable::new();
+        assert_eq!(parse_cpio_newc(&bad, &mut table), Err(-22));
+        assert_eq!(table.failure.map(|failure| failure.kind), Some(kind));
+        assert!(table.find(b"init").is_some());
+
+        let gz = gzip_stored(&bad);
+        let mut output = vec![0; bad.len()];
+        let mut gzip_table = FwTable::new();
+        assert_eq!(
+            unpack_initramfs(&gz, &mut output, &mut gzip_table),
+            Err(-22)
+        );
+        assert_eq!(gzip_table.failure.map(|failure| failure.kind), Some(kind));
+    }
+}
+
+#[test]
+fn concatenated_archives_and_prefixed_trailer_name_are_distinguished() {
+    let first = build_archive(&[(&b"./init"[..], REGULAR, b"first")]);
+    let second = build_archive(&[(&b"./second"[..], REGULAR, b"second")]);
+    let mut combined = first;
+    combined.extend_from_slice(&second);
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&combined, &mut table), Ok(2));
+    assert!(table.find(b"init").is_some());
+    assert!(table.find(b"second").is_some());
+
+    let prefixed = build_archive(&[(&b"./TRAILER!!!"[..], REGULAR, b"x")]);
+    let mut prefixed_table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&prefixed, &mut prefixed_table), Ok(1));
+    assert!(prefixed_table.find(b"TRAILER!!!").is_some());
+}

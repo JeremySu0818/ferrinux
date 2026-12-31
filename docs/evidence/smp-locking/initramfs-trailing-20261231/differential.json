@@ -1,0 +1,69 @@
+{
+  "verdict": "DIFF-PASS for eight trailing-data/concatenated-init cases plus two controls",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "image_sha256": "316be2bc277474b6c060a546e5a063e59a1109c5d476d2f5d9d4a0e64decd6f0",
+  "comparison": "Selected normalized initramfs diagnostics, Run /init, init markers, panic presence, and orderly shutdown; timestamps and build metadata are excluded.",
+  "groups": [
+    {
+      "name": "raw-trailing",
+      "count": 3,
+      "tags": ["trailing-x", "trailing-old", "trailing-no-magic"],
+      "reference_dir": "reference-raw/",
+      "rust_before_dir": "rust-before-raw/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH after fix; pre-fix diagnostics absent"
+    },
+    {
+      "name": "gzip-trailing",
+      "count": 3,
+      "tags": ["trailing-x", "trailing-old", "trailing-no-magic"],
+      "reference_dir": "reference-gzip/",
+      "rust_dir": "rust-after-gzip/",
+      "result": "MATCH"
+    },
+    {
+      "name": "concatenated-init-raw",
+      "count": 1,
+      "reference_dir": "reference-concat-init/",
+      "rust_dir": "rust-concat-init/",
+      "result": "MATCH: second archive init runs"
+    },
+    {
+      "name": "concatenated-init-gzip",
+      "count": 1,
+      "reference_dir": "reference-concat-init-gzip/",
+      "rust_dir": "rust-concat-init-gzip/",
+      "result": "MATCH: second archive init runs"
+    },
+    {
+      "name": "controls",
+      "count": 2,
+      "tags": ["valid-control", "concatenated"],
+      "reference_dir": "reference-raw/",
+      "rust_dir": "rust-after-raw/",
+      "result": "MATCH"
+    }
+  ],
+  "workspace": {
+    "job": "dbe6177ad153",
+    "passed": 2495,
+    "groups": 409,
+    "failed": 0,
+    "ignored": 0,
+    "staged_input_identity": true
+  },
+  "matrix": {
+    "job": "6882cacb36b3",
+    "passed": 20,
+    "failed": 0,
+    "retries": 0,
+    "raw_dir": "matrix-final/"
+  },
+  "open_gaps": [
+    "Duplicate-name replacement semantics remain unimplemented; FwTable::find currently returns the first matching entry.",
+    "Mid-body/partial-header truncation and zero-only/no-init panic behavior remain different.",
+    "Zero/oversized name_len, non-regular entries with bodies, and other trailing malformed forms remain unverified.",
+    "Other compression formats, decompressor failures, and partial-output recovery remain fail-loud/open.",
+    "Full rootfs population and general initramfs/log parity remain open."
+  ]
+}

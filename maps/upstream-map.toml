@@ -1208,5 +1208,14 @@ upstream = ["init/initramfs.c:197-220,267-460,474-580,721-743", "lib/decompress.
 symbols = ["parse_cpio_newc", "unpack_initramfs", "InitramfsError", "mb45f_initramfs_keyring_workingset"]
 rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/kernel/printk/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
 status = "partial-model — bounded newc header/EOF/padding and raw/gzip diagnostics are implemented and verified on image 2ec22ef8…; workspace b046b2a6a528 (2493) and matrix 8138ee8c5158 (20/20) pass"
-deviations = ["Mid-body/partial-header truncation, trailing junk and concatenated archives, zero/oversized name_len, non-regular entries with bodies, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, dynamic storage, and general initramfs parity remain open"]
+deviations = ["Mid-body/partial-header truncation, other trailing malformed forms, zero/oversized name_len, non-regular entries with bodies, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, dynamic storage, and general initramfs parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-malformed-20261231/final/README.md", "docs/evidence/smp-locking/initramfs-malformed-20261231/final/differential.json", "docs/evidence/smp-locking/initramfs-malformed-20261231/final/matrix-final/"]
+
+[[unit]]
+id = "initramfs-trailing-boundary"
+upstream = ["init/initramfs.c:370-460,474-580,721-743"]
+symbols = ["parse_cpio_newc", "unpack_initramfs", "TRAILER!!!", "mb45f_initramfs_keyring_workingset"]
+rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model — trailing data and concatenated archives resume the outer newc walk; image 316be2bc… passes eight targeted differentials plus two controls, workspace dbe6177ad153 (2495), and matrix 6882cacb36b3 (20/20)"
+deviations = ["Duplicate-name replacement, other malformed/truncated forms, other compression formats, decompressor failures, no-init panic behavior, full rootfs population, and general initramfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-trailing-20261231/README.md", "docs/evidence/smp-locking/initramfs-trailing-20261231/differential.json", "docs/evidence/smp-locking/initramfs-trailing-20261231/matrix-final/"]

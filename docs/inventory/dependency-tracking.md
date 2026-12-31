@@ -824,6 +824,13 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   archives, other compression/decompression failures, no-init panic behavior,
   and full rootfs/general parity remain open. Evidence:
   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`.
+- The trailer follow-up resumes the outer newc walk after `TRAILER!!!`, covers
+  raw/gzip trailing errors, and proves concatenated-init consumption on image
+  `316be2bc…`. Eight targeted differentials plus two controls match; workspace
+  job `dbe6177ad153` passed 2,495 and Q35 matrix job `6882cacb36b3` passed
+  20/20 with no retries. Duplicate-name replacement, other malformed/truncated
+  forms, decompression failures, and full rootfs/general parity remain open.
+  Evidence: `docs/evidence/smp-locking/initramfs-trailing-20261231/`.
 - Local commit `ae0ae86b` replaces the Q35-only count/order assertion with
   live index, signature, revision, and flag validation.  Build `d906a9e7e2a6`
   produced image `12db72b5…`; workspace `06474b72b636` passed 2,248 tests and

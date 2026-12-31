@@ -29,12 +29,16 @@ The following remain open and must not be inferred from that result:
    EOF, all-header validation, raw/gzip boundary errors, unterminated names,
    and broken-padding diagnostics. Twenty selected raw/gzip cases match;
    workspace job `b046b2a6a528` passed 2,493 and final Q35 matrix job
-   `8138ee8c5158` passed 20/20 with no retries. Evidence:
-   `docs/evidence/smp-locking/firmware-crc-20261231/` and
-   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`.
-   Mid-body/partial-header truncation, trailing junk/concatenated archives,
-   other compression/decompression failures, no-init panic behavior, and full
-   rootfs/general parity remain open; see the final README for the raw traces.
+   `8138ee8c5158` passed 20/20 with no retries. The trailer follow-up on image
+   `316be2bc…` resumes after `TRAILER!!!`, covering raw/gzip trailing errors
+   and concatenated-init consumption; workspace job `dbe6177ad153` passed 2,495
+   and Q35 matrix job `6882cacb36b3` passed 20/20 with no retries. Evidence:
+   `docs/evidence/smp-locking/firmware-crc-20261231/`,
+   `docs/evidence/smp-locking/initramfs-malformed-20261231/final/`, and
+   `docs/evidence/smp-locking/initramfs-trailing-20261231/`.
+   Duplicate-name replacement, mid-body/partial-header truncation, other
+   compression/decompression failures, no-init panic behavior, and full
+   rootfs/general parity remain open; see the final READMEs for raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/
    physical-node lifetime, duplicate `-acpitable`, allocation-warning
