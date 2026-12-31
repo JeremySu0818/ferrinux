@@ -1,0 +1,11 @@
+{
+  "command": "cd rust && cargo test --workspace --locked",
+  "exit": 0,
+  "result_groups": 412,
+  "passed": 2530,
+  "failed": 0,
+  "ignored": 0,
+  "base": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "reference": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "log_sha256": "98f12ceaa3d826739da7d0c849c62e655ba60631b5c3e3062983ca2b3dfaa78b"
+}

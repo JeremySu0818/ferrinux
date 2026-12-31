@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-candidate-9c10.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-zero-only.cpio
+[run_kernel] log:       /tmp/opencode/noinit-zero-only-rust-candidate-qemu/noinit-zero-only-rust-candidate-20261231T081749Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

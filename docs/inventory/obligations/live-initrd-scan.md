@@ -58,8 +58,10 @@ The following remain open and must not be inferred from that result:
    `76ee13ed6c42`, Q35 `4186443e1cf4` 20/20). Full `struct stat` metadata,
    general path resolution, non-regular VFS lifecycle, links outside the retained
    table, general sparse allocation, and full rootfs/general parity remain open.
-   Other compression/concatenated streams and no-init panic behavior also remain
-   open; immutable direct-parse unread tails are an explicit bounded-model gap.
+   Other compression/concatenated streams and full no-init/root mount/panic-log
+   parity also remain open; bounded exec fallback and registry root lookup are
+   verified on image `a4be4d86…`. Immutable direct-parse unread tails are an
+   explicit bounded-model gap.
    See the final READMEs for raw traces.
 4. The uncompressed-layout `f15 tables rsdp-bootparam` sentinel, general
    AML, scheduler/IRQ interleaving, `maxcpus>4`, registry/descriptor/

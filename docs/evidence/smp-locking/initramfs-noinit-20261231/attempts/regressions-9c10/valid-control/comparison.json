@@ -1,0 +1,10 @@
+{
+  "match": true,
+  "normalized_out": [
+    "ino",
+    "ctim_sec",
+    "ctim_nsec"
+  ],
+  "image_sha256": "9c107884b4969f6dc19bb90b3a1fd9bdf4dc0d9488caf5bc62c311c7b06eb76d",
+  "rust_job": "fc8fcc285fa0"
+}

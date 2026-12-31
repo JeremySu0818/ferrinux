@@ -1,0 +1,21 @@
+{
+  "source": "docs/evidence/smp-locking/initramfs-malformed-20261231/final/open-truncation-reference",
+  "cases": {
+    "zero-only": {
+      "raw_log": "zero-only-20261231T055651Z.log",
+      "fixture_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+    },
+    "partial-header": {
+      "raw_log": "partial-init-header-20261231T055651Z.log",
+      "fixture_sha256": "0d24967c5c3025a707097e5337ee4da858b6bedfe4b749103e12a1fd2f0e53ef"
+    },
+    "mid-init": {
+      "raw_log": "mid-init-data-20261231T055651Z.log",
+      "fixture_sha256": "f8c10cd2f231d3d340307031815f1339317e2f1e9fa532af5774a246186b046e"
+    },
+    "init-data-minus-one": {
+      "raw_log": "init-data-minus-one-20261231T055651Z.log",
+      "fixture_sha256": "bfb350f4db5ae05b6ab756e875233fb1ee75deed27054b09aeb438730e648d9b"
+    }
+  }
+}

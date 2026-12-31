@@ -1,0 +1,23 @@
+{
+  "id": "e663975c85b3",
+  "state": "failed",
+  "started": 1798705334.051238,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust final invalid-complete candidate",
+  "work": "Run the final registry image on complete invalid /init",
+  "resume": "Compare ENOEXEC and fallback panic sequence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-invalid-complete-rust-final-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-final-22092259.bin --initramfs /tmp/opencode/noinit-invalid-complete.cpio --tag noinit-invalid-complete-rust-final --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-invalid-complete-rust-final-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2091283,
+  "exit": 3,
+  "ended": 1798705354.1110148,
+  "delivered_at": 1798705354.3583038
+}

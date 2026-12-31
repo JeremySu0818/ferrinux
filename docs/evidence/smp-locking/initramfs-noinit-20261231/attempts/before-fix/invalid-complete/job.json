@@ -1,0 +1,23 @@
+{
+  "id": "28e82fb66602",
+  "state": "failed",
+  "started": 1798704957.5836344,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust before invalid-init fallback fix",
+  "work": "Reproduce current Rust behavior on complete invalid /init",
+  "resume": "Preserve the pre-fix init-elf model panic and raw log",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-invalid-complete-rust-before-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/trunc-final-2e7d.bin --initramfs /tmp/opencode/noinit-invalid-complete.cpio --tag noinit-invalid-complete-rust-before --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-invalid-complete-rust-before-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2071463,
+  "exit": 3,
+  "ended": 1798704977.638483,
+  "delivered_at": 1798704977.8270316
+}

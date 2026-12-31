@@ -1,0 +1,23 @@
+{
+  "id": "e2b1802affcc",
+  "state": "failed",
+  "started": 1798704884.183234,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Reference complete invalid init control",
+  "work": "Boot the pinned reference with a complete invalid /init",
+  "resume": "Record exec error and fallback panic behavior",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-invalid-complete-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/noinit-invalid-complete.cpio --tag noinit-invalid-complete-reference --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-invalid-complete-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2070402,
+  "exit": 4,
+  "ended": 1798704886.604009,
+  "delivered_at": 1798704886.7916508
+}

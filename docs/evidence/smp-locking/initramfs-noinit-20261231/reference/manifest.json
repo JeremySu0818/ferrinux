@@ -1,0 +1,27 @@
+{
+  "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "note": "Reference panic controls; runner exit 4/AMBIGUOUS is expected because no completion marker follows the panic.",
+  "cases": {
+    "invalid-complete": {
+      "job": "e2b1802affcc",
+      "exit": 4,
+      "verdict": "AMBIGUOUS (qemu exit 0 without completion marker)",
+      "fixture_sha256": "598474b7dc3357d8c4f199a67a744ae16d883f954133685f11399d0e4ef918e1",
+      "raw_log": "noinit-invalid-complete-reference-20261231T081444Z.log"
+    },
+    "invalid-nonexec": {
+      "job": "40e584afadd1",
+      "exit": 4,
+      "verdict": "AMBIGUOUS (qemu exit 0 without completion marker)",
+      "fixture_sha256": "e36e9c159b4dea863a10da0668df851e49d9256200d69c0561a01d3e0f3ed1e6",
+      "raw_log": "noinit-invalid-nonexec-reference-20261231T081444Z.log"
+    },
+    "other-file": {
+      "job": "3f188c7b8b08",
+      "exit": 4,
+      "verdict": "AMBIGUOUS (qemu exit 0 without completion marker)",
+      "fixture_sha256": "8a4a601dc7e385aa76bf7f43491122bb0b9cf6916da7d4700989e9258a575cc1",
+      "raw_log": "noinit-other-file-reference-20261231T081444Z.log"
+    }
+  }
+}

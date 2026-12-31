@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-exact-a4be.bin
+[run_kernel] initramfs: /tmp/opencode/stat-full.cpio
+[run_kernel] log:       /tmp/opencode/noinit-valid-control-rust-exact-qemu/noinit-valid-control-rust-exact-20261231T082638Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

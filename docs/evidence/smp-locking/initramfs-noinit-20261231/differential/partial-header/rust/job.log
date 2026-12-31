@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-exact-a4be.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-partial-init-header.cpio
+[run_kernel] log:       /tmp/opencode/noinit-partial-header-rust-exact-qemu/noinit-partial-header-rust-exact-20261231T082538Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

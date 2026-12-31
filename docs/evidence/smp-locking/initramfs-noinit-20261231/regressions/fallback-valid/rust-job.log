@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-exact-a4be.bin
+[run_kernel] initramfs: /tmp/opencode/noinit-fallback-valid2.cpio
+[run_kernel] log:       /tmp/opencode/noinit-fallback-valid2-rust-exact-qemu/noinit-fallback-valid2-rust-exact-20261231T082651Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

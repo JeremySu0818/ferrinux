@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-exact-a4be.bin
+[run_kernel] initramfs: /tmp/opencode/write-modes-v4.cpio
+[run_kernel] log:       /tmp/opencode/noinit-write-mode3-rust-exact-qemu/noinit-write-mode3-rust-exact-20261231T082749Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

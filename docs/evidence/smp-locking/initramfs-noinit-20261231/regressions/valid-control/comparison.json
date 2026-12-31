@@ -1,0 +1,48 @@
+{
+  "match": true,
+  "normalized_out": [
+    "ino",
+    "ctim_sec",
+    "ctim_nsec"
+  ],
+  "reference": [
+    "FULL_STAT:0",
+    "dev=3",
+    "ino=5",
+    "nlink=3",
+    "mode=33188",
+    "uid=0",
+    "gid=0",
+    "rdev=0",
+    "size=6",
+    "blksize=4096",
+    "blocks=8",
+    "atim_sec=0",
+    "atim_nsec=0",
+    "mtim_sec=0",
+    "mtim_nsec=0",
+    "ctim_sec=1798703653",
+    "ctim_nsec=863999990"
+  ],
+  "rust": [
+    "FULL_STAT:0",
+    "dev=3",
+    "ino=1",
+    "nlink=3",
+    "mode=33188",
+    "uid=0",
+    "gid=0",
+    "rdev=0",
+    "size=6",
+    "blksize=4096",
+    "blocks=8",
+    "atim_sec=0",
+    "atim_nsec=0",
+    "mtim_sec=0",
+    "mtim_nsec=0",
+    "ctim_sec=1798705598",
+    "ctim_nsec=374531270"
+  ],
+  "image_sha256": "a4be4d861aede71e2f324dbf5a5b508a31fb67ac83ac29388c14feb2a21954ae",
+  "rust_job": "8717581f6fc3"
+}

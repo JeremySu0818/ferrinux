@@ -1,0 +1,14 @@
+{
+  "image_sha256": "a4be4d861aede71e2f324dbf5a5b508a31fb67ac83ac29388c14feb2a21954ae",
+  "valid_control": "deterministic DIFF-PASS",
+  "fallback_valid": "exec-confirmed deterministic DIFF-PASS",
+  "jobs": {
+    "valid_control": "8717581f6fc3",
+    "fallback_reference": "16609e1e13ae",
+    "fallback_rust": "4c0229ebaa67",
+    "write_mode": "0fe1ca256700",
+    "mode3": "c1ee5b485014"
+  },
+  "write_mode": "PROBE-DIFF-PASS",
+  "mode3": "PROBE-DIFF-PASS"
+}

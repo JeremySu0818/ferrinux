@@ -1,0 +1,23 @@
+{
+  "id": "a8b9a8afe03b",
+  "state": "passed",
+  "started": 1798705029.8051019,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Initramfs no-init candidate build",
+  "work": "Build the exec-fallback and no-init candidate payload",
+  "resume": "Inspect build exit, raw log, verify result, and exact candidate image hash",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-noinit-20261231 --record build-record-initramfs-noinit-20261231.json",
+  "log": "/tmp/opencode/noinit-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2072952,
+  "exit": 0,
+  "ended": 1798705046.4443042,
+  "delivered_at": 1798705046.5807357
+}

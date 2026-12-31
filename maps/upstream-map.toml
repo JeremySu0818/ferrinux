@@ -1262,5 +1262,14 @@ upstream = ["init/initramfs.c:251-285,287-460,474-580", "mm/shmem.c:223-264,444-
 symbols = ["read_into", "do_collect", "do_name", "do_copy", "shmem_recalc_inode", "generic_fillattr", "parse_cpio_newc", "unpack_initramfs", "FwFile::allocated_len"]
 rust = ["rust/kernel/firmware/src/lib.rs", "rust/kernel/firmware/src/data.rs", "rust/kernel/firmware/tests/firmware_cells.rs", "rust/kernel/firmware/tests/data_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
 status = "partial-model — clean-EOF header/aligned-name/partial-body extraction and allocated-prefix block accounting; image 2e7d3817… passes workspace-final 2530, seven live differentials, and Q35 4186443e1cf4 (20/20)"
-deviations = ["Fixed 64 KiB destination and contiguous allocation model, immutable direct-parse unread tails, general sparse storage, full struct stat/VFS/path resolution, other compression/concatenated streams, and no-init panic behavior remain open"]
+deviations = ["Fixed 64 KiB destination and contiguous allocation model, immutable direct-parse unread tails, general sparse storage, full struct stat/VFS/path resolution, other compression/concatenated streams, and full no-init/root mount/panic-log parity remain open"]
 evidence = ["docs/evidence/smp-locking/initramfs-truncation-20261231/README.md", "docs/evidence/smp-locking/initramfs-truncation-20261231/differential/validation.json", "docs/evidence/smp-locking/initramfs-truncation-20261231/matrix-final/validation.json", "docs/evidence/smp-locking/initramfs-truncation-20261231/regressions/validation.json"]
+
+[[unit]]
+id = "initramfs-noinit"
+upstream = ["init/main.c:1485-1511,1567-1641", "fs/init.c:130-141", "fs/exec.c:769-805", "init/do_mounts.c:381-403,457-495", "block/early-lookup.c:244-253"]
+symbols = ["init_eaccess", "run_init_process", "try_to_run_init_process", "kernel_execve", "open_exec", "early_lookup_bdev", "prepare_namespace", "exec_init_file", "run_init_fallback"]
+rust = ["rust/arch/x86/kernel/kernel-x86-64/src/main.rs", "rust/kernel/task/src/lib.rs", "rust/block/src/lib.rs"]
+status = "partial-model — missing-init registry root failure and exec fallback; image a4be4d86… passes workspace-exact 2530 and seven bounded no-init differentials, with valid fallback execution verified"
+deviations = ["Full mount_root_generic/rootfs population, other block devices, non-regular VFS lifecycle, full panic call traces/debug logs, general path resolution, and general rootfs parity remain open"]
+evidence = ["docs/evidence/smp-locking/initramfs-noinit-20261231/README.md", "docs/evidence/smp-locking/initramfs-noinit-20261231/differential/validation.json", "docs/evidence/smp-locking/initramfs-noinit-20261231/regressions/validation.json", "docs/evidence/smp-locking/initramfs-noinit-20261231/matrix-final/validation.json"]

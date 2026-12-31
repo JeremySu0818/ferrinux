@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-final-22092259.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-partial-init-header.cpio
+[run_kernel] log:       /tmp/opencode/noinit-partial-header-rust-final-qemu/noinit-partial-header-rust-final-20261231T082141Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

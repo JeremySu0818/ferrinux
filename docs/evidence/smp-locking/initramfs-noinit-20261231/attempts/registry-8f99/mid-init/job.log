@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-registry-8f99.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-mid-init-data.cpio
+[run_kernel] log:       /tmp/opencode/noinit-mid-init-rust-registry-qemu/noinit-mid-init-rust-registry-20261231T082019Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-final-22092259.bin
+[run_kernel] initramfs: /tmp/opencode/noinit-invalid-nonexec.cpio
+[run_kernel] log:       /tmp/opencode/noinit-invalid-nonexec-rust-final-qemu/noinit-invalid-nonexec-rust-final-20261231T082214Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

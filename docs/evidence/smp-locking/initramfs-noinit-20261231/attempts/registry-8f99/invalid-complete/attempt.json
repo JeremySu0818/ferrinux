@@ -1,0 +1,6 @@
+{
+  "job": "3384db2d1f3c",
+  "exit": 3,
+  "match": true,
+  "reason": "superseded by corrected root diagnostic and isolated retry verification"
+}

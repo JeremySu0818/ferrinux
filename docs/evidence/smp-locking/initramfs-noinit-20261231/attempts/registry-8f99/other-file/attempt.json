@@ -1,0 +1,6 @@
+{
+  "job": "c602caf3560a",
+  "exit": 3,
+  "match": false,
+  "reason": "superseded by corrected root diagnostic and isolated retry verification"
+}

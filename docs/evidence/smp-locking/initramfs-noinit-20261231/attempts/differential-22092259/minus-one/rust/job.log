@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-final-22092259.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-init-data-minus-one.cpio
+[run_kernel] log:       /tmp/opencode/noinit-minus-one-rust-final-qemu/noinit-minus-one-rust-final-20261231T082214Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

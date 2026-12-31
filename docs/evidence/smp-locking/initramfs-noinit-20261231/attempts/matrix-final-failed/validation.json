@@ -1,0 +1,8 @@
+{
+  "job": "2b977ebac9b2",
+  "exit": 1,
+  "pass": 18,
+  "fail": 2,
+  "note": "flag512 log truncated at timer vector; full matrix rerun required",
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba"
+}

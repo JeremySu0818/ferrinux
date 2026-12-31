@@ -1,0 +1,23 @@
+{
+  "id": "3f188c7b8b08",
+  "state": "failed",
+  "started": 1798704884.1804912,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Reference nonempty no-init control",
+  "work": "Boot the pinned reference with a regular file but no /init",
+  "resume": "Record root mount versus no-working-init behavior",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-other-file-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/noinit-other-file.cpio --tag noinit-other-file-reference --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-other-file-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2070387,
+  "exit": 4,
+  "ended": 1798704886.3476686,
+  "delivered_at": 1798704886.5465076
+}

@@ -1,0 +1,23 @@
+{
+  "id": "7fad8fe65262",
+  "state": "passed",
+  "started": 1798705186.3710604,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Initramfs no-init registry candidate build",
+  "work": "Build the registry-driven root lookup candidate",
+  "resume": "Inspect build exit, raw log, verify result, and exact image hash",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone initramfs-noinit-registry-20261231 --record build-record-initramfs-noinit-registry-20261231.json",
+  "log": "/tmp/opencode/noinit-registry-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2079847,
+  "exit": 0,
+  "ended": 1798705200.3415065,
+  "delivered_at": 1798705200.479399
+}

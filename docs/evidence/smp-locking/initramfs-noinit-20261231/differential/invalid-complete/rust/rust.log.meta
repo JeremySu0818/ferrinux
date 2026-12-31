@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /tmp/opencode/noinit-exact-a4be.bin (a4be4d861aede71e2f324dbf5a5b508a31fb67ac83ac29388c14feb2a21954ae)
+# initramfs: /tmp/opencode/noinit-invalid-complete.cpio
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: FERRINUX-INIT: done, requesting orderly shutdown
+# extra: 
+# qemu_exit=124 timeout=20s
+# date_utc: 2026-12-31T08:26:34+00:00

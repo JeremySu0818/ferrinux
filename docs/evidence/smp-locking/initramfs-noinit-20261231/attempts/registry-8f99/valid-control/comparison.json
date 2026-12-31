@@ -1,0 +1,8 @@
+{
+  "match": true,
+  "normalized_out": [
+    "ino",
+    "ctim_sec",
+    "ctim_nsec"
+  ]
+}

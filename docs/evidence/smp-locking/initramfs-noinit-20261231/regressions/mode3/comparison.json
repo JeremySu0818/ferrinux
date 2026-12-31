@@ -1,0 +1,7 @@
+{
+  "match": true,
+  "result": "PROBE-DIFF-PASS",
+  "image_sha256": "a4be4d861aede71e2f324dbf5a5b508a31fb67ac83ac29388c14feb2a21954ae",
+  "rust_job": "c1ee5b485014",
+  "fixture_sha256": "2b7c22770ac77b27c2530d6855fdcde6b1e850c611cfab805affb126d7987124"
+}

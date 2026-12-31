@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-exact-a4be.bin
+[run_kernel] initramfs: /tmp/opencode/noinit-other-file.cpio
+[run_kernel] log:       /tmp/opencode/noinit-other-file-rust-exact-qemu/noinit-other-file-rust-exact-20261231T082538Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

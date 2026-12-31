@@ -1,0 +1,23 @@
+{
+  "id": "49b5c120a2ae",
+  "state": "failed",
+  "started": 1798705257.5804582,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust registry other-file retry",
+  "work": "Retry the other-file boot alone on the unchanged registry image",
+  "resume": "Determine whether the early log truncation was concurrent-boot interference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-other-file-rust-registry-retry-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-registry-8f99.bin --initramfs /tmp/opencode/noinit-other-file.cpio --tag noinit-other-file-rust-registry-retry --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-other-file-rust-registry-retry-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2085358,
+  "exit": 3,
+  "ended": 1798705277.6382754,
+  "delivered_at": 1798705277.8452728
+}

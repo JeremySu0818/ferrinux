@@ -1,0 +1,5 @@
+{
+  "job": "b9f6d814ee88",
+  "exit": 0,
+  "note": "source was rustfmt-normalized after launch; fresh final build required"
+}

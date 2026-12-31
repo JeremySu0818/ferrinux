@@ -1,0 +1,23 @@
+{
+  "id": "180c368410d3",
+  "state": "failed",
+  "started": 1798704957.5854523,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust before no-init root panic fix",
+  "work": "Reproduce current Rust behavior on zero-only initramfs",
+  "resume": "Preserve the pre-fix init-absent model panic and raw log",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-zero-only-rust-before-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/trunc-final-2e7d.bin --initramfs /tmp/opencode/initramfs-zero-only.cpio --tag noinit-zero-only-rust-before --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-zero-only-rust-before-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2071476,
+  "exit": 3,
+  "ended": 1798704977.638236,
+  "delivered_at": 1798704977.8262894
+}

@@ -1,0 +1,10 @@
+{
+  "job": "1c27e325819a",
+  "image_sha256": "9c107884b4969f6dc19bb90b3a1fd9bdf4dc0d9488caf5bc62c311c7b06eb76d",
+  "pass": 20,
+  "fail": 0,
+  "boots": 8,
+  "retries": 0,
+  "comparison_files": 20,
+  "note": "candidate superseded by registry-driven root lookup review fix"
+}

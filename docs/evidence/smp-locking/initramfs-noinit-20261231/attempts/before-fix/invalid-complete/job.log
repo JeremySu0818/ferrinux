@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/trunc-final-2e7d.bin
+[run_kernel] initramfs: /tmp/opencode/noinit-invalid-complete.cpio
+[run_kernel] log:       /tmp/opencode/noinit-invalid-complete-rust-before-qemu/noinit-invalid-complete-rust-before-20261231T081557Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

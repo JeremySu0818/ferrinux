@@ -1,0 +1,29 @@
+{
+  "reference_log": "docs/evidence/smp-locking/initramfs-noinit-20261231/reference/invalid-nonexec/noinit-invalid-nonexec-reference-20261231T081444Z.log",
+  "rust_log": "/tmp/opencode/noinit-invalid-nonexec-rust-final-qemu/noinit-invalid-nonexec-rust-final-20261231T082214Z.log",
+  "match": true,
+  "reference": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /sbin/init as init process",
+    "Run /etc/init as init process",
+    "Run /bin/init as init process",
+    "Run /bin/sh as init process",
+    "Kernel panic - not syncing: No working init found.  Try passing init= option to kernel. See Linux Documentation/admin-guide/init.rst for guidance."
+  ],
+  "rust": [
+    "Run /init as init process",
+    "Failed to execute /init (error -13)",
+    "Run /sbin/init as init process",
+    "Run /etc/init as init process",
+    "Run /bin/init as init process",
+    "Run /bin/sh as init process",
+    "Kernel panic - not syncing: No working init found.  Try passing init= option to kernel. See Linux Documentation/admin-guide/init.rst for guidance."
+  ],
+  "case": "invalid-nonexec",
+  "rust_job": "7121806318ff",
+  "runner_exit": 3,
+  "expected_panic_termination": true,
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba",
+  "fixture_sha256": "e36e9c159b4dea863a10da0668df851e49d9256200d69c0561a01d3e0f3ed1e6"
+}

@@ -1,0 +1,29 @@
+{
+  "reference_log": "docs/evidence/smp-locking/initramfs-noinit-20261231/reference/invalid-complete/noinit-invalid-complete-reference-20261231T081444Z.log",
+  "rust_log": "/tmp/opencode/noinit-invalid-complete-rust-final-retry-qemu/noinit-invalid-complete-rust-final-retry-20261231T082253Z.log",
+  "match": true,
+  "reference": [
+    "Run /init as init process",
+    "Failed to execute /init (error -8)",
+    "Run /sbin/init as init process",
+    "Run /etc/init as init process",
+    "Run /bin/init as init process",
+    "Run /bin/sh as init process",
+    "Kernel panic - not syncing: No working init found.  Try passing init= option to kernel. See Linux Documentation/admin-guide/init.rst for guidance."
+  ],
+  "rust": [
+    "Run /init as init process",
+    "Failed to execute /init (error -8)",
+    "Run /sbin/init as init process",
+    "Run /etc/init as init process",
+    "Run /bin/init as init process",
+    "Run /bin/sh as init process",
+    "Kernel panic - not syncing: No working init found.  Try passing init= option to kernel. See Linux Documentation/admin-guide/init.rst for guidance."
+  ],
+  "case": "invalid-complete",
+  "rust_job": "27efb96be633",
+  "runner_exit": 3,
+  "expected_panic_termination": true,
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba",
+  "fixture_sha256": "598474b7dc3357d8c4f199a67a744ae16d883f954133685f11399d0e4ef918e1"
+}

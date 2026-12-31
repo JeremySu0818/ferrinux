@@ -1,0 +1,23 @@
+{
+  "id": "4c0229ebaa67",
+  "state": "passed",
+  "started": 1798705611.5458987,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust exact valid fallback control",
+  "work": "Run the exact final image with invalid /init and valid /sbin/init plus its parent directory",
+  "resume": "Confirm fallback execution and deterministic stat output",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-fallback-valid2-rust-exact-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-exact-a4be.bin --initramfs /tmp/opencode/noinit-fallback-valid2.cpio --tag noinit-fallback-valid2-rust-exact --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-fallback-valid2-rust-exact-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2103410,
+  "exit": 0,
+  "ended": 1798705613.8481734,
+  "delivered_at": 1798705614.0180528
+}

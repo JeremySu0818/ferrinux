@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/noinit-fallback-valid.cpio
+[run_kernel] log:       /tmp/opencode/noinit-fallback-valid-reference-qemu/noinit-fallback-valid-reference-20261231T082253Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

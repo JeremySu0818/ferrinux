@@ -1,0 +1,23 @@
+{
+  "id": "63b89cc3de28",
+  "state": "passed",
+  "started": 1798705464.9274538,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Initramfs no-init final Q35 matrix retry",
+  "work": "Rerun all 20 Q35 checks on the unchanged final image after flag512 log truncation",
+  "resume": "Inspect every comparison, retry ledger, raw log, and final image hash",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-noinit-final-retry-qemu bash tools/tests/run_matrix.sh initramfs-noinit-final-retry-20261231 /tmp/opencode/noinit-final-22092259.bin",
+  "log": "/tmp/opencode/noinit-final-matrix-retry-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2094871,
+  "exit": 0,
+  "ended": 1798705479.3103135,
+  "delivered_at": 1798705479.4626944
+}

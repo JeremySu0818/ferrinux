@@ -1,0 +1,5 @@
+{
+  "job": "e663975c85b3",
+  "exit": 3,
+  "note": "early log truncation at timer vector; isolated retry required"
+}

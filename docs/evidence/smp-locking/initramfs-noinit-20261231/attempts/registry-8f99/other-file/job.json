@@ -1,0 +1,23 @@
+{
+  "id": "c602caf3560a",
+  "state": "failed",
+  "started": 1798705218.939254,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust registry other-file candidate",
+  "work": "Run the registry candidate with a regular file but no /init",
+  "resume": "Compare registry-driven VFS root failure",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-other-file-rust-registry-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-registry-8f99.bin --initramfs /tmp/opencode/noinit-other-file.cpio --tag noinit-other-file-rust-registry --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-other-file-rust-registry-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2080808,
+  "exit": 3,
+  "ended": 1798705239.0224102,
+  "delivered_at": 1798705239.3666708
+}

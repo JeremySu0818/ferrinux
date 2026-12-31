@@ -40765,42 +40765,27 @@ fn mark_readonly() {
     }
 }
 
-/// Load and run `/init` (init/main.c:1479): parse the
-/// ELF from the unpacked initramfs table, copy PT_LOAD
-/// segments to their vaddrs (identity-mapped), build the
-/// initial stack, arm the syscall MSRs, and iretq to
-/// ring 3. Diverges.
-fn run_init() -> ! {
-    // The timer_list wheel exercise (timer.c) runs here, just
-    // before ring-3 entry: silent, on the kernel stack, against
-    // the live jiffies counter. (Placed after the F.7c burst
-    // window: running it inside f7c_timer_irq_works perturbed
-    // the UART burst timing and intermittently dropped printk
-    // output at the chardev boundary — the exercise itself is
-    // printk-free; the placement is the fix.)
-    f7c_timer_wheel_exercise();
-    record(|co| {
-        co.bytes(b"Run /init as init process");
-    });
-    // SAFETY: sole accessor at this era (BSP only).
-    let (table, cpio_len) = unsafe {
-        (
-            &*core::ptr::addr_of!(FW_TABLE),
-            *core::ptr::addr_of!(INITRAMFS_LEN),
-        )
-    };
-    let Some(file) = table.find(b"/init").or_else(|| table.find(b"init")) else {
-        panic_model_netfam(b"init-absent", 0);
-    };
-    let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
-    let Some(elf_bytes) =
-        archive.get(file.offset..file.offset.checked_add(file.len).unwrap_or(usize::MAX))
-    else {
+/// Execute one retained init path (init/main.c:1485-1511 and
+/// fs/exec.c:769-805).  Permission failure precedes the write-open check;
+/// a clean-EOF partial body still has its initramfs writer open.  Successful
+/// execution diverges into ring 3, while exec failures return their errno.
+fn exec_init_file(
+    file: kernel_firmware::FwFile,
+    archive: &[u8],
+    init_path: &[u8],
+) -> Result<(), i32> {
+    if file.mode & 0o111 == 0 {
+        return Err(-13); // -EACCES
+    }
+    if file.allocated_len < file.len {
+        return Err(-26); // -ETXTBSY
+    }
+    let Some(elf_bytes) = archive.get(file.offset..file.offset.saturating_add(file.len)) else {
         panic_model_netfam(b"init-slice", 0);
     };
     let plan = match fs_binfmt_elf::parse_elf(elf_bytes) {
         Ok(p) => p,
-        Err(_) => panic_model_netfam(b"init-elf", 0),
+        Err(error) => return Err(-error),
     };
     for seg in plan.segments[..plan.n_segments].iter().flatten() {
         // SAFETY: vaddr is in the identity-mapped 2 MiB
@@ -40873,11 +40858,15 @@ fn run_init() -> ! {
             USER_STACK_SIZE,
         )
     };
-    let rsp =
-        match fs_binfmt_elf::build_initial_stack(stack_slice, USER_STACK_TOP, &plan, &[b"/init"]) {
-            Ok(r) => r,
-            Err(_) => panic_model_netfam(b"init-stack", 0),
-        };
+    let rsp = match fs_binfmt_elf::build_initial_stack(
+        stack_slice,
+        USER_STACK_TOP,
+        &plan,
+        &[init_path],
+    ) {
+        Ok(r) => r,
+        Err(_) => panic_model_netfam(b"init-stack", 0),
+    };
     // begin_new_exec publishes the actual initramfs basename only after the
     // ELF and initial stack have been built successfully.  A failed parse or
     // stack build therefore leaves the init task at INIT_TASK_COMM.
@@ -40897,6 +40886,159 @@ fn run_init() -> ! {
     // GDT loaded), then far jump to ring 3.
     unsafe { load_payload_gdt() };
     unsafe { enter_user_mode(rsp, plan.entry) }
+}
+
+/// Look up an init path using the newc table's leading-slash and `./`
+/// normalization.  The table owns regular files only; non-regular VFS
+/// lifecycle remains a separate open obligation.
+fn find_init_file(
+    table: &kernel_firmware::FwTable,
+    path: &[u8],
+) -> Option<kernel_firmware::FwFile> {
+    let mut name = path;
+    while name.starts_with(b"/") {
+        name = &name[1..];
+    }
+    while name.starts_with(b"./") {
+        name = &name[2..];
+    }
+    table
+        .find(name)
+        .copied()
+        .or_else(|| table.find(path).copied())
+}
+
+/// Bounded `early_lookup_bdev` over the live loop-disk registry.  An empty
+/// root name, as in this configuration, misses every registered disk and
+/// returns `-ENODEV`; successful mount_root_generic remains a separate gate.
+fn early_lookup_bdev(name: &[u8]) -> Result<u64, i32> {
+    let name = name.strip_prefix(b"/dev/").unwrap_or(name);
+    // SAFETY: f23_loop_init published this registry before run_init and the
+    // stopped init task cannot mutate it during this lookup.
+    let blk = unsafe { &*core::ptr::addr_of!(F23_BLOCK) };
+    for disk in blk.disks.all() {
+        if disk.name_str() == name {
+            return Ok(fs_core::superblock::mkdev(
+                u64::from(disk.major),
+                u64::from(disk.first_minor),
+            ));
+        }
+    }
+    Err(-19)
+}
+
+fn prepare_namespace() -> Result<u64, i32> {
+    early_lookup_bdev(b"")
+}
+
+/// Bounded `prepare_namespace` failure for an init path which failed
+/// `init_eaccess`.  The lookup and its errno drive the root diagnostics; the
+/// full mount_root_generic device scan and panic call trace remain open.
+fn panic_vfs_root() -> ! {
+    let error = match prepare_namespace() {
+        Ok(_) => panic_model_vfs_window(),
+        Err(error) => error,
+    };
+    // ROOT_DEV starts at zero in the pinned configuration.
+    let root_dev = 0u64;
+    record_err(|co| co.bytes(b"/dev/root: Can't lookup blockdev"));
+    record_err(|co| {
+        co.bytes(b"VFS: Cannot open root device \"\" or unknown-block(");
+        co.dec_width(root_dev >> 20, 0);
+        co.bytes(b",");
+        co.dec_width(root_dev & 0xf_ffff, 0);
+        co.bytes(b"): error ");
+        co.dec_signed(error);
+    });
+    record_emerg(|co| {
+        co.bytes(b"Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(");
+        co.dec_width(root_dev >> 20, 0);
+        co.bytes(b",");
+        co.dec_width(root_dev & 0xf_ffff, 0);
+        co.bytes(b")");
+    });
+    halt_forever()
+}
+
+fn panic_no_working_init() -> ! {
+    record_emerg(|co| {
+        co.bytes(b"Kernel panic - not syncing: No working init found.  Try passing init= option to kernel. See Linux Documentation/admin-guide/init.rst for guidance.")
+    });
+    halt_forever()
+}
+
+/// `try_to_run_init_process` fallback order after the initial `/init`
+/// exec fails.  Missing fallback paths return `-ENOENT` silently; an
+/// existing but failing path reports its actual exec error.
+fn run_init_fallback(table: &kernel_firmware::FwTable, archive: &[u8]) -> ! {
+    for path in [
+        b"/sbin/init".as_slice(),
+        b"/etc/init".as_slice(),
+        b"/bin/init".as_slice(),
+        b"/bin/sh".as_slice(),
+    ] {
+        record(|co| {
+            co.bytes(b"Run ");
+            co.bytes(path);
+            co.bytes(b" as init process");
+        });
+        let Some(file) = find_init_file(table, path) else {
+            continue;
+        };
+        match exec_init_file(file, archive, path) {
+            Ok(()) => panic_model_netfam(b"init-return", 0),
+            Err(-2) => {}
+            Err(error) => {
+                record_err(|co| {
+                    co.bytes(b"Starting init: ");
+                    co.bytes(path);
+                    co.bytes(b" exists but couldn't execute it (error ");
+                    co.dec_signed(error);
+                    co.bytes(b")");
+                });
+            }
+        }
+    }
+    panic_no_working_init()
+}
+
+/// Load and run `/init` (init/main.c:1567-1641).  `init_eaccess` failure
+/// enters `prepare_namespace` before the first exec attempt; an accessible
+/// but invalid `/init` instead continues through the fallback search.
+fn run_init() -> ! {
+    // The timer_list wheel exercise (timer.c) runs here, just
+    // before ring-3 entry: silent, on the kernel stack, against
+    // the live jiffies counter. (Placed after the F.7c burst
+    // window: running it inside f7c_timer_irq_works perturbed
+    // the UART burst timing and intermittently dropped printk
+    // output at the chardev boundary — the exercise itself is
+    // printk-free; the placement is the fix.)
+    f7c_timer_wheel_exercise();
+    // SAFETY: sole accessor at this era (BSP only).
+    let (table, cpio_len) = unsafe {
+        (
+            &*core::ptr::addr_of!(FW_TABLE),
+            *core::ptr::addr_of!(INITRAMFS_LEN),
+        )
+    };
+    let Some(file) = find_init_file(table, b"/init") else {
+        panic_vfs_root();
+    };
+    let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
+    record(|co| {
+        co.bytes(b"Run /init as init process");
+    });
+    match exec_init_file(file, archive, b"/init") {
+        Ok(()) => panic_model_netfam(b"init-return", 0),
+        Err(error) => {
+            record_err(|co| {
+                co.bytes(b"Failed to execute /init (error ");
+                co.dec_signed(error);
+                co.bytes(b")");
+            });
+            run_init_fallback(table, archive);
+        }
+    }
 }
 
 #[panic_handler]

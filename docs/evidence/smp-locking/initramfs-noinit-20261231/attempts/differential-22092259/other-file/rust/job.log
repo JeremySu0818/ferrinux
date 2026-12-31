@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-final-22092259.bin
+[run_kernel] initramfs: /tmp/opencode/noinit-other-file.cpio
+[run_kernel] log:       /tmp/opencode/noinit-other-file-rust-final-qemu/noinit-other-file-rust-final-20261231T082141Z.log
+[run_kernel] VERDICT: TIMEOUT after 20s

@@ -1,0 +1,11 @@
+{
+  "reference_log": "docs/evidence/smp-locking/initramfs-noinit-20261231/reference/other-file/noinit-other-file-reference-20261231T081444Z.log",
+  "rust_log": "/tmp/opencode/noinit-other-file-rust-registry-qemu/noinit-other-file-rust-registry-20261231T082018Z.log",
+  "match": false,
+  "reference": [
+    "/dev/root: Can't lookup blockdev",
+    "VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+    "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+  ],
+  "rust": []
+}

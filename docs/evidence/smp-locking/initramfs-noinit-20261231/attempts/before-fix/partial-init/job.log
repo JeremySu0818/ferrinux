@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/trunc-final-2e7d.bin
+[run_kernel] initramfs: /tmp/opencode/initramfs-mid-init-data.cpio
+[run_kernel] log:       /tmp/opencode/noinit-mid-init-rust-before-qemu/noinit-mid-init-rust-before-20261231T081557Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

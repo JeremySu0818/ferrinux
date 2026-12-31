@@ -1,0 +1,42 @@
+{
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba",
+  "pass": 7,
+  "expected_panic_runner_failures": 7,
+  "cases": {
+    "zero-only": {
+      "match": true,
+      "rust_job": "709b52ae3334",
+      "runner_exit": 3
+    },
+    "partial-header": {
+      "match": true,
+      "rust_job": "63ebc7fff4b7",
+      "runner_exit": 3
+    },
+    "other-file": {
+      "match": true,
+      "rust_job": "51903804a0e0",
+      "runner_exit": 3
+    },
+    "invalid-complete": {
+      "match": true,
+      "rust_job": "27efb96be633",
+      "runner_exit": 3
+    },
+    "invalid-nonexec": {
+      "match": true,
+      "rust_job": "7121806318ff",
+      "runner_exit": 3
+    },
+    "mid-init": {
+      "match": true,
+      "rust_job": "8214d1b67120",
+      "runner_exit": 3
+    },
+    "minus-one": {
+      "match": true,
+      "rust_job": "70e5ea3dda7c",
+      "runner_exit": 3
+    }
+  }
+}

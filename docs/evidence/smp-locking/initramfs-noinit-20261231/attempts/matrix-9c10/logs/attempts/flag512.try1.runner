@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/noinit-candidate-9c10.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-noinit-qemu/mxb-initramfs-noinit-20261231-flag512-20261231T081902Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

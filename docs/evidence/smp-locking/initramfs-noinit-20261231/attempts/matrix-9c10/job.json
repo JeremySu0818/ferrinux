@@ -1,0 +1,23 @@
+{
+  "id": "1c27e325819a",
+  "state": "passed",
+  "started": 1798705137.2250748,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Initramfs no-init Q35 matrix",
+  "work": "Run all 20 Q35 checks against the no-init candidate",
+  "resume": "Inspect every comparison, retry ledger, raw log, and candidate image hash",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-noinit-qemu bash tools/tests/run_matrix.sh initramfs-noinit-20261231 /tmp/opencode/noinit-candidate-9c10.bin",
+  "log": "/tmp/opencode/noinit-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2078709,
+  "exit": 0,
+  "ended": 1798705152.8168304,
+  "delivered_at": 1798705152.9751463
+}

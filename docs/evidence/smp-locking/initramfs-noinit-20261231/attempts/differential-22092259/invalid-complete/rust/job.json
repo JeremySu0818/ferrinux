@@ -1,0 +1,23 @@
+{
+  "id": "27efb96be633",
+  "state": "failed",
+  "started": 1798705373.4119081,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust final invalid-complete retry",
+  "work": "Retry complete invalid /init alone on the final image",
+  "resume": "Capture the ENOEXEC fallback sequence without concurrent boot truncation",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-invalid-complete-rust-final-retry-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-final-22092259.bin --initramfs /tmp/opencode/noinit-invalid-complete.cpio --tag noinit-invalid-complete-rust-final-retry --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-invalid-complete-rust-final-retry-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2092261,
+  "exit": 3,
+  "ended": 1798705393.473005,
+  "delivered_at": 1798705393.6461642
+}

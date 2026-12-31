@@ -1,0 +1,23 @@
+{
+  "id": "027b784ce368",
+  "state": "failed",
+  "started": 1798705069.0407987,
+  "head": "1e5081a4762cbae0acc3593cbda96edf7369cb39",
+  "snapshot": "live",
+  "why": "Rust no-init partial-header candidate",
+  "work": "Run the no-init candidate on a partial init header",
+  "resume": "Compare the VFS root panic and absence of Run /init",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/noinit-partial-header-rust-candidate-qemu bash tools/qemu/run_kernel.sh --kernel /tmp/opencode/noinit-candidate-9c10.bin --initramfs /tmp/opencode/initramfs-partial-init-header.cpio --tag noinit-partial-header-rust-candidate --timeout 20 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/noinit-partial-header-rust-candidate-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2073796,
+  "exit": 3,
+  "ended": 1798705089.1144428,
+  "delivered_at": 1798705089.5536318
+}

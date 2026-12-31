@@ -1,0 +1,10 @@
+{
+  "job": "63b89cc3de28",
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba",
+  "pass": 20,
+  "fail": 0,
+  "boots": 8,
+  "retries": 0,
+  "comparison_files": 20,
+  "note": "passed before behavior-preserving lint cleanup; final image will be rebuilt"
+}

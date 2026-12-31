@@ -1,0 +1,21 @@
+{
+  "reference_log": "docs/evidence/smp-locking/initramfs-noinit-20261231/reference/other-file/noinit-other-file-reference-20261231T081444Z.log",
+  "rust_log": "/tmp/opencode/noinit-other-file-rust-final-qemu/noinit-other-file-rust-final-20261231T082141Z.log",
+  "match": true,
+  "reference": [
+    "/dev/root: Can't lookup blockdev",
+    "VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+    "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+  ],
+  "rust": [
+    "/dev/root: Can't lookup blockdev",
+    "VFS: Cannot open root device \"\" or unknown-block(0,0): error -19",
+    "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+  ],
+  "case": "other-file",
+  "rust_job": "51903804a0e0",
+  "runner_exit": 3,
+  "expected_panic_termination": true,
+  "image_sha256": "220922590ab05d796e59a93e1090176db5e45bf012523b25640573fa19bfd8ba",
+  "fixture_sha256": "8a4a601dc7e385aa76bf7f43491122bb0b9cf6916da7d4700989e9258a575cc1"
+}

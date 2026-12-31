@@ -1,0 +1,6 @@
+{
+  "job": "938677f6046d",
+  "exit": 4,
+  "observed": "Run /init followed by PF cr2; reference instead reports error -26 and fallback panic",
+  "fixture_sha256": "f8c10cd2f231d3d340307031815f1339317e2f1e9fa532af5774a246186b046e"
+}
