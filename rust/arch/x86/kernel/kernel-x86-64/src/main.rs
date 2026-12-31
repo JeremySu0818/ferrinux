@@ -38005,6 +38005,16 @@ fn f_setresuid(ruid: u32, euid: u32, suid: u32) -> i64 {
     }
 }
 
+/// `__sys_setresgid` mapped through the task's guarded transition.
+fn f_setresgid(rgid: u32, egid: u32, sgid: u32) -> i64 {
+    match task::set_current_resgid(rgid, egid, sgid) {
+        Ok(()) => 0,
+        Err(task::CredentialError::InvalidId) => -(kernel_syscall::EINVAL as i64),
+        Err(task::CredentialError::PermissionDenied) => -(kernel_syscall::EPERM as i64),
+        Err(_) => panic_model_netfam(b"cred-transition", 0),
+    }
+}
+
 /// `__sys_setgid` with the pinned real/effective/saved/filesystem ID rules.
 fn f_setgid(gid: u32) -> i64 {
     match task::set_current_gid(gid) {
@@ -39211,6 +39221,9 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
     }
     fn setresuid(&mut self, ruid: u32, euid: u32, suid: u32) -> i64 {
         f_setresuid(ruid, euid, suid)
+    }
+    fn setresgid(&mut self, rgid: u32, egid: u32, sgid: u32) -> i64 {
+        f_setresgid(rgid, egid, sgid)
     }
 
     fn uid(&self) -> u32 {

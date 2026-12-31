@@ -1,0 +1,15 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# reference kernel: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+# reference kernel sha256: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+# pre-implementation Rust image: 05f9c2cb202a420b441b2cb6eaaf9bb1fe8c78204c2891b9c0765be34ebb4af5
+# corrected probe initramfs sha256: 43907e9ac05b98d44000b50df23170cb2bacae13bd13abf0669c565936d28400
+# superseded v1 initramfs sha256: ab234d0333b291243b6070942f84caf86c53ed96bf268a3a54603dcaf6fca5e7
+# qemu: QEMU 11.1.4; machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr; marker=SO-SETRESGID:done
+# reference self-comparison: DIFF-PASS at 673 bytes per side
+# pre-implementation control: expected differential failure; setresgid returns -ENOSYS (-38)
+# final candidate image: 53ab2b19dd08176691ad25a2810f0e38b088ec5a69c4b64cb4be4b74ccae5c5a
+# final build job: 1915797ece7b (exit 0)
+# final rust log: rust.log.gz; comparison: DIFF-PASS at 673 bytes per side
+# final workspace job: f49337b84728; 398 groups, 2427 passed, 0 failed, 0 ignored
+# final matrix job: 713a4fa2cc00; 20/20 DIFF-PASS; flag256 attempt 2 after PIT failure

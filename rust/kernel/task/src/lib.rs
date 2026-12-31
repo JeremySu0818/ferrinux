@@ -317,6 +317,67 @@ pub fn set_current_gid(gid: u32) -> Result<(), CredentialError> {
     Ok(())
 }
 
+/// `gid_valid(make_kgid(initial_namespace, gid))` for the bounded namespace.
+fn valid_initial_gid(gid: u32) -> bool {
+    gid != u32::MAX
+}
+
+/// Validate a `setresgid` request and decide whether it needs a commit.
+fn resgid_commit_needed(
+    old: &Cred,
+    rgid: u32,
+    egid: u32,
+    sgid: u32,
+) -> Result<bool, CredentialError> {
+    if old.user_ns.id != 0
+        || (rgid != u32::MAX && !valid_initial_gid(rgid))
+        || (egid != u32::MAX && !valid_initial_gid(egid))
+        || (sgid != u32::MAX && !valid_initial_gid(sgid))
+    {
+        return Err(CredentialError::InvalidId);
+    }
+    if (rgid == u32::MAX || rgid == old.gid)
+        && (egid == u32::MAX || (egid == old.egid && egid == old.fsgid))
+        && (sgid == u32::MAX || sgid == old.sgid)
+    {
+        return Ok(false);
+    }
+    let rgid_new = rgid != u32::MAX && rgid != old.gid && rgid != old.egid && rgid != old.sgid;
+    let egid_new = egid != u32::MAX && egid != old.gid && egid != old.egid && egid != old.sgid;
+    let sgid_new = sgid != u32::MAX && sgid != old.gid && sgid != old.egid && sgid != old.sgid;
+    if (rgid_new || egid_new || sgid_new) && !ns_capable(old, old.user_ns, CAP_SETGID) {
+        return Err(CredentialError::PermissionDenied);
+    }
+    Ok(true)
+}
+
+/// `__sys_setresgid` for the initial namespace.  GID transitions do not invoke
+/// the UID capability fixup; LSM/audit behavior remains a separate gate.
+pub fn set_current_resgid(rgid: u32, egid: u32, sgid: u32) -> Result<(), CredentialError> {
+    let old = current_cred().map_err(credential_error)?;
+    if !resgid_commit_needed(&old, rgid, egid, sgid)? {
+        return Ok(());
+    }
+    let mut task = current_task_mut().map_err(credential_error)?;
+    let old = task.cred;
+    if !resgid_commit_needed(&old, rgid, egid, sgid)? {
+        return Ok(());
+    }
+    let mut new = old;
+    if rgid != u32::MAX {
+        new.gid = rgid;
+    }
+    if egid != u32::MAX {
+        new.egid = egid;
+    }
+    if sgid != u32::MAX {
+        new.sgid = sgid;
+    }
+    new.fsgid = new.egid;
+    task.cred = new;
+    Ok(())
+}
+
 /// A snapshot of the userspace task identity used by syscall consumers.
 /// This is deliberately separate from the RCU oracle pool's `pid = id`
 /// metadata: those values describe harness slots, not a PID namespace.

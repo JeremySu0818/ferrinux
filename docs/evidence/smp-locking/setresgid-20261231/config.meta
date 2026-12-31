@@ -1,0 +1,5 @@
+# pinned reference configuration: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/.config
+# config sha256: d377c666d18f86111004383dad9bd759fbf27bfe7949dea2466f2451ccc4effc
+# CONFIG_SECURITY_SAFESETID is not set
+# CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,ipe,bpf"
+# SafeSetID and other LSM policy/audit effects remain outside the bounded probe.

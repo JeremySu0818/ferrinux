@@ -1,8 +1,8 @@
 # Credential transition prerequisites
 
-Status: bounded initial-namespace setuid/setgid/setresuid transition
-implementation under target verification; no general credential,
-user-namespace, or runtime parity is claimed.
+Status: bounded initial-namespace setuid/setgid/setresuid/setresgid transition
+implementation; no general credential, user-namespace, or runtime parity is
+claimed.
 
 The socket credential producer is limited to the initial user namespace and the
 published init task.  A live unprivileged control uses the real per-task
@@ -25,8 +25,12 @@ or saved GID for the effective/filesystem IDs, with `EPERM` otherwise.
 check before permission checks, independent real/effective/saved new-ID tests,
 and `fsuid = euid` followed by the same capability fixup.  Its live probe and
 pre-implementation `ENOSYS` control are under
-`docs/evidence/smp-locking/setresuid-20261231/`.  `setresgid`, `getresuid`, and
-`getresgid` remain separate work.
+`docs/evidence/smp-locking/setresuid-20261231/`.  `getresuid` and `getresgid`
+remain separate work.  `setresgid` implements the analogous
+three-GID sentinel, no-op, new-ID, and `fsgid = egid` rules without invoking the
+UID capability fixup; its corrected probe also drops UID before testing
+unprivileged denials.  Evidence is under
+`docs/evidence/smp-locking/setresgid-20261231/`.
 
 The shared `Cred` model lives in the lower-level task crate and includes
 real/effective/saved/filesystem IDs plus permitted, effective, and ambient
@@ -45,5 +49,8 @@ exec credential changes, LSM/audit effects, and general runtime parity remain
 separate gates.  The bounded model still omits `prepare_creds` allocation,
 `set_user`/ucounts/nproc accounting, securebits/keep-caps variations, and LSM/audit
 hooks.  Those paths, user-namespace creation/mapping, exec credential changes,
-and `setresgid`/`getresuid`/`getresgid` remain open; no full
-`__sys_setuid`/`__sys_setgid`/`__sys_setresuid` parity is claimed.
+and `getresuid`/`getresgid` remain open; those operations also require ordered,
+fallible `put_user` copies, which the current infallible `user_write` seam cannot
+provide.  The pinned defconfig has `CONFIG_SECURITY_SAFESETID` unset; SafeSetID
+and other LSM policy/audit effects remain open.  No full
+`__sys_setuid`/`__sys_setgid`/`__sys_setresuid`/`__sys_setresgid` parity is claimed.

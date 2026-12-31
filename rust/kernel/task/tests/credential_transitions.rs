@@ -184,3 +184,78 @@ fn setresuid_split_saved_and_denied_transitions() {
         (300, 300, 300, 300)
     );
 }
+
+#[test]
+fn setresgid_split_saved_and_denied_transitions() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+
+    assert_eq!(task::set_current_resgid(0, 100, 200), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (0, 100, 200, 100)
+    );
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_resgid(u32::MAX, 0, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!((cred.gid, cred.egid, cred.sgid, cred.fsgid), (0, 0, 200, 0));
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_resgid(100, 200, 300), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (100, 200, 300, 200)
+    );
+    assert_eq!(cred.caps, task::CAP_FULL_SET);
+
+    assert_eq!(task::set_current_uid(1000), Ok(()));
+    assert_eq!(task::current_cred().unwrap().caps, 0);
+    assert_eq!(task::set_current_resgid(u32::MAX, 300, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (100, 300, 300, 300)
+    );
+    assert_eq!(cred.caps, 0);
+
+    for (rgid, egid, sgid) in [
+        (200, u32::MAX, u32::MAX),
+        (u32::MAX, 400, u32::MAX),
+        (u32::MAX, u32::MAX, 400),
+    ] {
+        assert_eq!(
+            task::set_current_resgid(rgid, egid, sgid),
+            Err(task::CredentialError::PermissionDenied)
+        );
+        let after = task::current_cred().unwrap();
+        assert_eq!(
+            (after.gid, after.egid, after.sgid, after.fsgid),
+            (100, 300, 300, 300)
+        );
+    }
+
+    assert_eq!(task::set_current_resgid(u32::MAX, 300, u32::MAX), Ok(()));
+    assert_eq!(
+        task::set_current_resgid(u32::MAX, u32::MAX, u32::MAX),
+        Ok(())
+    );
+    assert_eq!(task::set_current_resgid(300, u32::MAX, u32::MAX), Ok(()));
+    let cred = task::current_cred().unwrap();
+    assert_eq!(
+        (cred.gid, cred.egid, cred.sgid, cred.fsgid),
+        (300, 300, 300, 300)
+    );
+
+    assert_eq!(
+        task::set_current_resgid(0, u32::MAX, u32::MAX),
+        Err(task::CredentialError::PermissionDenied)
+    );
+    let after = task::current_cred().unwrap();
+    assert_eq!(
+        (after.gid, after.egid, after.sgid, after.fsgid),
+        (300, 300, 300, 300)
+    );
+}

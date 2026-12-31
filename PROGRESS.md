@@ -3,13 +3,14 @@
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5` in
 `../ferrinux-ref/linux`; active ID `smp` is `recheck` and blocks `workers`.
 
-Bounded initial-namespace credential transitions, including `setresuid`, are
-implemented on image `05f9c2cb…`: per-task IDs/capabilities, saved-ID and
-failure atomicity, and live socket options pass. Evidence:
-`docs/evidence/smp-locking/setresuid-20261231/` (matrix job 229bfd8e21c5:
-20/20, all boots attempt 1). User namespaces, exec and `setresgid`/`getres*`
-transitions, `prepare_creds`/ucounts, LSM/audit, deferred reset/IRQ, and general
-runtime/SMP parity remain open.
+Bounded initial-namespace credential transitions, including `setresuid` and
+`setresgid`, are implemented on image `53ab2b19…`: per-task IDs/capabilities,
+saved-ID and failure atomicity, and live socket options pass. Evidence:
+`docs/evidence/smp-locking/setresgid-20261231/` (matrix job 713a4fa2cc00:
+20/20; flag256 retry 2 after PIT failure).
+User namespaces, exec and `getres*` transitions, `prepare_creds`/ucounts, LSM/audit,
+deferred reset/IRQ, and general runtime/SMP
+parity remain open.
 
 Earlier bounded netlink/MPC and allocator units remain partial; large `krealloc`
 is model-only with old-free/dual-error ownership open. Other open gates: CRNG,

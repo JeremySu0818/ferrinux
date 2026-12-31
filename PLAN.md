@@ -24,11 +24,11 @@ Keep `smp` active/`recheck`; unresolved MPS/SMP gates are in `PROGRESS.md` and
 `docs/evidence/smp-locking/`. Earlier socket/netlink/MPC units remain partial; do
 not reopen completed MPC extent/unknown-entry work.
 
-The initial-namespace `setuid`/`setgid`/`setresuid` units are implemented and
-verified on image `05f9c2cb…`; evidence:
-`docs/evidence/smp-locking/setresuid-20261231/`. They do not close user namespaces,
-exec and `setresgid`/`getres*` transitions, `prepare_creds`/ucounts, LSM/audit,
-or general runtime parity. Next analyze `setresgid`/`getres*` and user-namespace
+The initial-namespace `setuid`/`setgid`/`setresuid`/`setresgid` units are
+implemented and verified on image `53ab2b19…`; evidence:
+`docs/evidence/smp-locking/setresgid-20261231/`. They do not close user namespaces,
+exec and `getres*` transitions, `prepare_creds`/ucounts, LSM/audit, or general
+runtime parity. Next analyze `getresuid`/`getresgid` and user-namespace
 creation/mapping, then connect a genuine `net_ratelimit()` producer and deferred
 printk path. Do not assume scheduler support, blocking waits, or SMP parity.
 

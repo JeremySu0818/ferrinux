@@ -1,0 +1,9 @@
+# setresgid matrix job 713a4fa2cc00; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/setresgid-20261231/matrix-logs.tar.gz
+# archive sha256: 2b082ab0493f1fbb6571e207d6acdc6789d98fb25066a90135c30691fa7d96b2
+# extracted root: /tmp/opencode/matrix-setresgid
+# expected image: 53ab2b19dd08176691ad25a2810f0e38b088ec5a69c4b64cb4be4b74ccae5c5a
+# validator: docs/evidence/smp-locking/setresgid-20261231/validate_matrix.py
+# flag256 attempt 1 is a preserved 180-second PIT-calibration failure; attempt 2 reached the model
+# all other boots reached the model on attempt 1; all 20 comparisons pass
+# result: MATRIX-VALIDATE-PASS
