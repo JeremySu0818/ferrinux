@@ -39,6 +39,22 @@ its Q35 20/20 result remain applicable because only test code changed; no new
 payload build is claimed. Evidence:
 `docs/evidence/smp-locking/shared-lock-unlock-20270101/`.
 
+## Unsafe projection audit
+
+The whole-state `guard()` excludes every reader and other writer. Field-split
+operations hold the state read guard plus the node/model guards for their
+respective fields; the fast pool path holds the state read and pool write
+guards. Deferred queue mutation is protected by `DeferredWork`'s own lock, and
+IRQ/preemption words are atomic. Observation and delivery methods return owned
+values, not references into `SlubState` or `BuddyObjModel`.
+
+The private field-split closures cannot be supplied by a safe external caller,
+and the per-CPU guards are scoped inside their production methods. I found no
+safe escaping-reference or nested-write counterexample in the current call
+graph. Compile-fail coverage is therefore not claimed for an unreachable safe
+API; real SMP scheduling, IRQ interleaving, CPU migration/hotplug, and direct
+pinned-C differential execution remain open.
+
 ## Evidence and remaining gates
 
 See `docs/evidence/smp-locking/rcu-slab-overflow-20261228/shared-lock-20261228/README.md`
