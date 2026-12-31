@@ -64,6 +64,7 @@ pub const SO_LINGER: u32 = 13;
 pub const SO_PRIORITY: u32 = 12;
 pub const SO_RCVTIMEO_OLD: u32 = 20;
 pub const SO_SNDTIMEO_OLD: u32 = 21;
+pub const SO_BINDTODEVICE: u32 = 25;
 pub const SO_RCVTIMEO_NEW: u32 = 66;
 pub const SO_SNDTIMEO_NEW: u32 = 67;
 pub const SO_BSDCOMPAT: u32 = 14;
@@ -348,6 +349,31 @@ pub fn validate_netlink_control(control: &[u8]) -> Result<(), i32> {
         offset = next;
     }
     Ok(())
+}
+
+/// `sk_setsockopt` preamble (`net/core/sock.c:1211-1218`): every `SOL_SOCKET`
+/// option other than `SO_BINDTODEVICE` requires `optlen >= sizeof(int)` and
+/// imports the leading four-byte `int` before `switch (optname)`.
+pub const fn sk_setsockopt_preamble_len(optname: u32, optlen: i32) -> Result<usize, i32> {
+    if optlen < 0 {
+        return Err(crate::uevent::EINVAL);
+    }
+    if optname == SO_BINDTODEVICE {
+        return Ok(0);
+    }
+    if optlen < 4 {
+        return Err(crate::uevent::EINVAL);
+    }
+    Ok(4)
+}
+
+/// `do_sock_getsockopt` (`net/socket.c:2478-2493`): for `AF_NETLINK`,
+/// `level == SOL_SOCKET` routes to `sk_getsockopt` (which skips writing
+/// `optlen` on error), whereas every other level routes through
+/// `ops->getsockopt_iter` (`netlink_getsockopt`) and always writes `optlen`
+/// back even when returning `-ENOPROTOOPT`.
+pub const fn getsockopt_writes_back_optlen_on_error(level: u32) -> bool {
+    level != SOL_SOCKET
 }
 
 /// A socket option in its ABI byte representation.  `len` is the record size;

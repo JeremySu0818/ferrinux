@@ -40461,8 +40461,9 @@ impl InitSyscallSink {
     }
 
     /// Import and apply a bounded netlink socket option.  The fd is resolved
-    /// first, negative lengths fail before any option read, and short options
-    /// deliberately do not touch the user pointer.
+    /// first, negative lengths fail before any option read, and `SOL_SOCKET`
+    /// runs the shared `sk_setsockopt` four-byte preamble (`net/core/sock.c:
+    /// 1211-1218`) before option dispatch.
     fn set_socket_option(
         &mut self,
         fd: u64,
@@ -40478,211 +40479,140 @@ impl InitSyscallSink {
         if optlen < 0 {
             return i64::from(net_core::uevent::EINVAL);
         }
-        if level == net_core::netlink::SOL_SOCKET
-            && matches!(
-                optname,
-                net_core::netlink::SO_PRIORITY
-                    | net_core::netlink::SO_DEBUG
-                    | net_core::netlink::SO_MARK
-                    | net_core::netlink::SO_SNDBUFFORCE
-                    | net_core::netlink::SO_PREFER_BUSY_POLL
-                    | net_core::netlink::SO_BUSY_POLL_BUDGET
-            )
-        {
-            if optlen < 4 {
-                return i64::from(net_core::uevent::EINVAL);
+        if level == net_core::netlink::SOL_SOCKET {
+            let preamble = match net_core::netlink::sk_setsockopt_preamble_len(optname, optlen) {
+                Ok(bytes) => bytes,
+                Err(error) => return i64::from(error),
+            };
+            if preamble == 0 {
+                // SO_BINDTODEVICE skips the four-byte preamble in sk_setsockopt
+                // and remains unmodeled on this bounded netlink socket.
+                return i64::from(net_core::uevent::ENOPROTOOPT);
             }
-            if !init_user_range(optval as usize, 4) {
+            if !init_user_range(optval as usize, preamble) {
                 return -i64::from(kernel_syscall::EFAULT);
             }
             // SAFETY: the common four-byte value was checked above and may be
-            // unaligned.  The credential producer is immutable in this era.
+            // unaligned; the init task is the only active task.
             let value = unsafe { user_alias(optval).read_unaligned() } as i32;
-            // SAFETY: the sole BSP init syscall owner; only the selected
-            // socket's credential-checked state is changed, with no callback
-            // reentry.
-            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-            let cred = f_current_cred();
             return match optname {
-                net_core::netlink::SO_PRIORITY => netlinks
-                    .user_set_priority(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                net_core::netlink::SO_DEBUG => netlinks
-                    .user_set_debug(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                net_core::netlink::SO_MARK => netlinks
-                    .user_set_mark(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                net_core::netlink::SO_SNDBUFFORCE => netlinks
-                    .user_set_sndbuf_force(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                net_core::netlink::SO_PREFER_BUSY_POLL => netlinks
-                    .user_set_prefer_busy_poll(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                net_core::netlink::SO_BUSY_POLL_BUDGET => netlinks
-                    .user_set_busy_poll_budget(fd, level, optname, value, &cred)
-                    .map_or_else(i64::from, |()| 0),
-                _ => i64::from(net_core::uevent::ENOPROTOOPT),
-            };
-        }
-        if level == net_core::netlink::SOL_SOCKET
-            && matches!(
-                optname,
-                net_core::netlink::SO_RCVTIMEO_OLD
-                    | net_core::netlink::SO_RCVTIMEO_NEW
-                    | net_core::netlink::SO_SNDTIMEO_OLD
-                    | net_core::netlink::SO_SNDTIMEO_NEW
-            )
-        {
-            if optlen < 16 {
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            if !init_user_range(optval as usize, 16) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // SAFETY: the complete native timeval was checked above; the
-            // pointer may be unaligned and the init task is the only syscall
-            // owner at this point.
-            let tv = unsafe { user_alias(optval).cast::<SocketTimeval>().read_unaligned() };
-            // SAFETY: the sole BSP init syscall owner; this commits only the
-            // selected socket's timeout before any warning is emitted.
-            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-            return match netlinks.user_set_timeout(fd, level, optname, tv) {
-                Ok(negative) => {
-                    if negative {
-                        f_negative_timeout_warning();
+                net_core::netlink::SO_PRIORITY
+                | net_core::netlink::SO_DEBUG
+                | net_core::netlink::SO_MARK
+                | net_core::netlink::SO_SNDBUFFORCE
+                | net_core::netlink::SO_PREFER_BUSY_POLL
+                | net_core::netlink::SO_BUSY_POLL_BUDGET => {
+                    // SAFETY: the sole BSP init syscall owner; only the
+                    // selected socket's credential-checked state is changed,
+                    // with no callback reentry.
+                    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+                    let cred = f_current_cred();
+                    match optname {
+                        net_core::netlink::SO_PRIORITY => netlinks
+                            .user_set_priority(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        net_core::netlink::SO_DEBUG => netlinks
+                            .user_set_debug(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        net_core::netlink::SO_MARK => netlinks
+                            .user_set_mark(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        net_core::netlink::SO_SNDBUFFORCE => netlinks
+                            .user_set_sndbuf_force(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        net_core::netlink::SO_PREFER_BUSY_POLL => netlinks
+                            .user_set_prefer_busy_poll(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        net_core::netlink::SO_BUSY_POLL_BUDGET => netlinks
+                            .user_set_busy_poll_budget(fd, level, optname, value, &cred)
+                            .map_or_else(i64::from, |()| 0),
+                        _ => i64::from(net_core::uevent::ENOPROTOOPT),
                     }
-                    0
                 }
-                Err(error) => i64::from(error),
-            };
-        }
-        if level == net_core::netlink::SOL_SOCKET
-            && optname == net_core::netlink::SO_MAX_PACING_RATE
-        {
-            if optlen < 4 {
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            if !init_user_range(optval as usize, 4) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // SAFETY: the first word was checked above; the init task is the
-            // only active task and the pointer may be unaligned.
-            let first = unsafe { user_alias(optval).read_unaligned() } as i32;
-            let mut value = if first as u32 == u32::MAX {
-                u64::MAX
-            } else {
-                first as u32 as u64
-            };
-            if optlen >= 8 {
-                if !init_user_range(optval as usize, 8) {
-                    return -i64::from(kernel_syscall::EFAULT);
+                net_core::netlink::SO_RCVTIMEO_OLD
+                | net_core::netlink::SO_RCVTIMEO_NEW
+                | net_core::netlink::SO_SNDTIMEO_OLD
+                | net_core::netlink::SO_SNDTIMEO_NEW => {
+                    if optlen < 16 {
+                        return i64::from(net_core::uevent::EINVAL);
+                    }
+                    if !init_user_range(optval as usize, 16) {
+                        return -i64::from(kernel_syscall::EFAULT);
+                    }
+                    // SAFETY: the complete native timeval was checked above;
+                    // the pointer may be unaligned and the init task is the
+                    // only syscall owner at this point.
+                    let tv = unsafe { user_alias(optval).cast::<SocketTimeval>().read_unaligned() };
+                    // SAFETY: the sole BSP init syscall owner; this commits
+                    // only the selected socket's timeout before any warning.
+                    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+                    match netlinks.user_set_timeout(fd, level, optname, tv) {
+                        Ok(negative) => {
+                            if negative {
+                                f_negative_timeout_warning();
+                            }
+                            0
+                        }
+                        Err(error) => i64::from(error),
+                    }
                 }
-                // SAFETY: the complete eight-byte record was checked above;
-                // the init task is the only active task and the pointer may be
-                // unaligned. No socket state changes before this second import.
-                value = unsafe { user_alias(optval).cast::<u64>().read_unaligned() };
-            }
-            // SAFETY: the sole BSP init syscall owner; this updates only the
-            // socket's pacing state and does not reenter a callback.
-            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-            return match netlinks.user_set_max_pacing_rate(fd, level, value) {
-                Ok(()) => 0,
-                Err(error) => i64::from(error),
-            };
-        }
-        if level == net_core::netlink::SOL_SOCKET && optname == net_core::netlink::SO_LINGER {
-            if optlen < 4 {
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            if optlen < 8 {
-                // Linux imports the first word before rejecting a short linger
-                // record, so a bad pointer takes precedence over EINVAL here.
-                if !init_user_range(optval as usize, 4) {
-                    return -i64::from(kernel_syscall::EFAULT);
+                net_core::netlink::SO_MAX_PACING_RATE => {
+                    let mut rate = if value as u32 == u32::MAX {
+                        u64::MAX
+                    } else {
+                        value as u32 as u64
+                    };
+                    if optlen >= 8 {
+                        if !init_user_range(optval as usize, 8) {
+                            return -i64::from(kernel_syscall::EFAULT);
+                        }
+                        // SAFETY: the complete eight-byte record was checked
+                        // above; the init task is the only active task and the
+                        // pointer may be unaligned.
+                        rate = unsafe { user_alias(optval).cast::<u64>().read_unaligned() };
+                    }
+                    // SAFETY: the sole BSP init syscall owner; this updates
+                    // only the socket's pacing state without callback reentry.
+                    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+                    match netlinks.user_set_max_pacing_rate(fd, level, rate) {
+                        Ok(()) => 0,
+                        Err(error) => i64::from(error),
+                    }
                 }
-                // SAFETY: the first four bytes were checked above; the pointer
-                // may be unaligned and the init task is the only active task.
-                let _ = unsafe { user_alias(optval).read_unaligned() };
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            if !init_user_range(optval as usize, 8) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // SAFETY: the complete two-word record was checked above; the init
-            // task is the only active task and the pointer may be unaligned.
-            let option = unsafe {
-                user_alias(optval)
-                    .cast::<net_core::netlink::Linger>()
-                    .read_unaligned()
-            };
-            // SAFETY: the sole BSP init syscall owner; this updates only the
-            // socket's linger state and does not reenter a callback.
-            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-            return match netlinks.user_set_linger(fd, level, option) {
-                Ok(()) => 0,
-                Err(error) => i64::from(error),
-            };
-        }
-        if level == net_core::netlink::SOL_SOCKET
-            && matches!(
-                optname,
-                net_core::netlink::SO_DONTROUTE
-                    | net_core::netlink::SO_NO_CHECK
-                    | net_core::netlink::SO_BROADCAST
-                    | net_core::netlink::SO_KEEPALIVE
-                    | net_core::netlink::SO_RXQ_OVFL
-                    | net_core::netlink::SO_WIFI_STATUS
-                    | net_core::netlink::SO_NOFCS
-                    | net_core::netlink::SO_RCVMARK
-                    | net_core::netlink::SO_RCVPRIORITY
-                    | net_core::netlink::SO_LOCK_FILTER
-                    | net_core::netlink::SO_SELECT_ERR_QUEUE
-                    | net_core::netlink::SO_TIMESTAMP_OLD
-                    | net_core::netlink::SO_TIMESTAMPNS_OLD
-                    | net_core::netlink::SO_TIMESTAMP_NEW
-                    | net_core::netlink::SO_TIMESTAMPNS_NEW
-                    | net_core::netlink::SO_INCOMING_CPU
-                    | net_core::netlink::SO_INCOMING_NAPI_ID
-                    | net_core::netlink::SO_BUF_LOCK
-                    | net_core::netlink::SO_OOBINLINE
-                    | net_core::netlink::SO_REUSEADDR
-                    | net_core::netlink::SO_REUSEPORT
-                    | net_core::netlink::SO_RCVLOWAT
-                    | net_core::netlink::SO_SNDLOWAT
-                    | net_core::netlink::SO_SNDBUF
-                    | net_core::netlink::SO_PEEK_OFF
-                    | net_core::netlink::SO_BUSY_POLL
-                    | net_core::netlink::SO_CNX_ADVICE
-                    | net_core::netlink::SO_ACCEPTCONN
-                    | net_core::netlink::SO_PASSCRED
-                    | net_core::netlink::SO_PASSSEC
-                    | net_core::netlink::SO_PASSPIDFD
-                    | net_core::netlink::SO_PASSRIGHTS
-                    | net_core::netlink::SO_ZEROCOPY
-                    | net_core::netlink::SO_TXREHASH
-                    | net_core::netlink::SO_RESERVE_MEM
-                    | net_core::netlink::SO_DEVMEM_LINEAR
-                    | net_core::netlink::SO_DEVMEM_DMABUF
-                    | net_core::netlink::SO_DEVMEM_DONTNEED
-                    | net_core::netlink::SO_BSDCOMPAT
-            )
-        {
-            if optlen < 4 {
-                return i64::from(net_core::uevent::EINVAL);
-            }
-            if !init_user_range(optval as usize, 4) {
-                return -i64::from(kernel_syscall::EFAULT);
-            }
-            // SAFETY: the four-byte option value was checked above; the init
-            // task is the only active task and the pointer may be unaligned.
-            let value = unsafe { user_alias(optval).read_unaligned() } as i32;
-            // SAFETY: the sole BSP init syscall owner; this option updates only
-            // the bounded socket model and does not reenter a callback.
-            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
-            return match netlinks.user_set_socket_option(fd, level, optname, value) {
-                Ok(()) => 0,
-                Err(error) => i64::from(error),
+                net_core::netlink::SO_LINGER => {
+                    if optlen < 8 {
+                        return i64::from(net_core::uevent::EINVAL);
+                    }
+                    if !init_user_range(optval as usize, 8) {
+                        return -i64::from(kernel_syscall::EFAULT);
+                    }
+                    // SAFETY: the complete two-word record was checked above;
+                    // the init task is the only active task and the pointer
+                    // may be unaligned.
+                    let option = unsafe {
+                        user_alias(optval)
+                            .cast::<net_core::netlink::Linger>()
+                            .read_unaligned()
+                    };
+                    // SAFETY: the sole BSP init syscall owner; this updates
+                    // only the socket's linger state without callback reentry.
+                    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+                    match netlinks.user_set_linger(fd, level, option) {
+                        Ok(()) => 0,
+                        Err(error) => i64::from(error),
+                    }
+                }
+                _ => {
+                    // SAFETY: the sole BSP init syscall owner; this option
+                    // updates only the bounded socket model or rejects
+                    // read-only/unknown options with -ENOPROTOOPT after the
+                    // common four-byte preamble.
+                    let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+                    match netlinks.user_set_socket_option(fd, level, optname, value) {
+                        Ok(()) => 0,
+                        Err(error) => i64::from(error),
+                    }
+                }
             };
         }
         if level != net_core::netlink::SOL_NETLINK {
@@ -40836,7 +40766,16 @@ impl InitSyscallSink {
             unsafe { user_alias(optlen).write_unaligned(4) };
             return result;
         }
-        if level != net_core::netlink::SOL_SOCKET {
+        if net_core::netlink::getsockopt_writes_back_optlen_on_error(level) {
+            // do_sock_getsockopt (net/socket.c:2482-2493): AF_NETLINK uses
+            // ops->getsockopt_iter, which always writes opt.optlen back to
+            // userspace even when netlink_getsockopt returns -ENOPROTOOPT.
+            if !init_user_write(optlen as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the length field was checked above and may be unaligned;
+            // the init task is the only active task.
+            unsafe { user_alias(optlen).write_unaligned(len) };
             return i64::from(net_core::uevent::ENOPROTOOPT);
         }
         if matches!(

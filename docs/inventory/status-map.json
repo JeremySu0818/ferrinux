@@ -268,7 +268,9 @@
         "docs/evidence/smp-locking/rtnetlink-caps-order-20270101/",
         "dist/build-record-rtnetlink-caps-order-20270101.json",
         "docs/evidence/smp-locking/netlink-bind-proto-20270101/",
-        "dist/build-record-netlink-bind-proto-20270101.json"
+        "dist/build-record-netlink-bind-proto-20270101.json",
+        "docs/evidence/smp-locking/sockopt-preamble-optlen-20270101/",
+        "dist/build-record-sockopt-preamble-optlen-20270101.json"
       ]
     },
     "security": {

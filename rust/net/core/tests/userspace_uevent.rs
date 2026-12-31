@@ -3312,3 +3312,49 @@ fn ext_ack_appends_size_error_tlv_and_preserves_cap_ack_control() {
     assert_eq!(&bytes[2061..2064], &[0, 0, 0]);
     check_tlv(bytes, 2064);
 }
+
+#[test]
+fn sk_setsockopt_preamble_and_getsockopt_optlen_writeback_rules() {
+    use net_core::netlink::{
+        getsockopt_writes_back_optlen_on_error, sk_setsockopt_preamble_len, SO_BINDTODEVICE,
+        SO_DOMAIN, SO_ERROR, SO_PROTOCOL, SO_RCVTIMEO_OLD, SO_TYPE,
+    };
+
+    // sk_setsockopt (net/core/sock.c:1211-1218): every SOL_SOCKET option other
+    // than SO_BINDTODEVICE validates optlen >= 4 and imports 4 bytes before
+    // option dispatch, including read-only, timeout, and unknown options.
+    for optname in [
+        999,
+        SO_TYPE,
+        SO_PROTOCOL,
+        SO_DOMAIN,
+        SO_ERROR,
+        SO_RCVTIMEO_OLD,
+    ] {
+        assert_eq!(sk_setsockopt_preamble_len(optname, -1), Err(EINVAL));
+        assert_eq!(sk_setsockopt_preamble_len(optname, 0), Err(EINVAL));
+        assert_eq!(sk_setsockopt_preamble_len(optname, 3), Err(EINVAL));
+        assert_eq!(sk_setsockopt_preamble_len(optname, 4), Ok(4));
+        assert_eq!(sk_setsockopt_preamble_len(optname, 8), Ok(4));
+    }
+    assert_eq!(sk_setsockopt_preamble_len(SO_BINDTODEVICE, -1), Err(EINVAL));
+    assert_eq!(sk_setsockopt_preamble_len(SO_BINDTODEVICE, 0), Ok(0));
+
+    // do_sock_getsockopt (net/socket.c:2478-2493): AF_NETLINK's
+    // ops->getsockopt_iter writes back optlen even on -ENOPROTOOPT for every
+    // level != SOL_SOCKET, while sk_getsockopt (SOL_SOCKET) does not.
+    assert!(!getsockopt_writes_back_optlen_on_error(SOL_SOCKET));
+    assert!(getsockopt_writes_back_optlen_on_error(SOL_NETLINK));
+    assert!(getsockopt_writes_back_optlen_on_error(999));
+
+    let (mut sockets, _table) = initialized();
+    let fd = sockets
+        .user_socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)
+        .unwrap();
+    for optname in [SO_TYPE, SO_PROTOCOL, SO_DOMAIN, SO_ERROR, 999] {
+        assert_eq!(
+            sockets.user_set_socket_option(fd, SOL_SOCKET, optname, 0),
+            Err(ENOPROTOOPT)
+        );
+    }
+}

@@ -1470,3 +1470,12 @@ rust = ["rust/net/core/src/rtnetlink.rs (rtnetlink_bind, RTNLGRP_IPV4_MROUTE_R, 
 status = "partial-model (per-protocol nl_table isolation for bind/autobind/unicast/broadcast/recv/close, NETLINK_ROUTE ngroups=RTNLGRP_MAX=39 with 8-byte LIST_MEMBERSHIPS and high-bit preservation on bind, and rtnetlink_bind CAP_NET_ADMIN enforcement for MROUTE_R groups 30/31; 20/20 live Linux match. Non-initial netns, rtnetlink event broadcast, and dynamic socket tables remain open)"
 kconfig = ["CONFIG_NET"]
 evidence = ["docs/evidence/smp-locking/netlink-bind-proto-20270101/", "dist/build-record-netlink-bind-proto-20270101.json"]
+
+[[unit]]
+id = "sockopt-preamble-and-optlen-writeback"
+upstream = ["net/core/sock.c:1196-1235", "net/socket.c:2478-2494", "net/netlink/af_netlink.c:1680-1812"]
+symbols = ["sk_setsockopt", "do_sock_getsockopt", "netlink_getsockopt"]
+rust = ["rust/net/core/src/netlink.rs (SO_BINDTODEVICE, sk_setsockopt_preamble_len, getsockopt_writes_back_optlen_on_error)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink::set_socket_option, InitSyscallSink::get_socket_option)", "rust/net/core/tests/userspace_uevent.rs"]
+status = "partial-model (SOL_SOCKET setsockopt runs the shared four-byte preamble before option dispatch across read-only, timeout, and unknown options, and AF_NETLINK getsockopt writes optlen back after -ENOPROTOOPT for every non-SOL_SOCKET level; 14/14 live Linux match. SO_BINDTODEVICE, BPF sockopt hooks, and additional SOL_NETLINK options remain open)"
+kconfig = ["CONFIG_NET"]
+evidence = ["docs/evidence/smp-locking/sockopt-preamble-optlen-20270101/", "dist/build-record-sockopt-preamble-optlen-20270101.json"]
