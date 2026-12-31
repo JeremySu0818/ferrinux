@@ -44,10 +44,15 @@ is a control pass. `reference-kernel-lines.txt` preserves the raw log lines.
 The payload has no live current-task `comm`/exec producer or integrated init
 PID producer, and no persistent `net_ratelimit` state with jiffies and locking.
 The existing task crate has PID storage for its RCU model but does not supply
-the userspace init identity required by this log. Adding a hard-coded `init`/PID
-string, a state-only negative-timeout success, or an unconditional rate-limit
-result would violate the pinned behavior. The larger init-task and rate-limit
-producers remain prerequisites.
+the userspace init identity required by this log. `run_init` does parse the
+actual `/init` ELF and enter ring 3 (`rust/arch/x86/kernel/kernel-x86-64/src/main.rs:39335-39455`),
+but `task::boot_task_pool(ncpus)` only creates CPU-indexed idle slots with
+`pid = i` (`main.rs:17961-17970`, `rust/kernel/task/src/lib.rs:239-280`); it
+has no init-task creation, PID-1 allocation, or exec-time `comm` transition.
+Thus the filename is not a substitute for the required task-lifecycle producer.
+Adding a hard-coded `init`/PID string, a state-only negative-timeout success,
+or an unconditional rate-limit result would violate the pinned behavior. The
+larger init-task and rate-limit producers remain prerequisites.
 
 ## Evidence and reproduction
 
