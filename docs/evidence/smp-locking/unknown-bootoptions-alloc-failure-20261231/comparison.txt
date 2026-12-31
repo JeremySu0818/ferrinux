@@ -1,0 +1,23 @@
+{
+  "result": "DIFF-PASS",
+  "scope": "unknown-string allocation failure diagnostic and orderly termination only",
+  "candidate": {
+    "directory": "candidate",
+    "log": "candidate/unknown-alloc-inject2-20261231T105641Z.log",
+    "job": "b49be8a9ebaa",
+    "failure": "print_unknown_bootoptions: Failed to allocate 9 bytes",
+    "completion": "FERRINUX-INIT: done, requesting orderly shutdown",
+    "qemu_exit": 99,
+    "normal_notice_absent": true
+  },
+  "reference": {
+    "directory": "reference",
+    "log": "reference/unknown-alloc-reference-20261231T105729Z.log",
+    "job": "0477f286e676",
+    "failure": "print_unknown_bootoptions: Failed to allocate 9 bytes",
+    "completion": "FERRINUX-INIT: done, requesting orderly shutdown",
+    "qemu_exit": 99,
+    "normal_notice_absent": true
+  },
+  "full_boot_comparison": "not claimed; GDB injection and timestamps differ"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "b49be8a9ebaa",
+  "state": "passed",
+  "started": 1798714601.4818134,
+  "head": "e2a18e2824fde751e8a525ee828024fca5969616",
+  "snapshot": "live",
+  "why": "Inject corrected unknown-string allocation failure",
+  "work": "Force None at the actual FreeRangesRev::next call with register guards",
+  "resume": "Inspect the real failure diagnostic and compare the reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/unknown-alloc-inject2-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag unknown-alloc-inject2 --timeout 60 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/unknown-alloc-inject2-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2352839,
+  "exit": 0,
+  "ended": 1798714606.1580136,
+  "delivered_at": 1798714606.2824485
+}

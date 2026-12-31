@@ -33,17 +33,24 @@ and `rdinit=/custom` probes match the reference. Complete auxv/filename/
 platform/random strings and stack randomization remain outside this bounded
 result. Evidence: `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
 
+The unknown-string allocation-failure witness on that image also passes:
+candidate job `b49be8a9ebaa` and reference job `0477f286e676` both emit
+`print_unknown_bootoptions: Failed to allocate 9 bytes` and reach orderly init
+completion. `compare.py` records a targeted DIFF-PASS for the diagnostic and
+termination, not full-boot parity. Evidence:
+`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.
+
 The following remain open:
 
 1. Complete initial-stack auxv, filename/platform/random strings, and stack
    randomization; general VFS/rootfs exec and userspace execve remain separate.
 2. Malformed non-early setup-handler return values and complete handler
    integration; the generated tables contain names only.
-3. Unknown-string allocation-failure injection and its serial diagnostic.
-4. Full per-message severity and debug-record parity, including `loglevel=6`;
+3. Full per-message severity and debug-record parity, including `loglevel=6`;
    see [early loglevel](live-early-loglevel.md) for the replay producer.
-5. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
+4. Panic termination parity, the initial NPROC/reservation-geometry DIFF-FAIL,
    and the other recorded VFS, PM/VT8237, registry/`krealloc`, and SMP gates.
 
-Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/` and
-`docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
+Evidence: `docs/evidence/smp-locking/unknown-bootoptions-20261231/`,
+`docs/evidence/smp-locking/init-stack-argv-envp-20261231/`, and
+`docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/`.

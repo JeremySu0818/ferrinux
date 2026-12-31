@@ -1,0 +1,11 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x105cecf
+Breakpoint 2 at 0x105ced4
+Breakpoint 3 at 0x105cee2
+Breakpoint 4 at 0x1064221
+Breakpoint 5 at 0x105d1f3
+RESERVE pc=0x105cecf found=0x7ffd51c0 size=0x9 limit=0x7ffdf000
+RESERVED pc=0x105ced4 byte=0xff rax=0x14b6150 rbx=0x7ffd51c0
+BRANCH_4221 pc=0x1064221 rax=0x14b6150 rbx=0x7ffd51c0
+[Inferior 1 (process 1) exited with code 0143]

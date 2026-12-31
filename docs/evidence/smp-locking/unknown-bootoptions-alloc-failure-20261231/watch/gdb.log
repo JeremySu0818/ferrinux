@@ -1,0 +1,48 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware watchpoint 1: *(unsigned char*)0x138aad8
+UNKNOWN_PRINT_WATCH pc=0x105cbe1
+ferrinux_x86_64::mb5c_memory_accounting + 102785 in section .text
+#0  0x000000000105cbe1 in ferrinux_x86_64::mb5c_memory_accounting ()
+#1  0x00000000010cfd38 in rust_main ()
+#2  0x0000000001000269 in fill_stack ()
+#3  0x0000000000000000 in ?? ()
+   0x105cbc1 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102753>:	(bad)
+   0x105cbc2 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102754>:	incl   0x31(%rbp)
+   0x105cbc5 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102757>:	rol    $0x5,%dh
+   0x105cbc8 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102760>:	rex.WXB loop 0x105cbfd <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102813>
+   0x105cbcb <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102763>:	add    %al,(%rcx)
+   0x105cbcd <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102765>:	cmpb   $0x0,0x32df04(%rip)        # 0x138aad8 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6418F5_UNKNOWN_PRINTED.0>
+   0x105cbd4 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102772>:	jne    0x105d202 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+104354>
+   0x105cbda <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102778>:	movb   $0x1,0x32def7(%rip)        # 0x138aad8 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6418F5_UNKNOWN_PRINTED.0>
+=> 0x105cbe1 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102785>:	cmpb   $0x2,0x148e70(%rip)        # 0x11a5a58 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6415F5_INIT_OPTIONS+32>
+   0x105cbe8 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102792>:	jne    0x105d202 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+104354>
+   0x105cbee <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102798>:	mov    0x1492eb(%rip),%rax        # 0x11a5ee0 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6415F5_INIT_OPTIONS+1192>
+   0x105cbf5 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102805>:	or     0x148e84(%rip),%rax        # 0x11a5a80 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6415F5_INIT_OPTIONS+72>
+   0x105cbfc <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102812>:	je     0x105d202 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+104354>
+   0x105cc02 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102818>:	mov    $0x1,%r14d
+   0x105cc08 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102824>:	mov    $0x4a8,%eax
+   0x105cc0d <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102829>:	mov    $0x48,%ecx
+   0x105cc12 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102834>:	xor    %edx,%edx
+   0x105cc14 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102836>:	jmp    0x105cc31 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102865>
+   0x105cc16 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102838>:	cs nopw 0x0(%rax,%rax,1)
+   0x105cc20 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102848>:	mov    0x18(%rsi),%rdi
+   0x105cc24 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102852>:	inc    %rdi
+   0x105cc27 <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102855>:	add    0x8(%rsi),%r14
+   0x105cc2b <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102859>:	add    %rdi,%r14
+   0x105cc2e <_RNvCsa5tfUWB738Q_15ferrinux_x86_6422mb5c_memory_accounting+102862>:	inc    %r14
+rax            0x2                 2
+rbx            0x7ffd6217          2147312151
+rcx            0x1e                30
+rdx            0x2                 2
+rsi            0x14b5940           21715264
+rdi            0x14c7100           21786880
+r8             0x0                 0
+r9             0x1169f12           18259730
+r10            0x17                23
+r11            0x1e                30
+r12            0x7                 7
+r13            0x0                 0
+r14            0x5f                95
+r15            0x6e                110
+[Inferior 1 (process 1) killed]

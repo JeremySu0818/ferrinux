@@ -1,0 +1,7 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835ccdad
+Breakpoint 2 at 0xffffffff835ccdb2
+REF_INJECT pc=0xffffffff835ccdad len=0x9 align=0x40 start=0 end=0 nid=0xffffffff
+REF_AFTER_INJECT alloc=0 len=0x9
+[Inferior 1 (process 1) exited with code 0143]

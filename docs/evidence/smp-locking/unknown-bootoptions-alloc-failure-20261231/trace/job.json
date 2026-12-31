@@ -1,0 +1,23 @@
+{
+  "id": "6dfbf17822ee",
+  "state": "failed",
+  "started": 1798714459.6798198,
+  "head": "e2a18e2824fde751e8a525ee828024fca5969616",
+  "snapshot": "live",
+  "why": "Trace unknown-option allocator path",
+  "work": "Trace the real free-range search and reservation with GDB",
+  "resume": "Inject the identified failure and inspect the diagnostic",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/unknown-alloc-trace-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag unknown-alloc-trace --timeout 60 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/unknown-alloc-trace-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2350762,
+  "exit": 4,
+  "ended": 1798714465.9335144,
+  "delivered_at": 1798714466.0519736
+}

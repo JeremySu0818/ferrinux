@@ -1,0 +1,23 @@
+{
+  "id": "0477f286e676",
+  "state": "passed",
+  "started": 1798714649.682711,
+  "head": "e2a18e2824fde751e8a525ee828024fca5969616",
+  "snapshot": "live",
+  "why": "Inject reference unknown-string allocation failure",
+  "work": "Force memblock_alloc_try_nid to return zero at the pinned call site",
+  "resume": "Compare the reference and candidate failure diagnostics and termination",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/unknown-alloc-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag unknown-alloc-reference --timeout 60 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/unknown-alloc-reference-qemu-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2354167,
+  "exit": 0,
+  "ended": 1798714654.572456,
+  "delivered_at": 1798714654.7048817
+}

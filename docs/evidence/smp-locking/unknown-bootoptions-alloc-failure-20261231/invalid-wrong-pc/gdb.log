@@ -1,0 +1,12 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x105ce50
+Breakpoint 2 at 0x105ce5b
+INJECT pc=0x105ce50 return_place=0x12f8000 self=0x9f000 rsp=0x14a0d80
+AFTER_INJECT option=0x2 rsp=0x14a0d80
+AFTER_INJECT option=0x1 rsp=0x14a0d80
+AFTER_INJECT option=0x1 rsp=0x14a0d80
+AFTER_INJECT option=0x1 rsp=0x14a0d80
+AFTER_INJECT option=0x1 rsp=0x14a0d80
+AFTER_INJECT option=0x1 rsp=0x14a0d80
+[Inferior 1 (process 1) exited normally]
