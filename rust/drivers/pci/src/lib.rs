@@ -311,6 +311,8 @@ pub enum PciPrint {
     PassiveRelease { name: [u8; 16], name_len: u8 },
     /// quirks.c:421 `quirk_natoma` on the matching host bridge.
     LimitPciTransfers { name: [u8; 16], name_len: u8 },
+    /// quirks.c:1121 `quirk_via_vt8237_bypass_apic_deassert`.
+    Via8237Bypass { name: [u8; 16], name_len: u8 },
 }
 
 /// One MCFG table entry (parsed `struct acpi_mcfg_allocation`,

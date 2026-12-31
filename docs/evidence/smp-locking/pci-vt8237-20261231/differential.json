@@ -1,0 +1,31 @@
+{
+  "verdict": "HOST-REGRESSION-PASS; LIVE-VM-DIFFERENTIAL-UNVERIFIED",
+  "image_sha256": "a31700065c08ede8d6c08f248cadb306fd236559872d9298455a69d66a7e3b50",
+  "reference": {
+    "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+    "kind": "controlled ID-injected pinned Linux Q35 boot",
+    "normal_boot_job": "1832514e67c0",
+    "observed": [
+      "pci 0000:00:1f.0: [1106:3227] type 00 class 0x060100 conventional PCI endpoint",
+      "pci 0000:00:1f.0: Bypassing VIA 8237 APIC De-Assert Message"
+    ],
+    "write_capture": "unverified in the later 84419a230cad attempt; earlier intentional-kill receipts are retained"
+  },
+  "rust": {
+    "focused_tests": "23 passed in debug and release",
+    "cases": ["clear-bit write and print", "already-set no-op", "read-error no-side-effect"],
+    "workspace_job": "98dac8d4f285",
+    "workspace_passed": 2501,
+    "workspace_failed": 0,
+    "workspace_ignored": 0,
+    "matrix_job": "d9da6664ff95",
+    "matrix_passed": 20,
+    "matrix_retries": 0
+  },
+  "live_probe": {
+    "postscan_job": "2fbbdb9463a0",
+    "result": "intentional-kill diagnostic; ndev=6, bus=0, nprints=19",
+    "reason": "the golden Q35 stream-shape gate rejects the non-golden ID substitution before final fixups"
+  },
+  "scope": "Bounded VT8237 final-fixup declaration and config-byte operation. Natural hardware, a non-golden live Rust VM differential, RESUME_EARLY, other PCI variants, and general PCI parity remain unclaimed."
+}

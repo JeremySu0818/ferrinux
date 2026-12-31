@@ -1,0 +1,23 @@
+{
+  "id": "a7523e26f83a",
+  "state": "failed",
+  "started": 1798698531.8402421,
+  "head": "63e7262bccaec8780bfff25c94b636227bfe696d",
+  "snapshot": "live",
+  "why": "Capture inline Rust VT8237 clear-bit quirk",
+  "work": "Inject the VT8237 ID at the real scan instruction, force initial 0x5B clear, and detach after the config write",
+  "resume": "Compare the exact Rust announcement, bypass line, and write value with the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-vt8237-rust-inline-clear-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-vt8237-rust-inline-clear --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-vt8237-rust-inline-clear-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1862398,
+  "exit": 3,
+  "ended": 1798698591.8900828,
+  "delivered_at": 1798698592.0627208
+}

@@ -1,0 +1,23 @@
+{
+  "id": "338418587142",
+  "state": "failed",
+  "started": 1798698668.1552618,
+  "head": "63e7262bccaec8780bfff25c94b636227bfe696d",
+  "snapshot": "live",
+  "why": "Inspect Rust PCI gate register state",
+  "work": "Capture the exact device-model validation branch and object pointers after VT8237 ID injection",
+  "resume": "Identify the missing field or producer and preserve the failed gate evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-vt8237-rust-gate-state-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-vt8237-rust-gate-state --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-vt8237-rust-gate-state-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1864315,
+  "exit": 4,
+  "ended": 1798698669.6512883,
+  "delivered_at": 1798698669.780985
+}

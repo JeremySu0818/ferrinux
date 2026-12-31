@@ -14,9 +14,11 @@ the initial geometry DIFF-FAIL remains open. Evidence:
 `docs/evidence/smp-locking/nproc-order-final-20261231/` and
 `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
-PCI/initramfs `adc4d57a…`; VT8235 `10cf69ef…`; gzip `969eb871…`
-(workspace `15c409668482` 2,498; Q35 `619c13ac267e` 20/20).
-Credentials/routes WIP: setregid `bc6feb26…`, setreuid `13776c26…`,
+PCI/initrd `adc4d57a…`; VT8237 `a3170006…`; gzip `969eb871…`
+(workspace `98dac8d4f285` 2,501 / `15c409668482` 2,498;
+Q35 `d9da6664ff95` / `619c13ac267e` 20/20).
+VT8237 live/RESUME_EARLY open.
+Credentials/routes: setregid `bc6feb26…`, setreuid `13776c26…`,
 route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user namespaces,
 runtime NPROC/sysctl, route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime (early-allocator blocked)/names, dynamic SLUB, `krealloc`,

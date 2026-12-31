@@ -1,0 +1,10 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x111ca70
+Breakpoint 2 at 0x10a616a
+Breakpoint 3 at 0x10a650a
+Breakpoint 4 at 0x10aa9b0
+RUST_ID_READ cf8=0x8000f800 injected=1106:3227
+POST_SCAN_A ret=0 bus=0 nprints=0x13 ndev=0x6
+PANIC_STATE bus=0 nprints=0x13 ndev=0x6
+[Inferior 1 (process 1) killed]

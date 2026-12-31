@@ -1691,6 +1691,82 @@ fn f9b2_final_quirks_passive_and_natoma() {
 }
 
 #[test]
+fn f9b2_vt8237_bypass_sets_bit_and_prints() {
+    install();
+    present(0x08, 0x1106, 0x3227, 0x060100, 0);
+    put(0x08, 0x58, 0, 0xffff_ffff);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    let l0 = get(0x08, 0);
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x08, l0),
+        Ok(())
+    );
+    o.ndev = 1;
+    o.dev_order[0] = 0;
+    t.clear_prints();
+    let ioref = io();
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &ioref), Ok(()));
+    assert_eq!((get(0x08, 0x5b) >> 24) & 0xff, 8);
+    assert_eq!(t.nprints(), 1);
+    match t.prints()[0].unwrap() {
+        PciPrint::Via8237Bypass { name, name_len } => {
+            assert_eq!(&name[..name_len as usize], b"0000:00:01.0");
+        }
+        other => panic!("VT8237 print: got {}", tag(&other)),
+    }
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &ioref), Ok(()));
+    assert_eq!(t.nprints(), 1);
+}
+
+#[test]
+fn f9b2_vt8237_bypass_existing_bit_is_noop() {
+    install();
+    present(0x08, 0x1106, 0x3227, 0x060100, 0);
+    put(0x08, 0x58, 0x0800_0000, 0xffff_ffff);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    let l0 = get(0x08, 0);
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x08, l0),
+        Ok(())
+    );
+    o.ndev = 1;
+    o.dev_order[0] = 0;
+    t.clear_prints();
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &io()), Ok(()));
+    assert_eq!(t.nprints(), 0);
+    assert_eq!((get(0x08, 0x5b) >> 24) & 0xff, 8);
+}
+
+#[test]
+fn f9b2_vt8237_bypass_read_error_has_no_side_effect() {
+    install();
+    present(0x08, 0x1106, 0x3227, 0x060100, 0);
+    put(0x08, 0x58, 0, 0xffff_ffff);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let mut o = PciObjects::NEW;
+    let l0 = get(0x08, 0);
+    assert_eq!(
+        pci_setup_device(&mut o, &mut t, &mut tree, &io(), 0, 0, 0x08, l0),
+        Ok(())
+    );
+    o.ndev = 1;
+    o.dev_order[0] = 0;
+    t.clear_prints();
+    t.raw_pci_ops = RawOps::None;
+    assert_eq!(pci_apply_final_fixups(&mut o, &mut t, &io()), Ok(()));
+    assert_eq!(t.nprints(), 0);
+    assert_eq!((get(0x08, 0x5b) >> 24) & 0xff, 0);
+}
+
+#[test]
 fn pci_probe_captures_subsystem_ids() {
     install();
     present(0x08, 0x1234, 0x1111, 0x030000, 0);

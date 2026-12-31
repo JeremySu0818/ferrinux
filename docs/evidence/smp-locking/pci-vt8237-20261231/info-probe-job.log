@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/pci-vt8237-info-qemu/pci-vt8237-info-20261231T062039Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

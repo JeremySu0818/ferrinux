@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/pci-vt8237-rust-postscan-qemu/pci-vt8237-rust-postscan-20261231T063146Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

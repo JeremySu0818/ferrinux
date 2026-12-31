@@ -1,0 +1,8 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x111ca70
+Breakpoint 2 at 0x11206b0
+Breakpoint 3 at 0x1120a3c
+Breakpoint 4 at 0x1120aed
+RUST_ID_READ cf8=0x8000f800 injected=1106:3227
+[Inferior 1 (process 1) exited normally]

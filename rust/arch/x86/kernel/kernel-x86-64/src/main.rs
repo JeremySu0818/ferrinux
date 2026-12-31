@@ -21078,6 +21078,12 @@ fn mb37f_pci_enumeration_window() {
                     co.bytes(b"Limiting direct PCI/PCI transfers");
                 });
             }
+            Some(pci::PciPrint::Via8237Bypass { name, name_len }) => {
+                record(|co| {
+                    f9b2_name_prefix(co, &name[..name_len as usize]);
+                    co.bytes(b"Bypassing VIA 8237 APIC De-Assert Message");
+                });
+            }
             // Any other print form in this window is drift.
             _ => panic_model_pci_enum_window(),
         }
@@ -27190,6 +27196,12 @@ fn mb44f_rpc_pci_run(zp: usize) {
                     record(|co| {
                         f9b2_name_prefix(co, &name[..name_len as usize]);
                         co.bytes(b"Limiting direct PCI/PCI transfers");
+                    });
+                }
+                Some(pci::PciPrint::Via8237Bypass { name, name_len }) => {
+                    record(|co| {
+                        f9b2_name_prefix(co, &name[..name_len as usize]);
+                        co.bytes(b"Bypassing VIA 8237 APIC De-Assert Message");
                     });
                 }
                 _ => panic_model_rpc_pci_run(),

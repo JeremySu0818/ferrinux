@@ -1620,11 +1620,13 @@ pub const HEADER_FIXUPS: [Fixup; 32] = {
 
 pub const FIXUP_PASSIVE_RELEASE: u8 = 3;
 pub const FIXUP_NATOMA: u8 = 4;
+pub const FIXUP_VT8237_BYPASS: u8 = 11;
 pub const PCIPCI_NATOMA: i32 = 4;
 
-/// The final-phase entries used by the i440FX/Natoma family
-/// (quirks.c:340 and :544-549), in declaration order.
-pub const FINAL_FIXUPS: [Fixup; 7] = [
+/// The modeled final-phase entries, in their pinned declaration order.
+/// VT8237 also has a RESUME_EARLY declaration; this table does not claim a
+/// resume-early caller, which remains a separate open path.
+pub const FINAL_FIXUPS: [Fixup; 8] = [
     Fixup {
         vendor: 0x8086,
         device: 0x1237,
@@ -1673,6 +1675,13 @@ pub const FINAL_FIXUPS: [Fixup; 7] = [
         class: PCI_ANY_ID,
         class_shift: 0,
         hook: FIXUP_NATOMA,
+    },
+    Fixup {
+        vendor: PCI_VENDOR_ID_VIA,
+        device: 0x3227,
+        class: PCI_ANY_ID,
+        class_shift: 0,
+        hook: FIXUP_VT8237_BYPASS,
     },
 ];
 
@@ -2503,6 +2512,35 @@ fn quirk_natoma(o: &mut PciObjects, t: &mut PciTable, slot_i: usize) -> Result<(
     Ok(())
 }
 
+/// `quirk_via_vt8237_bypass_apic_deassert` (quirks.c:1114-1126):
+/// read the misc-control byte, and only when bit 3 is clear emit the pinned
+/// informational print and set it. Both config accessors' return values are
+/// intentionally ignored by the upstream quirk.
+fn quirk_via_vt8237_bypass_apic_deassert(
+    o: &PciObjects,
+    t: &mut PciTable,
+    io: &PciIo,
+    slot_i: usize,
+) {
+    let d = o.devs[slot_i];
+    let (_, misc_control2) = cfg_read(t, io, o.busnr as u32, d.devfn as u32, 0x5b, 1);
+    if misc_control2 & 8 == 0 {
+        t.push_print(PciPrint::Via8237Bypass {
+            name: d.name,
+            name_len: d.name_len,
+        });
+        let _ = cfg_write(
+            t,
+            io,
+            o.busnr as u32,
+            d.devfn as u32,
+            0x5b,
+            1,
+            misc_control2 | 8,
+        );
+    }
+}
+
 /// The final-fixup portion of `pci_apply_final_quirks`
 /// (quirks.c:257-296).  The caller retains the separate CLS-byte fold
 /// and its secondary-bus checks, so this function does not duplicate
@@ -2519,6 +2557,7 @@ pub fn pci_apply_final_fixups(o: &mut PciObjects, t: &mut PciTable, io: &PciIo) 
             match f.hook {
                 FIXUP_PASSIVE_RELEASE => quirk_passive_release(o, t, io)?,
                 FIXUP_NATOMA => quirk_natoma(o, t, slot)?,
+                FIXUP_VT8237_BYPASS => quirk_via_vt8237_bypass_apic_deassert(o, t, io, slot),
                 _ => return Err(-22),
             }
         }

@@ -140,6 +140,15 @@ resource parentage. Image `10cf69ef…`, workspace job `08ab31924c1c` (2,487
 tests), and final Q35 matrix job `c03a37028cb5` (20/20, no retries). Evidence:
 `docs/evidence/smp-locking/pci-vt8235-20261231/`.
 
+VT8237 follow-up: the final-fixup declaration, config-byte read/modify/write,
+and informational renderer are implemented in the PCI dispatcher and payload.
+A controlled ID-injected pinned boot emitted `Bypassing VIA 8237 APIC
+De-Assert Message`; Rust regressions through `pci_apply_final_fixups` cover the
+clear-bit write/print, already-set no-op, and width-specific read-error no-op.
+Image `a3170006…` passes `xtask verify`, workspace job `98dac8d4f285` (2,501
+tests), and final Q35 matrix job `d9da6664ff95` (20/20, no retries). Evidence:
+`docs/evidence/smp-locking/pci-vt8237-20261231/`.
+
 Still open: bridge/CardBus/IOV and other header-specific ID paths,
 other ICH variants and header fixups (including Asus SMBus), other
 configuration-read error variants, CPU/auxiliary and multi-ID
@@ -147,4 +156,6 @@ ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and
 synthetic events, general userspace netlink socket syscalls, namespaces,
 listener teardown, allocation-failure injection, and full RCU/IRQ/online,
-early-timing, type-2 and other SMP gates.
+early-timing, type-2 and other SMP gates. The VT8237 RESUME_EARLY declaration
+and a non-golden Rust VM differential remain open; the golden Q35 stream-shape
+gate rejects the controlled ID substitution (19 versus 20 prints).

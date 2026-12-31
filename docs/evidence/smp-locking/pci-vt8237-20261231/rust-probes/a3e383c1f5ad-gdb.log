@@ -1,0 +1,10 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1003e70
+Breakpoint 2 at 0x10b6c30
+F8_FAMILY_READ cf8=0x8000fa04 port=0xcfc len=0x2
+F8_FAMILY_READ cf8=0x8000fa08 port=0xcfe len=0x2
+F8_FAMILY_READ cf8=0x8000fb3c port=0xcfd len=0x1
+F8_FAMILY_READ cf8=0x8000fb04 port=0xcfc len=0x2
+F8_FAMILY_READ cf8=0x8000fb40 port=0xcfc len=0x1
+[Inferior 1 (process 1) exited with code 0143]
