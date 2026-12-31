@@ -1,0 +1,47 @@
+{
+  "verdict": "DIFF-PASS for the bounded producer-backed auxv subset; full auxv and stack randomization remain open",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "verification": {
+    "workspace_job": "f5e641d26d75",
+    "workspace": "2564 passed, zero failed, zero ignored",
+    "matrix_job": "caec05b5b958",
+    "matrix": "20/20 DIFF-PASS; flag2048 attempts=3 (two PIT retries); all other boots attempts=1"
+  },
+  "probe": {
+    "sha256": "90e0f3f444d02b14b92ba68fb69f8ba67e26249d3a201628afebaa7b43dc6352",
+    "append": "console=ttyS0 panic=-1 norandmaps",
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4
+  },
+  "before": {
+    "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "candidate_image_sha256": "0f4314a6b1563d00777cb7875cafddc55fa725d3781c464f41e07e99b54de100",
+    "reference_log": "before/reference.log",
+    "candidate_log": "before/candidate.log",
+    "reference_entries": 22,
+    "candidate_entries": 9
+  },
+  "after": {
+    "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "candidate_image_sha256": "74b6910a22c7a344f88c64c5da372d74a020a0f38e385d7987029b87ae0bbed4",
+    "reference_log": "after/final/reference.log",
+    "candidate_log": "after/final/candidate.log",
+    "reference_entries": 22,
+    "candidate_entries": 19,
+    "filtered_reference_entries": 19,
+    "missing_producers": ["AT_SECURE(23)", "AT_RANDOM(25)", "AT_SYSINFO_EHDR(33)"],
+    "scalar_values_match": true,
+    "execfn": "/init",
+    "platform": "x86_64",
+    "alignment_and_pointer_order_checked": true,
+    "layout_check": "after/final/layout-check.json",
+    "comparison": "after/final/comparison.json"
+  },
+  "limits": [
+    "AT_SECURE, AT_RANDOM, and AT_SYSINFO_EHDR remain absent because their real producers are not connected.",
+    "No CRNG bytes or nonzero stack-randomization offset is synthesized; full auxv and stack-randomization parity is not claimed.",
+    "Absolute pointer values are not compared across kernels; string contents, relative order, scalar values, and alignment relations are checked."
+  ]
+}

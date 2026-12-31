@@ -1,0 +1,4 @@
+74b6910a22c7a344f88c64c5da372d74a020a0f38e385d7987029b87ae0bbed4  dist/ferrinux-mb1-x86_64.bin
+eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d  ../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+90e0f3f444d02b14b92ba68fb69f8ba67e26249d3a201628afebaa7b43dc6352  docs/evidence/smp-locking/init-stack-auxv-20261231/auxv-probe.cpio.gz
+702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3  ../ferrinux-ref/initramfs-test.cpio.gz

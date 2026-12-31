@@ -4,13 +4,15 @@
 
 NPROC DIFF-FAIL: reference 7880 versus `0e1dc669…` 8029 (64 tokens); reservation geometry unresolved.
 
-Region growth `0e1dc669…`: workspace/Q35 pass; geometry and slab/failure diagnostics open.
+Region growth `0e1dc669…`: workspace/Q35 pass; geometry/slab/failure diagnostics open.
 
 Unknown options `2f1582ce…`: workspace/Q35 and allocation/suffix+ACPI witnesses pass; handlers/overflow open.
 
-Initial argv/envp `d52fbea4…`: focused tests, workspace `e5c62d05c89e` (2,558), Q35 `af1515357a98` (20/20), paired probes pass; complete auxv/stack randomization open. Evidence: `docs/evidence/smp-locking/init-stack-argv-envp-20261231/`.
+Initial argv/envp `d52fbea4…`: probes pass; full auxv/randomization open.
 
-Syscall ABI `0f4314a6…`: register differential passes; workspace `4033634e50fa` (2,560), Q35 `9936947cdf74` (20/20). `dispatch` remains `recheck`; syscall/SMP gates open. Evidence: `docs/evidence/smp-locking/syscall-register-abi-20261231/`.
+Initial auxv `74b6910a…`: 19 entries; filtered differential/workspace `f5e641d26d75` (2,564)/Q35 `caec05b5b958` (20/20, flag2048 attempt 3) pass. Full auxv/randomization open. Evidence: `docs/evidence/smp-locking/init-stack-auxv-20261231/`.
+
+Syscall ABI `0f4314a6…`: differential passes; workspace `4033634e50fa` (2,560), Q35 `9936947cdf74` (20/20). `dispatch`/SMP gates open.
 
 Early loglevel `91e07a19…`: workspace 2,554/Q35 20/20 pass; dquot notice verified; full `loglevel=6` open. Evidence: `docs/evidence/smp-locking/`.
 

@@ -165,3 +165,238 @@ fn initial_stack_rejects_embedded_nul_and_overflow() {
     );
     assert_eq!(tiny, [0xa5u8; 8]);
 }
+
+fn read_word(stack: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes(stack[offset..offset + 8].try_into().unwrap())
+}
+
+fn read_auxv(
+    stack: &[u8],
+    rsp: u64,
+    top: u64,
+    argv_count: usize,
+    envp_count: usize,
+) -> Vec<(u64, u64)> {
+    let base = top - stack.len() as u64;
+    let off = (rsp - base) as usize;
+    let aux_off = off + (argv_count + envp_count + 3) * 8;
+    let mut pairs = Vec::new();
+    for index in 0..32 {
+        let key = read_word(stack, aux_off + index * 16);
+        if key == AT_NULL {
+            return pairs;
+        }
+        pairs.push((key, read_word(stack, aux_off + index * 16 + 8)));
+    }
+    panic!("missing AT_NULL");
+}
+
+fn c_string(stack: &[u8], top: u64, pointer: u64) -> &[u8] {
+    let start = (pointer - (top - stack.len() as u64)) as usize;
+    let len = stack[start..].iter().position(|byte| *byte == 0).unwrap();
+    &stack[start..start + len]
+}
+
+#[test]
+fn initial_stack_full_auxv_metadata_and_string_order() {
+    let b = make_elf(0x2013b0, 0x200000);
+    let plan = parse_elf(&b).unwrap();
+    let top = 0x10000000u64;
+    let mut stack = vec![0u8; 8192];
+    let argv = whole(&[b"/init", b"after=value"]);
+    let envp = whole(&[b"HOME=/", b"TERM=linux"]);
+    let random = [0x11u8; 16];
+    let aux = StackAux {
+        exec_fn: Some(StackString::whole(b"/custom")),
+        base_platform: Some(StackString::whole(b"base")),
+        platform: Some(StackString::whole(b"x86_64")),
+        random: Some(random),
+        sysinfo_ehdr: Some(0x5000),
+        min_sigstksz: Some(1440),
+        hwcap: Some(0x1234),
+        hwcap2: Some(2),
+        clk_tck: Some(CLOCKS_PER_SEC),
+        base: Some(0),
+        flags: Some(0),
+        uid: Some(1),
+        euid: Some(2),
+        gid: Some(3),
+        egid: Some(4),
+        secure: Some(1),
+        rseq: Some(rseq_aux()),
+        execfd: Some(7),
+        stack_random_offset: 0,
+    };
+    let rsp = build_initial_stack_with_aux(&mut stack, top, &plan, &argv, &envp, &aux).unwrap();
+    assert_eq!(rsp & 0xf, 0);
+    let pairs = read_auxv(&stack, rsp, top, argv.len(), envp.len());
+    let keys: Vec<u64> = pairs.iter().map(|pair| pair.0).collect();
+    assert_eq!(
+        keys,
+        vec![
+            AT_SYSINFO_EHDR,
+            AT_MINSIGSTKSZ,
+            AT_HWCAP,
+            AT_PAGESZ,
+            AT_CLKTCK,
+            AT_PHDR,
+            AT_PHENT,
+            AT_PHNUM,
+            AT_BASE,
+            AT_FLAGS,
+            AT_ENTRY,
+            AT_UID,
+            AT_EUID,
+            AT_GID,
+            AT_EGID,
+            AT_SECURE,
+            AT_RANDOM,
+            AT_HWCAP2,
+            AT_EXECFN,
+            AT_PLATFORM,
+            AT_BASE_PLATFORM,
+            AT_EXECFD,
+            AT_RSEQ_FEATURE_SIZE,
+            AT_RSEQ_ALIGN,
+        ]
+    );
+    let value = |key| pairs.iter().find(|pair| pair.0 == key).unwrap().1;
+    assert_eq!(value(AT_SYSINFO_EHDR), 0x5000);
+    assert_eq!(value(AT_MINSIGSTKSZ), 1440);
+    assert_eq!(value(AT_HWCAP), 0x1234);
+    assert_eq!(value(AT_CLKTCK), CLOCKS_PER_SEC);
+    assert_eq!(value(AT_UID), 1);
+    assert_eq!(value(AT_EUID), 2);
+    assert_eq!(value(AT_GID), 3);
+    assert_eq!(value(AT_EGID), 4);
+    assert_eq!(value(AT_SECURE), 1);
+    assert_eq!(value(AT_HWCAP2), 2);
+    assert_eq!(value(AT_EXECFD), 7);
+    assert_eq!(value(AT_RSEQ_FEATURE_SIZE), 33);
+    assert_eq!(value(AT_RSEQ_ALIGN), 64);
+    assert_eq!(rseq_aux(), (33, 64));
+
+    let exec_ptr = value(AT_EXECFN);
+    let platform_ptr = value(AT_PLATFORM);
+    let base_ptr = value(AT_BASE_PLATFORM);
+    let random_ptr = value(AT_RANDOM);
+    assert_eq!(c_string(&stack, top, exec_ptr), b"/custom");
+    assert_eq!(c_string(&stack, top, platform_ptr), b"x86_64");
+    assert_eq!(c_string(&stack, top, base_ptr), b"base");
+    let random_start = (random_ptr - (top - stack.len() as u64)) as usize;
+    assert_eq!(&stack[random_start..random_start + 16], &random);
+
+    let base = top - stack.len() as u64;
+    let off = (rsp - base) as usize;
+    let argv_ptr = read_word(&stack, off + 8);
+    let envp_ptr = read_word(&stack, off + 8 * (argv.len() + 2));
+    assert!(random_ptr < base_ptr);
+    assert!(base_ptr < platform_ptr);
+    assert!(platform_ptr < argv_ptr);
+    assert!(argv_ptr < envp_ptr);
+    assert!(envp_ptr < exec_ptr);
+}
+
+#[test]
+fn initial_stack_applies_arch_alignment_before_aux_strings() {
+    let b = make_elf(0x2013b0, 0x200000);
+    let plan = parse_elf(&b).unwrap();
+    let top = 0x10000000u64;
+    let mut stack = vec![0u8; 4096];
+    let argv = whole(&[b"/init"]);
+    let aux = StackAux {
+        exec_fn: Some(StackString::whole(b"/custom")),
+        platform: Some(StackString::whole(b"x86_64")),
+        random: Some([0x22; 16]),
+        stack_random_offset: 5,
+        ..StackAux::legacy()
+    };
+    let rsp = build_initial_stack_with_aux(&mut stack, top, &plan, &argv, &[], &aux).unwrap();
+    let pairs = read_auxv(&stack, rsp, top, argv.len(), 0);
+    let value = |key| pairs.iter().find(|pair| pair.0 == key).unwrap().1;
+    let exec_ptr = value(AT_EXECFN);
+    let platform_ptr = value(AT_PLATFORM);
+    let random_ptr = value(AT_RANDOM);
+    let post_argv_top = top - (8 + 6);
+    let aligned = (post_argv_top - 5) & !0xf;
+    assert_eq!(exec_ptr, top - 8);
+    assert_eq!(platform_ptr + 7, aligned);
+    assert_eq!(random_ptr + 16, platform_ptr);
+    let base = top - stack.len() as u64;
+    let off = (rsp - base) as usize;
+    assert_eq!(read_word(&stack, off + 8), post_argv_top);
+    assert_eq!(rsp & 0xf, 0);
+}
+
+#[test]
+fn initial_stack_full_aux_preflight_is_atomic() {
+    let b = make_elf(0x2013b0, 0x200000);
+    let plan = parse_elf(&b).unwrap();
+    let top = 0x10000000u64;
+    let argv = whole(&[b"/init"]);
+    let bad = StackAux {
+        exec_fn: Some(StackString::whole(b"bad\0name")),
+        ..StackAux::legacy()
+    };
+    let mut stack = [0xa5u8; 256];
+    assert_eq!(
+        build_initial_stack_with_aux(&mut stack, top, &plan, &argv, &[], &bad),
+        Err(EINVAL)
+    );
+    assert_eq!(stack, [0xa5u8; 256]);
+
+    let bad_offset = StackAux {
+        stack_random_offset: 8192,
+        ..StackAux::legacy()
+    };
+    assert_eq!(
+        build_initial_stack_with_aux(&mut stack, top, &plan, &argv, &[], &bad_offset),
+        Err(EINVAL)
+    );
+    assert_eq!(stack, [0xa5u8; 256]);
+
+    let full = StackAux {
+        exec_fn: Some(StackString::whole(b"/custom")),
+        platform: Some(StackString::whole(b"x86_64")),
+        random: Some([0x33; 16]),
+        ..StackAux::legacy()
+    };
+    let mut tiny = [0xa5u8; 8];
+    assert_eq!(
+        build_initial_stack_with_aux(&mut tiny, top, &plan, &argv, &[], &full),
+        Err(E2BIG)
+    );
+    assert_eq!(tiny, [0xa5u8; 8]);
+}
+
+#[test]
+fn legacy_stack_wrapper_preserves_the_original_subset() {
+    let b = make_elf(0x2013b0, 0x200000);
+    let plan = parse_elf(&b).unwrap();
+    let top = 0x10000000u64;
+    let argv = whole(&[b"/init", b"after=value"]);
+    let envp = whole(&[b"HOME=/"]);
+    let mut legacy = vec![0u8; 4096];
+    let mut metadata = vec![0u8; 4096];
+    let legacy_rsp = build_initial_stack(&mut legacy, top, &plan, &argv, &envp).unwrap();
+    let metadata_rsp =
+        build_initial_stack_with_aux(&mut metadata, top, &plan, &argv, &envp, &StackAux::legacy())
+            .unwrap();
+    assert_eq!(legacy_rsp, metadata_rsp);
+    let legacy_keys: Vec<u64> = read_auxv(&legacy, legacy_rsp, top, argv.len(), envp.len())
+        .into_iter()
+        .map(|pair| pair.0)
+        .collect();
+    let metadata_keys: Vec<u64> = read_auxv(&metadata, metadata_rsp, top, argv.len(), envp.len())
+        .into_iter()
+        .map(|pair| pair.0)
+        .collect();
+    assert_eq!(
+        legacy_keys,
+        vec![AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID,]
+    );
+    assert_eq!(
+        metadata_keys,
+        vec![AT_PAGESZ, AT_PHDR, AT_PHENT, AT_PHNUM, AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID,]
+    );
+}

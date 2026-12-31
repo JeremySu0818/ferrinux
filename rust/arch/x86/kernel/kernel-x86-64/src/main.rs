@@ -41603,6 +41603,56 @@ fn mark_readonly() {
     }
 }
 
+/// Collect the initial-stack metadata from the live boot producers. Missing
+/// VDSO, secure-exec, CRNG, and stack-randomization producers stay absent;
+/// no value is synthesized for those entries.
+fn f_initial_stack_aux<'a>(init_path: &'a [u8]) -> fs_binfmt_elf::StackAux<'a> {
+    // SAFETY: the CPU capability producer runs before init exec. A missing
+    // producer is a boot invariant failure, not a zero-capability result.
+    if !unsafe { core::ptr::addr_of!(F_CPU_PRODUCER_READY).read() } {
+        panic_f8b_gate(b"init-stack-cpu-capability");
+    }
+    // SAFETY: the boot thread is the sole owner of F_CPU_INFO and publishes
+    // it before run_init; the reference remains live for this call.
+    let cpu = unsafe { &*core::ptr::addr_of!(F_CPU_INFO) };
+    // SAFETY: f18b_init_sigframe_size publishes F18B_STATE before run_init.
+    let signal = unsafe { &*core::ptr::addr_of!(F18B_STATE) };
+    if signal.max_frame_size == 0 {
+        panic_model_f18b(b"init-stack-sigframe-not-ready");
+    }
+    let cred = f_current_cred();
+    // SAFETY: reading CR4 has no side effects and is valid in this boot context.
+    let cr4 = unsafe { f16b_read_cr4() };
+    // HWCAP2_FSGSBASE is bit 1; it is present only when the CPU feature and
+    // the architecture's CR4 enable bit are both live.
+    let hwcap2 = if cpu.has(x86_cpuid::feature::FSGSBASE) && cr4 & (1u64 << 16) != 0 {
+        1u64 << 1
+    } else {
+        0
+    };
+    fs_binfmt_elf::StackAux {
+        exec_fn: Some(fs_binfmt_elf::StackString::whole(init_path)),
+        base_platform: None, // x86-64 ELF_BASE_PLATFORM defaults to NULL
+        platform: Some(fs_binfmt_elf::StackString::whole(b"x86_64")),
+        random: None,       // the CRNG producer is not connected yet
+        sysinfo_ehdr: None, // the VDSO producer is not connected yet
+        min_sigstksz: Some(signal.max_frame_size),
+        hwcap: Some(u64::from(cpu.capability[x86_cpuid::word::CPUID_1_EDX])),
+        hwcap2: Some(hwcap2),
+        clk_tck: Some(fs_binfmt_elf::CLOCKS_PER_SEC),
+        base: Some(0),  // this exec path rejects PT_INTERP
+        flags: Some(0), // no binfmt_misc interpreter flags on kernel_execve
+        uid: Some(u64::from(cred.uid)),
+        euid: Some(u64::from(cred.euid)),
+        gid: Some(u64::from(cred.gid)),
+        egid: Some(u64::from(cred.egid)),
+        secure: None,                          // secure-exec producer remains open
+        rseq: Some(fs_binfmt_elf::rseq_aux()), // pinned CONFIG_RSEQ=y
+        execfd: None,
+        stack_random_offset: 0, // no real stack-randomization producer yet
+    }
+}
+
 /// Execute one retained init path (init/main.c:1485-1511 and
 /// fs/exec.c:769-805).  Permission failure precedes the write-open check;
 /// a clean-EOF partial body still has its initramfs writer open.  Successful
@@ -41724,12 +41774,14 @@ fn exec_init_file<'a>(
         envp[envc] = fs_binfmt_elf::StackString::new(option.param, option.value);
         envc += 1;
     }
-    let rsp = match fs_binfmt_elf::build_initial_stack(
+    let aux = f_initial_stack_aux(init_path);
+    let rsp = match fs_binfmt_elf::build_initial_stack_with_aux(
         stack_slice,
         USER_STACK_TOP,
         &plan,
         &argv[..argc],
         &envp[..envc],
+        &aux,
     ) {
         Ok(r) => r,
         Err(_) => panic_model_netfam(b"init-stack", 0),

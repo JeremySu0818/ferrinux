@@ -110,7 +110,8 @@
         "docs/evidence/smp-locking/mpc-up-fallback-20261230/",
         "docs/evidence/smp-locking/no-mps-no-madt-20261230/",
         "docs/evidence/smp-locking/early-admission-20261230/",
-        "docs/evidence/smp-locking/syscall-register-abi-20261231/"
+        "docs/evidence/smp-locking/syscall-register-abi-20261231/",
+        "docs/evidence/smp-locking/init-stack-auxv-20261231/"
       ]
     },
     "drivers": {

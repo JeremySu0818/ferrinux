@@ -1,0 +1,15 @@
+{
+  "verdict": "DIFF-PASS for the bounded producer-backed auxv subset",
+  "reference_entries_filtered": 19,
+  "candidate_entries": 19,
+  "missing_producers_left_open": [
+    23,
+    25,
+    33
+  ],
+  "scalar_values_match": true,
+  "execfn": "/init",
+  "platform": "x86_64",
+  "alignment_and_pointer_order_checked": true,
+  "full_auxv_and_stack_randomization_parity": false
+}

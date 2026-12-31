@@ -1,0 +1,10 @@
+command: env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-init-stack-auxv-20261231-qemu bash tools/tests/run_matrix.sh init-stack-auxv-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+head: 4323fa4bcef9bb2282f3a42a41cf5bf117c07464
+reference_pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+image_sha256: 74b6910a22c7a344f88c64c5da372d74a020a0f38e385d7987029b87ae0bbed4
+staged_rust_inputs:
+  rust/arch/x86/kernel/kernel-x86-64/src/main.rs@405dfd807f022b63d4cee5461657c313ea369c02
+  rust/fs/binfmt-elf/src/lib.rs@ebd4c9ad104fa097a1f79c8a0ed7ffe8f42e7ca6
+  rust/fs/binfmt-elf/tests/elf_cells.rs@9617dc5c7625fbf4274713d759d8e0c854d637b4
+runner_and_golden_inputs: unchanged from HEAD
+result: 20/20 DIFF-PASS; flag2048 attempts=3 (two PIT retries); all other boots attempts=1

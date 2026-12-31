@@ -550,6 +550,15 @@ status = "partial-model (bounded unknown argv/env collection, real memblock prin
 evidence = ["rust/kernel/init/tests/unknown_tests.rs", "rust/lib/cmdline/tests/next_arg.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "docs/evidence/smp-locking/unknown-bootoptions-20261231/", "docs/evidence/smp-locking/init-stack-argv-envp-20261231/", "docs/evidence/smp-locking/unknown-bootoptions-alloc-failure-20261231/", "docs/evidence/smp-locking/nofsgsbase-handler-20261231/", "docs/evidence/smp-locking/acpi-empty-handlers-20261231/", "dist/build-record-unknown-bootoptions-20261231.json", "dist/build-record-init-stack-argv-envp-20261231.json", "dist/build-record-nofsgsbase-handler-20261231.json", "dist/build-record-acpi-empty-handlers-20261231.json"]
 
 [[unit]]
+id = "init-stack-auxv"
+upstream = ["fs/binfmt_elf.c:164-360 (create_elf_tables string order, arch alignment, and auxv sequence)", "fs/exec.c:1971-2014 (kernel_execve filename/envp/argv copy order)", "arch/x86/include/asm/elf.h:219-249,329-335 (x86-64 platform, HWCAP, and architecture auxv)", "include/uapi/linux/rseq.h:102-208 and include/linux/rseq.h:163-173 (rseq layout and allocation alignment)"]
+symbols = ["create_elf_tables", "build_initial_stack_with_aux", "f_initial_stack_aux", "rseq_aux"]
+rust = ["rust/fs/binfmt-elf/src/lib.rs", "rust/fs/binfmt-elf/tests/elf_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f_initial_stack_aux and exec_init_file)"]
+status = "partial-model (19 producer-backed auxv entries and filename/platform strings are verified; VDSO, secure-exec, CRNG bytes, and nonzero stack randomization remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_RSEQ"]
+evidence = ["docs/evidence/smp-locking/init-stack-auxv-20261231/"]
+
+[[unit]]
 id = "early-loglevel"
 upstream = ["init/main.c:238-270 and :748-783 (quiet_kernel, debug_kernel, loglevel, do_early_param/parse_early_param), kernel/printk/printk.c:65-71 and :1272-1289 (console_loglevel, ignore_loglevel, suppress_message_printing), lib/cmdline.c:59-82 (get_option), lib/vsprintf.c:79-115 (simple_strtoull)"]
 symbols = ["quiet_kernel", "debug_kernel", "loglevel", "ignore_loglevel_setup", "console_loglevel", "ignore_loglevel", "suppress_message_printing", "get_option"]

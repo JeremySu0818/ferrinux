@@ -1,0 +1,12 @@
+raw_log: docs/evidence/smp-locking/init-stack-auxv-20261231/workspace.log.gz
+Base 4323fa4bcef9bb2282f3a42a41cf5bf117c07464
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+:100644 100644 0ed4143925d43b0056e7c7c3ba69d6a4fd130570 405dfd807f022b63d4cee5461657c313ea369c02 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 e700cdf62f30a3c826168df6a38404e082cf1041 ebd4c9ad104fa097a1f79c8a0ed7ffe8f42e7ca6 M	rust/fs/binfmt-elf/src/lib.rs
+:100644 100644 8381b1cd6b9f631cf9cb998f236e816d240d4550 9617dc5c7625fbf4274713d759d8e0c854d637b4 M	rust/fs/binfmt-elf/tests/elf_cells.rs
+
+current_staged_raw:
+:100644 100644 0ed4143925d43b0056e7c7c3ba69d6a4fd130570 405dfd807f022b63d4cee5461657c313ea369c02 M	rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+:100644 100644 e700cdf62f30a3c826168df6a38404e082cf1041 ebd4c9ad104fa097a1f79c8a0ed7ffe8f42e7ca6 M	rust/fs/binfmt-elf/src/lib.rs
+:100644 100644 8381b1cd6b9f631cf9cb998f236e816d240d4550 9617dc5c7625fbf4274713d759d8e0c854d637b4 M	rust/fs/binfmt-elf/tests/elf_cells.rs
+unstaged_or_untracked_rust_tools_tests:

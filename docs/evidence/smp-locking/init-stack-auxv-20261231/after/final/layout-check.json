@@ -1,0 +1,14 @@
+{
+  "reference": {
+    "argv_ptr": "0x7fffffffefda",
+    "platform_ptr": "0x7fffffffefc9",
+    "auxv_padding_gap": 9,
+    "rsp_aligned": true
+  },
+  "candidate": {
+    "argv_ptr": "0xfffffe2",
+    "platform_ptr": "0xfffffd9",
+    "auxv_padding_gap": 9,
+    "rsp_aligned": true
+  }
+}

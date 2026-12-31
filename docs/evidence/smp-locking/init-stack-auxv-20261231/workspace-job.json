@@ -1,0 +1,23 @@
+{
+  "id": "f5e641d26d75",
+  "state": "passed",
+  "started": 1798717038.3126662,
+  "head": "4323fa4bcef9bb2282f3a42a41cf5bf117c07464",
+  "snapshot": "live",
+  "why": "Run initial auxv workspace gate",
+  "work": "Finalize the filtered differential and payload verification",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/init-stack-auxv-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/init-stack-auxv-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2428185,
+  "exit": 0,
+  "ended": 1798717050.2864301,
+  "delivered_at": 1798717050.4462755
+}

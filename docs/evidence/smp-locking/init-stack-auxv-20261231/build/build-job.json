@@ -1,0 +1,23 @@
+{
+  "id": "190cc9edb990",
+  "state": "passed",
+  "started": 1798716885.352977,
+  "head": "4323fa4bcef9bb2282f3a42a41cf5bf117c07464",
+  "snapshot": "live",
+  "why": "Build initial auxv metadata candidate",
+  "work": "Prepare the clean norandmaps after-probe and inspect payload diagnostics",
+  "resume": "Inspect build exit and image identity, then run the auxv differential before workspace and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone init-stack-auxv-20261231 --record /tmp/opencode/build-init-stack-auxv-20261231.json",
+  "log": "/tmp/opencode/init-stack-auxv-build-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2423607,
+  "exit": 0,
+  "ended": 1798716901.9793758,
+  "delivered_at": 1798716902.1212432
+}

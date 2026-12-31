@@ -1279,6 +1279,16 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   `recheck` for full syscall, devtmpfs, process-address-space, and SMP gates;
   complete initial-stack auxv/stack randomization also remains open. Evidence:
   `docs/evidence/smp-locking/syscall-register-abi-20261231/`.
+- Bounded initial exec-stack auxv follow-up on image `74b6910a…`: the metadata
+  builder copies filename/envp/argv before `arch_align_stack`, then platform and
+  optional random strings, and emits 19 producer-backed entries. The filtered
+  `norandmaps` differential matches scalar values, filename/platform strings,
+  pointer order, and alignment. Workspace job `f5e641d26d75` passed 2,564 tests;
+  Q35 matrix job `caec05b5b958` passed 20/20 with `flag2048` on attempt 3 after
+  two PIT retries. VDSO, secure-exec, CRNG bytes, nonzero stack randomization,
+  full auxv parity,
+  and the recorded SMP/RCU/IRQ gates remain open; `dispatch` and `smp` stay
+  `recheck`. Evidence: `docs/evidence/smp-locking/init-stack-auxv-20261231/`.
 - [Source comparison and remaining limits](../engineering/dependency-audit.md).
   [Earlier subsystem records](08-functional-obligations.md) remain in scope.
   Promote actionable dependencies as their callers are traced.
