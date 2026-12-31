@@ -13,9 +13,11 @@ use slub::cache::KmemCache;
 use slub::geometry::{KmemCacheOrderObjects, OO_SHIFT};
 use slub::gfp;
 use slub::kmalloc::KmallocCacheType;
-use slub::kmalloc_api::{kcalloc, kmalloc, kmalloc_array, krealloc, kzalloc};
+use slub::kmalloc_api::{
+    kcalloc, kmalloc, kmalloc_array, krealloc, kzalloc, pending_krealloc, take_pending_krealloc,
+};
 use slub::ksize::ZERO_SIZE_PTR;
-use slub::sheaf::{new_slab, SlubState, GFP_KERNEL};
+use slub::sheaf::{new_slab, KreallocPendingStage, SlubState, GFP_KERNEL, SHEAF_NONE};
 use slub::slab::{alloc_from_new_slab, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use slub::slabmem;
 
@@ -735,4 +737,260 @@ fn krealloc_old_free_underflow_preserves_state() {
         "replacement was allocated despite the old-free preflight failure"
     );
     assert_eq!(sheaf.objects[0], new);
+}
+
+#[test]
+fn krealloc_cleanup_failure_preserves_identities_and_retries() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+
+    let big_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][13];
+    let big_main = state.cache_sheaves[big_id as usize].percpu[0].main;
+    let new = {
+        let sheaf = state.sheaf_pool.get(big_main).unwrap();
+        assert_eq!(sheaf.size, 1);
+        sheaf.objects[0]
+    };
+    let big_base = new >> 12;
+    let big_inuse = slabmem::inuse(&model, big_base).unwrap();
+    // The replacement can still be popped from its sheaf, but its cleanup
+    // preflight now fails before entering kfree. The original copy error and
+    // both identities must remain available for a later retry.
+    slabmem::set_inuse(&mut model, big_base, 0).unwrap();
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
+    );
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    model.page_data = original_window;
+    assert_eq!(result, Err(SlabError::InuseUnderflow(0, 1)));
+
+    let pending = pending_krealloc(&state).expect("replacement ownership record");
+    assert_eq!(pending.old, p);
+    assert_eq!(pending.replacement, new);
+    assert_eq!(
+        pending.stage,
+        KreallocPendingStage::Cleanup { started: false }
+    );
+    assert_eq!(pending.original_error, SlabError::BackingOutOfRange(p, 128));
+    assert_eq!(pending.cleanup_error, Some(SlabError::InuseUnderflow(0, 1)));
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(state.sheaf_pool.get(big_main).unwrap().size, 0);
+
+    // Repair only the invalid model precondition. Retrying the same public
+    // call finishes replacement cleanup and returns the original copy error.
+    slabmem::set_inuse(&mut model, big_base, big_inuse).unwrap();
+    assert_eq!(
+        krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL),
+        Err(SlabError::BackingOutOfRange(p, 128))
+    );
+    assert!(pending_krealloc(&state).is_none());
+    let sheaf = state.sheaf_pool.get(big_main).unwrap();
+    assert_eq!(sheaf.size, 1);
+    assert_eq!(sheaf.objects[0], new);
+
+    // A subsequent call is a fresh operation and can reuse the old object and
+    // the just-recycled replacement through the real allocator path.
+    let q = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL)
+        .unwrap()
+        .expect("retry after cleanup repair");
+    assert_eq!(q, new);
+    assert!(pending_krealloc(&state).is_none());
+    let mut copied = [0u8; 64];
+    slabmem::read_into(&model, q, &mut copied).unwrap();
+    assert!(copied.iter().all(|&b| b == 0xAB));
+}
+
+#[test]
+fn krealloc_old_free_started_rejects_blind_retry() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+
+    let small_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][6];
+    let small_main = state.cache_sheaves[small_id as usize].percpu[0].main;
+    let big_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][13];
+    let big_main = state.cache_sheaves[big_id as usize].percpu[0].main;
+    let new = {
+        let sheaf = state.sheaf_pool.get(big_main).unwrap();
+        assert_eq!(sheaf.size, 1);
+        sheaf.objects[0]
+    };
+    // The slab preflight does not inspect the PCS pointer. The old free enters
+    // free_to_pcs and fails there, after the replacement copy has completed.
+    state.cache_sheaves[small_id as usize].percpu[0].main = SHEAF_NONE;
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    assert_eq!(result, Err(SlabError::SheafIdInvalid(SHEAF_NONE)));
+
+    let pending = pending_krealloc(&state).expect("old-free ownership record");
+    assert_eq!(pending.old, p);
+    assert_eq!(pending.replacement, new);
+    assert_eq!(pending.stage, KreallocPendingStage::OldFreeStarted);
+    assert_eq!(
+        pending.original_error,
+        SlabError::SheafIdInvalid(SHEAF_NONE)
+    );
+    assert_eq!(pending.cleanup_error, None);
+    let mut old = [0u8; 64];
+    slabmem::read_into(&model, p, &mut old).unwrap();
+    assert!(old.iter().all(|&b| b == 0xAB));
+    assert_eq!(state.sheaf_pool.get(big_main).unwrap().size, 0);
+
+    // The free was entered, so a retry must not guess whether its sheaf or
+    // slab transition committed. Both identities remain in the pending record.
+    assert_eq!(
+        krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL),
+        Err(SlabError::KreallocPending(p, new))
+    );
+    assert_eq!(
+        pending_krealloc(&state)
+            .expect("record survives rejected retry")
+            .stage,
+        KreallocPendingStage::OldFreeStarted
+    );
+    assert_eq!(state.sheaf_pool.get(big_main).unwrap().size, 0);
+
+    // Explicit recovery is separate from a blind retry. In this fixture the
+    // error happened before the old object was pushed, so restoring its PCS
+    // pointer and releasing both recorded objects is a valid next consumer.
+    let recovered = take_pending_krealloc(&mut state).expect("ownership record");
+    assert_eq!(recovered.old, p);
+    assert_eq!(recovered.replacement, new);
+    state.cache_sheaves[small_id as usize].percpu[0].main = small_main;
+    let small_cache = slabmem::cache_id(&model, p >> 12).unwrap();
+    let big_cache = slabmem::cache_id(&model, new >> 12).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, big_cache, new).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, small_cache, p).unwrap();
+    let reused = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("allocation after explicit recovery");
+    assert_eq!(reused, p);
+}
+
+#[test]
+fn krealloc_large_old_free_preflight_preserves_state_and_retries() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    model
+        .oracle_seed_buddy_block(ZONE_DMA, 5, MIGRATE_UNMOVABLE as usize, 2112)
+        .unwrap();
+    let zonelist = [ZONE_DMA];
+    let old = kmalloc(&mut state, &mut model, &zonelist, 9000, GFP_KERNEL)
+        .unwrap()
+        .expect("old large allocation");
+    let old_order = state.large_kmalloc.order_at(old >> 12).unwrap();
+    let old_span = (slub::geometry::PAGE_SIZE as usize) << old_order;
+    let pattern = (0..old_span).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+    model.page_data.write_bytes(old, &pattern).unwrap();
+    let old_base = old >> 12;
+    let charge_before = state.vmstat.unreclaimable_b;
+    let ranges_before = state.large_kmalloc;
+
+    // The old large range is recorded, but its zone cannot be returned to the
+    // buddy. The preflight must reject this before allocating the order-5
+    // replacement or changing the old range and charge.
+    model.zones[ZONE_DMA].initialized = false;
+    let result = krealloc(&mut state, &mut model, &zonelist, old, 70000, GFP_KERNEL);
+    assert!(matches!(result, Err(SlabError::Buddy(_))));
+    assert_eq!(state.large_kmalloc.len(), ranges_before.len());
+    for i in 0..ranges_before.len() {
+        assert_eq!(state.large_kmalloc.range_at(i), ranges_before.range_at(i));
+    }
+    assert_eq!(state.vmstat.unreclaimable_b, charge_before);
+    assert!(model.pfn_in_buddy(2112).unwrap());
+    let mut old_bytes = vec![0u8; old_span];
+    model.page_data.read_bytes(old, &mut old_bytes).unwrap();
+    assert_eq!(old_bytes, pattern);
+
+    model.zones[ZONE_DMA].initialized = true;
+    let new = krealloc(&mut state, &mut model, &zonelist, old, 70000, GFP_KERNEL)
+        .unwrap()
+        .expect("large growth after buddy preflight repair");
+    assert_ne!(new, old);
+    assert!(!state.large_kmalloc.contains(old_base));
+    assert!(state.large_kmalloc.contains(new >> 12));
+    let mut copied = vec![0u8; old_span];
+    model.page_data.read_bytes(new, &mut copied).unwrap();
+    assert_eq!(copied, pattern);
+}
+
+#[test]
+fn krealloc_started_cleanup_failure_retains_dual_errors() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    setup(&mut state, &mut model);
+    let zonelist = [ZONE_DMA];
+    let p = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("old allocation");
+    slabmem::write_bytes(&mut model, p, &[0xAB; 64]).unwrap();
+
+    let big_id = state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][13];
+    let big_main = state.cache_sheaves[big_id as usize].percpu[0].main;
+    let new = {
+        let sheaf = state.sheaf_pool.get(big_main).unwrap();
+        assert_eq!(sheaf.size, 1);
+        sheaf.objects[0]
+    };
+    let big_base = new >> 12;
+    // Force the replacement through the slow free path. Its preflight passes,
+    // but the empty backing window makes the actual freepointer write fail.
+    slabmem::set_pfmemalloc(&mut model, big_base).unwrap();
+    let original_window = core::mem::replace(
+        &mut model.page_data,
+        buddy::PageData::new(0, Box::leak(vec![0u8; 0].into_boxed_slice())),
+    );
+    let result = krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL);
+    model.page_data = original_window;
+    match result {
+        Err(SlabError::BackingOutOfRange(addr, 8)) => assert_ne!(addr, p),
+        other => panic!("expected replacement cleanup error, got {other:?}"),
+    }
+
+    let pending = pending_krealloc(&state).expect("dual-error ownership record");
+    assert_eq!(pending.old, p);
+    assert_eq!(pending.replacement, new);
+    assert_eq!(
+        pending.stage,
+        KreallocPendingStage::Cleanup { started: true }
+    );
+    assert_eq!(pending.original_error, SlabError::BackingOutOfRange(p, 128));
+    assert!(matches!(
+        pending.cleanup_error,
+        Some(SlabError::BackingOutOfRange(..))
+    ));
+    assert_eq!(
+        krealloc(&mut state, &mut model, &zonelist, p, 8192, GFP_KERNEL),
+        Err(SlabError::KreallocPending(p, new))
+    );
+
+    // Recover explicitly after restoring the backing and fast-path precondition.
+    let recovered = take_pending_krealloc(&mut state).expect("dual-error record");
+    assert_eq!(
+        recovered.original_error,
+        SlabError::BackingOutOfRange(p, 128)
+    );
+    slabmem::clear_pfmemalloc(&mut model, big_base).unwrap();
+    let small_cache = slabmem::cache_id(&model, p >> 12).unwrap();
+    let big_cache = slabmem::cache_id(&model, new >> 12).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, big_cache, new).unwrap();
+    slub::large::kfree(&mut state, &mut model, &zonelist, small_cache, p).unwrap();
+    let reused = kmalloc(&mut state, &mut model, &zonelist, 64, GFP_KERNEL)
+        .unwrap()
+        .expect("allocation after dual-error recovery");
+    assert_eq!(reused, p);
 }

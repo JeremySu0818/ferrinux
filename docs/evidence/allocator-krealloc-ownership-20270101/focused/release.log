@@ -1,0 +1,30 @@
+    Blocking waiting for file lock on build directory
+    Finished `release` profile [optimized] target(s) in 11.95s
+     Running tests/kmalloc_api_tests.rs (target/release/deps/kmalloc_api_tests-bff6df61fa4d73f5)
+
+running 22 tests
+test krealloc_copy_failure_frees_replacement_and_preserves_old ... ok
+test kmalloc_and_kzalloc_zeroing ... ok
+test kmalloc_array_overflow_is_null ... ok
+test krealloc_large_copy_failure_frees_replacement_and_preserves_old ... ok
+test krealloc_cleanup_failure_preserves_identities_and_retries ... ok
+test krealloc_large_source_copy_failure_preserves_old_and_releases_replacement ... ok
+test krealloc_replacement_allocation_failure_preserves_old ... ok
+test krealloc_old_free_underflow_preserves_state ... ok
+test krealloc_null_and_unknown ... ok
+test kmalloc_zero_returns_sentinel ... ok
+test krealloc_preserve_grow_and_zero_size ... ok
+test krealloc_old_free_started_rejects_blind_retry ... ok
+test krealloc_zeroes_spare_large_bytes_when_preserved ... ok
+test kzalloc_large_zeroing_failure_releases_replacement ... ok
+test krealloc_large_grow_copies_and_frees_old ... ok
+test krealloc_slab_to_large_copies_and_frees_old ... ok
+test krealloc_large_old_free_preflight_preserves_state_and_retries ... ok
+test kzalloc_zeroes_full_cache_object ... ok
+test krealloc_zeroes_spare_slab_bytes_when_preserved ... ok
+test krealloc_started_cleanup_failure_retains_dual_errors ... ok
+test kzalloc_slab_zeroing_failure_releases_replacement ... ok
+test kzalloc_zeroes_large_allocation_span ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

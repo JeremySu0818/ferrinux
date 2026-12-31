@@ -2,10 +2,11 @@
 
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; `smp` is `recheck`, blocking `workers`.
 
-GP/loglevel: `d1ca390b…` committed; `1732264b…` build/ws 2,624 + Q35 20/20 pass; SP/trace/core-dump/VMA + calibration/audit open.
+GP/loglevel: `1732264b…` build/ws 2,624 + Q35 20/20; SP/trace/core-dump/VMA/calibration/audit open.
 
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
-Other open milestones: Region growth `0e1dc669…`, unknown options `2f1582ce…`, initial argv/envp `d52fbea4…`; see PLAN.md.
+Large/krealloc: ownership record; tests/build/verify + Q35 20/20 pass; live/post-commit gates open.
+Other: region growth, options, argv/envp open; see PLAN.md.
 
 Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), Q35 `25fc49748491` 20/20; backtrace/EFI/BIOS open.
 

@@ -64,27 +64,72 @@ failing base traces are
 and `krealloc-large-before.log.gz`; the fixed candidate result is
 `docs/evidence/allocator-recovery-20261228/live-combined-workspace.log.gz`.
 
+## Bounded ownership record — 2027-01-01
+
+The working candidate adds a model-only `KreallocPending` record to `SlubState`.
+It retains the old and replacement addresses, the original error, the cleanup
+error, and whether a free was entered. `pending_krealloc` inspects the record;
+`take_pending_krealloc` transfers it to an explicit recovery caller without
+changing allocator state. The public `krealloc` result type is unchanged.
+
+`preflight_kfree` now checks the known slab and large free preconditions before
+replacement allocation and again after the copy. A cleanup preflight failure can
+be repaired and retried through the same public call; successful cleanup returns
+the original copy or old-free-preflight error. If a free was actually entered
+and failed, the record enters `OldFreeStarted` or `Cleanup { started: true }` and
+a blind retry returns `SlabError::KreallocPending(old, replacement)`. The caller
+must use the explicit take/recovery boundary rather than risking a double free.
+The new regressions cover cleanup preflight retry/reuse, an entered old-free
+failure, an entered cleanup failure with both errors, and large-old-free
+preflight rejection followed by successful growth after repair.
+
+Verification is recorded in
+`docs/evidence/allocator-krealloc-ownership-20270101/README.md`: 22 focused and
+410 SLUB tests pass in debug and release, the 2,628-test debug and release
+workspace gates pass, build job `f73b5909dd37` and image verification pass, and
+Q35 job `d04bc98e677a` passes **20/20** on image `6804cef5…`. The matrix used
+attempt 2 for `reg256`, `flag256`, and `flag2048` after one PIT retry each; all
+other boots used attempt 1. These are model and boot-matrix results, not a live
+Linux differential or closure of the gates below.
+
 Still open:
 
-- A later failure of the old-object free after a successful copy still needs an
-  explicit two-object ownership and retry design; the zero-inuse preflight does
-  not cover post-preflight or post-commit failures, and the candidate does not
-  claim to rollback those transitions. In particular, `free_to_pcs` can fail after
-  `__pcs_replace_full_main` has transferred state, so freeing the replacement on
-  that error is not a proven safe rollback. A repair must make the old-free
-  transition transactional or preflight it and preserve both identities.
-- If replacement cleanup itself fails, the original copy error and the new
-  object's retry identity need a dual-error contract. The current `?` path is
-  loud but does not prove that contract.
+- The preflight is not a proof that every later sheaf, freelist, RCU, PCP, or
+  intrusive buddy transition is atomic. An entered free can have partial effects;
+  the pending record preserves identities but does not claim rollback or an
+  automatic retry. Complete post-commit recovery remains a separate allocator
+  transaction problem.
 - The same-address guard is source-derived; no valid allocator producer for
   `new == p` was found, so it remains an unexercised defensive branch.
+- No production `krealloc` caller was found in the Rust tree. The new tests use
+  the real public API and allocator fixtures, not a live Linux differential.
 - The 2026-12-31 increment replaces the former `KreallocLargeGrow` boundary
   with checked large-endpoint copies and shared owner release. Its success and
   copy-failure charge observations are in
   `docs/evidence/allocator-krealloc-large-20261231/`; the original `large` row
-  remains open for the live-caller and ownership cases above.
+  remains open for the live-caller and post-commit ownership cases above.
 
-## Post-copy old-free audit — 2026-12-31
+## Required post-commit failure matrix
+
+The bounded record does not close these cases. Each needs a real allocator
+producer, an observation immediately after the named transfer, and an explicit
+recovery or retry observation:
+
+- old-free failure after `__pcs_replace_full_main` detaches or flushes a spare,
+  installs a replacement sheaf, or re-enters the cache's own allocation path;
+- old-free failure after the slab freelist/inuse CAS commits, after partial-list
+  removal or addition, and during immediate or deferred slab discard;
+- large-free failure after PCP insertion, during a PCP drain, and during
+  intrusive buddy deletion/merge/reinsertion;
+- replacement-cleanup failure after a sheaf push and after a large buddy return,
+  including preservation of the original copy error and both identities.
+
+For every case, retry only the operation proved not to have committed. If the
+transfer is uncertain, use `take_pending_krealloc` for explicit recovery and do
+not blindly free either address. Reuse the repaired old and replacement objects
+through the real allocator path before considering the case closed.
+
+## Post-copy old-free audit — 2026-12-31 (historical)
 
 The large-growth repair did not make the old-free transition transactional.
 The audit found three independent blockers:
@@ -99,17 +144,19 @@ The audit found three independent blockers:
   extents and selected PCP entries, but explicitly leaves later intrusive
   buddy-list recovery open (`rust/mm/page_alloc/src/objfree.rs:1733-1747`);
   replacement allocation can also change the PCP state before old free.
-- After a successful copy, `krealloc` calls `free_replacement(...old...)?`
-  while `new` is only a local value (`rust/mm/slub/src/kmalloc_api.rs:213-219`).
-  The current `Result<Option<u64>, SlabError>` has no replacement identity on
-  an old-free error, so callers cannot retry or release both objects without
+- At that audit, after a successful copy, `krealloc` called
+  `free_replacement(...old...)?` while `new` was only a local value. The
+  `Result<Option<u64>, SlabError>` then had no replacement identity on an
+  old-free error, so callers could not retry or release both objects without
   an explicit error payload or a transactional result design.
 
-Required next work is a two-object commit/ownership design: either preflight
-the complete old-free transition, including all resource changes, or define
-an error/retry contract that preserves both identities and every partial
-transfer. Inject failures after each transfer, after replacement cleanup
-failure, and on retry/reuse. Until then, keep the original old-free and
+The bounded record above addresses identity retention and explicit recovery,
+but it does not prove that every partial transfer is retryable. Complete
+post-commit recovery still requires a two-object commit/ownership design:
+either preflight the complete old-free transition, including all resource
+changes, or define an error/retry contract that preserves both identities and
+every partial transfer. Inject failures after each transfer, after replacement
+cleanup failure, and on retry/reuse. Until then, keep the original old-free and
 dual-error gates open; do not suppress the error or claim rollback.
 
 ## Allocation zeroing increment — 2026-12-30 (scratch)

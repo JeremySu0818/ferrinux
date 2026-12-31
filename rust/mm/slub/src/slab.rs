@@ -292,6 +292,12 @@ pub enum SlabError {
     /// `krealloc` on an address that is neither a slab object
     /// nor a recorded large allocation.
     KreallocUnknownObject(u64),
+    /// A previous `krealloc` left an unresolved old/replacement ownership
+    /// transition. The fields are the old and replacement addresses; the
+    /// original and cleanup errors and the exact stage are retained in
+    /// [`crate::sheaf::KreallocPending`]. A blind retry is rejected rather
+    /// than risking a double free after a partial transfer.
+    KreallocPending(u64, u64),
     /// Legacy large-growth error retained for source compatibility. The
     /// current implementation copies through `PageData` and does not return
     /// this variant.

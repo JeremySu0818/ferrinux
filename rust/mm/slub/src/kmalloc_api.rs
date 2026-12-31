@@ -21,7 +21,10 @@ use buddy::BuddyObjModel;
 
 use crate::geometry::{PAGE_SHIFT, PAGE_SIZE};
 use crate::ksize::ZERO_SIZE_PTR;
-use crate::sheaf::{kmalloc_charge_tracked, ChargedObject, SlubState};
+use crate::sheaf::{
+    kmalloc_charge_tracked, ChargedObject, KreallocPending, KreallocPendingStage, SlabFreeState,
+    SlubState,
+};
 use crate::slab::{SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT};
 use crate::{gfp, large};
 
@@ -132,6 +135,11 @@ pub fn krealloc(
     new_size: u32,
     gfp: u32,
 ) -> Result<Option<u64>, SlabError> {
+    // A previous error may have left a private replacement or an old-free
+    // transition unresolved. Never overwrite that record with a new operation.
+    if state.pending_krealloc.is_some() {
+        return resume_pending(state, model, zonelist, p, new_size, gfp);
+    }
     if new_size == 0 {
         if p != 0 && p != ZERO_SIZE_PTR {
             // Resolve the owning cache for the slab branch.
@@ -151,15 +159,15 @@ pub fn krealloc(
     // config `slub_debug_orig_size` is false, so slab `get_orig_size` is
     // `object_size`; large objects leave `orig_size` zero and use `ks` =
     // `page_size(page)`.
-    let (ks, is_slab, old_slab) = match crate::sheaf::virt_to_slab(model, p) {
+    let (ks, is_slab) = match crate::sheaf::virt_to_slab(model, p) {
         Ok(base_pfn) => {
             // The owning cache's object_size (the bucket size).
             let cache_id = crate::slabmem::cache_id(model, base_pfn)?;
             let object_size = state.registry.get(cache_id)?.object_size;
-            (object_size, true, Some(base_pfn))
+            (object_size, true)
         }
         Err(SlabError::SlabNotFound(_)) => match state.large_kmalloc.base_at(p >> 12) {
-            Some((_, order)) => (PAGE_SIZE << order, false, None),
+            Some((_, order)) => (PAGE_SIZE << order, false),
             None => return Err(SlabError::KreallocUnknownObject(p)),
         },
         Err(e) => return Err(e),
@@ -181,14 +189,10 @@ pub fn krealloc(
         }
         return Ok(Some(p));
     }
-    if let Some(base_pfn) = old_slab {
-        // The first __slab_free underflow check is before any mutation. Reject
-        // that invalid old-object state before allocating a replacement; later
-        // old-free failures still require their own ownership contract.
-        if crate::slabmem::inuse(model, base_pfn)? == 0 {
-            return Err(SlabError::InuseUnderflow(0, 1));
-        }
-    }
+    // Reject a late old-free precondition failure before allocating a
+    // replacement. The same check is repeated after the copy because the
+    // replacement allocation can change PCP and sheaf state.
+    preflight_kfree(state, model, p)?;
     // alloc_new: allocate, copy min(new_size, orig_size ?: ks) bytes,
     // then free the old object (only on success).
     let Some(new) = kmalloc(state, model, zonelist, new_size, gfp)? else {
@@ -207,18 +211,206 @@ pub fn krealloc(
         new_is_slab,
     ) {
         if new != p {
-            free_replacement(state, model, zonelist, new)?;
+            return fail_with_replacement(
+                state, model, zonelist, p, new, new_size, gfp, copy_error,
+            );
         }
         return Err(copy_error);
     }
     if new != p {
         // The outer pinned wrapper frees a distinct old object after a
-        // successful copy. Resolve either owner through the same dispatch;
-        // a later old-free failure remains caller-visible and is not rolled
-        // back here.
-        free_replacement(state, model, zonelist, p)?;
+        // successful copy. Recheck all currently known preconditions before
+        // entering that fallible model transition.
+        if let Err(old_free_error) = preflight_kfree(state, model, p) {
+            return fail_with_replacement(
+                state,
+                model,
+                zonelist,
+                p,
+                new,
+                new_size,
+                gfp,
+                old_free_error,
+            );
+        }
+        if let Err(old_free_error) = free_replacement(state, model, zonelist, p) {
+            // The free was entered after the copy. It may have transferred
+            // sheaf, freelist, PCP, or buddy state before failing. Retain both
+            // identities and refuse a blind retry instead of losing `new` or
+            // freeing the old object twice.
+            state.pending_krealloc = Some(KreallocPending {
+                old: p,
+                replacement: new,
+                new_size,
+                gfp,
+                stage: KreallocPendingStage::OldFreeStarted,
+                original_error: old_free_error,
+                cleanup_error: None,
+            });
+            return Err(old_free_error);
+        }
     }
     Ok(Some(new))
+}
+
+/// The owner resolved before a model free or its read-only preflight.
+#[derive(Clone, Copy, Debug)]
+enum FreeOwner {
+    Slab { cache_id: u32, base_pfn: u64 },
+    Large { base_pfn: u64, order: u32 },
+}
+
+fn free_owner(
+    state: &SlubState,
+    model: &BuddyObjModel<'_>,
+    object: u64,
+) -> Result<FreeOwner, SlabError> {
+    match crate::sheaf::virt_to_slab(model, object) {
+        Ok(base_pfn) => Ok(FreeOwner::Slab {
+            cache_id: crate::slabmem::cache_id(model, base_pfn)?,
+            base_pfn,
+        }),
+        Err(SlabError::SlabNotFound(_)) => state
+            .large_kmalloc
+            .base_at(object >> PAGE_SHIFT)
+            .map(|(base_pfn, order)| FreeOwner::Large { base_pfn, order })
+            .ok_or(SlabError::KreallocUnknownObject(object)),
+        Err(e) => Err(e),
+    }
+}
+
+/// Read-only checks for the currently known fallible legs of a single-object
+/// `kfree`. This is deliberately not a claim that every later intrusive
+/// sheaf, list, RCU, or buddy transition is atomic. A failure here occurs
+/// before the caller enters the free and can therefore be retried after
+/// repairing the model state.
+fn preflight_kfree(
+    state: &mut SlubState,
+    model: &BuddyObjModel<'_>,
+    object: u64,
+) -> Result<(), SlabError> {
+    match free_owner(state, model, object)? {
+        FreeOwner::Large { base_pfn, order } => model
+            .preflight_free_frozen_pages(base_pfn, order)
+            .map_err(SlabError::Buddy),
+        FreeOwner::Slab { cache_id, base_pfn } => {
+            let cache = *state.registry.get(cache_id)?;
+            let index = crate::slab::object_index(base_pfn, cache.size, object)?;
+            let objects = crate::slabmem::objects(model, base_pfn)?;
+            if index >= objects || index as usize >= crate::slab::MAX_OBJS_PER_SLAB {
+                return Err(SlabError::ObjectIndexOutOfRange(index));
+            }
+            let inuse = crate::slabmem::inuse(model, base_pfn)?;
+            if inuse == 0 {
+                return Err(SlabError::InuseUnderflow(0, 1));
+            }
+            let new_inuse = inuse - 1;
+            let was_full = crate::slabmem::freelist_head(model, base_pfn)? == -1;
+            let on_partial = crate::slabmem::on_partial(model, base_pfn)?;
+            if new_inuse == 0
+                && (was_full || on_partial)
+                && state.node_lists[cache_id as usize].partial_len() >= cache.min_partial as usize
+            {
+                crate::slab::preflight_free_page_zone(model, base_pfn)?;
+                if cache.flags & crate::cache::SLAB_TYPESAFE_BY_RCU != 0 {
+                    state.validate_slab_defer_rcu(model, base_pfn)?;
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Inspect an unresolved `krealloc` ownership record without exposing mutable
+/// allocator storage. The record contains both object identities and both
+/// errors; it is not a Linux ABI object.
+pub fn pending_krealloc(state: &SlubState) -> Option<KreallocPending> {
+    state.pending_krealloc
+}
+
+/// Transfer an unresolved ownership record to the caller without changing the
+/// allocator. The caller must inspect the stage and resolve both object
+/// identities before dropping the record; this is the explicit recovery
+/// boundary for a free that may already have partially committed.
+pub fn take_pending_krealloc(state: &mut SlubState) -> Option<KreallocPending> {
+    state.pending_krealloc.take()
+}
+
+fn pending_identity_error(pending: &KreallocPending) -> SlabError {
+    SlabError::KreallocPending(pending.old, pending.replacement)
+}
+
+/// Retry only a replacement cleanup that has not entered the fallible free.
+/// Once a free has started, its partial effects are not guessed at: the
+/// pending record remains available and a blind retry is rejected.
+fn resume_pending(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    p: u64,
+    new_size: u32,
+    gfp: u32,
+) -> Result<Option<u64>, SlabError> {
+    let pending = state
+        .pending_krealloc
+        .expect("pending krealloc checked by caller");
+    if pending.old != p || pending.new_size != new_size || pending.gfp != gfp {
+        return Err(pending_identity_error(&pending));
+    }
+    match pending.stage {
+        KreallocPendingStage::OldFreeStarted | KreallocPendingStage::Cleanup { started: true } => {
+            Err(pending_identity_error(&pending))
+        }
+        KreallocPendingStage::Cleanup { started: false } => {
+            if let Err(error) = preflight_kfree(state, model, pending.replacement) {
+                let mut updated = pending;
+                updated.cleanup_error = Some(error);
+                state.pending_krealloc = Some(updated);
+                return Err(error);
+            }
+            let mut started = pending;
+            started.stage = KreallocPendingStage::Cleanup { started: true };
+            state.pending_krealloc = Some(started);
+            match free_replacement(state, model, zonelist, pending.replacement) {
+                Ok(()) => {
+                    state.pending_krealloc = None;
+                    Err(pending.original_error)
+                }
+                Err(error) => {
+                    let mut updated = started;
+                    updated.cleanup_error = Some(error);
+                    state.pending_krealloc = Some(updated);
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+/// Abort after a copy or a preflight failure while retaining the old object
+/// and the replacement identity. Cleanup success returns the original error;
+/// cleanup failure leaves a retryable record when the free had not started.
+#[allow(clippy::too_many_arguments)]
+fn fail_with_replacement(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    old: u64,
+    replacement: u64,
+    new_size: u32,
+    gfp: u32,
+    error: SlabError,
+) -> Result<Option<u64>, SlabError> {
+    state.pending_krealloc = Some(KreallocPending {
+        old,
+        replacement,
+        new_size,
+        gfp,
+        stage: KreallocPendingStage::Cleanup { started: false },
+        original_error: error,
+        cleanup_error: None,
+    });
+    resume_pending(state, model, zonelist, old, new_size, gfp)
 }
 
 /// Release an object through the same ownership dispatch as `kfree`.
@@ -232,15 +424,9 @@ fn free_replacement(
     zonelist: &[usize],
     object: u64,
 ) -> Result<(), SlabError> {
-    let cache_id = match crate::sheaf::virt_to_slab(model, object) {
-        Ok(base_pfn) => crate::slabmem::cache_id(model, base_pfn)?,
-        Err(SlabError::SlabNotFound(_)) => {
-            if state.large_kmalloc.base_at(object >> PAGE_SHIFT).is_none() {
-                return Err(SlabError::KreallocUnknownObject(object));
-            }
-            0 // the recorded large-allocation branch
-        }
-        Err(e) => return Err(e),
+    let cache_id = match free_owner(state, model, object)? {
+        FreeOwner::Slab { cache_id, .. } => cache_id,
+        FreeOwner::Large { .. } => 0,
     };
     large::kfree(state, model, zonelist, cache_id, object)
 }

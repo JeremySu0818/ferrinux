@@ -255,6 +255,36 @@ pub struct ChargedObject {
     pub cache_id: u32,
 }
 
+/// The stage of a `krealloc` operation whose caller-visible result could not
+/// be completed without losing an object identity.
+///
+/// This is model-only ownership metadata, not a Linux `task_struct` or slab
+/// field. `Cleanup` means the old object is still owned by the caller and the
+/// replacement still needs release. `OldFreeStarted` means the old-free call
+/// was entered after a successful copy; a later error may already have
+/// transferred or partially released the old object, so a blind retry is not
+/// permitted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KreallocPendingStage {
+    Cleanup { started: bool },
+    OldFreeStarted,
+}
+
+/// Both identities and both errors for an unresolved `krealloc` transition.
+/// The original error is retained while a replacement-cleanup error is being
+/// retried. The record is cleared only after the corresponding ownership
+/// transition completes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KreallocPending {
+    pub old: u64,
+    pub replacement: u64,
+    pub new_size: u32,
+    pub gfp: u32,
+    pub stage: KreallocPendingStage,
+    pub original_error: SlabError,
+    pub cleanup_error: Option<SlabError>,
+}
+
 impl Sheaf {
     /// The zeroed sheaf (the `__GFP_ZERO` charging → zero by
     /// construction; the pool release re-zeroes — the model hygiene,
@@ -943,6 +973,9 @@ pub struct SlubState {
     /// It is retained only for pre-mutation cleanup failures so a later caller
     /// can repair and retry without losing the object identity.
     pub(crate) pending_descriptor: Option<ChargedObject>,
+    /// A `krealloc` replacement or old-free transition whose ownership could
+    /// not be completed. This is transient model metadata, never a cache store.
+    pub(crate) pending_krealloc: Option<KreallocPending>,
     /// The slab vmstat (c.1).
     pub vmstat: SlabVmstat,
     /// The `__SetPageLargeKmalloc` page-state table (the M-B.19b
@@ -1039,6 +1072,7 @@ impl SlubState {
             registry: CacheRegistry::new(),
             creation_rollback: [const { None }; CACHE_CAP],
             pending_descriptor: None,
+            pending_krealloc: None,
             vmstat: SlabVmstat {
                 reclaimable_b: 0,
                 unreclaimable_b: 0,

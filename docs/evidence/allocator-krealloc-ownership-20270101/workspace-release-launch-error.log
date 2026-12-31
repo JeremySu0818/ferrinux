@@ -1,0 +1,4 @@
+Launch error before Cargo started: the log path was relative to rust/ and did not exist.
+Command: CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release > docs/evidence/allocator-krealloc-ownership-20270101/workspace-release.log 2>&1
+Shell result: zsh reported no such file or directory for the log path; exit code 1.
+No tests ran. The corrected command uses an absolute log path.

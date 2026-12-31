@@ -1,0 +1,22 @@
+SlubState layout probe for the krealloc ownership candidate
+
+Parent revision: 7f2e2a625c87af045e7ea3784a764cce840122e8
+A temporary `git archive HEAD rust` export was used only for an isolated host
+size probe; no branch, worktree, or source edit was created.
+
+Parent probe (`size_of::<slub::sheaf::SlubState>()`):
+  parent_state=238320 (0x3a2f0)
+
+Candidate probe (same host probe against the working tree):
+  pending=112 option=112 state=238432 (0x3a360)
+
+Candidate payload symbol (`nm -S .../ferrinux-x86-64`):
+  000000000003a360  MB13E_SLUB_STATE
+
+Delta: 112 bytes (0x70), exactly the `Option<KreallocPending>` field added to
+`SlubState`. The host size breakdown is `SlabError=40`, `KreallocPendingStage=1`,
+`Option<SlabError>=40`, `KreallocPending=112`, and `Option<KreallocPending>=112`.
+Thus the growth is required storage for both arbitrary errors and both identities,
+not just padding. The record is transient model-only ownership metadata, not a
+Linux ABI field. The Q35 matrix result is recorded separately; this layout
+measurement is not itself a boot-parity claim.
