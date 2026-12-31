@@ -84,6 +84,34 @@ Still open:
   `docs/evidence/allocator-krealloc-large-20261231/`; the original `large` row
   remains open for the live-caller and ownership cases above.
 
+## Post-copy old-free audit — 2026-12-31
+
+The large-growth repair did not make the old-free transition transactional.
+The audit found three independent blockers:
+
+- `free_to_pcs` can call `__pcs_replace_full_main`, which unlocks, flushes,
+  installs a replacement sheaf, and can fail after those transfers
+  (`rust/mm/slub/src/free.rs:527-654`). A later error therefore cannot be
+  handled by blindly freeing the new `krealloc` replacement: the old object's
+  state and the replacement's owner may both have changed.
+- Large free uses `free_frozen_pages` before removing its range and charge
+  (`rust/mm/slub/src/large.rs:43-51`). The read-only preflight covers prepare
+  extents and selected PCP entries, but explicitly leaves later intrusive
+  buddy-list recovery open (`rust/mm/page_alloc/src/objfree.rs:1733-1747`);
+  replacement allocation can also change the PCP state before old free.
+- After a successful copy, `krealloc` calls `free_replacement(...old...)?`
+  while `new` is only a local value (`rust/mm/slub/src/kmalloc_api.rs:213-219`).
+  The current `Result<Option<u64>, SlabError>` has no replacement identity on
+  an old-free error, so callers cannot retry or release both objects without
+  an explicit error payload or a transactional result design.
+
+Required next work is a two-object commit/ownership design: either preflight
+the complete old-free transition, including all resource changes, or define
+an error/retry contract that preserves both identities and every partial
+transfer. Inject failures after each transfer, after replacement cleanup
+failure, and on retry/reuse. Until then, keep the original old-free and
+dual-error gates open; do not suppress the error or claim rollback.
+
 ## Allocation zeroing increment — 2026-12-30 (scratch)
 
 The scratch candidate now clears the complete slab `object_size` and large

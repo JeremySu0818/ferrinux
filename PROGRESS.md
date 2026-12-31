@@ -19,7 +19,7 @@ Large `krealloc` growth now uses checked `PageData` copies and shared owner
 release. Focused 18/18, SLUB debug/release 406/406 each, workspace 2,408/2,408,
 and pinned-QEMU matrix 20/20 pass on image `47ad7b04…`; evidence:
 `docs/evidence/allocator-krealloc-large-20261231/`. This is model-only: no live
-`krealloc` caller/differential; old-free and cleanup dual-error gates remain open.
+`krealloc` caller/differential; old-free transaction and dual-error gates remain open.
 
 SO_RCVTIMEO/SO_SNDTIMEO negative logging lacks task comm/exec and net_ratelimit
 state/jiffies/locking; probe: docs/evidence/smp-locking/timeout-producer-20261231/.
