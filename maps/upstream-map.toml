@@ -1425,3 +1425,12 @@ rust = ["rust/arch/x86/mm/src/lib.rs (mark_rodata_ro, nx_remaining_huge_pages, c
 status = "partial-model (mark_rodata_ro bounds RO to [PFN_ALIGN(text_start), PFN_ALIGN(rodata_end)) and applies NX to pre-text direct-map pages and [PFN_ALIGN(text_end), PMD_ALIGN(image_end)) with zero W+X pages. General CPA, ftrace RO, and arbitrary virtual range splitting remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_STRICT_KERNEL_RWX"]
 evidence = ["docs/evidence/smp-locking/mark-rodata-start-20261231/", "dist/build-record-mark-rodata-start-20261231.json"]
+
+[[unit]]
+id = "e1000e-pcie-cap-walk"
+upstream = ["drivers/pci/pci.c:429-471", "drivers/pci/pci.h:19,139-171", "include/uapi/linux/pci_regs.h:36,47,56,122,585,590", "drivers/net/ethernet/intel/e1000e/mac.c:16-34", "drivers/net/ethernet/intel/e1000e/hw.h:194-203"]
+symbols = ["__pci_bus_find_cap_start", "PCI_FIND_NEXT_CAP", "PCI_FIND_CAP_TTL", "PCI_EXP_LNKSTA_NLW", "e1000e_get_bus_info_pcie"]
+rust = ["rust/drivers/net/ethernet/intel/src/lib.rs (pcie_link_width, PCI_EXP_LNKSTA_NLW, PCI_STATUS_CAP_LIST, PCI_FIND_CAP_TTL)", "rust/drivers/net/ethernet/intel/tests/intel_init.rs"]
+status = "partial-model (pcie_link_width enforces PCI_STATUS_CAP_LIST, config-read error propagation, PCI_STD_HEADER_SIZEOF/4-byte alignment, 0xff termination, PCI_FIND_CAP_TTL=48 cycle bound, and FIELD_GET(0x03f0) NLW extraction. CardBus start, dynamic link-speed formatting, EEPROM PBA and full NIC TX/RX/IRQ remain open)"
+kconfig = ["CONFIG_PCI", "CONFIG_E1000E"]
+evidence = ["docs/evidence/smp-locking/e1000e-cap-walk-20261231/", "dist/build-record-e1000e-cap-walk-20261231.json"]

@@ -11,14 +11,14 @@ TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35
 
 Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
 
-Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open fixes: `a24149de…`..`1bb8e03d…` match Linux (20/20 SKB, 14/14 NLS, 21/21 OPN).
-mark_rodata_ro bounds `d86afc4a…`: 14/14 arch-x86-mm, workspace 41be9369c077 (2612), Q35 487cb8a4da87 20/20. Next fix e1000e cap walk.
+Syscall/ELF/TSS/Signal/FADT/Socket/Netlink/Open/MM fixes: `a24149de…`..`d86afc4a…` verified.
+e1000e cap/NLW `9efe30a2…`: 8/8 intel, workspace 8ebf6766f9c2 (2613), Q35 8f59759f8b8c 20/20. Next fix kobject sysfs_remove_link.
 Early loglevel `91e07a19…`: workspace/Q35 pass; full `loglevel=6` open.
 
 Other: cmdline, blacklist, init options, nosave/mem trim, VT8237, credentials/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
 
 ```sh
-python3 tools/tests/context.py smp drivers/pci/pci.h:125-175 rust/drivers/net/ethernet/intel/src/lib.rs:365-415 rust/drivers/net/ethernet/intel/tests/intel_init.rs:1-80
+python3 tools/tests/context.py smp fs/sysfs/symlink.c:1-120 rust/lib/kobject/src/lib.rs:975-1065 rust/lib/kobject/tests/dynamic_names.rs:1-98
 ```
 
 Jobs: docs/engineering/job-delivery.md.

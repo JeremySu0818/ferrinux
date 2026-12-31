@@ -41,16 +41,29 @@ pub const ETIMEDOUT: i32 = -110;
 pub const PCI_VENDOR_ID_INTEL: u16 = 0x8086;
 /// `PCI_COMMAND` register.
 pub const PCI_COMMAND: u32 = 0x04;
+/// `PCI_STATUS` register (`include/uapi/linux/pci_regs.h:47`).
+pub const PCI_STATUS: u32 = 0x06;
+/// `PCI_STATUS_CAP_LIST` (`include/uapi/linux/pci_regs.h:56`).
+pub const PCI_STATUS_CAP_LIST: u32 = 0x10;
 /// `PCI_COMMAND_MEMORY` (bit 1).
 pub const PCI_COMMAND_MEMORY: u32 = 1 << 1;
 /// `PCI_COMMAND_IO` (bit 0).
 pub const PCI_COMMAND_IO: u32 = 1 << 0;
 /// `PCI_BASE_ADDRESS_0` register.
 pub const PCI_BASE_ADDRESS_0: u32 = 0x10;
+/// `PCI_CAPABILITY_LIST` (`include/uapi/linux/pci_regs.h:122`).
+pub const PCI_CAPABILITY_LIST: u32 = 0x34;
+/// `PCI_STD_HEADER_SIZEOF` (`include/uapi/linux/pci_regs.h:36`).
+pub const PCI_STD_HEADER_SIZEOF: u8 = 64;
+/// `PCI_FIND_CAP_TTL` (`drivers/pci/pci.h:19`).
+pub const PCI_FIND_CAP_TTL: usize = 48;
 /// `PCI_EXP_LNKSTA` (PCIe Link Status, cap + 0x12).
 pub const PCI_EXP_LNKSTA: u32 = 0x12;
-/// `PCI_EXP_LNKSTA_NLW` (negotiated link width, bits 7:0).
-pub const PCI_EXP_LNKSTA_NLW: u16 = 0xff;
+/// `PCI_EXP_LNKSTA_NLW` (negotiated link width, bits 9:4,
+/// `include/uapi/linux/pci_regs.h:585`).
+pub const PCI_EXP_LNKSTA_NLW: u16 = 0x03f0;
+/// `PCI_EXP_LNKSTA_NLW_SHIFT` (`include/uapi/linux/pci_regs.h:590`).
+pub const PCI_EXP_LNKSTA_NLW_SHIFT: u32 = 4;
 /// `PCI_EXP_TYPE_ENDPOINT` (PCIe cap type 0).
 pub const PCI_EXP_TYPE_ENDPOINT: u16 = 0;
 /// `PCI_CAP_ID_EXP` (PCIe capability ID).
@@ -366,33 +379,49 @@ pub trait LegacyProbeIo: ProbeIo {
     fn sleep_ms(&mut self, ms: u32);
 }
 
-/// Walk the PCI capabilities list (config offset 0x34) to the
+/// Walk the PCI capabilities list (`__pci_bus_find_cap_start` /
+/// `PCI_FIND_NEXT_CAP`, `drivers/pci/pci.c:429-471`, `pci.h:139-171`) to the
 /// PCIe capability (ID 0x10) and read Link Status (cap + 0x12).
-/// Returns the negotiated link width (PCI_EXP_LNKSTA_NLW).
+/// Returns `FIELD_GET(PCI_EXP_LNKSTA_NLW, lnksta)`
+/// (`drivers/net/ethernet/intel/e1000e/mac.c:26-28`).
 pub fn pcie_link_width(io: &mut dyn ProbeIo) -> Result<u16, i32> {
-    let mut off = io.cfg_read(0x34, 1).1 as u8;
-    loop {
-        if off == 0 {
+    let (rc, status) = io.cfg_read(PCI_STATUS, 2);
+    if rc != 0 {
+        return Err(EIO);
+    }
+    if status & PCI_STATUS_CAP_LIST == 0 {
+        return Err(ENODEV);
+    }
+    let (rc, cap_ptr) = io.cfg_read(PCI_CAPABILITY_LIST, 1);
+    if rc != 0 {
+        return Err(EIO);
+    }
+    let mut off = cap_ptr as u8;
+    for _ in 0..PCI_FIND_CAP_TTL {
+        if off < PCI_STD_HEADER_SIZEOF {
             return Err(ENODEV);
         }
+        off &= !3;
         let (rc, id_next) = io.cfg_read(u32::from(off), 2);
         if rc != 0 {
             return Err(EIO);
         }
         let id = (id_next & 0xff) as u8;
-        let next = ((id_next >> 8) & 0xff) as u8;
+        if id == 0xff {
+            return Err(ENODEV);
+        }
         if id == PCI_CAP_ID_EXP {
             let (rc, lnksta) = io.cfg_read(u32::from(off) + PCI_EXP_LNKSTA, 2);
             if rc != 0 {
                 return Err(EIO);
             }
-            return Ok((lnksta & u32::from(PCI_EXP_LNKSTA_NLW)) as u16);
+            return Ok(
+                ((lnksta & u32::from(PCI_EXP_LNKSTA_NLW)) >> PCI_EXP_LNKSTA_NLW_SHIFT) as u16,
+            );
         }
-        if next == off {
-            return Err(EIO);
-        }
-        off = next;
+        off = ((id_next >> 8) & 0xff) as u8;
     }
+    Err(ENODEV)
 }
 
 /// `e1000_reset_hw`'s global-reset leg (ich8lan.c: the CTRL.RST

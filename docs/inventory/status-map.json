@@ -194,7 +194,9 @@
         "docs/evidence/smp-locking/pci-vt8237-20261231/",
         "docs/evidence/smp-locking/kobject-link-20261231/",
         "docs/evidence/smp-locking/fadt-gas-bounds-20261231/",
-        "dist/build-record-fadt-gas-bounds-20261231.json"
+        "dist/build-record-fadt-gas-bounds-20261231.json",
+        "docs/evidence/smp-locking/e1000e-cap-walk-20261231/",
+        "dist/build-record-e1000e-cap-walk-20261231.json"
       ]
     },
     "fs": {
