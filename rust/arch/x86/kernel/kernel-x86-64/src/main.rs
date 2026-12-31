@@ -4933,6 +4933,46 @@ fn record_warn(text: impl FnOnce(&mut ConsoleOut)) {
     printk_emit(co.msg(), printk::KERN_WARNING, ts);
 }
 
+static F_TIMEOUT_WARNED: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+
+/// `sock_set_timeout`'s negative-second warning after its zero store.  The
+/// current identity and rate-limit state are real producers; no fallback name
+/// or PID is invented if either is unavailable.
+fn f_negative_timeout_warning() {
+    if F_TIMEOUT_WARNED.load(core::sync::atomic::Ordering::Acquire) >= 10 {
+        return;
+    }
+    let allowed =
+        net_core::ratelimit::net_ratelimit(time_timer::get_jiffies_64(), |event| match event {
+            net_core::ratelimit::RateLimitEvent::CallbacksSuppressed { func, missed } => {
+                // The reset notification precedes the current callback's
+                // message.  Full printk_deferred console-offload ordering is
+                // a separate open gate; this uses the existing warning sink.
+                record_warn(|co| {
+                    co.bytes(func);
+                    co.bytes(b": ");
+                    co.dec_signed(missed);
+                    co.bytes(b" callbacks suppressed");
+                });
+            }
+        });
+    if !allowed {
+        return;
+    }
+    F_TIMEOUT_WARNED.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+    let identity = match task::current_userspace_identity() {
+        Ok(identity) => identity,
+        Err(_) => panic_model_netfam(b"timeout-identity", 0),
+    };
+    record(|co| {
+        co.bytes(b"sock: sock_set_timeout: `");
+        co.bytes(identity.comm_bytes());
+        co.bytes(b"' (pid ");
+        co.dec_signed(identity.pid);
+        co.bytes(b") tries to set negative timeout");
+    });
+}
+
 /// One KERN_ERR message (the F.16d-1 pci-gap pr_err arm).
 fn record_err(text: impl FnOnce(&mut ConsoleOut)) {
     let ts = sched_clock_now();
@@ -37944,7 +37984,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
 struct InitSyscallSink;
 
 use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
-use net_core::netlink::{Iovec, MsgHdr, SockAddrNl};
+use net_core::netlink::{Iovec, MsgHdr, SockAddrNl, SocketTimeval};
 
 /// Single-segment `import_ubuf` source.  Range validation happens at import;
 /// mapped-page validation remains at the actual copy, as in the scattered
@@ -38322,6 +38362,38 @@ impl InitSyscallSink {
             return i64::from(net_core::uevent::EINVAL);
         }
         if level == net_core::netlink::SOL_SOCKET
+            && matches!(
+                optname,
+                net_core::netlink::SO_RCVTIMEO_OLD
+                    | net_core::netlink::SO_RCVTIMEO_NEW
+                    | net_core::netlink::SO_SNDTIMEO_OLD
+                    | net_core::netlink::SO_SNDTIMEO_NEW
+            )
+        {
+            if optlen < 16 {
+                return i64::from(net_core::uevent::EINVAL);
+            }
+            if !init_user_range(optval as usize, 16) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the complete native timeval was checked above; the
+            // pointer may be unaligned and the init task is the only syscall
+            // owner at this point.
+            let tv = unsafe { optval.cast::<SocketTimeval>().read_unaligned() };
+            // SAFETY: the sole BSP init syscall owner; this commits only the
+            // selected socket's timeout before any warning is emitted.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            return match netlinks.user_set_timeout(fd, level, optname, tv) {
+                Ok(negative) => {
+                    if negative {
+                        f_negative_timeout_warning();
+                    }
+                    0
+                }
+                Err(error) => i64::from(error),
+            };
+        }
+        if level == net_core::netlink::SOL_SOCKET
             && optname == net_core::netlink::SO_MAX_PACING_RATE
         {
             if optlen < 4 {
@@ -38597,6 +38669,40 @@ impl InitSyscallSink {
         }
         if level != net_core::netlink::SOL_SOCKET {
             return i64::from(net_core::uevent::ENOPROTOOPT);
+        }
+        if matches!(
+            optname,
+            net_core::netlink::SO_RCVTIMEO_OLD
+                | net_core::netlink::SO_RCVTIMEO_NEW
+                | net_core::netlink::SO_SNDTIMEO_OLD
+                | net_core::netlink::SO_SNDTIMEO_NEW
+        ) {
+            // SAFETY: the sole BSP init syscall owner; resolve the timeout
+            // snapshot without retaining a borrow across the user copy.
+            let netlinks = unsafe { &mut *core::ptr::addr_of_mut!(F25C_NETLINKS) };
+            let option = match netlinks.user_timeout_option(fd, level, optname) {
+                Ok(option) => option,
+                Err(error) => return i64::from(error),
+            };
+            let copied = (len as usize).min(option.len);
+            if copied != 0 {
+                if !init_user_range(optval as usize, copied) {
+                    // sk_getsockopt returns before its lenout write on a data
+                    // fault; the imported optlen remains unchanged.
+                    return -i64::from(kernel_syscall::EFAULT);
+                }
+                // SAFETY: `option.bytes` is initialized for all 16 bytes and
+                // the destination extent was checked immediately above.
+                unsafe { core::ptr::copy_nonoverlapping(option.bytes.as_ptr(), optval, copied) };
+            }
+            let out_len = copied as i32;
+            if !init_user_range(optlen as usize, 4) {
+                return -i64::from(kernel_syscall::EFAULT);
+            }
+            // SAFETY: the length was checked again immediately before this
+            // unaligned write, after the value copy as in sk_getsockopt.
+            unsafe { optlen.write_unaligned(out_len) };
+            return 0;
         }
         if optname == net_core::netlink::SO_PEERNAME {
             // SAFETY: the sole BSP init syscall owner; peer getname only reads

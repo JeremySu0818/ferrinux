@@ -1,0 +1,6 @@
+# independent warning-sequence review of the timeout differential
+# reference: docs/evidence/smp-locking/timeout-producer-20261231/reference.log
+# rust: docs/evidence/smp-locking/timeout-impl-20261231/rust.log.gz
+# both contain exactly three identical sock_set_timeout init/pid-1 messages
+# timestamps are intentionally excluded from message identity comparison
+# result: WARNING-EVIDENCE-VALIDATE-PASS

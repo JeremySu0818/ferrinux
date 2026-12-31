@@ -1,0 +1,8 @@
+# matrix job cd61e36f01f6; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/timeout-impl-20261231/matrix-logs.tar.gz
+# archive sha256: 19f340321f7d681ca7ca06f9387adcf69f938be7e1389e6c498ebbab7965f675
+# extracted root: /tmp/opencode/timeout-matrix-validation
+# expected image: a6dec4c23228362975b2c3f3d772f8df146a480c1ce5ce3d496e62203e2877a7
+# validator: docs/evidence/smp-locking/netlink-incoming-napi-20261231/validate_matrix.py
+# no unstaged Rust diff was present at review
+# result: MATRIX-VALIDATE-PASS; 20 comparisons, 8 final logs, all attempt 1

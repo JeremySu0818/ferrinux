@@ -1,0 +1,8 @@
+# final matrix job 8fb21c508f2f; reviewed before acknowledgement
+# source archive: docs/evidence/smp-locking/timeout-impl-20261231/ordering-matrix-logs.tar.gz
+# archive sha256: 8696a7544bdda4537fdc375a01ff60dcd8c81e8724e93d9c9e03067cc9f98bf9
+# extracted root: /tmp/opencode/timeout-ordering-matrix-validation
+# expected image: b09ff265d51a8adb40d8397d4eaecda3274c1fe7f07481a88affbf15df8a64b8
+# validator: docs/evidence/smp-locking/netlink-incoming-napi-20261231/validate_matrix.py
+# no unstaged Rust diff was present at review
+# result: MATRIX-VALIDATE-PASS; 20 comparisons, 8 final logs, all attempt 1

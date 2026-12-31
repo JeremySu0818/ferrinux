@@ -1,0 +1,6 @@
+# live xtask build job cf52a5812744; reviewed before acknowledgement
+# raw log: build.log.gz; build record: build-record.json
+# image: a6dec4c23228362975b2c3f3d772f8df146a480c1ce5ce3d496e62203e2877a7
+# staged inputs: Cargo.lock, x86 main.rs, net-core Cargo.toml/lib.rs/netlink.rs/ratelimit.rs/uevent.rs and the two new test targets
+# no unstaged Rust diff was present at review
+# runtime verification and differential remain separate gates

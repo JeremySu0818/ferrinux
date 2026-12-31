@@ -1,0 +1,8 @@
+# staged-input workspace exercise for the timeout candidate
+# raw log: docs/evidence/smp-locking/timeout-impl-20261231/workspace.log.gz
+# base: 8b18f6886439aac527e6c57e6e9fc2ebca7b51b7
+# reference: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# input records exactly match git diff --cached --raw --no-abbrev -- rust
+# 395 result groups; 2417 passed; 0 failed; 0 ignored; Exit 0
+# workspace log sha256: 3e3224597eb971c3df425a32441f2231ae91f9fa5f080ec1903b5abe98b5a879
+# result: WORKSPACE-EVIDENCE-VALIDATE-PASS

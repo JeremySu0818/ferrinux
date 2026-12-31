@@ -88,6 +88,11 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   arbitrary-length kernfs name storage and the separate kernfs target lifetime
   remain open; do not substitute a kobject refcount for that ownership model.
   Evidence: `docs/evidence/smp-locking/kobject-link-20261231/`.
+- The bounded timeout unit adds `net-core` to `time-timer` for live jiffies and
+  uses the integrated init current/comm/PID producer for negative-second
+  warnings. Its native ABI differential, workspace, and Q35 matrix are preserved
+  in `docs/evidence/smp-locking/timeout-impl-20261231/`; deferred reset logging,
+  contention/IRQ behavior, and general scheduler/SMP gates remain open.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
   routing owns user socket/fd state and the existing netlink queues own group-1

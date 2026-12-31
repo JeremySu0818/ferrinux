@@ -50,6 +50,7 @@ pub mod genetlink;
 pub mod hash;
 pub mod inet_hashtables;
 pub mod netlink;
+pub mod ratelimit;
 pub mod route;
 pub mod socket;
 pub mod tcp;

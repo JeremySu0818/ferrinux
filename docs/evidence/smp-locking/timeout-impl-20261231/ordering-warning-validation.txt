@@ -1,0 +1,4 @@
+reference_warnings=3
+rust_warnings=3
+warning_messages_match=true
+WARNING-EVIDENCE-VALIDATE-PASS

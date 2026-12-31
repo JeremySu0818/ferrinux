@@ -1,0 +1,5 @@
+# pre-format build job 21387bdc247c; reviewed before acknowledgement
+# raw log: pre-format-build.log.gz; record: pre-format-build-record.json
+# image: 6d053c29cd60d710caab70473a74c5b9d91d8fe391e659fed92c2bfec33438e1
+# this build predates formatting-only corrections to the new timeout code;
+# a fresh final-input build and matrix are required

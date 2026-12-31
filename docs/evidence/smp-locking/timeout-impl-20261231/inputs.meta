@@ -1,0 +1,15 @@
+# reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+# final candidate image: b09ff265d51a8adb40d8397d4eaecda3274c1fe7f07481a88affbf15df8a64b8
+# final build job: ffb18d81f682 (exit 0)
+# reference probe: docs/evidence/smp-locking/timeout-producer-20261231/reference.log
+# reference log sha256: 3f871c07aa2ee01f7549d6043bcc367b146dd992c174631641302b0f54627b06
+# final rust log: ordering-rust.log.gz; compressed sha256: bf4b33afc026e0e3ee108a5e8ff5ecbb3d546e30524ce7b6acb251b6461bbe79
+# probe initramfs sha256: 26421c0839b3506f596463ffddd69623aba5a6aec872bae47e69d2e0aea949eb
+# qemu: QEMU 11.1.4; machine=q35 cpu=qemu64 mem=2048MiB smp=4
+# append=console=ttyS0 panic=-1 nokaslr; marker=SO-TIMEOUT:done
+# comparison: DIFF-PASS; normalized transcript 1114 bytes per side
+# warnings: three identical init/pid-1 messages per side
+# final workspace: 395 groups, 2417 passed, 0 failed, 0 ignored
+# final workspace log sha256: 9483d5b9952e8a4fbb9983148d7b51da467e591cbc7d9cae295cd3775bf9300d
+# final matrix job: 8fb21c508f2f; 20/20 DIFF-PASS; eight final logs; all attempt 1
+# final matrix archive sha256: 8696a7544bdda4537fdc375a01ff60dcd8c81e8724e93d9c9e03067cc9f98bf9

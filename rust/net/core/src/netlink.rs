@@ -52,6 +52,10 @@ pub const SO_TIMESTAMPNS_OLD: u32 = 35;
 pub const SO_TIMESTAMP_NEW: u32 = 63;
 pub const SO_TIMESTAMPNS_NEW: u32 = 64;
 pub const SO_LINGER: u32 = 13;
+pub const SO_RCVTIMEO_OLD: u32 = 20;
+pub const SO_SNDTIMEO_OLD: u32 = 21;
+pub const SO_RCVTIMEO_NEW: u32 = 66;
+pub const SO_SNDTIMEO_NEW: u32 = 67;
 pub const SO_BSDCOMPAT: u32 = 14;
 pub const SO_REUSEPORT: u32 = 15;
 pub const SO_RCVLOWAT: u32 = 18;
@@ -60,6 +64,8 @@ pub const SO_PROTOCOL: u32 = 38;
 pub const SO_DOMAIN: u32 = 39;
 /// `CONFIG_HZ` from the pinned reference configuration, used by `SO_LINGER`.
 pub const LINGER_HZ: u64 = 1000;
+/// Native x86_64 `MAX_SCHEDULE_TIMEOUT` (`LONG_MAX`).
+pub const MAX_SCHEDULE_TIMEOUT: i64 = i64::MAX;
 /// `SZ_1G` from `include/linux/sizes.h`, the `SO_RESERVE_MEM` set upper bound.
 pub const SZ_1G: i32 = 0x4000_0000;
 /// `SOL_NETLINK` and the membership option numbers from the pinned UAPI.
@@ -138,6 +144,14 @@ pub struct UserPeerName {
 pub struct Linger {
     pub l_onoff: i32,
     pub l_linger: i32,
+}
+
+/// Native `__kernel_sock_timeval`/`__kernel_old_timeval` on x86_64.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SocketTimeval {
+    pub tv_sec: i64,
+    pub tv_usec: i64,
 }
 
 /// `ffs(nl_groups)`: the one-based index of the lowest set group bit.
@@ -266,6 +280,14 @@ pub struct UserSocketOption {
     pub len: usize,
 }
 
+/// A native 16-byte socket timeout result.  The syscall adapter copies only
+/// the caller-requested prefix and reports the copied length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserTimeoutOption {
+    pub bytes: [u8; 16],
+    pub len: usize,
+}
+
 /// The bounded `NETLINK_LIST_MEMBERSHIPS` result.  The registered uevent
 /// protocol has at most one 32-bit group word.  `copy_len` counts complete
 /// words that fit in the caller's input buffer; `required_len` is the aligned
@@ -321,6 +343,10 @@ pub struct UserNetlinkSocket {
     pub linger_on: bool,
     /// `sk_lingertime` in jiffies; disabling linger does not clear it.
     pub linger_time: u64,
+    /// `sk_rcvtimeo` and `sk_sndtimeo` in jiffies, initialized to
+    /// `MAX_SCHEDULE_TIMEOUT` by `sock_init_data_uid`.
+    pub rcvtimeo: i64,
+    pub sndtimeo: i64,
     pub bound: bool,
     pub portid: u32,
     pub groups: u32,

@@ -1,0 +1,6 @@
+# final warning-ordering build job ffb18d81f682; reviewed before acknowledgement
+# raw log: ordering-build.log.gz; record: ordering-build-record.json
+# image: b09ff265d51a8adb40d8397d4eaecda3274c1fe7f07481a88affbf15df8a64b8
+# includes identity lookup after a permitted rate-limit result
+# no unstaged Rust diff was present at review
+# final differential and matrix are separate gates

@@ -12,12 +12,12 @@
 use crate::families::NetlinkSockets;
 use crate::netlink::{
     group_index, group_mask, Linger, MessageSink, MessageSource, SliceMessage, SockAddrNl,
-    UserMembershipList, UserNetlinkSocket, UserPeerName, UserSocketOption, AF_NETLINK, AF_UNSPEC,
-    EFAULT, LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK, MSG_TRUNC, NETLINK_ADD_MEMBERSHIP,
-    NETLINK_CAP_ACK, NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK, NETLINK_NO_ENOBUFS,
-    NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK, NLM_F_ACK_TLVS,
-    NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK, SOCK_RAW,
-    SOCK_TYPE_MASK, SOL_NETLINK,
+    SocketTimeval, UserMembershipList, UserNetlinkSocket, UserPeerName, UserSocketOption,
+    UserTimeoutOption, AF_NETLINK, AF_UNSPEC, EFAULT, LINGER_HZ, MSG_DONTWAIT, MSG_OOB, MSG_PEEK,
+    MSG_TRUNC, NETLINK_ADD_MEMBERSHIP, NETLINK_CAP_ACK, NETLINK_DROP_MEMBERSHIP, NETLINK_EXT_ACK,
+    NETLINK_NO_ENOBUFS, NLMSGERR_ATTR_MSG, NLMSG_ERROR, NLMSG_HDRLEN, NLMSG_MIN_TYPE, NLM_F_ACK,
+    NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_REQUEST, SOCK_CLOEXEC, SOCK_DGRAM, SOCK_MAX, SOCK_NONBLOCK,
+    SOCK_RAW, SOCK_TYPE_MASK, SOL_NETLINK,
 };
 use crate::owned::SharedMessageRef;
 use kobject::KobjectTable;
@@ -64,6 +64,7 @@ pub const ESOCKTNOSUPPORT: i32 = -94;
 pub const EAFNOSUPPORT: i32 = -97;
 pub const EADDRINUSE: i32 = -98;
 pub const ENOPROTOOPT: i32 = -92;
+pub const EDOM: i32 = -33;
 
 /// The result of a userspace receive. `message` retains the complete queued
 /// payload while `copied` and `return_len` describe the caller-visible copy
@@ -266,6 +267,43 @@ fn normalize_sndbuf(value: i32) -> i32 {
     (value * 2).max(crate::netlink::SOCK_MIN_SNDBUF)
 }
 
+const TIMEOUT_HZ: i64 = crate::netlink::LINGER_HZ as i64;
+const USEC_PER_SEC: i64 = 1_000_000;
+
+/// `sock_get_timeout` for the native 64-bit timeval representation.
+fn timeout_to_timeval(timeo: i64) -> SocketTimeval {
+    if timeo == crate::netlink::MAX_SCHEDULE_TIMEOUT {
+        return SocketTimeval {
+            tv_sec: 0,
+            tv_usec: 0,
+        };
+    }
+    SocketTimeval {
+        tv_sec: timeo / TIMEOUT_HZ,
+        tv_usec: ((timeo % TIMEOUT_HZ) * USEC_PER_SEC) / TIMEOUT_HZ,
+    }
+}
+
+/// `sock_set_timeout`'s state transition.  The boolean reports the negative-
+/// second warning condition; the payload performs rate limiting and logging
+/// only after this state has been committed.
+fn timeout_from_timeval(tv: SocketTimeval) -> Result<(i64, bool), i32> {
+    if tv.tv_usec < 0 || tv.tv_usec >= USEC_PER_SEC {
+        return Err(EDOM);
+    }
+    if tv.tv_sec < 0 {
+        return Ok((0, true));
+    }
+    let mut value = crate::netlink::MAX_SCHEDULE_TIMEOUT;
+    if (tv.tv_sec != 0 || tv.tv_usec != 0)
+        && tv.tv_sec < (crate::netlink::MAX_SCHEDULE_TIMEOUT / TIMEOUT_HZ - 1)
+    {
+        let usec_jiffies = (tv.tv_usec as u64).div_ceil((USEC_PER_SEC / TIMEOUT_HZ) as u64);
+        value = tv.tv_sec * TIMEOUT_HZ + usec_jiffies as i64;
+    }
+    Ok((value, false))
+}
+
 /// Apply the pinned `__sock_set_timestamps` transition for one old/new
 /// receive-timestamp option.  Disabling clears the receive flags but retains
 /// the format and `SOCK_TIMESTAMP` flags; global timestamp enablement is a
@@ -428,6 +466,8 @@ impl NetlinkSockets {
             userlocks: 0,
             linger_on: false,
             linger_time: 0,
+            rcvtimeo: crate::netlink::MAX_SCHEDULE_TIMEOUT,
+            sndtimeo: crate::netlink::MAX_SCHEDULE_TIMEOUT,
             bound: false,
             portid: 0,
             groups: 0,
@@ -1143,6 +1183,64 @@ impl NetlinkSockets {
             crate::netlink::SO_ERROR => self.user_socket_error(fd),
             _ => Err(ENOPROTOOPT),
         }
+    }
+
+    /// Return a native 16-byte timeout record.  Old and new option numbers
+    /// share this representation on x86_64; the caller's length controls only
+    /// the copied prefix.
+    pub fn user_timeout_option(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+    ) -> Result<UserTimeoutOption, i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let socket = self.user_sockets[index].expect("socket slot checked");
+        let timeo = match optname {
+            crate::netlink::SO_RCVTIMEO_OLD | crate::netlink::SO_RCVTIMEO_NEW => socket.rcvtimeo,
+            crate::netlink::SO_SNDTIMEO_OLD | crate::netlink::SO_SNDTIMEO_NEW => socket.sndtimeo,
+            _ => return Err(ENOPROTOOPT),
+        };
+        let tv = timeout_to_timeval(timeo);
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&tv.tv_sec.to_le_bytes());
+        bytes[8..].copy_from_slice(&tv.tv_usec.to_le_bytes());
+        Ok(UserTimeoutOption { bytes, len: 16 })
+    }
+
+    /// Apply `sock_set_timeout` to one socket.  Invalid microseconds return
+    /// before publication; a negative second commits zero and returns the
+    /// condition for the payload's rate-limited warning path.
+    pub fn user_set_timeout(
+        &mut self,
+        fd: u32,
+        level: u32,
+        optname: u32,
+        tv: SocketTimeval,
+    ) -> Result<bool, i32> {
+        self.check_socket_fd(fd)?;
+        if level != crate::netlink::SOL_SOCKET {
+            return Err(ENOPROTOOPT);
+        }
+        let index = self.find_user_socket(fd).ok_or(EBADF)?;
+        let mut socket = self.user_sockets[index].expect("socket slot checked");
+        let receive = match optname {
+            crate::netlink::SO_RCVTIMEO_OLD | crate::netlink::SO_RCVTIMEO_NEW => true,
+            crate::netlink::SO_SNDTIMEO_OLD | crate::netlink::SO_SNDTIMEO_NEW => false,
+            _ => return Err(ENOPROTOOPT),
+        };
+        let (timeo, negative) = timeout_from_timeval(tv)?;
+        if receive {
+            socket.rcvtimeo = timeo;
+        } else {
+            socket.sndtimeo = timeo;
+        }
+        self.user_sockets[index] = Some(socket);
+        Ok(negative)
     }
 
     /// Return a generic socket option in its ABI byte representation.  The
