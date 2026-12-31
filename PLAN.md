@@ -37,13 +37,13 @@ Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 PCI VT8235 `10cf69ef…`; initramfs gzip `969eb871…`
 (workspace `15c409668482` 2,498; Q35 `619c13ac267e` 20/20).
-File producer `cf0cf3f5…`: workspace `aaba4a782a96` (2513), Q35
-`e804e3533117` (20/20), build/verify `68295c1bcda2`; bounded hardlink and
-file/socket live differentials pass. Route/deferred/RAR0 and `nanosleep` are
-partial; large `krealloc`, runtime NAPI, netns busy-poll, route-cache, CRNG,
-allocator/RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names, and
-initramfs full-stat/write-mode, truncation/decompression/no-init gates remain
-open.
+Stat metadata `11f17e25…`: workspace `37c55e203201` (2515), Q35
+`30da2f21f096` (20/20), build/verify `a151cef21075`; hardlink, file/socket,
+uid/gid/mtime, and block differentials pass. Route/deferred/RAR0 and
+`nanosleep` are partial; large `krealloc`, runtime NAPI, netns busy-poll,
+route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs, kobject
+lifetime/names, and initramfs dev/ctime/write-mode, truncation/decompression/
+no-init gates remain open.
 
 ## Dependency closure
 

@@ -38910,11 +38910,15 @@ impl InitSyscallSink {
         stat.ino = file.inode_id;
         stat.nlink = u64::from(file.nlink);
         stat.mode = file.mode;
+        stat.uid = file.uid;
+        stat.gid = file.gid;
         stat.size = file.len as i64;
         stat.blksize = 4096;
-        // The bounded initramfs model has no inode ownership, timestamp, or
-        // block allocator yet. Those fields remain zero and are an explicit
-        // full-stat parity obligation, not a claim of cp_new_stat completion.
+        stat.blocks = kernel_syscall::simple_getattr_blocks(file.len) as i64;
+        stat.atim = [u64::from(file.mtime), 0];
+        stat.mtim = [u64::from(file.mtime), 0];
+        // The anonymous-superblock device allocator and inode ctime clock are
+        // separate producers and remain open; do not invent their values.
         stat
     }
 

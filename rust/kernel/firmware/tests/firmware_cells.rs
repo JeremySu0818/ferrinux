@@ -91,6 +91,15 @@ fn build_link_archive_with_magic(
     magic: &[u8; 6],
     bad_checksum: Option<usize>,
 ) -> Vec<u8> {
+    build_link_archive_with_meta(entries, magic, bad_checksum, None)
+}
+
+fn build_link_archive_with_meta(
+    entries: &[LinkEntry<'_>],
+    magic: &[u8; 6],
+    bad_checksum: Option<usize>,
+    metadata: Option<&[(u32, u32, u32)]>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
         out.extend_from_slice(magic);
@@ -105,13 +114,17 @@ fn build_link_archive_with_magic(
         if bad_checksum == Some(index) {
             check = check.wrapping_add(1);
         }
+        let (uid, gid, mtime) = metadata
+            .and_then(|values| values.get(index))
+            .copied()
+            .unwrap_or((0, 0, 0));
         let fields: [u32; 13] = [
             entry.ino,
             entry.mode,
-            0,
-            0,
+            uid,
+            gid,
             entry.nlink,
-            0,
+            mtime,
             entry.data.len() as u32,
             entry.major,
             entry.minor,
@@ -1028,6 +1041,42 @@ fn failed_hardlink_removes_destination_and_skips_crc() {
     assert!(table.find(b"a").is_none());
     assert!(table.find(b"dest").is_none());
     assert!(table.failure.is_none());
+}
+
+#[test]
+fn hardlink_metadata_updates_the_shared_inode() {
+    let archive = build_link_archive_with_meta(
+        &[
+            LinkEntry {
+                name: b"./a",
+                mode: REGULAR,
+                ino: 7,
+                major: 0,
+                minor: 0,
+                nlink: 2,
+                data: b"first",
+            },
+            LinkEntry {
+                name: b"./b",
+                mode: REGULAR,
+                ino: 7,
+                major: 0,
+                minor: 0,
+                nlink: 2,
+                data: b"second",
+            },
+        ],
+        b"070701",
+        None,
+        Some(&[(123, 456, 789), (321, 654, 987)]),
+    );
+    let mut table = FwTable::new();
+    assert_eq!(parse_cpio_newc(&archive, &mut table), Ok(2));
+    for name in [b"a".as_slice(), b"b".as_slice()] {
+        let file = table.find(name).unwrap();
+        assert_eq!((file.uid, file.gid, file.mtime), (321, 654, 987));
+        assert_eq!(&archive[file.offset..file.offset + file.len], b"second");
+    }
 }
 
 #[test]

@@ -1,0 +1,23 @@
+{
+  "id": "d96f0fd458fe",
+  "state": "passed",
+  "started": 1798701154.9779258,
+  "head": "1e73724569eb03682b7cf6e6d9c4cbbfd1d842d3",
+  "snapshot": "live",
+  "why": "Boot Rust nonzero metadata probe",
+  "work": "Run the nonzero full-stat fixture on immutable image 11f17e25",
+  "resume": "Compare uid/gid/mtime and page blocks with the pinned reference",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/stat-metadata-rust-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/stat-metadata.cpio --tag stat-metadata-rust --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/stat-metadata-rust-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1933741,
+  "exit": 0,
+  "ended": 1798701157.3072996,
+  "delivered_at": 1798701157.546494
+}

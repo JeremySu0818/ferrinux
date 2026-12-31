@@ -1,0 +1,23 @@
+{
+  "id": "7b73b882d61c",
+  "state": "passed",
+  "started": 1798700969.9989178,
+  "head": "1e73724569eb03682b7cf6e6d9c4cbbfd1d842d3",
+  "snapshot": "live",
+  "why": "Boot Rust full stat baseline",
+  "work": "Observe current Rust full stat fields on immutable image cf0cf3f5",
+  "resume": "Preserve the metadata DIFF-FAIL before implementing ownership, timestamps, and block accounting",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/stat-full-rust-pre-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/stat-full.cpio --tag stat-full-rust-pre --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr'",
+  "log": "/tmp/opencode/stat-full-rust-pre-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1925323,
+  "exit": 0,
+  "ended": 1798700972.4890037,
+  "delivered_at": 1798700972.6439579
+}

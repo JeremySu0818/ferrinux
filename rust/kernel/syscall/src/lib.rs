@@ -146,6 +146,14 @@ impl UserStat {
 pub const USER_STAT_SIZE: usize = core::mem::size_of::<UserStat>();
 const _: () = assert!(USER_STAT_SIZE == 144);
 
+/// `simple_getattr` block accounting: one 512-byte block unit per page-cache
+/// page, with a 4096-byte page on the pinned x86-64 configuration.
+pub fn simple_getattr_blocks(len: usize) -> u64 {
+    let len = len as u64;
+    let pages = len / 4096 + if len.is_multiple_of(4096) { 0 } else { 1 };
+    pages * 8
+}
+
 /// The pinned release identity (utsrelease.h / golden
 /// banner): sysname Linux, release 7.3.9, machine
 /// x86_64.

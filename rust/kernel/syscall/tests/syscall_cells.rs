@@ -906,3 +906,10 @@ fn file_syscalls_route_to_the_file_sink() {
         0
     );
 }
+
+#[test]
+fn simple_getattr_blocks_counts_page_cache_pages() {
+    for (len, expected) in [(0, 0), (1, 8), (4096, 8), (4097, 16), (8192, 16)] {
+        assert_eq!(simple_getattr_blocks(len), expected);
+    }
+}

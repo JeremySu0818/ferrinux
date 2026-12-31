@@ -1,0 +1,23 @@
+{
+  "id": "37c55e203201",
+  "state": "passed",
+  "started": 1798701120.4235573,
+  "head": "1e73724569eb03682b7cf6e6d9c4cbbfd1d842d3",
+  "snapshot": "live",
+  "why": "Run stat metadata workspace gate",
+  "work": "Run the staged Rust workspace tests for initramfs stat metadata",
+  "resume": "Inspect original workspace counts, skips, and staged-input identity before acknowledgement",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/initramfs-stat-metadata-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/initramfs-stat-metadata-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1929385,
+  "exit": 0,
+  "ended": 1798701131.4577472,
+  "delivered_at": 1798701131.6484594
+}

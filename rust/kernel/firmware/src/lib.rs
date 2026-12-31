@@ -122,6 +122,10 @@ pub struct FwFile {
     pub major: u32,
     pub minor: u32,
     pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+    /// Archive mtime in seconds; the pinned configuration preserves it.
+    pub mtime: u32,
     /// Unique current-inode identity within this table.  Hardlinks inherit this
     /// value; separately opened ordinary files never share it.
     pub inode_id: u64,
@@ -142,6 +146,9 @@ impl FwFile {
             major: 0,
             minor: 0,
             mode: 0,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
             inode_id: 0,
             nlink: 0,
             linked: false,
@@ -295,6 +302,10 @@ fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
                     table.files[i] = Some(FwFile {
                         offset: file.offset,
                         len: file.len,
+                        mode: file.mode,
+                        uid: file.uid,
+                        gid: file.gid,
+                        mtime: file.mtime,
                         ..other
                     });
                 }
@@ -305,7 +316,6 @@ fn store_file(table: &mut FwTable, mut file: FwFile) -> Result<(), i32> {
         file.ino = existing.ino;
         file.major = existing.major;
         file.minor = existing.minor;
-        file.mode = existing.mode;
         file.inode_id = existing.inode_id;
         file.nlink = existing.nlink;
         file.linked = existing.linked;
@@ -472,6 +482,21 @@ fn store_hardlink(
     let old = table.files[old_index].unwrap();
     let body_offset = file.offset;
     let body_len = file.len;
+    // fchown/fchmod and the final utime update the shared inode even when
+    // the hardlink body is empty.
+    for i in 0..table.n_files {
+        if let Some(existing) = table.files[i] {
+            if same_inode(&existing, &old) {
+                table.files[i] = Some(FwFile {
+                    mode: file.mode,
+                    uid: file.uid,
+                    gid: file.gid,
+                    mtime: file.mtime,
+                    ..existing
+                });
+            }
+        }
+    }
     if body_len == 0 {
         file.offset = old.offset;
         file.len = old.len;
@@ -493,7 +518,6 @@ fn store_hardlink(
     file.ino = old.ino;
     file.major = old.major;
     file.minor = old.minor;
-    file.mode = old.mode;
     file.inode_id = old.inode_id;
     file.nlink = old.nlink;
     file.linked = old.linked;
@@ -632,6 +656,9 @@ fn parse_cpio_newc_with_boundary(
             f.major = fields[7];
             f.minor = fields[8];
             f.mode = mode;
+            f.uid = fields[2];
+            f.gid = fields[3];
+            f.mtime = fields[5];
             f.nlink = nlink;
             let copy_body = if nlink < 2 {
                 store_file(table, f)?;

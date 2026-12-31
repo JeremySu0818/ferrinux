@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/stat-metadata.cpio
+[run_kernel] log:       /tmp/opencode/stat-metadata-rust-qemu/stat-metadata-rust-20261231T071235Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

@@ -9,15 +9,15 @@ geometry unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-2026
 and `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 VT8237 `a3170006…` is committed; its live/RESUME_EARLY gate remains open.
-File producer image `cf0cf3f5…` passes workspace `aaba4a782a96` (2513), Q35
-`e804e3533117` (20/20), and build/verify `68295c1bcda2`. Bounded hardlink and
-file/socket live differentials pass. Full stat metadata, write modes, and
-general rootfs parity remain open; evidence:
-`docs/evidence/smp-locking/initramfs-file-producer-20261231/README.md`.
+Stat metadata `11f17e25…`: workspace `37c55e203201` (2515), Q35
+`30da2f21f096` (20/20), build/verify `a151cef21075`. Hardlink, file/socket,
+uid/gid/mtime, and block differentials pass. `dev`, live `ctim`, write modes,
+and general rootfs parity remain open; evidence:
+`docs/evidence/smp-locking/initramfs-stat-metadata-20261231/README.md`.
 
 Credentials/routes remain partial. Open: user namespaces, runtime NPROC/sysctl,
 route-cache, CRNG, RCU/IRQ/online/SMP, socket/sysfs, kobject lifetime/names,
-dynamic SLUB, `krealloc`, and initramfs full-stat/write-mode, truncation,
+dynamic SLUB, `krealloc`, and initramfs dev/ctime/write-mode, truncation,
 decompression, and no-init paths. No general socket/sysfs/CRNG/SMP parity is
 claimed.
 

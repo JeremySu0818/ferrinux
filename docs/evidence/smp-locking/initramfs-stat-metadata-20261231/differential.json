@@ -1,0 +1,44 @@
+{
+  "verdict": "BOUNDED-METADATA-DIFF-PASS; DEV-CTIME-DIFF-FAIL; FULL-VFS-OPEN",
+  "image_sha256": "11f17e25e4ed2c702a381b96394eb1e1edd9e759d3b8b1e1a76c62b954c739bb",
+  "baseline": {
+    "archive_sha256": "e14ebc4c25756c537b125c7cc587447e1fe314ad0c8858c1e7142097597f6238",
+    "reference_job": "3aa86d83b3c0",
+    "rust_job": "f8625f08981a",
+    "matched_fields": ["nlink", "mode", "uid", "gid", "rdev", "size", "blksize", "blocks", "atim", "mtim"],
+    "remaining_diff": {"dev": "reference 3 versus Rust 0", "ctim": "live reference versus Rust zero"}
+  },
+  "nonzero": {
+    "archive_sha256": "bb273db233c5f884757efb793f14fd715c83f7b2491661c7a1459c9c72cf2f06",
+    "reference_job": "8283d9e765ef",
+    "rust_job": "d96f0fd458fe",
+    "uid": 123,
+    "gid": 456,
+    "mtime": 789,
+    "size": 4097,
+    "blocks": 16,
+    "matched": true,
+    "remaining_diff": {"dev": "reference 3 versus Rust 0", "ctim": "live reference versus Rust zero"}
+  },
+  "regressions": {
+    "hardlink_job": "9b44cfb30c03",
+    "socket_job": "ee30574fa16d",
+    "result": "all probed hardlink and descriptor relations match"
+  },
+  "verification": {
+    "workspace_job": "37c55e203201",
+    "workspace_passed": 2515,
+    "workspace_result_groups": 410,
+    "workspace_failed": 0,
+    "workspace_ignored": 0,
+    "build_job": "a151cef21075",
+    "verify": "xtask verify passed with byte-exact payload round-trip",
+    "matrix_job": "30da2f21f096",
+    "matrix_passed": 20,
+    "matrix_retries": 0,
+    "firmware_tests": "28 passed in debug and release",
+    "syscall_tests": "14 passed in debug and release",
+    "net_core_suite": "passed including fd reservation"
+  },
+  "scope": "Bounded archive uid/gid/mtime retention, shared-inode metadata updates, and simple_getattr page-block accounting. Anonymous-superblock dev and live ctime remain DIFF-FAIL; write/open modes, general path resolution, non-regular VFS lifecycle, and full rootfs/general initramfs parity remain open."
+}
