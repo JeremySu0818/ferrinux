@@ -71,6 +71,11 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(before, (self.repo / ".git/index").read_bytes())
         self.assertFalse(list((self.repo / ".git").glob("ferrinux-context*")))
 
+    def test_interface_risk_survives_reversal(self):
+        self.commit("rust/src/input.rs", "copy_to_user(out, data, size)")
+        self.commit("rust/src/input.rs", "before")
+        self.assertIn("interface", self.audit())
+
     def test_merge(self):
         self.git("switch", "-qc", "side")
         side = self.commit("rust/fs/fs.rs", "pub fn fs() {}")

@@ -11,6 +11,7 @@ without a skill manager. Read every emitted page. After startup run
 names below for risks visible through callers, configuration or planned edits.
 Repeat as scope grows and after staging. Treat automatic matches as a floor.
 
+- Authority, isolation, user ABI or external formats → [interface](references/interface.md)
 - Storage, layout, raw access or safe API contracts → [rust-soundness](references/rust-soundness.md)
 - Shared state, asynchronous effects or device interaction → [concurrency](references/concurrency.md)
 - Fallible work, resource transfer or partial results → [failure-recovery](references/failure-recovery.md)

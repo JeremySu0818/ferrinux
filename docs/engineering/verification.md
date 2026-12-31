@@ -19,6 +19,10 @@ applicable. Runtime integration additionally requires a reachable caller,
 consumer and independent state checks in the running kernel. A boot log
 cannot establish these. Maps and historical classifications are leads.
 
+Report the measured scope and denominator. Count reviewed commits, confirmed
+defects and repair commits separately. Code volume, dispatch entries and
+passing cases cannot establish a percentage of Linux functionality.
+
 ## Independent observations
 
 Use identical operation sequences, normal inputs, a distinguishing variation,
@@ -40,6 +44,12 @@ release, hold a reader across enqueue, observe the blocked wait and retry,
 then check which objects remain after a nested enqueue. Use pinned code for
 the decisive reference transition. If omitting a required branch leaves the
 observations unchanged, add a distinguishing case or keep the gate open.
+
+For [interface changes](ferrinux-impl/references/interface.md), compare
+the distinguishing case and its control through the live boundary in the
+same unit. Preserve the raw arguments, initial state, exact return and
+resulting state. If only a helper can run, identify the untested wrapper
+or consumer and keep the integration claim open.
 
 ## When to run full suites
 

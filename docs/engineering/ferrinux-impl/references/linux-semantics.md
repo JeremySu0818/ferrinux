@@ -16,3 +16,9 @@ that consume short results, stale handles or deferred completion.
 Identify information lost in translation. Can two upstream states collapse to
 one Rust value yet require different next transitions? Trace both to the first
 consumer that can tell. Account for artificial bounds and omitted producers.
+
+Before extending a shared path, identify an assumption that held for the
+original caller. Derive the common steps and exceptions from Linux before
+copying a neighboring branch. Check every place that independently rebuilds
+the same key, range or check sequence. If a new caller invalidates the
+assumption, repair the shared operation before adding more dependents.

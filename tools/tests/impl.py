@@ -15,6 +15,11 @@ SKILL = ROOT / "docs/engineering/ferrinux-impl"
 CORE = ("SKILL", "linux-semantics", "counterexamples")
 REVIEW = ("scope", "adversarial-review", "verification")
 RISKS = {
+    "interface": r"\b(?-i:CAP_[A-Z])|syscall_define|(?:\b|_)(?:capable|capabilit(?:y|ies)|"
+                 r"creds?|credentials?|permissions?|user_ns|net_ns|netns|(?:user|net)?namespace|"
+                 r"(?:e|s|fs)?[ug]id|"
+                 r"syscalls?|ioctl|uaccess|access_ok|(?:get|put|copy_from|copy_to)_user|"
+                 r"user_(?:range|write)|(?:get|set)sockopt|optlen)(?:\b|_)",
     "rust-soundness": r"unsafe|\*(?:const|mut)\b|\bptr\b|_ptr\b|\bpin\b|unpin|repr\s*\(|"
                       r"cell\b|transmute|raw_parts|maybeuninit|\bunion\b|\bextern\b|"
                       r"layout|align_of|size_of|container_of|\bclone\b|\bdrop\b|volatile",

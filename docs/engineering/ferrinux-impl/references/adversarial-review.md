@@ -14,6 +14,11 @@ An individually correct helper can violate its caller's preconditions.
 Check that new abstractions protect a real invariant and the old paths
 still honor it.
 
+At a feature boundary review the combined changes since the last reviewed
+revision. Replay an old caller with state produced by the new path and the
+reverse where reachable. Identify a case the default configuration would
+hide. Record the range, cases exercised and remaining gaps for the next pass.
+
 Try to disprove findings too. Confirm reachability, test an adjacent control
 and compare base, introduction and target before assigning blame. A line
 present at the base can become wrong when a new caller changes its domain.

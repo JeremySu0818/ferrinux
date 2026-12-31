@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import impl
 import local_paths
 from dependencies import ROOT
 
@@ -527,6 +528,23 @@ if data["event"] == "finished":
         self.context("--skills")
         self.stage("docs/engineering/ferrinux-impl/references/concurrency.md", "new material")
         self.assertIn("Reload", self.context("--review", ok=False))
+
+    def test_interface_risk(self):
+        for line in ("ns_capable(ns, cap)", "saved_cred", "CAP_SYS_ADMIN", "user_ns",
+                     "syscall(fd)", "copy_from_user(dst, src, len)", "put_user(value, p)",
+                     "access_ok(buf, n)", "ioctl(cmd)", "sockopt.optlen"):
+            with self.subTest(line=line):
+                self.assertIn("interface", impl.risks(line))
+        self.assertNotIn("interface", impl.risks("let cap = cap_size(credit_count + user_count);"))
+
+        self.load()
+        self.stage("docs/evidence/unit/log", "ns_capable()")
+        self.assertNotIn("--- interface ---", self.context("--skills"))
+        self.stage("rust/a.rs", "fn allowed() -> bool { capable(flag) }")
+        self.assertIn("interface", self.context("--review", ok=False))
+        self.assertIn("--- interface ---", self.context("--skills"))
+        self.assertNotIn("--- interface ---", self.context("--skills"))
+        self.assertIn("--- interface ---", self.context("--skills", "interface"))
 
     def test_removed_risk_and_manual_addition(self):
         self.load()

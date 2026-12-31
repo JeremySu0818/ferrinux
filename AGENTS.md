@@ -39,6 +39,7 @@ These files have no authority over engineering or resumption.
 - Implement the actual internal operation for the full input domain through
   live production callers. Match pinned Linux memory paths and external behavior
   independently. No task IDs, fixture assertions or expected answers in production.
+  Test shared assumptions through both new and existing callers.
 - Preserve ABI, layouts, syscalls, errno, ioctl, procfs, sysfs, netlink, devices,
   modules, boot protocols, configuration, build, packaging and installation.
   Preserve ordering, lifetimes, failure paths, ownership, concurrency, memory
@@ -75,8 +76,8 @@ before launching. Do not install, invoke, schedule or require Miri. Historical
 reports do not create new gates. Keep native tests and race-sensitive groups.
 Use 24 parallel jobs for builds when supported (CARGO_BUILD_JOBS=24, make -j24).
 Reduce only for tool or resource constraints. Preserve required test ordering.
-Keep development and commits on main here. Use temporary exports only for
-isolated tests or probes. Never turn them into development repositories.
+Use temporary exports only for isolated tests or probes. Never turn them
+into development repositories.
 
 For long tests use the [temporary handoff](docs/engineering/context.md#running-tests-while-working)
 with foreground `jobs.py start` (no `&`). Immediately do the named work, then

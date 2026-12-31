@@ -10,6 +10,9 @@ that the fixture reaches the branch using an independent observation.
   Combine two failing predicates to expose validation order.
 - For identity or order give objects distinct payloads, permute insertion and
   reuse an identifier after teardown. Compare identities and sequence.
+  Separate capacity, active count and valid IDs. Try equal counts with
+  different members, a hole below the last ID and a partially filled store.
+  Compare the exact members visited during validation, mutation and cleanup.
 - For stateful paths vary history while holding the final request fixed.
   Interleave completion, rejection, interruption, close and retry. Cross a
   resource boundary during a transition. Vary namespace, CPU or device.

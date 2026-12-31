@@ -31,7 +31,7 @@ command before editing. Maintenance cannot supply migration or closure proof.
    Routing scans loaded source and staged changes outside Markdown, dist and
    evidence. After staging a skill edit, `--skills` refreshes changed core
    and required risk pages. Each `--review` still delivers all review pages.
-   Inventory includes all engineering paths. Add `concurrency`,
+   Inventory includes all engineering paths. Add `interface`, `concurrency`,
    `rust-soundness` or `failure-recovery` after --skills as needed. Explicit
    names refresh pages. The hook checks delivery. Only actual observations
    support claims. For read-only audits use the skill pages directly.
@@ -152,6 +152,15 @@ Use `python3 tools/tests/local_paths.py state` for XDG job records and
 checkout receipts, or `cache` for temporary snapshots. Keep XDG roots stable.
 Records allow 8 KiB each. Completion clears snapshots. ACK keeps raw logs.
 Keep secrets out of arguments and notes.
+
+## Review cadence
+
+Check a changed boundary in the unit that introduces it. Before extending
+the next feature, review how the related commits interact through shared
+state and unchanged callers. For long efforts, split the review at coherent
+intermediate changes. Use the last recorded review target as the next base
+and carry forward unexamined paths. A missing checkpoint leaves coverage
+unknown. Keep per-change checks and the separate read-only audit intact.
 
 ## Read-only audit
 
