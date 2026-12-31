@@ -1,0 +1,10 @@
+Job 3f80de5dce35
+Base b8de10971b678d331f5709c0bafeec0b29b1552e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Staged input :100644 100644 41e50c31af8c9d9358d40ec544ed3ff09c97166c afec2bafc85f93b2482726796d584a9236224204 M rust/arch/x86/boot/setup.S
+Unstaged rust/tools/tests changes: none
+Raw log (archived): workspace-release.log.gz
+Raw log sha256 (uncompressed): eeb00c57e571a845fd46ddf3eda1640630e3e7456db729344fe368f803421125
+Raw archive sha256: 2695ecfb3f37dce7f08dad2b361f6d93742b0815d00046f16fe9b497220d3b23
+Result: exit 0; 2628 passed; 0 failed; 0 ignored; 424 passing result groups.

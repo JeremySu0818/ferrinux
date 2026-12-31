@@ -143,17 +143,25 @@ splits this layer as asm interface code + `-m16` C logic. Decision:
 - **Real-mode interface stubs in assembly** (inventoried exception,
   `docs/exceptions.md`): entry normalization, A20 enable sequences,
   int 15h E820 invocation, setup_sig check, bss zeroing, PM switch
-  (GDT/CR0/ljmp), 32-bit landing + long-mode switch. These are CPU/firmware
-  interface sequences — the "unavoidable external interfaces" category.
-- **All substantive logic in Rust** at 32/64-bit above the PM switch:
+  (GDT/CR0/ljmp), 32-bit landing + long-mode switch. The 2027-01-01 setup-debug
+  follow-up explicitly adds the real-mode boolean-option scanner and BIOS
+  early-console character output required by `main.c:140-143`; early-serial
+  option parsing remains open. These are CPU/firmware interface sequences —
+  the "unavoidable external interfaces" category.
+- **Payload-side substantive logic in Rust** at 32/64-bit above the PM switch:
   zeropage finalization, e820 validation/merging, cmdline handling, console,
-  memory management, and everything after.
+  memory management, and everything after. The pre-switch setup scanner and
+  BIOS output routine are the separately registered E-001 exception, not a
+  silent relocation of payload logic into assembly.
 - Fixed-sequence fallback logic inside stubs (e.g., A20 method cascade)
   mirrors baseline behavior and is documented line-by-line in the exception
-  register; no open-ended logic lives in assembly.
+  register. Besides the explicitly registered setup scanner/output routine,
+  no new open-ended logic may be added to assembly without revising E-001.
 - Rejected alternative: nightly + custom 16-bit LLVM target (rust-boot
-  style) — disproportionate stability/reproducibility risk for ~200 bytes
-  of interface code; revisit only if stable tooling emerges.
+  style) — disproportionate stability/reproducibility risk for the small
+  real-mode interface routines; revisit only if stable tooling emerges. The
+  later setup-debug scanner/output routine is separately reviewed in E-001
+  and does not reverse this decision for payload-side logic.
 - **No C anywhere** (baseline objects are never linked; stubs are original
   assembly written for Ferrinux, not transpiled or copied from baseline asm
   beyond behavior contracts documented above).

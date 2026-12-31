@@ -1,0 +1,12 @@
+archive=q35-interrupted.tar.gz sha256=3a8793a8656edc9709f98ba5bbb7e60157ce78f61e2afcb4b753b065998a6110
+Job 79254e06d63a: interrupted for source-correctness ABI review, not elapsed time and not a pass.
+Base b8de10971b678d331f5709c0bafeec0b29b1552e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image 8d8c419edc2d1f5bea3a39d999a968bc06d4d9c8434f2ff066295b75fbd8b112
+Staged :100644 100644 41e50c31af8c9d9358d40ec544ed3ff09c97166c 663688c3434a8720658295100c920bc73cf6467b M	rust/arch/x86/boot/setup.S
+Attempts:
+reg256 attempts=2 final=reached-model
+
+Metadata:
+mxb-debug-early-console-final-20270101-reg256-20261231T222707Z.log.meta: # kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (8d8c419edc2d1f5bea3a39d999a968bc06d4d9c8434f2ff066295b75fbd8b112); # qemu_exit=124 timeout=180s
+mxb-debug-early-console-final-20270101-reg256-20261231T223007Z.log.meta: # kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (8d8c419edc2d1f5bea3a39d999a968bc06d4d9c8434f2ff066295b75fbd8b112); # qemu_exit=99 timeout=180s

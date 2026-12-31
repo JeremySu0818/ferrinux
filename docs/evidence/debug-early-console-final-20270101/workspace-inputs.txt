@@ -1,0 +1,15 @@
+Base b8de10971b678d331f5709c0bafeec0b29b1552e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged input :100644 100644 41e50c31af8c9d9358d40ec544ed3ff09c97166c 663688c3434a8720658295100c920bc73cf6467b M rust/arch/x86/boot/setup.S
+Unstaged rust/tools/tests changes: none
+
+Debug job f4ec027b1897: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Debug raw log: workspace.log.gz
+Debug raw log sha256: c6426d37c9d01989104c52a269b008662c7858521811f41017d3515965e1395f
+Debug driver: workspace-driver.log
+
+Release job 46e0ae5858d5: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Release command: cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Release raw log (archived): workspace-release.log.gz
+Release raw log sha256 (uncompressed): 9c9981d70fdfe781a8edb6b18f68a00c49396001a9b7a443d9ef60b601b0b73f
+Release archive sha256: e4a5e55f135c25f36a16d6b89ea37a32a8c663670a1f653070025f9f65cfb581

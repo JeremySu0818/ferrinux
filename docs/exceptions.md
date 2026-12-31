@@ -23,10 +23,15 @@ is part of the acceptance criteria.
   loader contract), A20 enable port sequences, int 15h E820 invocation,
   setup_sig integrity check, bss zeroing (`rep stosl`), GDT load + CR0.PE +
   far jump, 32-bit flat landing, PAE/EFER.LME/CR0.PG long-mode switch,
-  register handoff (%esi/%rsi = zeropage). Fixed sequences only; no
-  open-ended logic. Fixed-sequence fallback cascades (e.g., A20 methods)
-  mirror documented baseline behavior and are annotated line-by-line in the
-  source.
+  register handoff (%esi/%rsi = zeropage). The 2027-01-01 setup-debug
+  follow-up also includes the real-mode boolean-option scanner mirroring
+  `arch/x86/boot/cmdline.c:100-156` and the BIOS `putchar`/`puts` interface
+  needed by `arch/x86/boot/main.c:140-143`. These are bounded real-mode
+  interface routines, not a C backend. Early-serial option parsing and
+  payload-side console logic remain separate open work. Fixed-sequence
+  fallback cascades (e.g., A20 methods) mirror documented baseline behavior
+  and are annotated line-by-line in the source; no additional open-ended
+  logic may be added without revising this exception.
 - **Justification**:
   1. Stable rustc 1.99 has no 16-bit real-mode codegen; real mode is
      mandatory on the BIOS/SeaBIOS-linuxboot path (verified: QEMU `-kernel`
@@ -35,9 +40,12 @@ is part of the acceptance criteria.
      interrupt invocation, mode switches) — the "unavoidable external
      interfaces" category. The baseline itself splits this layer the same way
      (asm: header.S/pmjump.S/bioscall.S; logic: `-m16` C in main.c etc.).
-  3. All substantive logic (zeropage finalization, e820 validation/merging,
-     cmdline handling, console, MM, scheduling, ...) is Rust at 32/64-bit
-     above the mode switch; no baseline object code is linked or transpiled.
+  3. Payload-side substantive logic (zeropage finalization, e820
+     validation/merging, cmdline handling, console, MM, scheduling, ...) is
+     Rust at 32/64-bit above the mode switch. The setup-time boolean scanner
+     and BIOS character output are the narrow exception required because they
+     execute before that switch and stable rustc cannot generate 16-bit code;
+     no baseline object code is linked or transpiled.
 - **Review notes**: each stub reviewed against the corresponding baseline
   behavior contract documented in `docs/design/x86-boot-slice.md`; sizes
   tracked per milestone; register updated when milestones land.
@@ -53,6 +61,17 @@ is part of the acceptance criteria.
   `docs/evidence/mb2-diff-20261217/README.md`). Capture
   `tests/golden/ferrinux-mb2-boot.log`; DIFF-PASS report
   `docs/evidence/mb2-diff-20261217/report.txt`.
+  The 2027-01-01 `debug-early-console-final` follow-up adds the bounded
+  setup-time `debug` scanner and BIOS output routine. Its default-BIOS
+  quiet/parser differentials and image verification are recorded under
+  `docs/evidence/debug-early-console-final-20270101/`; earlier attempts are
+  retained in its `raw-attempts/` archive. The corrected parser preserves the
+  pinned callee-saved registers and `calll`/`retl` ABI; the earlier interrupted
+  and failed matrices are retained as unverified evidence; retry job
+  `bd62c8044fea` passed 20/20. Early-serial option handling, capture-dependent
+  stdio fragments, and full verbose-log parity remain open.
+  This is not a claim that the real-mode migration is Rust-only or that all
+  console behavior is complete.
 
 ## Inventory placeholders (to be filled as discovered)
 

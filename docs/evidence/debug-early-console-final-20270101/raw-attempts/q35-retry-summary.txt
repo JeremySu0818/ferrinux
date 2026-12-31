@@ -1,0 +1,35 @@
+Job bd62c8044fea: passed, exit 0; 20/20 checks DIFF-PASS; failed=0.
+Base b8de10971b678d331f5709c0bafeec0b29b1552e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image b02ae32264f27fad527e6ec456b3247b53512b4b4a9e5048eae4b03014669038
+Staged :100644 100644 41e50c31af8c9d9358d40ec544ed3ff09c97166c dcb5a5f957d430d083183adfc748e52a98362412 M	rust/arch/x86/boot/setup.S
+Attempts:
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=2 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+
+cmp-flag-2048-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-2048.log])
+cmp-flag-2048-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-2048-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-defconfig-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-2048.log])
+cmp-flag-2048-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-256.log])
+cmp-flag-256-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-256-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-256.log])
+cmp-flag-256-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-4096-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-4096.log])
+cmp-flag-4096-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-4096-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-4096.log])
+cmp-flag-4096-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-flag-512-check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-512.log])
+cmp-flag-512-check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-512-check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-debug-early-console-abi-20270101-retry/logs/flag-512.log])
+cmp-flag-512-check_zonemap.txt: VERDICT DIFF-PASS
+cmp-reg-2048.txt: VERDICT: DIFF-PASS
+cmp-reg-256.txt: VERDICT: DIFF-PASS
+cmp-reg-4096.txt: VERDICT: DIFF-PASS
+cmp-reg-512.txt: VERDICT: DIFF-PASS

@@ -38,3 +38,8 @@ diagnostic are verified separately on image `d52fbea4…`.
 
 Evidence: `docs/evidence/smp-locking/early-loglevel-20261231/` and
 `docs/evidence/smp-locking/dquot-notice-20261231/`.
+
+The separate setup-time BIOS `debug` producer is bounded in
+[live-setup-debug-console.md](live-setup-debug-console.md). Its default-BIOS
+quiet/parser results do not close the full loglevel/debug or enabled-early-serial
+gates above.

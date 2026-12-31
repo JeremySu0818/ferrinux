@@ -1,0 +1,16 @@
+Base b8de10971b678d331f5709c0bafeec0b29b1552e
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Image b02ae32264f27fad527e6ec456b3247b53512b4b4a9e5048eae4b03014669038
+Staged input :100644 100644 41e50c31af8c9d9358d40ec544ed3ff09c97166c dcb5a5f957d430d083183adfc748e52a98362412 M rust/arch/x86/boot/setup.S
+Unstaged rust/tools/tests changes: none
+
+Debug job d126b72fb4ec: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Debug raw log: workspace-abi.log.gz
+Debug raw log sha256: 9e053af117c79ee07c4e9e3c74302ca7efc0b2a4e711784d50ba6d7b46f8fcaf
+Debug driver: workspace-abi-driver.log
+
+Release job 7b16fb87f732: exit 0; 2628 passed; 0 failed; 0 ignored; 424 groups.
+Release command: cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Release raw log (archived): workspace-abi-release.log.gz
+Release raw log sha256 (uncompressed): bc1f8dfbb44dce0ad3e4c9ea5f87f534fbdd1deb9c937a74716f4ef1f7d24576
+Release archive sha256: 54a1c350a15ff9905933d94980bb44c207ed75a734e6ea636adaef9f72d9cc7f

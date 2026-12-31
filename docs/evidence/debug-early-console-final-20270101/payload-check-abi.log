@@ -1,0 +1,78 @@
+    Checking kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:106:17
+    |
+106 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:31763:26
+      |
+31763 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:39659:5
+      |
+39657 |     run_init();
+      |     ---------- any code following this expression is unreachable
+39658 |     // Unreachable: run_init diverges into user mode.
+39659 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+warning: function `get_gdtr` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42115:8
+      |
+42115 |     fn get_gdtr(out: *mut u8);
+      |        ^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `flush_tlb_one` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42117:8
+      |
+42117 |     fn flush_tlb_one(addr: u64);
+      |        ^^^^^^^^^^^^^
+
+warning: creating a shared reference to mutable static
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:3576:17
+     |
+3576 |         if *n < F7C_WHEEL_FIRED.len() {
+     |                 ^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+     |
+     = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+     = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+     = note: `#[warn(static_mut_refs)]` (part of `#[warn(rust_2024_compatibility)]`) on by default
+
+warning: direct cast of function item into an integer
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42589:38
+      |
+42589 |     wrmsr(0xc000_0082, syscall_entry as usize as u64);
+      |                                      ^^^^^^^^
+      |
+      = note: `#[warn(function_casts_as_integer)]` on by default
+help: first cast to a pointer `as *const ()`
+      |
+42589 |     wrmsr(0xc000_0082, syscall_entry as *const () as usize as u64);
+      |                                      ++++++++++++
+
+warning: creating a shared reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42806:56
+      |
+42806 |     let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
+      |                                                        ^^^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+      |
+      = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 8 warnings (run `cargo fix --bin "ferrinux-x86-64" -p kernel-x86-64` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s

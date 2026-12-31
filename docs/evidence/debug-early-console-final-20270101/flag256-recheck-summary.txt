@@ -1,0 +1,7 @@
+flag256-0.log: bytes=26820 lines=391 memory=1 completion=1
+flag256-1.log: bytes=26820 lines=391 memory=1 completion=1
+flag256-2.log: bytes=26820 lines=391 memory=1 completion=1
+check_cmdline_logbuf.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); [tests/golden/reference-m256-boot.log | /tmp/opencode/abi-flag256-recheck/flag256-0.log])
+check_meminfo.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); checks [1]-[4] both sides)
+check_rcu_window.txt: VERDICT: DIFF-PASS (0 hard-check failure(s); window [tests/golden/reference-m256-boot.log | /tmp/opencode/abi-flag256-recheck/flag256-0.log])
+check_zonemap.txt: VERDICT DIFF-PASS

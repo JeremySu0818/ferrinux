@@ -5,8 +5,10 @@
  * 16-bit real-mode codegen and the BIOS/SeaBIOS-linuxboot path requires
  * real-mode entry. Every sequence mirrors a documented baseline behavior
  * contract; baseline source paths are cited per routine. No baseline object
- * code is linked or transpiled. All substantive logic lives in Rust at
- * 32/64-bit above the mode switch (arch/x86/kernel/kernel-x86-64/).
+ * code is linked or transpiled. Payload-side substantive logic lives in Rust
+ * at 32/64-bit above the mode switch (arch/x86/kernel/kernel-x86-64/); the
+ * setup-time boolean scanner and BIOS early-console routines are the separately
+ * registered E-001 interface exception.
  *
  * Image layout (bzImage form; mirrors arch/x86/boot/setup.ld constraints):
  *   0x0000-0x01ee  sector-0 padding (disk-boot code is a later milestone;
@@ -292,6 +294,21 @@ start_of_setup:
 	movl	%eax, (%di)
 .Lold_cl_done:
 
+/* ---- console_init/debug puts (main.c:140-143) ----
+ * The default early console has no early-serial base under console=ttyS0:
+ * puts() still emits through the BIOS.  Keep this at the pinned setup position,
+ * before init_heap and the payload handoff.  The boolean scanner mirrors
+ * arch/x86/boot/cmdline.c, including its consumed-character state transitions.
+ * Early-serial option parsing is a separate, still-open boot-console gate. */
+	movl	zp_boot_params + ZP_CMD_LINE_PTR, %eax
+	movl	$msg_debug_option, %edx
+	calll	boot_find_option_bool
+	testl	%eax, %eax
+	jz	.Learly_debug_done
+	movw	$msg_early_debug, %si
+	call	early_puts
+.Learly_debug_done:
+
 /* ---- init_heap bookkeeping (main.c:118-131) ----
  * heap_end = CAN_USE_HEAP ? min(heap_end_ptr + 0x200, sp_at_call - STACK_SIZE)
  *                          : _end.  M-B.1 does not allocate from the heap;
@@ -551,6 +568,167 @@ puts_teletype:
 .Lpt_done:
 	popw	%bx
 	popw	%ax
+	ret
+
+/* =====================================================================
+ * boot_find_option_bool — arch/x86/boot/cmdline.c:100-156
+ * Input: %eax = low 32-bit boot_params.hdr.cmd_line_ptr,
+ *        %edx = DS:option NUL-terminated string.
+ * Output: %eax = one-based word position, zero for no match, or -1 for
+ *         the wrapper's inaccessible/NULL command-line result.  The C
+ *         caller tests the result for nonzero, so -1 takes the puts leg.
+ *         Callee-saved general registers and the 32-bit call/return ABI are
+ *         preserved as in the pinned C routine. FS is left at the command-line
+ *         segment, matching the pinned parser side effect.
+ * ===================================================================== */
+boot_find_option_bool:
+	testl	%eax, %eax
+	jz	.Lbool_inaccessible
+	cmpl	$0x100000, %eax
+	jae	.Lbool_inaccessible
+	pushl	%ebp
+	pushl	%edi
+	pushl	%esi
+	pushl	%ebx
+	movl	%eax, %ecx
+	shrl	$4, %ecx
+	movw	%cx, %fs		/* set_fs(cmdline_ptr >> 4) */
+	movl	%eax, %edi
+	andl	$0xf, %edi		/* cptr = cmdline_ptr & 0xf */
+	movl	%edx, %esi		/* original option pointer */
+	xorl	%ecx, %ecx		/* state = st_wordstart */
+	xorl	%ebx, %ebx		/* pos = 0 */
+.Lbool_loop:
+	cmpl	$0x10000, %edi
+	jae	.Lbool_not_found
+	incl	%edi			/* cptr++ */
+	incl	%ebx			/* pos++ */
+	movb	%fs:(%di), %al
+
+	cmpl	$0, %ecx
+	je	.Lbool_wordstart
+	cmpl	$1, %ecx
+	je	.Lbool_wordcmp
+	jmp	.Lbool_wordskip
+
+.Lbool_wordstart:
+	testb	%al, %al
+	jz	.Lbool_not_found
+	cmpb	$0x20, %al
+	jbe	.Lbool_loop		/* myisspace(c): c <= ' ' */
+	movl	$1, %ecx		/* state = st_wordcmp */
+	movl	%edx, %esi		/* opptr = option */
+	movl	%ebx, %ebp		/* wstart = pos */
+	/* fall through to st_wordcmp */
+.Lbool_wordcmp:
+	movb	(%si), %ah
+	testb	%ah, %ah
+	jz	.Lbool_option_done
+	/* option still has a character */
+	testb	%al, %al
+	jz	.Lbool_not_found
+	incl	%esi			/* *opptr++ happens on either comparison */
+	cmpb	%ah, %al
+	je	.Lbool_loop
+	movl	$2, %ecx		/* state = st_wordskip; no same-byte fallthrough */
+	jmp	.Lbool_loop
+
+.Lbool_option_done:
+	/* The option is exhausted; only a delimiter or NUL completes a word. */
+	testb	%al, %al
+	jz	.Lbool_found
+	cmpb	$0x20, %al
+	jbe	.Lbool_found
+	movl	$2, %ecx
+	jmp	.Lbool_loop
+
+.Lbool_wordskip:
+	testb	%al, %al
+	jz	.Lbool_not_found
+	cmpb	$0x20, %al
+	jbe	.Lbool_wordstart_state
+	jmp	.Lbool_loop
+.Lbool_wordstart_state:
+	xorl	%ecx, %ecx
+	jmp	.Lbool_loop
+
+.Lbool_found:
+	movl	%ebp, %ebx		/* return wstart */
+	jmp	.Lbool_out
+.Lbool_not_found:
+	xorl	%ebx, %ebx
+.Lbool_out:
+	movl	%ebx, %eax
+	popl	%ebx
+	popl	%esi
+	popl	%edi
+	popl	%ebp
+	retl
+.Lbool_inaccessible:
+	movl	$-1, %eax
+	retl
+
+/* =====================================================================
+ * early_puts/early_putchar — arch/x86/boot/tty.c:28-65
+ * %ds:%si = NUL-terminated string.  BIOS teletype uses page 7 and one
+ * character, and putchar maps LF to CR followed by LF.  Save the complete
+ * general/segment state around int 10h just as the pinned intcall glove box
+ * does; early_puts can therefore keep its string pointer in %si.
+ * ===================================================================== */
+early_puts:
+	pushw	%si
+.Learly_puts_loop:
+	movb	(%si), %al
+	testb	%al, %al
+	jz	.Learly_puts_done
+	call	early_putchar
+	incw	%si
+	jmp	.Learly_puts_loop
+.Learly_puts_done:
+	popw	%si
+	ret
+
+early_putchar:
+	cmpb	$10, %al
+	jne	.Learly_bios
+	pushw	%ax
+	movb	$13, %al
+	call	early_putchar
+	popw	%ax
+.Learly_bios:
+	pushfl
+	pushw	%ax
+	pushw	%bx
+	pushw	%cx
+	pushw	%dx
+	pushw	%si
+	pushw	%di
+	pushw	%bp
+	pushw	%ds
+	pushw	%es
+	pushw	%fs
+	pushw	%gs
+	movw	%sp, %bp		/* BP is a valid 16-bit stack base */
+	bios_zero
+	movzbl	20(%bp), %eax		/* saved input AL = character */
+	xorl	%ebp, %ebp
+	movw	$7, %bx			/* bios_putchar: page 7 */
+	movw	$1, %cx			/* one character */
+	movb	$0x0e, %ah
+	stc				/* initregs: input EFLAGS_CF */
+	int	$0x10
+	popw	%gs
+	popw	%fs
+	popw	%es
+	popw	%ds
+	popw	%bp
+	popw	%di
+	popw	%si
+	popw	%dx
+	popw	%cx
+	popw	%bx
+	popw	%ax
+	popfl
 	ret
 
 /* =====================================================================
@@ -1030,6 +1208,10 @@ msg_a20_failed:
 	.asciz	"A20 gate not responding, unable to boot...\n"	/* pm.c:40 */
 msg_setup_corrupt:
 	.asciz	"No setup signature found...\n"			/* header.S:618-619 */
+msg_debug_option:
+	.asciz	"debug"					/* main.c:142 */
+msg_early_debug:
+	.asciz	"early console in setup code\n"			/* main.c:143 */
 
 /* kernel version string (format mirrors version.c: UTS_RELEASE " (" BY "@"
  * HOST ") " UTS_VERSION; consumed only by ancient loadlin-1.5 via the

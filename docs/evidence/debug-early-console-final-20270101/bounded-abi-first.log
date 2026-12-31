@@ -1,0 +1,2 @@
+ABI-BOUNDED-PASS: all quiet/parser cases match in both modes; setup presence and completion match
+OPEN: verbose full-log parity and enabled early-serial output are not claimed

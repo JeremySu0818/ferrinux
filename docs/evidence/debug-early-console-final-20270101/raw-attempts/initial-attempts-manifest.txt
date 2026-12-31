@@ -1,0 +1,2 @@
+archive=initial-attempts.tar.gz sha256=459acc2692f568af23a9948acc1cb203ef1aed93314484ef2415ad4b26cb17e1
+initial-attempts.tar.gz sha256=459acc2692f568af23a9948acc1cb203ef1aed93314484ef2415ad4b26cb17e1

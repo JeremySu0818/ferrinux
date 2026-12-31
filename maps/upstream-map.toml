@@ -285,6 +285,14 @@ status = "implemented"
 evidence = ["docs/design/x86-boot-slice.md", "docs/exceptions.md"]
 
 [[unit]]
+id = "boot-debug-console"
+desc = "Bounded setup-time debug boolean scan and BIOS early-console output"
+upstream = ["arch/x86/boot/main.c:133-178 (console_init and exact debug puts at :140-143)", "arch/x86/boot/cmdline.c:94-156 (__cmdline_find_option_bool state machine)", "arch/x86/boot/boot.h:246-267 (command-line wrapper and inaccessible/NULL result)", "arch/x86/boot/tty.c:28-65 (BIOS putchar/puts and CR-before-LF)"]
+rust = ["rust/arch/x86/boot/setup.S (start_of_setup debug call; boot_find_option_bool; early_puts/early_putchar)"]
+status = "partial-model (default BIOS debug token and parser behavior verified on Q35; enabled early-serial options, compressed-stub console, full verbose log parity, and Rust-only real-mode migration remain open)"
+evidence = ["docs/evidence/debug-early-console-final-20270101/", "dist/build-record-debug-early-console-abi-20270101.json"]
+
+[[unit]]
 id = "crate-decompress-boot"
 desc = "compressed-layout boot stub (standalone crate; head + startup32/64 + decompress invoke; piggy_gen generated)"
 upstream = ["rust/arch/x86/boot/compressed/head_64.S", "rust/arch/x86/boot/compressed/mkpiggy.c", "rust/arch/x86/boot/compressed/misc.c (decompress path)"]
