@@ -1,0 +1,23 @@
+{
+  "id": "e3b784c2eff4",
+  "state": "failed",
+  "started": 1798693280.5618463,
+  "head": "dc9fdc0443cca8717f12e45ada2a371bdb423fb6",
+  "snapshot": "live",
+  "why": "Probe pinned PCI resource command error",
+  "work": "Prepare the pass-0 resource claim gdb probe while the reference VM is stopped",
+  "resume": "Inspect whether the forced command error reaches pci_claim_resource and preserve the raw evidence",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/pci-alloc-reference-qemu bash tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag pci-alloc-reference --timeout 60 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/pci-alloc-reference-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1681308,
+  "exit": 4,
+  "ended": 1798693312.3382595,
+  "delivered_at": 1798693312.4578643
+}

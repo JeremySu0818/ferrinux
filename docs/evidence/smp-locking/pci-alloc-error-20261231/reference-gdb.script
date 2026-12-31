@@ -1,0 +1,32 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+set $alloc = 0
+set $command_done = 0
+break *0xffffffff824239f0 if *(unsigned int*)($rdi + 0x38) == 0x10 && $esi == 0
+commands
+  silent
+  printf "PCI_ALLOC_DEV_ENTER devfn=0x10 pass=0\n"
+  set $alloc = 1
+  continue
+end
+break *0xffffffff81945e80 if $alloc && !$command_done && $esi == 0x10 && $edx == 0x04
+commands
+  silent
+  printf "PCI_ALLOC_COMMAND_READ forced-error\n"
+  set $command_done = 1
+  set *(unsigned short*)$rcx = 0xffff
+  set $pc = *(unsigned long*)$rsp
+  set $rsp = $rsp + 8
+  set $rax = 0x86
+  continue
+end
+break *0xffffffff8195a170 if $alloc && $command_done
+commands
+  silent
+  printf "PCI_CLAIM_CALLED idx=%d\n", $esi
+  kill
+end
+continue

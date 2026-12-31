@@ -1,0 +1,29 @@
+{
+  "verdict": "DIFF-PASS for pinned resource command error and host ROM error responses",
+  "reference": {
+    "kind": "pinned Linux v7.3.9 Q35 gdb fault injection",
+    "log": "reference-gdb.log",
+    "script": "reference-gdb.script",
+    "command_read_error": true,
+    "claim_called": true,
+    "claim_index": 0
+  },
+  "rust": {
+    "kind": "host regression through pcibios_allocate_dev_resources with Conf2 write observation",
+    "before_log": "before.log",
+    "after_log": "after.log",
+    "normal": {"bar_start": 0, "bar_end": 4095, "unset": true, "rom_cleared": true, "writes": ["0x0"]},
+    "command_error": {"bar_start": 0, "bar_end": 4095, "unset": true, "rom_cleared": true, "writes": ["0x0"]},
+    "rom_error": {"bar_start": 0, "bar_end": 0, "unset": false, "rom_cleared": true, "writes": ["0xfffffffe"]},
+    "before_command_error": {"bar_start": 4293918720, "bar_end": 4293922815, "unset": false, "rom_cleared": true, "writes": ["0x0"]},
+    "before_rom_error": {"bar_start": 0, "bar_end": 0, "unset": false, "rom_cleared": true, "writes": []}
+  },
+  "image_sha256": "44c5f8a69e2584dc987209021a516931b2dc38fa57bf2d4486f20be325a6e089",
+  "workspace_job": "8fe6ce9bb5f6",
+  "workspace_passed": 2486,
+  "workspace_groups": 409,
+  "matrix_job": "08885810510c",
+  "matrix_passed": 20,
+  "matrix_retries": 0,
+  "scope": "The pinned command-error claim and the Rust command/ROM error paths are covered. The normal golden boot has no live ROM-enabled allocation producer; no live-ROM differential or general PCI parity is claimed."
+}

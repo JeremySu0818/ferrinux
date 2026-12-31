@@ -1,0 +1,23 @@
+{
+  "id": "8fe6ce9bb5f6",
+  "state": "passed",
+  "started": 1798693324.4292727,
+  "head": "dc9fdc0443cca8717f12e45ada2a371bdb423fb6",
+  "snapshot": "live",
+  "why": "Run PCI resource error workspace gate",
+  "work": "Prepare the resource differential record while the workspace runs",
+  "resume": "Inspect workspace exit, raw counts, retries, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/pci-alloc-error-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/pci-alloc-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1682779,
+  "exit": 0,
+  "ended": 1798693333.7031744,
+  "delivered_at": 1798693333.8098145
+}

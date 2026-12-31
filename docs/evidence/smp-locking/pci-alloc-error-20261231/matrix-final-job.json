@@ -1,0 +1,23 @@
+{
+  "id": "08885810510c",
+  "state": "passed",
+  "started": 1798693356.294934,
+  "head": "dc9fdc0443cca8717f12e45ada2a371bdb423fb6",
+  "snapshot": "live",
+  "why": "Run PCI resource error Q35 matrix",
+  "work": "Prepare the final resource evidence and inventory while the matrix runs",
+  "resume": "Inspect matrix exit, raw logs, retries, comparisons, and final image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-pci-alloc-error-20261231-qemu bash tools/tests/run_matrix.sh pci-alloc-error-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/pci-alloc-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1687068,
+  "exit": 0,
+  "ended": 1798693371.363288,
+  "delivered_at": 1798693371.5533798
+}

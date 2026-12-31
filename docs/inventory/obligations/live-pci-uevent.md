@@ -58,8 +58,14 @@ regression observes the same write and shadow transition. Workspace job
 passed 20/20 with no retries. Evidence:
 `docs/evidence/smp-locking/pci-video-error-20261231/`.
 
-Still open: bridge/CardBus/IOV and other header-specific ID paths, the
-`pcibios_allocate_dev_resources` command/ROM read-error variant, other
+Resource-allocation follow-up: `pcibios_allocate_dev_resources` now uses the
+wrapper's command error response for pass selection and performs the pass-0 ROM
+read/modify/write after a ROM read error. The pinned probe reached BAR 0's claim;
+the Rust regression observes the same claim transition and ROM write. Workspace
+job `8fe6ce9bb5f6` passed 2,486 tests, and final Q35 matrix job `08885810510c`
+passed 20/20 with no retries. Evidence: `docs/evidence/smp-locking/pci-alloc-error-20261231/`.
+
+Still open: bridge/CardBus/IOV and other header-specific ID paths, other
 configuration-read error variants, CPU/auxiliary and multi-ID
 ACPI/OF MODALIAS,
 devt/DEVTYPE/class/device-type variables, sysfs uevent show/store and

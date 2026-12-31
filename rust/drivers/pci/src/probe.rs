@@ -2522,8 +2522,10 @@ pub fn pcibios_allocate_dev_resources(
     devfn: u8,
     pass: usize,
 ) {
-    let (rc, command) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
-    let command = if rc == 0 { command as u16 } else { 0 };
+    let (_, command) = cfg_read(t, io, bus as u32, devfn as u32, PCI_COMMAND as u32, 2);
+    // pcibios_allocate_dev_resources ignores the command read result; the
+    // wrapper's error response leaves both decode enables set.
+    let command = command as u16;
     for idx in 0..=PCI_STD_RESOURCE_END {
         let r = o.devs[slot_i].res[idx];
         if r.rid == RNIL {
@@ -2570,18 +2572,18 @@ pub fn pcibios_allocate_dev_resources(
             }
             let rom_reg = o.devs[slot_i].rom_base_reg;
             if rom_reg != 0 {
-                let (rc, reg) = cfg_read(t, io, bus as u32, devfn as u32, rom_reg as u32, 4);
-                if rc == 0 {
-                    cfg_write(
-                        t,
-                        io,
-                        bus as u32,
-                        devfn as u32,
-                        rom_reg as u32,
-                        4,
-                        reg & !PCI_ROM_ADDRESS_ENABLE,
-                    );
-                }
+                let (_, reg) = cfg_read(t, io, bus as u32, devfn as u32, rom_reg as u32, 4);
+                // The pinned pass-0 ROM turn-off ignores the read result and
+                // always writes the cleared-enable value.
+                cfg_write(
+                    t,
+                    io,
+                    bus as u32,
+                    devfn as u32,
+                    rom_reg as u32,
+                    4,
+                    reg & !PCI_ROM_ADDRESS_ENABLE,
+                );
             }
         }
     }
@@ -2834,6 +2836,110 @@ mod tests {
                 (true, Vec::from([0]), 1),
                 (true, Vec::from([0]), 1),
                 (true, Vec::from([0xffff_fffe]), 1),
+            )
+        );
+    }
+
+    std::thread_local! {
+        static ALLOC_WRITES: RefCell<Vec<u32>> = RefCell::new(Vec::new());
+    }
+
+    fn alloc_in(port: u16, len: u8) -> u32 {
+        match (port, len) {
+            (0xc104, 2) => 0x0007,
+            (0xc130, 4) => 0x0000_0001,
+            _ => 0,
+        }
+    }
+
+    fn alloc_out(port: u16, _len: u8, value: u32) {
+        if port == 0xc130 {
+            ALLOC_WRITES.with(|writes| writes.borrow_mut().push(value));
+        }
+    }
+
+    fn alloc_setup(with_bar: bool) -> (PciObjects, PciTable, ResourceTree) {
+        let mut tree = ResourceTree::NEW;
+        let mut device = PCIDEV_ZERO;
+        device.used = true;
+        device.devfn = 0x08;
+        device.vendor = 0x1234;
+        device.device = 0x1111;
+        device.class = 0x030000;
+        device.rom_base_reg = PCI_ROM_ADDRESS;
+        device.name[..12].copy_from_slice(b"0000:00:01.0");
+        device.name_len = 12;
+        if with_bar {
+            let flags = resource::IORESOURCE_MEM | resource::IORESOURCE_SIZEALIGN;
+            let rid = tree.new_resource(0xfff0_0000, 0xfff0_0fff, b"bar", flags, 0);
+            device.res[0] = DevRes {
+                rid,
+                flags,
+                start: 0xfff0_0000,
+                end: 0xfff0_0fff,
+            };
+        }
+        let rom_flags = resource::IORESOURCE_MEM
+            | resource::IORESOURCE_SIZEALIGN
+            | resource::IORESOURCE_ROM_ENABLE;
+        let rom_rid = tree.new_resource(0xfebc_0000, 0xfebc_ffff, b"rom", rom_flags, 0);
+        device.res[PCI_ROM_RESOURCE] = DevRes {
+            rid: rom_rid,
+            flags: rom_flags,
+            start: 0xfebc_0000,
+            end: 0xfebc_ffff,
+        };
+        let mut objects = PciObjects::NEW;
+        objects.devs[0] = device;
+        objects.ndev = 1;
+        objects.dev_order[0] = 0;
+        let mut table = PciTable::NEW;
+        table.raw_pci_ops = RawOps::Conf2;
+        (objects, table, tree)
+    }
+
+    fn run_alloc_case(
+        fault: Option<(u32, u8)>,
+        with_bar: bool,
+    ) -> (u64, u64, bool, bool, Vec<u32>) {
+        ALLOC_WRITES.with(|writes| writes.borrow_mut().clear());
+        FAIL_READ.with(|cell| cell.set(fault.unwrap_or((u32::MAX, 0))));
+        let (mut objects, mut table, mut tree) = alloc_setup(with_bar);
+        let io = PciIo {
+            rin: alloc_in,
+            rout: alloc_out,
+        };
+        pcibios_allocate_dev_resources(&mut objects, &mut table, &mut tree, &io, 0, 0, 0x08, 0);
+        FAIL_READ.with(|cell| cell.set((u32::MAX, 0)));
+        let bar = objects.devs[0].res[0];
+        let rom = objects.devs[0].res[PCI_ROM_RESOURCE];
+        let unset = bar.flags & resource::IORESOURCE_UNSET != 0
+            || tree
+                .slot(bar.rid)
+                .is_some_and(|slot| slot.flags & resource::IORESOURCE_UNSET != 0);
+        let rom_cleared = rom.flags & resource::IORESOURCE_ROM_ENABLE == 0
+            && tree
+                .slot(rom.rid)
+                .is_some_and(|slot| slot.flags & resource::IORESOURCE_ROM_ENABLE == 0);
+        let writes = ALLOC_WRITES.with(|writes| writes.borrow().clone());
+        if with_bar {
+            (bar.start, bar.end, unset, rom_cleared, writes)
+        } else {
+            (0, 0, false, rom_cleared, writes)
+        }
+    }
+
+    #[test]
+    fn resource_allocation_preserves_command_and_rom_error_responses() {
+        let normal = run_alloc_case(None, true);
+        let command = run_alloc_case(Some((u32::from(PCI_COMMAND), 2)), true);
+        let rom = run_alloc_case(Some((u32::from(PCI_ROM_ADDRESS), 4)), false);
+        assert_eq!(
+            (normal, command, rom),
+            (
+                (0, 0xfff, true, true, Vec::from([0])),
+                (0, 0xfff, true, true, Vec::from([0])),
+                (0, 0, false, true, Vec::from([0xffff_fffe])),
             )
         );
     }

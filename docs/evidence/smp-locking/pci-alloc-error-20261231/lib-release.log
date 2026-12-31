@@ -1,0 +1,14 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Finished `release` profile [optimized] target(s) in 2.98s
+     Running unittests src/lib.rs (target/release/deps/pci-e960f40c85398ec3)
+
+running 4 tests
+test probe::tests::capability_read_errors_preserve_error_response_walk ... ok
+test probe::tests::command_read_error_preserves_decode_restore_writes ... ok
+test probe::tests::video_fixup_preserves_command_and_rom_error_responses ... ok
+test probe::tests::resource_allocation_preserves_command_and_rom_error_responses ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
