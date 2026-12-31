@@ -9,6 +9,12 @@ bounded NPROC `getrlimit`. It passes `xtask verify`, workspace 2478 tests (job
 `5d90d795388a`), and Q35 matrix 20/20 (job `0348e1744672`). Exact probe is a
 DIFF-FAIL: reference 7881 versus Rust 8030; cross-image reservation geometry is
 unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`.
+Runtime mutation follow-up `ef69b96b…` adds current/max pairs and current-init
+`setrlimit`/`prlimit64`. Workspace job `68fa78cc773b` passed 2,483 tests;
+final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. All 31
+post-initial transition lines match, while the initial `7881`/`8030`
+geometry DIFF-FAIL remains open. Evidence:
+`docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 Earlier credential/route units remain partial: setregid `bc6feb26…`, setreuid
 `13776c26…`, route/deferred `5b36a0fb…`, RAR0 `49681702…`. Open: user

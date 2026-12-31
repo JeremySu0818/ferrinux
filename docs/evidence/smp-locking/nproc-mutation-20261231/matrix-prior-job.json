@@ -1,0 +1,23 @@
+{
+  "id": "47cfa5bcb804",
+  "state": "passed",
+  "started": 1798689819.9401517,
+  "head": "1f1ab7debb812d3900f46d5490fd856d130f2997",
+  "snapshot": "live",
+  "why": "Run NPROC mutation Q35 matrix",
+  "work": "Complete mutation evidence and inventory updates while the matrix runs",
+  "resume": "Inspect all matrix results, retries, and image identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/matrix-nproc-mutation-20261231-qemu bash tools/tests/run_matrix.sh nproc-mutation-20261231 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/nproc-mutation-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1550175,
+  "exit": 0,
+  "ended": 1798690015.2598422,
+  "delivered_at": 1798690015.4421277
+}

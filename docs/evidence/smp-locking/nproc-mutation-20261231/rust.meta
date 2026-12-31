@@ -1,0 +1,9 @@
+# qemu: QEMU emulator version 11.1.4
+# kernel: /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin (ef69b96b97663a41718511f0bd9a3d1e6f5016fd8c8421b4d0000c3e103fa005)
+# initramfs: /tmp/opencode/nproc-mutation-initramfs.cpio.gz
+# machine=q35 cpu=qemu64 mem=2048M smp=4
+# append: console=ttyS0 panic=-1 nokaslr
+# marker: MUT:done
+# extra: 
+# qemu_exit=99 timeout=60s
+# date_utc: 2026-12-31T04:07:27+00:00

@@ -16,6 +16,28 @@ impl SyscallSink for Sink {
         }
     }
 
+    fn setrlimit(&mut self, resource: u32, _new: *const u8) -> i64 {
+        if resource >= RLIM_NLIMITS {
+            -(EINVAL as i64)
+        } else if resource == RLIMIT_NPROC {
+            0
+        } else {
+            -(ENOSYS as i64)
+        }
+    }
+
+    fn prlimit64(&mut self, pid: i32, resource: u32, _new: *const u8, _old: *mut u8) -> i64 {
+        if resource >= RLIM_NLIMITS {
+            -(EINVAL as i64)
+        } else if resource != RLIMIT_NPROC {
+            -(ENOSYS as i64)
+        } else if pid != 0 && pid != 1 {
+            -(ESRCH as i64)
+        } else {
+            0
+        }
+    }
+
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested")
     }
@@ -75,5 +97,67 @@ fn user_copy_fault_is_returned() {
     assert_eq!(
         dispatch_get(RLIMIT_NPROC, &mut output, true),
         -(EFAULT as i64)
+    );
+}
+
+#[test]
+fn mutation_syscalls_route_resource_and_pid_checks() {
+    let mut output = [0u8; 16];
+    let mut old = [0u8; 16];
+    let mut sink = Sink;
+    let mut iopl_out = u32::MAX;
+    assert_eq!(
+        dispatch(
+            SYS_SETRLIMIT,
+            [RLIMIT_NPROC as u64, output.as_mut_ptr() as u64, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+    assert_eq!(
+        dispatch(
+            SYS_SETRLIMIT,
+            [RLIM_NLIMITS as u64, output.as_mut_ptr() as u64, 0, 0, 0, 0],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(EINVAL as i64)
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [
+                0,
+                RLIMIT_NPROC as u64,
+                output.as_mut_ptr() as u64,
+                old.as_mut_ptr() as u64,
+                0,
+                0
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        0
+    );
+    assert_eq!(
+        dispatch(
+            SYS_PRLIMIT64,
+            [
+                2,
+                RLIMIT_NPROC as u64,
+                output.as_mut_ptr() as u64,
+                old.as_mut_ptr() as u64,
+                0,
+                0
+            ],
+            &mut sink,
+            &mut |_, _| {},
+            &mut iopl_out,
+        ),
+        -(ESRCH as i64)
     );
 }

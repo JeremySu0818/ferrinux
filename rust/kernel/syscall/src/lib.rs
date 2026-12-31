@@ -32,6 +32,7 @@ pub const EINVAL: i32 = 22;
 pub const EBADF: i32 = 9;
 pub const EFAULT: i32 = 14;
 pub const ENOSYS: i32 = 38;
+pub const ESRCH: i32 = 3;
 pub const EPERM: i32 = 1;
 pub const ENOMEM: i32 = 12;
 pub const EAGAIN: i32 = 11;
@@ -61,8 +62,11 @@ pub const SYS_SETGID: u64 = 106;
 pub const SYS_SETRESUID: u64 = 117;
 pub const SYS_GETRESUID: u64 = 118;
 pub const SYS_GETRLIMIT: u64 = 97;
+pub const SYS_SETRLIMIT: u64 = 160;
+pub const SYS_PRLIMIT64: u64 = 302;
 pub const RLIMIT_NPROC: u32 = 6;
 pub const RLIM_NLIMITS: u32 = 16;
+pub const RLIM_INFINITY: u64 = u64::MAX;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
 pub const SYS_SETREUID: u64 = 113;
@@ -225,6 +229,16 @@ pub trait SyscallSink {
         Err(-(ENOSYS as i64))
     }
 
+    /// Set one resource limit from a native user `rlimit` pointer.
+    fn setrlimit(&mut self, _resource: u32, _new: *const u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+
+    /// Get and optionally set one resource limit through `prlimit64` pointers.
+    fn prlimit64(&mut self, _pid: i32, _resource: u32, _new: *const u8, _old: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+
     /// Current real/effective IDs supplied by the task credential producer.
     /// Defaults preserve the init-only host fixtures; the payload overrides them.
     fn uid(&self) -> u32 {
@@ -384,6 +398,13 @@ pub fn dispatch_with_fallible_user_write(
                 Err(error) => error,
             }
         }
+        SYS_SETRLIMIT => sink.setrlimit(args[0] as u32, args[1] as *const u8),
+        SYS_PRLIMIT64 => sink.prlimit64(
+            args[0] as i32,
+            args[1] as u32,
+            args[2] as *const u8,
+            args[3] as *mut u8,
+        ),
         SYS_GETUID => sink.uid() as i64,
         SYS_GETGID => sink.gid() as i64,
         // The init task has no parent.

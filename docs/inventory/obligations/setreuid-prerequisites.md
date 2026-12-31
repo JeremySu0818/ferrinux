@@ -73,11 +73,18 @@ Exact reference NPROC parity remains unresolved. The exact-image probe reports
 across the tested memory sizes and tracks the replacement image's different
 reservation geometry. No synthetic reservation or hard-coded reference value is
 used to hide it. A bounded `getrlimit` path exposes the existing task producer;
-other resources remain unimplemented, and runtime NPROC/sysctl mutation,
-user namespaces, general LSM/audit, and full SMP parity remain open.
+other resources remain unimplemented. A runtime mutation follow-up on image
+`ef69b96b…` adds separate current/maximum fields and current-init-task
+`setrlimit`/`prlimit64` support. Workspace job `68fa78cc773b` passed 2,483 tests
+and final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. Its
+31-line post-initial mutation differential matches, including old-value readback,
+invalid input, post-commit `EFAULT`, and unprivileged denial; the initial geometry
+mismatch remains open. Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
+User namespaces, general LSM/audit, other runtime NPROC/sysctl resources/PIDs,
+and full SMP parity remain open.
 
 User-namespace creation and ID mapping, credential-slab allocation, general
-LSM/audit hooks, runtime NPROC/sysctl mutation, securebits/keep-caps producers
+LSM/audit hooks, other runtime NPROC/sysctl resources/PIDs, securebits/keep-caps producers
 beyond the tested helper, exec credential changes, general user-memory mappings,
 and full RCU/IRQ/online/SMP parity remain open. The active dependency rows
 `task`, `policy`, `dispatch`, `irq`, and `smp` remain `recheck`.

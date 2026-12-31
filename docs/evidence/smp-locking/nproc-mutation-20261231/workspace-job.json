@@ -1,0 +1,23 @@
+{
+  "id": "6a53c27b5546",
+  "state": "passed",
+  "started": 1798689816.7325366,
+  "head": "1f1ab7debb812d3900f46d5490fd856d130f2997",
+  "snapshot": "live",
+  "why": "Run NPROC mutation workspace gate",
+  "work": "Review mutation ownership, user-copy ordering, and the preserved initial geometry mismatch",
+  "resume": "Inspect workspace exit, raw log, counts, and staged input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/nproc-mutation-20261231/workspace.log.gz",
+  "log": "/tmp/opencode/nproc-mutation-workspace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d37eb2461ffe7lVsD6Wbyfptfd"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1541114,
+  "exit": 0,
+  "ended": 1798689830.1605303,
+  "delivered_at": 1798689830.2828953
+}

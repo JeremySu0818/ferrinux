@@ -1,0 +1,14 @@
+{
+  "verdict": "DIFF-PASS with initial geometry mismatch recorded separately",
+  "normalized_transition_lines": 31,
+  "transition_equal": true,
+  "initial_reference_nproc": 7881,
+  "initial_rust_nproc": 8030,
+  "reference_log": "/tmp/opencode/nproc-mutation-final-reference-qemu/nproc-mutation-final-reference-20261231T040725Z.log",
+  "rust_log": "/tmp/opencode/nproc-mutation-final-rust-qemu/nproc-mutation-final-rust-20261231T040725Z.log",
+  "reference_sha256": "18a3526755b598f9b5c2ef7177f0333794742fff7a4b95c38a5cdd5c865cf6ac",
+  "rust_sha256": "e2d12f0eaa5afb373fc757c1fb48ed5e89f840b885f2bc44062fcdb90c35476f",
+  "image_sha256": "ef69b96b97663a41718511f0bd9a3d1e6f5016fd8c8421b4d0000c3e103fa005",
+  "initramfs_sha256": "e3e0526dc40c9b075344bfdd625c566aa6f32117dcb97a458942a2e3013c04d8",
+  "note": "All transitions after the initial getrlimit match, including old-value readback, invalid input, unsupported PID/resource, post-commit EFAULT, unprivileged denial, lowering, and restoration. The initial value mismatch remains an open cross-image geometry obligation."
+}

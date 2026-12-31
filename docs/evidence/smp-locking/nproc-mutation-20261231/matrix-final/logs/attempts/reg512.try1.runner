@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/matrix-nproc-mutation-final-20261231-qemu/mxb-nproc-mutation-final-20261231-reg512-20261231T040726Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

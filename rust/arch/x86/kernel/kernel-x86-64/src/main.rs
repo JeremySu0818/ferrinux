@@ -38382,6 +38382,40 @@ fn f_setgid(gid: u32) -> i64 {
 
 /// Syscall dispatch sink: fd 1/2 writes go through the
 /// normal printk record path; reboot exits QEMU.
+fn read_user_rlimit(ptr: *const u8) -> Result<(u64, u64), i64> {
+    if ptr.is_null() || !init_user_range(ptr as usize, 16) {
+        return Err(-(kernel_syscall::EFAULT as i64));
+    }
+    // SAFETY: the complete native pair was validated above and may be
+    // unaligned; the init task is the only active user task.
+    let current = unsafe { ptr.cast::<u64>().read_unaligned() };
+    let maximum = unsafe { ptr.add(8).cast::<u64>().read_unaligned() };
+    Ok((current, maximum))
+}
+
+fn write_user_rlimit(ptr: *mut u8, current: u64, maximum: u64) -> i64 {
+    if ptr.is_null() || !init_user_range(ptr as usize, 16) {
+        return -(kernel_syscall::EFAULT as i64);
+    }
+    // SAFETY: the complete destination was validated above and may be
+    // unaligned.  The two writes are the native little-endian rlimit pair.
+    unsafe {
+        ptr.cast::<u64>().write_unaligned(current);
+        ptr.add(8).cast::<u64>().write_unaligned(maximum);
+    }
+    0
+}
+
+fn nproc_credential_error(error: task::CredentialError) -> i64 {
+    match error {
+        task::CredentialError::InvalidId => -(kernel_syscall::EINVAL as i64),
+        task::CredentialError::PermissionDenied => -(kernel_syscall::EPERM as i64),
+        task::CredentialError::OutOfMemory => -(kernel_syscall::ENOMEM as i64),
+        task::CredentialError::Security(code) => code as i64,
+        _ => -(kernel_syscall::EAGAIN as i64),
+    }
+}
+
 struct InitSyscallSink;
 
 use arch_x86_mm::{access_ok, init_user_range, INIT_ELF_PMD, INIT_STACK_PMD};
@@ -39655,12 +39689,80 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             return Err(-(kernel_syscall::ENOSYS as i64));
         }
         let task = task::try_current().map_err(|_| -(kernel_syscall::EAGAIN as i64))?;
-        let maximum = task
-            .rlimit_nproc()
+        let (current, maximum) = task
+            .rlimit_nproc_pair()
             .ok_or(-(kernel_syscall::EAGAIN as i64))?;
-        // fork_init initializes both fields to max_threads/2.  No setrlimit
-        // producer exists yet, so this is the complete current task state.
-        Ok([maximum, maximum])
+        Ok([current, maximum])
+    }
+
+    fn setrlimit(&mut self, resource: u32, new: *const u8) -> i64 {
+        let (current, maximum) = match read_user_rlimit(new) {
+            Ok(pair) => pair,
+            Err(error) => return error,
+        };
+        if resource >= kernel_syscall::RLIM_NLIMITS {
+            return -(kernel_syscall::EINVAL as i64);
+        }
+        if resource != kernel_syscall::RLIMIT_NPROC {
+            return -(kernel_syscall::ENOSYS as i64);
+        }
+        let actor = match task::current_cred() {
+            Ok(cred) => cred,
+            Err(_) => return -(kernel_syscall::EAGAIN as i64),
+        };
+        let mut task = match task::current_task_mut() {
+            Ok(task) => task,
+            Err(_) => return -(kernel_syscall::EAGAIN as i64),
+        };
+        match task.update_nproc_limit(&actor, current, maximum) {
+            Ok(()) => 0,
+            Err(error) => nproc_credential_error(error),
+        }
+    }
+
+    fn prlimit64(&mut self, pid: i32, resource: u32, new: *const u8, old: *mut u8) -> i64 {
+        let new_pair = if new.is_null() {
+            None
+        } else {
+            match read_user_rlimit(new) {
+                Ok(pair) => Some(pair),
+                Err(error) => return error,
+            }
+        };
+        if resource >= kernel_syscall::RLIM_NLIMITS {
+            return -(kernel_syscall::EINVAL as i64);
+        }
+        if resource != kernel_syscall::RLIMIT_NPROC {
+            return -(kernel_syscall::ENOSYS as i64);
+        }
+        // Only the current init task has a producer in this bounded model.
+        if pid != 0 && pid != 1 {
+            return -(kernel_syscall::ESRCH as i64);
+        }
+        let actor = match task::current_cred() {
+            Ok(cred) => cred,
+            Err(_) => return -(kernel_syscall::EAGAIN as i64),
+        };
+        let mut task = match task::current_task_mut() {
+            Ok(task) => task,
+            Err(_) => return -(kernel_syscall::EAGAIN as i64),
+        };
+        let old_pair = match task.rlimit_nproc_pair() {
+            Some(pair) => pair,
+            None => return -(kernel_syscall::EAGAIN as i64),
+        };
+        if let Some((current, maximum)) = new_pair {
+            if let Err(error) = task.update_nproc_limit(&actor, current, maximum) {
+                return nproc_credential_error(error);
+            }
+        }
+        if !old.is_null() {
+            let result = write_user_rlimit(old, old_pair.0, old_pair.1);
+            if result != 0 {
+                return result;
+            }
+        }
+        0
     }
 
     fn setuid(&mut self, uid: u32) -> i64 {

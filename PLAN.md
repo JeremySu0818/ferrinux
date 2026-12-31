@@ -29,6 +29,11 @@ real brk arena/used-extent reservation, a pre-ACPI snapshot, and bounded NPROC
 `getrlimit`; workspace 2478 and matrix 20/20 pass on that image. Exact probe
 remains DIFF-FAIL (reference 7881, Rust 8030), with cross-image reservation
 geometry unresolved. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`.
+The runtime mutation follow-up `ef69b96b…` adds current/max pairs and current-init
+`setrlimit`/`prlimit64`. Workspace job `68fa78cc773b` passed 2,483 tests and
+final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries. All 31
+post-initial transition lines match; the initial geometry DIFF-FAIL remains open.
+Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
 
 The bounded route/deferred/RAR0 producers and real `nanosleep` remain partial;
 large `krealloc`, runtime NAPI assignment, netns busy-poll mutation/scheduling,

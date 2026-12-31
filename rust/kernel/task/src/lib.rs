@@ -188,6 +188,7 @@ impl Cred {
 
 pub const CAP_SETGID: u32 = 6;
 pub const CAP_SETUID: u32 = 7;
+pub const CAP_SYS_RESOURCE: u32 = 24;
 pub const CAP_LAST_CAP: u32 = 40;
 const CAP_CHOWN: u32 = 0;
 const CAP_DAC_OVERRIDE: u32 = 1;
@@ -653,9 +654,12 @@ pub struct Task {
     pub(crate) ucount_handle: u64,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
     pub(crate) flags: u32,
-    /// `RLIMIT_NPROC` for `flag_nproc_exceeded`; `None` means that the boot
-    /// producer has not supplied a value yet.
+    /// `RLIMIT_NPROC` current value for `flag_nproc_exceeded`; `None` means
+    /// that the boot producer has not supplied a value yet.
     pub(crate) rlimit_nproc: Option<u64>,
+    /// `RLIMIT_NPROC` maximum, kept separately for `do_prlimit` permission
+    /// checks and for native get/set pairs.
+    pub(crate) rlimit_nproc_max: Option<u64>,
     /// Current task credentials, including saved and filesystem IDs.
     pub cred: Cred,
 }
@@ -677,6 +681,7 @@ impl Task {
             ucount_handle: 0,
             flags: 0,
             rlimit_nproc: None,
+            rlimit_nproc_max: None,
             // Only the separately published init task receives init_cred.
             // Other task slots fail closed until a real credential producer exists.
             cred: Cred::new(0, 0),
@@ -699,8 +704,40 @@ impl Task {
         self.rlimit_nproc
     }
 
+    pub fn rlimit_nproc_max(&self) -> Option<u64> {
+        self.rlimit_nproc_max
+    }
+
+    pub fn rlimit_nproc_pair(&self) -> Option<(u64, u64)> {
+        Some((self.rlimit_nproc?, self.rlimit_nproc_max?))
+    }
+
+    /// Set the boot-producer pair without bypassing the runtime permission
+    /// path.  The current and maximum start equal, as in `fork_init`.
     pub fn set_rlimit_nproc(&mut self, value: Option<u64>) {
         self.rlimit_nproc = value;
+        self.rlimit_nproc_max = value;
+    }
+
+    /// Apply one `do_prlimit` transition for the current task.  Validation and
+    /// the maximum-increase capability check happen before either field is
+    /// published, so an error leaves the previous pair intact.
+    pub fn update_nproc_limit(
+        &mut self,
+        actor: &Cred,
+        current: u64,
+        maximum: u64,
+    ) -> Result<(), CredentialError> {
+        if current > maximum {
+            return Err(CredentialError::InvalidId);
+        }
+        let old_maximum = self.rlimit_nproc_max.ok_or(CredentialError::NotCreated)?;
+        if maximum > old_maximum && !capable(actor, CAP_SYS_RESOURCE) {
+            return Err(CredentialError::PermissionDenied);
+        }
+        self.rlimit_nproc = Some(current);
+        self.rlimit_nproc_max = Some(maximum);
+        Ok(())
     }
 
     /// `__set_task_comm`: copy at most `TASK_COMM_LEN - 1` bytes from the
@@ -974,11 +1011,13 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
         }
     };
     *task = Task::new();
-    task.rlimit_nproc = if INIT_NPROC_RLIMIT_SET.load(Ordering::Acquire) {
+    let initial_nproc = if INIT_NPROC_RLIMIT_SET.load(Ordering::Acquire) {
         Some(INIT_NPROC_RLIMIT.load(Ordering::Acquire))
     } else {
         None
     };
+    task.rlimit_nproc = initial_nproc;
+    task.rlimit_nproc_max = initial_nproc;
     // init/init_task.c: the initial task alone starts with init_cred.  The
     // registry retains its user/ucount objects before publication.
     if credential::initialize_task_cred(&mut task).is_err() {

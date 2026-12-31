@@ -132,8 +132,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   matrix job `0348e1744672` (20/20). The exact-image probe remains a DIFF-FAIL:
   reference NPROC 7881 versus Rust 8030, with matching error/fault results. The
   mismatch tracks cross-image reservation geometry and is not hidden by a synthetic
-  reservation. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`. Full
-  user-namespace, LSM/audit, runtime-NPROC/sysctl, and SMP gates remain open;
+  reservation. Evidence: `docs/evidence/smp-locking/nproc-order-final-20261231/`.
+  The runtime mutation follow-up on image `ef69b96b…` adds current/max pairs and
+  current-init-task `setrlimit`/`prlimit64`; workspace job `68fa78cc773b` passed
+  2,483 tests and final Q35 matrix job `c8f86ca41c01` passed 20/20 with no retries.
+  Its 31-line post-initial differential matches while the initial geometry mismatch
+  remains open. Evidence: `docs/evidence/smp-locking/nproc-mutation-20261231/`.
+  Full user-namespace, LSM/audit, other runtime-NPROC/sysctl resources/PIDs, and
+  SMP gates remain open;
   `task`, `policy`, `dispatch`, `irq`, and `smp` stay `recheck`.
 - The bounded userspace uevent netlink unit adds the explicit `net-core` to
   `kobject` dependency for `append_uevent_seqnum`, while ring-3 syscall
