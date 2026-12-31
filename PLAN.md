@@ -33,7 +33,7 @@ credential/user-namespace producers. Do not assume credentials, allocator
 behavior, scheduler support, or blocking waits. Runtime NAPI assignment and
 netns busy-poll sysctl mutation/scheduling remain open. All other socket,
 timestamp, ancillary, filter, buffer, allocator, listener-RCU, route-cache,
-CRNG, and RCU/IRQ/online/SMP gates in the inventory remain open.
+CRNG, and RCU/IRQ/online/SMP gates in the inventory remain open. Kobject follow-up requires real kernfs name/lifetime storage; no kobject refcount substitution.
 
 ## Dependency closure
 
