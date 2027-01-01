@@ -1,0 +1,23 @@
+{
+  "id": "5d730b21cb7f",
+  "state": "failed",
+  "started": 1798798507.501749,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "measure the remaining clock_nanosleep reference clock families",
+  "work": "derive CPU-time, alarm, flag, and remainder behavior from the pin",
+  "resume": "implement only operations with real Rust state and record any remaining gaps",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-nanosleep-matrix2-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/clock-nanosleep-matrix2-initramfs.cpio.gz --tag clock-nanosleep-matrix2-reference --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-nanosleep-matrix2-reference.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1651039,
+  "exit": 3,
+  "ended": 1798798687.5619323,
+  "delivered_at": 1798798687.7313557
+}

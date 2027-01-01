@@ -1,0 +1,23 @@
+{
+  "id": "c51565b3b783",
+  "state": "passed",
+  "started": 1798798456.8423598,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "reproduce clock_nanosleep gaps on the current Rust image",
+  "work": "preserve the matched matrix probe and inspect the first divergence",
+  "resume": "implement dispatch, validation, and live sleep paths",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-nanosleep-matrix-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/clock-nanosleep-matrix-initramfs.cpio.gz --tag clock-nanosleep-matrix-rust-before --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-nanosleep-matrix-rust-before.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1648904,
+  "exit": 0,
+  "ended": 1798798459.1554096,
+  "delivered_at": 1798798459.3958766
+}

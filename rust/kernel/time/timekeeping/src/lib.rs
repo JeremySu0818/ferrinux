@@ -185,6 +185,18 @@ pub const fn timespec64_to_ktime(ts: Timespec64) -> Ktime {
         .wrapping_add(ts.nsec)
 }
 
+/// `ktime_add_safe` (kernel/time/hrtimer.c:364-378): wrapping addition with
+/// the pinned negative/overflow fallback to `KTIME_MAX`.
+#[must_use]
+pub const fn ktime_add_safe(lhs: Ktime, rhs: Ktime) -> Ktime {
+    let res = (lhs as u64).wrapping_add(rhs as u64) as Ktime;
+    if res < 0 || res < lhs || res < rhs {
+        KTIME_MAX
+    } else {
+        res
+    }
+}
+
 /// `timespec64_compare` (include/linux/time.h: -1/0/1).
 #[must_use]
 pub fn timespec64_compare(a: &Timespec64, b: &Timespec64) -> i32 {
@@ -206,6 +218,14 @@ pub fn timespec64_compare(a: &Timespec64, b: &Timespec64) -> i32 {
 #[must_use]
 pub fn timespec64_sub(a: &Timespec64, b: &Timespec64) -> Timespec64 {
     set_normalized_timespec64(a.sec.wrapping_sub(b.sec), a.nsec.wrapping_sub(b.nsec))
+}
+
+/// `timespec64_valid` (include/linux/time64.h:97-106): the sleep and
+/// clock-syscall domain. Unlike `timespec64_valid_settod`, it has no upper
+/// seconds bound; conversion clamps that separate boundary later.
+#[must_use]
+pub fn timespec64_valid(ts: &Timespec64) -> bool {
+    ts.sec >= 0 && (ts.nsec as u64) < NSEC_PER_SEC
 }
 
 /// `timespec64_valid_settod` (include/linux/time.h): the

@@ -12,5 +12,6 @@ tests in both profiles, payload verification, and a fresh 20/20 Q35 matrix on
 image `d0a6726996294883ed0c06af4f4136027a06d80704679fa9b71c91e49aba2fc0`.
 
 This does not close the timekeeping subsystem or the full rewrite. Live clock
-transitions, scheduler/timer behavior, and the missing `clock_nanosleep`
-syscall remain open; the active `smp` dependency recheck is unchanged.
+transitions, scheduler/timer behavior, and the remaining CPU-time and full
+`clock_nanosleep` work remain open; the active `smp` dependency recheck is
+unchanged.

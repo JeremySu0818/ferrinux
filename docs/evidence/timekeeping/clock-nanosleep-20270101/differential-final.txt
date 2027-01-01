@@ -1,0 +1,44 @@
+Matched non-hanging clock_nanosleep probe, pin eed554fa… versus Rust e436fe1e…
+37 fields: 35 MATCH, 2 OPEN. OPEN is not a pass and remains a CPU-timer obligation.
+
+REL_MONO_1MS: reference=0 rust=0 MATCH
+REL_REALTIME_ZERO: reference=0 rust=0 MATCH
+REL_BOOTTIME_ZERO: reference=0 rust=0 MATCH
+REL_TAI_ZERO: reference=0 rust=0 MATCH
+ABS_MONO_EPOCH: reference=0 rust=0 MATCH
+ABS_REALTIME_EPOCH: reference=0 rust=0 MATCH
+ABS_BOOTTIME_EPOCH: reference=0 rust=0 MATCH
+ABS_TAI_EPOCH: reference=0 rust=0 MATCH
+ABS_ALARM_REALTIME_EPOCH: reference=0 rust=0 MATCH
+ABS_ALARM_BOOTTIME_EPOCH: reference=0 rust=0 MATCH
+ABS_IGNORES_REM: reference=0 rust=0 MATCH
+ABS_REM_SEC: reference=77 rust=77 MATCH
+ABS_REM_NSEC: reference=88 rust=88 MATCH
+INVALID_CLOCK_NULL: reference=-22 rust=-22 MATCH
+UNSUPPORTED_RAW_NULL: reference=-95 rust=-95 MATCH
+UNSUPPORTED_PROCESS_NULL: reference=-14 rust=-14 MATCH
+SUPPORTED_NULL: reference=-14 rust=-14 MATCH
+INVALID_NEG_SEC: reference=-22 rust=-22 MATCH
+INVALID_NSEC: reference=-22 rust=-22 MATCH
+HIGH_BITS_CLOCK: reference=0 rust=0 MATCH
+MONO_UNKNOWN_FLAG: reference=0 rust=0 MATCH
+ALARM_REALTIME_ZERO: reference=0 rust=0 MATCH
+ALARM_BOOTTIME_ZERO: reference=0 rust=0 MATCH
+ALARM_REALTIME_BAD_FLAG: reference=-22 rust=-22 MATCH
+PROCESS_ZERO: reference=0 rust=-38 OPEN
+PROCESS_BAD_FLAG: reference=0 rust=-38 OPEN
+PROCESS_BAD_NSEC: reference=-22 rust=-22 MATCH
+THREAD_NULL: reference=-95 rust=-95 MATCH
+DYNAMIC_NEG_NULL: reference=-14 rust=-14 MATCH
+CLOCKFD_NEG_NULL: reference=-95 rust=-95 MATCH
+UNKNOWN_CLOCK_10_NULL: reference=-22 rust=-22 MATCH
+ALARM_REALTIME_1MS: reference=0 rust=0 MATCH
+ALARM_BOOTTIME_1MS: reference=0 rust=0 MATCH
+ALARM_NULL: reference=-14 rust=-14 MATCH
+ALARM_BAD_FLAG_NULL: reference=-14 rust=-14 MATCH
+REL_ZERO_BAD_REM: reference=0 rust=0 MATCH
+HIGH_BITS_FLAGS: reference=0 rust=0 MATCH
+
+The separate extended reference probe with PROCESS_1MS timed out after 180s;
+see reference-extended.log and reference-extended-job.json. No CPU-time sleep
+was substituted with a wall-clock or jiffies delay.

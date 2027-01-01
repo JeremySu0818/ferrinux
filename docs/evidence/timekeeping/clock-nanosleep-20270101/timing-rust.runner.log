@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/clock-nanosleep-timing-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/clock-nanosleep-timing-qemu-logs/clock-nanosleep-timing-rust-20270101T102726Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

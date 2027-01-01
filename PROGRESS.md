@@ -7,11 +7,11 @@ Q35 20/20; see `docs/evidence/smp-locking/`. NPROC remains DIFF-FAIL (reference
 flush, registry/pool/files/policy/VMA/dispatch, and other live subsystems remain
 open.
 
-Timekeeping conversion repair verified: focused 17/17 debug+release, workspace
-2685/0 in both profiles, payload verify, and Q35 20/20 on image `d0a672…`.
-Evidence: `docs/evidence/timekeeping/timespec-conversion-20270101/`.
-Next bounded syscall: `clock_nanosleep` (230) is still `-ENOSYS` on Rust versus
-`0` on the pin; implement validation and live sleep paths with matched probes.
+Timekeeping conversion and `clock_nanosleep` common/alarm paths verified:
+workspace 2688/0 in both profiles, Q35 20/20 on image `e436fe1e…`.
+Evidence: `docs/evidence/timekeeping/`.
+Next: CPU-time `clock_nanosleep` producers remain open; valid process requests
+still return `-ENOSYS`. Implement real task/timer state, not wall-clock substitution.
 Keep `smp`/`dispatch` open.
 
 ```sh

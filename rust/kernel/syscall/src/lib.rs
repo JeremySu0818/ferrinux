@@ -8,6 +8,8 @@
 //!   and checks the descriptor before validating the user buffer.
 //! - `nanosleep` (35): validated `timespec` sleep through the sink's live
 //!   timer seam; unimplemented sinks retain -ENOSYS.
+//! - `clock_nanosleep` (230): clock lookup and sleep-capability checks precede
+//!   the sink's validated `timespec64` import and clock-specific sleep path.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
@@ -37,6 +39,7 @@ pub const ENAMETOOLONG: i32 = 36;
 pub const EMFILE: i32 = 24;
 pub const EIO: i32 = 5;
 pub const ENOSYS: i32 = 38;
+pub const EOPNOTSUPP: i32 = 95;
 pub const ESRCH: i32 = 3;
 pub const EPERM: i32 = 1;
 pub const ENOMEM: i32 = 12;
@@ -103,6 +106,7 @@ pub const SYS_IOPL: u64 = 172;
 pub const SYS_IOPERM: u64 = 173;
 pub const SYS_EXIT: u64 = 60;
 pub const SYS_EXIT_GROUP: u64 = 231;
+pub const SYS_CLOCK_NANOSLEEP: u64 = 230;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
@@ -113,6 +117,54 @@ pub const SYS_SETRLIMIT: u64 = 160;
 pub const SYS_PRLIMIT64: u64 = 302;
 pub const RLIMIT_NPROC: u32 = 6;
 pub const RLIM_NLIMITS: u32 = 16;
+
+/// `CLOCK_*` from `include/uapi/linux/time.h`.
+pub const CLOCK_REALTIME: i32 = 0;
+pub const CLOCK_MONOTONIC: i32 = 1;
+pub const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
+pub const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
+pub const CLOCK_MONOTONIC_RAW: i32 = 4;
+pub const CLOCK_REALTIME_COARSE: i32 = 5;
+pub const CLOCK_MONOTONIC_COARSE: i32 = 6;
+pub const CLOCK_BOOTTIME: i32 = 7;
+pub const CLOCK_REALTIME_ALARM: i32 = 8;
+pub const CLOCK_BOOTTIME_ALARM: i32 = 9;
+pub const CLOCK_TAI: i32 = 11;
+pub const TIMER_ABSTIME: i32 = 1;
+
+/// The callback-capable classes of `clock_nanosleep` after the pinned clock
+/// lookup. `ProcessCpu` and `Cpu` still require their CPU-timer producers;
+/// `Alarm` still requires the alarmtimer/RTC producer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockNanosleepClass {
+    Common,
+    Alarm,
+    ProcessCpu,
+    Cpu,
+}
+
+/// `clockid_to_kclock` plus the `kc->nsleep` check in
+/// `SYSCALL_DEFINE4(clock_nanosleep)`. Invalid IDs and known clocks without an
+/// `nsleep` callback fail before the user timespec is copied.
+pub fn clock_nanosleep_precheck(which_clock: i32) -> Result<ClockNanosleepClass, i64> {
+    match which_clock {
+        CLOCK_REALTIME | CLOCK_MONOTONIC | CLOCK_BOOTTIME | CLOCK_TAI => {
+            Ok(ClockNanosleepClass::Common)
+        }
+        CLOCK_PROCESS_CPUTIME_ID => Ok(ClockNanosleepClass::ProcessCpu),
+        CLOCK_REALTIME_ALARM | CLOCK_BOOTTIME_ALARM => Ok(ClockNanosleepClass::Alarm),
+        CLOCK_THREAD_CPUTIME_ID
+        | CLOCK_MONOTONIC_RAW
+        | CLOCK_REALTIME_COARSE
+        | CLOCK_MONOTONIC_COARSE => Err(-i64::from(EOPNOTSUPP)),
+        _ if which_clock < 0 && (which_clock & 7) == 3 => {
+            // CLOCKFD dynamic clocks have no nsleep callback.
+            Err(-i64::from(EOPNOTSUPP))
+        }
+        _ if which_clock < 0 => Ok(ClockNanosleepClass::Cpu),
+        _ => Err(-i64::from(EINVAL)),
+    }
+}
 pub const RLIM_INFINITY: u64 = u64::MAX;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
@@ -241,6 +293,17 @@ pub trait SyscallSink {
     /// Sleep for a user `timespec`, with an optional remainder pointer.
     /// The default preserves the unimplemented-syscall boundary for hosts.
     fn nanosleep(&mut self, _req: *const u8, _rem: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Sleep on a validated clock-specific `timespec64`. The default keeps
+    /// callback-capable but unimplemented clock families at -ENOSYS.
+    fn clock_nanosleep(
+        &mut self,
+        _which_clock: i32,
+        _flags: i32,
+        _req: *const u8,
+        _rem: *mut u8,
+    ) -> i64 {
         -(ENOSYS as i64)
     }
     /// Create a socket.  The default preserves the old explicit ENOSYS
@@ -500,6 +563,18 @@ pub fn dispatch_with_fallible_user_write(
             args[2] as usize,
         ),
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
+        SYS_CLOCK_NANOSLEEP => {
+            let which_clock = args[0] as i32;
+            match clock_nanosleep_precheck(which_clock) {
+                Ok(_) => sink.clock_nanosleep(
+                    which_clock,
+                    args[1] as i32,
+                    args[2] as *const u8,
+                    args[3] as *mut u8,
+                ),
+                Err(rc) => rc,
+            }
+        }
         SYS_CLOSE => sink.close(args[0]),
         SYS_SOCKET => sink.socket(args[0], args[1], args[2]),
         SYS_SENDTO => sink.sendto(

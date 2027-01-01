@@ -724,3 +724,32 @@ fn timespec_conversion_saturates_at_ktime_limits() {
         1_000_000_001
     );
 }
+
+#[test]
+fn timespec64_valid_uses_the_sleep_domain_not_settod_limits() {
+    assert!(timespec64_valid(&Timespec64 { sec: 0, nsec: 0 }));
+    assert!(timespec64_valid(&Timespec64 {
+        sec: i64::MAX,
+        nsec: 999_999_999,
+    }));
+    assert!(!timespec64_valid(&Timespec64 { sec: -1, nsec: 0 }));
+    assert!(!timespec64_valid(&Timespec64 { sec: 0, nsec: -1 }));
+    assert!(!timespec64_valid(&Timespec64 {
+        sec: 0,
+        nsec: 1_000_000_000,
+    }));
+    assert!(!timespec64_valid_settod(&Timespec64 {
+        sec: i64::MAX,
+        nsec: 0,
+    }));
+}
+
+#[test]
+fn ktime_add_safe_preserves_the_pinned_overflow_fallback() {
+    assert_eq!(ktime_add_safe(10, 20), 30);
+    assert_eq!(ktime_add_safe(i64::MAX - 5, 10), i64::MAX);
+    // The C predicate also rejects res < rhs for signed inputs; live hrtimer
+    // callers provide nonnegative clock and request values.
+    assert_eq!(ktime_add_safe(-1, 1), i64::MAX);
+    assert_eq!(ktime_add_safe(-5, -10), i64::MAX);
+}

@@ -1,0 +1,23 @@
+{
+  "id": "b06af4c34933",
+  "state": "passed",
+  "started": 1798798832.8649812,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "run the non-hanging clock_nanosleep probe on the partial Rust image",
+  "work": "compare common, alarm, CPU, and error results with the pinned reference",
+  "resume": "repair any common-path divergence and preserve remaining gaps",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-nanosleep-matrix3-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/clock-nanosleep-matrix3-initramfs.cpio.gz --tag clock-nanosleep-matrix3-rust-partial --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-nanosleep-matrix3-rust-partial.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1671947,
+  "exit": 0,
+  "ended": 1798798835.0128229,
+  "delivered_at": 1798798835.199997
+}

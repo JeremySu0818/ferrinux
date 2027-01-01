@@ -617,6 +617,7 @@
         "tools/oracle/spinlock/",
         "rust/kernel/time/clocksource/",
         "rust/kernel/time/timekeeping/",
+        "rust/kernel/syscall/",
         "tools/tests/check_rcu_window.py"
       ],
       "evidence": [
@@ -631,7 +632,8 @@
         "dist/build-record-prlimit64-order-20270101.json",
         "docs/evidence/smp-locking/task-rcu-walk-20270101/",
         "dist/build-record-task-rcu-walk-20270101.json",
-        "docs/evidence/timekeeping/timespec-conversion-20270101/"
+        "docs/evidence/timekeeping/timespec-conversion-20270101/",
+        "docs/evidence/timekeeping/clock-nanosleep-20270101/"
       ]
     },
     "ipc": {

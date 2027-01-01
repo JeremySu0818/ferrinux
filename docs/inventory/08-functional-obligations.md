@@ -24,7 +24,8 @@ separately. A matching message alone never closes an obligation.
 - [f04-05-buddy-slub-initcalls](obligations/0383-f04-05-buddy-slub-initcalls.md) · 383–437
 - [f06ab-clock](obligations/0438-f06ab-clock.md) · 438–528
 - [f06cd-timekeeping](obligations/0529-f06cd-timekeeping.md) · 529–626
-- [live-timespec-conversion](obligations/live-timespec-conversion.md) · pinned `KTIME_SEC_*` conversion clamps verified on image `d0a672…`; live clock and `clock_nanosleep` work remains open
+- [live-timespec-conversion](obligations/live-timespec-conversion.md) · pinned `KTIME_SEC_*` conversion clamps verified on image `d0a672…`; live clock and remaining `clock_nanosleep` work remains open
+- [live-clock-nanosleep](obligations/live-clock-nanosleep.md) · common and normal alarm paths verified on image `e436fe1e…`; CPU-time timers and full alarm/scheduler behavior remain open
 - [f07ab-interrupts](obligations/0627-f07ab-interrupts.md) · 627–720
 - [f07c-clockevents](obligations/0721-f07c-clockevents.md) · 721–770
 - [f08-devices](obligations/0771-f08-devices.md) · 771–823

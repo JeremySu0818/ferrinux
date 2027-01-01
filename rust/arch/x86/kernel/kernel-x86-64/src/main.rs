@@ -41768,6 +41768,102 @@ impl InitSyscallSink {
         Err(-i64::from(kernel_syscall::ENAMETOOLONG))
     }
 
+    /// Import and validate one native `struct __kernel_timespec` using the
+    /// same checked supervisor-alias path as the other init user accesses.
+    fn import_timespec(req: *const u8) -> Result<timekeeping::Timespec64, i64> {
+        if req.is_null() || !access_ok(req as usize, 16) || !init_user_range(req as usize, 16) {
+            return Err(-i64::from(kernel_syscall::EFAULT));
+        }
+        // SAFETY: the complete 16-byte user timespec was validated above and
+        // may be unaligned; the init task is the only active user task.
+        let sec = unsafe { user_alias(req).cast::<i64>().read_unaligned() };
+        let nsec = unsafe { user_alias(req).add(8).cast::<i64>().read_unaligned() };
+        let ts = timekeeping::Timespec64 { sec, nsec };
+        if !timekeeping::timespec64_valid(&ts) {
+            return Err(-i64::from(kernel_syscall::EINVAL));
+        }
+        Ok(ts)
+    }
+
+    /// Read one of the four hrtimer base clocks through the live timekeeper.
+    fn clock_nanosleep_now(which_clock: i32) -> i64 {
+        let offset = match which_clock {
+            kernel_syscall::CLOCK_REALTIME => timekeeping::TkOffset::Real,
+            kernel_syscall::CLOCK_MONOTONIC => timekeeping::TkOffset::Mono,
+            kernel_syscall::CLOCK_BOOTTIME => timekeeping::TkOffset::Boot,
+            kernel_syscall::CLOCK_TAI => timekeeping::TkOffset::Tai,
+            _ => timekeeping::TkOffset::Mono,
+        };
+        // SAFETY: read-only view of the single BSP timekeeper, matching the
+        // existing f7c_ktime_get reader. The caller supplies a valid base ID.
+        let tkd = unsafe { &*core::ptr::addr_of!(F6C_TK) };
+        timekeeping::ktime_get_with_offset(tkd, offset, f6c_ticker_read())
+    }
+
+    /// Whether the RTC selected by alarmtimer has the pinned feature-alarm
+    /// and parent wakeup state. This is derived from the live RTC/device
+    /// model, not from the mere presence of the CMOS I/O ports.
+    fn alarm_rtcdev_present() -> bool {
+        let cmos = unsafe { &*core::ptr::addr_of!(F14A_CMOS) };
+        let idx = cmos.rtc_idx;
+        if idx == rtc_core::cmos::CmosDriver::NULL {
+            return false;
+        }
+        let core = unsafe { &*core::ptr::addr_of!(F14A_CORE) };
+        let Some(device) = core.devices.get(idx) else {
+            return false;
+        };
+        if !device.used || !device.registered || !device.feature_alarm {
+            return false;
+        }
+        let rdid = unsafe { *core::ptr::addr_of!(F14A_RTC_DEV) };
+        if rdid == base::model::NONE {
+            return false;
+        }
+        let model = unsafe { &*core::ptr::addr_of!(F8B_MODEL) };
+        let Some(rtc) = model.dev(rdid) else {
+            return false;
+        };
+        let Some(parent) = model.dev(rtc.parent) else {
+            return false;
+        };
+        parent.can_wakeup && parent.wakeup_ws
+    }
+
+    /// Wait until the selected live clock reaches `deadline`. Each bounded
+    /// jiffy chunk re-reads the clock, so absolute requests observe clock
+    /// changes and large requests are not truncated. The init task has no
+    /// signal producer; successful sleep therefore leaves `rmtp` untouched.
+    fn sleep_until(which_clock: i32, deadline: i64) -> i64 {
+        if Self::clock_nanosleep_now(which_clock) >= deadline {
+            return 0;
+        }
+        let restore_irqs = f7c_irqs_enabled();
+        // IA32_FMASK clears IF on syscall entry. Let the timer IRQ advance the
+        // live clock, then restore the entry state before returning.
+        unsafe { f7c_sti() };
+        loop {
+            let now = Self::clock_nanosleep_now(which_clock);
+            if now >= deadline {
+                break;
+            }
+            let remaining = (deadline as i128 - now as i128) as u128;
+            let ticks =
+                ((remaining * clocksource::CONFIG_HZ as u128 + 999_999_999) / 1_000_000_000).max(1);
+            let chunk = ticks.min(1_000_000) as u64;
+            let end = f7c_jiffies().wrapping_add(chunk);
+            while time_timer::time_before_eq(f7c_jiffies() as i64, end as i64) {
+                f7c_pause();
+            }
+        }
+        if restore_irqs {
+            unsafe { f7c_sti() };
+        } else {
+            unsafe { f7c_cli() };
+        }
+        0
+    }
+
     /// Resolve the bounded regular-file subset of the initramfs root. Leading
     /// slashes and `./` have the same table spelling as the newc parser. Parent
     /// components, directory paths, and names outside the retained table are
@@ -42812,20 +42908,87 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         count as i64
     }
 
+    /// `clock_nanosleep` with the pinned lookup/copy/validation order. Common
+    /// and normal alarm-clock sleeps use live timekeeper reads; CPU-time
+    /// callbacks remain explicit ENOSYS gaps until their producer exists.
+    fn clock_nanosleep(
+        &mut self,
+        which_clock: i32,
+        flags: i32,
+        req: *const u8,
+        _rem: *mut u8,
+    ) -> i64 {
+        let class = match kernel_syscall::clock_nanosleep_precheck(which_clock) {
+            Ok(class) => class,
+            Err(rc) => return rc,
+        };
+        let ts = match Self::import_timespec(req) {
+            Ok(ts) => ts,
+            Err(rc) => return rc,
+        };
+        match class {
+            kernel_syscall::ClockNanosleepClass::Common => {
+                let absolute = flags & kernel_syscall::TIMER_ABSTIME != 0;
+                // Relative CLOCK_REALTIME is a monotonic hrtimer; all other
+                // common clocks retain their original base. Time-namespace
+                // adjustment is identity in this init-only, root-namespace model.
+                let base = if which_clock == kernel_syscall::CLOCK_REALTIME && !absolute {
+                    kernel_syscall::CLOCK_MONOTONIC
+                } else {
+                    which_clock
+                };
+                let request = timekeeping::timespec64_to_ktime(ts);
+                let deadline = if absolute {
+                    request
+                } else {
+                    timekeeping::ktime_add_safe(Self::clock_nanosleep_now(base), request)
+                };
+                Self::sleep_until(base, deadline)
+            }
+            kernel_syscall::ClockNanosleepClass::Alarm => {
+                // alarm_timer_nsleep checks the selected RTC before flags and
+                // capability. Normal sleeps use the corresponding live base
+                // clock; RTC wakeup programming for suspend remains a separate
+                // obligation and is not fabricated here.
+                if !Self::alarm_rtcdev_present() {
+                    return -i64::from(kernel_syscall::EOPNOTSUPP);
+                }
+                if flags & !kernel_syscall::TIMER_ABSTIME != 0 {
+                    return -i64::from(kernel_syscall::EINVAL);
+                }
+                if !task::capable(&f_current_cred(), task::CAP_WAKE_ALARM) {
+                    return -i64::from(kernel_syscall::EPERM);
+                }
+                let base = if which_clock == kernel_syscall::CLOCK_REALTIME_ALARM {
+                    kernel_syscall::CLOCK_REALTIME
+                } else {
+                    kernel_syscall::CLOCK_BOOTTIME
+                };
+                let request = timekeeping::timespec64_to_ktime(ts);
+                let deadline = if flags & kernel_syscall::TIMER_ABSTIME != 0 {
+                    request
+                } else {
+                    timekeeping::ktime_add_safe(Self::clock_nanosleep_now(base), request)
+                };
+                Self::sleep_until(base, deadline)
+            }
+            kernel_syscall::ClockNanosleepClass::ProcessCpu
+            | kernel_syscall::ClockNanosleepClass::Cpu => {
+                // The generic user copy and timespec validation above are real;
+                // no CPU-time sleep is claimed without its producer.
+                -i64::from(kernel_syscall::ENOSYS)
+            }
+        }
+    }
+
     /// `nanosleep` over the live tick counter.  The init task has no signal
     /// producer in this model, so a successful sleep leaves `rem` untouched.
     fn nanosleep(&mut self, req: *const u8, _rem: *mut u8) -> i64 {
-        if req.is_null() || !access_ok(req as usize, 16) || !init_user_range(req as usize, 16) {
-            return -i64::from(kernel_syscall::EFAULT);
-        }
-        // SAFETY: the complete 16-byte user timespec was validated above and
-        // may be unaligned; the init task is the only active user task.
-        let sec = unsafe { user_alias(req).cast::<i64>().read_unaligned() };
-        let nsec = unsafe { user_alias(req).add(8).cast::<i64>().read_unaligned() };
-        if sec < 0 || nsec < 0 || nsec >= 1_000_000_000 {
-            return -i64::from(kernel_syscall::EINVAL);
-        }
-        let total_ns = (sec as u128) * 1_000_000_000 + nsec as u128;
+        let ts = match Self::import_timespec(req) {
+            Ok(ts) => ts,
+            Err(rc) => return rc,
+        };
+        let total_ns = (ts.sec as u128) * 1_000_000_000 + ts.nsec as u128;
         let mut ticks = (total_ns * clocksource::CONFIG_HZ as u128 + 999_999_999) / 1_000_000_000;
         if ticks == 0 {
             return 0;

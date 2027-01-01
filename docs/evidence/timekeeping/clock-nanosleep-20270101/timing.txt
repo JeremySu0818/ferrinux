@@ -1,0 +1,14 @@
+clock_nanosleep 5 ms TSC timing probe
+
+Reference image eed554fa…; Rust image e436fe1e…; identical initramfs
+102fa14aed273535e5aded108eea61a31e65226030430f9834b8470ca22a0465.
+
+Field                         Reference cycles   Rust cycles
+MONO_TSC_DELTA                21613380           22671646
+ALARM_REALTIME_TSC_DELTA      20321558           21308700
+ALARM_BOOTTIME_TSC_DELTA      18942128           21418626
+
+All six syscalls returned 0. The reference boot records a 3686.205 MHz TSC;
+these deltas are consistent with 5 ms sleeps plus timer/scheduling overhead.
+Exact cycle equality is not expected or claimed. Raw logs and job receipts are
+preserved as timing-reference.* and timing-rust.*.

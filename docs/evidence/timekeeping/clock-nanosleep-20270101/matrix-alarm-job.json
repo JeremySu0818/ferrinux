@@ -1,0 +1,23 @@
+{
+  "id": "729d13337313",
+  "state": "passed",
+  "started": 1798799073.7144446,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix on the alarm clock_nanosleep image",
+  "work": "preserve all 20 comparisons and every boot attempt while completing the evidence review",
+  "resume": "require 20 of 20 and commit the verified partial unit with CPU-time gaps open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh clock-nanosleep-alarm-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-nanosleep-20270101/matrix-alarm.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1711313,
+  "exit": 0,
+  "ended": 1798799089.5676808,
+  "delivered_at": 1798799089.7690668
+}

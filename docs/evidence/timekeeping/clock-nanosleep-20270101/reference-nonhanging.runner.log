@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/clock-nanosleep-matrix3-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/clock-nanosleep-matrix3-qemu-logs/clock-nanosleep-matrix3-reference-20270101T101933Z.log
+[run_kernel] VERDICT: RAN-TO-END (guest orderly shutdown)

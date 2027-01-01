@@ -1,0 +1,18 @@
+{
+  "id": "38c227aebcd8",
+  "state": "passed",
+  "started": 1798798834.0223424,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "verify the partial clock_nanosleep payload image",
+  "work": "keep the image immutable during the matched boot probe",
+  "resume": "inspect the differential results and complete any follow-up",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-nanosleep-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798798834.0342634
+}

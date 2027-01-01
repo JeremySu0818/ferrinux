@@ -204,6 +204,8 @@ pub const CAP_SETUID: u32 = 7;
 pub const CAP_SYS_RAWIO: u32 = 17;
 pub const CAP_SYS_BOOT: u32 = 22;
 pub const CAP_SYS_RESOURCE: u32 = 24;
+/// `CAP_WAKE_ALARM` (include/uapi/linux/capability.h).
+pub const CAP_WAKE_ALARM: u32 = 35;
 pub const CAP_LAST_CAP: u32 = 40;
 const CAP_CHOWN: u32 = 0;
 const CAP_DAC_OVERRIDE: u32 = 1;

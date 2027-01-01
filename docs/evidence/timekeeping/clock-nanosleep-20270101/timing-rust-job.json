@@ -1,0 +1,23 @@
+{
+  "id": "6947a9de78c1",
+  "state": "passed",
+  "started": 1798799246.6305673,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "measure Rust clock_nanosleep sleep durations",
+  "work": "capture TSC deltas on the exact alarm image",
+  "resume": "compare timing and complete the staged review",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-nanosleep-timing-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/clock-nanosleep-timing-initramfs.cpio.gz --tag clock-nanosleep-timing-rust --memory 512 --timeout 60 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-nanosleep-timing-rust.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1719748,
+  "exit": 0,
+  "ended": 1798799248.898996,
+  "delivered_at": 1798799249.098463
+}

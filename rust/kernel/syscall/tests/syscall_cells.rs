@@ -940,6 +940,103 @@ fn nanosleep_dispatches_the_user_timespec_pointers() {
     assert!(sink.0);
 }
 
+struct ClockSleepSink {
+    seen: Option<(i32, i32, usize, usize)>,
+}
+
+impl SyscallSink for ClockSleepSink {
+    fn write(&mut self, _fd: u64, _buf: *const u8, _count: usize) -> i64 {
+        0
+    }
+
+    fn clock_nanosleep(
+        &mut self,
+        which_clock: i32,
+        flags: i32,
+        req: *const u8,
+        rem: *mut u8,
+    ) -> i64 {
+        self.seen = Some((which_clock, flags, req as usize, rem as usize));
+        0
+    }
+
+    fn shutdown(&mut self) -> ! {
+        panic!("shutdown requested");
+    }
+
+    fn iopl(&mut self, _level: u64, _iopl_out: &mut u32) -> i64 {
+        0
+    }
+
+    fn exit(&mut self, _code: u64) -> ! {
+        panic!("exit requested");
+    }
+}
+
+#[test]
+fn clock_nanosleep_narrows_arguments_and_prechecks_before_the_sink() {
+    let request = [0u8; 16];
+    let mut remainder = [0u8; 16];
+    let mut sink = ClockSleepSink { seen: None };
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_CLOCK_NANOSLEEP,
+        [
+            0x1_0000_0001,
+            0x1_0000_0001,
+            request.as_ptr() as u64,
+            remainder.as_mut_ptr() as u64,
+            0,
+            0,
+        ],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(
+        sink.seen,
+        Some((
+            1,
+            1,
+            request.as_ptr() as usize,
+            remainder.as_mut_ptr() as usize
+        ))
+    );
+    assert_eq!(
+        clock_nanosleep_precheck(CLOCK_REALTIME_ALARM),
+        Ok(ClockNanosleepClass::Alarm)
+    );
+    assert_eq!(
+        clock_nanosleep_precheck(CLOCK_PROCESS_CPUTIME_ID),
+        Ok(ClockNanosleepClass::ProcessCpu)
+    );
+    assert_eq!(clock_nanosleep_precheck(-1), Ok(ClockNanosleepClass::Cpu));
+    assert_eq!(clock_nanosleep_precheck(-5), Err(-i64::from(EOPNOTSUPP)));
+    assert_eq!(clock_nanosleep_precheck(10), Err(-i64::from(EINVAL)));
+
+    sink.seen = None;
+    let rc = dispatch(
+        SYS_CLOCK_NANOSLEEP,
+        [999, 0, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, -(EINVAL as i64));
+    assert_eq!(sink.seen, None);
+
+    let rc = dispatch(
+        SYS_CLOCK_NANOSLEEP,
+        [CLOCK_MONOTONIC_RAW as u64, 0, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, -(EOPNOTSUPP as i64));
+    assert_eq!(sink.seen, None);
+}
+
 struct ReuidSink(Option<(u32, u32)>);
 
 impl SyscallSink for ReuidSink {

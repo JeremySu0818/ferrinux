@@ -1,0 +1,23 @@
+{
+  "id": "476d034f2a81",
+  "state": "passed",
+  "started": 1798798898.025859,
+  "head": "19d474ef7a69f65e8ae00ce487e3f60b4c2fad80",
+  "snapshot": "live",
+  "why": "run the full release workspace for the alarm clock_nanosleep follow-up",
+  "work": "build the alarm payload and prepare the final differential probe",
+  "resume": "inspect counts, verify the image, and compare all non-hanging cases",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-nanosleep-20270101/workspace-release-alarm.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1694803,
+  "exit": 0,
+  "ended": 1798798998.6749055,
+  "delivered_at": 1798798998.8685708
+}
