@@ -43643,20 +43643,21 @@ impl InitSyscallSink {
         current.posix_timers_mut().remove(id);
     }
 
-    /// Resolve a timer_create clock without allocating common-clock or dynamic
-    /// timer producers. Invalid negative FD-shaped CPU clocks are resolved as
-    /// SCHED only to preserve the pinned ID-copy-before-target-error order;
-    /// the subsequent target check removes them and returns EINVAL.
+    /// Check for a timer_create callback before resolving CPU timer state.
+    /// Invalid CPU clock classes reach the target check after the ID copy,
+    /// matching the order in do_timer_create.
     fn timer_create_clock_class(which_clock: i32) -> Result<task::CpuClockClass, i64> {
         if which_clock >= 0 {
             return match which_clock {
                 kernel_syscall::CLOCK_PROCESS_CPUTIME_ID
                 | kernel_syscall::CLOCK_THREAD_CPUTIME_ID => Ok(task::CpuClockClass::Sched),
+                kernel_syscall::CLOCK_MONOTONIC_RAW
+                | kernel_syscall::CLOCK_REALTIME_COARSE
+                | kernel_syscall::CLOCK_MONOTONIC_COARSE => {
+                    Err(-i64::from(kernel_syscall::EOPNOTSUPP))
+                }
                 kernel_syscall::CLOCK_REALTIME
                 | kernel_syscall::CLOCK_MONOTONIC
-                | kernel_syscall::CLOCK_MONOTONIC_RAW
-                | kernel_syscall::CLOCK_REALTIME_COARSE
-                | kernel_syscall::CLOCK_MONOTONIC_COARSE
                 | kernel_syscall::CLOCK_BOOTTIME
                 | kernel_syscall::CLOCK_REALTIME_ALARM
                 | kernel_syscall::CLOCK_BOOTTIME_ALARM
@@ -43665,7 +43666,7 @@ impl InitSyscallSink {
             };
         }
         if (which_clock & 7) == 3 {
-            return Err(-i64::from(kernel_syscall::ENOSYS));
+            return Err(-i64::from(kernel_syscall::EOPNOTSUPP));
         }
         if (which_clock & 3) == 3 {
             return Ok(task::CpuClockClass::Sched);
@@ -43688,7 +43689,7 @@ impl InitSyscallSink {
             Ok(class) => class,
             Err(rc) => return rc,
         };
-        // Signal-producing modes and common/dynamic clock producers are not
+        // Signal-producing modes and common-clock producers are not
         // implemented. Invalid notification values are handled after the ID
         // copy below, matching the pinned creation order.
         if notify.is_none() || matches!(notify, Some(0 | 2 | 4)) {
