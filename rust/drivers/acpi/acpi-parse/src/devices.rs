@@ -225,12 +225,13 @@ impl PhysicalNodeList {
             .iter()
             .position(Option::is_none)
             .ok_or(PhysicalNodeError::Capacity)?;
-        let node_id = (0..=self.n)
+        let node_id = (0..=self.count(name))
             .find(|id| {
                 !self
                     .entries
                     .iter()
                     .flatten()
+                    .filter(|entry| Self::matches(entry, name))
                     .any(|entry| entry.node_id == *id as u32)
             })
             .ok_or(PhysicalNodeError::Capacity)?;
@@ -613,13 +614,20 @@ pub fn enumerate_devices<'n, 'a>(
     out.n = 0;
     namespace_device_dfs(ns, |e| {
         let path = e.path_str();
-        let ids = device_ids(ns, path, rev)?;
+        let mut ids = device_ids(ns, path, rev)?;
         // acpi_bus_get_status (Method _STA evaluated through the
         // interpreter); the container/!present enumeration legs do
         // not occur on this fixture family.
         let sta = bus_get_status(ns, regs, path)?;
         if sta & 0x2 == 0 {
             return Ok(()); // !present: never enumerated
+        }
+        let backlight = is_video_device(ns, path);
+        if backlight {
+            // drivers/acpi/scan.c:1504-1508 (acpi_set_pnp_ids):
+            // video devices receive ACPI_VIDEO_HID ("LNXVIDEO") before
+            // acpi_device_add derives dev_name from acpi_device_hid().
+            ids.add(b"LNXVIDEO")?;
         }
         if out.n == MAX_DEVICES {
             return Err(AcpiErr::DevIdsLimit);
@@ -628,7 +636,6 @@ pub fn enumerate_devices<'n, 'a>(
         let instance = counters.alloc(ids.hid())?;
         let dn_len = write_bid(&mut out.devs[i].dev_name, ids.hid(), instance)?;
         let physical_node_count = out.physical_nodes.count(&out.devs[i].dev_name[..dn_len]);
-        let backlight = is_video_device(ns, path);
         out.devs[i].path = path;
         out.devs[i].ids = ids;
         out.devs[i].sta = sta;
