@@ -189,11 +189,14 @@ elif sys.argv[2] == "POST":
             stop.touch()
         inbox = self.root / "messages"
         for _ in range(100):
-            if inbox.exists() and len(inbox.read_text().splitlines()) == 2:
+            if json.loads(self.job("show", job))["notice"] == "delivered":
                 break
             time.sleep(.05)
         messages = [json.loads(line) for line in inbox.read_text().splitlines()]
-        self.assertEqual([m["delivery"] for m in messages], ["queue", "steer"])
+        # A queued start can be consumed hours after the steered failure
+        # and ACK. The foreground handshake already delivered the start.
+        self.assertEqual([m["delivery"] for m in messages], ["steer"])
+        self.assertIn("failed", messages[0]["text"])
         for message in messages:
             self.assertIs(message["resume"], False)
             self.assertIn(job, message["text"])

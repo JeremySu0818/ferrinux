@@ -89,7 +89,7 @@ Startup and --skills list jobs. On completion inspect
 `python3 tools/tests/jobs.py show ID`, raw logs and input identity. Preserve evidence before
 `python3 tools/tests/jobs.py ack ID`. A launch is never a pass. Never cancel
 a progressing suite for elapsed time alone. Missing results stay unverified.
-Ask only for indispensable decisions or permissions.
+Ask the user only when a major architectural decision is required.
 Update PROGRESS after meaningful results, decisions or blockers and before context
 loss or termination. Keep detail separately. Commit small verified units locally.
 

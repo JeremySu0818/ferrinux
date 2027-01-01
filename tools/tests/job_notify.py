@@ -54,6 +54,8 @@ def send(root, job, finished):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         return
 
+    if not finished:
+        raise ValueError("session delivery requires a terminal result")
     cli = setting(root, "session_cli")
     if not cli or not re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", session):
         raise ValueError("session unavailable")
@@ -70,13 +72,12 @@ def send(root, job, finished):
     timing = info.get("time", {})
     idle = timing.get("idle") or 0
     # An unknown, interrupted, failed or archived session must stay stopped.
-    resume = bool(finished and job["wake_if_idle"] and info.get("outcome") == "succeeded"
+    resume = bool(job["wake_if_idle"] and info.get("outcome") == "succeeded"
                   and not timing.get("archived") and idle > (timing.get("busy") or 0)
                   and idle >= job["started"] * 1000)
-    action = ("Inspect the exit, raw logs and tested inputs before acknowledgement." if finished
-              else "Continue the recorded independent work without polling.")
-    text = f"Job {job['id']} {job['state']}. {action} See python3 tools/tests/jobs.py show {job['id']}."
-    payload = dict(text=text, delivery="steer" if finished else "queue", resume=resume)
+    text = (f"Job {job['id']} {job['state']}. Inspect the exit, raw logs and tested inputs "
+            f"before acknowledgement. See python3 tools/tests/jobs.py show {job['id']}.")
+    payload = dict(text=text, delivery="steer", resume=resume)
     reply = api("POST", endpoint + "/synthetic", "-d", json.dumps(payload))
     if reply.strip():
         result = json.loads(reply)

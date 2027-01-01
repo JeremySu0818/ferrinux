@@ -27,7 +27,10 @@ and the suffix `_SESSION_ID`. Use a trusted executable and no shell arguments.
 Environment settings take precedence. The hook takes precedence over the CLI.
 The CLI must support `api GET /api/session/ID` and
 `api POST /api/session/ID/synthetic -d JSON`. The adapter verifies the ID
-and common Git directory, queues start instructions and steers completion.
+and common Git directory and steers only terminal results. The foreground
+launcher reports the start. Queued start messages could otherwise arrive
+after completion and ACK. Ignore stale running messages from older workers
+when the ID has already been reviewed.
 It never forwards command strings, notes, or raw output.
 
 By default delivery requests no resume. With explicit `start --wake-if-idle`,

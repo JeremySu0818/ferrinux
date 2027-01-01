@@ -285,7 +285,9 @@ def run(args, command):
                     print(json.dumps(job), flush=True)
                 except BrokenPipeError:
                     pass  # A lost launcher must not lose the child's receipt.
-                if process.poll() is None and route:
+                # Only local hooks consume start events. A session queue can
+                # outlive both the completion notice and the review record.
+                if route and route["kind"] == "hook" and process.poll() is None:
                     job_notify.attempt(ROOT, job, False)
                     save(folder, job)
             rc = process.wait()
