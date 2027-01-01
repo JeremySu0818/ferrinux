@@ -101,6 +101,16 @@ fn multiple_external_regions_keep_independent_live_records() {
 }
 
 #[test]
+fn external_attachment_rejects_nil_and_unrepresentable_rids() {
+    let mut tree = ResourceTree::NEW;
+    assert!(!tree.slots.attach_external_at(external_records(1), NIL));
+    assert!(!tree.slots.attach_external_at(external_records(0), NIL));
+    assert!(!tree.slots.attach_external_at(external_records(2), NIL - 1));
+    assert!(tree.slots.attach_external_at(external_records(1), NIL - 1));
+    assert!(tree.has_external_region(NIL - 1, 1));
+}
+
+#[test]
 fn external_record_storage_has_the_pinned_x86_64_layout() {
     assert_eq!(core::mem::size_of::<ResourceRec>(), 64);
     assert_eq!(core::mem::align_of::<ResourceRec>(), 8);

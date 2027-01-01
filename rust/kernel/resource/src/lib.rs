@@ -305,12 +305,15 @@ impl SlotTable {
     /// rejected without changing the existing regions.
     pub fn attach_external_at(&mut self, records: &'static mut [ResourceRec], base: Rid) -> bool {
         let base = base as usize;
-        if base < EXTERNAL_RID_BASE as usize {
+        if base < EXTERNAL_RID_BASE as usize || base >= NIL as usize {
             return false;
         }
         let Some(end) = base.checked_add(records.len()) else {
             return false;
         };
+        if end > NIL as usize {
+            return false;
+        }
         for existing in self.external.iter().flatten() {
             let existing_end = existing.base + existing.len;
             if base < existing_end && existing.base < end {

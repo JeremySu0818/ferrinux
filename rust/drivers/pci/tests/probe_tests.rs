@@ -2078,3 +2078,51 @@ fn acpi_root_bus_reuses_original_rids_during_coalescing() {
     list.release(&mut tree);
     assert!(tree.slot(o.busn_rid).is_some());
 }
+
+#[test]
+fn root_bus_coalesce_does_not_overflow_or_wrap_at_u64_max() {
+    let mut w = World::new();
+    assert_eq!(pci_driver_init(&mut w.model, &mut w.tab), 0);
+    assert_eq!(pcibus_class_init(&mut w.model, &mut w.tab), 0);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let flags = resource::IORESOURCE_MEM | resource::IORESOURCE_WINDOW;
+    let windows = vec![
+        WindowSpec {
+            flags,
+            start: u64::MAX - 0xfff,
+            end: u64::MAX,
+        },
+        WindowSpec {
+            flags,
+            start: 0,
+            end: 0xfff,
+        },
+        WindowSpec {
+            flags: resource::IORESOURCE_BUS,
+            start: 0,
+            end: 0xff,
+        },
+    ];
+    let mut o = PciObjects::NEW;
+    assert_eq!(
+        pci_create_root_bus(
+            &mut o,
+            &mut t,
+            &mut tree,
+            &mut w.model,
+            &mut w.tab,
+            0,
+            0,
+            0xff,
+            &windows,
+        ),
+        0
+    );
+    assert_eq!(o.nwin, 2);
+    let first = tree.slot(o.wins[0]).unwrap();
+    let second = tree.slot(o.wins[1]).unwrap();
+    assert_eq!((first.start, first.end), (u64::MAX - 0xfff, u64::MAX));
+    assert_eq!((second.start, second.end), (0, 0xfff));
+}

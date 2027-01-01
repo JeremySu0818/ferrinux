@@ -948,7 +948,7 @@ pub fn pci_create_root_bus_with_resource_ids(
     }
     let mut i = 0usize;
     while i + 1 < n {
-        if ws[i].flags == ws[i + 1].flags && ws[i].end + 1 == ws[i + 1].start {
+        if ws[i].flags == ws[i + 1].flags && ws[i].end.checked_add(1) == Some(ws[i + 1].start) {
             let start = ws[i].start;
             ws[i + 1].start = start;
             if ids[i + 1] != RNIL {
