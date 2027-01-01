@@ -1,0 +1,420 @@
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index c080d576..8124031c 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -396,6 +396,9 @@ dependencies = [
+ [[package]]
+ name = "percpu"
+ version = "0.0.0"
++dependencies = [
++ "list",
++]
+ 
+ [[package]]
+ name = "pnp"
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+index e3f914f5..94e06f4a 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
++++ b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+@@ -4888,6 +4888,56 @@ static MB18F_QNODES: Mb18fQNodes = Mb18fQNodes([
+     spinlock::QNode::new(),
+ ]);
+ 
++/// The memblock-backed objects published by `pcpu_setup_first_chunk`.
++/// Pointers are addresses, not borrowed references: every object remains
++/// reserved for the life of the boot and is accessed only through the
++/// single-threaded early-boot owner.
++struct Mb18fFirstChunkState {
++    group_offsets: u64,
++    group_sizes: u64,
++    unit_map: u64,
++    unit_offsets: u64,
++    chunk_lists: u64,
++    first_chunk: u64,
++    reserved_chunk: u64,
++    nr_slots: u32,
++    free_slot: u32,
++    sidelined_slot: u32,
++    to_depopulate_slot: u32,
++    nr_empty_pop_pages: i32,
++    nr_populated: u64,
++    unit_pages: u32,
++    atom_size: u64,
++    chunk_struct_size: u64,
++    low_unit_cpu: u32,
++    high_unit_cpu: u32,
++}
++
++impl Mb18fFirstChunkState {
++    const fn new() -> Self {
++        Self {
++            group_offsets: 0,
++            group_sizes: 0,
++            unit_map: 0,
++            unit_offsets: 0,
++            chunk_lists: 0,
++            first_chunk: 0,
++            reserved_chunk: 0,
++            nr_slots: 0,
++            free_slot: 0,
++            sidelined_slot: 0,
++            to_depopulate_slot: 0,
++            nr_empty_pop_pages: 0,
++            nr_populated: 0,
++            unit_pages: 0,
++            atom_size: 0,
++            chunk_struct_size: 0,
++            low_unit_cpu: 0,
++            high_unit_cpu: 0,
++        }
++    }
++}
++
+ /// M-B.18f.3: the runtime per-cpu state (the globals publication
+ /// analogue — percpu.c:2670-2679; the delta producer
+ /// setup_percpu.c:163-165). The f.4 consumers (the qspinlock qnodes /
+@@ -4902,6 +4952,7 @@ struct Mb18fPercpuState {
+     base_addr: u64,
+     /// size_sum (percpu.c:3042 — the used region per unit).
+     size_sum: u64,
++    first: Mb18fFirstChunkState,
+ }
+ 
+ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
+@@ -4909,6 +4960,7 @@ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
+     delta: 0,
+     base_addr: 0,
+     size_sum: 0,
++    first: Mb18fFirstChunkState::new(),
+ };
+ 
+ // The static_size bounds (percpu.c:2822 — __per_cpu_end -
+@@ -7507,6 +7559,106 @@ fn panic_model_percpu_setup() -> ! {
+     halt_forever()
+ }
+ 
++/// Allocate and zero one early-boot object.  `memblock_alloc_or_panic` uses
++/// the zeroing `memblock_alloc_try_nid` path; the explicit fill is required
++/// because the payload's reservation primitive itself only records the range.
++fn f_memblock_alloc_zeroed(
++    memory: &memblock::RegionList,
++    reserved: &mut memblock::RegionList,
++    size: u64,
++    align: u64,
++    start: u64,
++    end: u64,
++) -> u64 {
++    if size == 0 || size > usize::MAX as u64 {
++        panic_model_percpu_setup();
++    }
++    let address = f_memblock_alloc_range(memory, reserved, size, align, start, end);
++    if address == 0 {
++        panic_model_percpu_setup();
++    }
++    // SAFETY: the allocator returned a newly reserved, identity-mapped extent
++    // of exactly `size` bytes.  Early boot is single-threaded and this extent
++    // has no other accessor until the caller publishes it.
++    unsafe { core::ptr::write_bytes(address as *mut u8, 0, size as usize) };
++    address
++}
++
++/// `pcpu_alloc_first_chunk`: allocate the chunk and its allocation, boundary,
++/// and metadata-block arrays in pinned order, then initialize the real bitmap
++/// and metadata state.  Failure after any earlier allocation is fail-loud;
++/// the already reserved extents are intentionally retained, as on the C panic
++/// path.
++fn f_percpu_alloc_first_chunk(
++    memory: &memblock::RegionList,
++    reserved: &mut memblock::RegionList,
++    bound: u64,
++    tmp_addr: u64,
++    map_size: u64,
++    reserved_chunk: *mut percpu::PcpuChunk,
++    global_empty_pages: &mut i32,
++) -> u64 {
++    let geometry = match percpu::FirstChunkGeometry::new(tmp_addr, map_size) {
++        Ok(geometry) => geometry,
++        Err(_) => panic_model_percpu_setup(),
++    };
++    let chunk = f_memblock_alloc_zeroed(memory, reserved, geometry.chunk_size, 64, 0, bound);
++    let alloc_map = if geometry.alloc_map_size == 0 {
++        core::ptr::NonNull::<u64>::dangling().as_ptr() as u64
++    } else {
++        f_memblock_alloc_zeroed(
++            memory,
++            reserved,
++            geometry.alloc_map_size,
++            64,
++            0,
++            bound,
++        )
++    };
++    let bound_map = if geometry.bound_map_size == 0 {
++        core::ptr::NonNull::<u64>::dangling().as_ptr() as u64
++    } else {
++        f_memblock_alloc_zeroed(
++            memory,
++            reserved,
++            geometry.bound_map_size,
++            64,
++            0,
++            bound,
++        )
++    };
++    let md_blocks = if geometry.md_blocks_size == 0 {
++        core::ptr::NonNull::<percpu::BlockMd>::dangling().as_ptr() as u64
++    } else {
++        f_memblock_alloc_zeroed(
++            memory,
++            reserved,
++            geometry.md_blocks_size,
++            64,
++            0,
++            bound,
++        )
++    };
++    // SAFETY: each pointer denotes the exact allocation returned above (or a
++    // non-null dangling pointer for a zero-length map), with the required
++    // alignment and no overlap.  The objects remain reserved for boot.
++    let result = unsafe {
++        percpu::init_first_chunk(
++            chunk as *mut percpu::PcpuChunk,
++            alloc_map as *mut u64,
++            bound_map as *mut u64,
++            md_blocks as *mut percpu::BlockMd,
++            geometry,
++            reserved_chunk,
++            global_empty_pages,
++        )
++    };
++    if result.is_err() {
++        panic_model_percpu_setup();
++    }
++    chunk
++}
++
+ /// `delayed_vfree_work` (vmalloc.c:3408-3415): the real worker body.
+ /// The vbq loop only stores this pointer during the silent boot window;
+ /// a later `vfree_atomic` caller queues it through the bound per-CPU
+@@ -7952,6 +8104,184 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
+     // single group → unit_off[cpu] = cpu * unit_size).
+     let group_map = [0u32; 4];
+     let layout = percpu::PerCpuLayout::compute(&group_map, num_possible, ai.upa, ai.unit_size);
++
++    // pcpu_setup_first_chunk's configuration-table allocations and the two
++    // first-chunk objects.  The payload's single-node grouping is already
++    // pinned by group_cnt/areas_arr above; reject an unexpected group shape
++    // rather than silently dropping table entries.
++    if ai.nr_groups != 1 || group_cnt.len() != 1 {
++        panic_model_percpu_setup();
++    }
++    if layout.nr_groups != ai.nr_groups
++        || layout.nr_units != ai.nr_units
++        || !layout.offsets_consistent(num_possible)
++    {
++        panic_model_percpu_setup();
++    }
++    let mut first_state = Mb18fFirstChunkState::new();
++    let group_offsets = f_memblock_alloc_zeroed(
++        memory,
++        reserved,
++        ai.nr_groups as u64 * core::mem::size_of::<u64>() as u64,
++        64,
++        0,
++        bound,
++    );
++    let group_sizes = f_memblock_alloc_zeroed(
++        memory,
++        reserved,
++        ai.nr_groups as u64 * core::mem::size_of::<u64>() as u64,
++        64,
++        0,
++        bound,
++    );
++    let unit_map = f_memblock_alloc_zeroed(
++        memory,
++        reserved,
++        num_possible as u64 * core::mem::size_of::<u32>() as u64,
++        64,
++        0,
++        bound,
++    );
++    let unit_offsets = f_memblock_alloc_zeroed(
++        memory,
++        reserved,
++        num_possible as u64 * core::mem::size_of::<u64>() as u64,
++        64,
++        0,
++        bound,
++    );
++    // SAFETY: each table is a newly reserved extent of the exact element
++    // count above, naturally aligned and exclusively owned during early boot.
++    unsafe {
++        let offsets = core::slice::from_raw_parts_mut(group_offsets as *mut u64, 1);
++        let sizes = core::slice::from_raw_parts_mut(group_sizes as *mut u64, 1);
++        offsets[0] = _base_offsets[0];
++        sizes[0] = percpu::roundup(group_cnt[0], ai.upa) as u64 * ai.unit_size;
++        let maps = core::slice::from_raw_parts_mut(unit_map as *mut u32, num_possible as usize);
++        let offsets = core::slice::from_raw_parts_mut(
++            unit_offsets as *mut u64,
++            num_possible as usize,
++        );
++        for cpu in 0..num_possible as usize {
++            maps[cpu] = u32::MAX;
++        }
++        for cpu in 0..num_possible as usize {
++            maps[cpu] = layout.unit_map[cpu];
++            offsets[cpu] = layout.unit_off[cpu];
++        }
++    }
++    first_state.group_offsets = group_offsets;
++    first_state.group_sizes = group_sizes;
++    first_state.unit_map = unit_map;
++    first_state.unit_offsets = unit_offsets;
++    first_state.unit_pages = (ai.unit_size >> 12) as u32;
++    first_state.atom_size = atom_size;
++    first_state.chunk_struct_size = percpu::chunk_struct_size(first_state.unit_pages as u64);
++
++    let (sidelined_slot, free_slot, to_depopulate_slot, nr_slots) =
++        match percpu::slot_layout(ai.unit_size) {
++            Some(layout) => layout,
++            None => panic_model_percpu_setup(),
++        };
++    first_state.sidelined_slot = sidelined_slot;
++    first_state.free_slot = free_slot;
++    first_state.to_depopulate_slot = to_depopulate_slot;
++    first_state.nr_slots = nr_slots;
++    let chunk_lists = f_memblock_alloc_zeroed(
++        memory,
++        reserved,
++        nr_slots as u64 * core::mem::size_of::<list::ListHead>() as u64,
++        64,
++        0,
++        bound,
++    );
++    first_state.chunk_lists = chunk_lists;
++    // SAFETY: chunk_lists has nr_slots consecutive ListHead elements from the
++    // allocation above; each is initialized at its own stable address.
++    unsafe {
++        for index in 0..nr_slots as usize {
++            let head = (chunk_lists as *mut list::ListHead).add(index);
++            head.write(list::ListHead::new());
++            (*head).init();
++        }
++    }
++
++    let static_aligned = static_size
++        .checked_add(percpu::PCPU_MIN_ALLOC_SIZE - 1)
++        .map(|value| value / percpu::PCPU_MIN_ALLOC_SIZE * percpu::PCPU_MIN_ALLOC_SIZE)
++        .unwrap_or_else(|| panic_model_percpu_setup());
++    let dyn_adjusted = ai
++        .dyn_size
++        .checked_sub(static_aligned - static_size)
++        .unwrap_or_else(|| panic_model_percpu_setup());
++    let reserved_tmp = base
++        .checked_add(static_aligned)
++        .unwrap_or_else(|| panic_model_percpu_setup());
++    let dynamic_tmp = reserved_tmp
++        .checked_add(reserved_size)
++        .unwrap_or_else(|| panic_model_percpu_setup());
++    let mut global_empty_pages = 0i32;
++    let mut reserved_ptr = 0u64;
++    if reserved_size != 0 {
++        reserved_ptr = f_percpu_alloc_first_chunk(
++            memory,
++            reserved,
++            bound,
++            reserved_tmp,
++            reserved_size,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        );
++        first_state.reserved_chunk = reserved_ptr;
++    }
++    let first_ptr = f_percpu_alloc_first_chunk(
++        memory,
++        reserved,
++        bound,
++        dynamic_tmp,
++        dyn_adjusted,
++        reserved_ptr as *mut percpu::PcpuChunk,
++        &mut global_empty_pages,
++    );
++    first_state.first_chunk = first_ptr;
++    // SAFETY: both chunk objects and the slot array are live memblock
++    // allocations; relocation is the pinned single-threaded list operation.
++    unsafe {
++        percpu::relocate_chunk(
++            first_ptr as *mut percpu::PcpuChunk,
++            chunk_lists as *mut list::ListHead,
++            nr_slots,
++            ai.unit_size,
++            free_slot,
++            reserved_ptr as *mut percpu::PcpuChunk,
++            -1,
++        );
++        first_state.nr_empty_pop_pages = (*(first_ptr as *mut percpu::PcpuChunk))
++            .nr_empty_pop_pages;
++    }
++    first_state.nr_populated = first_state
++        .nr_populated
++        .checked_add(size_sum >> 12)
++        .unwrap_or_else(|| panic_model_percpu_setup());
++
++    let mut low_unit_cpu = percpu::MAX_CPUS as u32;
++    let mut high_unit_cpu = percpu::MAX_CPUS as u32;
++    for cpu in 0..num_possible {
++        if low_unit_cpu == percpu::MAX_CPUS as u32
++            || layout.unit_off[cpu as usize] < layout.unit_off[low_unit_cpu as usize]
++        {
++            low_unit_cpu = cpu;
++        }
++        if high_unit_cpu == percpu::MAX_CPUS as u32
++            || layout.unit_off[cpu as usize] > layout.unit_off[high_unit_cpu as usize]
++        {
++            high_unit_cpu = cpu;
++        }
++    }
++    first_state.low_unit_cpu = low_unit_cpu;
++    first_state.high_unit_cpu = high_unit_cpu;
++
+     // pcpu_base_addr = base (:2741); delta = base - __per_cpu_start
+     // (setup_percpu.c:163).
+     let delta = percpu::embed_delta(base, per_cpu_start);
+@@ -7978,6 +8308,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
+         state.delta = delta;
+         state.base_addr = base;
+         state.size_sum = size_sum;
++        state.first = first_state;
+     }
+ }
+ 
+diff --git a/rust/mm/percpu/Cargo.toml b/rust/mm/percpu/Cargo.toml
+index c701fdef..24eec671 100644
+--- a/rust/mm/percpu/Cargo.toml
++++ b/rust/mm/percpu/Cargo.toml
+@@ -11,5 +11,6 @@ test = false
+ bench = false
+ 
+ [dependencies]
+-# M-B.18: the per-cpu layout computation is self-contained (no deps);
+-# the sizing inputs derive from the M-B.15 §3.18 analysis.
+\ No newline at end of file
++# The first-chunk representation uses the same 16-byte list_head as the
++# pinned chunk and chunk-slot lists.
++list = { path = "../../lib/list" }
+\ No newline at end of file
+diff --git a/rust/mm/percpu/src/lib.rs b/rust/mm/percpu/src/lib.rs
+index 0223c742..79828c99 100644
+--- a/rust/mm/percpu/src/lib.rs
++++ b/rust/mm/percpu/src/lib.rs
+@@ -34,6 +34,9 @@
+ #![no_std]
+ #![allow(non_snake_case)]
+ 
++mod chunk;
++pub use chunk::*;
++
+ /// The array bound — defconfig CONFIG_NR_CPUS = 64 (the baseline
+ /// allocates unit_off/unit_map sized nr_cpu_ids, percpu.c:2622-2626;
+ /// the mirror bounds by NR_CPUS).

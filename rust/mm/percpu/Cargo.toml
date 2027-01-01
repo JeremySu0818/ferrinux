@@ -11,5 +11,6 @@ test = false
 bench = false
 
 [dependencies]
-# M-B.18: the per-cpu layout computation is self-contained (no deps);
-# the sizing inputs derive from the M-B.15 §3.18 analysis.
+# The first-chunk representation uses the same 16-byte list_head as the
+# pinned chunk and chunk-slot lists.
+list = { path = "../../lib/list" }

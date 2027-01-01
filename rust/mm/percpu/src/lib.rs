@@ -34,6 +34,9 @@
 #![no_std]
 #![allow(non_snake_case)]
 
+mod chunk;
+pub use chunk::*;
+
 /// The array bound — defconfig CONFIG_NR_CPUS = 64 (the baseline
 /// allocates unit_off/unit_map sized nr_cpu_ids, percpu.c:2622-2626;
 /// the mirror bounds by NR_CPUS).

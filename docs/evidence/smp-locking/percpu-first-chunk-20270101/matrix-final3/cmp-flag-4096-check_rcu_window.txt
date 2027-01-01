@@ -1,0 +1,8 @@
+[3] golden: SLUB line #99, Memory line #148, window span 48
+[3] replacement: SLUB line #99, Memory line #-, window span -
+[17] golden: calibration line exact; detected 3686233 kHz
+[17] replacement: calibration line exact; detected 3686182 kHz
+[18] golden: zero-ts through era-1 pair (records 0..23), non-zero after, boot-CPU monotonic records 24..139 (3766 us first non-zero, 464292 us last)
+[18] replacement: zero/non-zero contract checked (smp anchor count 0 — monotonic region skipped)
+FAIL [3] replacement: window delimiters not exactly one each in order (SLUB at [99], Memory at [])
+VERDICT: DIFF-FAIL (1 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-percpu-first-chunk-final3-20270101/logs/flag-4096.log])

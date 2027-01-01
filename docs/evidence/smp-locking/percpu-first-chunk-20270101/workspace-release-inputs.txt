@@ -1,0 +1,12 @@
+Command: cd rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release
+Job: c1d8ca410a94 (exit 0)
+HEAD: 08769cd4da6149ab7f37196af8b2e98f7ee8a5cc
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot: live; staged Rust inputs matched at completion
+Raw result targets: 426
+Passed: 2652
+Failed: 0
+Ignored: 0
+Raw log SHA-256: 2975dfcd2706b130bd81c90a471fd2991842a4689a8d9e825977da54871a7079
+Compressed log SHA-256: 163f689d72d1d1448dae14fb56441d1ea8b55e1bd36bff037cda0f54849f2b1b
+Staged object IDs are recorded in workspace-final.log.gz and tested-inputs.patch.

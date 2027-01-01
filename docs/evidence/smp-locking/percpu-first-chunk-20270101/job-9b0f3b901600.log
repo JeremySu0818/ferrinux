@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/reference-percpu-initial-gdb-qemu/reference-percpu-initial-gdb-20270101T015638Z.log
+[run_kernel] VERDICT: RAN-TO-END (guest orderly shutdown)

@@ -1,0 +1,17 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+set mi-async on
+target remote 127.0.0.1:1260
+continue &
+shell sleep 2
+interrupt
+printf "HANG_REGISTERS\n"
+info registers rip cs rflags cr3 cr2
+printf "HANG_INSTRUCTIONS\n"
+x/12i $rip
+printf "HANG_STACK\n"
+x/16gx $rsp
+kill

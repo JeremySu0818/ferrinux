@@ -231,3 +231,15 @@ the CPU→node span; QEMU -smp 4 single node → FALSE) → **EMBED**
 The M-B.15 percpu WINDOW/print stays DEFERRED (image-specific —
 open item (iv)); the runtime flow computes the same figures the
 window would print (the sizing→layout pipeline — host-tested).
+
+## 2027-01-01 setup-metadata update
+
+The first-chunk setup path now has a partial f.3b implementation in
+`rust/mm/percpu/src/chunk.rs` and its payload caller: exact x86-64 chunk
+layout/geometry, memblock-backed configuration tables, reserved and dynamic
+chunk objects/maps, slot-list initialization/relocation, and the pinned
+incremental allocation-hint updates. Initial reference/Rust chunk and per-block
+metadata captures match after accounting for the different static extent.
+The full `.data..percpu` variable set and the dynamic `pcpu_alloc_area`/
+`pcpu_free_area` consumers remain unimplemented; this is not full f.3b or
+NPROC closure. Evidence: `docs/evidence/smp-locking/percpu-first-chunk-20270101/`.

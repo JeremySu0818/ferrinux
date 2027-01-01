@@ -1,0 +1,18 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1260
+break *0x10de0f0
+commands
+  silent
+  printf "RUNINIT_REACHED\n"
+  printf "CON_SEQ=%#lx EARLY_SEQ=%#lx REAL_ACTIVE=%#x EARLY_ACTIVE=%#x\n", *(unsigned long*)0x132aae0, *(unsigned long*)0x13bcad0, *(unsigned char*)0x13bcf69, *(unsigned char*)0x13baf38
+  printf "PRB_RAW\n"
+  x/13gx 0x13bcfd0
+  printf "PRB_DATA_FIRST\n"
+  x/32bx 0x12c8085
+  continue
+end
+continue

@@ -51,7 +51,7 @@ mmap	rust/mm/mmap/Cargo.toml	no	3
 mpparse	rust/arch/x86/kernel/mpparse/Cargo.toml	yes	3
 net-core	rust/net/core/Cargo.toml	yes	16
 pci	rust/drivers/pci/Cargo.toml	yes	4
-percpu	rust/mm/percpu/Cargo.toml	yes	2
+percpu	rust/mm/percpu/Cargo.toml	yes	3
 pnp	rust/drivers/pnp/Cargo.toml	yes	1
 printk	rust/kernel/printk/Cargo.toml	yes	4
 rbtree	rust/lib/rbtree/Cargo.toml	yes	2

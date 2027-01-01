@@ -1,0 +1,8 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Warning: 'set target-async', an alias for the command 'set mi-async', is deprecated.
+Use 'set mi-async'.
+
+/tmp/opencode/flag512-hang-gdb.script:7: Error in sourced command file:
+Cannot change this setting while the inferior is running.
+[Inferior 1 (process 1) detached]

@@ -1,0 +1,8 @@
+0a3d4bf6ee5b8fc9a9005e83a216b19cd455e1d3bb3764009b1325a14b94a1eb  dist/ferrinux-mb1-x86_64.bin
+d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61  /tmp/opencode/nproc-probe-initramfs.cpio.gz
+d11bd8e5b1db818a688fcc540d3601a9e8a53daebe2aadaff5856db86499dd57  rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+d26e8bfd6fe09b8b11fabc4844895f73aa4f07905612ba92cec154be9926b98a  rust/mm/percpu/src/chunk.rs
+0c23499d3157deca14f6df6f553f26064b33f90cda650a3e487829f2a384fcd8  rust/mm/percpu/tests/first_chunk_tests.rs
+c497d83cc334168a68f1fc1e381364d6d2715b84ad5db205a835726a2c781b6b  rust/mm/percpu/src/lib.rs
+313c6632e2fdf7cc4c6e39102d5b09b46bbbaf609bfe1b68028712d69dc88e5c  rust/mm/percpu/Cargo.toml
+dd263835c6ef1e6e71c582b46089f8c5a2d8176ef61809796270c713eb4cfd0d  rust/Cargo.lock
