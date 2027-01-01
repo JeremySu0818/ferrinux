@@ -4951,6 +4951,18 @@ static MB18F_PREEMPT_COUNT: u64 = INIT_PREEMPT_COUNT;
 #[link_section = ".data..percpu"]
 static MB18F_CPU_NUMBER: u32 = 0;
 
+// arch/x86/kernel/cpu/common.c:2246 defines current_task as a per-CPU pointer
+// initialized to &init_task. The embedded copies are the runtime instances;
+// the template itself remains the immutable source copied by
+// pcpu_embed_first_chunk. Task storage is address-stable, and these pointers are used only for
+// identity until the existing task slot guard is acquired.
+#[link_section = ".data..percpu"]
+static mut MB18F_CURRENT_TASK: *mut task::Task = core::ptr::null_mut();
+
+static CURRENT_TASK_BACKEND: task::CurrentTaskBackend = task::CurrentTaskBackend {
+    get: arch_current_task_get,
+};
+
 // setup_percpu.c:32 defines the architecture's per-CPU access array in
 // .data..ro_after_init.  It remains writable during initialization and is
 // protected by mark_readonly after the init boundary, like the pinned object.
@@ -8047,6 +8059,7 @@ fn mb18f_percpu_section_check() {
     let acpi = core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID) as u64;
     let preempt = core::ptr::addr_of!(MB18F_PREEMPT_COUNT) as u64;
     let cpu_number = core::ptr::addr_of!(MB18F_CPU_NUMBER) as u64;
+    let current_task = core::ptr::addr_of!(MB18F_CURRENT_TASK) as u64;
     // link.ld aligns the section end to 16 bytes.  Derive that end from the
     // actual producers rather than freezing a payload-specific byte count.
     let template_end = [
@@ -8057,6 +8070,7 @@ fn mb18f_percpu_section_check() {
         acpi + core::mem::size_of::<u32>() as u64,
         preempt + core::mem::size_of::<u64>() as u64,
         cpu_number + core::mem::size_of::<u32>() as u64,
+        current_task + core::mem::size_of::<*mut task::Task>() as u64,
     ]
     .into_iter()
     .max()
@@ -8086,6 +8100,9 @@ fn mb18f_percpu_section_check() {
         || cpu_number < start
         || cpu_number >= end
         || cpu_number & 3 != 0
+        || current_task < start
+        || current_task >= end
+        || current_task & 7 != 0
     {
         panic_model_percpu_section();
     }
@@ -9748,7 +9765,11 @@ fn f17a_setup_per_cpu_areas(memory: &memblock::RegionList, reserved: &mut memblo
         f5_per_cpu_offset_init(cpu);
         f5_cpu_number_init(cpu);
         f16d3_publish_early_ids(cpu);
+        // common_cpu_up's initial current_task value is the init/idle task.
+        // Publish every embedded instance before enabling current-task readers.
+        arch_current_task_set(0, cpu);
     }
+    task::install_current_task_backend(&CURRENT_TASK_BACKEND);
 }
 
 /// Signed-decimal leg for the M-B.29 `..TIMER:` line (`%d` fields):
@@ -14447,6 +14468,38 @@ fn f16d3_percpu_offset_ptr<T>(template: *const T, cpu: usize) -> *mut T {
         )
     };
     (template as u64 + offset) as *mut T
+}
+
+/// Resolve the embedded `current_task` pointer slot for one possible CPU.
+/// This is the same __per_cpu_offset path used by the pinned per-CPU accessors,
+/// not a second global current-task array.
+fn arch_current_task_ptr(cpu: usize) -> *mut *mut task::Task {
+    f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CURRENT_TASK), cpu)
+}
+
+/// `this_cpu_read_stable(current_task)` at the task-crate boundary. The raw
+/// pointer is compared with stable slot addresses but never dereferenced here;
+/// the task crate subsequently acquires the corresponding slot guard.
+fn arch_current_task_get(cpu: usize) -> usize {
+    let slot = arch_current_task_ptr(cpu);
+    // SAFETY: setup_per_cpu_areas publishes every possible CPU's offset and
+    // current_task instance before the backend is installed. The pointer slot
+    // remains reserved for the boot lifetime.
+    let ptr = unsafe { core::ptr::read_volatile(slot) };
+    task::id_from_task_ptr(ptr)
+        .unwrap_or_else(|| panic!("per-CPU current_task does not identify a task slot"))
+}
+
+/// `raw_cpu_write(current_task, next_p)` / `common_cpu_up`'s idle publication.
+/// Resolve both the destination and the stable task address before the write so
+/// an invalid transition cannot partially update the per-CPU slot.
+fn arch_current_task_set(id: usize, cpu: usize) {
+    let slot = arch_current_task_ptr(cpu);
+    let ptr = task::task_ptr(id);
+    // SAFETY: the destination is a published pointer-sized per-CPU instance;
+    // `task_ptr` returns the stable address of the corresponding static slot.
+    // No task reference or allocation is borrowed across this write.
+    unsafe { core::ptr::write_volatile(slot, ptr) };
 }
 
 fn f16d3_early_ptr_active() -> bool {
@@ -19720,10 +19773,20 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
         panic_model_smpbringup();
     }
     task::boot_task_pool(ncpus);
+    // common_cpu_up publishes each possible CPU's idle task before the init
+    // process is created. CPU 0 is subsequently replaced by the init task by
+    // create_init_task's current-task transition; AP slots retain their idle
+    // identities independently.
+    for cpu in 0..ncpus {
+        arch_current_task_set(cpu, cpu);
+    }
     task::set_init_nproc_rlimit(f_init_nproc_rlimit());
     if task::create_init_task().is_err() {
         panic_model_smpbringup();
     }
+    // The init creation transition publishes the BSP current_task after the
+    // task object is complete; AP idle slots retain their independent values.
+    arch_current_task_set(task::NUM_TASKS, 0);
     // Publish CPU accounting only after the task CPU map is complete. Keep
     // the slot transitions non-reentrant with respect to the live timer IRQ.
     let restore_irqs = f7c_irqs_enabled();

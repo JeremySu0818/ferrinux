@@ -92,11 +92,12 @@ boundary.
 ## Next caller-driven inventory (not an implementation claim)
 
 The corrected symbol inventory identifies real work rather than a byte-count
-target. `current_task` still needs a real per-task/per-CPU identity and
-migration/RCU owner; the task crate's current static/init model does not provide
-that storage. `irq_stack_backing_store`, `cpu_tss_rw`, `exception_stacks`, and
-`entry_stack_storage` need actual per-CPU stack/TSS producers and live IRQ/AP
-entry callers; the earlier GDT/IOPERM correction does not populate them.
+target. `current_task` now has a bounded per-CPU pointer/read path and explicit
+idle/init publication, but its scheduler migration/RCU owner and independent
+live CPU callers remain open. `irq_stack_backing_store`, `cpu_tss_rw`,
+`exception_stacks`, and `entry_stack_storage` need actual per-CPU stack/TSS
+producers and live IRQ/AP entry callers; the earlier GDT/IOPERM correction does
+not populate them.
 `deferred_percpu_work` and `slub_flush` are currently modeled in `SlubState`
 parallel arrays, not in the payload's per-CPU section; migrating them requires
 dynamic per-CPU ownership and real SMP/flush callers. `this_cpu_off` remains a
@@ -111,3 +112,17 @@ observed the first allocation at bits 44 through 51 on image 9e6d6062.
 The updated typed storage checks precede publication and retry an interrupted
 release before allocating another descriptor. The four-CPU host and guest
 checks leave the wider geometry and lifecycle gates open.
+
+## Bounded current_task increment
+
+The final candidate `25484606c9a34b346c83a5f415bc9011de9c5c8adf9d67bdb083ae01a0c73e8c`
+adds the per-CPU pointer and read-only task backend with explicit x86 idle/init
+publication. Debug and release workspaces each pass 2708 tests; Q35 job
+`f911d3836df0` passes 20/20, and the matched signal-mask probe matches 39/41
+fields with only the two known `kill`-producer differences. Evidence:
+`docs/evidence/current-task-percpu-20270101/`.
+
+This does not close scheduler context switches, migration, real SMP/RCU
+interleaving, independent live CPU callers, the complete per-CPU variable set,
+or NPROC geometry. `set_current_on_cpu` remains metadata rather than a full
+context-switch implementation.

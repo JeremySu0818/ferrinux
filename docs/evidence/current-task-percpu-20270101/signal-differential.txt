@@ -1,0 +1,5 @@
+reference_fields 41 candidate_fields 41 matched 39 different 2
+KILL_USR1_RC reference= 0 candidate= -38
+PEND_AFTER_KILL_OUT reference= 512 candidate= 0
+candidate_markers ['SIGNAL_MASKS:start', 'SIGNAL_MASKS:done', 'FERRINUX-INIT: done, requesting orderly shutdown']
+reference_markers ['SIGNAL_MASKS:start', 'SIGNAL_MASKS:done', 'FERRINUX-INIT: done, requesting orderly shutdown']

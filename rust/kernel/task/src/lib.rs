@@ -39,7 +39,7 @@
 extern crate alloc;
 
 use alloc::boxed::Box;
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use list::ListHead;
 use rcu::reader;
 use rcu::slot::{Guard, Slot};
@@ -1173,6 +1173,51 @@ const INIT_PUBLISHED: u8 = 2;
 
 static G_CUR: AtomicUsize = AtomicUsize::new(0);
 static G_NR_TASKS: AtomicUsize = AtomicUsize::new(0);
+/// The execution CPU used by an installed architecture current-task backend.
+/// With no backend this remains the BSP default and the legacy task map is
+/// authoritative, preserving the host-model behavior.
+static G_EXEC_CPU: AtomicUsize = AtomicUsize::new(0);
+
+/// Architecture-provided per-CPU current-task access. `get` receives the
+/// execution CPU and returns the stable task-slot identity. Publication is
+/// owned by the architecture's setup/context-switch producers, not by generic
+/// task metadata transitions. The backend is installed once, before any
+/// current-task caller can use it, and its static storage outlives all readers.
+pub struct CurrentTaskBackend {
+    pub get: fn(usize) -> usize,
+}
+
+static CURRENT_TASK_BACKEND: AtomicPtr<CurrentTaskBackend> = AtomicPtr::new(core::ptr::null_mut());
+
+/// Install the architecture's per-CPU current-task provider. This is a
+/// one-time boot publication; replacing a live provider would invalidate the
+/// identity and ordering assumptions of existing guards and callers.
+pub fn install_current_task_backend(backend: &'static CurrentTaskBackend) {
+    let ptr = backend as *const CurrentTaskBackend as *mut CurrentTaskBackend;
+    assert!(
+        CURRENT_TASK_BACKEND
+            .compare_exchange(
+                core::ptr::null_mut(),
+                ptr,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok(),
+        "current-task backend already installed"
+    );
+}
+
+fn current_task_backend() -> Option<&'static CurrentTaskBackend> {
+    let ptr = CURRENT_TASK_BACKEND.load(Ordering::Acquire);
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: installation accepts only a shared static reference and publishes
+    // that exact address with a release store. The pointee is immutable for the
+    // entire process lifetime; no mutable reference is created here.
+    Some(unsafe { &*ptr })
+}
+
 /// The modeled execution CPU for each task. This is scheduler metadata,
 /// not an additional task_struct field; the default is the BSP for every
 /// existing corpus and BSP caller.
@@ -1225,7 +1270,40 @@ pub fn task_mut(id: usize) -> Guard<Task> {
         G_TASK_POOL[id].borrow()
     }
 }
+
+/// Return the stable address of a task slot for an architecture per-CPU
+/// pointer. The pointer is an identity handle only: dereferencing it requires
+/// the same slot guard used by `task_mut`/`try_current`.
+pub fn task_ptr(id: usize) -> *mut Task {
+    if id == NUM_TASKS {
+        assert!(init_published(), "userspace init task is not published");
+        G_INIT_TASK.as_ptr()
+    } else {
+        assert!(id < NUM_TASKS, "task id out of range");
+        G_TASK_POOL[id].as_ptr()
+    }
+}
+
+/// Resolve a stable task-slot address without dereferencing it. This lets an
+/// architecture current-task reader validate a per-CPU pointer while all actual
+/// task accesses remain serialized by the existing slot guards.
+pub fn id_from_task_ptr(ptr: *const Task) -> Option<usize> {
+    let address = ptr as usize;
+    for (id, slot) in G_TASK_POOL.iter().enumerate() {
+        if slot.as_ptr() as usize == address {
+            return Some(id);
+        }
+    }
+    if G_INIT_TASK.as_ptr() as usize == address {
+        return Some(NUM_TASKS);
+    }
+    None
+}
+
 pub fn cur_id() -> usize {
+    if let Some(backend) = current_task_backend() {
+        return (backend.get)(G_EXEC_CPU.load(Ordering::Acquire));
+    }
     G_CUR.load(Ordering::Acquire)
 }
 pub fn nr_tasks() -> usize {
@@ -1256,8 +1334,9 @@ pub fn boot_task_pool(n: usize) {
             t.pid = i as i32;
         }
     }
-    G_CUR.store(0, Ordering::Release);
     G_NR_TASKS.store(n, Ordering::Release);
+    G_EXEC_CPU.store(0, Ordering::Release);
+    set_current(0);
 }
 
 /// Create the bounded userspace init task after the boot pool exists.  PID 1
@@ -1310,9 +1389,11 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
     let identity = task.identity();
     drop(task);
     G_INIT_STATE.store(INIT_PUBLISHED, Ordering::Release);
-    // The boot creator performs the initial current-task transition.  Later
-    // scheduler migration/context-switch operations remain separate gates.
-    G_CUR.store(NUM_TASKS, Ordering::Release);
+    // The boot creator performs the initial current-task transition. Later
+    // scheduler migration/context-switch operations remain separate gates;
+    // the architecture publishes its per-CPU pointer at the corresponding
+    // init transition rather than hiding that write in this metadata helper.
+    set_current(NUM_TASKS);
     Ok(identity)
 }
 
@@ -1484,6 +1565,11 @@ pub fn current_userspace_identity() -> Result<TaskIdentity, InitTaskError> {
 
 pub fn set_current(id: usize) {
     assert!(valid_task_id(id), "task id out of range");
+    let cpu = cpu_slot(id).load(Ordering::Acquire);
+    // This is the host/scheduler metadata transition. Architecture per-CPU
+    // current_task publication remains with the x86 setup/context-switch
+    // producers; it is not an implicit side effect of selecting a task here.
+    G_EXEC_CPU.store(cpu, Ordering::Release);
     G_CUR.store(id, Ordering::Release);
 }
 
@@ -1519,12 +1605,19 @@ pub fn set_task_cpu(id: usize, cpu: usize) {
 /// operation; that operation remains a separate SMP obligation.
 pub fn set_current_on_cpu(id: usize, cpu: usize) {
     validate_cpu_mapping(id, cpu);
-    set_current(id);
+    // Resolve the destination CPU before updating the shadow selector so the
+    // backend reads the same execution CPU. The architecture's actual
+    // current_task write remains a separate producer obligation.
     cpu_slot(id).store(cpu, Ordering::Release);
+    set_current(id);
 }
 
 pub fn current_cpu() -> usize {
-    task_cpu(cur_id())
+    if current_task_backend().is_some() {
+        G_EXEC_CPU.load(Ordering::Acquire)
+    } else {
+        task_cpu(cur_id())
+    }
 }
 
 pub fn current() -> Guard<Task> {

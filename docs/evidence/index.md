@@ -38,6 +38,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [cst-claim](cst-claim/README.md)
 - [cstate-info](cstate-info/README.md)
 - [ctor-scratch](ctor-scratch/README.md)
+- [current-task-percpu-20270101](current-task-percpu-20270101/README.md)
 - [debug-early-console-20270101](debug-early-console-20270101/README.md)
 - [debug-early-console-final-20270101](debug-early-console-final-20270101/README.md)
 - [debug-early-console-setup-20270101](debug-early-console-setup-20270101/README.md)

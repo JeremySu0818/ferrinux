@@ -6,6 +6,10 @@ NPROC remains DIFF-FAIL (reference 7881; Rust 8028–8030). Full per-CPU,
 SMP/RCU/IRQ/workers/offline/flush, registry/pool/files/policy/VMA/dispatch, and
 other live subsystems remain open.
 
+`current_task` per-CPU path partial: `25484606…`; 2708/0,
+Q35 `f911d3836df0` 20/20. Context switch/SMP/NPROC open.
+Evidence: `docs/evidence/current-task-percpu-20270101/`.
+
 Signal-mask unit verified: image `89dbdfea…` verifies; fresh probe target
 fields match, debug/release exercises passed 2707/0, and final Q35 job
 `6f7348bf2c46` passed 20/20. Earlier failed attempts are preserved. Shared/
