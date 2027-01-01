@@ -1,0 +1,7 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+/tmp/opencode/cpu-info-ap-probe.gdb:7: Error in sourced command file:
+Cannot change this setting while the inferior is running.
+[Inferior 1 (process 1) detached]

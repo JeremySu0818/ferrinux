@@ -1,0 +1,17 @@
+{
+  "job": "66d845da7d71",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release'",
+  "exit": 0,
+  "test_result_blocks": 443,
+  "passed": 2778,
+  "failed": 0,
+  "ignored": 0,
+  "raw_log_sha256": "66af1e8be62676b4e821082919cca3a372da3cade3f63f1e6b4fcdf1466dc2ac",
+  "staged_inputs": [
+    "rust/arch/x86/kernel/kernel-x86-64/src/main.rs",
+    "rust/arch/x86/mm/src/lib.rs",
+    "rust/arch/x86/mm/tests/mm_cells.rs"
+  ]
+}

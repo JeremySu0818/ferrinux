@@ -1,0 +1,25 @@
+{
+  "candidate": {
+    "job": "1f883b5d668b",
+    "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+    "exit": 4,
+    "runner_verdict": "AMBIGUOUS (qemu exit 99 without completion marker)"
+  },
+  "reference": {
+    "job": "bf3687e9d00b",
+    "image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "exit": 4,
+    "runner_verdict": "AMBIGUOUS (qemu exit 0 without completion marker)"
+  },
+  "shared": {
+    "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+    "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+    "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "append": "console=ttyS0 panic=-1 nokaslr"
+  },
+  "note": "Both logs reached NPROC:done; runner ambiguity is retained and is not a boot-pass claim."
+}

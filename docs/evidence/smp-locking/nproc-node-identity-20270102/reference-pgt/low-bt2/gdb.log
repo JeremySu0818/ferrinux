@@ -1,0 +1,27 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360ad90
+RSP=0xffffffff82e03e00 RBP=0x1000 RIP=0xffffffff8360ad90
+0xffffffff82e03e00 <init_thread_union+15872>:	0xffffffff8360b85b	0x01ffffff82e03e70
+0xffffffff82e03e10 <init_thread_union+15888>:	0x0000000000007000	0x0000000000007000
+0xffffffff82e03e20 <init_thread_union+15904>:	0x0000000000001000	0x0000000000000000
+0xffffffff82e03e30 <init_thread_union+15920>:	0x0000000000000000	0x0000000000000000
+0xffffffff82e03e40 <init_thread_union+15936>:	0x0000000000014770	0xffffffff8360b9f7
+0xffffffff82e03e50 <init_thread_union+15952>:	0x0000000000100000	0x0000000000000000
+0xffffffff82e03e60 <init_thread_union+15968>:	0x0000000000007000	0x0000000001000000
+0xffffffff82e03e70 <init_thread_union+15984>:	0xffffffff835d831d	0x0000000000100000
+0xffffffff82e03e80 <init_thread_union+16000>:	0x0000000000000000	0x0000000080000000
+0xffffffff82e03e90 <init_thread_union+16016>:	0xffffffff835d9d68	0xffffffff8120d836
+0xffffffff82e03ea0 <init_thread_union+16032>:	0x0000000000000010	0xffffffff82e03f00
+0xffffffff82e03eb0 <init_thread_union+16048>:	0xffffffff82e03ec0	0x0000000000000000
+0xffffffff82e03ec0 <init_thread_union+16064>:	0x0000000000000000	0x0000000000014770
+0xffffffff82e03ed0 <init_thread_union+16080>:	0x00000000000000b0	0x0000000000000000
+0xffffffff82e03ee0 <init_thread_union+16096>:	0x0000000000000000	0x0000000000000000
+0xffffffff82e03ef0 <init_thread_union+16112>:	0x0000000000014770	0xffffffff835cc958
+#0  0xffffffff8360ad90 in __memblock_reserve ()
+#1  0xffffffff8360b85b in memblock_alloc_range_nid ()
+#2  0x0000000000007000 in ?? ()
+#3  0x0000000000007000 in ?? ()
+#4  0x0000000000001000 in ?? ()
+#5  0x0000000000000000 in ?? ()
+[Inferior 1 (process 1) killed]

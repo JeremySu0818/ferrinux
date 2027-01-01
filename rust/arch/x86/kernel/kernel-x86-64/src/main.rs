@@ -5112,10 +5112,6 @@ struct F6bTscState {
     cpuid_level: u32,
     cpu_khz: u64,
     tsc_khz: u64,
-    /// The `loops_per_jiffy` global (tsc.c:1494, set by era-1's
-    /// `tsc_enable_sched_clock`; the F.6d-era state — the smpboot
-    /// BogoMIPS consumer is the cpu-init era's).
-    loops_per_jiffy: u64,
     lpj_fine: u64,
     /// the tsc_early MUST_VERIFY-clear condition
     /// (quad || reliable).
@@ -5129,10 +5125,15 @@ static mut F6B_TSC: F6bTscState = F6bTscState {
     cpuid_level: 0,
     cpu_khz: 0,
     tsc_khz: 0,
-    loops_per_jiffy: 0,
     lpj_fine: 0,
     must_verify_off: false,
 };
+
+/// Global `loops_per_jiffy` (init/main.c:235 and init/calibrate.c:314).
+/// AP calibration serializes through the existing boot driver; the atomic
+/// preserves the plain global's last-writer-wins publication without making
+/// the per-CPU objects aliases of this value.
+static F_LOOPS_PER_JIFFY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 // M-B.23a: the shrinker window's state — the mm/shrinker.c
 // `shrinker_list` head + the vmap-node shrinker object (the shrinker
@@ -5229,6 +5230,17 @@ static MB18F_CPU_NUMBER: u32 = 0;
 // identity until the existing task slot guard is acquired.
 #[link_section = ".data..percpu"]
 static mut MB18F_CURRENT_TASK: *mut task::Task = core::ptr::null_mut();
+
+// init/calibrate.c:253 and arch/x86/include/asm/processor.h:232 are distinct
+// per-CPU objects.  Keep their templates separate: calibrate_delay publishes
+// cpu_loops_per_jiffy, while ap_calibrate_delay and x86 __const_udelay use the
+// loops_per_jiffy field inside cpu_info.  The embed copy replicates both
+// templates into each unit; neither is an array indexed by CPU in the image.
+#[link_section = ".data..percpu"]
+static MB18F_CPU_LOOPS_PER_JIFFY: u64 = 0;
+
+#[link_section = ".data..percpu"]
+static MB18F_CPU_INFO: arch_x86_mm::CpuInfo = arch_x86_mm::CpuInfo::new();
 
 static CURRENT_TASK_BACKEND: task::CurrentTaskBackend = task::CurrentTaskBackend {
     get: arch_current_task_get,
@@ -14784,6 +14796,33 @@ fn f16d3_percpu_offset_ptr<T>(template: *const T, cpu: usize) -> *mut T {
     (template as u64 + offset) as *mut T
 }
 
+fn f21_cpu_loops_get(cpu: usize) -> u64 {
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CPU_LOOPS_PER_JIFFY), cpu);
+    // SAFETY: the offset publisher resolved a live u64 in this CPU's reserved
+    // embedded unit; no other CPU writes this instance.
+    unsafe { ptr.read_volatile() }
+}
+
+fn f21_cpu_loops_set(cpu: usize, value: u64) {
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CPU_LOOPS_PER_JIFFY), cpu);
+    // SAFETY: as above, with the calibrated value published to this CPU only.
+    unsafe { ptr.write_volatile(value) }
+}
+
+fn f21_cpu_info_loops_get(cpu: usize) -> u64 {
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CPU_INFO), cpu);
+    // SAFETY: the embedded object has the pinned CpuInfo layout and remains
+    // reserved for the boot lifetime.
+    unsafe { (&*ptr).loops_per_jiffy() }
+}
+
+fn f21_cpu_info_loops_set(cpu: usize, value: u64) {
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CPU_INFO), cpu);
+    // SAFETY: as above, with exclusive access to this CPU's object during the
+    // serialized calibration transition.
+    unsafe { (&mut *ptr).set_loops_per_jiffy(value) }
+}
+
 /// Resolve the embedded `current_task` pointer slot for one possible CPU.
 /// This is the same __per_cpu_offset path used by the pinned per-CPU accessors,
 /// not a second global current-task array.
@@ -16028,8 +16067,8 @@ fn f6b_tsc_early_era(zp: usize) {
         st.cpuid_level = level;
         st.cpu_khz = cpu_khz;
         st.tsc_khz = tsc_khz;
-        st.loops_per_jiffy = loops_per_jiffy;
     }
+    F_LOOPS_PER_JIFFY.store(loops_per_jiffy, core::sync::atomic::Ordering::SeqCst);
 }
 
 /// Era 2 — `tsc_init` (see the section header).
@@ -16190,8 +16229,11 @@ fn f6b_calibrate_delay_era() {
         co.dec_width(lpj, 0);
         co.byte(b')');
     });
-    // loops_per_jiffy = lpj (the global delay-loop state; the
-    // udelay/ndelay consumers are the F.7 era — recorded internal).
+    // calibrate.c:308 and :314 publish both the per-CPU calibration result
+    // and the global.  cpu_info is finalized later by arch_cpu_finalize_init;
+    // it is not written by this boot-calibration transition.
+    f21_cpu_loops_set(0, lpj);
+    F_LOOPS_PER_JIFFY.store(lpj, core::sync::atomic::Ordering::SeqCst);
 }
 
 /// CPUID leaf query — the payload mirror of the kernel's
@@ -18744,28 +18786,6 @@ static F21_SYNC_REQ: [core::sync::atomic::AtomicU32; 4] = [
 /// request (`cpu + 1`) in `F21_SYNC_REQ`.
 const F21_SLUB_NOTIFY_REQ_BIAS: u32 = 4;
 
-// F.21b: the delay-calibration state. `F21_LPJ[cpu]` is the
-// `cpu_data(cpu).loops_per_jiffy` slot that `ap_calibrate_delay`
-// stores (smpboot.c:224) — with the no-hotplug payload each cpu
-// calibrates exactly once at bring-up, so the slot doubles as C's
-// per-cpu `cpu_loops_per_jiffy` (init/calibrate.c:253), which only
-// re-calibrations would ever re-read. cpu 0's slot is the
-// start_kernel-era snapshot (`boot_cpu_data.loops_per_jiffy =
-// loops_per_jiffy`, init/main.c after calibrate_delay), taken at the
-// bring-up entry BEFORE any AP overwrites the global.
-// `F21_LPJ_GLOBAL` mirrors the global `loops_per_jiffy`
-// (init/calibrate.c:312 `loops_per_jiffy = lpj`): the same
-// snapshot seed, then every calibrate leg overwrites it (last writer
-// wins — C's plain-global semantics; the F.21 delay consumers read
-// it, and CONSTANT_TSC-fixture values coincide to ppm anyway).
-static F21_LPJ: [core::sync::atomic::AtomicU64; 4] = [
-    core::sync::atomic::AtomicU64::new(0),
-    core::sync::atomic::AtomicU64::new(0),
-    core::sync::atomic::AtomicU64::new(0),
-    core::sync::atomic::AtomicU64::new(0),
-];
-static F21_LPJ_GLOBAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-
 /// One KERN_NOTICE message (the calibrate_delay_direct family —
 /// C emits these with bare `printk(KERN_NOTICE ...)`, which is why
 /// they carry NO module prefix on the golden console, and why the
@@ -18811,12 +18831,19 @@ fn f21_delay_tsc(cycles: u64) {
 
 /// `__const_udelay` (lib/delay.c:~205-216): the `mull` 32x32→64 high
 /// word +1 fed to `__delay`, and `udelay(n) = __const_udelay(n *
-/// 1000)`. The LIVE `loops_per_jiffy` is the F21 global mirror (the
-/// F.6b-era value seeded at the bring-up entry; each AP's
-/// `f21_ap_calibrate_delay` overwrites it exactly as
-/// calibrate.c:312 overwrites the C plain global).
-fn f21_udelay(us: u32) {
-    let lpj = F21_LPJ_GLOBAL.load(core::sync::atomic::Ordering::SeqCst);
+/// 1000)`. The LIVE global is `F_LOOPS_PER_JIFFY`; the current CPU's
+/// `cpu_info.loops_per_jiffy` takes precedence with the pinned fallback.
+/// Each AP's `f21_ap_calibrate_delay` updates both its own per-CPU objects
+/// and the global exactly as calibrate.c:308/:314 and smpboot.c:223 do.
+fn f21_udelay_on_cpu(us: u32, cpu: usize) {
+    // arch/x86/lib/delay.c:207: this_cpu_read(cpu_info.loops_per_jiffy) ?:
+    // loops_per_jiffy.  The two values are intentionally not interchangeable.
+    let per_cpu = f21_cpu_info_loops_get(cpu);
+    let lpj = if per_cpu != 0 {
+        per_cpu
+    } else {
+        F_LOOPS_PER_JIFFY.load(core::sync::atomic::Ordering::SeqCst)
+    };
     if lpj == 0 {
         panic_model_f21(b"udelay-no-lpj", 0);
     }
@@ -18825,6 +18852,11 @@ fn f21_udelay(us: u32) {
     // mull: the 64-bit product of the 32-bit operands, high dword.
     let prod = (xloops as u32 as u128) * (m as u32 as u128);
     f21_delay_tsc(((prod >> 32) as u64) + 1);
+}
+
+/// The APIC kick callback runs on the boot CPU (cpu 0).
+fn f21_udelay(us: u32) {
+    f21_udelay_on_cpu(us, 0);
 }
 
 /// `smpboot_setup_warm_reset_vector` (smpboot.c:139-150): CMOS 0xf ←
@@ -19045,6 +19077,16 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
         F21_POISON.store(F21_POISON_SIG, core::sync::atomic::Ordering::SeqCst);
         halt_forever()
     }
+    // identify_secondary_cpu copies boot_cpu_data and identify_cpu seeds the
+    // AP's cpu_info from the current global.  This is deliberately not the
+    // cpu_loops_per_jiffy calibration slot, which remains zero until the AP's
+    // own calibrate_delay transition below.
+    let initial_lpj = F_LOOPS_PER_JIFFY.load(core::sync::atomic::Ordering::SeqCst);
+    if initial_lpj == 0 {
+        F21_POISON.store(F21_POISON_SIG, core::sync::atomic::Ordering::SeqCst);
+        halt_forever()
+    }
+    f21_cpu_info_loops_set(c, initial_lpj);
     // start_secondary position: the callin/ALIVE store (cpuhp sync
     // state ALIVE + the notify legs are the recorded absences).
     F21_CALLIN[c].store(1, core::sync::atomic::Ordering::SeqCst);
@@ -19073,8 +19115,8 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
     f21_check_tsc_sync_target(c);
     // `ap_calibrate_delay()` (smpboot.c:290 + :213-224) — the F.21b
     // AP-side delay calibration over the LIVE rdtsc delay_read_timer
-    // + JIFFIES_64: fills F21_LPJ[c] (cpu_data slot), feeds the
-    // golden L152-L154 drop family and the impress_friends sum.
+    // + JIFFIES_64: publishes the AP's distinct calibration and cpu_info
+    // values, feeds the golden L152-L154 drop family and impress_friends sum.
     f21_ap_calibrate_delay(c);
     // start_secondary's online leg: direct RCU initialization completed
     // above, so publish the online bit only after initialization.
@@ -19293,7 +19335,7 @@ fn f21_calibrate_delay_is_known() -> u64 {
     let constant_tsc =
         cpuid_leaf(0x8000_0000).0 >= 0x8000_0007 && cpuid_leaf(0x8000_0007).3 & (1 << 8) != 0;
     if constant_tsc {
-        F21_LPJ[0].load(core::sync::atomic::Ordering::SeqCst)
+        f21_cpu_info_loops_get(0)
     } else {
         0
     }
@@ -19509,39 +19551,41 @@ fn f21_calibrate_delay_converge() -> u64 {
 }
 
 /// `ap_calibrate_delay()` (smpboot.c:211-224, called from
-/// start_secondary :290): run `calibrate_delay()` and store the
-/// result in `cpu_data(cpu).loops_per_jiffy`. `calibrate_delay()` in
-/// the AP context (init/calibrate.c:277-318) with the global
-/// `printed` ALREADY SET (the boot CPU's L128 line is the witness —
-/// it took the `(!printed && lpj_fine)` leg :294-296): the per-cpu
-/// `cpu_loops_per_jiffy` leg sees 0 (first calibration ever on this
-/// AP, no hotplug re-calibration), `preset_lpj` is structurally 0
-/// (the `lpj=` token is an F.6b-era `cmdline` sentinel), the
-/// `(!printed) && lpj_fine` leg is gated out by `printed`, leaving
+/// start_secondary :290): run `calibrate_delay()` and then store the
+/// result in the distinct `cpu_data(cpu).loops_per_jiffy` field.
+/// `calibrate_delay()` in the AP context (init/calibrate.c:277-318) has
+/// the global `printed` ALREADY SET (the boot CPU's L128 line is the
+/// witness — it took the `(!printed && lpj_fine)` leg :294-296).  A
+/// first AP has zero `cpu_loops_per_jiffy`, so it follows
 /// `calibrate_delay_is_known()` → `calibrate_delay_direct()` →
-/// `calibrate_delay_converge()` — and the `printed` gate suppresses
-/// ALL the announce/BogoMIPS prints (:285/:290/:298/:301/:304/:313),
-/// so an AP contributes only the direct-calibration family records.
+/// `calibrate_delay_converge()`; an already calibrated AP reuses its own
+/// per-CPU value.  The `printed` gate suppresses ALL the announce/BogoMIPS
+/// prints (:285/:290/:298/:301/:304/:313), so an AP contributes only the
+/// direct-calibration family records.
 fn f21_ap_calibrate_delay(cpu: usize) {
-    let lpj = match f21_calibrate_delay_is_known() {
-        known if known != 0 => known,
-        _ => {
-            let direct = f21_calibrate_delay_direct();
-            if direct != 0 {
-                direct
-            } else {
-                f21_calibrate_delay_converge()
+    let previous = f21_cpu_loops_get(cpu);
+    let lpj = if previous != 0 {
+        // calibrate.c:283-285: an already calibrated CPU reuses its own
+        // cpu_loops_per_jiffy value, not cpu_info's independent value.
+        previous
+    } else {
+        match f21_calibrate_delay_is_known() {
+            known if known != 0 => known,
+            _ => {
+                let direct = f21_calibrate_delay_direct();
+                if direct != 0 {
+                    direct
+                } else {
+                    f21_calibrate_delay_converge()
+                }
             }
         }
     };
-    // calibrate.c:308 (`per_cpu(cpu_loops_per_jiffy) = lpj` — the
-    // slot doubles as the cpu_data store, see the F21_LPJ note) +
-    // :312 (global `loops_per_jiffy = lpj`, the last-writer-wins
-    // plain-global semantics) + smpboot.c:224
-    // (`cpu_data(smp_processor_id()).loops_per_jiffy =
-    // loops_per_jiffy`).
-    F21_LPJ[cpu].store(lpj, core::sync::atomic::Ordering::SeqCst);
-    F21_LPJ_GLOBAL.store(lpj, core::sync::atomic::Ordering::SeqCst);
+    // calibrate.c:308/:314 publish cpu_loops_per_jiffy and the global;
+    // smpboot.c:223 then publishes the distinct cpu_info field.
+    f21_cpu_loops_set(cpu, lpj);
+    F_LOOPS_PER_JIFFY.store(lpj, core::sync::atomic::Ordering::SeqCst);
+    f21_cpu_info_loops_set(cpu, lpj);
 }
 
 // ---------------------------------------------------------------------------
@@ -19796,17 +19840,15 @@ fn panic_model_slub_cpuhp_fail(_err: slub::slab::SlabError, cpu: usize) -> ! {
 /// above).
 fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelist) -> u64 {
     let tramp = f21_install_trampoline();
-    // F.21b: seed the calibration state BEFORE any AP overwrites the
-    // global — cpu_data(0).loops_per_jiffy is the start_kernel-era
-    // snapshot (`boot_cpu_data.loops_per_jiffy = loops_per_jiffy`,
-    // init/main.c right after the boot calibrate_delay), and the
-    // global mirror starts at the same live F.6b-era value.
-    let bsp_lpj = unsafe { (*core::ptr::addr_of!(F6B_TSC)).loops_per_jiffy };
-    if bsp_lpj == 0 {
+    // F.21b: arch_cpu_finalize_init has copied boot_cpu_data to the BSP's
+    // cpu_info before AP bring-up.  Publish that independent field from the
+    // already calibrated global, and require the boot calibration's own
+    // per-CPU result to have been produced earlier.
+    let bsp_lpj = F_LOOPS_PER_JIFFY.load(core::sync::atomic::Ordering::SeqCst);
+    if bsp_lpj == 0 || f21_cpu_loops_get(0) == 0 {
         panic_model_f21(b"calib-no-bsp-lpj", 0);
     }
-    F21_LPJ[0].store(bsp_lpj, core::sync::atomic::Ordering::SeqCst);
-    F21_LPJ_GLOBAL.store(bsp_lpj, core::sync::atomic::Ordering::SeqCst);
+    f21_cpu_info_loops_set(0, bsp_lpj);
     let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
     let present_cpus = st.cpu_present.count_ones() as usize;
     // The bookkeeping arrays are the pinned-VM size (the mb33
@@ -20033,7 +20075,7 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
 /// calibrate_delay_direct drop family (rides the WAIT phase from the
 /// APs) + `impress_friends` "Total of %d processors activated
 /// (%lu.%02lu BogoMIPS)" (the record below, from the LIVE online
-/// mask's F21_LPJ slots) — the VALUES are measurement-derived (the
+/// mask's per-CPU cpu_info slots) — the VALUES are measurement-derived (the
 /// four goldens themselves disagree:
 /// 38112.37/31446.54/34505.41/32165.96), a permitted-outcome class
 /// pinned shape-exactly by the check_rcu_window calib-family
@@ -20171,8 +20213,8 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     // L156 (m4096): native_smp_cpus_done (smpboot.c:1278-1284, the
     // smp_init epilogue right after "Brought up") → `impress_friends`
     // (:784-802): bogosum over the LIVE online mask's
-    // cpu_data(cpu).loops_per_jiffy slots (F21_LPJ: the boot CPU's
-    // snapshot + each AP's own F.21b calibration), rendered by the
+    // cpu_data(cpu).loops_per_jiffy slots (the boot CPU's finalized snapshot
+    // + each AP's own F.21b calibration), rendered by the
     // crate's bogo_split (the identical C
     // `bogosum/(500000/HZ)` + `(bogosum/(5000/HZ))%100`). The VALUE
     // is measurement-derived (the four goldens themselves disagree:
@@ -20182,14 +20224,16 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     // are silent.
     let online_mask = F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst);
     let mut bogosum: u64 = 0;
-    for (cpu, slot) in F21_LPJ.iter().enumerate() {
+    for cpu in 0..F16D3_NR_CPUS {
         if (online_mask >> cpu) & 1 == 0 {
             continue;
         }
-        let lpj = slot.load(core::sync::atomic::Ordering::SeqCst);
+        // impress_friends sums cpu_data(cpu).loops_per_jiffy, not the
+        // independent cpu_loops_per_jiffy calibration slot.
+        let lpj = f21_cpu_info_loops_get(cpu);
         if lpj == 0 {
-            // An online cpu with an uncalibrated slot: the AP
-            // skipped its calibrate era, or the cpu0 seed never ran.
+            // An online cpu with an uncalibrated cpu_info field: the AP
+            // skipped its calibrate era, or the cpu0 finalization never ran.
             // Never sum a wrong value into the printed total.
             panic_model_f21(b"impress-lpj-missing", cpu as u64);
         }

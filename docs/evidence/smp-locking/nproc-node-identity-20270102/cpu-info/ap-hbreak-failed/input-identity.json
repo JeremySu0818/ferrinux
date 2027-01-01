@@ -1,0 +1,9 @@
+{
+  "job": "3f15a7221bc8",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "exit": 4,
+  "result": "diagnostic only: hardware AP_ENTRY fired for CPU 1 but GDB detached before calibration; boot log reached NPROC:done with CUR=MAX=8028",
+  "not_a_boot_pass": true
+}

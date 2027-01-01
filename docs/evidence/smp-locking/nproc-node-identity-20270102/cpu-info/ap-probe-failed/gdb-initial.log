@@ -1,0 +1,3 @@
+The target architecture is set to "i386:x86-64".
+/tmp/opencode/cpu-info-ap-probe.gdb:5: Error in sourced command file:
+Target 'None' cannot support this command.

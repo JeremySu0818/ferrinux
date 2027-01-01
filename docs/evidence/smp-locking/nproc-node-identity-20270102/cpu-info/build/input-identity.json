@@ -1,0 +1,16 @@
+{
+  "job": "e0db22cf24b4",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "milestone": "cpu-info-calibration-20270102",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "payload_bin_sha256": "d6f4fadb3438b83e60aed83f9cbebc279b98a701aa8bafef1e6beffe95b34b66",
+  "release_elf_sha256": "b95e6d9332af01a7b4175a5f5f9c9e7020d73e45f60314ed366bd0b74ef68d50",
+  "setup_bin_sha256": "439a48e26810e73cd740c6e6183172e1348fcd12a5bea2b3b90afcb3d6947c6c",
+  "staged_inputs": [
+    "rust/arch/x86/kernel/kernel-x86-64/src/main.rs",
+    "rust/arch/x86/mm/src/lib.rs",
+    "rust/arch/x86/mm/tests/mm_cells.rs"
+  ],
+  "result": "build and image round-trip passed; runtime verification pending"
+}

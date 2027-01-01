@@ -47,9 +47,8 @@ in `matrix-final2/`.
 The NPROC gate remains **DIFF-FAIL/open**. The latest preserved NPROC captures
 have reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
 the reference still has the 176,920-byte section and 53 pages/cpu. Those captures
-are historical: the current payload section is 176 bytes with seven templates plus alignment padding and
-10 pages/cpu after image `32ab02fe…`, but no fresh NPROC capture has been taken
-on that image, so no new NPROC value is inferred. The reference also has later
+are historical: the earlier payload section was 176 bytes with seven templates plus alignment padding and
+10 pages/cpu after image `32ab02fe…`; the current calibration follow-up below supersedes that count. The reference also has later
 dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
 176,920, copy the reference reservation list, synthesize a dynamic allocation,
 or substitute NPROC values. New-chunk/population paths and their exact upstream
@@ -154,3 +153,29 @@ regions, with 37 reserved regions versus the reference's 39. NPROC remains
 8028 versus 7881, and the matrix retry passes 20/20. The kernel-image, per-CPU,
 and metadata producer differences remain open. Evidence:
 `docs/evidence/smp-locking/nproc-node-identity-20270102/reserve-end/`.
+
+## Calibration-state follow-up (2027-01-02)
+
+Image `269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955`
+has a `0x230`-byte `.data..percpu` section with ten templates plus alignment
+padding. The new `CpuInfo` and `cpu_loops_per_jiffy` objects are real embedded
+producers, not padding to imitate the reference's 176,920-byte section. The
+fresh early capture has 37 reserved regions versus the reference's 39 and
+`RUST_NR_PAGES=0x7d727`; NPROC remains 8028 versus 7881 DIFF-FAIL. AP3 probes
+show `cpu_loops=0` with nonzero initial `cpu_info` before calibration and both
+objects populated at park. The complete per-CPU variable set, new-chunk and
+population paths, initial direct-map producer, and exact reservation geometry
+remain open. Evidence: `docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/`.
+
+## Producer audit (2027-01-02)
+
+The reference raw stack identifies the first `0x7fc00000`/`0x200000`
+reservation as `init_mem_mapping` → `kernel_physical_mapping_init`; Rust has
+no corresponding early direct-map caller. The `0x7ffdb680`/`0x3980`
+reservation is `alloc_node_data(0)` under `numa_init`, and the Rust producer
+already allocates that extent at the same address. The later `0x7fc00000`
+allocation is in `vmemmap_populate_hugepages`, not the per-CPU embed path.
+Hash and other metadata producers have live Rust callers; their exact
+cross-image geometry remains open. Do not infer a missing per-CPU or
+page-table reservation from an address alone. Evidence:
+`docs/evidence/smp-locking/nproc-node-identity-20270102/reference-pgt/`.

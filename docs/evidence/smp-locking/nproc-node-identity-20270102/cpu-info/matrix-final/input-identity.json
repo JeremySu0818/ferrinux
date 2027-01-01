@@ -1,0 +1,13 @@
+{
+  "job": "648c89350f6c",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "qemu": "11.1.4",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-cpu-info-matrix-final TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh cpu-info-calibration-20270102-final",
+  "exit": 0,
+  "passed": 20,
+  "failed": 0,
+  "attempts": "all eight boots reached model on attempt 1; no retries"
+}

@@ -1,0 +1,9 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835f6009
+CR3=0x2e30000
+0x2e30000:	/tmp/opencode/reference-pgt-inspect.gdb:31: Error in sourced command file:
+Cannot access memory at address 0x2e30000
+[Inferior 1 (process 1) detached]

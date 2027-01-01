@@ -1,0 +1,10 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360ad90
+#0  0xffffffff8360ad90 in __memblock_reserve ()
+#1  0xffffffff8360b85b in memblock_alloc_range_nid ()
+#2  0x0000000000007000 in ?? ()
+#3  0x0000000000007000 in ?? ()
+#4  0x0000000000001000 in ?? ()
+#5  0x0000000000000000 in ?? ()
+[Inferior 1 (process 1) killed]

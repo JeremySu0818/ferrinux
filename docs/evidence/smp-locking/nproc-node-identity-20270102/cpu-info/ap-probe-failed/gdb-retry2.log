@@ -1,0 +1,8 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x00000000010e2e42 in ?? ()
+Breakpoint 1 at 0x10ebba0
+Breakpoint 2 at 0x1049790
+Breakpoint 3 at 0x10050d0
+[Inferior 1 (process 1) exited with code 0143]

@@ -1,0 +1,9 @@
+{
+  "job": "d4fe944f7614",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "exit": 4,
+  "result": "diagnostic only: software text breakpoints were overwritten by payload decompression; no AP trace captured; boot log reached NPROC:done",
+  "not_a_boot_pass": true
+}

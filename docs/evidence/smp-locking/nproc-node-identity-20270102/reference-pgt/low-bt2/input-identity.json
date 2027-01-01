@@ -1,0 +1,24 @@
+{
+  "boot": {
+    "reference_bzImage_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+    "machine": "q35",
+    "cpu": "qemu64",
+    "memory_mib": 2048,
+    "smp": 4,
+    "append": "console=ttyS0 panic=-1 nokaslr",
+    "result": "intentional GDB kill; not a boot pass"
+  },
+  "symbol_analysis": {
+    "reference_vmlinux": "../ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux",
+    "reference_vmlinux_sha256": "991db68a27bc785b47a0ad3a3ee2fb0569221112cb90f25e6e89fc7bc7c1ff13",
+    "candidate_release_elf": "rust/target/x86_64-unknown-none/release/ferrinux-x86-64",
+    "candidate_release_elf_sha256": "4e7c03f2142f40c36fd7e0eb18e3fe84438800c15a653bea05d39a0b16450e52",
+    "candidate_payload_sha256": "7f65d39953ee88299a776d1f8c5f12077606523004b8f006e13f962a58bb6064",
+    "candidate_bzImage_sha256": "ff4b94669ff66c3485400344d330f2212ceb075f82d7f06f74c0de06601b7a77",
+    "reference_real_mode_blob_span": "0x6264",
+    "reference_real_mode_allocation": "0x7000",
+    "candidate_trampoline_span": "0x154",
+    "candidate_trampoline_allocation": "0x1000"
+  }
+}

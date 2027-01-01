@@ -1,0 +1,11 @@
+{
+  "job": "30fb5df16493",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "exit": -15,
+  "reason": "invalid configuration: host QEMU 11.2.0 was used instead of pinned QEMU 11.1.4; stopped only the test processes after preserving logs",
+  "qemu_used": "11.2.0",
+  "qemu_required": "11.1.4",
+  "result": "failed diagnostic; not a candidate matrix result"
+}

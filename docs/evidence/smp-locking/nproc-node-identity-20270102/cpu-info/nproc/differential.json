@@ -1,0 +1,8 @@
+{
+  "result": "DIFF-FAIL",
+  "candidate": {"CUR": 8028, "MAX": 8028, "RC": 0, "BADRC": -22, "NULLRC": -14},
+  "reference": {"CUR": 7881, "MAX": 7881, "RC": 0, "BADRC": -22, "NULLRC": -14},
+  "matching": ["RC", "BADRC", "NULLRC"],
+  "different": ["CUR", "MAX"],
+  "note": "Matched Q35 inputs and identical probe initramfs. Both reached NPROC:done; no reservation or NPROC tuning was performed."
+}

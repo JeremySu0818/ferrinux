@@ -1,0 +1,45 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360ad90
+Breakpoint 2 at 0xffffffff8360ad90
+Breakpoint 3 at 0xffffffff835f6009
+HIGH base=0x7fc00000 size=0x200000 nid=-1 flags=0x20 caller=0xffffffff8360b85b
+0xffffffff82e03df0 <init_thread_union+15856>:	0xffffffff8360b85b	0x0100000000000000
+0xffffffff82e03e00 <init_thread_union+15872>:	0x0000000000200000	0x0000000000200000
+0xffffffff82e03e10 <init_thread_union+15888>:	0x0000000000200000	0x0000000000000000
+0xffffffff82e03e20 <init_thread_union+15904>:	0x000000007ffdf000	0x0000000000000000
+0xffffffff82e03e30 <init_thread_union+15920>:	0x0000000000014770	0xffffffff8360b9f7
+0xffffffff82e03e40 <init_thread_union+15936>:	0x000000007ffdf000	0x0000000000100000
+0xffffffff82e03e50 <init_thread_union+15952>:	0x0000000080000000	0x0000000001000000
+0xffffffff82e03e60 <init_thread_union+15968>:	0xffffffff835f0313	0x0000000080000000
+0xffffffff82e03e70 <init_thread_union+15984>:	0x0000000001000000	0x0000000000000000
+0xffffffff82e03e80 <init_thread_union+16000>:	0x0000000000000000	0x0000000000000000
+0xffffffff82e03e90 <init_thread_union+16016>:	0xffffffff835d9d6d	0xffffffff8120d836
+0xffffffff82e03ea0 <init_thread_union+16032>:	0x0000000000000010	0xffffffff82e03f00
+PCPU base=0x7ffdb680 size=0x3980 nid=0 flags=0x20 caller=0xffffffff8360b85b
+0xffffffff82e03e00 <init_thread_union+15872>:	0xffffffff8360b85b	0x0000000000000000
+0xffffffff82e03e10 <init_thread_union+15888>:	0x0000000000003980	0x0000000000000000
+0xffffffff82e03e20 <init_thread_union+15904>:	0x0000000000000000	0x000000007ffd0000
+0xffffffff82e03e30 <init_thread_union+15920>:	0x0000000000000000	0x0000000000000000
+0xffffffff82e03e40 <init_thread_union+15936>:	0x0000000000014770	0xffffffff83611c1a
+0xffffffff82e03e50 <init_thread_union+15952>:	0x0000000000000000	0xffff88807ffcfc88
+0xffffffff82e03e60 <init_thread_union+15968>:	0xffffffff835f2a19	0x0000000000000001
+0xffffffff82e03e70 <init_thread_union+15984>:	0x000000000007ffdf	0x0000000000000000
+0xffffffff82e03e80 <init_thread_union+16000>:	0xffff88807ffcf000	0xffff88807ffcfc88
+0xffffffff82e03e90 <init_thread_union+16016>:	0xffffffff835d9f74	0xffffffff8120d836
+0xffffffff82e03ea0 <init_thread_union+16032>:	0x0000000000000010	0xffffffff82e03f00
+0xffffffff82e03eb0 <init_thread_union+16048>:	0xffffffff82e03ec0	0x0000000000000000
+HIGH base=0x7fc00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+0xffffffff82e03ca0 <init_thread_union+15520>:	0xffffffff8360b85b	0x0000000000000000
+0xffffffff82e03cb0 <init_thread_union+15536>:	0x0000000000200000	0x0000000000000001
+0xffffffff82e03cc0 <init_thread_union+15552>:	0x0000000000000000	0x0000000000200000
+0xffffffff82e03cd0 <init_thread_union+15568>:	0x0000000000200000	0x0000000001000000
+0xffffffff82e03ce0 <init_thread_union+15584>:	0xffffea00001fffff	0xffffffff8360b938
+0xffffffff82e03cf0 <init_thread_union+15600>:	0x000000007ffe0000	0x0000000000200000
+0xffffffff82e03d00 <init_thread_union+15616>:	0x0000000000200000	0x0000000000000000
+0xffffffff82e03d10 <init_thread_union+15632>:	0xffffea0000200000	0x0000000000000000
+0xffffffff82e03d20 <init_thread_union+15648>:	0xffffffff8360bd21	0x0000000000000001
+0xffffffff82e03d30 <init_thread_union+15664>:	0x0000000001000000	0xffffea0000000000
+0xffffffff82e03d40 <init_thread_union+15680>:	0xffffea0000200000	0x0000000000000000
+0xffffffff82e03d50 <init_thread_union+15696>:	0xffffffff836106e3	0xffff88807ffd3000
+[Inferior 1 (process 1) killed]

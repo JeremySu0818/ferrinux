@@ -1,0 +1,16 @@
+{
+  "job": "b19884b5c085",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "exit": 4,
+  "result": "intentional GDB kill after CPU3 AP park; both per-CPU objects were populated; not a boot pass",
+  "observations": {
+    "cpu0": {"cpu_loops": "0x383f1d", "cpu_info": "0x383f1d"},
+    "cpu1": {"cpu_loops": "0x38458d", "cpu_info": "0x38458d"},
+    "cpu2": {"cpu_loops": "0x389e34", "cpu_info": "0x389e34"},
+    "cpu3": {"cpu_loops": "0x37c673", "cpu_info": "0x37c673"},
+    "global_lpj": "0x37c673",
+    "nproc_pages": "0x7d727"
+  }
+}

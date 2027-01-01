@@ -1,0 +1,16 @@
+{
+  "job": "b5ba7de40196",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "image_sha256": "269e7bb0b8bc532273a1521ee60f6245dd7d62754226036f19e506a34517f955",
+  "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "exit": 4,
+  "result": "intentional GDB kill at CPU3 calibration entry; distinct pre-calibration states observed; not a boot pass",
+  "observations": {
+    "cpu3_cpu_loops": "0",
+    "cpu3_cpu_info": "0x383f3b",
+    "global_lpj": "0x382976",
+    "cpu0_cpu_loops_and_info": "0x383f3b",
+    "cpu1_cpu_loops_and_info": "0x38357c",
+    "cpu2_cpu_loops_and_info": "0x382976"
+  }
+}

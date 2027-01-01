@@ -1,0 +1,8 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+No symbol table is loaded.  Use the "file" command.
+/tmp/opencode/reference-reserve-trace.gdb:7: Error in sourced command file:
+Argument required (one or more breakpoint numbers).
+[Inferior 1 (process 1) detached]

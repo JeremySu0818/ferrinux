@@ -1,0 +1,5 @@
+The target architecture is set to "i386:x86-64".
+Ignoring packet error, continuing...
+warning: unrecognized item "timeout" in "qSupported" response
+/tmp/opencode/cpu-info-live-probe.gdb:5: Error in sourced command file:
+Remote replied unexpectedly to 'vMustReplyEmpty': PacketSize=20020;qXfer:features:read+;vContSupported+;multiprocess+

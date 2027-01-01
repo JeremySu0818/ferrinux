@@ -32,6 +32,70 @@ pub const PTE_USER: u64 = 1 << 2;
 pub const PTE_PS: u64 = 1 << 7;
 pub const PTE_NX: u64 = 1 << 63;
 
+/// Storage for the pinned `struct cpuinfo_x86` per-CPU object.
+///
+/// The reference configuration has a 0x178-byte object with
+/// `loops_per_jiffy` at 0x158.  Only that field currently has a producer and
+/// consumer in the payload; the remaining bytes are retained as zeroed storage
+/// and are deliberately not exposed as though their producers existed.
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct CpuInfo {
+    bytes: [u8; 0x178],
+}
+
+impl CpuInfo {
+    pub const LOOPS_PER_JIFFY_OFFSET: usize = 0x158;
+
+    pub const fn new() -> Self {
+        Self { bytes: [0; 0x178] }
+    }
+
+    fn loops_ptr(&self) -> *const u64 {
+        // SAFETY: the object is 8-byte aligned and the pinned field offset is
+        // a multiple of eight.  The byte array remains alive for this borrow.
+        unsafe {
+            self.bytes
+                .as_ptr()
+                .add(Self::LOOPS_PER_JIFFY_OFFSET)
+                .cast::<u64>()
+        }
+    }
+
+    fn loops_ptr_mut(&mut self) -> *mut u64 {
+        // SAFETY: as above, with exclusive access through `&mut self`.
+        unsafe {
+            self.bytes
+                .as_mut_ptr()
+                .add(Self::LOOPS_PER_JIFFY_OFFSET)
+                .cast::<u64>()
+        }
+    }
+
+    /// Read the implemented field with the same volatile semantics as the
+    /// early-boot per-CPU readers.
+    pub fn loops_per_jiffy(&self) -> u64 {
+        // SAFETY: `loops_ptr` proves alignment and lifetime.
+        unsafe { self.loops_ptr().read_volatile() }
+    }
+
+    /// Publish the implemented field without introducing a second global
+    /// calibration slot.
+    pub fn set_loops_per_jiffy(&mut self, value: u64) {
+        // SAFETY: `loops_ptr_mut` proves alignment and exclusive lifetime.
+        unsafe { self.loops_ptr_mut().write_volatile(value) }
+    }
+}
+
+impl Default for CpuInfo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+const _: () = assert!(core::mem::size_of::<CpuInfo>() == 0x178);
+const _: () = assert!(core::mem::align_of::<CpuInfo>() == 8);
+
 pub const fn pfn_align_up(x: u64) -> u64 {
     (x + PAGE_SIZE - 1) & !(PAGE_SIZE - 1)
 }

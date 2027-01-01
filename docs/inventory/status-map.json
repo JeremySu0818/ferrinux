@@ -8,6 +8,7 @@
       "impl_paths": [
         "rust/arch/x86/boot/",
         "rust/arch/x86/kernel/kernel-x86-64/",
+        "rust/arch/x86/mm/",
         "tools/xtask/",
         "rust/lib/decompress/",
         "rust/arch/x86/kernel/e820/",
@@ -283,7 +284,8 @@
         "docs/evidence/smp-locking/preempt-count-20270101/",
         "docs/evidence/smp-locking/cpu-number-20270101/",
         "docs/evidence/smp-locking/percpu-offset-array-ordered-20270101/",
-        "docs/evidence/smp-locking/percpu-ro-after-init-20270101/"
+        "docs/evidence/smp-locking/percpu-ro-after-init-20270101/",
+        "docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/"
       ]
     },
     "security": {
@@ -603,6 +605,7 @@
         "docs/evidence/smp-locking/sheaf-lock-review-20270101/",
         "docs/evidence/smp-locking/percpu-attachment-review-20270101/",
         "docs/evidence/smp-locking/percpu-ro-after-init-20270101/",
+        "docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/",
         "docs/evidence/smp-locking/preempt-depth-overflow-20270101/",
         "docs/evidence/smp-locking/migration-irq-disabled-20270101/"
       ]

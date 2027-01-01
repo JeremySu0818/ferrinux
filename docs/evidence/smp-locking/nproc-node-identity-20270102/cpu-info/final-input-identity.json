@@ -1,0 +1,19 @@
+{
+  "job": "82b083ddf1e5",
+  "head": "c61ed9fc8651e7174fca60baf322dfe5588f298e",
+  "reference_pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/workspace-final.log.gz",
+  "exit": 0,
+  "test_result_blocks": 443,
+  "passed": 2778,
+  "failed": 0,
+  "ignored": 0,
+  "workspace_log_sha256": "25caa3588a8fa72f8fa8804f6ce071d260005d9d5c39b15972d860a17864b09b",
+  "decompressed_log_sha256": "b3138b6fa1e22573d69086df7150770757af3bf7fb97e0ee0390e791ed918651",
+  "job_log_sha256": "a8ebe82f895d1aa42a9004dca576d0050b0bc5a3ef83da54923fa3d4c65d4c69",
+  "staged_inputs": [
+    "rust/arch/x86/kernel/kernel-x86-64/src/main.rs",
+    "rust/arch/x86/mm/src/lib.rs",
+    "rust/arch/x86/mm/tests/mm_cells.rs"
+  ]
+}

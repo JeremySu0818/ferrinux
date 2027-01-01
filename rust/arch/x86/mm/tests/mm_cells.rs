@@ -9,6 +9,18 @@ fn huge_pd() -> [u64; 512] {
 }
 
 #[test]
+fn cpu_info_preserves_pinned_layout_and_independent_storage() {
+    assert_eq!(core::mem::size_of::<CpuInfo>(), 0x178);
+    assert_eq!(CpuInfo::LOOPS_PER_JIFFY_OFFSET, 0x158);
+    let mut first = CpuInfo::new();
+    let second = CpuInfo::new();
+    assert_eq!(second.loops_per_jiffy(), 0);
+    first.set_loops_per_jiffy(0x1122_3344_5566_7788);
+    assert_eq!(first.loops_per_jiffy(), 0x1122_3344_5566_7788);
+    assert_eq!(second.loops_per_jiffy(), 0);
+}
+
+#[test]
 fn free_init_pages_range_aligns_and_empties() {
     assert_eq!(
         free_init_pages_range(0x1000, 0x2000),

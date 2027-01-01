@@ -1,0 +1,13 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10050d0
+[Switching to thread 4 (Thread 1.4)]
+AP3_PARK cpu=3
+CPU 0 off=0x7c949000 cpu_loops=0x383f1d cpu_info=0x383f1d
+CPU 1 off=0x7c9c9000 cpu_loops=0x38458d cpu_info=0x38458d
+CPU 2 off=0x7ca49000 cpu_loops=0x389e34 cpu_info=0x389e34
+CPU 3 off=0x7cac9000 cpu_loops=0x37c673 cpu_info=0x37c673
+GLOBAL_LPJ=0x37c673 NPROC_PAGES=0x7d727
+[Inferior 1 (process 1) killed]
