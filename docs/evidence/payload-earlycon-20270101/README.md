@@ -43,6 +43,16 @@ this comparison. A group of timeouts observed while two 24-job workspace suites 
 running was rechecked after they finished and passed; it is retained as a load-related
 PIT-flake investigation, not used as a pass by itself.
 
+## `ttyS` options follow-up
+
+The follow-up image is `1fba0850a899cc38692cf2b46ccb360ced530398c117c736f58ff46eda1a0573`.
+Debug job `fc2c080bff1b` and release job `a49dd71c36dd` each passed 2,645 tests with
+`matches_index: true`. Final matched probes pass for `console=ttyS0,115200n8`,
+`console=ttyS0,9600`, `console=ttyS1`, the original default, and earlycon controls.
+The nonzero-index host regression covers port 1 setup and the `ttyS1` enabled event.
+Q35 job `3670cf4643f7` passed 20/20 with all eight boots on attempt 1 and no retries;
+the fresh final exercise also passed 2,645 tests (`workspace-ttyS-options-exercise.log.gz`).
+
 ## Remaining boundaries
 
 Exact mapping outside the compressed stub's flat 64-GiB identity map (including the

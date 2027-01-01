@@ -353,6 +353,31 @@ fn uart_parse_options_table() {
 }
 
 #[test]
+fn console_options_nonzero_index_uses_selected_port() {
+    let mut reg = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut reg, b"ttyS1,115200n8", true).unwrap();
+    let mut core = U8250Core::new();
+    let mut io = RegFile::new(0x2F8);
+    let mut events: Vec<pc::ConsoleEvent> = Vec::new();
+    let ret = univ8250_console_init(&mut core, &mut reg, &mut io, &mut |e| events.push(e));
+    assert_eq!(ret, 0);
+    assert_eq!(reg.n, 1);
+    assert_eq!(reg.list[0].name, b"ttyS");
+    assert_eq!(reg.list[0].index, 1);
+    assert_eq!(reg.list[0].ispeed, 115200);
+    assert_eq!(reg.list[0].ospeed, 115200);
+    assert!(core.ports[1].port.cons);
+    assert!(!core.ports[0].port.cons);
+    assert_eq!(core.ports[1].lcr, 0x13);
+    assert_eq!(io.regs[UART_DLL as usize], 1);
+    assert_eq!(io.regs[UART_DLM as usize], 0);
+    assert_eq!(events.len(), 1);
+    let mut line = String::new();
+    events[0].render(&mut line).unwrap();
+    assert_eq!(line, "printk: console [ttyS1] enabled");
+}
+
+#[test]
 fn n_tty_init_registers_ldisc_zero() {
     let mut core = TtyCore::new();
     assert!(core.ldiscs[0].is_none());

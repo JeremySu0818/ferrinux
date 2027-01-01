@@ -1,0 +1,15 @@
+Q35 verification — ttyS options follow-up — 2027-01-01
+
+Job: 3670cf4643f7 (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: 1fba0850a899cc38692cf2b46ccb360ced530398c117c736f58ff46eda1a0573
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, 0 DIFF-FAIL verdicts
+Boots: 8/8 reached-model, all on attempt 1; no PIT failures or retries
+Raw matrix output: ttyS-options-q35-matrix.log
+Raw logs, attempts, metadata, and comparisons: ttyS-options-q35-logs.tar.gz
+File manifest: ttyS-options-q35-manifest.txt
+Base: 87f710d9be15339b16139dd65298b0827d76d379
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh ttyS-options-final-20270101 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Unstaged Rust/tools/tests diff after run: []

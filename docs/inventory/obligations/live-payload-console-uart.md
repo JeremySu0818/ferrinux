@@ -67,6 +67,17 @@ passed 20/20 DIFF-PASS checks with all eight boots on attempt 1 and no retries. 
 `/tmp/opencode/payload-earlycon-*`; the committed evidence directory is
 `docs/evidence/payload-earlycon-20270101/`.
 
+## `ttyS` options follow-up
+
+The payload also accepts general `ttyS` entries, including options and nonzero indices,
+through the existing default-match/setup path. Candidate image
+`1fba0850a899cc38692cf2b46ccb360ced530398c117c736f58ff46eda1a0573` has matched quiet
+probes for `console=ttyS0,115200n8`, `console=ttyS0,9600`, and `console=ttyS1`; the
+original default and earlycon controls remain matched. Debug job `fc2c080bff1b` and
+release job `a49dd71c36dd` each passed 2,645 tests with `matches_index: true`. A host
+regression drives `ttyS1,115200n8` through the full 8250 init chain. Q35 job `3670cf4643f7` passed 20/20 with all eight boots on attempt 1 and no retries;
+the fresh final exercise passed 2,645 tests.
+
 Still open: exact mapping behavior outside the existing identity map (including the
 64-GiB boundary), MMIO cache-attribute parity, live non-COM1 hardware readback, full CTS
 flow-control waits, later compressed decompression messages, ttynull/devname and registry

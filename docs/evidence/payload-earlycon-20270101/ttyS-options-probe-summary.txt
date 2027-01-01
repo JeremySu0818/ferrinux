@@ -1,0 +1,12 @@
+ttyS options follow-up research
+
+Candidate image: 1fba0850a899cc38692cf2b46ccb360ced530398c117c736f58ff46eda1a0573
+Matched quiet probes for console=ttyS0,115200n8 and console=ttyS0,9600 reach init with
+byte-identical init marker output; console=ttyS1 matches the reference's empty output and
+exit 99. Default ttyS0 and uart8250 earlycon controls remain matched.
+Verbose option probes show the expected Console and real-console enabled events.
+The new host regression drives ttyS1,115200n8 through the full 8250 init chain and checks
+port 1 binding, divisor 1, LCR, speeds, and the ttyS1 enabled event.
+Debug job fc2c080bff1b and release job a49dd71c36dd each exited 0 with matches_index true:
+425 result targets and 2,645 passed tests. Final targeted probes also pass. Q35 job 3670cf4643f7 passed 20/20 with all eight boots on attempt 1 and no retries;
+the fresh final exercise passed 2,645 tests.

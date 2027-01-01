@@ -5,7 +5,7 @@
 GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibration/audit open.
 
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
-Payload earlycon: final2 ws/release 2644; Q35 20/20; mapping/console gaps open.
+Payload earlycon: final ws/release/Q35 pass; ttyS options verified; gaps open.
 Large/krealloc: `ea36f73a`; Q35 20/20; live/post-commit gates open.
 Pool: allocator preflights fixed; ws/release 2633; Q35 20/20.
 Early serial: video Q35 20/20; see early-serial-video-20270101

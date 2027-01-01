@@ -1,0 +1,11 @@
+Command: cd rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release
+Job: a49dd71c36dd (exit 0)
+HEAD: 87f710d9be15339b16139dd65298b0827d76d379
+Snapshot: 1693498608eee006cf9579d2c08e3625ccc21398edafdaa068159c16fcbf6d4b
+Matches staged index at completion: true
+Raw log SHA-256: cbd40b1741b8624255d10a2d11f13d75171af570f75922c537263490632de361
+Raw result targets: 425
+Passed: 2645
+Failed: 0
+Ignored: 0
+Completed snapshot cleaned by the job system.

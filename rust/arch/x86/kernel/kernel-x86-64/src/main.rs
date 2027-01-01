@@ -8577,6 +8577,10 @@ fn mb25_console_announce(zp: usize) {
             && reg.cmdline[0].index == 0
             && !reg.cmdline[0].options_present
     };
+    let tty_s_console_family = unsafe {
+        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
+        reg.n_cmdline == 1 && reg.cmdline[0].name_str() == b"ttyS"
+    };
     let earlycon_console_family = unsafe {
         let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
         reg.cmdline[..reg.n_cmdline]
@@ -8697,7 +8701,7 @@ fn mb25_console_announce(zp: usize) {
         // golden assertions; the earlycon family derives its expectations
         // from the command-line entry which actually enabled the console.
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        if !default_console_family && !earlycon_console_family {
+        if !default_console_family && !tty_s_console_family && !earlycon_console_family {
             panic_f11b_console_lifecycle(0x1110);
         }
         if default_console_family {
@@ -34521,15 +34525,20 @@ fn mb46f_level6_device_run(zp: usize) {
         // FALSE here ⇒ the second "console [ttyS0] enabled" ABSENT,
         // golden).
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        let early_family = reg.cmdline[..reg.n_cmdline]
-            .iter()
-            .any(|entry| entry.name_str().starts_with(b"uart"));
+        let golden_default = reg.n_cmdline == 1
+            && reg.cmdline[0].name_str() == b"ttyS"
+            && reg.cmdline[0].index == 0
+            && !reg.cmdline[0].options_present;
+        let alternate_family = !golden_default
+            && reg.cmdline[..reg.n_cmdline]
+                .iter()
+                .any(|entry| entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart"));
         let con = printk::console::console_find(reg, b"ttyS").copied();
         let enabled = con.is_some_and(|c| {
             c.flags & printk::console::CON_ENABLED != 0
                 && printk::console::console_registered_enabled(reg, b"ttyS")
         });
-        if !early_family {
+        if !alternate_family {
             let con = match con {
                 Some(con) => con,
                 None => panic_model_level6_device_run(),
