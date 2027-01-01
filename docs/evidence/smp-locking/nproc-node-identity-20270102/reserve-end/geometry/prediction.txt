@@ -1,0 +1,5 @@
+Source-derived prediction for node-identity-reserve-end-20270102
+
+Pinned reference symbols (physical addresses): __end_of_kernel_reserve == __brk_base == 0x3941000; used brk extent is 0x11000. The early image reservation and used-brk reservation are adjacent with identical flags/node and merge to 0x2952000 bytes at 0x1000000.
+
+Current Rust candidate symbols: ferrinux_image_end == 0x150ef40, ferrinux_brk_start == 0x150f000, used brk extent == 0x11000. The unaligned image end leaves a 0xc0 gap and prevents that merge. The new ferrinux_kernel_reserve_end is assigned after ALIGN(4096), so it should equal ferrinux_brk_start == 0x150f000. Expected candidate result: one adjacent merged image+brk reservation of 0x520000 bytes at 0x1000000, rather than separate 0x50ef40 and 0x11000 regions. This is a prediction to verify, not a geometry target or a tuning instruction.

@@ -4265,6 +4265,7 @@ extern "C" {
     static ferrinux_bss_start: u8;
     static ferrinux_bss_end: u8;
     static ferrinux_image_end: u8;
+    static ferrinux_kernel_reserve_end: u8;
     static ferrinux_brk_start: u8;
     static ferrinux_brk_limit: u8;
     static ferrinux_init_begin: u8;
@@ -38682,10 +38683,11 @@ fn mb5c_memory_accounting(zp: usize) {
         // reserved figure, NOT the total/node-start (design note §3.5).
         let _ = f_memblock_add_reserved(&*memory, reserved, 0, 0x10000, memblock::MEMBLOCK_NONE);
         // kernel image (setup.c:805 memblock_reserve_kern(_text, ...)):
-        // our payload's geometry maps to the baseline's _text..
-        // __end_of_kernel_reserve extent via the link.ld symbols.
+        // use the page-aligned __end_of_kernel_reserve boundary, which meets
+        // __brk_base; ferrinux_image_end remains the actual bss/image end for
+        // the other consumers.
         let image_start = core::ptr::addr_of!(ferrinux_text_start) as u64;
-        let image_end = core::ptr::addr_of!(ferrinux_image_end) as u64;
+        let image_end = core::ptr::addr_of!(ferrinux_kernel_reserve_end) as u64;
         let _ = f_memblock_add_reserved(
             &*memory,
             reserved,

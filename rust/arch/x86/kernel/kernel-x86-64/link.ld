@@ -204,12 +204,15 @@ SECTIONS
 	 * payload reserves only the extent actually used by extend_brk; the
 	 * remaining capacity is not silently folded into the image reservation. */
 	. = ALIGN(4096);
+	/* Pinned __end_of_kernel_reserve is page-aligned and meets __brk_base. */
+	ferrinux_kernel_reserve_end = .;
 	.brk (NOLOAD) : {
 		ferrinux_brk_start = .;
 		KEEP(*(.brk))
 		. = ALIGN(4096);
 	}
 	ferrinux_brk_limit = .;
+	ASSERT(ferrinux_kernel_reserve_end == ferrinux_brk_start, "kernel reserve must meet brk")
 	ASSERT(SIZEOF(.brk) == 196608, "unexpected early-brk capacity")
 
 	/DISCARD/ : {

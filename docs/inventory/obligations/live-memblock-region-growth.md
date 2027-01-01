@@ -36,8 +36,10 @@ differential pass.
 
 The later `nproc-node-identity-20270102/final2/` milestone adds bounded
 node-aware insertion and the pinned dummy-NUMA/reserved-page relabeling path,
-including growth and nonfatal-error regressions. It does not implement general
-multi-node SRAT assignment. Still open: slab-resident replacement arrays,
+including growth and nonfatal-error regressions. The `reserve-end/` follow-up
+adds the page-aligned `__end_of_kernel_reserve` boundary and verifies the
+image+brk merge. Neither milestone implements general multi-node SRAT
+assignment. Still open: slab-resident replacement arrays,
 post-buddy discard, general multi-node NUMA assignment, general reservation
 geometry, the reference serial failure diagnostic, and all previously recorded
 VFS/SMP gates. Do not close those gates on the basis of either bounded milestone.

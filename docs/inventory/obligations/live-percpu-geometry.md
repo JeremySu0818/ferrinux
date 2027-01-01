@@ -146,10 +146,11 @@ remain open. The unchanged NPROC value is not a parity claim.
 
 ## Node-identity follow-up (2027-01-02)
 
-The final2 candidate `dcc24b49…` implements node-aware memblock insertion and
-the pinned reserved-page relabeling pass. Fresh geometry shows node 0 on the
-in-DRAM reserved regions and `NUMA_NO_NODE` only on the two outside-DRAM
-regions, but the candidate still has 38 reserved regions versus the reference's
-39; NPROC remains 8028 versus 7881. The kernel-image, per-CPU, and metadata
-producer differences remain open. Evidence:
-`docs/evidence/smp-locking/nproc-node-identity-20270102/final2/`.
+The reserve-end candidate `ff4b9466…` implements node-aware memblock insertion,
+the pinned reserved-page relabeling pass, and the page-aligned kernel reservation
+boundary. Image and used-brk reservations merge to `0x520000`; fresh geometry
+has node 0 on in-DRAM regions and `NUMA_NO_NODE` only on the two outside-DRAM
+regions, with 37 reserved regions versus the reference's 39. NPROC remains
+8028 versus 7881, and the matrix retry passes 20/20. The kernel-image, per-CPU,
+and metadata producer differences remain open. Evidence:
+`docs/evidence/smp-locking/nproc-node-identity-20270102/reserve-end/`.

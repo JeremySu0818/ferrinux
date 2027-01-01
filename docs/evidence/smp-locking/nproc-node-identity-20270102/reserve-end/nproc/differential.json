@@ -1,0 +1,15 @@
+{
+  "verdict": "DIFF-FAIL",
+  "candidate_job": "17d4ac6d5670",
+  "reference_job": "d3acd5b24c41",
+  "candidate_image_sha256": "ff4b94669ff66c3485400344d330f2212ceb075f82d7f06f74c0de06601b7a77",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "configuration": "q35 qemu64 mem=2048M smp=4 append=console=ttyS0 panic=-1 nokaslr",
+  "candidate": {"RC": 0, "CUR": 8028, "MAX": 8028, "BADRC": -22, "NULLRC": -14},
+  "reference": {"RC": 0, "CUR": 7881, "MAX": 7881, "BADRC": -22, "NULLRC": -14},
+  "matching": {"RC": 0, "BADRC": -22, "NULLRC": -14},
+  "candidate_log": "candidate/boot.log",
+  "reference_log": "reference/boot.log",
+  "note": "The page-aligned reservation boundary merges image and used-brk reservations correctly but does not close the NPROC producer mismatch. No values or geometry were tuned."
+}

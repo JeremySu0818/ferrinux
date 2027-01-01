@@ -8,12 +8,12 @@ E820, SLUB, creation, and standard-I/O matrices passed; prior failures are
 retained. NPROC remains 8028/7881 DIFF-FAIL; SMP/RCU/scheduler work is open.
 Details: `nproc-current-42f79b20`.
 
-Memblock node identity: explicit `nid`, pinned reservation defaults, `set_node`,
-dummy-NUMA and reserved-page relabeling are implemented with growth/failure
-regressions. Final2 `dcc24b49` passed build/verify and 2777-test debug/release
-gates. NPROC remains 8028/7881 DIFF-FAIL; geometry is 38/39 regions with
-unchanged totals. Next: kernel-image, per-CPU, and metadata producers, without
-tuning. Evidence: `nproc-node-identity-20270102/`.
+Memblock node identity: explicit `nid`, pinned defaults, `set_node`, dummy-NUMA
+and reserved-page relabeling have growth/failure regressions. Reserve-end
+`ff4b9466` adds the aligned boundary; image+brk merge to `0x520000`. Build/verify,
+2777-test debug/release gates, and matrix retry 20/20 pass. NPROC remains
+8028/7881 DIFF-FAIL; geometry is 37/39 regions. Next: kernel-image, per-CPU,
+and metadata producers, without tuning. Evidence: `nproc-node-identity-20270102/`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/setup.c:633-664 rust/kernel/resource/src/standard_io.rs:89-163 rust/kernel/resource/tests/standard_io_tests.rs:1-120

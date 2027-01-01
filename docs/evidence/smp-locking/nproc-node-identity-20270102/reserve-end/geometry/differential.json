@@ -1,0 +1,670 @@
+{
+  "candidate": {
+    "snapshot_pages": 513832,
+    "memory_regions": [
+      {
+        "index": 0,
+        "base": 4096,
+        "size": 647168,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 1,
+        "base": 1048576,
+        "size": 2146299904,
+        "flags": 0,
+        "nid": 0
+      }
+    ],
+    "reserved_regions": [
+      {
+        "index": 0,
+        "base": 0,
+        "size": 4096,
+        "flags": 0,
+        "nid": 4294967295
+      },
+      {
+        "index": 1,
+        "base": 4096,
+        "size": 643072,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 2,
+        "base": 647168,
+        "size": 4096,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 3,
+        "base": 651264,
+        "size": 397312,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 4,
+        "base": 16777216,
+        "size": 5373952,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 5,
+        "base": 2107637760,
+        "size": 2138112,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 6,
+        "base": 2110259200,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 7,
+        "base": 2110783488,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 8,
+        "base": 2111307776,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 9,
+        "base": 2111832064,
+        "size": 33554432,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 10,
+        "base": 2146234368,
+        "size": 1052672,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 11,
+        "base": 2147301760,
+        "size": 1288,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 12,
+        "base": 2147303104,
+        "size": 1160,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 13,
+        "base": 2147304320,
+        "size": 96,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 14,
+        "base": 2147304448,
+        "size": 392,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 15,
+        "base": 2147304896,
+        "size": 520,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 16,
+        "base": 2147305472,
+        "size": 336,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 17,
+        "base": 2147305856,
+        "size": 32,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 18,
+        "base": 2147305920,
+        "size": 16,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 19,
+        "base": 2147305984,
+        "size": 8,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 20,
+        "base": 2147306048,
+        "size": 8,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 21,
+        "base": 2147306112,
+        "size": 4127,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 22,
+        "base": 2147310272,
+        "size": 31,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 23,
+        "base": 2147310336,
+        "size": 21408,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 24,
+        "base": 2147331776,
+        "size": 32,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 25,
+        "base": 2147331840,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 26,
+        "base": 2147331968,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 27,
+        "base": 2147332096,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 28,
+        "base": 2147332224,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 29,
+        "base": 2147332352,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 30,
+        "base": 2147332480,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 31,
+        "base": 2147332608,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 32,
+        "base": 2147332736,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 33,
+        "base": 2147332864,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 34,
+        "base": 2147332992,
+        "size": 715,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 35,
+        "base": 2147333760,
+        "size": 14720,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 36,
+        "base": 2147352576,
+        "size": 9308,
+        "flags": 0,
+        "nid": 4294967295
+      }
+    ],
+    "memory_region_sum": 2146947072,
+    "reserved_region_sum": 43345757,
+    "reserved_kernel_sum": 42291969,
+    "summary": {
+      "RUST_NR_PAGES": 513832,
+      "MEM_TOTAL": 2146947072,
+      "RSV_TOTAL": 43345757,
+      "RSV_KERN": 42291969,
+      "MCNT": 2,
+      "RCNT": 37
+    }
+  },
+  "reference": {
+    "snapshot_pages": 504384,
+    "memory_regions": [
+      {
+        "index": 0,
+        "base": 4096,
+        "size": 647168,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 1,
+        "base": 1048576,
+        "size": 2146299904,
+        "flags": 0,
+        "nid": 0
+      }
+    ],
+    "reserved_regions": [
+      {
+        "index": 0,
+        "base": 0,
+        "size": 4096,
+        "flags": 0,
+        "nid": 4294967295
+      },
+      {
+        "index": 1,
+        "base": 4096,
+        "size": 618496,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 2,
+        "base": 622592,
+        "size": 28672,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 3,
+        "base": 651264,
+        "size": 397312,
+        "flags": 0,
+        "nid": 0
+      },
+      {
+        "index": 4,
+        "base": 16777216,
+        "size": 43327488,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 5,
+        "base": 2107637760,
+        "size": 2314240,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 6,
+        "base": 2110259200,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 7,
+        "base": 2110783488,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 8,
+        "base": 2111307776,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 9,
+        "base": 2111832064,
+        "size": 33554432,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 10,
+        "base": 2146230272,
+        "size": 1056768,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 11,
+        "base": 2147289024,
+        "size": 1032,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 12,
+        "base": 2147290112,
+        "size": 17408,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 13,
+        "base": 2147307840,
+        "size": 392,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 14,
+        "base": 2147308288,
+        "size": 96,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 15,
+        "base": 2147308416,
+        "size": 392,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 16,
+        "base": 2147308864,
+        "size": 520,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 17,
+        "base": 2147309440,
+        "size": 336,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 18,
+        "base": 2147309824,
+        "size": 32,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 19,
+        "base": 2147309888,
+        "size": 16,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 20,
+        "base": 2147309952,
+        "size": 8,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 21,
+        "base": 2147310016,
+        "size": 8,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 22,
+        "base": 2147310080,
+        "size": 31,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 23,
+        "base": 2147310144,
+        "size": 31,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 24,
+        "base": 2147310208,
+        "size": 21408,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 25,
+        "base": 2147331648,
+        "size": 32,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 26,
+        "base": 2147331712,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 27,
+        "base": 2147331840,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 28,
+        "base": 2147331968,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 29,
+        "base": 2147332096,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 30,
+        "base": 2147332224,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 31,
+        "base": 2147332352,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 32,
+        "base": 2147332480,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 33,
+        "base": 2147332608,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 34,
+        "base": 2147332736,
+        "size": 104,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 35,
+        "base": 2147332864,
+        "size": 715,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 36,
+        "base": 2147333632,
+        "size": 73,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 37,
+        "base": 2147333760,
+        "size": 14720,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 38,
+        "base": 2147352576,
+        "size": 9308,
+        "flags": 0,
+        "nid": 4294967295
+      }
+    ],
+    "memory_region_sum": 2146947072,
+    "reserved_region_sum": 82020262,
+    "reserved_kernel_sum": 80991050,
+    "summary": {
+      "REF_NR_PAGES": 504384,
+      "MEM_TOTAL": 2146950144,
+      "RSV_TOTAL": 82020262,
+      "MCNT": 2,
+      "RCNT": 39
+    }
+  },
+  "comparison": {
+    "memory_regions_equal": true,
+    "reserved_regions_equal": false,
+    "candidate_reserved_count": 37,
+    "reference_reserved_count": 39,
+    "snapshot_pages_delta": 9448,
+    "reserved_region_sum_delta": -38674505,
+    "reserved_kernel_sum_delta": -38699081,
+    "candidate_kernel_image": [
+      {
+        "index": 4,
+        "base": 16777216,
+        "size": 5373952,
+        "flags": 32,
+        "nid": 0
+      }
+    ],
+    "reference_kernel_image": [
+      {
+        "index": 4,
+        "base": 16777216,
+        "size": 43327488,
+        "flags": 32,
+        "nid": 0
+      }
+    ],
+    "candidate_percpu_extents": [
+      {
+        "index": 6,
+        "base": 2110259200,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 7,
+        "base": 2110783488,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 8,
+        "base": 2111307776,
+        "size": 40960,
+        "flags": 32,
+        "nid": 0
+      }
+    ],
+    "reference_percpu_extents": [
+      {
+        "index": 6,
+        "base": 2110259200,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 7,
+        "base": 2110783488,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      },
+      {
+        "index": 8,
+        "base": 2111307776,
+        "size": 217088,
+        "flags": 32,
+        "nid": 0
+      }
+    ]
+  }
+}

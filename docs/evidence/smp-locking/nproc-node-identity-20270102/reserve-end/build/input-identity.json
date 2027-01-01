@@ -1,0 +1,66 @@
+{
+  "milestone": "node-identity-reserve-end-20270102",
+  "head": "c595fa16cf30c465e988915088612aceb47ea2ec",
+  "reference": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "staged_snapshot_sha256": "af77ae6832c97513adb9218d2a1e21d9fd6b444f309db1ff0d2ca8f13aada8e6",
+  "unstaged_before": [],
+  "exit": 0,
+  "staged_snapshot_unchanged": true,
+  "unstaged_after": [],
+  "head_unchanged": true,
+  "build_record": {
+    "milestone": "node-identity-reserve-end-20270102",
+    "layout": "compressed",
+    "image": "/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+    "image_sha256": "ff4b94669ff66c3485400344d330f2212ceb075f82d7f06f74c0de06601b7a77",
+    "setup_bin_sha256": "439a48e26810e73cd740c6e6183172e1348fcd12a5bea2b3b90afcb3d6947c6c",
+    "payload_bin_sha256": "7f65d39953ee88299a776d1f8c5f12077606523004b8f006e13f962a58bb6064",
+    "sizes": {
+      "setup_raw": 4186,
+      "setup_padded": 8192,
+      "payload": 2842840,
+      "image": 774904
+    },
+    "setup_size_linker": 8192,
+    "setup_sects": 16,
+    "stub_size": 766712,
+    "stub_sha256": "26d31ec9986e3c90287e5b6f609081b524c5a1fdc217bd0e95032abf8e410ab4",
+    "gz_size": 755437,
+    "gz_sha256": "8a36bc804144773b38ce775de5fc76d324fbc24abd26072845e5c5e1ebb0dc29",
+    "payload_offset_field": 560,
+    "payload_length_field": 755437,
+    "init_size": 3289088,
+    "init_size_formula": {
+      "z_end": 1056768,
+      "z_startup32": 0,
+      "z_ehead": 560,
+      "z_input_len": 755437,
+      "z_output_len": 2842840
+    },
+    "tools": {
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+    },
+    "header_fields": [
+      "protocol:            0x020f",
+      "setup_sects field:   15 (total 16 sectors)",
+      "payload offset:      0x2000",
+      "payload length:      766712",
+      "syssize:             47920 paras (766720 bytes)",
+      "init_size:           3289088",
+      "code32_start:        0x100000",
+      "kernel_alignment:    0x200000",
+      "relocatable_kernel:  0",
+      "min_alignment:       21",
+      "xloadflags:          0x0001",
+      "cmdline_size:        2047",
+      "pref_address:        0x1000000",
+      "vid_mode:            0xffff",
+      "loadflags:           0x01",
+      "type_of_loader:      0x00"
+    ],
+    "baseline": "linux-stable-v7.3.9@d88db0afbbce",
+    "design": "docs/design/x86-boot-slice.md + docs/design/x86-compressed-boot.md"
+  }
+}
