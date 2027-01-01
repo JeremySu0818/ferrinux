@@ -1,0 +1,143 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff8360b900
+Breakpoint 2 at 0xffffffff8360ad90
+Breakpoint 3 at 0xffffffff835f6009
+RESERVE base=0x1000000 size=0x2941000 nid=4294967295 flags=0x20 caller=0xffffffff835d97c8
+RESERVE base=0 size=0x10000 nid=4294967295 flags=0 caller=0xffffffff835d97db
+RESERVE base=0x7ffcf000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff835d981f
+RESERVE base=0x9f000 size=0x61000 nid=4294967295 flags=0 caller=0xffffffff835d98f2
+RESERVE base=0xf66c0 size=0x10 nid=4294967295 flags=0 caller=0xffffffff835e9e1c
+RESERVE base=0xf66d0 size=0xd0 nid=4294967295 flags=0 caller=0xffffffff835e9e3c
+RESERVE base=0x3941000 size=0x11000 nid=4294967295 flags=0x20 caller=0xffffffff835d9d30
+RESERVE base=0x98000 size=0x7000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+RESERVE base=0 size=0x100000 nid=4294967295 flags=0 caller=0xffffffff835d8354
+RESERVE base=0x7fc00000 size=0x200000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+RESERVE base=0x7ffe223c size=0xf4 nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe0040 size=0x21fc nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe0000 size=0x40 nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe2330 size=0x90 nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe23c0 size=0x38 nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe23f8 size=0x3c nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffe2434 size=0x28 nid=4294967295 flags=0 caller=0xffffffff8361e587
+RESERVE base=0x7ffdb680 size=0x3980 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x49 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb600 size=0x49 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x4b align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb580 size=0x4b nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x280 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb300 size=0x280 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb280 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb200 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb180 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb100 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb080 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdb000 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdaf80 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdaf00 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x68 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdae80 size=0x68 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x20 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdae40 size=0x20 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x20 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffdae00 size=0x20 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x4000 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd6e00 size=0x4000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5e00 size=0x1000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x380 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5a80 size=0x380 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360bd21
+RESERVE base=0x7ffd4000 size=0x1000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360bd21
+RESERVE base=0x7ffd3000 size=0x1000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7fc00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7fa00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7f800000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7f600000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7f400000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7f200000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7f000000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7ee00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7ec00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7ea00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7e800000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7e600000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7e400000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7e200000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7e000000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360bd21
+RESERVE base=0x7de00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1f align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5a40 size=0x1f nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1f align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5a00 size=0x1f nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360be91
+RESERVE base=0x7ffd2000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd1000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x200000 caller=0xffffffff8360be91
+RESERVE base=0x7dc00000 size=0x200000 nid=0 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x8 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd59c0 size=0x8 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x8 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5980 size=0x8 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x10 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5940 size=0x10 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x20 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5900 size=0x20 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x150 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5780 size=0x150 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x88 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd56c0 size=0x88 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x180 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5540 size=0x180 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x188 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5380 size=0x188 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x60 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5300 size=0x60 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x88 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5240 size=0x88 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x400 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd0c00 size=0x400 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x408 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd07c0 size=0x408 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x100 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5140 size=0x100 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x9 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7ffd5100 size=0x9 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x200000 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7da00000 size=0x200000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x100000 align=0x40 caller=0xffffffff8360be91
+RESERVE base=0x7fecf000 size=0x100000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360be91
+RESERVE base=0x7ffd2000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360be91
+RESERVE base=0x7ffd1000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+ALLOC_INTERNAL size=0x1000 align=0x1000 caller=0xffffffff8360be91
+RESERVE base=0x7fece000 size=0x1000 nid=4294967295 flags=0x20 caller=0xffffffff8360b85b
+SNAP REF_NR_PAGES=0x7b240
+[Inferior 1 (process 1) killed]

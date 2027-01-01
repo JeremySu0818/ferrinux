@@ -1,0 +1,23 @@
+{
+  "id": "2f8c1557ae10",
+  "state": "failed",
+  "started": 1798807378.238676,
+  "head": "9e0a12621598e0bd979ded3169b80d73c6d487c8",
+  "snapshot": "live",
+  "why": "Trace reference NPROC producer backtraces",
+  "work": "Capture allocator call chains while the reference reaches the NPROC snapshot",
+  "resume": "Preserve the intentional backtrace capture and identify the first missing Rust producer",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/nproc-reference-bt-trace-qemu sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-reference-bt-trace --timeout 180 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1261 -S'",
+  "log": "/tmp/opencode/nproc-reference-bt-trace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2362144,
+  "exit": 4,
+  "ended": 1798807379.9278326,
+  "delivered_at": 1798807380.0496762
+}

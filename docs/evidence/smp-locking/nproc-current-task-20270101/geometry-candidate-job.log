@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/nproc-current-task-candidate-geometry-qemu/nproc-current-task-candidate-geometry-20270101T124027Z.log
+[run_kernel] VERDICT: AMBIGUOUS (qemu exit 0 without completion marker)

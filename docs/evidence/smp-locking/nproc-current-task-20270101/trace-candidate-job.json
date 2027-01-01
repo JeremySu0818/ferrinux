@@ -1,0 +1,23 @@
+{
+  "id": "e00423472415",
+  "state": "failed",
+  "started": 1798807306.7663178,
+  "head": "9e0a12621598e0bd979ded3169b80d73c6d487c8",
+  "snapshot": "live",
+  "why": "Trace Rust NPROC reservation callers",
+  "work": "Collect reservation return addresses while the reference trace runs",
+  "resume": "Preserve the intentional trace capture and map missing regions to pinned producers",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/nproc-current-task-candidate-trace-qemu sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-current-task-candidate-trace --timeout 180 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/nproc-current-task-candidate-trace-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2358035,
+  "exit": 4,
+  "ended": 1798807308.7511153,
+  "delivered_at": 1798807308.8580463
+}
