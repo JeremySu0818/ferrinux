@@ -1,0 +1,15 @@
+{
+  "verdict": "DIFF-FAIL with fresh geometry observation",
+  "head": "42f79b207886c374b4869d762f413bb3aad1f8eb",
+  "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate_image_sha256": "a2bdbd6f6b0d2c23e717f0faaad8e5e281f48804148d68d92250fa2149eb2397",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "configuration": "q35 qemu64 mem=2048M smp=4 append=console=ttyS0 panic=-1 nokaslr",
+  "candidate": {"RC": 0, "CUR": 8028, "MAX": 8028, "BADRC": -22, "NULLRC": -14},
+  "reference": {"RC": 0, "CUR": 7881, "MAX": 7881, "BADRC": -22, "NULLRC": -14},
+  "matching": {"RC": 0, "BADRC": -22, "NULLRC": -14},
+  "candidate_log": "candidate/boot.log",
+  "reference_log": "reference/boot.log",
+  "note": "Same preserved probe archive and conditions on both sides. The initial NPROC values remain different; no reservation, reference value, or geometry was synthesized or tuned."
+}

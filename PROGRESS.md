@@ -11,9 +11,9 @@ Creation `e97d82de`: SLUB 433/profile; workspace 2765/profile; matrix
 `docs/evidence/smp-locking/slab-create-panic-20270102/`.
 Standard I/O: resource 65/profile; build/verify `16dbff6abbc9`/`560dabc7f96f`;
 focused `0ac216835baf` DIFF-PASS. Workspace `12404086b936`/`c1369fe78104`
-2770/profile, sets match; clean `380f1d6fa6d3` 20/20; prior failures
-retained. NPROC 7881 DIFF-FAIL; SMP/RCU/scheduler open. Next: commit.
-Details: `standard-io-20270102`.
+2770/profile, sets match; `42f79b20` clean `380f1d6fa6d3` 20/20; prior failures
+retained. NPROC 8028/7881 DIFF-FAIL; SMP/RCU/scheduler open. Next: geometry.
+Details: `nproc-current-42f79b20`.
 
 ```sh
 python3 tools/tests/context.py smp arch/x86/kernel/setup.c:633-664 rust/kernel/resource/src/standard_io.rs:89-163 rust/kernel/resource/tests/standard_io_tests.rs:1-120

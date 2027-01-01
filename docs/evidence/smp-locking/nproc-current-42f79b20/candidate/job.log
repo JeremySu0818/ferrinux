@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /tmp/opencode/nproc-probe-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-nproc-current-42f79b20-candidate/nproc-current-42f79b20-candidate-20270101T183350Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

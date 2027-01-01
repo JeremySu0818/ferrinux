@@ -1,0 +1,23 @@
+{
+  "id": "6a3b8854c712",
+  "state": "passed",
+  "started": 1798828430.8497534,
+  "head": "42f79b207886c374b4869d762f413bb3aad1f8eb",
+  "snapshot": "live",
+  "why": "NPROC current candidate probe",
+  "work": "Run the preserved NPROC probe on commit 42f79b20 with the shared archive",
+  "resume": "Inspect RC/CUR/MAX/BADRC/NULLRC, raw logs, image hash, and completion before comparing with the reference",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-nproc-current-42f79b20-candidate TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-census-image.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-current-42f79b20-candidate --memory 2048 --timeout 60 --append 'console=ttyS0 panic=-1 nokaslr' --marker NPROC:done",
+  "log": "/tmp/opencode/nproc-current-42f79b20-candidate.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3742024,
+  "exit": 0,
+  "ended": 1798828433.180223,
+  "delivered_at": 1798828433.390157
+}
