@@ -48,6 +48,17 @@ fn posix_timer_interval_bump_and_old_value_follow_cpu_samples() {
 }
 
 #[test]
+fn interval_bump_consumes_the_delta_after_each_step() {
+    let mut store = PosixTimerStore::new();
+    let id = store.alloc(CpuClockClass::Sched).unwrap();
+    store.set(id, 3, 5, true, 0).unwrap();
+
+    assert_eq!(store.get(id, 9).unwrap().value_ns, 2);
+    assert_eq!(store.get(id, 10).unwrap().value_ns, 1);
+    assert_eq!(store.set(id, 0, 0, false, 11).unwrap().value_ns, 3);
+}
+
+#[test]
 fn posix_timer_invalid_ids_and_zero_disarm_are_distinct() {
     let mut store = PosixTimerStore::new();
     assert!(store.get(99, 0).is_none());

@@ -46,6 +46,9 @@ impl PosixTimerStore {
     /// Allocate a timer ID and insert a disarmed record. IDs start at zero and
     /// advance with the same positive-int mask as the pinned allocator.
     pub fn alloc(&mut self, class: CpuClockClass) -> Option<u32> {
+        // Linux allocates the timer before consuming an ID. The syscall
+        // translates allocation failure to EAGAIN.
+        self.timers.try_reserve(1).ok()?;
         let start = self.next_id;
         loop {
             let id = self.next_id;
@@ -160,7 +163,7 @@ impl PosixTimerStore {
             return;
         }
         let mut incr = timer.interval_ns;
-        let delta = now.wrapping_add(incr).wrapping_sub(timer.expires_ns);
+        let mut delta = now.wrapping_add(incr).wrapping_sub(timer.expires_ns);
         let mut i = 0u32;
         while incr != 0 && incr < delta.wrapping_sub(incr) {
             incr = incr.wrapping_shl(1);
@@ -170,6 +173,7 @@ impl PosixTimerStore {
             if delta >= incr {
                 timer.expires_ns = timer.expires_ns.wrapping_add(incr);
                 timer.overrun = timer.overrun.wrapping_add(1i64.wrapping_shl(i));
+                delta -= incr;
             }
             if i == 0 {
                 break;

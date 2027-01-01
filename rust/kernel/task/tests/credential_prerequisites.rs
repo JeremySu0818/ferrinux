@@ -64,6 +64,24 @@ fn current_handles() -> (u64, u64) {
     (task.user_handle(), task.ucount_handle())
 }
 
+#[test]
+fn posix_timer_allocation_failure_leaves_the_first_id_available() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    boot_init();
+    let mut current = task::current_task_mut().unwrap();
+    let timers = current.posix_timers_mut();
+
+    let failed = {
+        let _failure = FailNextAllocation::arm();
+        timers.alloc(task::CpuClockClass::Sched)
+    };
+
+    assert_eq!(failed, None);
+    assert_eq!(timers.class(0), None);
+    assert_eq!(timers.alloc(task::CpuClockClass::Prof), Some(0));
+    assert_eq!(timers.class(0), Some(task::CpuClockClass::Prof));
+}
+
 fn overlimit_prepared() -> PreparedCreds {
     let mut prepared = credential::prepare_creds().unwrap();
     prepared.cred_mut().uid = 1000;
