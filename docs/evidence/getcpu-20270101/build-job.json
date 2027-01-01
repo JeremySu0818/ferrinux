@@ -1,0 +1,23 @@
+{
+  "id": "c78720b84c63",
+  "state": "passed",
+  "started": 1798800212.9355628,
+  "head": "105272624d9c0745bc1337bb63c8844040138f06",
+  "snapshot": "live",
+  "why": "build the getcpu payload for differential testing",
+  "work": "run the matched CPU/node and partial-fault probe on the exact image",
+  "resume": "verify the image and compare all results with the pin",
+  "command": "cargo run --locked -p xtask -- build --milestone getcpu-20270101 --record build-record-getcpu-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/getcpu-20270101/build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1796562,
+  "exit": 0,
+  "ended": 1798800228.9921432,
+  "delivered_at": 1798800229.1049492
+}

@@ -8,10 +8,10 @@ flush, registry/pool/files/policy/VMA/dispatch, and other live subsystems remain
 open.
 
 Timekeeping conversion and `clock_nanosleep`/`clock_gettime`/`clock_getres`
-paths verified: workspace 2690/0 in both profiles, Q35 20/20 on image
-`4ebd8b2b…`. Evidence: `docs/evidence/timekeeping/`.
-Next: real task CPU-time/timer producers are required for the open CPU-time
-sleep/gettime fields. Keep `smp`/`dispatch` open.
+paths verified on image `4ebd8b2b…` (workspace 2690/0, Q35 20/20).
+`getcpu` also passed 20/20 on image `ff361c64…`; earlier failures are preserved.
+Real task CPU-time/timer producers and `smp`/`dispatch` remain open.
+Evidence: `docs/evidence/timekeeping/` and `docs/evidence/getcpu-20270101/`.
 
 ```sh
 python3 tools/tests/context.py smp mm/slub.c:8864-8891 rust/mm/slub/src/init_chain.rs:311-347 rust/mm/percpu/src/dynamic.rs:149-210

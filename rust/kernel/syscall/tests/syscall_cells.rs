@@ -944,6 +944,7 @@ struct ClockSleepSink {
     seen: Option<(i32, i32, usize, usize)>,
     get_seen: Option<(i32, usize)>,
     res_seen: Option<(i32, usize)>,
+    getcpu_seen: Option<(usize, usize)>,
 }
 
 impl SyscallSink for ClockSleepSink {
@@ -972,6 +973,11 @@ impl SyscallSink for ClockSleepSink {
         0
     }
 
+    fn getcpu(&mut self, cpup: *mut u8, nodep: *mut u8) -> i64 {
+        self.getcpu_seen = Some((cpup as usize, nodep as usize));
+        0
+    }
+
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested");
     }
@@ -993,6 +999,7 @@ fn clock_nanosleep_narrows_arguments_and_prechecks_before_the_sink() {
         seen: None,
         get_seen: None,
         res_seen: None,
+        getcpu_seen: None,
     };
     let mut iopl_out = u32::MAX;
     let rc = dispatch(
@@ -1060,6 +1067,7 @@ fn clock_gettime_narrows_arguments_and_prechecks_before_the_sink() {
         seen: None,
         get_seen: None,
         res_seen: None,
+        getcpu_seen: None,
     };
     let mut iopl_out = u32::MAX;
     let rc = dispatch(
@@ -1120,6 +1128,7 @@ fn clock_getres_narrows_arguments_and_prechecks_before_the_sink() {
         seen: None,
         get_seen: None,
         res_seen: None,
+        getcpu_seen: None,
     };
     let mut iopl_out = u32::MAX;
     let rc = dispatch(
@@ -1169,6 +1178,51 @@ fn clock_getres_narrows_arguments_and_prechecks_before_the_sink() {
         sink.res_seen,
         Some((CLOCK_MONOTONIC_RAW, output.as_mut_ptr() as usize))
     );
+}
+
+#[test]
+fn getcpu_dispatches_optional_pointers_and_ignores_unused() {
+    let mut cpu = 0u32;
+    let mut node = 0u32;
+    let mut sink = ClockSleepSink {
+        seen: None,
+        get_seen: None,
+        res_seen: None,
+        getcpu_seen: None,
+    };
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_GETCPU,
+        [
+            (&mut cpu as *mut u32) as u64,
+            (&mut node as *mut u32) as u64,
+            0xdead_beef,
+            0,
+            0,
+            0,
+        ],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(
+        sink.getcpu_seen,
+        Some((
+            (&mut cpu as *mut u32) as usize,
+            (&mut node as *mut u32) as usize
+        ))
+    );
+
+    let rc = dispatch(
+        SYS_GETCPU,
+        [0, 0, 0xdead_beef, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(sink.getcpu_seen, Some((0, 0)));
 }
 
 struct ReuidSink(Option<(u32, u32)>);

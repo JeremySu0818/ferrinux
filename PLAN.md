@@ -47,10 +47,10 @@ no-init/root mount gates remain open.
 
 The next bounded timekeeping syscall unit is real task CPU-time/timer support:
 common/alarm sleep, timekeeping-backed reads, and `clock_getres` are implemented
-on image `4ebd8b2b…`, but valid process-CPU sleep/gettime requests still return
-`-ENOSYS` and the reference `PROCESS_1MS` probe timed out. Establish real task
-CPU-time/timer producers before changing those paths; keep the general scheduler
-and `smp` gates open.
+on image `4ebd8b2b…`, and `getcpu` passed a fresh 20/20 matrix on `ff361c64…`.
+Valid process-CPU sleep/gettime requests still return `-ENOSYS` and the reference
+`PROCESS_1MS` probe timed out. Establish real task CPU-time/timer producers
+before changing those paths; keep the general scheduler and `smp` gates open.
 
 ## Dependency closure
 

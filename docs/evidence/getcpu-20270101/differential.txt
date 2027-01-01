@@ -1,0 +1,16 @@
+getcpu differential — exact match
+
+Reference image eed554fa…; Rust image ff361c64…; identical initramfs
+23088d672f3c1be5dba781741b623432d23b7848d9d95a30d988170dfa4085c5.
+
+Field          Reference / Rust
+BASIC_RC       0 / 0; CPU=0, node=0
+NULL_RC        0 / 0 (both pointers null)
+BAD_CPU_RC     -14 / -14; CPU unchanged, node=0 written
+BAD_NODE_RC    -14 / -14; CPU=0 written, node unchanged
+BOTH_BAD_RC    -14 / -14; both values unchanged
+UNUSED_RC      0 / 0; CPU=0, node=0; unused argument ignored
+
+All probed return codes, output values, null handling, partial-write ordering,
+and unused-argument behavior match. No OPEN fields remain in this probe.
+Multi-node topology and general scheduler/SMP behavior remain open.

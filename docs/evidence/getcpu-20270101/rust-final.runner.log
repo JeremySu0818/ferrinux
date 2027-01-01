@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/getcpu-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/getcpu-qemu-logs/getcpu-rust-final-20270101T104359Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

@@ -211,6 +211,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [fw-loader](fw-loader/README.md)
 - [genl-taskstats](genl-taskstats/README.md)
 - [geometry-record-validation](geometry-record-validation/README.md)
+- [getcpu-20270101](getcpu-20270101/README.md)
 - [grace](grace/)
 - [grace-cycle](grace-cycle/README.md)
 - [gsia-gsig](gsia-gsig/README.md)

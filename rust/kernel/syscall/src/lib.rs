@@ -14,6 +14,8 @@
 //!   read and checked user output copy.
 //! - `clock_getres` (229): clock lookup precedes the resolution callback;
 //!   a null output pointer is accepted after that callback succeeds.
+//! - `getcpu` (309): writes the current CPU and then its node to optional
+//!   user pointers, preserving partial writes when either copy faults.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
@@ -121,6 +123,7 @@ pub const SYS_GETRESUID: u64 = 118;
 pub const SYS_GETRLIMIT: u64 = 97;
 pub const SYS_SETRLIMIT: u64 = 160;
 pub const SYS_PRLIMIT64: u64 = 302;
+pub const SYS_GETCPU: u64 = 309;
 pub const RLIMIT_NPROC: u32 = 6;
 pub const RLIM_NLIMITS: u32 = 16;
 
@@ -298,6 +301,10 @@ pub trait SyscallSink {
     /// Write `count` bytes from user `buf` to fd. The address is unchecked,
     /// including for zero-length writes. Validate it after resolving fd.
     fn write(&mut self, fd: u64, buf: *const u8, count: usize) -> i64;
+    /// Write the current CPU and then its node to optional user pointers.
+    fn getcpu(&mut self, _cpup: *mut u8, _nodep: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
     /// Read a regular file into a user buffer and advance its file position.
     fn read(&mut self, _fd: u64, _buf: *mut u8, _count: usize) -> i64 {
         -(ENOSYS as i64)
@@ -592,6 +599,7 @@ pub fn dispatch_with_fallible_user_write(
             args[1] as *const u8,
             args[2] as usize,
         ),
+        SYS_GETCPU => sink.getcpu(args[0] as *mut u8, args[1] as *mut u8),
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
         SYS_CLOCK_GETRES => {
             let which_clock = args[0] as i32;

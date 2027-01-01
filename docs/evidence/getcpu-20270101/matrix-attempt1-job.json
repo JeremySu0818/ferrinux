@@ -1,0 +1,23 @@
+{
+  "id": "1fe1d81461a6",
+  "state": "failed",
+  "started": 1798800253.755319,
+  "head": "105272624d9c0745bc1337bb63c8844040138f06",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix on the getcpu image",
+  "work": "preserve all comparisons and boot attempts while completing the evidence review",
+  "resume": "require 20 of 20 and commit the verified unit with remaining topology gaps open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh getcpu-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/getcpu-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1799045,
+  "exit": 1,
+  "ended": 1798800269.3372724,
+  "delivered_at": 1798800269.536903
+}

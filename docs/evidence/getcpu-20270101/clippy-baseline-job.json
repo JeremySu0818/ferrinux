@@ -1,0 +1,23 @@
+{
+  "id": "4715b63a33b8",
+  "state": "failed",
+  "started": 1798800195.9623036,
+  "head": "105272624d9c0745bc1337bb63c8844040138f06",
+  "snapshot": "live",
+  "why": "compare getcpu payload lint with the clean baseline",
+  "work": "run identical payload Clippy in a scratch archive",
+  "resume": "compare diagnostics and preserve any new lint issue",
+  "command": "bash -c 'cd /tmp/opencode/getcpu-baseline/rust && CARGO_BUILD_JOBS=24 CARGO_TARGET_DIR=/tmp/opencode/getcpu-baseline-target cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/tmp/opencode/getcpu-baseline-clippy.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1791720,
+  "exit": 101,
+  "ended": 1798800200.3961298,
+  "delivered_at": 1798800200.7292714
+}

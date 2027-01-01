@@ -577,6 +577,15 @@ kconfig = ["CONFIG_X86_64", "CONFIG_POSIX_TIMERS", "CONFIG_HIGH_RES_TIMERS", "CO
 evidence = ["rust/kernel/syscall/tests/syscall_cells.rs", "docs/evidence/timekeeping/clock-getres-20270101/"]
 
 [[unit]]
+id = "getcpu"
+upstream = ["kernel/sys.c:2921-2930 (SYSCALL_DEFINE3 getcpu CPU then node put_user order and EFAULT aggregation)", "arch/x86/include/asm/topology.h (raw_smp_processor_id and cpu_to_node topology mapping)", "drivers/base/cpu.c:689-697 and drivers/base/node.c (single-node CPU/device registration model)"]
+symbols = ["getcpu", "InitSyscallSink::getcpu", "write_u32_user", "cpu_to_node"]
+rust = ["rust/kernel/syscall/src/lib.rs", "rust/kernel/task/src/lib.rs (current_cpu scheduler metadata)", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink getcpu and checked optional writes)"]
+status = "partial-model (current CPU and established single-node writes match the pin, including null pointers and partial faults; multi-node mappings, migration/hotplug, and general scheduler/SMP behavior remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_SMP"]
+evidence = ["rust/kernel/syscall/tests/syscall_cells.rs", "docs/evidence/getcpu-20270101/"]
+
+[[unit]]
 id = "x86-user-gp-register-dump"
 upstream = ["arch/x86/entry/entry_64.S:289-310 (idtentry_body passes the hardware error code and clears orig_ax to -1)", "arch/x86/kernel/dumpstack.c:73-149 (copy_code, show_opcodes, show_ip and show_iret_regs)", "arch/x86/kernel/process_64.c:69-97 (__show_regs SHORT register records and orig_ax suppression)", "kernel/panic.c:585-660 (vpanic emits the init panic before dump_stack)"]
 symbols = ["idtentry_body", "copy_code", "show_opcodes", "show_ip", "show_iret_regs", "__show_regs", "vpanic"]

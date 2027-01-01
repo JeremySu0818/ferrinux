@@ -41799,6 +41799,18 @@ impl InitSyscallSink {
         0
     }
 
+    /// Copy one native 32-bit value to a checked writable user range.
+    fn write_u32_user(ptr: *mut u8, value: u32) -> i64 {
+        if ptr.is_null() || !access_ok(ptr as usize, 4) || !init_user_write(ptr as usize, 4) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let bytes = value.to_le_bytes();
+        // SAFETY: access_ok and init_user_write validated all four bytes;
+        // the stopped init task cannot change its mappings during this copy.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(ptr), 4) };
+        0
+    }
+
     /// Read one of the four hrtimer base clocks through the live timekeeper.
     fn clock_nanosleep_now(which_clock: i32) -> i64 {
         let offset = match which_clock {
@@ -41919,6 +41931,17 @@ impl InitSyscallSink {
     fn cpu_clock_target_valid(which_clock: i32) -> bool {
         let upid = !(which_clock >> 3);
         upid == 0 || upid == 1
+    }
+
+    /// Map a CPU to its node using the payload's established topology model.
+    /// Multi-node mappings remain an explicit out-of-model condition rather
+    /// than being silently collapsed to node zero.
+    fn cpu_to_node(cpu: usize) -> i32 {
+        let (_, nnodes) = acpi_topology();
+        if nnodes != 1 {
+            panic_model_numa(b"getcpu-topology", cpu as u64);
+        }
+        0
     }
 
     /// Whether the RTC selected by alarmtimer has the pinned feature-alarm
@@ -42833,6 +42856,25 @@ impl InitSyscallSink {
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
+    fn getcpu(&mut self, cpup: *mut u8, nodep: *mut u8) -> i64 {
+        let cpu = task::current_cpu();
+        let mut fault = false;
+        if !cpup.is_null() && Self::write_u32_user(cpup, cpu as u32) != 0 {
+            fault = true;
+        }
+        if !nodep.is_null() {
+            let node = Self::cpu_to_node(cpu);
+            if Self::write_u32_user(nodep, node as u32) != 0 {
+                fault = true;
+            }
+        }
+        if fault {
+            -i64::from(kernel_syscall::EFAULT)
+        } else {
+            0
+        }
+    }
+
     fn read(&mut self, fd: u64, buf: *mut u8, count: usize) -> i64 {
         let fd = fd as u32;
         let Some((index, open)) = Self::file_at(fd) else {

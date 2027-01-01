@@ -1,0 +1,18 @@
+{
+  "id": "e4d98a415d63",
+  "state": "passed",
+  "started": 1798800240.171905,
+  "head": "105272624d9c0745bc1337bb63c8844040138f06",
+  "snapshot": "live",
+  "why": "verify the getcpu payload image",
+  "work": "keep the image immutable during the matched probe",
+  "resume": "inspect differential results and run the final boot matrix",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/getcpu-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798800240.1835053
+}

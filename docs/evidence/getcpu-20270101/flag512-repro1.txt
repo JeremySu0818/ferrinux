@@ -1,0 +1,13 @@
+Focused flag512 capture control (job 30a671c372f1)
+
+The first matrix attempt's flag-512 log had only 124 lines and no Memory line.
+The identical-image focused rerun produced 393 lines, one Memory line, one
+SLUB line, and the normal init completion marker. `check_meminfo.py` and
+`check_rcu_window.py` both report DIFF-PASS against reference-m512-boot.log.
+The raw log and metadata are preserved as flag512-repro1.log and .meta.
+
+A separate compare_boot.py invocation was not applicable: it compared the
+flag command line (`... ferrinux.meminfo`) with the non-flag golden command
+line. The matrix's meminfo and RCU-window checks are the relevant gates for
+this focused flag capture; no kernel regression is inferred from that manual
+comparison. A fresh full matrix is still required before commit.

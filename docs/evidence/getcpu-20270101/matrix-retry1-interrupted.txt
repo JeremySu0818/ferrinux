@@ -1,0 +1,15 @@
+Fresh getcpu matrix interruption diagnostic (2027-01-01)
+
+Job b1e35fa96874 remained on flag256 attempt 1 with only a 283-byte SeaBIOS
+log and no kernel output or completed comparisons. The host load average was
+17.20 with a process using about 762% CPU; QEMU had only about 84 ms of CPU
+runtime during the observed interval. This matches the earlier intermittent
+SeaBIOS-only boot signature and is treated as a suspected disposable-VM boot
+stall under host resource pressure, not as a getcpu regression or a pass.
+
+The inner matrix shell and QEMU process chain received SIGTERM so the job
+wrapper could record the interrupted attempt. Raw runner/log/metadata and
+this diagnostic are preserved. A fresh matrix is required before any 20/20
+claim or local getcpu commit. The job wrapper ultimately recorded
+`state=failed`, `exit=-15`; `matrix-retry1.log` is empty and no comparisons
+were produced. No 20/20 result exists for this attempt.

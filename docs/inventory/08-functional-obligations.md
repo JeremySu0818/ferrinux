@@ -28,6 +28,7 @@ separately. A matching message alone never closes an obligation.
 - [live-clock-nanosleep](obligations/live-clock-nanosleep.md) · common and normal alarm paths verified on image `e436fe1e…`; CPU-time timers and full alarm/scheduler behavior remain open
 - [live-clock-gettime](obligations/live-clock-gettime.md) · timekeeping-backed reads and absolute-future sleeps verified on image `a4971972…`; CPU-time and dynamic clock producers remain open
 - [live-clock-getres](obligations/live-clock-getres.md) · resolution callbacks and null-output semantics verified on image `4ebd8b2b…` with a fresh 20/20 matrix; CPU-time producer work remains open
+- [live-getcpu](obligations/live-getcpu.md) · current CPU/node writes and partial-fault ordering verified on image `ff361c64…` with a fresh 20/20 matrix; multi-node/CPU-time work remains open
 - [f07ab-interrupts](obligations/0627-f07ab-interrupts.md) · 627–720
 - [f07c-clockevents](obligations/0721-f07c-clockevents.md) · 721–770
 - [f08-devices](obligations/0771-f08-devices.md) · 771–823

@@ -1,0 +1,23 @@
+{
+  "id": "5666a6cd71f5",
+  "state": "passed",
+  "started": 1798800440.1630416,
+  "head": "105272624d9c0745bc1337bb63c8844040138f06",
+  "snapshot": "live",
+  "why": "run a clean full Q35 matrix for getcpu after preserving failed attempts",
+  "work": "require all 20 comparisons and complete boot metadata before committing",
+  "resume": "inspect the fresh matrix and continue with CPU-time producers if it passes",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh getcpu-retry2",
+  "log": "/home/jeremy/ferrinux/docs/evidence/getcpu-20270101/matrix-retry2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1807643,
+  "exit": 0,
+  "ended": 1798800456.1748333,
+  "delivered_at": 1798800456.3473487
+}
