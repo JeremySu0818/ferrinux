@@ -1,0 +1,4 @@
+DIFF-PASS; complete probe transcript 157 bytes per side; match=True
+reference_sha256=6faad6066ef76985269c71ff2144160ce9333126f1607c80cdd396198e16b078
+rust_sha256=60be696672e4c48fe9898cb8843766252837d67e1ca41a523e2fb8039a6e55b0
+Both sides return RECV_LEN=0 and emit no priority CMSG on AF_NETLINK; no CMSG implementation is required for this path.

@@ -563,7 +563,7 @@ control also passed. Full panic
   preserved pre-change differential is intentionally `DIFF-FAIL`. Image
   `a9e4fa9c…` passes `xtask verify`; the complete live differential is
   `DIFF-PASS` at 548 bytes per side. Matrix job `6273ee71f5d8` passed 20/20 with
-  no retries. Ancillary priority delivery and the other gates remain open.
+  no retries. The AF_NETLINK priority/CMSG probe passes with RECV_LEN=0 and no CMSG on both sides; generic ancillary priority delivery for other protocol families remains open. See `docs/evidence/smp-locking/priority-cmsg-20270101/`.
   Evidence: `docs/evidence/smp-locking/netlink-rcvpriority-20261231/`.
 - The bounded `SO_BUF_LOCK` follow-up updates the existing `userlocks` bitmask
   with the pinned two-bit mask and generic set/get routing. Focused net-core
