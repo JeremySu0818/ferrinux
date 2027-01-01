@@ -1,0 +1,1 @@
+Job 9b075ab60949 (earlier final release) passed 2,644 tests with exit 0, but its snapshot no longer matches the index after final2 source changes. Its raw log is preserved in workspace-release.log.gz and is superseded by jobs cd9ecbbc639e and 892155ddec6c for the final2 candidate. It is not used as final2 verification evidence.

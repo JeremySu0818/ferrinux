@@ -329,6 +329,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [notify](notify/README.md)
 - [o-path-open-20261230](o-path-open-20261230/README.md)
 - [offline-cpuhp](offline-cpuhp/README.md)
+- [payload-earlycon-20270101](payload-earlycon-20270101/README.md)
 - [pblk](pblk/README.md)
 - [pending-descriptor-20261230](pending-descriptor-20261230/README.md)
 - [percpu-embedded](percpu-embedded/README.md)

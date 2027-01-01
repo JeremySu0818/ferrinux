@@ -212,18 +212,72 @@ fn console_setup_iobase_zero_rejects_and_unbinds() {
 // =====================================================================
 
 #[test]
-fn console_match_ttys_notmatched_uart_notmodeled() {
+fn console_match_ttys_and_earlycon_port_selection() {
     let mut reg = pc::ConsoleRegistry::new();
     pc::console_setup(&mut reg, b"ttyS0", true).unwrap();
+    let mut core = U8250Core::new();
+    serial8250_isa_init_ports(&mut core).unwrap();
+    let mut co = univ8250_console();
+    let mut io = RegFile::new(0x3F8);
     assert!(matches!(
-        univ8250_console_match(&reg.cmdline[0]),
+        univ8250_console_match(&mut core, &mut co, &reg.cmdline[0], &mut io),
         Ok(pc::MatchOutcome::NotMatched)
     ));
-    // The earlycon name shape is the explicit out-of-model leg.
-    let mut reg2 = pc::ConsoleRegistry::new();
-    pc::add_preferred_console(&mut reg2, b"uart", 0, None, false).unwrap();
+
+    let mut early = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut early, b"uart8250,io,0x3f8,115200", true).unwrap();
+    let mut co = univ8250_console();
     assert!(matches!(
-        univ8250_console_match(&reg2.cmdline[0]),
+        univ8250_console_match(&mut core, &mut co, &early.cmdline[0], &mut io),
+        Ok(pc::MatchOutcome::Handled)
+    ));
+    assert_eq!(co.index, 0);
+    assert!(core.ports[0].port.cons);
+    assert_eq!(co.ispeed, 115200);
+
+    let mut alias = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut alias, b"uart,io,0x2f8,115200", true).unwrap();
+    let mut co = univ8250_console();
+    let mut alias_io = RegFile::new(0x2F8);
+    assert!(matches!(
+        univ8250_console_match(&mut core, &mut co, &alias.cmdline[0], &mut alias_io),
+        Ok(pc::MatchOutcome::Handled)
+    ));
+    assert_eq!(co.index, 1);
+    assert!(core.ports[1].port.cons);
+
+    let mut missing = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut missing, b"uart8250,io,0x4f8,115200", true).unwrap();
+    let mut co = univ8250_console();
+    assert!(matches!(
+        univ8250_console_match(&mut core, &mut co, &missing.cmdline[0], &mut io),
+        Ok(pc::MatchOutcome::NotMatched)
+    ));
+}
+
+#[test]
+fn console_match_probes_only_when_options_are_absent() {
+    let mut reg = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut reg, b"uart8250,io,0x3f8", true).unwrap();
+    let mut core = U8250Core::new();
+    serial8250_isa_init_ports(&mut core).unwrap();
+    let mut co = univ8250_console();
+    let mut io = RegFile::new(0x3F8);
+    io.regs[UART_DLL as usize] = 1;
+    io.regs[UART_DLM as usize] = 0;
+    io.regs[UART_LCR as usize] = 0x13;
+    assert!(matches!(
+        univ8250_console_match(&mut core, &mut co, &reg.cmdline[0], &mut io),
+        Ok(pc::MatchOutcome::Handled)
+    ));
+    assert_eq!(co.ispeed, 115200);
+    assert_eq!(io.regs[UART_LCR as usize] & UART_LCR_DLAB, 0);
+
+    let mut malformed = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut malformed, b"uart8250,bogus", true).unwrap();
+    let mut co = univ8250_console();
+    assert!(matches!(
+        univ8250_console_match(&mut core, &mut co, &malformed.cmdline[0], &mut io),
         Err(TtyErr::EarlyconMatchNotModeled)
     ));
 }

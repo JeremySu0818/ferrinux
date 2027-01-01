@@ -1460,30 +1460,66 @@ pub fn vprintk_deferred_store(
     vprintk_deferred_store_with_level(rb, LOGLEVEL_DEFAULT, ts_nsec, text)
 }
 
+/// A console reader used by the multi-console flush. `writer == None`
+/// means that this console is not registered yet; it must not advance
+/// its sequence or consume the ring.
+pub struct ConsoleReader<'a> {
+    pub seq: u64,
+    pub dropped: u64,
+    pub writer: Option<&'a mut dyn ConsoleWrite>,
+}
+
 /// The `vprintk_emit → legacy_direct console_unlock →
 /// console_flush_all → console_emit_next_record` synchronous flush for
-/// the single boot console: prints every record at/after `con.seq`
-/// through the reader + suppress filter + `record_print_text`,
-/// updating `con.seq`/`con.dropped` exactly as C. (The payload calls
-/// this after each store; the console never blocks.)
+/// one console. The multi-reader implementation below preserves the
+/// same per-reader sequence, suppression and formatting rules.
 pub fn console_flush(
     rb: &mut PrintkRingbuffer<'_>,
     con: &mut Console<impl ConsoleWrite>,
     cfg: &LogConsoleCfg,
 ) {
+    let mut reader = ConsoleReader {
+        seq: con.seq,
+        dropped: con.dropped,
+        writer: Some(&mut con.writer),
+    };
+    console_flush_multi(rb, core::slice::from_mut(&mut reader), cfg);
+    con.seq = reader.seq;
+    con.dropped = reader.dropped;
+}
+
+/// Flush records to all currently registered consoles in ring order.
+/// Each record is formatted and written to every reader whose sequence
+/// reaches it before either reader advances past that record. This is
+/// the payload's earlycon/real-console handoff: an enabled or disabled
+/// event is visible on both sides in the same order as `con_printk`.
+pub fn console_flush_multi(
+    rb: &mut PrintkRingbuffer<'_>,
+    readers: &mut [ConsoleReader<'_>],
+    cfg: &LogConsoleCfg,
+) {
     let mut outbuf = OutBuf::new();
     loop {
-        // printk_get_next_message: dropped = actual - requested (the
-        // reader catches up over dropped/lost records internally).
-        let requested = con.seq;
-        let mut seq = requested;
-        // printk_get_next_message: "Returns false if no record is
-        // available."
-        let Some(seq_read) = rb._prb_read_valid(&mut seq) else {
+        // Find the oldest next record among all active readers. A
+        // reader with no writer is deliberately invisible here.
+        let mut next = None;
+        for reader in readers.iter_mut() {
+            if reader.writer.is_none() {
+                continue;
+            }
+            let mut seq = reader.seq;
+            if let Some(seq_read) = rb._prb_read_valid(&mut seq) {
+                if match next {
+                    None => true,
+                    Some(best) => seq_read < best,
+                } {
+                    next = Some(seq_read);
+                }
+            }
+        }
+        let Some(seq_read) = next else {
             break;
         };
-        con.dropped = con.dropped.wrapping_add(seq_read.wrapping_sub(requested));
-        con.seq = seq_read.wrapping_add(1);
 
         let mut info = PrintkInfo::ZERO;
         let mut text = [0u8; LOG_LINE_MAX];
@@ -1494,30 +1530,32 @@ pub fn console_flush(
             // C re-reads and bails on a race; ST unreachable.
             continue;
         }
-
-        // printk_get_next_message: "Skip records that are not forced
-        // to be printed on consoles and that have a level above the
-        // console loglevel." (may_suppress=true; LOG_FORCE_CON is
-        // never set by the payload producers.) A suppressed record
-        // keeps outbuf_len 0 → the "formatted length 0" skip below
-        // (seq already advanced).
         let force_con = info.flags() & LOG_FORCE_CON != 0;
-        let mut len = 0usize;
-        if force_con || !suppress_message_printing(info.level(), cfg) {
-            len = record_print_text(
-                &info,
-                &text[..core::cmp::min(info.text_len as usize, LOG_LINE_MAX)],
-                cfg,
-                &mut outbuf,
-            );
-        }
+        for reader in readers.iter_mut() {
+            if reader.writer.is_none() || reader.seq > seq_read {
+                continue;
+            }
+            let requested = reader.seq;
+            reader.dropped = reader
+                .dropped
+                .wrapping_add(seq_read.wrapping_sub(requested));
+            reader.seq = seq_read.wrapping_add(1);
 
-        // "Skip messages of formatted length 0." (seq already
-        // advanced above.)
-        if len == 0 {
-            continue;
+            // Suppressed records still advance the reader sequence.
+            if force_con || !suppress_message_printing(info.level(), cfg) {
+                let len = record_print_text(
+                    &info,
+                    &text[..core::cmp::min(info.text_len as usize, LOG_LINE_MAX)],
+                    cfg,
+                    &mut outbuf,
+                );
+                if len != 0 {
+                    if let Some(writer) = reader.writer.as_deref_mut() {
+                        writer.write(outbuf.as_slice());
+                    }
+                }
+            }
         }
-        con.writer.write(outbuf.as_slice());
     }
 }
 

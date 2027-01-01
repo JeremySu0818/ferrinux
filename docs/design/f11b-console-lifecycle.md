@@ -15,6 +15,16 @@ CONFIG_VT=y CONFIG_SERIAL_8250=y CONFIG_SERIAL_8250_CONSOLE=y
 CONFIG_SERIAL_8250_RUNTIME_UARTS=4 CONFIG_SERIAL_8250_DETECT_IRQ=y,
 # CONFIG_NULL_TTY is not set, CONFIG_VGA_CONSOLE=y).
 
+## Earlycon extension (2027-01-01)
+
+The golden anchors below describe the default `console=ttyS0` family only. The
+payload now also implements the pinned early-param `console=uart8250`/`uart`
+alias, real bootconsole registration, ordered multi-reader replay, earlycon port
+selection/setup, and real-console handoff. The earlycon family has independent
+reader state and event ordering; it does not reuse the golden's single-reader
+assumption. The exact 64-GiB/out-of-identity mapping boundary, MMIO cache
+attributes, full CTS waits, and non-COM1 hardware readback remain open.
+
 ## 1. Golden anchors
 
 - L121 `[ 0.202167] Console: colour VGA+ 80x25` — PRODUCED by

@@ -1,0 +1,11 @@
+Command: cd rust && CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release
+Job: 9b075ab60949 (exit 0)
+HEAD: 705267afccd1a2be786d00618682bc909938642f
+Snapshot: 166be86cd53fe48d61a49a1b6b25959b6d39bcf34ecf256bef4dfdf8efb981dd
+Matches staged index: true
+Raw log SHA-256: a32d71d446c697e892987a319b246c0b153348ccc4838334291e9fdee36f8f55
+Raw result targets: 425
+Passed: 2644
+Failed: 0
+Ignored: 0
+The completed release snapshot was cleaned by the job system. Before cleanup, the snapshot's earlycon, printk and payload blobs matched the staged index.

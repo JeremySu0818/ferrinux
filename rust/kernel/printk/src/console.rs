@@ -94,6 +94,10 @@ pub enum ConsoleErr {
     /// registered")` (:4075-4078) — a WARN: the payload must never
     /// pass it silently.
     AlreadyRegistered,
+    /// A match hook could not continue because its input represented a
+    /// pinned invalid/NULL dereference rather than an ordinary -ENODEV.
+    /// The payload converts this to its fail-loud halt.
+    MatchFault,
     /// A bootcon registering after a real console (the "Too late to
     /// register bootconsole" leg :4088-4092) — fixture-absent.
     LateBootconsoleNotModeled,
@@ -137,8 +141,11 @@ pub struct ConsoleCmdline {
     /// devname form, which is out of model here).
     pub index: i32,
     /// `c->options` ≙ presence + bytes (the C char* reduction).
+    /// `options_present` is separate from `options_len`: C distinguishes
+    /// a NULL options pointer from a present pointer to an empty string.
     pub options: [u8; CONSOLE_OPT_SIZE],
     pub options_len: usize,
+    pub options_present: bool,
     pub user_specified: bool,
 }
 
@@ -152,6 +159,7 @@ impl ConsoleCmdline {
             index: 0,
             options: [0; CONSOLE_OPT_SIZE],
             options_len: 0,
+            options_present: false,
             user_specified: false,
         }
     }
@@ -159,7 +167,7 @@ impl ConsoleCmdline {
         &self.name[..self.name_len]
     }
     pub fn options_opt(&self) -> Option<&[u8]> {
-        if self.options_len > 0 {
+        if self.options_present {
             Some(&self.options[..self.options_len])
         } else {
             None
@@ -231,6 +239,14 @@ pub struct ConsoleRegistry {
     pub have_boot_console: bool,
     /// `syslog_seq` (pinned 0 at this era — see module note).
     pub syslog_seq: u64,
+    /// The ring's next sequence at console registration. This is supplied
+    /// by the payload's real printk ring for the bootconsole handoff leg
+    /// (`prb_next_seq`), never inferred from the console name.
+    pub next_seq: u64,
+    /// Command-line entry which enabled the currently registered real
+    /// console, if any. This is registration metadata for independent
+    /// state verification; it is not used to make a match decision.
+    pub matched_cmdline: Option<usize>,
 }
 
 impl ConsoleRegistry {
@@ -260,6 +276,8 @@ impl ConsoleRegistry {
             have_legacy_console: false,
             have_boot_console: false,
             syslog_seq: 0,
+            next_seq: 0,
+            matched_cmdline: None,
         }
     }
 }
@@ -271,12 +289,11 @@ impl Default for ConsoleRegistry {
 }
 
 /// The `newcon->match(newcon, c->name, c->index, c->options)` result
-/// reduced to the two outcomes the core logic distinguishes (:3920-
-/// 3922): nonzero (`-ENODEV` for `univ8250_console_match` on a plain
-/// `ttyS` name, 8250_core.c:493-494) ⇒ fall back to default matching;
-/// zero ⇒ the match configured the console (the `uart8250=` form —
-/// out of the fixture family; the payload's hook must fail loud on
-/// it).
+/// reduced to the outcomes the core logic distinguishes (:3920-3922):
+/// nonzero (`-ENODEV` for `univ8250_console_match` on a plain `ttyS`
+/// name, 8250_core.c:493-494) ⇒ fall back to default matching; zero ⇒
+/// the match configured the console. `Fault` is the separate pinned
+/// invalid-input path and is never collapsed into default matching.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MatchOutcome {
     /// `match(...) != 0` (fixture: always for name `ttyS`).
@@ -284,6 +301,9 @@ pub enum MatchOutcome {
     /// `match(...) == 0` — default matching skipped; the console is
     /// considered configured by the match itself.
     Handled,
+    /// The pinned match path cannot continue (for example a NULL
+    /// options dereference). This is not an ordinary non-match.
+    Fault,
 }
 
 /// The per-registration hooks (module note: the fn-ptr reduction).
@@ -291,7 +311,7 @@ pub enum MatchOutcome {
 /// full console setup on a match (8250_core.c:505-512), `setup` is
 /// the driver's console setup.
 pub struct RegHooks<'a> {
-    pub con_match: &'a mut dyn FnMut(&Console, &ConsoleCmdline) -> MatchOutcome,
+    pub con_match: &'a mut dyn FnMut(&mut Console, &ConsoleCmdline) -> MatchOutcome,
     /// `console_call_setup` (:3888-3900) — the callee runs the
     /// console's `.setup` (payload-dispatched; e.g.
     /// `univ8250_console_setup`) and returns its int result.
@@ -306,6 +326,8 @@ pub struct RegHooks<'a> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ConsoleEvent {
     Enabled { name: &'static [u8], index: i32 },
+    BootEnabled { name: &'static [u8], index: i32 },
+    BootDisabled { name: &'static [u8], index: i32 },
 }
 
 impl ConsoleEvent {
@@ -314,39 +336,42 @@ impl ConsoleEvent {
     /// prefix is the printk.c `pr_fmt` (same producer file as
     /// `con_printk`).
     pub fn render(&self, w: &mut impl core::fmt::Write) -> core::fmt::Result {
-        match self {
+        let (prefix, name, index, suffix) = match self {
             ConsoleEvent::Enabled { name, index } => {
-                w.write_str("printk: console [")?;
-                for &b in *name {
-                    // name bytes are ASCII by the console_setup
-                    // decode (digits/letters).
-                    w.write_char(b as char)?;
-                }
-                let mut tmp = [0u8; 12];
-                let mut n = tmp.len();
-                let mut x = *index;
-                let neg = x < 0;
-                if neg {
-                    x = -x;
-                }
-                loop {
-                    n -= 1;
-                    tmp[n] = b'0' + (x % 10) as u8;
-                    x /= 10;
-                    if x == 0 {
-                        break;
-                    }
-                }
-                if neg {
-                    n -= 1;
-                    tmp[n] = b'-';
-                }
-                for &b in &tmp[n..] {
-                    w.write_char(b as char)?;
-                }
-                w.write_str("] enabled")
+                ("printk: console [", name, index, "] enabled")
+            }
+            ConsoleEvent::BootEnabled { name, index } => {
+                ("printk: legacy bootconsole [", name, index, "] enabled")
+            }
+            ConsoleEvent::BootDisabled { name, index } => {
+                ("printk: legacy bootconsole [", name, index, "] disabled")
+            }
+        };
+        w.write_str(prefix)?;
+        for &b in *name {
+            // name bytes are ASCII by the console_setup decode.
+            w.write_char(b as char)?;
+        }
+        let mut tmp = [0u8; 12];
+        let mut n = tmp.len();
+        let neg = *index < 0;
+        let mut x = index.unsigned_abs();
+        loop {
+            n -= 1;
+            tmp[n] = b'0' + (x % 10) as u8;
+            x /= 10;
+            if x == 0 {
+                break;
             }
         }
+        if neg {
+            n -= 1;
+            tmp[n] = b'-';
+        }
+        for &b in &tmp[n..] {
+            w.write_char(b as char)?;
+        }
+        w.write_str(suffix)
     }
 }
 
@@ -408,29 +433,23 @@ pub fn console_setup(
     while s < blen && !buf[s].is_ascii_digit() {
         s += 1;
     }
-    if s == 0 {
-        // `simple_strtoul("")` would be 0 with an EMPTY name — the
-        // console_cmdline slots key on `name[0]`; an empty name is
-        // the ttynull/devname shape only.
+    if blen == 0 {
+        // An empty base has no name to publish. The empty/`null`
+        // ttynull forms were handled above; a leading comma is the
+        // devname/empty-name shape and remains explicitly out of model.
         return Err(ConsoleErr::TtynullNotModeled);
     }
     let mut idx: i32 = 0;
-    let mut ndig = 0usize;
     let name_end = s; // C's `*s = 0` boundary (:2684) — BEFORE the
                       // digits are consumed.
     while s < blen && buf[s].is_ascii_digit() {
-        idx = idx * 10 + (buf[s] - b'0') as i32;
+        idx = idx.wrapping_mul(10).wrapping_add((buf[s] - b'0') as i32);
         s += 1;
-        ndig += 1;
     }
-    if ndig == 0 {
-        // No trailing index at all (`console=ttyS`): C would take
-        // idx = 0 via simple_strtoul("") == 0 with an empty
-        // remainder — that shape never appears in this family;
-        // sentinel.
-        return Err(ConsoleErr::DevnameNotModeled);
-    }
-    // The name is the prefix before the digits (`*s = 0`, :2684).
+    // With no digit, simple_strtoul at the terminating NUL (or at
+    // the already-split comma) returns zero. In particular,
+    // `console=uart,...` is a valid name `uart`, index 0, not an
+    // error. The name is the prefix before the first digit.
     let name = &buf[..name_end];
 
     add_preferred_console(reg, name, idx, options, user_specified)
@@ -481,6 +500,7 @@ pub fn add_preferred_console(
         }
         slot.options[..o.len()].copy_from_slice(o);
         slot.options_len = o.len();
+        slot.options_present = true;
     }
     reg.cmdline[i] = slot;
     reg.n_cmdline = i + 1;
@@ -535,10 +555,32 @@ pub fn register_console(
     }
     // 3. nbcon_alloc (:4094-4101): success transition only (buffers
     //    recorded unmodeled).
-    // 4. try_enable_default_console (:4116-4121): fixture has a
-    //    preferred console ⇒ reaching it is out of model.
+    // 4. try_enable_default_console (:4116-4121). The earlycon
+    //    bootconsole is the first console with no preferred entry; it
+    //    has no setup/device callback and is enabled by this leg. Keep
+    //    the pre-existing real-console default gate explicit until that
+    //    caller is implemented too.
     if reg.preferred_console < 0 {
-        return Err(ConsoleErr::DefaultEnableNotModeled);
+        let default_allowed =
+            reg.n == 0 || !reg.list[0].has_device || reg.list[0].flags & CON_BOOT != 0;
+        if newcon.flags & CON_BOOT == 0 || !default_allowed {
+            return Err(ConsoleErr::DefaultEnableNotModeled);
+        }
+        if newcon.index < 0 {
+            newcon.index = 0;
+        }
+        let err = if newcon.has_setup {
+            (hooks.setup)(&mut newcon, None)
+        } else {
+            0
+        };
+        if err == 0 {
+            reg.matched_cmdline = None;
+            newcon.flags |= CON_ENABLED;
+            if newcon.has_device {
+                newcon.flags |= CON_CONSDEV;
+            }
+        }
     }
     // 5. try_enable_preferred_console(newcon, true), then false
     //    (:4123-4127): two full passes over the entries,
@@ -551,8 +593,19 @@ pub fn register_console(
             if c.user_specified != want_user {
                 continue;
             }
-            // :3920-3922: the console's own match.
-            if newcon.has_match && (hooks.con_match)(&newcon, c) == MatchOutcome::Handled {
+            // :3920-3922: the console's own match. A distinct Fault
+            // result is not collapsed into the C -ENODEV fallback:
+            // the payload uses it for the pinned NULL-options fault.
+            let match_result = if newcon.has_match {
+                Some((hooks.con_match)(&mut newcon, c))
+            } else {
+                None
+            };
+            if match_result == Some(MatchOutcome::Fault) {
+                return Err(ConsoleErr::MatchFault);
+            }
+            if match_result == Some(MatchOutcome::Handled) {
+                reg.matched_cmdline = Some(i);
                 newcon.flags |= CON_ENABLED; // :3942
                 if i as i32 == reg.preferred_console {
                     newcon.flags |= CON_CONSDEV; // :3943-3944
@@ -578,6 +631,7 @@ pub fn register_console(
             if err != 0 {
                 return Err(ConsoleErr::NoMatch);
             }
+            reg.matched_cmdline = Some(i);
             newcon.flags |= CON_ENABLED;
             if i as i32 == reg.preferred_console {
                 newcon.flags |= CON_CONSDEV;
@@ -603,18 +657,20 @@ pub fn register_console(
             return Err(ConsoleErr::NoMatch);
         }
     }
-    // 6. bootcon ⇒ clear CON_PRINTBUFFER (:4153-4157): fixture has
-    //    no bootcon ⇒ CON_PRINTBUFFER stays.
+    // 6. A preferred real console replacing a bootconsole clears
+    //    CON_PRINTBUFFER (:4150-4153), so its reader starts at the
+    //    ring's next sequence rather than replaying the backlog.
+    if bootcon_registered && (newcon.flags & (CON_CONSDEV | CON_BOOT)) == CON_CONSDEV {
+        newcon.flags &= !CON_PRINTBUFFER;
+    }
     // 7. dropped = 0 (:4159); init_seq (:4160): the
-    //    CON_PRINTBUFFER|CON_BOOT leg ⇒ syslog_seq (:3963-3968).
+    //    CON_PRINTBUFFER|CON_BOOT leg ⇒ syslog_seq (:3963-3968),
+    //    otherwise the payload-supplied prb_next_seq value.
     newcon.dropped = 0;
     let init_seq = if newcon.flags & (CON_PRINTBUFFER | CON_BOOT) != 0 {
         reg.syslog_seq
     } else {
-        // The `prb_next_seq(prb)` leg: the payload's ring state is
-        // not this crate's — the fixture never reaches it (the
-        // univ8250 console carries CON_PRINTBUFFER).
-        return Err(ConsoleErr::UnpreferredNotModeled);
+        reg.next_seq
     };
     // 8. nbcon/legacy seq state (:4162-4173).
     if newcon.flags & CON_NBCON != 0 {
@@ -652,14 +708,60 @@ pub fn register_console(
         reg.n += 1;
     }
     // 11. console_sysfs_notify (:4211): recorded absent.
-    // 12. con_printk "enabled" (:4219) — the event.
-    ev(ConsoleEvent::Enabled {
-        name: newcon.name,
-        index: newcon.index,
-    });
-    // 13. bootcon de-registration (:4220-4230): dead (no bootcon).
-    let _ = bootcon_registered;
+    // 12. con_printk "enabled" (:4219) — the event. Boot consoles
+    //     use the legacy-boot prefix; the real univ8250 console keeps
+    //     the existing nbcon spelling.
+    if newcon.flags & CON_BOOT != 0 {
+        ev(ConsoleEvent::BootEnabled {
+            name: newcon.name,
+            index: newcon.index,
+        });
+    } else {
+        ev(ConsoleEvent::Enabled {
+            name: newcon.name,
+            index: newcon.index,
+        });
+    }
+    // 13. bootcon de-registration (:4220-4230). The disabled event is
+    //     emitted before removal, while both consoles can still observe
+    //     it; the payload defers these events into its real ring.
+    if bootcon_registered && (newcon.flags & (CON_CONSDEV | CON_BOOT)) == CON_CONSDEV {
+        unregister_boot_consoles(reg, ev);
+    }
     Ok(())
+}
+
+/// Remove boot consoles after a preferred real console takes over.
+/// `unregister_console_locked` emits `disabled` before clearing
+/// CON_ENABLED and unlinking the entry (printk.c:4252-4333).
+fn unregister_boot_consoles(reg: &mut ConsoleRegistry, ev: &mut dyn FnMut(ConsoleEvent)) {
+    while let Some(pos) = reg.list[..reg.n]
+        .iter()
+        .position(|con| con.flags & CON_BOOT != 0)
+    {
+        let con = reg.list[pos];
+        ev(ConsoleEvent::BootDisabled {
+            name: con.name,
+            index: con.index,
+        });
+        reg.list[pos].flags &= !CON_ENABLED;
+        if pos + 1 < reg.n {
+            reg.list.copy_within(pos + 1..reg.n, pos);
+        }
+        reg.n -= 1;
+        if con.flags & CON_CONSDEV != 0 && reg.n != 0 {
+            reg.list[0].flags |= CON_CONSDEV;
+        }
+        reg.have_boot_console = reg.list[..reg.n]
+            .iter()
+            .any(|con| con.flags & CON_BOOT != 0);
+        reg.have_legacy_console = reg.list[..reg.n]
+            .iter()
+            .any(|con| con.flags & CON_NBCON == 0);
+        reg.have_nbcon_console = reg.list[..reg.n]
+            .iter()
+            .any(|con| con.flags & CON_NBCON != 0);
+    }
 }
 
 /// `console_is_registered` (kernel/printk/printk.c:4247+ — the hlist

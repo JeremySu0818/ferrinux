@@ -165,6 +165,11 @@ pub struct UartDriver {
     /// `console_is_registered(port->cons)` — read from the early
     /// `printk: console [ttyS0] enabled` site's state (design §4).
     pub console_registered: bool,
+    /// Payload callback for `uart_configure_port`'s real
+    /// `register_console(port->cons)` retry. It returns the observed
+    /// registered index, or -1 when registration still did not produce
+    /// an enabled console. `None` is an explicit unimplemented caller.
+    pub register_console: Option<fn(i32) -> i32>,
     pub state: [UartState; UART_NR],
 }
 
@@ -189,6 +194,7 @@ impl UartDriver {
             cons: false,
             cons_line: 0,
             console_registered: false,
+            register_console: None,
             state: [UartState::blank(); UART_NR],
         }
     }
@@ -639,7 +645,25 @@ fn uart_configure_port(
         // registered early; a re-registration print would diverge:
         // design §5 sentinel.
         if up.port.cons && !drv.console_registered {
-            return Err(TtyErr::ConsoleNotRegistered);
+            // serial_core.c:2635-2641 retries register_console rather
+            // than failing the probe. The payload callback performs that
+            // operation and reports the registry's observed result.
+            let Some(callback) = drv.register_console else {
+                return Err(TtyErr::ConsoleNotRegistered);
+            };
+            let current = if drv.cons_line == u32::MAX {
+                -1
+            } else {
+                drv.cons_line as i32
+            };
+            let registered = callback(current);
+            if registered >= 0 {
+                if registered as usize >= UART_NR {
+                    return Err(TtyErr::Misuse);
+                }
+                drv.console_registered = true;
+                drv.cons_line = registered as u32;
+            }
         }
         // :2647 — non-console ports power off; the console stays up.
         if !drv.uart_console(&up.port) {

@@ -1,0 +1,15 @@
+Q35 verification — 2027-01-01
+
+Job: 0b92a409b0e1 (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: a74f50b40ed46d34b8573e3a24335fb2e96d6018e4dab708238dea3821e55d50
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, 0 DIFF-FAIL verdicts
+Boots: 8/8 reached-model, all on attempt 1; no PIT failures or retries
+Raw matrix output: q35-matrix.log
+Raw logs, attempts, metadata, and comparisons: q35-logs.tar.gz
+File manifest: q35-manifest.txt
+Base: 705267afccd1a2be786d00618682bc909938642f
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh payload-earlycon-final2-20270101 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Unstaged Rust/tools/tests diff after run: []

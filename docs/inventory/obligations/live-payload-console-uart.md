@@ -1,36 +1,74 @@
-# Payload `console=uart8250` option family — open
+# Payload `console=uart8250` / `console=uart` option family — partial
 
-Status: open. The bounded setup/compressed serial and video work does not claim
-payload console registration parity. The active `smp` obligation remains
-**recheck**.
+Status: **partially implemented; full family remains open**. The bounded setup/compressed
+serial and video work still does not claim complete payload console or decompression
+parity. The active `smp` obligation remains **recheck**.
 
-## Pinned producers and current mismatch
+## Pinned producers and decoded state
 
-`kernel/printk/printk.c:2625-2689` decodes each `console=` token into a
-`console_cmdline` entry. For `console=uart8250,io,0x3f8,115200`, the entry is
-name `uart8250`, index 0, with options `io,0x3f8,115200`. The earlycon match in
-`drivers/tty/serial/8250/8250_core.c:466-517` accepts the `uart` prefix, parses
-the I/O type and address, finds the corresponding `serial8250` port, and runs
-`serial8250_console_setup`.
+`kernel/printk/printk.c:2625-2689` decodes every `console=` token in command-line order.
+The first comma separates the options pointer. In particular:
 
-The current payload census in `mb25_console_announce` accepts only one
-option-free `ttyS` token and fails loud on other families. The printk fixture
-parser also rejects the earlycon name/options shape instead of producing the
-match and setup operations. A read-only differential on the current image
-reference reaches earlycon and orderly shutdown; the candidate stops after the
-compressed extract line and never reaches init. The `uart` alias has the same
-result: reference exits 99 with `earlycon: uart0` and init completion; candidate
-times out after the extract line. Raw logs are in
-`docs/evidence/early-serial-video-20270101/payload-gate/`, including the `uart`
-alias control.
+- `console=uart8250,io,0x3f8,115200` produces name `uart`, index `8250`, and options
+  `io,0x3f8,115200` (not name `uart8250`, index 0).
+- `console=uart,io,0x3f8,115200` produces name `uart`, index `0`, with the same options.
+- A present but empty option string is distinct from a NULL options pointer.
+- Repeated entries retain their original options on duplicate name/index; the last
+  preferred entry determines `preferred_console`.
 
-## Required next implementation and verification
+The early-param alias in `drivers/tty/serial/earlycon.c:176-265` also registers a real
+`CON_BOOT` earlycon before the later `debug`/`quiet` tokens take effect. Its console
+name/index comes from the match ID: `uart8250` becomes `uart` + `8250`, while `uart`
+becomes `uart` + `0`. The later `univ8250_console_match`
+(`drivers/tty/serial/8250/8250_core.c:484-517`) parses the options, selects an existing
+`serial8250_ports` entry by iotype/address, binds it, and runs
+`serial8250_console_setup(..., probe=true)` only when the remaining options pointer is
+NULL. A successful real-console handoff clears `CON_PRINTBUFFER`, starts the real reader
+at `prb_next_seq`, emits enabled/disabled events on both consoles, and unregisters the
+bootconsole.
 
-Implement the real token census and registry entries, the earlycon name/options
-decode, `univ8250_console_match` port selection and setup, and the corresponding
-serial8250 registration and failure paths. Preserve repeated-console ordering,
-invalid-option errors, and the default `console=ttyS0` control. Verify
-`uart` and `uart8250` with `io`, `mmio`, `mmio16`, and `mmio32` forms as
-applicable, plus malformed addresses/options and repeated tokens through live
-payload callers. Do not synthesize a console registration or weaken the existing
-census and registry gates.
+## Implemented production paths
+
+- `rust/kernel/printk/src/console.rs`: ordered decode, option-presence tracking,
+  bootconsole registration, preferred matching, bootconsole handoff, and match-fault
+  propagation. `rust/kernel/printk/src/lib.rs` adds independent multi-reader ring flushing;
+  inactive readers do not consume records.
+- `rust/drivers/tty/src/earlycon.rs`: pinned earlycon integer/address decoding, mapbase
+  versus membase state, mapping/setup/write operations, MMIO widths/register shifts, and
+  invalid-clock state. `serial8250_core.rs` implements real port selection and setup;
+  `serial8250_port.rs` implements live divisor probing and bounded transmit waits.
+- `rust/arch/x86/kernel/kernel-x86-64/src/main.rs`: real `NextArg` census, early alias
+  registration, deferred registry events, earlycon/real writers, selected-port output,
+  init fd 1/2 routing, and level-6 re-registration through `register_console(port->cons)`.
+  The earlycon MMIO mapping uses the compressed stub's existing flat 64-GiB identity map;
+  it does not invent an allocation or registration.
+- A missing options pointer is propagated as a distinct match fault to the payload's
+  fail-loud halt. This models the pinned NULL-dereference path as a model failure; it is
+  not a claim of C error equivalence. Present-empty and ordinary malformed options remain
+  ordinary non-matches.
+
+## Verification and remaining boundaries
+
+The final2 candidate image is `a74f50b40ed46d34b8573e3a24335fb2e96d6018e4dab708238dea3821e55d50`;
+its build/verify completed. Earlier matched probes on the same implementation established:
+
+- default `console=ttyS0 debug quiet` is byte-identical to the reference;
+- `uart8250` and `uart` with `io,0x3f8,115200`, omitted options, present-empty options,
+  valid/invalid clocks, parity/flow options, repeated tokens, and malformed types have
+  matching payload windows from `Command line:` onward and matching init completion;
+- malformed and unassigned-port controls match exit status and silent output;
+- low MMIO `0x3f8` registers and hands off, while the tested other MMIO addresses retain
+  the reference's silent timeout behavior;
+- verbose handoff has the reference's two enabled and two disabled event lines in order.
+
+Final2 debug job `cd9ecbbc639e` and release job `892155ddec6c` each exited 0 with
+`matches_index: true`, 425 result targets and 2,644 passed tests. Q35 job `0b92a409b0e1`
+passed 20/20 DIFF-PASS checks with all eight boots on attempt 1 and no retries. Raw research logs are under
+`/tmp/opencode/payload-earlycon-*`; the committed evidence directory is
+`docs/evidence/payload-earlycon-20270101/`.
+
+Still open: exact mapping behavior outside the existing identity map (including the
+64-GiB boundary), MMIO cache-attribute parity, live non-COM1 hardware readback, full CTS
+flow-control waits, later compressed decompression messages, ttynull/devname and registry
+capacity cases, and live SMP/differential gates. No full console, MMIO hardware, or rewrite
+completion is claimed.

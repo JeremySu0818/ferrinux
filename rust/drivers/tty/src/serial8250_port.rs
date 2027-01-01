@@ -35,6 +35,7 @@ use crate::TtyErr;
 
 /// Register offsets (include/uapi/linux/serial_reg.h).
 pub const UART_RX: u8 = 0; // :33 (RBR/THR/DLL at DLAB)
+pub const UART_TX: u8 = 0; // :33 (THR at DLAB clear)
 pub const UART_IER: u8 = 1; // :34
 pub const UART_FCR: u8 = 2; // :37 (FCR write / IIR read)
 pub const UART_IIR: u8 = 2; // :36
@@ -553,6 +554,9 @@ pub const UART_LCR_EPAR: u8 = 0x10; // :113
 pub const UART_LCR_SPAR: u8 = 0x20; // :112
 pub const UART_LCR_DLAB: u8 = 0x80; // :110
 pub const UART_LSR_DR: u8 = 0x01; // :147
+pub const UART_LSR_THRE: u8 = 0x20; // :142
+pub const UART_LSR_TEMT: u8 = 0x40; // :141
+pub const UART_LSR_BOTH_EMPTY: u8 = UART_LSR_THRE | UART_LSR_TEMT;
 pub const UART_LSR_OE: u8 = 0x02; // :146
 pub const UART_LSR_PE: u8 = 0x04; // :145
 pub const UART_LSR_FE: u8 = 0x08; // :144
@@ -875,6 +879,57 @@ pub fn serial8250_do_set_termios(
     let _ = baud;
 }
 
+/// `wait_for_lsr` (8250_port.c:1999-2024), including the unsigned
+/// timeout wraparound and the fact that readiness is reported as
+/// `tmout != 0` after the loop.
+fn wait_for_lsr(up: &Uart8250Port, bits: u8, io: &mut dyn PortIo) -> bool {
+    let mut tmout = if up.port.frame_time != 0 {
+        up.port.frame_time.wrapping_mul(2) / 1000
+    } else {
+        10_000
+    };
+    loop {
+        let status = serial_in(up, io, UART_LSR);
+        if status & bits == bits {
+            break;
+        }
+        tmout = tmout.wrapping_sub(1);
+        if tmout == 0 {
+            break;
+        }
+        io.udelay(1);
+    }
+    tmout != 0
+}
+
+/// `serial8250_console_wait_putchar` (8250_port.c:3293-3299):
+/// wait for THRE with the pinned timeout, write one byte, and update
+/// the line-ended state. The C caller ignores the timeout result.
+pub fn serial8250_console_wait_putchar(up: &mut Uart8250Port, ch: u8, io: &mut dyn PortIo) {
+    let _ = wait_for_lsr(up, UART_LSR_THRE, io);
+    serial_out(up, io, UART_TX, ch);
+    up.console_line_ended = ch == b'\n';
+}
+
+/// `probe_baud` (8250_port.c:3560-3573): read the live divisor through
+/// DLAB and restore LCR. A zero divisor is not a valid baud producer;
+/// report it instead of introducing a Rust division-by-zero panic.
+pub fn probe_baud(up: &mut Uart8250Port, io: &mut dyn PortIo) -> Result<u32, TtyErr> {
+    if up.port.iotype != UPIO_PORT {
+        return Err(TtyErr::IoTypeNotModeled);
+    }
+    let lcr = serial_in(up, io, UART_LCR);
+    serial_out(up, io, UART_LCR, lcr | UART_LCR_DLAB);
+    let dll = serial_in(up, io, UART_DLL);
+    let dlm = serial_in(up, io, UART_DLM);
+    serial_out(up, io, UART_LCR, lcr);
+    let quot = (u32::from(dlm) << 8) | u32::from(dll);
+    if quot == 0 {
+        return Err(TtyErr::Misuse);
+    }
+    Ok((up.port.uartclk / 16) / quot)
+}
+
 /// `serial8250_console_setup` (8250_port.c:3590-3622) + the
 /// `uart_set_options` (serial_core.c:2246-2318) body composed at
 /// the 8250 call site (the `port->ops->set_termios` indirection
@@ -910,6 +965,11 @@ pub fn serial8250_console_setup(
     if up.port.iobase == 0 && up.port.mapbase == 0 {
         return -ENODEV; // :3599-3600 (`port->membase` = mapbase)
     }
+    // The existing register program is the UPIO_PORT implementation.
+    // Do not silently drive an MMIO address through byte port I/O.
+    if up.port.iotype != UPIO_PORT {
+        return -ENODEV;
+    }
     up.console_line_ended = true; // :3602
     up.console_msr_work_allow = true; // :3603
     let mut baud: u32 = 9600; // :3593-3596
@@ -919,10 +979,12 @@ pub fn serial8250_console_setup(
     match options {
         Some(o) => uart_parse_options(o, &mut baud, &mut parity, &mut bits, &mut flow), // :3606-3607
         None if probe => {
-            // :3608-3609 `probe_baud(port)` — the uart8250= earlycon
-            // shape; the fixture's probe path can never reach here
-            // (match leg fail-louds first). Out-of-model.
-            return -ENODEV;
+            // :3608-3609 `probe_baud(port)` — the earlycon match with
+            // no trailing options pointer probes the live divisor.
+            match probe_baud(up, io) {
+                Ok(probed) => baud = probed,
+                Err(_) => return -ENODEV,
+            }
         }
         None => {}
     }

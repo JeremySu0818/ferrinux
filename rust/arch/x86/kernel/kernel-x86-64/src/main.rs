@@ -5019,34 +5019,85 @@ struct ConsoleOut {
     len: usize,
 }
 
-/// The console write callback of the single boot console (the 8250
-/// driver's output leg, 8250_port.c __serial8250_console_fifo_write):
-/// the CR-insert state machine runs over each formatted write, with
-/// `cr_sent` starting false per call (the C local).
+/// The registered 8250 console's output leg. The CR-insert state
+/// machine runs over each formatted write, with `cr_sent` starting false
+/// per call (the C local), and every byte goes to the port selected by
+/// the registry rather than assuming COM1.
 struct SerialCr;
+
+fn f11_read_uart_divisor(base: u16) -> (u8, u8) {
+    // SAFETY: the caller supplies a real ISA UART base. Preserve LCR
+    // across the DLAB window exactly as probe_baud does.
+    unsafe {
+        let lcr = inb_masked(base + 3);
+        outb(base + 3, lcr | 0x80);
+        let dll = inb_masked(base);
+        let dlm = inb_masked(base + 1);
+        outb(base + 3, lcr);
+        (dll, dlm)
+    }
+}
+
+fn f11_real_putc(c: u8) {
+    let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
+    let index = reg.list[..reg.n]
+        .iter()
+        .find(|con| con.name == b"ttyS" && con.flags & printk::console::CON_ENABLED != 0)
+        .map(|con| con.index)
+        .expect("active real console must remain registered");
+    if index < 0 || index as usize >= drivers_tty::serial_core::UART_NR {
+        panic!("registered console has no valid 8250 port");
+    }
+    let core = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+    let mut io = F11PortIo;
+    drivers_tty::serial8250_port::serial8250_console_wait_putchar(
+        &mut core.ports[index as usize],
+        c,
+        &mut io,
+    );
+}
 
 impl printk::ConsoleWrite for SerialCr {
     fn write(&mut self, s: &[u8]) {
-        // Exact mirror of the baseline state machine
-        // (8250_port.c __serial8250_console_fifo_write): on the CR-insert
-        // branch the source pointer does NOT advance — the '\n' itself is
-        // emitted on the next iteration (cr_sent now true, so the first
-        // condition is false). M-B.3 initial version consumed the byte
-        // here, dropping every LF (records terminated CR-only; the whole
-        // protocol block collapsed onto one log line — caught by the
-        // differential run, fixed 2026-12-17).
         let mut cr_sent = false;
         let mut i = 0;
         while i < s.len() {
             if s[i] == b'\n' && !cr_sent {
-                serial_putc(b'\r');
+                f11_real_putc(b'\r');
                 cr_sent = true;
                 // no advance: the '\n' emits next iteration
             } else {
-                serial_putc(s[i]);
+                f11_real_putc(s[i]);
                 i += 1;
                 cr_sent = false;
             }
+        }
+    }
+}
+
+/// Earlycon's independent write callback (`early_serial8250_write`).
+struct F11EarlyconWriter;
+
+impl printk::ConsoleWrite for F11EarlyconWriter {
+    fn write(&mut self, s: &[u8]) {
+        let device = unsafe { &*core::ptr::addr_of!(F_EARLYCON_DEVICE) };
+        let mut io = F11EarlyIo;
+        if device.write(&mut io, s).is_err() {
+            panic!("active earlycon lost its write callback");
+        }
+    }
+}
+
+/// Init's stdout/stderr are writes to the selected console, not an
+/// unconditional COM1 diagnostic channel. With no registered console
+/// there is no output consumer; with an earlycon only, that bootconsole
+/// remains the writer until the real-console handoff.
+fn f11_user_console_write(bytes: &[u8]) {
+    unsafe {
+        if F_REAL_CONSOLE_ACTIVE {
+            printk::ConsoleWrite::write(&mut SerialCr, bytes);
+        } else if F_EARLYCON_ACTIVE {
+            printk::ConsoleWrite::write(&mut F11EarlyconWriter, bytes);
         }
     }
 }
@@ -5374,6 +5425,16 @@ static mut PRB: Option<printk::PrintkRingbuffer<'static>> = None;
 /// The single boot console's reader state (`con->seq`/`con->dropped`).
 static mut PRB_CON_SEQ: u64 = 0;
 static mut PRB_CON_DROPPED: u64 = 0;
+/// Independent reader state for the earlycon bootconsole. The real
+/// console uses PRB_CON_SEQ/PRB_CON_DROPPED above.
+static mut PRB_EARLY_CON_SEQ: u64 = 0;
+static mut PRB_EARLY_CON_DROPPED: u64 = 0;
+static mut F_EARLYCON_ACTIVE: bool = false;
+static mut F_REAL_CONSOLE_ACTIVE: bool = false;
+/// The single earlycon device (`early_console_dev`). It is populated by
+/// the real early-param producer, never by a payload announcement.
+static mut F_EARLYCON_DEVICE: drivers_tty::earlycon::EarlyconDevice =
+    drivers_tty::earlycon::EarlyconDevice::new();
 /// Early `console_loglevel`/`ignore_loglevel` state shared by the record and
 /// console-flush paths.  The default is replaced by the early prescan before
 /// the first record and replayed at the C early-option site.
@@ -5484,19 +5545,39 @@ fn printk_flush_locked() {
 
 fn printk_flush_locked_with_cfg(cfg: &printk::LogConsoleCfg) {
     // SAFETY: the caller holds PRINTK_CPU_LOCK, serializing the ring and
-    // console sequence access.
+    // both console reader states. Inactive readers have no writer and
+    // therefore do not advance or consume records.
     unsafe {
         let prb = (*core::ptr::addr_of_mut!(PRB))
             .as_mut()
             .expect("prb_static_init ran at entry");
-        let mut con = printk::Console {
+        let mut early_writer = F11EarlyconWriter;
+        let mut real_writer = SerialCr;
+        let early_reader = printk::ConsoleReader {
+            seq: PRB_EARLY_CON_SEQ,
+            dropped: PRB_EARLY_CON_DROPPED,
+            writer: if F_EARLYCON_ACTIVE {
+                Some(&mut early_writer)
+            } else {
+                None
+            },
+        };
+        let real_reader = printk::ConsoleReader {
             seq: PRB_CON_SEQ,
             dropped: PRB_CON_DROPPED,
-            writer: SerialCr,
+            writer: if F_REAL_CONSOLE_ACTIVE {
+                Some(&mut real_writer)
+            } else {
+                None
+            },
         };
-        printk::console_flush(prb, &mut con, cfg);
-        PRB_CON_SEQ = con.seq;
-        PRB_CON_DROPPED = con.dropped;
+        // Use a fixed array of readers, not a heap allocation.
+        let mut reader_slots = [early_reader, real_reader];
+        printk::console_flush_multi(prb, &mut reader_slots, cfg);
+        PRB_EARLY_CON_SEQ = reader_slots[0].seq;
+        PRB_EARLY_CON_DROPPED = reader_slots[0].dropped;
+        PRB_CON_SEQ = reader_slots[1].seq;
+        PRB_CON_DROPPED = reader_slots[1].dropped;
     }
 }
 
@@ -5518,6 +5599,25 @@ fn printk_emit_with_cfg(text: &[u8], level: u8, ts_nsec: u64, cfg: &printk::LogC
     let _lock = printk_cpu_lock();
     printk_store_locked(text, level, ts_nsec);
     printk_flush_locked_with_cfg(cfg);
+}
+
+/// Flush already-stored records with an explicit early-option state
+/// snapshot. Registration uses this after publishing its writer.
+fn printk_flush_with_cfg(cfg: &printk::LogConsoleCfg) {
+    let _lock = printk_cpu_lock();
+    printk_flush_locked_with_cfg(cfg);
+}
+
+/// Read the ring's next sequence for the real-console handoff. The
+/// value is captured before register_console emits its enabled event.
+fn printk_next_seq() -> u64 {
+    let _lock = printk_cpu_lock();
+    unsafe {
+        (*core::ptr::addr_of_mut!(PRB))
+            .as_mut()
+            .expect("prb_static_init ran at entry")
+            .prb_next_seq()
+    }
 }
 
 /// Store a `printk_deferred` record without flushing the legacy console.
@@ -8441,59 +8541,48 @@ fn mb25_console_announce(zp: usize) {
         }
     }
     let cmdline = &clbuf[..clen];
-    // Token-boundary census: every whitespace-delimited `console=`
-    // token's post-`=` value.
-    const CONS: &[u8] = b"console=";
-    let empty: &[u8] = b"";
-    let mut vals: [&[u8]; 4] = [empty; 4];
-    let mut ntok = 0usize;
-    let mut i = 0;
-    while i < cmdline.len() {
-        let at_token_start = i == 0 || cmdline[i - 1] == b' ';
-        if at_token_start && cmdline.len() - i >= CONS.len() && &cmdline[i..i + CONS.len()] == CONS
-        {
-            let mut j = i + CONS.len();
-            while j < cmdline.len() && cmdline[j] != b' ' {
-                j += 1;
-            }
-            if ntok < vals.len() {
-                vals[ntok] = &cmdline[i + CONS.len()..j];
-            }
-            ntok += 1;
-            i = j;
-            continue;
-        }
-        i += 1;
-    }
-    // B-F11B-1 census sentinel: the golden family carries EXACTLY
-    // ONE console= token ("console=ttyS0" on all four goldens); 0,
-    // 2+, or an over-capacity burst is a family drift — fail loud,
-    // never re-derive the line.
-    if ntok != 1 {
-        panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
-    }
-    // The REAL console_setup decode (printk.c:2626-2690) into the
-    // registry; the Err variants (devname/braille/ttynull/too-long)
-    // are explicit out-of-model detections. The decoded entry must
-    // be the ttyS family WITHOUT options (B-F11B-2: the crate models
-    // the options leg and the tty host cells pin it, but the golden
-    // family pins none — the end-state gates below are
-    // family-pinned, so options drift fails loud HERE with a census
-    // diagnostic instead of a misleading gate code).
+    // Decode every console= token in command-line order through the
+    // real printk handler. NextArg supplies the pinned quoting and
+    // whitespace rules; the registry, not a fixture-sized array,
+    // owns duplicate detection and preferred-console selection.
+    let mut saw_console = false;
     let con_idx: Option<u64>;
     {
         // SAFETY: single boot thread; the registry's note (this is
-        // the first writer).
+        // the first late console_setup writer).
         let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
-        if printk::console::console_setup(reg, vals[0], true).is_err() {
+        let mut args = cmdline::NextArg::new(cmdline);
+        while let Some(arg) = args.next_arg() {
+            if !cmdline::parameq(args.param(&arg), b"console") {
+                continue;
+            }
+            let Some(value) = args.value(&arg) else {
+                continue;
+            };
+            saw_console = true;
+            if printk::console::console_setup(reg, value, true).is_err() {
+                panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
+            }
+        }
+        if !saw_console || reg.n_cmdline == 0 || reg.preferred_console < 0 {
             panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
         }
-        let e = &reg.cmdline[0];
-        if reg.n_cmdline != 1 || e.name_str() != b"ttyS" || e.options_len != 0 {
-            panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
-        }
-        con_idx = Some(e.index as u64);
+        let preferred = reg.preferred_console as usize;
+        con_idx = Some(reg.cmdline[preferred].index as u64);
     }
+    let default_console_family = unsafe {
+        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
+        reg.n_cmdline == 1
+            && reg.cmdline[0].name_str() == b"ttyS"
+            && reg.cmdline[0].index == 0
+            && !reg.cmdline[0].options_present
+    };
+    let earlycon_console_family = unsafe {
+        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
+        reg.cmdline[..reg.n_cmdline]
+            .iter()
+            .any(|entry| entry.name_str().starts_with(b"uart"))
+    };
 
     // F.VTc: the retired modeled "Console:" record (the old L116
     // announcement) is replaced by the REAL vt.c:3904-3907 pr_info
@@ -8603,36 +8692,42 @@ fn mb25_console_announce(zp: usize) {
     // too-many-boot-variables panic; do not move this check into the parser.
     f5_check_panic_later();
     {
-        // The end-state gates (functional verification — the ACTUAL
-        // registry/port/ldisc state plus the LIVE port readback; the
-        // host-cell mirror is rust/drivers/tty/tests/
-        // f11b_console_cells.rs; log bytes alone never suffice).
-        // SAFETY: single boot thread; the era statics' notes, all
-        // writes complete (the walk returned).
+        // The end-state gates use the actual registry, port and live
+        // hardware state. The default family retains its original
+        // golden assertions; the earlycon family derives its expectations
+        // from the command-line entry which actually enabled the console.
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        if reg.n != 1 || reg.n_cmdline != 1 || reg.preferred_console != 0 {
+        if !default_console_family && !earlycon_console_family {
             panic_f11b_console_lifecycle(0x1110);
         }
-        let con = &reg.list[0];
-        if con.name != b"ttyS"
-            || con.index != 0
-            || con.flags
-                != (printk::console::CON_PRINTBUFFER
-                    | printk::console::CON_ANYTIME
-                    | printk::console::CON_NBCON
-                    | printk::console::CON_ENABLED
-                    | printk::console::CON_CONSDEV)
-            || con.cflag != 0xCBD
-            || con.ispeed != 9600
-            || con.ospeed != 9600
-            || con.seq != 0
-            || !reg.console_set_on_cmdline
-            || !reg.have_nbcon_console
-            || reg.have_legacy_console
-            || reg.have_boot_console
-        {
-            panic_f11b_console_lifecycle(0x1111);
+        if default_console_family {
+            if reg.n != 1 || reg.n_cmdline != 1 || reg.preferred_console != 0 {
+                panic_f11b_console_lifecycle(0x1110);
+            }
+            let con = &reg.list[0];
+            if con.name != b"ttyS"
+                || con.index != 0
+                || con.flags
+                    != (printk::console::CON_PRINTBUFFER
+                        | printk::console::CON_ANYTIME
+                        | printk::console::CON_NBCON
+                        | printk::console::CON_ENABLED
+                        | printk::console::CON_CONSDEV)
+                || con.cflag != 0xCBD
+                || con.ispeed != 9600
+                || con.ospeed != 9600
+                || con.seq != 0
+                || !reg.console_set_on_cmdline
+                || !reg.have_nbcon_console
+                || reg.have_legacy_console
+                || reg.have_boot_console
+            {
+                panic_f11b_console_lifecycle(0x1111);
+            }
+        } else if reg.n_cmdline == 0 || reg.preferred_console < 0 || !reg.console_set_on_cmdline {
+            panic_f11b_console_lifecycle(0x1110);
         }
+
         let tty = unsafe { &*core::ptr::addr_of!(F11_TTY_CORE) };
         match tty.ldiscs[drivers_tty::tty_io::N_TTY] {
             Some(d) if d.num == drivers_tty::tty_io::N_TTY && d.name == b"n_tty" => {}
@@ -8642,18 +8737,142 @@ fn mb25_console_announce(zp: usize) {
         if !u8250.isa_inited || u8250.nr_uarts != 4 {
             panic_f11b_console_lifecycle(0x1113);
         }
-        let p0 = &u8250.ports[0];
-        if !p0.port.cons
-            || p0.port.mctrl != drivers_tty::serial_core::TIOCM_DTR
-            || p0.lcr != 0x13
-            || p0.ier != 0
-            || p0.port.read_status_mask != 0x03
-            || p0.port.ignore_status_mask != 0
-            || p0.port.frame_time != 1_041_667
-            || !p0.console_line_ended
-        {
-            panic_f11b_console_lifecycle(0x1114);
+
+        let real = reg.list[..reg.n]
+            .iter()
+            .find(|con| con.name == b"ttyS" && con.flags & printk::console::CON_ENABLED != 0);
+        if default_console_family {
+            let p0 = &u8250.ports[0];
+            if !p0.port.cons
+                || p0.port.mctrl != drivers_tty::serial_core::TIOCM_DTR
+                || p0.lcr != 0x13
+                || p0.ier != 0
+                || p0.port.read_status_mask != 0x03
+                || p0.port.ignore_status_mask != 0
+                || p0.port.frame_time != 1_041_667
+                || !p0.console_line_ended
+            {
+                panic_f11b_console_lifecycle(0x1114);
+            }
+            // LIVE 0x3f8 readback, including the DLAB divisor window.
+            unsafe {
+                if inb_masked(0x3F9) != 0x00
+                    || inb_masked(0x3FB) != 0x13
+                    || inb_masked(0x3FC) != 0x01
+                {
+                    panic_f11b_console_lifecycle(0x1117);
+                }
+            }
+            let (dll, dlm) = f11_read_uart_divisor(0x3F8);
+            if dll != 12 || dlm != 0 {
+                panic_f11b_console_lifecycle(0x1118);
+            }
+        } else if let Some(con) = real {
+            if con.index < 0 || con.index as usize >= u8250.nr_uarts as usize {
+                panic_f11b_console_lifecycle(0x1111);
+            }
+            let p = &u8250.ports[con.index as usize];
+            if !p.port.cons || !p.console_line_ended {
+                panic_f11b_console_lifecycle(0x1114);
+            }
+            let Some(entry_index) = reg.matched_cmdline else {
+                panic_f11b_console_lifecycle(0x1111);
+            };
+            if entry_index >= reg.n_cmdline {
+                panic_f11b_console_lifecycle(0x1111);
+            }
+            let entry = &reg.cmdline[entry_index];
+            let mut baud = 9600u32;
+            let mut parity = b'n';
+            let mut bits = 8u8;
+            let mut flow = b'n';
+            let mut probe_needed = false;
+            if entry.name_str().starts_with(b"uart") {
+                let Some(options) = entry.options_opt() else {
+                    panic_f11b_console_lifecycle(0x1111);
+                };
+                let parsed = match drivers_tty::earlycon::uart_parse_earlycon(options) {
+                    Ok(parsed) => parsed,
+                    Err(_) => panic_f11b_console_lifecycle(0x1111),
+                };
+                if let Some(rest) = parsed.options {
+                    drivers_tty::serial_core::uart_parse_options(
+                        rest,
+                        &mut baud,
+                        &mut parity,
+                        &mut bits,
+                        &mut flow,
+                    );
+                } else {
+                    probe_needed = true;
+                }
+            } else if let Some(options) = entry.options_opt() {
+                drivers_tty::serial_core::uart_parse_options(
+                    options,
+                    &mut baud,
+                    &mut parity,
+                    &mut bits,
+                    &mut flow,
+                );
+            }
+            let live_com1 = p.port.iobase == 0x3F8;
+            if probe_needed && live_com1 {
+                let (dll, dlm) = f11_read_uart_divisor(p.port.iobase as u16);
+                let quotient = (u32::from(dlm) << 8) | u32::from(dll);
+                if quotient == 0 {
+                    panic_f11b_console_lifecycle(0x1114);
+                }
+                baud = (p.port.uartclk / 16) / quotient;
+                probe_needed = false;
+            }
+            // A nonexistent non-COM1 port cannot supply an independent
+            // live divisor observation. Its model state is still checked,
+            // but that hardware readback remains an explicit evidence gap.
+            let verify_termios = !probe_needed && baud != 0;
+            if verify_termios {
+                let ts = drivers_tty::serial_core::uart_options_termios(baud, parity, bits, flow);
+                let expected_lcr = drivers_tty::serial8250_port::serial8250_compute_lcr(ts.c_cflag);
+                let frame_bits = drivers_tty::serial_core::tty_get_frame_size(ts.c_cflag);
+                let expected_frame =
+                    (u64::from(frame_bits) * 1_000_000_000).div_ceil(u64::from(baud)) as u32;
+                let expected_mctrl = drivers_tty::serial_core::TIOCM_DTR
+                    | if flow == b'r' {
+                        drivers_tty::serial_core::TIOCM_RTS
+                    } else {
+                        0
+                    };
+                let expected_seq = if con.flags
+                    & (printk::console::CON_PRINTBUFFER | printk::console::CON_BOOT)
+                    != 0
+                {
+                    reg.syslog_seq
+                } else {
+                    reg.next_seq
+                };
+                if con.cflag != ts.c_cflag
+                    || con.ispeed != ts.c_ispeed
+                    || con.ospeed != ts.c_ospeed
+                    || con.seq != expected_seq
+                    || p.lcr != expected_lcr
+                    || p.port.mctrl != expected_mctrl
+                    || p.port.read_status_mask != 0x03
+                    || p.port.ignore_status_mask != 0
+                    || p.port.frame_time != expected_frame
+                    || !p.port.cons
+                    || !p.console_line_ended
+                {
+                    panic_f11b_console_lifecycle(0x1114);
+                }
+            }
+            if live_com1 && verify_termios {
+                let (dll, dlm) = f11_read_uart_divisor(p.port.iobase as u16);
+                let expected = drivers_tty::serial8250_port::serial8250_get_divisor(p, baud).0;
+                if dll != (expected & 0xff) as u8 || dlm != ((expected >> 8) & 0xff) as u8 {
+                    panic_f11b_console_lifecycle(0x1118);
+                }
+            }
         }
+
         // The DFNS seed (8250_platform.c:48-56 serial8250_ports[]).
         const DFNS: [(u64, u64); 4] = [
             (0x3F8, 0x100000C0),
@@ -8666,26 +8885,11 @@ fn mb25_console_announce(zp: usize) {
             if p.iobase != row.0 || p.flags != row.1 {
                 panic_f11b_console_lifecycle(0x1115);
             }
-            if i != 0 && (p.cons || u8250.ports[i].lcr != 0 || p.mctrl != 0) {
+            if default_console_family
+                && i != 0
+                && (p.cons || u8250.ports[i].lcr != 0 || p.mctrl != 0)
+            {
                 panic_f11b_console_lifecycle(0x1116);
-            }
-        }
-        // SAFETY: the LIVE 0x3f8 console port — the program ran
-        // through the F11PortIo pair (the inb_masked/outb safety
-        // notes). IER/LCR/MCR direct; the divisor behind DLAB via
-        // the save → DLAB → read → restore dance (FCR reads alias
-        // IIR — QEMU serial_ioport_read — not a modelable readback).
-        unsafe {
-            if inb_masked(0x3F9) != 0x00 || inb_masked(0x3FB) != 0x13 || inb_masked(0x3FC) != 0x01 {
-                panic_f11b_console_lifecycle(0x1117);
-            }
-            let lcr0 = inb_masked(0x3FB);
-            outb(0x3FB, lcr0 | 0x80); // UART_LCR_DLAB
-            let dll = inb_masked(0x3F8);
-            let dlm = inb_masked(0x3F9);
-            outb(0x3FB, lcr0);
-            if dll != 12 || dlm != 0 {
-                panic_f11b_console_lifecycle(0x1118);
             }
         }
     }
@@ -8701,7 +8905,7 @@ fn mb25_console_announce(zp: usize) {
         || (ega_bx & 0xff) == 0x10
         || cols != 80
         || lines != 25
-        || con_idx != Some(0)
+        || (default_console_family && con_idx != Some(0))
     {
         panic_model_console_desc(mode, cols, ega_bx, lines, isvga, con_idx);
     }
@@ -23180,7 +23384,7 @@ fn f7_vt_con_init() -> i32 {
             has_match: false, // NO .match — default matching only
             ..printk::console::Console::new(b"tty", -1, printk::console::CON_PRINTBUFFER)
         };
-        let mut m = |_c: &printk::console::Console, _e: &printk::console::ConsoleCmdline| {
+        let mut m = |_c: &mut printk::console::Console, _e: &printk::console::ConsoleCmdline| {
             panic_fvt_vt_console(0x1233)
         };
         let mut s = |_co: &mut printk::console::Console, _o: Option<&[u8]>| -> i32 {
@@ -23190,12 +23394,15 @@ fn f7_vt_con_init() -> i32 {
             con_match: &mut m,
             setup: &mut s,
         };
+        let registry_n_before = reg.n;
         match printk::console::register_console(reg, vtcon, &mut hooks, &mut |_| {}) {
-            // The golden silent no-op (see the cell doc above).
+            // The golden silent no-op (see the cell doc above). An
+            // earlycon bootconsole may already be present; VT still must
+            // not add a console or disturb that entry.
             Err(printk::console::ConsoleErr::NoMatch) => {}
             _ => panic_fvt_vt_console(0x1231),
         }
-        if reg.n != 0 {
+        if reg.n != registry_n_before || reg.list[..reg.n].iter().any(|con| con.name == b"tty") {
             panic_fvt_vt_console(0x1232);
         }
     }
@@ -23387,6 +23594,66 @@ fn fvt_vt_endstate_gates() {
     }
 }
 
+/// Publish the registered real console and flush both reader states.
+/// Returns the observed enabled index, or -1 when registration did not
+/// produce one. The callback uses the same completion path as initcall.
+fn f11_finish_console_registration(
+    next_seq: u64,
+    had_boot: bool,
+    cfg: &printk::LogConsoleCfg,
+) -> i32 {
+    let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
+    let real = reg.list[..reg.n]
+        .iter()
+        .find(|con| con.name == b"ttyS" && con.flags & printk::console::CON_ENABLED != 0)
+        .copied();
+    let mut observed = -1;
+    if let Some(con) = real {
+        observed = con.index;
+        unsafe {
+            if !F_REAL_CONSOLE_ACTIVE {
+                F_REAL_CONSOLE_ACTIVE = true;
+                PRB_CON_DROPPED = 0;
+                let handoff = had_boot
+                    && (con.flags & (printk::console::CON_CONSDEV | printk::console::CON_BOOT))
+                        == printk::console::CON_CONSDEV;
+                PRB_CON_SEQ = if handoff { next_seq } else { 0 };
+            }
+        }
+    }
+    let boot_after = reg.have_boot_console;
+    // Both readers see the deferred enabled and boot-disabled events in
+    // ring order. Only after that flush may the earlycon writer retire.
+    printk_flush_with_cfg(cfg);
+    if had_boot && !boot_after {
+        unsafe { F_EARLYCON_ACTIVE = false };
+    }
+    observed
+}
+
+/// `uart_configure_port`'s register_console(port->cons) retry. The
+/// callback returns the registry-observed index to the serial driver.
+fn f11_reregister_console(index: i32) -> i32 {
+    let next_seq = printk_next_seq();
+    let had_boot = unsafe { (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).have_boot_console };
+    let cfg = f_printk_console_cfg();
+    let core = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
+    reg.next_seq = next_seq;
+    let mut io = F11PortIo;
+    let ret = drivers_tty::serial8250_core::univ8250_console_reregister(
+        core,
+        reg,
+        index,
+        &mut io,
+        &mut f11_render_console_event,
+    );
+    if ret != 0 {
+        return -1;
+    }
+    f11_finish_console_registration(next_seq, had_boot, &cfg)
+}
+
 /// The REAL `univ8250_console_init()` (8250_core.c:535-543) as the
 /// payload's CON_INITCALL cell: the crate trio over the payload
 /// statics — the `nr_uarts == 0` gate (:537-538), the DO_ONCE isa
@@ -23400,17 +23667,24 @@ fn fvt_vt_endstate_gates() {
 fn f6_univ8250_console_init() -> i32 {
     // SAFETY: single boot thread at the console_init era; the F11
     // statics' notes — this cell is the FIRST writer of the 8250
-    // core (the seed + the console program run on the LIVE 0x3f8;
-    // the level-6 window is the next writer).
+    // core (the seed + the console program run on the selected live
+    // port; the level-6 window is the next writer).
+    let next_seq = printk_next_seq();
+    let had_boot = unsafe { (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).have_boot_console };
+    let cfg = f_printk_console_cfg();
     let core = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
     let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
+    reg.next_seq = next_seq;
     let mut io = F11PortIo;
-    drivers_tty::serial8250_core::univ8250_console_init(
+    let ret = drivers_tty::serial8250_core::univ8250_console_init(
         core,
         reg,
         &mut io,
         &mut f11_render_console_event,
-    )
+    );
+
+    f11_finish_console_registration(next_seq, had_boot, &cfg);
+    ret
 }
 
 /// Render a registry `ConsoleEvent` byte-exactly (golden L122): the
@@ -23441,7 +23715,10 @@ fn f11_render_console_event(ev: printk::console::ConsoleEvent) {
     // 64-byte buffer — the tty host cell pins the exact line).
     ev.render(&mut w)
         .expect("console event fits the render buffer");
-    record(|co| co.bytes(&w.buf[..w.len]));
+    // Registration events are stored first. The payload publishes the
+    // new reader(s) after register_console returns and then flushes the
+    // ring, preserving enabled/disabled ordering on both consoles.
+    printk_deferred(printk::KERN_INFO, |co| co.bytes(&w.buf[..w.len]));
 }
 
 /// F.11b boundary sentinel (design docs/design/
@@ -28993,6 +29270,79 @@ impl drivers_tty::serial8250_port::PortIo for F11PortIo {
     }
 }
 
+/// Earlycon register access with an explicit port/MMIO address space.
+/// Port accesses retain x86's 16-bit port truncation; MMIO accesses use
+/// the mapping returned by the earlycon mapping producer.
+struct F11EarlyIo;
+
+impl drivers_tty::earlycon::EarlyconIo for F11EarlyIo {
+    fn read(&mut self, addr: u64, access: drivers_tty::earlycon::EarlyAccess, port: bool) -> u32 {
+        use drivers_tty::earlycon::EarlyAccess;
+        if port {
+            assert!(access == EarlyAccess::U8, "8250 port access is byte-wide");
+            // SAFETY: the earlycon device supplied a real ISA port;
+            // x86's port argument is 16-bit, as in the C inb call.
+            return unsafe { inb_masked(addr as u16) } as u32;
+        }
+        // SAFETY: membase is the result of the earlycon mapping
+        // producer and remains live for the bootconsole's lifetime.
+        // The current payload mapping producer returns NULL, so these
+        // arms are not reached for an unmapped address.
+        unsafe {
+            let ptr = addr as usize;
+            match access {
+                EarlyAccess::U8 => core::ptr::read_volatile(ptr as *const u8) as u32,
+                EarlyAccess::U16 => core::ptr::read_volatile(ptr as *const u16) as u32,
+                EarlyAccess::U32 => core::ptr::read_volatile(ptr as *const u32),
+                EarlyAccess::U32BE => core::ptr::read_volatile(ptr as *const u32).swap_bytes(),
+            }
+        }
+    }
+
+    fn write(
+        &mut self,
+        addr: u64,
+        access: drivers_tty::earlycon::EarlyAccess,
+        value: u32,
+        port: bool,
+    ) {
+        use drivers_tty::earlycon::EarlyAccess;
+        if port {
+            assert!(access == EarlyAccess::U8, "8250 port access is byte-wide");
+            // SAFETY: as in read; the value is truncated to the UART's
+            // byte register just as in the C early_out helper.
+            unsafe { outb(addr as u16, value as u8) };
+            return;
+        }
+        // SAFETY: see read's mapping invariant.
+        unsafe {
+            let ptr = addr as usize;
+            match access {
+                EarlyAccess::U8 => core::ptr::write_volatile(ptr as *mut u8, value as u8),
+                EarlyAccess::U16 => core::ptr::write_volatile(ptr as *mut u16, value as u16),
+                EarlyAccess::U32 => core::ptr::write_volatile(ptr as *mut u32, value),
+                EarlyAccess::U32BE => {
+                    core::ptr::write_volatile(ptr as *mut u32, value.swap_bytes())
+                }
+            }
+        }
+    }
+}
+
+/// Use the decompression stub's existing flat 64-GiB identity map
+/// (compressed/src/main.rs:172-220) for earlycon MMIO. This is a real
+/// live mapping, not a fabricated allocation. Ranges outside it fail
+/// explicitly; the map's WB-versus-ioremap cache-attribute difference
+/// remains a recorded limitation.
+fn f_earlycon_map(addr: u64, size: u64) -> u64 {
+    const IDENTITY_MAP_SIZE: u64 = 64 * 1024 * 1024 * 1024;
+    if addr <= IDENTITY_MAP_SIZE && size <= IDENTITY_MAP_SIZE - addr {
+        addr
+    } else {
+        0
+    }
+}
+
 fn f11_udelay(us: u32) {
     let mut ports = F7bPicPorts;
     <F7bPicPorts as i8259::PicPortIo>::udelay(&mut ports, us);
@@ -34171,12 +34521,29 @@ fn mb46f_level6_device_run(zp: usize) {
         // FALSE here ⇒ the second "console [ttyS0] enabled" ABSENT,
         // golden).
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        let con = match printk::console::console_find(reg, b"ttyS") {
-            Some(c) => *c,
-            None => panic_model_level6_device_run(),
-        };
-        if con.index != 0 || !printk::console::console_registered_enabled(reg, b"ttyS") {
-            panic_model_level6_device_run();
+        let early_family = reg.cmdline[..reg.n_cmdline]
+            .iter()
+            .any(|entry| entry.name_str().starts_with(b"uart"));
+        let con = printk::console::console_find(reg, b"ttyS").copied();
+        let enabled = con.is_some_and(|c| {
+            c.flags & printk::console::CON_ENABLED != 0
+                && printk::console::console_registered_enabled(reg, b"ttyS")
+        });
+        if !early_family {
+            let con = match con {
+                Some(con) => con,
+                None => panic_model_level6_device_run(),
+            };
+            if con.index != 0 || !enabled {
+                panic_model_level6_device_run();
+            }
+        } else if let Some(con) = con {
+            if con.index < 0
+                || con.index as usize >= drivers_tty::serial_core::UART_NR
+                || (con.flags & printk::console::CON_ENABLED != 0 && !enabled)
+            {
+                panic_model_level6_device_run();
+            }
         }
         // The DO_ONCE isa seed ran at the console era
         // (8250_core.c:540 first caller, 8250_platform.c:100-102
@@ -34186,8 +34553,13 @@ fn mb46f_level6_device_run(zp: usize) {
             panic_model_level6_device_run();
         }
         let drv = unsafe { &mut *core::ptr::addr_of_mut!(F11_UART_DRV) };
-        drv.cons_line = con.index as u32; // the registry-bound index (0)
-        drv.console_registered = true; // from the enabled gate above
+        drv.cons_line = if enabled {
+            con.expect("enabled console has an entry").index as u32
+        } else {
+            u32::MAX
+        };
+        drv.console_registered = enabled;
+        drv.register_console = Some(f11_reregister_console);
         if drivers_tty::serial8250_core::serial8250_init_head(
             unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) },
             drv,
@@ -34329,6 +34701,7 @@ fn mb46f_level6_device_run(zp: usize) {
         {
             bad();
         }
+        let expected_console = drv.uart_console(p0);
         if f13_acpi_disabled() {
             // The legacy serial device owns slot 0; PNP ACPI produced
             // no device objects on this path.
@@ -34355,16 +34728,23 @@ fn mb46f_level6_device_run(zp: usize) {
                 || pnp03.did != p0.dev
                 || pnp03.status != pnp::PNP_ATTACHED
                 || pnp03.drvdata != 0
-                || pnp03.capabilities & pnp::PNP_CONSOLE == 0
+                || (pnp03.capabilities & pnp::PNP_CONSOLE != 0) != expected_console
             {
                 bad();
             }
         }
-        // The uart_state link (state 0 ↔ slot 0) and pm ON.
+        // The uart_state link (state 0 ↔ slot 0). Console presence and
+        // power follow the actual bound index: an earlycon on another
+        // port, or no registered real console, powers slot 0 off.
+        let expected_pm = if expected_console {
+            sc::UART_PM_STATE_ON
+        } else {
+            sc::UART_PM_STATE_OFF
+        };
         if drv.state[0].line != 0
             || drv.state[0].refcount != 1
-            || !drv.state[0].console
-            || drv.state[0].pm_state != sc::UART_PM_STATE_ON
+            || drv.state[0].console != expected_console
+            || drv.state[0].pm_state != expected_pm
         {
             bad();
         }
@@ -35747,6 +36127,141 @@ fn f_early_loglevel_prescan(zp: usize) {
     f_publish_early_loglevel_cfg(cfg);
 }
 
+const F_EARLYCON_ENOENT: i32 = 2;
+const F_EARLYCON_EALREADY: i32 = 114;
+
+fn f_earlycon_already_registered() -> bool {
+    // SAFETY: single boot thread; the registry is the console_list owner.
+    let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
+    reg.list[..reg.n]
+        .iter()
+        .any(|con| con.flags & printk::console::CON_BOOT != 0 && con.name == b"uart")
+}
+
+/// `earlycon_print_info` (earlycon.c:74-84), stored before registration
+/// so the new bootconsole replays it in the correct ring position.
+fn f_emit_earlycon_info(info: drivers_tty::earlycon::EarlyconInfo<'_>) {
+    use drivers_tty::serial_core::{UPIO_MEM, UPIO_MEM16, UPIO_MEM32, UPIO_MEM32BE, UPIO_PORT};
+    printk_deferred(printk::KERN_INFO, move |co| {
+        co.bytes(b"earlycon: ");
+        co.bytes(info.name);
+        co.dec_signed(info.index);
+        match info.iotype {
+            UPIO_PORT => {
+                co.bytes(b" I/O:0x");
+                co.hexmin(info.address);
+            }
+            UPIO_MEM | UPIO_MEM16 | UPIO_MEM32 | UPIO_MEM32BE => {
+                co.bytes(b" MMIO");
+                if info.iotype == UPIO_MEM16 {
+                    co.bytes(b"16");
+                } else if info.iotype == UPIO_MEM32 || info.iotype == UPIO_MEM32BE {
+                    co.bytes(b"32");
+                }
+                co.byte(b':');
+                co.bytes(b"0x");
+                co.hexmin(info.address);
+            }
+            _ => {}
+        }
+        co.bytes(b" (options '");
+        co.bytes(info.options);
+        co.bytes(b"')");
+    });
+}
+
+/// `param_setup_earlycon_console_alias`/`setup_earlycon` for the two
+/// 8250 match IDs. The late printk `console_setup` decode is intentionally
+/// not called here: at this point preferred_console is still -1 in C.
+fn f_setup_earlycon_alias(value: &[u8], cfg: &printk::LogConsoleCfg) -> i32 {
+    if value.is_empty() {
+        return 0;
+    }
+    if f_earlycon_already_registered() {
+        return -F_EARLYCON_EALREADY;
+    }
+    let (match_name, input): (&'static [u8], Option<&[u8]>) = if value.len() >= 8
+        && &value[..8] == b"uart8250"
+        && (value.len() == 8 || value[8] == b',')
+    {
+        (
+            b"uart8250",
+            if value.len() == 8 {
+                None
+            } else {
+                Some(&value[9..])
+            },
+        )
+    } else if value.len() >= 4 && &value[..4] == b"uart" && (value.len() == 4 || value[4] == b',') {
+        (
+            b"uart",
+            if value.len() == 4 {
+                None
+            } else {
+                Some(&value[5..])
+            },
+        )
+    } else {
+        return -F_EARLYCON_ENOENT;
+    };
+
+    let con = unsafe {
+        let device = &mut *core::ptr::addr_of_mut!(F_EARLYCON_DEVICE);
+        let mut io = F11EarlyIo;
+        let result = drivers_tty::earlycon::setup_earlycon_device(
+            device,
+            input,
+            match_name,
+            f_earlycon_map,
+            &mut io,
+        );
+        if device.invalid_uartclk {
+            record_warn(|co| {
+                co.bytes(b"earlycon: [");
+                co.bytes(&device.options[..device.options_len]);
+                co.bytes(b"] unsupported earlycon uart clkrate option");
+            });
+        }
+        // The info record is emitted even when setup fails.
+        f_emit_earlycon_info(device.info());
+        if let Err(error) = result {
+            return error.code();
+        }
+        device.console
+    };
+
+    // register_console(&early_con), with no match/setup callbacks.
+    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
+    let mut m = |_c: &mut printk::console::Console, _e: &printk::console::ConsoleCmdline| {
+        panic!("earlycon must not have a match callback")
+    };
+    let mut s = |_co: &mut printk::console::Console, _o: Option<&[u8]>| -> i32 {
+        panic!("earlycon must not have a setup callback")
+    };
+    let mut hooks = printk::console::RegHooks {
+        con_match: &mut m,
+        setup: &mut s,
+    };
+    match printk::console::register_console(reg, con, &mut hooks, &mut f11_render_console_event) {
+        Ok(()) => {
+            unsafe {
+                if !reg.have_boot_console {
+                    panic!("earlycon registration did not publish a bootconsole");
+                }
+                F_EARLYCON_ACTIVE = true;
+                PRB_EARLY_CON_SEQ = 0;
+                PRB_EARLY_CON_DROPPED = 0;
+            }
+            // The info and enabled records are already in the ring;
+            // publishing the writer replays them with the state at this
+            // early-option token, before later debug/quiet tokens.
+            printk_flush_with_cfg(cfg);
+            0
+        }
+        Err(error) => panic!("earlycon register_console rejected: {error:?}"),
+    }
+}
+
 /// Parse early parameters in one `next_arg` command-line-order pass at
 /// Linux's `parse_early_param` position.  Each malformed value warns and
 /// leaves its previous state; valid values update state and emit the pinned
@@ -35777,6 +36292,22 @@ fn f15_parse_early_options(zp: usize) {
                     &diagnostic_cfg,
                 ),
             }
+        }
+        if cmdline::parameq(param, b"console") || cmdline::parameq(param, b"earlycon") {
+            let Some(value) = value else {
+                // A bare console does not enable an earlycon. A bare
+                // earlycon's SPCR/DT path is outside this x86 fixture.
+                continue;
+            };
+            let result = f_setup_earlycon_alias(value, &early_cfg);
+            if result != 0 && result != -F_EARLYCON_ENOENT && result != -F_EARLYCON_EALREADY {
+                record_warn(|co| {
+                    co.bytes(b"Malformed early option '");
+                    co.bytes(param);
+                    co.byte(b'\'');
+                });
+            }
+            continue;
         }
         if cmdline::parameq(param, b"acpi_apic_instance") {
             let Some(value) = value else {
@@ -38808,7 +39339,8 @@ fn f26a_tail_initcalls(zp: usize) {
             Ok(needed) => {
                 if needed & drivers_netconsole::CONS_EXTENDED != 0 {
                     let mut m =
-                        |_c: &printk::console::Console, _e: &printk::console::ConsoleCmdline| {
+                        |_c: &mut printk::console::Console,
+                         _e: &printk::console::ConsoleCmdline| {
                             panic_model_tail(b"netconsole-ext-match", 0)
                         };
                     let mut s = |_co: &mut printk::console::Console, _o: Option<&[u8]>| -> i32 {
@@ -38841,7 +39373,8 @@ fn f26a_tail_initcalls(zp: usize) {
                 }
                 if needed & drivers_netconsole::CONS_BASIC != 0 {
                     let mut m =
-                        |_c: &printk::console::Console, _e: &printk::console::ConsoleCmdline| {
+                        |_c: &mut printk::console::Console,
+                         _e: &printk::console::ConsoleCmdline| {
                             panic_model_tail(b"netconsole-match", 0)
                         };
                     let mut s = |_co: &mut printk::console::Console, _o: Option<&[u8]>| -> i32 {
@@ -41396,9 +41929,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         // alias. Init is stopped and its pages are disjoint from the archive.
         let bytes = unsafe { core::slice::from_raw_parts(user_alias(buf), count) };
         let Some((index, open)) = target else {
-            for &c in bytes {
-                serial_putc(c);
-            }
+            f11_user_console_write(bytes);
             return count as i64;
         };
         let file = Self::current_file(&open);

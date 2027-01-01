@@ -64,6 +64,7 @@
 #![no_std]
 
 pub mod consolemap;
+pub mod earlycon;
 pub mod selection;
 pub mod kbd;
 pub mod serial8250_core;
@@ -107,6 +108,10 @@ pub enum TtyErr {
     /// f11b-console-lifecycle.md §1/§4) — fail loud rather than
     /// skip the earlycon port-scan/setup leg.
     EarlyconMatchNotModeled,
+    /// A missing earlycon options pointer reaches the pinned NULL
+    /// dereference in `uart_parse_earlycon`; propagate a match fault
+    /// instead of treating it as an ordinary non-match.
+    EarlyconOptionsMissing,
     /// model misuse guard (double registration, dead index...).
     Misuse,
 }

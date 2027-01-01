@@ -295,9 +295,10 @@ correction there), IRQ line stays silent (IER 0).
 - tty cdev/chrdev regions + devtmpfs nodes (F.8 recorded pending);
   ldisc/open/read/write runtime paths; uart_ops beyond
   set_mctrl/type/request_port/startup-free configure legs;
-  serial8250 console driver lifecycle (univ8250_console, bootcon
-  handover — the early "console [ttyS0] enabled" line stays the
-  F.2-era producer; F.11b re-earns it here);
+  serial8250 console driver lifecycle beyond the implemented earlycon and
+  default ttyS0 paths (univ8250_console output ops, bootcon handover for
+  other families, exit/suspend and runtime PM); the early "console [ttyS0]
+  enabled" line stays the F.2-era producer, and F.11b re-earns it here;
 - autoconfig_8250's deep 8250-vs-16450 scratch legs (never entered:
   QEMU IIR returns 0xC0), autoconfig_irq (provably never reached,
   §2 step 7), the isa `outb(0xff,0x80)` i386-only legs, mctrl

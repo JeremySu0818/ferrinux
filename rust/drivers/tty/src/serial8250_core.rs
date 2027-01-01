@@ -576,22 +576,71 @@ pub fn univ8250_console() -> printk::console::Console {
     )
 }
 
-/// `univ8250_console_match` (8250_core.c:484-517): the ONLY match
-/// shape is the `console=uart[8250],...` earlycon replacement
-/// (`strncmp(name, "uart", 4) != 0 ⇒ -ENODEV`, :491-494) — the
-/// fixture family carries exactly `console=ttyS0`, so this returns
-/// `NotMatched` (⇒ the registry's default matching, :3924-3931).
-/// A `uart…` name would arm the earlycon port-scan/setup leg
-/// (:496-513, `uart_parse_earlycon` + probe_baud console setup) —
-/// the bootconsole family is fixture-absent (design §1: the golden
-/// contains NO bootconsole line): explicit out-of-model.
+/// `univ8250_console_match` (8250_core.c:484-517). The `uart` prefix
+/// selects the earlycon form; `uart_parse_earlycon` decodes the I/O
+/// type, address and remaining options. The scan is over the real
+/// `serial8250_ports[..nr_uarts]`, not a synthesized port. A successful
+/// match binds the port and runs `serial8250_console_setup(..., probe =
+/// true)` exactly as the C callback does. Errors are returned to the
+/// registry hook, which treats every nonzero match result as a request
+/// to try default matching.
 pub fn univ8250_console_match(
+    core: &mut U8250Core,
+    co: &mut printk::console::Console,
     entry: &printk::console::ConsoleCmdline,
+    io: &mut dyn PortIo,
 ) -> Result<printk::console::MatchOutcome, TtyErr> {
+    use crate::earlycon::uart_parse_earlycon;
+    use crate::serial_core::{UPIO_MEM, UPIO_MEM16, UPIO_MEM32, UPIO_MEM32BE, UPIO_PORT};
+
     if entry.name_len < 4 || &entry.name[..4] != b"uart" {
         return Ok(printk::console::MatchOutcome::NotMatched); // :491-494
     }
-    Err(TtyErr::EarlyconMatchNotModeled) // :496-513
+    let Some(options) = entry.options_opt() else {
+        // C passes this NULL pointer to uart_parse_earlycon, which
+        // dereferences it. Preserve that as a distinct fatal match
+        // condition rather than silently accepting the boot.
+        return Err(TtyErr::EarlyconOptionsMissing);
+    };
+    let parsed = uart_parse_earlycon(options).map_err(|_| TtyErr::EarlyconMatchNotModeled)?;
+    for i in 0..core.nr_uarts as usize {
+        let port = &core.ports[i].port;
+        if port.iotype != parsed.iotype {
+            continue;
+        }
+        match parsed.iotype {
+            UPIO_MEM | UPIO_MEM16 | UPIO_MEM32 | UPIO_MEM32BE => {
+                if port.mapbase != parsed.addr {
+                    continue;
+                }
+            }
+            UPIO_PORT => {
+                if port.iobase != parsed.addr {
+                    continue;
+                }
+            }
+            _ => continue,
+        }
+        co.index = i as i32;
+        uart_port_set_cons(&mut core.ports[i].port, true);
+        let retval = serial8250_console_setup(
+            &mut core.ports[i],
+            Some(co),
+            parsed.options,
+            true,
+            false,
+            i as i32,
+            io,
+        );
+        if retval != 0 {
+            // C returns the setup error from match; the registry then
+            // tries default matching. The already-bound port state is
+            // intentionally retained, just as in the pinned callback.
+            return Err(TtyErr::Misuse);
+        }
+        return Ok(printk::console::MatchOutcome::Handled);
+    }
+    Ok(printk::console::MatchOutcome::NotMatched) // :516
 }
 
 /// `univ8250_console_setup` (8250_core.c:423-452): the index clamp
@@ -659,42 +708,73 @@ pub fn univ8250_console_init(
     io: &mut dyn PortIo,
     ev: &mut dyn FnMut(printk::console::ConsoleEvent),
 ) -> i32 {
-    use printk::console as pc;
     if core.nr_uarts == 0 {
         return -ENODEV; // :537-538 (nr_uarts module param — 4)
     }
     // :540 DO_ONCE — the isa seed (this cell is the FIRST caller;
     // the level-6 `serial8250_init` repeat is the latch no-op).
     serial8250_isa_init_ports(core).expect("isa seed fits UART_NR after the clamp");
-    // :541 register_console(&univ8250_console).
-    let newcon = univ8250_console();
-    let mut con_match = |_c: &pc::Console, e: &pc::ConsoleCmdline| -> pc::MatchOutcome {
-        match univ8250_console_match(e) {
-            Ok(o) => o,
-            Err(TtyErr::EarlyconMatchNotModeled) => {
-                panic!("B-F11B-1: uart8250 earlycon console= shape")
-            }
-            Err(_) => panic!("console match leg failed"),
+    univ8250_register(core, reg, -1, io, ev)
+}
+
+/// Re-register the existing univ8250 console after a port became
+/// available (`uart_configure_port` → `register_console(port->cons)`).
+/// The index is the console's current bound index, or -1 when unbound.
+pub fn univ8250_console_reregister(
+    core: &mut U8250Core,
+    reg: &mut printk::console::ConsoleRegistry,
+    index: i32,
+    io: &mut dyn PortIo,
+    ev: &mut dyn FnMut(printk::console::ConsoleEvent),
+) -> i32 {
+    univ8250_register(core, reg, index, io, ev)
+}
+
+fn univ8250_register(
+    core: &mut U8250Core,
+    reg: &mut printk::console::ConsoleRegistry,
+    index: i32,
+    io: &mut dyn PortIo,
+    ev: &mut dyn FnMut(printk::console::ConsoleEvent),
+) -> i32 {
+    use printk::console as pc;
+    // Both hooks need the same driver and I/O owners; RefCell makes the
+    // single-boot-thread sharing explicit and prevents accidental
+    // simultaneous borrows.
+    let mut newcon = univ8250_console();
+    newcon.index = index;
+    let core_cell = ::core::cell::RefCell::new(core);
+    let io_cell = ::core::cell::RefCell::new(io);
+    let mut con_match = |c: &mut pc::Console, e: &pc::ConsoleCmdline| -> pc::MatchOutcome {
+        let mut core_ref = core_cell.borrow_mut();
+        let mut io_ref = io_cell.borrow_mut();
+        match univ8250_console_match(&mut core_ref, c, e, &mut **io_ref) {
+            Ok(outcome) => outcome,
+            Err(TtyErr::EarlyconOptionsMissing) => pc::MatchOutcome::Fault,
+            // Ordinary nonzero C match results select default matching;
+            // they are not payload panics or fabricated registrations.
+            Err(_) => pc::MatchOutcome::NotMatched,
         }
     };
     let mut setup = |co: &mut pc::Console, o: Option<&[u8]>| -> i32 {
-        // :3924-3931 default matching already bound co->index;
         // uart_set_options's membership read is the PRE-INSERTION
-        // list state — on this family the walk registers the ONLY
-        // console, so it is FALSE (the payload gate).
-        univ8250_console_setup(core, co, o, false, io)
+        // list state. The new console is not registered yet.
+        let mut core_ref = core_cell.borrow_mut();
+        let mut io_ref = io_cell.borrow_mut();
+        univ8250_console_setup(&mut core_ref, co, o, false, &mut **io_ref)
     };
     let mut hooks = pc::RegHooks {
         con_match: &mut con_match,
         setup: &mut setup,
     };
     match pc::register_console(reg, newcon, &mut hooks, ev) {
-        // C's register_console swallows the "not preferred" outcome
-        // silently; on this family the ttyS0 enable ALWAYS succeeds
-        // (golden L122) — a failure here is a diverged chain, and
-        // an unregistered console would silently diverge the whole
-        // output contract: fail loud, never fake.
         Ok(()) => 0,
+        // register_console is void in C: a preferred-console mismatch
+        // or setup error simply leaves the new console unregistered.
+        // The payload's independent end-state gates remain responsible
+        // for detecting a diverged expected family.
+        Err(pc::ConsoleErr::NoMatch) => 0,
+        Err(pc::ConsoleErr::MatchFault) => -22,
         Err(e) => panic!("B-F11B-3: register_console rejected: {e:?}"),
     }
 }

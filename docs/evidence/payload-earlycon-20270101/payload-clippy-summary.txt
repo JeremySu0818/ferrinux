@@ -1,0 +1,6 @@
+Payload Clippy comparison — 2027-01-01
+
+Command: cargo clippy --locked -p kernel-x86-64 --all-targets (from rust/)
+Exit: 101
+The only error is the pre-existing `no_std` unwinding-panic error. The payload emits the same three warnings (bad_asm_style and two unreachable-expression sites); no new diagnostic class was introduced. Full output: payload-clippy.log.
+Clippy for printk and drivers-tty passed with no warnings after the earlycon changes.

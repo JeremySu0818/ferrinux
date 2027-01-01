@@ -562,3 +562,37 @@ fn upstream_prbtest_data_integrity_single_threaded() {
     assert!(rb.prb_next_seq() >= last_read_seq.unwrap());
     let _ = text;
 }
+
+#[test]
+fn multi_reader_flush_preserves_each_console_sequence() {
+    let (mut d, mut ds, mut is) = static_ring();
+    let mut rb = full_ring(&mut d, &mut ds, &mut is);
+    store(&mut rb, "one\n").unwrap();
+    store(&mut rb, "two\n").unwrap();
+
+    let mut early = Sink(Vec::new());
+    let mut real = Sink(Vec::new());
+    let (early_seq, real_seq) = {
+        let mut readers = [
+            ConsoleReader {
+                seq: 0,
+                dropped: 0,
+                writer: Some(&mut early),
+            },
+            ConsoleReader {
+                seq: 1,
+                dropped: 0,
+                writer: Some(&mut real),
+            },
+        ];
+        console_flush_multi(&mut rb, &mut readers, &LogConsoleCfg::default());
+        (readers[0].seq, readers[1].seq)
+    };
+    assert_eq!(
+        String::from_utf8(early.0).unwrap(),
+        "[    0.000000] one\n[    0.000000] two\n"
+    );
+    assert_eq!(String::from_utf8(real.0).unwrap(), "[    0.000000] two\n");
+    assert_eq!(early_seq, 2);
+    assert_eq!(real_seq, 2);
+}

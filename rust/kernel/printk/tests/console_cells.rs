@@ -22,7 +22,7 @@ fn univ8250() -> Console {
 /// a returned `RegHooks`.
 macro_rules! ok_reg {
     ($reg:expr, $con:expr, $ev:expr) => {{
-        let mut m = |_c: &Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
+        let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
         let mut s = |co: &mut Console, _o: Option<&[u8]>| -> i32 {
             co.cflag = 0xCBD;
             co.ispeed = 9600;
@@ -101,6 +101,102 @@ fn add_preferred_twice_updates_preferred_only() {
 }
 
 #[test]
+fn console_setup_uart_without_index_and_empty_options() {
+    let mut reg = ConsoleRegistry::new();
+    console_setup(&mut reg, b"uart", true).unwrap();
+    assert_eq!(reg.cmdline[0].name_str(), b"uart");
+    assert_eq!(reg.cmdline[0].index, 0);
+    assert!(!reg.cmdline[0].options_present);
+    assert_eq!(reg.cmdline[0].options_opt(), None);
+
+    let mut empty = ConsoleRegistry::new();
+    console_setup(&mut empty, b"uart,", true).unwrap();
+    assert_eq!(empty.cmdline[0].name_str(), b"uart");
+    assert_eq!(empty.cmdline[0].index, 0);
+    assert!(empty.cmdline[0].options_present);
+    assert_eq!(empty.cmdline[0].options_opt(), Some(&b""[..]));
+
+    let mut early = ConsoleRegistry::new();
+    console_setup(&mut early, b"uart8250,io,0x3f8,115200", true).unwrap();
+    assert_eq!(early.cmdline[0].name_str(), b"uart");
+    assert_eq!(early.cmdline[0].index, 8250);
+    assert_eq!(
+        early.cmdline[0].options_opt(),
+        Some(&b"io,0x3f8,115200"[..])
+    );
+}
+
+#[test]
+fn bootconsole_registration_and_real_handoff() {
+    let mut reg = ConsoleRegistry::new();
+    let early = Console {
+        has_device: false,
+        has_setup: false,
+        has_match: false,
+        ..Console::new(b"uart", 8250, CON_PRINTBUFFER | CON_BOOT)
+    };
+    let mut events = Vec::new();
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| -> MatchOutcome {
+        panic!("the bootconsole has no match callback")
+    };
+    let mut s = |_co: &mut Console, _o: Option<&[u8]>| -> i32 {
+        panic!("the bootconsole has no setup callback")
+    };
+    let mut hooks = RegHooks {
+        con_match: &mut m,
+        setup: &mut s,
+    };
+    register_console(&mut reg, early, &mut hooks, &mut |e| events.push(e)).unwrap();
+    assert_eq!(reg.n, 1);
+    assert!(reg.have_boot_console);
+    assert_eq!(reg.list[0].flags & CON_ENABLED, CON_ENABLED);
+    assert_eq!(
+        events,
+        vec![ConsoleEvent::BootEnabled {
+            name: b"uart",
+            index: 8250
+        }]
+    );
+    let mut line = String::new();
+    events[0].render(&mut line).unwrap();
+    assert_eq!(line, "printk: legacy bootconsole [uart8250] enabled");
+
+    add_preferred_console(&mut reg, b"uart", 8250, Some(b"io,0x3f8,115200"), true).unwrap();
+    reg.next_seq = 7;
+    events.clear();
+    let real = Console::new(b"ttyS", -1, CON_PRINTBUFFER | CON_ANYTIME | CON_NBCON);
+    let mut m = |co: &mut Console, _e: &ConsoleCmdline| {
+        co.index = 0;
+        MatchOutcome::Handled
+    };
+    let mut s = |_co: &mut Console, _o: Option<&[u8]>| 0;
+    let mut hooks = RegHooks {
+        con_match: &mut m,
+        setup: &mut s,
+    };
+    register_console(&mut reg, real, &mut hooks, &mut |e| events.push(e)).unwrap();
+    assert_eq!(reg.n, 1);
+    assert!(!reg.have_boot_console);
+    assert_eq!(reg.list[0].name, b"ttyS");
+    assert_eq!(reg.list[0].index, 0);
+    assert_eq!(reg.list[0].seq, 7);
+    assert_eq!(reg.list[0].flags & CON_PRINTBUFFER, 0);
+    assert_eq!(
+        events,
+        vec![
+            ConsoleEvent::Enabled {
+                name: b"ttyS",
+                index: 0
+            },
+            ConsoleEvent::BootDisabled {
+                name: b"uart",
+                index: 8250
+            }
+        ]
+    );
+}
+
+#[test]
 fn register_console_enables_preferred_ttys() {
     let mut reg = ConsoleRegistry::new();
     console_setup(&mut reg, b"ttyS0", true).unwrap();
@@ -119,7 +215,7 @@ fn register_console_enables_preferred_ttys() {
         co.ospeed = 9600;
         0
     };
-    let mut m = |_c: &Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
     let mut hooks = RegHooks {
         con_match: &mut m,
         setup: &mut setup,
@@ -198,6 +294,27 @@ fn register_console_default_enable_leg_is_out_of_model() {
 }
 
 #[test]
+fn register_console_match_fault_is_not_default_fallback() {
+    let mut reg = ConsoleRegistry::new();
+    add_preferred_console(&mut reg, b"uart", 8250, None, true).unwrap();
+    let mut events = Vec::new();
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::Fault;
+    let mut s = |_co: &mut Console, _o: Option<&[u8]>| -> i32 {
+        panic!("setup must not run after a match fault")
+    };
+    let mut hooks = RegHooks {
+        con_match: &mut m,
+        setup: &mut s,
+    };
+    assert_eq!(
+        register_console(&mut reg, univ8250(), &mut hooks, &mut |e| events.push(e)),
+        Err(ConsoleErr::MatchFault)
+    );
+    assert_eq!(reg.n, 0);
+    assert!(events.is_empty());
+}
+
+#[test]
 fn register_console_no_match_rejects() {
     let mut reg = ConsoleRegistry::new();
     // A console= target the registered console cannot match.
@@ -206,7 +323,7 @@ fn register_console_no_match_rejects() {
     let mut setup = |_co: &mut Console, _o: Option<&[u8]>| -> i32 {
         panic!("setup must not run for a name-mismatched entry");
     };
-    let mut m = |_c: &Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
     let mut hooks = RegHooks {
         con_match: &mut m,
         setup: &mut setup,
@@ -240,7 +357,7 @@ fn vt_console_driver_nomatch_is_silent_noop() {
     let mut setup = |_co: &mut Console, _o: Option<&[u8]>| -> i32 {
         panic!("setup must not run for a name-mismatched entry");
     };
-    let mut m = |_c: &Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
     let mut hooks = RegHooks {
         con_match: &mut m,
         setup: &mut setup,
@@ -263,7 +380,7 @@ fn register_console_setup_error_rejects() {
     console_setup(&mut reg, b"ttyS0", true).unwrap();
     let mut events = Vec::new();
     let mut setup = |_co: &mut Console, _o: Option<&[u8]>| -> i32 { -19 };
-    let mut m = |_c: &Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
+    let mut m = |_c: &mut Console, _e: &ConsoleCmdline| MatchOutcome::NotMatched;
     let mut hooks = RegHooks {
         con_match: &mut m,
         setup: &mut setup,

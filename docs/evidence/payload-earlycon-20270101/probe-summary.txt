@@ -1,0 +1,15 @@
+Final2 targeted boot research
+
+Image: a74f50b40ed46d34b8573e3a24335fb2e96d6018e4dab708238dea3821e55d50
+Default ttyS0 quiet output: byte-identical to reference.
+Earlycon payload windows from Command line onward: exact matches for uart8250, uart,
+omitted/empty options, invalid clock, and repeated tokens.
+Name-only NULL-options inputs: reference and candidate both timeout with empty serial output.
+Alternate-port and malformed controls: matching exit status and silent output.
+Low MMIO 0x3f8: registration and bootconsole handoff match; other tested MMIO addresses
+retain the reference's silent timeout behavior.
+Verbose handoff: two enabled and two disabled event lines in reference order.
+Known open boundary: exact 64-GiB/out-of-identity mapping remains unresolved; no mapping
+or registration is synthesized for it. Load-related PIT timeouts were rechecked after
+workspace jobs finished and passed; final2 Q35 had no retries.
+Raw research archive: boot-research.tar.gz; member hashes: boot-research-manifest.txt.
