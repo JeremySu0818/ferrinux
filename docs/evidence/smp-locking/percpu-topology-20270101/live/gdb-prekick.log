@@ -1,0 +1,11 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x108cddd
+PRE_KICK cpu=1 early_ptr=0 early_cpu1=0x1 published_cpu1_apic=0x1 published_cpu1_acpi=0x1
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+EARLY_MAP_CPU1_CORRUPTED early=0xffffffff published_apic=0x1 published_acpi=0x1
+PRE_KICK cpu=2 early_ptr=0 early_cpu1=0xffffffff published_cpu1_apic=0x1 published_cpu1_acpi=0x1
+PRE_KICK cpu=3 early_ptr=0 early_cpu1=0xffffffff published_cpu1_apic=0x1 published_cpu1_acpi=0x1
+/tmp/opencode/percpu-topology-final2/prekick.gdb:29: Error in sourced command file:
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

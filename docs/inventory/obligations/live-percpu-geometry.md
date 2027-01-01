@@ -41,13 +41,25 @@ dynamic consumers, and exact NPROC/reservation geometry remain open. Final image
 the final before/after witness is in `final2-live/` and the matrix evidence is
 in `matrix-final2/`.
 
-The NPROC gate remains **DIFF-FAIL**. The latest preserved NPROC captures have
-reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
-the reference still has the 176,920-byte section and 53 pages/cpu, while the
-payload section remains 144 bytes and 10 pages/cpu. The reference also has
-later dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
+The NPROC gate remains **DIFF-FAIL/open**. The latest preserved NPROC captures
+have reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
+the reference still has the 176,920-byte section and 53 pages/cpu. Those captures
+are historical: the current payload section is 160 bytes with five templates and
+10 pages/cpu after image `32ab02fe…`, but no fresh NPROC capture has been taken
+on that image, so no new NPROC value is inferred. The reference also has later
+dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
 176,920, copy the reference reservation list, synthesize a dynamic allocation,
 or substitute NPROC values. New-chunk/population paths and their exact upstream
 diagnostics remain unverified, and the recorded SMP/RCU/IRQ gates remain separate
 open work. Evidence: `docs/evidence/smp-locking/percpu-first-chunk-20270101/` and
 `docs/evidence/smp-locking/percpu-dynamic-20270101/`.
+
+The x86 early-topology follow-up adds the `x86_cpu_to_apicid` and
+`x86_cpu_to_acpiid` templates and publishes the early maps into the embedded
+units before retiring the early pointers. Image `32ab02fe…` passes debug/release
+jobs `fa81e8e0b6dd` and `51dcfd081b08` with 2,664 tests each and Q35 job
+`ee8d281775d2` with 20/20 `DIFF-PASS` results and every boot on attempt 1; see
+`docs/evidence/smp-locking/percpu-topology-20270101/`. The pre-kick probe verifies
+that later native-kick readers use the published per-CPU values rather than the
+retired early map. The complete variable set, new-chunk/population paths, exact
+NPROC/reservation geometry, and live SMP remain open.

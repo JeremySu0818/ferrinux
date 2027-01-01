@@ -4857,7 +4857,8 @@ static mut MB23A_SHRINKER_STATE: Mb23aShrinkerState = Mb23aShrinkerState {
 // M-B.18f.4b/c (the payload's mb18f4_vbq_init — the spinlock/list/
 // llist/workqueue/xarray primitives). The templates are READ-ONLY
 // (immutable static — the C's per-cpu variables are the template
-// image; the runtime instances live in the embedded chunk).
+// image; the runtime instances live in the embedded chunk). The x86 early
+// topology u32 templates below use the same embed publication path.
 #[link_section = ".data..percpu"]
 static MB18F_VMAP_BLOCK_QUEUE: vmalloc::VmapBlockQueue = vmalloc::VmapBlockQueue::new();
 
@@ -4887,6 +4888,15 @@ static MB18F_QNODES: Mb18fQNodes = Mb18fQNodes([
     spinlock::QNode::new(),
     spinlock::QNode::new(),
 ]);
+
+// topology.c:41-42 defines these as EARLY_PER_CPU_READ_MOSTLY u32 values.
+// The templates are copied into each embedded unit by the per-CPU setup;
+// the early maps themselves remain in F16D3_STATE until that transition.
+#[link_section = ".data..percpu"]
+static MB18F_X86_CPU_TO_APICID: u32 = F16D3_BAD_APICID;
+
+#[link_section = ".data..percpu"]
+static MB18F_X86_CPU_TO_ACPIID: u32 = F16D3_CPU_ACPIID_INVALID;
 
 /// The memblock-backed objects published by `pcpu_setup_first_chunk`.
 /// Pointers are addresses, not borrowed references: every object remains
@@ -7943,10 +7953,10 @@ fn mb23a_vmap_node_shrinker(zone_model: &Mb9ZoneModel) {
 /// M-B.18f.2: the per-cpu section sanity check — the static_size
 /// precondition precursor (percpu.c:2600 `PCPU_SETUP_BUG_ON(!ai->
 /// static_size)` under CONFIG_SMP + :2601 offset_in_page
-/// (__per_cpu_start)). The f.2 content pin: the section = the two
-/// templates (80 bytes — the layouts host-tested in
-/// rust/mm/vmalloc/tests/percpu_var_tests.rs). Fail-loud: a zero/
-/// misaligned/mismatched section is a model violation (the embed flow
+/// (__per_cpu_start)). The f.2 content pin covers the vmalloc and qnodes
+/// templates plus the x86 topology u32 templates (the vmalloc layouts are
+/// host-tested in rust/mm/vmalloc/tests/percpu_var_tests.rs). Fail-loud: a
+/// zero/misaligned/mismatched section is a model violation (the embed flow
 /// f.3 would BUG). Runs UNCONDITIONALLY (the reg ×4 boots exercise it
 /// — silent success; the marker text is the differential catch).
 fn mb18f_percpu_section_check() {
@@ -7957,16 +7967,30 @@ fn mb18f_percpu_section_check() {
     let start = core::ptr::addr_of!(__per_cpu_start) as u64;
     let end = core::ptr::addr_of!(__per_cpu_end) as u64;
     let static_size = end.wrapping_sub(start);
-    // The templates: both must lie within the section, 8-aligned (the
-    // C structs' natural alignment — qspinlock/list/pointer fields).
+    // Every template must lie within the section with its natural alignment.
     let q = core::ptr::addr_of!(MB18F_VMAP_BLOCK_QUEUE) as u64;
     let d = core::ptr::addr_of!(MB18F_VFREE_DEFERRED) as u64;
     // M-B.17b inc 2c: the qnodes template (the 64-aligned per-cpu
     // variable — qspinlock.c:80 ____cacheline_aligned).
     let qnodes = core::ptr::addr_of!(MB18F_QNODES) as u64;
+    let apic = core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID) as u64;
+    let acpi = core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID) as u64;
+    // link.ld aligns the section end to 16 bytes.  Derive that end from the
+    // actual producers rather than freezing a payload-specific byte count.
+    let template_end = [
+        q + core::mem::size_of::<vmalloc::VmapBlockQueue>() as u64,
+        d + core::mem::size_of::<vmalloc::VfreeDeferred>() as u64,
+        qnodes + core::mem::size_of::<Mb18fQNodes>() as u64,
+        apic + core::mem::size_of::<u32>() as u64,
+        acpi + core::mem::size_of::<u32>() as u64,
+    ]
+    .into_iter()
+    .max()
+    .unwrap();
+    let expected_end = (template_end + 15) & !15;
     if start & 0xFFF != 0
         || static_size == 0
-        || static_size != 144
+        || end != expected_end
         || q < start
         || q >= end
         || q & 7 != 0
@@ -7976,6 +8000,12 @@ fn mb18f_percpu_section_check() {
         || qnodes < start
         || qnodes >= end
         || qnodes & 63 != 0
+        || apic < start
+        || apic >= end
+        || apic & 3 != 0
+        || acpi < start
+        || acpi >= end
+        || acpi & 3 != 0
     {
         panic_model_percpu_section();
     }
@@ -7995,8 +8025,8 @@ fn mb18f_percpu_section_check() {
 /// constants): reserved = PERCPU_FIRST_CHUNK_RESERVE 8192 (:43 —
 /// CONFIG_MODULES); dyn = MODULE_RESERVE + DYNAMIC_RESERVE -
 /// FIRST_CHUNK_RESERVE = 28672 (:132-133); atom = PMD_SIZE 2MiB (:144).
-/// The static_size = the f.2 section (80 — __per_cpu_end -
-/// __per_cpu_start, percpu.c:2822).
+/// The static_size = the f.2 section (__per_cpu_end - __per_cpu_start,
+/// percpu.c:2822).
 ///
 /// The allocation bound: the baseline's current_limit =
 /// get_max_mapped() = max_pfn << PAGE_SHIFT (setup.c:1158 — the direct
@@ -8014,7 +8044,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
     // The sizing inputs (the constants above).
     let per_cpu_start = core::ptr::addr_of!(__per_cpu_start) as u64;
     let per_cpu_end = core::ptr::addr_of!(__per_cpu_end) as u64;
-    let static_size = per_cpu_end.wrapping_sub(per_cpu_start); // 80 (:2822)
+    let static_size = per_cpu_end.wrapping_sub(per_cpu_start); // linker-provided extent (:2822)
     let reserved_size: u64 = 8192; // PERCPU_FIRST_CHUNK_RESERVE (:43)
     let dyn_size: u64 = 28672; // MODULE_RESERVE + DYNAMIC_RESERVE - FIRST_CHUNK_RESERVE (:132-133)
     let atom_size: u64 = 2_097_152; // PMD_SIZE (:144)
@@ -9625,6 +9655,9 @@ fn f17a_setup_per_cpu_areas(memory: &memblock::RegionList, reserved: &mut memblo
     // embed first-chunk body + its :160-166 delta/per_cpu_offset
     // coverage).
     mb18f3_percpu_setup(memory, reserved);
+    // setup_percpu.c:176-207: publish the early topology maps into the
+    // embedded per-CPU units and retire the early pointers afterwards.
+    f16d3_publish_early_ids();
 }
 
 /// Signed-decimal leg for the M-B.29 `..TIMER:` line (`%d` fields):
@@ -14169,6 +14202,11 @@ impl F16d3State {
 
 static mut F16D3_STATE: F16d3State = F16d3State::new();
 
+// The two arrays in F16D3_STATE are the early_per_cpu maps.  This flag is
+// the non-NULL early_per_cpu_ptr state: topology registration uses those
+// maps until setup_per_cpu_areas publishes the embedded per-CPU instances.
+static mut F16D3_EARLY_PERCPU_PTR_ACTIVE: bool = true;
+
 /// include/linux/bitops.h:216 get_count_order (order(0) = -1 is never
 /// reachable from this era's call sites: nthreads+1 >= 1 and the
 /// pkg/die weights are >= 1 by the registration legs).
@@ -14273,6 +14311,152 @@ fn f16d3_find_next_andnot(smt: &[u64; 4], not: &[u64; 4], start: u32) -> u32 {
     u32::MAX
 }
 
+/// Resolve a published per-CPU u32 template to the instance for `cpu`.
+/// The template must be in the payload's `.data..percpu` section and the
+/// per-CPU state must already have been published by `mb18f3_percpu_setup`.
+fn f16d3_percpu_id_ptr(template: *const u32, cpu: usize) -> *mut u32 {
+    if cpu >= F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-percpu-range", cpu as u64);
+    }
+    // SAFETY: MB18F_PERCPU_STATE is static and is published once during
+    // early boot; no per-CPU unit is accessed before that publication.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if state.nr_cpus == 0 || cpu >= state.nr_cpus as usize {
+        panic_model_f16(b"f16d3-percpu-range", cpu as u64);
+    }
+    // SAFETY: the template denotes a static per-CPU variable, delta and the
+    // layout come from the same embed publication, and the returned unit is
+    // reserved for the boot lifetime.  The caller serializes early-boot and
+    // the existing ACPI hotplug serialization before using the pointer.
+    unsafe { state.layout.per_cpu_ptr(template, state.delta, cpu as u32) as *mut u32 }
+}
+
+fn f16d3_early_ptr_active() -> bool {
+    // SAFETY: the flag is changed only by the serialized setup publication.
+    unsafe { core::ptr::read_volatile(core::ptr::addr_of!(F16D3_EARLY_PERCPU_PTR_ACTIVE)) }
+}
+
+/// `early_per_cpu(x86_cpu_to_apicid, cpu)` before publication and
+/// `per_cpu(x86_cpu_to_apicid, cpu)` afterwards.
+fn f16d3_cpu_to_apicid(st: &F16d3State, cpu: usize) -> u32 {
+    if cpu >= F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-cpu-range", cpu as u64);
+    }
+    if f16d3_early_ptr_active() {
+        st.cpu_to_apicid[cpu]
+    } else {
+        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+        // SAFETY: the pointer resolves to the published u32 instance.
+        unsafe { ptr.read_volatile() }
+    }
+}
+
+/// `early_per_cpu(x86_cpu_to_acpiid, cpu)` before publication and
+/// `per_cpu(x86_cpu_to_acpiid, cpu)` afterwards.
+fn f16d3_cpu_to_acpiid(st: &F16d3State, cpu: usize) -> u32 {
+    if cpu >= F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-cpu-range", cpu as u64);
+    }
+    if f16d3_early_ptr_active() {
+        st.cpu_to_acpiid[cpu]
+    } else {
+        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+        // SAFETY: the pointer resolves to the published u32 instance.
+        unsafe { ptr.read_volatile() }
+    }
+}
+
+/// `topo_set_cpuids`'s two early-map stores, or the corresponding published
+/// per-CPU stores after setup_per_cpu_areas has retired the early pointers.
+fn f16d3_set_cpu_ids(st: &mut F16d3State, cpu: usize, apic_id: u32, acpi_id: u32) {
+    if cpu >= F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-cpu-range", cpu as u64);
+    }
+    if f16d3_early_ptr_active() {
+        st.cpu_to_apicid[cpu] = apic_id;
+        st.cpu_to_acpiid[cpu] = acpi_id;
+        return;
+    }
+    // Compute both addresses before either store so an invalid second CPU
+    // cannot leave a half-updated mapping.
+    let apic = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+    let acpi = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+    // SAFETY: both pointers are published, aligned u32 instances in distinct
+    // per-CPU variables; the caller owns the topology mapping transition.
+    unsafe {
+        apic.write_volatile(apic_id);
+        acpi.write_volatile(acpi_id);
+    }
+}
+
+/// topology_hotunplug_apic clears only the published APIC-ID slot.  The
+/// persistent cpuid_to_apicid entry and the ACPI UID are not changed here.
+fn f16d3_clear_cpu_apicid(cpu: usize) {
+    if cpu >= F16D3_NR_CPUS || f16d3_early_ptr_active() {
+        panic_model_f16(b"f16d3-hotunplug", cpu as u64);
+    }
+    let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+    // SAFETY: hot-unplug runs after setup publication and owns this CPU's
+    // mapping transition; the slot is a live u32 in the embedded unit.
+    unsafe { ptr.write_volatile(F16D3_BAD_APICID) };
+}
+
+/// Materialize the APIC-ID array expected by the generic CPU-device caller.
+/// CPUs outside nr_cpu_ids retain the architectural BAD_APICID sentinel.
+fn f16d3_cpu_to_apicid_snapshot(st: &F16d3State) -> [u32; F16D3_NR_CPUS] {
+    if st.nr_cpu_ids > F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-cpu-range", st.nr_cpu_ids as u64);
+    }
+    let mut ids = [F16D3_BAD_APICID; F16D3_NR_CPUS];
+    for (cpu, id) in ids.iter_mut().enumerate().take(st.nr_cpu_ids) {
+        *id = f16d3_cpu_to_apicid(st, cpu);
+    }
+    ids
+}
+
+/// setup_percpu.c:163-207: copy the early map into every possible per-CPU
+/// unit, verify the stores, then retire the early pointers.  The copy is a
+/// plain u32 operation in C and cannot partially fail; a readback mismatch or
+/// inconsistent possible-CPU geometry is therefore a model violation.
+fn f16d3_publish_early_ids() {
+    if !f16d3_early_ptr_active() {
+        panic_model_f16(b"f16d3-early-publish", 0);
+    }
+    // SAFETY: setup_per_cpu_areas is the sole publisher and runs before AP
+    // bring-up; both statics remain allocated for the kernel lifetime.
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
+    let per_cpu = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if per_cpu.nr_cpus == 0
+        || per_cpu.nr_cpus as usize > F16D3_NR_CPUS
+        || st.nr_cpu_ids != per_cpu.nr_cpus as usize
+    {
+        panic_model_f16(b"f16d3-early-publish", per_cpu.nr_cpus as u64);
+    }
+    for cpu in 0..per_cpu.nr_cpus as usize {
+        let apic_id = st.cpu_to_apicid[cpu];
+        let acpi_id = st.cpu_to_acpiid[cpu];
+        let apic = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+        let acpi = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+        // SAFETY: the embed copy reserved each unit and the template offsets
+        // are in the same section; these are the setup_percpu.c copy stores.
+        unsafe {
+            apic.write_volatile(apic_id);
+            acpi.write_volatile(acpi_id);
+            if apic.read_volatile() != apic_id || acpi.read_volatile() != acpi_id {
+                panic_model_f16(b"f16d3-early-publish", cpu as u64);
+            }
+        }
+    }
+    // SAFETY: all possible units have been copied and verified.  Later
+    // early_per_cpu callers must not silently continue using the old maps.
+    unsafe {
+        core::ptr::write_volatile(
+            core::ptr::addr_of_mut!(F16D3_EARLY_PERCPU_PTR_ACTIVE),
+            false,
+        )
+    };
+}
+
 fn f16d3_domain_weight(st: &F16d3State, dom: usize) -> usize {
     f16d3_weight(&st.apic_maps[dom])
 }
@@ -14324,8 +14508,7 @@ fn f16d3_topo_register_apic(st: &mut F16d3State, apic_id: u32, acpi_id: u32, pre
         // topo_set_cpuids (:117-124): early_per_cpu x86_cpu_to_apicid/
         // x86_cpu_to_acpiid + set_cpu_present (final masks are rebuilt
         // by the body's cpu loop — the per-cpu arrays are state).
-        st.cpu_to_apicid[cpu] = apic_id;
-        st.cpu_to_acpiid[cpu] = acpi_id;
+        f16d3_set_cpu_ids(st, cpu, apic_id, acpi_id);
     } else {
         st.nr_disabled_cpus += 1;
     }
@@ -18282,14 +18465,19 @@ fn f21_reserve_real_mode(memory: &memblock::RegionList, reserved: &mut memblock:
 
 /// The AP's first Rust code (blob call, scratch stack): the
 /// STARTUP_READ_APICID cpu lookup (head_64.S .Llookup_AP analogue —
-/// here over the F16D3 `cpu_to_apicid` LIVE map). A divergent AP
-/// (unknown apicid / the BSP being kicked) poisons and halts; the BSP
-/// renders the sentinel (design §5.6).
+/// here over the persistent `cpuid_to_apicid` table bounded by nr_cpu_ids.
+/// This is distinct from the per-CPU x86_cpu_to_apicid used by native_kick_ap.
+/// A divergent AP (unknown apicid / the BSP being kicked) poisons and halts;
+/// the BSP renders the sentinel (design §5.6).
 #[no_mangle]
 pub extern "C" fn f21_ap_early(apicid: u64) -> u64 {
     let st = unsafe { &*core::ptr::addr_of!(F16D3_STATE) };
-    for cpu in 1..F16D3_NR_CPUS {
-        if st.cpu_to_apicid[cpu] != F16D3_BAD_APICID && st.cpu_to_apicid[cpu] as u64 == apicid {
+    if st.nr_cpu_ids > F16D3_NR_CPUS {
+        panic_model_f16(b"f21-ap-cpu-range", st.nr_cpu_ids as u64);
+    }
+    for cpu in 1..st.nr_cpu_ids {
+        let id = st.cpuid_to_apicid[cpu];
+        if id != F16D3_BAD_APICID && id as u64 == apicid {
             return cpu as u64;
         }
     }
@@ -19101,7 +19289,7 @@ fn f21_bringup_secondary_cpus(ncpus: usize, nnodes: usize, zonelist: &Mb9Zonelis
         if (st.cpu_present >> cpu) & 1 == 0 {
             continue;
         }
-        let apicid = st.cpu_to_apicid[cpu];
+        let apicid = f16d3_cpu_to_apicid(st, cpu);
         // native_kick_ap's guards (:1091-1102): BAD_APICID /
         // apic_id_valid (max_apic_id 0xFF xAPIC) / phys_cpu_present_map
         // — C's pr_err-abort arms render as the sentinel.
@@ -25537,7 +25725,7 @@ fn f8b_driver_init() {
             st.cpu_possible,
             st.cpu_present,
             F21_ONLINE.load(core::sync::atomic::Ordering::SeqCst),
-            st.cpu_to_apicid,
+            f16d3_cpu_to_apicid_snapshot(st),
         )
     };
     if ncpus != possible.count_ones() as usize {
@@ -31806,8 +31994,7 @@ fn f13_commit_hotplug_map(cpu: usize, phys_id: u32, acpi_id: u32) {
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
     st.cpu_present |= 1u64 << cpu;
     st.phys_cpu_present_map[(phys_id >> 6) as usize] |= 1u64 << (phys_id & 63);
-    st.cpu_to_apicid[cpu] = phys_id;
-    st.cpu_to_acpiid[cpu] = acpi_id;
+    f16d3_set_cpu_ids(st, cpu, phys_id, acpi_id);
     st.cpuid_to_apicid[cpu] = phys_id;
     if phys_id & (st.max_threads_per_core - 1) == 0 {
         st.primary_thread_mask |= 1u64 << cpu;
@@ -31829,13 +32016,19 @@ fn f13_clear_cpu_presence(cpu: usize) {
         return;
     }
     let st = unsafe { &mut *core::ptr::addr_of_mut!(F16D3_STATE) };
-    let apic = st.cpu_to_apicid[cpu];
-    st.cpu_present &= !(1u64 << cpu);
-    if apic != F16D3_BAD_APICID && (apic as usize) < F16D3_APIC_CAP as usize {
-        st.phys_cpu_present_map[(apic >> 6) as usize] &= !(1u64 << (apic & 63));
+    // topology_hotunplug_apic reads the persistent table and returns before
+    // its architecture map changes when the entry is already BAD_APICID.
+    let apic = st.cpuid_to_apicid[cpu];
+    if apic != F16D3_BAD_APICID {
+        st.cpu_present &= !(1u64 << cpu);
+        if (apic as usize) < F16D3_APIC_CAP as usize {
+            st.phys_cpu_present_map[(apic >> 6) as usize] &= !(1u64 << (apic & 63));
+        }
+        f16d3_clear_cpu_apicid(cpu);
     }
-    st.cpu_to_apicid[cpu] = F16D3_BAD_APICID;
-    st.cpu_to_acpiid[cpu] = F16D3_CPU_ACPIID_INVALID;
+    // The enclosing post-eject cleanup is idempotent and still finalizes the
+    // primary-thread and PRES records when the architecture map is already
+    // cleared; x86_cpu_to_acpiid is deliberately preserved.
     st.primary_thread_mask &= !(1u64 << cpu);
     let hotplug = unsafe { &mut *core::ptr::addr_of_mut!(F13_HOTPLUG) };
     if cpu < hotplug.nr_cpus {
@@ -32044,9 +32237,13 @@ fn f13_attempt_hotadd(cpu: usize) -> Result<(), F13NotificationError> {
             .get(mapped)
             .is_some_and(|rec| rec.online == hotplug_online_before);
     let present = st.cpu_present & (1u64 << mapped) != 0;
+    let published_apic = f16d3_cpu_to_apicid(st, mapped);
+    let published_acpi = f16d3_cpu_to_acpiid(st, mapped);
     let hotplug_present = hotplug.cpus.get(mapped).is_some_and(|rec| rec.present);
     if !present
         || !present_map
+        || published_apic != phys_id
+        || published_acpi != acpi_id
         || !model.cpus[mapped].used
         || !reg.cpu_devices[mapped]
         || !reg.bound[mapped]
@@ -40590,8 +40787,8 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // M-B.18f.2: the per-cpu section sanity check (design
     // percpu-slice.md §7.3 f.2) — the static_size precondition
     // precursor (percpu.c:2600/:2601). Unconditional (the reg ×4
-    // boots exercise it — silent success); the templates (the two
-    // .data..percpu statics) are the section's content.
+    // boots exercise it — silent success); the vmalloc, qnodes and x86
+    // topology templates are the section's content.
     mb18f_percpu_section_check();
 
     // F.23: the loop block driver (drivers/block/loop.c:2272-2316

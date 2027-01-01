@@ -1,0 +1,10 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10f3cd0
+[Switching to thread 2 (Thread 1.2)]
+AP_EARLY apicid=0x1
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+EARLY_MAP_CPU1_CORRUPTED value=0xffffffff
+[Switching to thread 4 (Thread 1.4)]
+[Inferior 1 (process 1) detached]

@@ -1,0 +1,10 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+before {"early_acpi": ["0x0", "0x1", "0x2", "0x3"], "early_apic": ["0x0", "0x1", "0x2", "0x3"], "persistent": ["0x0", "0x1", "0x2", "0x3"], "published_acpi": ["0x0", "0x1", "0x2", "0x3"], "published_apic": ["0x0", "0x1", "0x2", "0x3"]}
+device-del {'return': {}}
+after-delete {"early_acpi": ["0x0", "0x1", "0x2", "0x3"], "early_apic": ["0x0", "0x1", "0x2", "0x3"], "persistent": ["0x0", "0x1", "0x2", "0x3"], "published_acpi": ["0x0", "0x1", "0x2", "0x3"], "published_apic": ["0x0", "0x1", "0xffffffff", "0x3"]}
+STATE_ASSERTIONS_PASS
+qemu-rc 0
+qemu-stderr 
+serial HALT-INIT: ready
+serial [    1.102620] smpboot: CPU 2 is now offline

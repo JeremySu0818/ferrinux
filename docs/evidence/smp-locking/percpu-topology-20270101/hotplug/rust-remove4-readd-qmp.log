@@ -1,0 +1,36 @@
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+addresses {'possible': '0x11bc2c8', 'present': '0x11bc2d0', 'online': '0x11b1000'}
+before {'possible': '0xf', 'present': '0xf', 'online': '0xf'}
+cpus-before {'return': [{'thread-id': 1229608, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 1229609, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 1229610, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 2, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[3]', 'cpu-index': 2, 'target': 'x86_64'}, {'thread-id': 1229611, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[4]', 'cpu-index': 3, 'target': 'x86_64'}]}
+device-del {'return': {}}
+event {'timestamp': {'seconds': 1798774320, 'microseconds': 430694}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 132, 'slot': '2', 'slot-type': 'CPU'}}}
+event {'timestamp': {'seconds': 1798774320, 'microseconds': 433282}, 'event': 'DEVICE_DELETED', 'data': {'path': '/machine/unattached/device[3]/lapic'}}
+event {'timestamp': {'seconds': 1798774320, 'microseconds': 434930}, 'event': 'ACPI_DEVICE_OST', 'data': {'info': {'source': 3, 'status': 0, 'slot': '2', 'slot-type': 'CPU'}}}
+after-delete {'possible': '0xf', 'present': '0xb', 'online': '0xb'}
+cpus-after-delete {'return': [{'thread-id': 1229608, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 0, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[0]', 'cpu-index': 0, 'target': 'x86_64'}, {'thread-id': 1229609, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 1, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[2]', 'cpu-index': 1, 'target': 'x86_64'}, {'thread-id': 1229611, 'qom-type': 'qemu64-x86_64-cpu', 'props': {'core-id': 3, 'thread-id': 0, 'socket-id': 0}, 'qom-path': '/machine/unattached/device[4]', 'cpu-index': 3, 'target': 'x86_64'}]}
+qemu-rc -6
+qemu-stderr 
+serial HALT-INIT: ready
+serial [    1.201678] smpboot: CPU 2 is now offline
+Traceback (most recent call last):
+  File "/tmp/opencode/percpu-topology-fix/repro_remove_state.py", line 98, in <module>
+    print('device-add', send({'execute': 'device_add', 'arguments': {
+                        ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        'driver': 'qemu64-x86_64-cpu', 'id': 'cpu-new', 'core-id': 2,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        'thread-id': 0, 'socket-id': 0,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    }}))
+    ^^^
+  File "/tmp/opencode/percpu-topology-fix/repro_remove_state.py", line 56, in send
+    msg = json.loads(line)
+  File "/usr/lib/python3.14/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib/python3.14/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)

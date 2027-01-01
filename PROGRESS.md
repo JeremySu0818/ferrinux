@@ -23,11 +23,8 @@ Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
 Interface review routing: 5fb52d65429f (42 tool tests).
 Early loglevel: Q35 pass; loglevel=6 open.
 Console: 2664x2; matrix 20/20; gates open.
-
-Other: see PLAN for remaining units.
-
+Topology: 32ab02fe…; 2664x2; Q35 20/20; gates open.
 ```sh
 python3 tools/tests/context.py smp include/linux/local_lock_internal.h:145-203 rust/mm/slub/src/shared.rs:247-287 rust/mm/slub/tests/defer_tests.rs:1305-1346
 ```
-
 Job docs/engineering/job-delivery.md.
