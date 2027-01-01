@@ -1,0 +1,33 @@
+SIGEV_NONE POSIX CPU timer differential — 2027-01-01
+
+Reference image: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Rust image:      6321c50965fea145af4dfd46b22b69a9e09467e433dc5493720e01e1d98161a1
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Identical initramfs: fa0722792561733f342fcf16b7d7317f86555dbc300aaba6991591fd24a473a2
+
+The probe covers timer creation, initial get/overrun, relative and interval
+sets, old values, interval sampling after a user busy interval, zero/disarm,
+delete and repeated delete, positive process/thread and negative CPU clocks,
+invalid clocks, null created-ID output, invalid notification, bad PID, null
+new settings, and invalid timer IDs.
+
+Result: 60 fields total; 56 fields match exactly. All 32 return-code/ID fields
+match, including CREATE_ID=0, CREATE_THREAD_ID=1, CREATE_NEG_ID=2,
+CREATE_THREAD_NEG_ID=3, invalid notification leaving the output at -1, and
+bad-PID leaving the allocated ID at 6 on both sides. Deleted lookups and
+repeated deletion return -EINVAL. No return-code or created-ID field is open.
+
+The only differences are time-dependent remaining nanoseconds, preserved
+without normalization:
+  CURRENT_INTERVAL_VALUE_NSEC: reference 893722, Rust 726564
+  CURRENT_REL_VALUE_NSEC:      reference 4633804, Rust 4598935
+  OLD_INTERVAL_VALUE_NSEC:     reference 4330259, Rust 4122441
+  OLD_ZERO_VALUE_NSEC:         reference 523812, Rust 198531
+These are sampling-time differences, not return-code or state-machine
+mismatches. Raw logs: reference.log and rust.log.
+
+Open fields are not counted as passes: signal-producing notification modes,
+common and dynamic clock timer producers, signal delivery and restart,
+multi-thread/process-group expiry, and general scheduler/SMP behavior remain
+unimplemented. The SIGEV_NONE lifecycle does not claim full POSIX timer or
+Ferrinux acceptance.

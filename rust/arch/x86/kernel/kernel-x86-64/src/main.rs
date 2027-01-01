@@ -41857,6 +41857,270 @@ impl InitSyscallSink {
         0
     }
 
+    /// Import the notification word from a native 64-byte `sigevent`.
+    fn import_sigevent_notify(event: *const u8) -> Result<Option<i32>, i64> {
+        if event.is_null() {
+            return Ok(None);
+        }
+        if !access_ok(event as usize, 64) || !init_user_range(event as usize, 64) {
+            return Err(-i64::from(kernel_syscall::EFAULT));
+        }
+        // SAFETY: the complete sigevent was validated and may be unaligned.
+        let notify = unsafe { user_alias(event).add(12).cast::<i32>().read_unaligned() };
+        Ok(Some(notify))
+    }
+
+    /// Import and validate a native 32-byte `itimerspec64` pair.
+    fn import_itimerspec(
+        req: *const u8,
+    ) -> Result<(timekeeping::Timespec64, timekeeping::Timespec64), i64> {
+        if req.is_null() {
+            return Err(-i64::from(kernel_syscall::EINVAL));
+        }
+        if !access_ok(req as usize, 32) || !init_user_range(req as usize, 32) {
+            return Err(-i64::from(kernel_syscall::EFAULT));
+        }
+        // SAFETY: all four native i64 fields were validated and may be
+        // unaligned; the init task is the only active user task.
+        let interval = timekeeping::Timespec64 {
+            sec: unsafe { user_alias(req).cast::<i64>().read_unaligned() },
+            nsec: unsafe { user_alias(req).add(8).cast::<i64>().read_unaligned() },
+        };
+        let value = timekeeping::Timespec64 {
+            sec: unsafe { user_alias(req).add(16).cast::<i64>().read_unaligned() },
+            nsec: unsafe { user_alias(req).add(24).cast::<i64>().read_unaligned() },
+        };
+        if !timekeeping::timespec64_valid(&interval) || !timekeeping::timespec64_valid(&value) {
+            return Err(-i64::from(kernel_syscall::EINVAL));
+        }
+        Ok((interval, value))
+    }
+
+    /// Copy a native 32-byte `itimerspec64` pair to checked user memory.
+    fn write_itimerspec_user(
+        tp: *mut u8,
+        interval: &timekeeping::Timespec64,
+        value: &timekeeping::Timespec64,
+    ) -> i64 {
+        if tp.is_null() || !access_ok(tp as usize, 32) || !init_user_write(tp as usize, 32) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let mut bytes = [0u8; 32];
+        bytes[..8].copy_from_slice(&interval.sec.to_le_bytes());
+        bytes[8..16].copy_from_slice(&interval.nsec.to_le_bytes());
+        bytes[16..24].copy_from_slice(&value.sec.to_le_bytes());
+        bytes[24..32].copy_from_slice(&value.nsec.to_le_bytes());
+        // SAFETY: the complete output range was validated and the init task
+        // cannot change its mappings during this copy.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(tp), 32) };
+        0
+    }
+
+    /// Resolve a timer ID to its CPU clock class, rejecting negative IDs and
+    /// unknown timers before any clock sample or user output.
+    fn timer_class(timer_id: i32) -> Result<task::CpuClockClass, i64> {
+        if timer_id < 0 {
+            return Err(-i64::from(kernel_syscall::EINVAL));
+        }
+        let current = task::current_task_mut().map_err(|_| -i64::from(kernel_syscall::ENOSYS))?;
+        current
+            .posix_timers()
+            .class(timer_id as u32)
+            .ok_or(-i64::from(kernel_syscall::EINVAL))
+    }
+
+    /// Sample the clock class owned by a timer at the current task.
+    fn timer_sample(timer_id: i32) -> Result<u64, i64> {
+        let class = Self::timer_class(timer_id)?;
+        Self::cpu_time_sample_class(class)
+    }
+
+    /// Remove a just-allocated timer after a failed create operation. Failure
+    /// to borrow the slot is an internal model violation, not a silent leak.
+    fn remove_timer_id(id: u32) {
+        let mut current = task::current_task_mut()
+            .unwrap_or_else(|_| panic_model_netfam(b"timer-remove", id as u64));
+        current.posix_timers_mut().remove(id);
+    }
+
+    /// Resolve a timer_create clock without allocating common-clock or dynamic
+    /// timer producers. Invalid negative FD-shaped CPU clocks are resolved as
+    /// SCHED only to preserve the pinned ID-copy-before-target-error order;
+    /// the subsequent target check removes them and returns EINVAL.
+    fn timer_create_clock_class(which_clock: i32) -> Result<task::CpuClockClass, i64> {
+        if which_clock >= 0 {
+            return match which_clock {
+                kernel_syscall::CLOCK_PROCESS_CPUTIME_ID
+                | kernel_syscall::CLOCK_THREAD_CPUTIME_ID => Ok(task::CpuClockClass::Sched),
+                kernel_syscall::CLOCK_REALTIME
+                | kernel_syscall::CLOCK_MONOTONIC
+                | kernel_syscall::CLOCK_MONOTONIC_RAW
+                | kernel_syscall::CLOCK_REALTIME_COARSE
+                | kernel_syscall::CLOCK_MONOTONIC_COARSE
+                | kernel_syscall::CLOCK_BOOTTIME
+                | kernel_syscall::CLOCK_REALTIME_ALARM
+                | kernel_syscall::CLOCK_BOOTTIME_ALARM
+                | kernel_syscall::CLOCK_TAI => Err(-i64::from(kernel_syscall::ENOSYS)),
+                _ => Err(-i64::from(kernel_syscall::EINVAL)),
+            };
+        }
+        if (which_clock & 7) == 3 {
+            return Err(-i64::from(kernel_syscall::ENOSYS));
+        }
+        if (which_clock & 3) == 3 {
+            return Ok(task::CpuClockClass::Sched);
+        }
+        Self::cpu_clock_class(which_clock)
+    }
+
+    /// Create a SIGEV_NONE CPU timer with pinned ID-copy and failure cleanup.
+    fn timer_create_impl(
+        &mut self,
+        which_clock: i32,
+        event: *const u8,
+        created_id: *mut u8,
+    ) -> i64 {
+        let notify = match Self::import_sigevent_notify(event) {
+            Ok(notify) => notify,
+            Err(rc) => return rc,
+        };
+        let class = match Self::timer_create_clock_class(which_clock) {
+            Ok(class) => class,
+            Err(rc) => return rc,
+        };
+        // Signal-producing modes and common/dynamic clock producers are not
+        // implemented. Invalid notification values are handled after the ID
+        // copy below, matching the pinned creation order.
+        if notify.is_none() || matches!(notify, Some(0 | 2 | 4)) {
+            return -i64::from(kernel_syscall::ENOSYS);
+        }
+        let mut current = match task::current_task_mut() {
+            Ok(current) => current,
+            Err(_) => return -i64::from(kernel_syscall::ENOSYS),
+        };
+        let id = match current.posix_timers_mut().alloc(class) {
+            Some(id) => id,
+            None => return -i64::from(kernel_syscall::EAGAIN),
+        };
+        drop(current);
+        if let Some(notify) = notify {
+            if notify != 1 {
+                Self::remove_timer_id(id);
+                return -i64::from(kernel_syscall::EINVAL);
+            }
+        }
+        let rc = Self::write_u32_user(created_id, id);
+        if rc != 0 {
+            Self::remove_timer_id(id);
+            return rc;
+        }
+        if which_clock < 0 && ((which_clock & 3) == 3 || !Self::cpu_clock_target_valid(which_clock))
+        {
+            Self::remove_timer_id(id);
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        0
+    }
+
+    /// Set a timer and optionally copy its previous interval/remaining value.
+    fn timer_settime_impl(
+        &mut self,
+        timer_id: i32,
+        flags: i32,
+        new_setting: *const u8,
+        old_setting: *mut u8,
+    ) -> i64 {
+        let (interval, value) = match Self::import_itimerspec(new_setting) {
+            Ok(spec) => spec,
+            Err(rc) => return rc,
+        };
+        if timer_id < 0 {
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        let sample_now = match Self::timer_sample(timer_id) {
+            Ok(sample) => sample,
+            Err(rc) => return rc,
+        };
+        let interval_ns = timekeeping::timespec64_to_ktime(interval) as u64;
+        let value_ns = timekeeping::timespec64_to_ktime(value) as u64;
+        let absolute = flags & kernel_syscall::TIMER_ABSTIME != 0;
+        let mut current = match task::current_task_mut() {
+            Ok(current) => current,
+            Err(_) => return -i64::from(kernel_syscall::ENOSYS),
+        };
+        let old = match current.posix_timers_mut().set(
+            timer_id as u32,
+            interval_ns,
+            value_ns,
+            absolute,
+            sample_now,
+        ) {
+            Some(old) => old,
+            None => return -i64::from(kernel_syscall::EINVAL),
+        };
+        drop(current);
+        if old_setting.is_null() {
+            return 0;
+        }
+        let old_interval = timekeeping::ns_to_timespec64(old.interval_ns as i64);
+        let old_value = timekeeping::ns_to_timespec64(old.value_ns as i64);
+        Self::write_itimerspec_user(old_setting, &old_interval, &old_value)
+    }
+
+    /// Read a timer's current interval and remaining value.
+    fn timer_gettime_impl(&mut self, timer_id: i32, setting: *mut u8) -> i64 {
+        if timer_id < 0 {
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        let sample_now = match Self::timer_sample(timer_id) {
+            Ok(sample) => sample,
+            Err(rc) => return rc,
+        };
+        let mut current = match task::current_task_mut() {
+            Ok(current) => current,
+            Err(_) => return -i64::from(kernel_syscall::ENOSYS),
+        };
+        let spec = match current.posix_timers_mut().get(timer_id as u32, sample_now) {
+            Some(spec) => spec,
+            None => return -i64::from(kernel_syscall::EINVAL),
+        };
+        drop(current);
+        let interval = timekeeping::ns_to_timespec64(spec.interval_ns as i64);
+        let value = timekeeping::ns_to_timespec64(spec.value_ns as i64);
+        Self::write_itimerspec_user(setting, &interval, &value)
+    }
+
+    /// Read the last delivered overrun count for a valid timer.
+    fn timer_getoverrun_impl(&mut self, timer_id: i32) -> i64 {
+        if timer_id < 0 {
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        let current = match task::current_task_mut() {
+            Ok(current) => current,
+            Err(_) => return -i64::from(kernel_syscall::ENOSYS),
+        };
+        match current.posix_timers().overrun(timer_id as u32) {
+            Some(overrun) => overrun as i64,
+            None => -i64::from(kernel_syscall::EINVAL),
+        }
+    }
+
+    /// Delete a timer and invalidate subsequent lookups.
+    fn timer_delete_impl(&mut self, timer_id: i32) -> i64 {
+        if timer_id < 0 {
+            return -i64::from(kernel_syscall::EINVAL);
+        }
+        let mut current = match task::current_task_mut() {
+            Ok(current) => current,
+            Err(_) => return -i64::from(kernel_syscall::ENOSYS),
+        };
+        if current.posix_timers_mut().remove(timer_id as u32) {
+            0
+        } else {
+            -i64::from(kernel_syscall::EINVAL)
+        }
+    }
+
     /// Sleep on a validated process or negative CPU clock. Zero and already
     /// expired requests complete immediately. A future request arms a real
     /// CPU-deadline timer and waits for tick-driven expiry while descheduled;
@@ -41955,11 +42219,8 @@ impl InitSyscallSink {
         }
     }
 
-    /// Sample the current task in the selected CPU clock class. PROF uses
-    /// user+system time, VIRT uses user time, and SCHED uses total scheduler
-    /// runtime, exactly as the pinned CPU-clock callback.
-    fn cpu_time_sample(which_clock: i32) -> Result<u64, i64> {
-        let class = Self::cpu_clock_class(which_clock)?;
+    /// Sample the current task in an already resolved CPU clock class.
+    fn cpu_time_sample_class(class: task::CpuClockClass) -> Result<u64, i64> {
         let (utime, stime, sum_exec_runtime) = match task::current_cpu_times(cpu_time_now()) {
             Ok(Some(times)) => times,
             Ok(None) | Err(_) => return Err(-i64::from(kernel_syscall::ENOSYS)),
@@ -41969,6 +42230,14 @@ impl InitSyscallSink {
             task::CpuClockClass::Virt => utime,
             task::CpuClockClass::Sched => sum_exec_runtime,
         })
+    }
+
+    /// Sample the current task in the selected CPU clock class. PROF uses
+    /// user+system time, VIRT uses user time, and SCHED uses total scheduler
+    /// runtime, exactly as the pinned CPU-clock callback.
+    fn cpu_time_sample(which_clock: i32) -> Result<u64, i64> {
+        let class = Self::cpu_clock_class(which_clock)?;
+        Self::cpu_time_sample_class(class)
     }
 
     /// Convert the current task's accounted CPU times to the clock selected
@@ -43268,6 +43537,32 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Err(rc) => return rc,
         };
         Self::write_timespec_user(tp, &ts)
+    }
+
+    fn timer_create(&mut self, which_clock: i32, event: *const u8, created_id: *mut u8) -> i64 {
+        self.timer_create_impl(which_clock, event, created_id)
+    }
+
+    fn timer_settime(
+        &mut self,
+        timer_id: i32,
+        flags: i32,
+        new_setting: *const u8,
+        old_setting: *mut u8,
+    ) -> i64 {
+        self.timer_settime_impl(timer_id, flags, new_setting, old_setting)
+    }
+
+    fn timer_gettime(&mut self, timer_id: i32, setting: *mut u8) -> i64 {
+        self.timer_gettime_impl(timer_id, setting)
+    }
+
+    fn timer_getoverrun(&mut self, timer_id: i32) -> i64 {
+        self.timer_getoverrun_impl(timer_id)
+    }
+
+    fn timer_delete(&mut self, timer_id: i32) -> i64 {
+        self.timer_delete_impl(timer_id)
     }
 
     /// `clock_nanosleep` with the pinned lookup/copy/validation order. Common

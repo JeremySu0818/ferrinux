@@ -115,6 +115,11 @@ pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_CLOCK_NANOSLEEP: u64 = 230;
 pub const SYS_CLOCK_GETTIME: u64 = 228;
 pub const SYS_CLOCK_GETRES: u64 = 229;
+pub const SYS_TIMER_CREATE: u64 = 222;
+pub const SYS_TIMER_SETTIME: u64 = 223;
+pub const SYS_TIMER_GETTIME: u64 = 224;
+pub const SYS_TIMER_GETOVERRUN: u64 = 225;
+pub const SYS_TIMER_DELETE: u64 = 226;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
@@ -341,6 +346,32 @@ pub trait SyscallSink {
     /// Read a clock resolution. The default preserves the unimplemented-clock
     /// boundary for host fixtures.
     fn clock_getres(&mut self, _which_clock: i32, _tp: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Create a POSIX timer. The default preserves the unimplemented boundary.
+    fn timer_create(&mut self, _which_clock: i32, _event: *const u8, _created_id: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Set a POSIX timer and optionally return its previous settings.
+    fn timer_settime(
+        &mut self,
+        _timer_id: i32,
+        _flags: i32,
+        _new_setting: *const u8,
+        _old_setting: *mut u8,
+    ) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Read a POSIX timer's interval and remaining value.
+    fn timer_gettime(&mut self, _timer_id: i32, _setting: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Read the last delivered timer overrun count.
+    fn timer_getoverrun(&mut self, _timer_id: i32) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Delete a POSIX timer by ID.
+    fn timer_delete(&mut self, _timer_id: i32) -> i64 {
         -(ENOSYS as i64)
     }
     /// Create a socket.  The default preserves the old explicit ENOSYS
@@ -627,6 +658,18 @@ pub fn dispatch_with_fallible_user_write(
                 Err(rc) => rc,
             }
         }
+        SYS_TIMER_CREATE => {
+            sink.timer_create(args[0] as i32, args[1] as *const u8, args[2] as *mut u8)
+        }
+        SYS_TIMER_SETTIME => sink.timer_settime(
+            args[0] as i32,
+            args[1] as i32,
+            args[2] as *const u8,
+            args[3] as *mut u8,
+        ),
+        SYS_TIMER_GETTIME => sink.timer_gettime(args[0] as i32, args[1] as *mut u8),
+        SYS_TIMER_GETOVERRUN => sink.timer_getoverrun(args[0] as i32),
+        SYS_TIMER_DELETE => sink.timer_delete(args[0] as i32),
         SYS_CLOSE => sink.close(args[0]),
         SYS_SOCKET => sink.socket(args[0], args[1], args[2]),
         SYS_SENDTO => sink.sendto(

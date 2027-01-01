@@ -47,6 +47,7 @@ use rcu::slot::{Guard, Slot};
 pub mod credential;
 pub mod exec;
 pub mod io_bitmap;
+pub mod posix_timer;
 pub mod signal;
 
 /// The harness geometry (the C oracle's NUM_TASKS): the corpus
@@ -689,6 +690,8 @@ pub struct Task {
     pub(crate) io_bitmap: Option<Box<io_bitmap::IoBitmap>>,
     /// Bounded signal and group-exit state for the current task.
     pub(crate) signal: signal::SignalState,
+    /// Dynamically owned POSIX CPU timer records for this task.
+    pub(crate) posix_timers: posix_timer::PosixTimerStore,
     /// Task flags, including `PF_NPROC_EXCEEDED` when that producer exists.
     pub(crate) flags: u32,
     /// `RLIMIT_NPROC` current value for `flag_nproc_exceeded`; `None` means
@@ -743,6 +746,7 @@ impl Task {
             iopl_emul: 0,
             io_bitmap: None,
             signal: signal::SignalState::new(false),
+            posix_timers: posix_timer::PosixTimerStore::new(),
             flags: 0,
             rlimit_nproc: None,
             rlimit_nproc_max: None,
@@ -938,6 +942,14 @@ impl Task {
 
     pub fn signal_state(&self) -> &signal::SignalState {
         &self.signal
+    }
+
+    pub fn posix_timers(&self) -> &posix_timer::PosixTimerStore {
+        &self.posix_timers
+    }
+
+    pub fn posix_timers_mut(&mut self) -> &mut posix_timer::PosixTimerStore {
+        &mut self.posix_timers
     }
 
     pub fn flags(&self) -> u32 {

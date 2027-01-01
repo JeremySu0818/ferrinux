@@ -639,7 +639,8 @@
         "docs/evidence/timekeeping/clock-getres-20270101/",
         "docs/evidence/getcpu-20270101/",
         "docs/evidence/cpu-accounting-20270101/",
-        "docs/evidence/cpu-nanosleep-20270101/"
+        "docs/evidence/cpu-nanosleep-20270101/",
+        "docs/evidence/posix-none-timers-20270101/"
       ]
     },
     "ipc": {

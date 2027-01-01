@@ -1,0 +1,18 @@
+{
+  "id": "086821b13c32",
+  "state": "passed",
+  "started": 1798803065.8897767,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "run the full release workspace for SIGEV_NONE timers",
+  "work": "compare release and debug timer lifecycle behavior",
+  "resume": "inspect counts and rebuild the final payload and matrix",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798803133.757248
+}

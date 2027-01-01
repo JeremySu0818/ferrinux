@@ -8,10 +8,11 @@ IRQ frame's user mode and does not charge descheduled sleep waits.
 
 Evidence: `docs/evidence/cpu-accounting-20270101/README.md` and
 `differential.txt`, including matched reference/Rust probes and preserved
-counterexamples. Bounded CPU-time nanosleep is covered separately in
-`live-cpu-nanosleep.md`.
+counterexamples. Bounded CPU-time nanosleep and SIGEV_NONE timer lifecycle are
+covered separately in `live-cpu-nanosleep.md` and `live-posix-none-timers.md`.
 
-Still open: general POSIX CPU timer creation and signal delivery,
+Still open: signal-producing notification modes, general POSIX CPU timer
+creation and signal delivery,
 multi-thread/process-group expiry, signal restart and remainder handling, the
 rest of `update_process_times` (local timers, RCU, scheduler, and POSIX CPU
 timers), tick-overlap/IRQ/steal adjustments, NOHZ, dynamic POSIX clocks,

@@ -31,6 +31,7 @@ separately. A matching message alone never closes an obligation.
 - [live-getcpu](obligations/live-getcpu.md) · current CPU/node writes and partial-fault ordering verified on image `ff361c64…` with a fresh 20/20 matrix; multi-node/CPU-time work remains open
 - [live-cpu-accounting](obligations/live-cpu-accounting.md) · bounded tick/raw and continuous scheduler CPU-time producers and matched clock reads; general timer and scheduler/SMP work remain open
 - [live-cpu-nanosleep](obligations/live-cpu-nanosleep.md) · bounded zero/expired and future single-task CPU-time sleeps matched, including the intentional timeout; general POSIX timers and scheduler/SMP remain open
+- [live-posix-none-timers](obligations/live-posix-none-timers.md) · bounded SIGEV_NONE CPU timer create/set/get/overrun/delete lifecycle matched; signal-producing modes and general scheduler/SMP remain open
 - [f07ab-interrupts](obligations/0627-f07ab-interrupts.md) · 627–720
 - [f07c-clockevents](obligations/0721-f07c-clockevents.md) · 721–770
 - [f08-devices](obligations/0771-f08-devices.md) · 771–823

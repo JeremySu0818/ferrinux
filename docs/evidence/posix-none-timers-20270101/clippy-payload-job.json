@@ -1,0 +1,18 @@
+{
+  "id": "8f3b7856836e",
+  "state": "failed",
+  "started": 1798803197.872785,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "run payload Clippy for SIGEV_NONE timers",
+  "work": "compare final host lint with the clean timer baseline",
+  "resume": "record diagnostics and complete review and local commit",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/clippy-payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798803199.7487323
+}

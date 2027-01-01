@@ -1,0 +1,18 @@
+{
+  "id": "d7635dfff6ee",
+  "state": "passed",
+  "started": 1798802939.0140584,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "verify the SIGEV_NONE CPU timer payload",
+  "work": "check the image before matched timer lifecycle probes",
+  "resume": "run lifecycle differentials and complete all gates",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798802939.0267289
+}

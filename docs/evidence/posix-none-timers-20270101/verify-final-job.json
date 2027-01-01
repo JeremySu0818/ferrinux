@@ -1,0 +1,18 @@
+{
+  "id": "19b922df5b50",
+  "state": "passed",
+  "started": 1798803155.2858865,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "verify the frozen SIGEV_NONE timer payload",
+  "work": "check the exact final image before the final lifecycle probe and matrix",
+  "resume": "compare final fields and complete review and local commit",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/verify-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798803155.3025365
+}

@@ -1,0 +1,18 @@
+{
+  "id": "13f6a3c5a320",
+  "state": "passed",
+  "started": 1798802924.54708,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "build the SIGEV_NONE CPU timer lifecycle",
+  "work": "verify timer IDs, deadlines, old values, and deletion against the pin",
+  "resume": "run matched lifecycle and error differentials and complete all gates",
+  "command": "cargo run --locked -p xtask -- build --milestone posix-none-timers-20270101 --record build-record-posix-none-timers-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798802937.182591
+}

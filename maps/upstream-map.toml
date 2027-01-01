@@ -574,7 +574,16 @@ symbols = ["Task::account_process_tick", "account_current_process_tick", "curren
 rust = ["rust/kernel/task/src/lib.rs", "rust/kernel/time/tick/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (IRQ user-mode decode, tick callback, syscall/sleep transitions, and CPU clock reads)"]
 status = "partial-model (bounded init-task raw tick user/system accounting and continuous scheduler runtime are live for clock_gettime, with bounded single-task CPU nanosleep deadline handling. General POSIX timer creation/signal delivery and multi-thread expiry, the remaining update_process_times legs, tick-overlap/IRQ/steal adjustments, NOHZ, dynamic clocks, and general scheduler/SMP behavior remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_TICK_CPU_ACCOUNTING", "CONFIG_HZ_1000", "CONFIG_POSIX_TIMERS"]
-evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/", "docs/evidence/cpu-nanosleep-20270101/"]
+evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/", "docs/evidence/cpu-nanosleep-20270101/", "docs/evidence/posix-none-timers-20270101/"]
+
+[[unit]]
+id = "posix-none-timers"
+upstream = ["kernel/time/posix-timers.c:466-568,604-655,735-755,792-795,926-1076 (timer create, lookup, get/overrun, set and delete ordering)", "kernel/time/posix-cpu-timers.c:717-863,1713-1737 (CPU timer set/get and clock callbacks)"]
+symbols = ["timer_create", "timer_settime", "timer_gettime", "timer_getoverrun", "timer_delete", "PosixTimerStore", "InitSyscallSink::timer_create_impl", "InitSyscallSink::timer_settime_impl", "InitSyscallSink::timer_gettime_impl", "InitSyscallSink::timer_delete_impl"]
+rust = ["rust/kernel/task/src/posix_timer.rs", "rust/kernel/task/src/lib.rs", "rust/kernel/syscall/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (SIGEV_NONE timer ABI, ID ordering, deadline state, and checked user copies)"]
+status = "partial-model (SIGEV_NONE CPU timer create/set/get/overrun/delete lifecycle is live with dynamic IDs and deadline state; signal-producing modes, common and dynamic clock producers, signal delivery, multi-thread expiry, and general scheduler/SMP behavior remain open)"
+kconfig = ["CONFIG_X86_64", "CONFIG_POSIX_TIMERS", "CONFIG_TICK_CPU_ACCOUNTING", "CONFIG_HZ_1000"]
+evidence = ["rust/kernel/task/tests/posix_timer_tests.rs", "docs/evidence/posix-none-timers-20270101/"]
 
 [[unit]]
 id = "clock-getres"

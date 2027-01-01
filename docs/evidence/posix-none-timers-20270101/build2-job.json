@@ -1,0 +1,18 @@
+{
+  "id": "4dd8145f3e86",
+  "state": "passed",
+  "started": 1798802995.06876,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "rebuild the SIGEV_NONE timer payload after notification-order fix",
+  "work": "preserve created-ID behavior on invalid notifications and bad targets",
+  "resume": "rerun the matched lifecycle probe and complete all gates",
+  "command": "cargo run --locked -p xtask -- build --milestone posix-none-timers-20270101 --record build-record-posix-none-timers-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/build2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798803005.8251238
+}

@@ -1,0 +1,18 @@
+{
+  "id": "af32a614fa72",
+  "state": "passed",
+  "started": 1798803162.969758,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix for SIGEV_NONE timers",
+  "work": "require all 20 comparisons on the frozen timer image",
+  "resume": "inspect raw matrix evidence and complete final review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh posix-none-timers-final",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/matrix-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798803178.8744273
+}

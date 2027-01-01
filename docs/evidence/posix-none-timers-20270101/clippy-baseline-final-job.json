@@ -1,0 +1,18 @@
+{
+  "id": "0a4630d76e53",
+  "state": "failed",
+  "started": 1798803397.3264792,
+  "head": "2174dded0fe4b395fef5e120c24d726c60154a5b",
+  "snapshot": "live",
+  "why": "run final clean-baseline payload Clippy for SIGEV_NONE timers",
+  "work": "confirm the same host no-std and pre-existing payload diagnostics",
+  "resume": "compare final candidate and baseline and preserve failed host checks",
+  "command": "bash -c 'cd /tmp/opencode/posix-none-baseline/rust && CARGO_BUILD_JOBS=24 CARGO_TARGET_DIR=/tmp/opencode/posix-none-baseline-target cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/posix-none-timers-20270101/clippy-baseline-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798803398.1087933
+}
