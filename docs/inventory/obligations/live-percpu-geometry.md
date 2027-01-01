@@ -143,3 +143,13 @@ and `docs/evidence/task-reentrant-accounting-20270101/nproc-hpet/`.
 The separate E820 resource array/tree transition, full `WARN_ON` stack rendering,
 complete per-CPU variable set, scheduler context switches, and NPROC geometry
 remain open. The unchanged NPROC value is not a parity claim.
+
+## Node-identity follow-up (2027-01-02)
+
+The final2 candidate `dcc24b49…` implements node-aware memblock insertion and
+the pinned reserved-page relabeling pass. Fresh geometry shows node 0 on the
+in-DRAM reserved regions and `NUMA_NO_NODE` only on the two outside-DRAM
+regions, but the candidate still has 38 reserved regions versus the reference's
+39; NPROC remains 8028 versus 7881. The kernel-image, per-CPU, and metadata
+producer differences remain open. Evidence:
+`docs/evidence/smp-locking/nproc-node-identity-20270102/final2/`.

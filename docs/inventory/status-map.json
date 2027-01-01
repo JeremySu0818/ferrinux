@@ -564,6 +564,7 @@
         "dist/build-record-memblock-region-growth-provenance-20261231.json",
         "docs/evidence/smp-locking/memblock-pfn-up-20270101/",
         "dist/build-record-memblock-pfn-up-20270101.json",
+        "docs/evidence/smp-locking/nproc-node-identity-20270102/final2/",
         "docs/evidence/smp-locking/nproc-geometry-current-20261231/",
         "tests/golden/ferrinux-mb5c-reg.log",
         "tests/golden/ferrinux-mb5c-reg.meta",

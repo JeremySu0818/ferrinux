@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
+use memblock::alloc::assign_reserved_nodes_from_memory;
 use memblock::{
-    estimated_nr_free_pages, Region, RegionList, MEMBLOCK_ALLOC_ANYWHERE, MEMBLOCK_NONE,
-    MEMBLOCK_RSRV_KERN, PAGE_SIZE,
+    estimated_nr_free_pages, Region, RegionList, MAX_NUMNODES, MEMBLOCK_ALLOC_ANYWHERE,
+    MEMBLOCK_NONE, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE, PAGE_SIZE,
 };
 
 fn shape(list: &RegionList) -> Vec<(u64, u64, u32)> {
@@ -66,6 +67,112 @@ fn compatible_regions_merge_but_flag_boundaries_remain() {
             (0x2000, 0x1000, MEMBLOCK_NONE),
         ]
     );
+}
+
+#[test]
+fn adjacent_reservations_keep_distinct_node_identities() {
+    let mut reserved = RegionList::new();
+    reserved
+        .add_with_node(0, 0x1000, NUMA_NO_NODE, MEMBLOCK_NONE)
+        .unwrap();
+    reserved
+        .add_with_node(0x1000, 0x1000, 0, MEMBLOCK_NONE)
+        .unwrap();
+    reserved
+        .add_with_node(0x2000, 0x1000, MAX_NUMNODES, MEMBLOCK_NONE)
+        .unwrap();
+
+    assert_eq!(reserved.cnt(), 3);
+    assert_eq!(
+        reserved.get(0),
+        Some(Region::with_node(0, 0x1000, MEMBLOCK_NONE, NUMA_NO_NODE))
+    );
+    assert_eq!(
+        reserved.get(1),
+        Some(Region::with_node(0x1000, 0x1000, MEMBLOCK_NONE, 0))
+    );
+    assert_eq!(
+        reserved.get(2),
+        Some(Region::with_node(
+            0x2000,
+            0x1000,
+            MEMBLOCK_NONE,
+            MAX_NUMNODES
+        ))
+    );
+
+    // The neighboring control merges only when node identity also matches.
+    let mut compatible = RegionList::new();
+    compatible
+        .add_with_node(0, 0x1000, NUMA_NO_NODE, MEMBLOCK_NONE)
+        .unwrap();
+    compatible
+        .add_with_node(0x1000, 0x1000, NUMA_NO_NODE, MEMBLOCK_NONE)
+        .unwrap();
+    assert_eq!(compatible.cnt(), 1);
+    assert_eq!(compatible.get(0).unwrap().size, 0x2000);
+}
+
+#[test]
+fn set_node_splits_boundaries_and_merges_compatible_fragments() {
+    let mut reserved = RegionList::new();
+    reserved
+        .add_with_node(0, 0x5000, NUMA_NO_NODE, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+
+    reserved.set_node(0x1000, 0x2000, 0).unwrap();
+    assert_eq!(
+        reserved.iter().copied().collect::<Vec<_>>(),
+        vec![
+            Region::with_node(0, 0x1000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE),
+            Region::with_node(0x1000, 0x2000, MEMBLOCK_RSRV_KERN, 0),
+            Region::with_node(0x3000, 0x2000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE),
+        ]
+    );
+    assert_eq!(reserved.total_size(), 0x5000);
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0x5000);
+
+    reserved.set_node(0x1000, 0x2000, NUMA_NO_NODE).unwrap();
+    assert_eq!(reserved.cnt(), 1);
+    assert_eq!(
+        reserved.get(0),
+        Some(Region::with_node(
+            0,
+            0x5000,
+            MEMBLOCK_RSRV_KERN,
+            NUMA_NO_NODE
+        ))
+    );
+    assert_eq!(reserved.total_size(), 0x5000);
+}
+
+#[test]
+fn reserved_nodes_follow_each_memory_region_and_preserve_outside_ranges() {
+    let mut memory = RegionList::new();
+    memory
+        .add_with_node(0x1000, 0x3000, 0, MEMBLOCK_NONE)
+        .unwrap();
+    memory
+        .add_with_node(0x5000, 0x1000, 1, MEMBLOCK_NONE)
+        .unwrap();
+    let mut reserved = RegionList::new();
+    reserved
+        .add_with_node(0, 0x7000, NUMA_NO_NODE, MEMBLOCK_RSRV_KERN)
+        .unwrap();
+
+    assign_reserved_nodes_from_memory(&memory, &mut reserved).unwrap();
+    assert_eq!(
+        reserved.iter().copied().collect::<Vec<_>>(),
+        vec![
+            Region::with_node(0, 0x1000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE),
+            Region::with_node(0x1000, 0x3000, MEMBLOCK_RSRV_KERN, 0),
+            Region::with_node(0x4000, 0x1000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE),
+            Region::with_node(0x5000, 0x1000, MEMBLOCK_RSRV_KERN, 1),
+            Region::with_node(0x6000, 0x1000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE),
+        ]
+    );
+    assert_eq!(reserved.total_size(), 0x7000);
+    assert_eq!(reserved.reserved_kern_size(MEMBLOCK_ALLOC_ANYWHERE), 0x7000);
 }
 
 #[test]

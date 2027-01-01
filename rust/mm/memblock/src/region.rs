@@ -5,22 +5,25 @@
 //!
 //! # What is mirrored (with citations)
 //!
-//! - [`RegionList::add`] mirrors `memblock_add_range` (memblock.c:610-714):
-//!   the new range is merged into the sorted list so overlaps never modify
+//! - [`RegionList::add_memory`] and [`RegionList::add_with_node`] mirror
+//!   `memblock_add_range` (memblock.c:610-714): the new range is merged into
+//!   the sorted list so overlaps never modify
 //!   pre-existing regions' coverage and the list stays *minimal* (all
 //!   neighbouring compatible regions merged — `memblock_merge_regions`,
 //!   memblock.c:535-562, merges when `this->base + this->size ==
 //!   next->base` and node/flags match). The baseline reaches that state by
 //!   splitting the new range around existing regions and inserting only the
-//!   gap portions; this crate reaches the *identical* final list by
-//!   inserting the range at its sorted position and running a union-merge
-//!   pass. Both compute the union of the pre-existing coverage and the new
-//!   range as a sorted, disjoint, minimal list — the union is unique, so the
-//!   two algorithms are observationally equivalent (verified by the crafted
-//!   overlap/bridge/span tests in `tests/memblock_tests.rs`). The
+//!   gap portions; this crate reaches the same final list by inserting the
+//!   range at its sorted position and running a compatible-merge pass. For a
+//!   fixed node/flag input, the gap provenance and existing-region preservation
+//!   determine the result; coverage alone is not sufficient once node identity
+//!   can differ (verified by the crafted overlap/bridge/span and node tests).
+//!   The
 //!   baseline's internal temporary peak of `2*cnt+1` regions (its
 //!   direct-insert room test, memblock.c:642-643) is an artifact of its
-//!   fixed-array resize protocol, not of the observable result.
+//!   fixed-array resize protocol, not of the observable result. The older
+//!   `add`/`add_with_flags` entry points remain explicit single-node
+//!   compatibility wrappers; they are not the pinned `memblock_add` default.
 //! - `memblock_cap_size` (memblock.c:190-193) is an overflow guard only
 //!   (`*size = min(*size, PHYS_ADDR_MAX - base)`); it does NOT cap the
 //!   region at `memblock.current_limit`. `current_limit` (set to
@@ -48,11 +51,14 @@
 //!   original pending range and may reenter the two live lists; bounded
 //!   borrows end before that callback. Standalone lists without a grower keep
 //!   the explicit [`MemblockError::NoRoom`] boundary.
-//! - **No NUMA node assignment.** Every region is single-node (the baseline
-//!   passes `MAX_NUMNODES`/`NUMA_NO_NODE`); `memblock_set_region_node` /
-//!   `memblock_get_region_node` (memblock.c:377,589,629) are not mirrored.
-//!   The q35/-smp 4 fixed harness presents ONE node (single-node reduction,
-//!   design note §4 M-B.5c); multi-node is unverified.
+//! - **Node identity is explicit.** [`RegionList::add_with_node`] and
+//!   [`RegionList::set_node`] mirror the pinned `nid` argument and
+//!   `memblock_set_node` operation (memblock.c:610-714, 1477-1505). The
+//!   existing `add`/`add_with_flags` helpers retain their single-node (`nid=0`)
+//!   compatibility behavior for older callers; pinned production callers use
+//!   `add_memory`, `reserve`, `reserve_with_flags`, or `add_with_node`.
+//!   `MAX_NUMNODES` is 64 for the pinned `CONFIG_NODES_SHIFT=6` configuration,
+//!   and `NUMA_NO_NODE` is -1.
 //! - **No movable-node / bottom-up allocation semantics.** `memblock.bottom_up`
 //!   is `false` and never set in the kernel proper (memblock.c:138
 //!   initializer; the only `memblock_set_bottom_up` callers are the KUnit
@@ -101,6 +107,11 @@ pub const MEMBLOCK_RSRV_NOINIT: u32 = 0x10;
 pub const MEMBLOCK_RSRV_KERN: u32 = 0x20;
 pub const MEMBLOCK_RSRV_HUGETLB: u32 = 0x80;
 
+/// `NUMA_NO_NODE`: the all-node selector used by plain and kernel reservations.
+pub const NUMA_NO_NODE: i32 = -1;
+/// `MAX_NUMNODES` for the pinned `CONFIG_NODES_SHIFT=6` configuration.
+pub const MAX_NUMNODES: i32 = 1 << 6;
+
 /// `MEMBLOCK_ALLOC_ANYWHERE` (`~(phys_addr_t)0`) for whole-list accounting.
 pub const MEMBLOCK_ALLOC_ANYWHERE: u64 = u64::MAX;
 
@@ -122,8 +133,8 @@ pub const fn pfn_down(x: u64) -> u64 {
 /// `struct memblock_region` with `CONFIG_NUMA=y`. Flags and node identity are
 /// part of region identity: Linux does not merge adjacent regions with
 /// different values, and reserved-kernel accounting depends on the flags.
-/// The current single-node boot model initializes `nid` to zero; it does not
-/// claim general NUMA node assignment.
+/// Insertions and node reassignment carry the pinned node identity explicitly;
+/// the compatibility constructors retain `nid=0` for older single-node users.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Region {
@@ -455,17 +466,72 @@ impl RegionList {
         min(size, u64::MAX - base)
     }
 
-    /// Add `[base, base + size)` with `MEMBLOCK_NONE`, mirroring
-    /// `memblock_add`/`memblock_add_range` (memblock.c:610-714, 751-759).
+    /// Add `[base, base + size)` with the legacy single-node identity (`nid=0`).
+    /// New pinned callers should use [`RegionList::add_memory`] or
+    /// [`RegionList::add_with_node`] so the node is not silently collapsed.
     pub fn add(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
         self.add_with_flags(base, size, MEMBLOCK_NONE)
+    }
+
+    /// Add a memory region using `memblock_add`'s pinned `MAX_NUMNODES` node.
+    pub fn add_memory(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+        self.add_with_node(base, size, MAX_NUMNODES, MEMBLOCK_NONE)
+    }
+
+    /// Add a plain reservation using `memblock_reserve`'s `NUMA_NO_NODE` node.
+    pub fn reserve(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+        self.add_with_node(base, size, NUMA_NO_NODE, MEMBLOCK_NONE)
+    }
+
+    /// Add a reservation using the pinned `NUMA_NO_NODE` node and explicit flags.
+    pub fn reserve_with_flags(
+        &mut self,
+        base: u64,
+        size: u64,
+        flags: u32,
+    ) -> Result<(), MemblockError> {
+        self.add_with_node(base, size, NUMA_NO_NODE, flags)
+    }
+
+    /// Add `[base, base + size)` with explicit flags and the legacy `nid=0`.
+    /// This preserves the old single-node API; use [`RegionList::add_with_node`]
+    /// for the pinned node-aware operation.
+    pub fn add_with_flags(
+        &mut self,
+        base: u64,
+        size: u64,
+        flags: u32,
+    ) -> Result<(), MemblockError> {
+        self.add_with_node(base, size, 0, flags)
+    }
+
+    /// Mirror `memblock_add_range`/`__memblock_reserve` with an explicit node.
+    pub fn add_with_node(
+        &mut self,
+        base: u64,
+        size: u64,
+        nid: i32,
+        flags: u32,
+    ) -> Result<(), MemblockError> {
+        let list = core::ptr::addr_of_mut!(*self);
+        // SAFETY: the raw pointer is derived from this exclusive borrow. The
+        // wrapper does not use `self` again; raw growth retries use short
+        // reborrows which end before every callback.
+        unsafe { add_range_raw(list, base, size, nid, flags) }
     }
 
     /// One read-only (`insert == false`) or mutating (`insert == true`)
     /// pass of `memblock_add_range`'s gap insertion.  The first pass counts
     /// the required regions without changing the list; the second pass uses
     /// the same index transitions as the pinned loop.
-    fn add_range_pass(&mut self, obase: u64, end: u64, flags: u32, insert: bool) -> usize {
+    fn add_range_pass(
+        &mut self,
+        obase: u64,
+        end: u64,
+        nid: i32,
+        flags: u32,
+        insert: bool,
+    ) -> usize {
         let mut base = obase;
         let mut nr_new = 0usize;
         let mut idx = 0usize;
@@ -483,7 +549,7 @@ impl RegionList {
             if rbase > base {
                 nr_new += 1;
                 if insert {
-                    self.insert_region(idx, base, rbase - base, flags, 0);
+                    self.insert_region(idx, base, rbase - base, flags, nid);
                     // Skip the old region shifted by the insertion, just as
                     // the pinned `idx++` in memblock_insert_region does.
                     idx += 1;
@@ -495,7 +561,7 @@ impl RegionList {
         if base < end {
             nr_new += 1;
             if insert {
-                self.insert_region(idx, base, end - base, flags, 0);
+                self.insert_region(idx, base, end - base, flags, nid);
             }
         }
         nr_new
@@ -538,7 +604,7 @@ impl RegionList {
                 j += 1;
             }
             if cnt == 1 {
-                regions[0] = Region::new(0, 0);
+                regions[0] = Region::with_node(0, 0, MEMBLOCK_NONE, MAX_NUMNODES);
             }
         }
         self.cnt = cnt - 1;
@@ -548,9 +614,21 @@ impl RegionList {
     /// insertion pass has already removed overlaps, so no union of differently
     /// flagged coverage is permitted here.
     fn merge_compatible(&mut self) {
+        let end = self.cnt;
+        self.merge_compatible_range(0, end);
+    }
+
+    /// Port of `memblock_merge_regions` over the supplied isolated span. The
+    /// preceding region is included when `start_rgn` is nonzero, exactly as in
+    /// the pinned `start_rgn - 1` scan; `end_rgn` is the first excluded index.
+    fn merge_compatible_range(&mut self, start_rgn: usize, end_rgn: usize) {
+        if self.cnt == 0 {
+            return;
+        }
         let mut cnt = self.cnt;
-        let mut i = 0usize;
-        while i + 1 < cnt {
+        let mut i = if start_rgn == 0 { 0 } else { start_rgn - 1 };
+        let mut end = end_rgn.min(cnt - 1);
+        while i < end {
             let current = self.get(i).expect("region index within list");
             let next = self.get(i + 1).expect("region index within list");
             if current.end() == next.base && current.flags == next.flags && current.nid == next.nid
@@ -565,6 +643,7 @@ impl RegionList {
                     }
                 }
                 cnt -= 1;
+                end -= 1;
             } else {
                 i += 1;
             }
@@ -572,30 +651,14 @@ impl RegionList {
         self.cnt = cnt;
     }
 
-    /// Add a range with explicit memblock flags. Existing regions keep their
-    /// flags and coverage; only uncovered gap portions are inserted. A grower
-    /// is called with the original capped range whenever more capacity is
-    /// required, and the operation is retried after publication.
-    pub fn add_with_flags(
-        &mut self,
-        base: u64,
-        size: u64,
-        flags: u32,
-    ) -> Result<(), MemblockError> {
-        let list = core::ptr::addr_of_mut!(*self);
-        // SAFETY: the raw pointer is derived from this exclusive borrow. The
-        // wrapper does not use `self` again; raw growth retries use short
-        // reborrows which end before every callback.
-        unsafe { add_range_raw(list, base, size, flags) }
-    }
-
-    /// Bounded form of `add_with_flags`: the first pass is read-only and the
+    /// Bounded form of `add_with_node`: the first pass is read-only and the
     /// capacity failure is atomic. The public wrapper retries after a grower
     /// replaces the array.
     fn add_with_flags_bounded(
         &mut self,
         base: u64,
         size: u64,
+        nid: i32,
         flags: u32,
     ) -> Result<(), MemblockError> {
         if size == 0 {
@@ -609,19 +672,19 @@ impl RegionList {
         if self.cnt == 0 {
             // memblock_add_range's empty-array special case assigns the
             // total rather than adding to a potentially stale old value.
-            self.regions_mut()[0] = Region::with_flags(base, size, flags);
+            self.regions_mut()[0] = Region::with_node(base, size, flags, nid);
             self.cnt = 1;
             self.total_size = size;
             return Ok(());
         }
-        let nr_new = self.add_range_pass(base, end, flags, false);
+        let nr_new = self.add_range_pass(base, end, nid, flags, false);
         if nr_new == 0 {
             return Ok(());
         }
         if self.cnt + nr_new > self.max() {
             return Err(MemblockError::NoRoom);
         }
-        let inserted = self.add_range_pass(base, end, flags, true);
+        let inserted = self.add_range_pass(base, end, nid, flags, true);
         debug_assert_eq!(inserted, nr_new);
         self.merge_compatible();
         Ok(())
@@ -637,53 +700,19 @@ impl RegionList {
         unsafe { remove_range_raw(list, base, size) }
     }
 
-    /// Excise `[base, base + size)` — faithful two-phase port of the
-    /// baseline `memblock_remove_range` (memblock.c:872-885):
-    ///
-    /// Phase 1 = `memblock_isolate_range` (memblock.c:812-870): each
-    /// region straddling the excision is split at the boundaries — the
-    /// from-below branch (:839-847) inserts the lower half at `idx` and
-    /// re-processes the upper half (the baseline's `insert_region` +
-    /// loop-step flow); the from-above branch (:849-857) inserts the
-    /// bottom half at `idx` and RE-PROCESSES the same `idx` (the
-    /// baseline's `insert_region(type, idx--, ...)` + loop-step dance),
-    /// which lands on the now-contained bottom half (recorded) and then
-    /// breaks on the top half (`rbase >= end`, :834-835). Fully-
-    /// contained regions are recorded as the `[start_rgn, end_rgn)`
-    /// span (:859-863).
-    ///
-    /// Phase 2 = the descending `memblock_remove_region` loop
-    /// (memblock.c:882-883 → :364-379): each removal shifts left
-    /// (memmove-left — write slot < read slot, in-place safe by
-    /// construction).
-    ///
-    /// **DEFECT FOUND + FIXED 2026-12-17 by the M-B.7c differential**:
-    /// the original single-pass write-index reconstruction CLOBBERED
-    /// unread slots when a region split into two fragments and `w`
-    /// caught up to `r` (scenario `hard-initrd-in-64k` caught it: three
-    /// identical fragments instead of the correct excision result). The
-    /// two-phase port is in-place safe by construction (right-shift
-    /// insertion in phase 1, left-shift removal in phase 2) and mirrors
-    /// the baseline's mechanics.
-    ///
-    /// Recorded slice simplifications: (a) the empty-list
-    /// `WARN_ON(total_size != 0)` corruption check of remove_region
-    /// :373-374 is not emitted; the incremental field is retained instead,
-    /// including the partial-trim discrepancy described by `trim_memory`;
-    /// (b) the empty-array reset of remove_region (:375-378: regions[0]
-    /// = {0,0} + node MAX_NUMNODES) is reduced to the address/size/flags
-    /// reset needed by the safe representation;
-    /// (c) capacity: the baseline pre-reserves room via
-    /// `memblock_double_array` (:826-828); the bounded pass checks `cnt + 2`
-    /// before isolation, and the public wrapper invokes the installed grower
-    /// before retrying.
-    fn remove_bounded(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+    /// Isolate `[base, base + size)` into disjoint regions and return the
+    /// first included and first excluded region indices. This is the shared
+    /// `memblock_isolate_range` operation used by both removal and node
+    /// reassignment (memblock.c:812-870). Boundary-crossing regions are split
+    /// at the requested boundaries; the capacity precheck happens before any
+    /// mutation, making a `NoRoom` retry atomic.
+    fn isolate_bounded(&mut self, base: u64, size: u64) -> Result<(usize, usize), MemblockError> {
         if size == 0 || self.cnt == 0 {
-            return Ok(());
+            return Ok((0, 0));
         }
         let size = Self::cap_size(base, size);
         if size == 0 {
-            return Ok(());
+            return Ok((0, 0));
         }
         // memblock_isolate_range reserves room for two fragments before it
         // changes any region. This makes a capacity failure retry-atomic.
@@ -691,8 +720,6 @@ impl RegionList {
             return Err(MemblockError::NoRoom);
         }
         let end = base.wrapping_add(size);
-
-        // --- phase 1: isolate (memblock_isolate_range port) ---
         let mut idx: i64 = 0;
         let mut start_rgn: i64 = 0;
         let mut end_rgn: i64 = 0;
@@ -733,13 +760,41 @@ impl RegionList {
                 idx += 1;
             }
         }
+        Ok((start_rgn as usize, end_rgn as usize))
+    }
 
-        // --- phase 2: remove the recorded span, descending ---
-        let mut i = end_rgn - 1;
-        while i >= start_rgn {
+    /// Excise the isolated span in descending order, mirroring
+    /// `memblock_remove_range` (memblock.c:872-885). The two-phase in-place
+    /// port avoids the former split-clobber defect. Empty-array reset preserves
+    /// the pinned `MAX_NUMNODES` identity; incremental `total_size` semantics,
+    /// including the partial-trim discrepancy, are retained.
+    fn remove_bounded(&mut self, base: u64, size: u64) -> Result<(), MemblockError> {
+        let (start_rgn, end_rgn) = self.isolate_bounded(base, size)?;
+        // Phase 2: remove the recorded span, descending.
+        let mut i = end_rgn as i64 - 1;
+        while i >= start_rgn as i64 {
             self.remove_region_at(i as usize);
             i -= 1;
         }
+        Ok(())
+    }
+
+    /// Assign `nid` to the regions covered by `[base, base + size)`, splitting
+    /// boundary-crossing regions first and merging compatible neighbors after.
+    /// This mirrors `memblock_set_node` (memblock.c:1477-1505).
+    pub fn set_node(&mut self, base: u64, size: u64, nid: i32) -> Result<(), MemblockError> {
+        let list = core::ptr::addr_of_mut!(*self);
+        // SAFETY: same raw-pointer provenance and short-reborrow discipline as
+        // `add_with_node`; no reference is retained across the grower.
+        unsafe { set_node_range_raw(list, base, size, nid) }
+    }
+
+    fn set_node_bounded(&mut self, base: u64, size: u64, nid: i32) -> Result<(), MemblockError> {
+        let (start_rgn, end_rgn) = self.isolate_bounded(base, size)?;
+        for index in start_rgn..end_rgn {
+            self.regions_mut()[index].nid = nid;
+        }
+        self.merge_compatible_range(start_rgn, end_rgn);
         Ok(())
     }
 
@@ -821,6 +876,7 @@ pub(crate) unsafe fn add_range_raw(
     list: *mut RegionList,
     base: u64,
     size: u64,
+    nid: i32,
     flags: u32,
 ) -> Result<(), MemblockError> {
     if size == 0 {
@@ -831,7 +887,7 @@ pub(crate) unsafe fn add_range_raw(
         return Ok(());
     }
     loop {
-        let result = unsafe { (*list).add_with_flags_bounded(base, size, flags) };
+        let result = unsafe { (*list).add_with_flags_bounded(base, size, nid, flags) };
         match result {
             Ok(()) => return Ok(()),
             Err(MemblockError::NoRoom) => {
@@ -866,6 +922,42 @@ pub(crate) unsafe fn remove_range_raw(
     }
     loop {
         let result = unsafe { (*list).remove_bounded(base, size) };
+        match result {
+            Ok(()) => return Ok(()),
+            Err(MemblockError::NoRoom) => {
+                let grower = unsafe { (*list).grower };
+                let Some(function) = grower.function else {
+                    return Err(MemblockError::NoRoom);
+                };
+                let old_max = unsafe { (*list).max() };
+                unsafe { function(grower.context, list, base, size) }?;
+                if unsafe { (*list).max() } <= old_max {
+                    return Err(MemblockError::NoRoom);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Retry a bounded node assignment after growth. Isolation is retried from the
+/// original range, so a capacity failure cannot leave a partially relabelled
+/// list; the grower receives the same pending range as the pinned operation.
+pub(crate) unsafe fn set_node_range_raw(
+    list: *mut RegionList,
+    base: u64,
+    size: u64,
+    nid: i32,
+) -> Result<(), MemblockError> {
+    if size == 0 || unsafe { (*list).cnt } == 0 {
+        return Ok(());
+    }
+    let size = RegionList::cap_size(base, size);
+    if size == 0 {
+        return Ok(());
+    }
+    loop {
+        let result = unsafe { (*list).set_node_bounded(base, size, nid) };
         match result {
             Ok(()) => return Ok(()),
             Err(MemblockError::NoRoom) => {

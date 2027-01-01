@@ -82,11 +82,11 @@ evidence = ["tools/oracle/bootparam/", "docs/evidence/ (M-B.5b)"]
 [[unit]]
 id = "crate-memblock"
 upstream = ["mm/memblock.c"]
-symbols = ["memblock_add", "memblock_add_range", "memblock_remove", "memblock_isolate_range", "memblock_double_array", "memblock_reserve", "memblock_free", "memblock_find_in_range", "__next_free_memblock", "memblock_memory_size", "memblock_allocated_pages", "memblock_trim_memory", "memblock_estimated_nr_free_pages"]
+symbols = ["memblock_add", "memblock_add_range", "memblock_set_node", "memblock_remove", "memblock_isolate_range", "memblock_double_array", "memblock_reserve", "memblock_free", "memblock_find_in_range", "__next_free_memblock", "memblock_memory_size", "memblock_allocated_pages", "memblock_trim_memory", "memblock_estimated_nr_free_pages", "memblock_start_of_DRAM", "memblock_end_of_DRAM", "memmap_init_reserved_pages"]
 rust = ["rust/mm/memblock/src/"]
 status = "implemented"
 kconfig = ["CONFIG_ARCH_KEEP_MEMBLOCK"]
-evidence = ["docs/evidence/mb5c-trim-oracle-20261217/", "docs/evidence/mb8-reservation-flows-20261217/", "docs/evidence/zone-memmap", "tools/oracle/reservation-flows/", "tools/oracle/zone-memmap/", "tools/oracle/initrd-relocate/", "docs/evidence/smp-locking/memblock-trim-20261231/", "docs/evidence/smp-locking/memblock-region-growth-20261231/", "docs/evidence/smp-locking/memblock-pfn-up-20270101/"]
+evidence = ["docs/evidence/mb5c-trim-oracle-20261217/", "docs/evidence/mb8-reservation-flows-20261217/", "docs/evidence/zone-memmap", "tools/oracle/reservation-flows/", "tools/oracle/zone-memmap/", "tools/oracle/initrd-relocate/", "docs/evidence/smp-locking/memblock-trim-20261231/", "docs/evidence/smp-locking/memblock-region-growth-20261231/", "docs/evidence/smp-locking/memblock-pfn-up-20270101/", "docs/evidence/smp-locking/nproc-node-identity-20270102/final2/"]
 
 [[unit]]
 id = "crate-buddy"

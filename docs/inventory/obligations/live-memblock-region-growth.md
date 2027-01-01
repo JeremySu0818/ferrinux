@@ -34,7 +34,10 @@ extent would be synthetic geometry and is not an accepted fix. The reference
 serial failure-log attempt `10c23bc0e3da` is inconclusive and is not a
 differential pass.
 
-Still open: slab-resident replacement arrays, post-buddy discard, full NUMA
-node assignment, general reservation geometry, the reference serial failure
-diagnostic, and all previously recorded VFS/SMP gates. Do not close those gates
-on the basis of this bounded growth milestone.
+The later `nproc-node-identity-20270102/final2/` milestone adds bounded
+node-aware insertion and the pinned dummy-NUMA/reserved-page relabeling path,
+including growth and nonfatal-error regressions. It does not implement general
+multi-node SRAT assignment. Still open: slab-resident replacement arrays,
+post-buddy discard, general multi-node NUMA assignment, general reservation
+geometry, the reference serial failure diagnostic, and all previously recorded
+VFS/SMP gates. Do not close those gates on the basis of either bounded milestone.

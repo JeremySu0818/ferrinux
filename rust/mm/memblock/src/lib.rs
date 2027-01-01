@@ -13,9 +13,9 @@
 //! - [`region`] — the sorted/disjoint/minimal region list (`memblock_add_range`
 //!   memblock.c:610-714, `memblock_remove_range`, `__next_mem_pfn_range`
 //!   page accounting memblock.c:1446-1472) and its page/intersection
-//!   queries. Recorded out-of-slice simplifications (NUMA assignment,
-//!   movable-node, region flags) are enumerated in that module's doc with
-//!   citations.
+//!   queries. Recorded out-of-slice simplifications (general multi-node SRAT
+//!   parsing and movable-node policy) are enumerated in that module's doc with
+//!   citations; node-aware insertion and `set_node` are implemented here.
 //! - [`alloc`] — the allocation subset `relocate_initrd` exercises (M-B.7,
 //!   design §3.6): `__next_mem_range_rev` free-range iterator,
 //!   `__memblock_find_range_top_down` search, `memblock_alloc_range_nid`
@@ -40,8 +40,9 @@ pub mod region;
 use e820::{E820Entry, E820_TYPE_RAM, E820_TYPE_SOFT_RESERVED};
 pub use region::{
     pfn_down, pfn_up, MemblockError, Region, RegionGrowFn, RegionGrower, RegionList,
-    RegionListKind, MEMBLOCK_ALLOC_ANYWHERE, MEMBLOCK_MAX_REGIONS, MEMBLOCK_NONE,
-    MEMBLOCK_RSRV_HUGETLB, MEMBLOCK_RSRV_KERN, MEMBLOCK_RSRV_NOINIT, PAGE_SHIFT, PAGE_SIZE,
+    RegionListKind, MAX_NUMNODES, MEMBLOCK_ALLOC_ANYWHERE, MEMBLOCK_MAX_REGIONS, MEMBLOCK_NONE,
+    MEMBLOCK_RSRV_HUGETLB, MEMBLOCK_RSRV_KERN, MEMBLOCK_RSRV_NOINIT, NUMA_NO_NODE, PAGE_SHIFT,
+    PAGE_SIZE,
 };
 
 /// `memblock_estimated_nr_free_pages` (mm/memblock.c:1959-1963).  This is a
@@ -100,12 +101,12 @@ pub fn ingest_e820_table(
         let _end = e.addr.wrapping_add(e.size);
 
         if e.r#type == E820_TYPE_SOFT_RESERVED {
-            reserved.add(e.addr, e.size)?;
+            reserved.reserve(e.addr, e.size)?;
         }
         if e.r#type != E820_TYPE_RAM {
             continue;
         }
-        memory.add(e.addr, e.size)?;
+        memory.add_memory(e.addr, e.size)?;
         added += 1;
     }
     memory.trim_memory(PAGE_SIZE);

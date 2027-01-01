@@ -7,7 +7,7 @@
 //! bridge and the exact golden `-m 2048` physpages derivation (524157).
 
 use memblock::{
-    ingest_e820_table, pfn_down, pfn_up, Region, RegionList, MEMBLOCK_MAX_REGIONS,
+    ingest_e820_table, pfn_down, pfn_up, Region, RegionList, MEMBLOCK_MAX_REGIONS, NUMA_NO_NODE,
 };
 
 /// Independent coverage oracle: a region list covers byte `p` iff `p` lies
@@ -291,7 +291,10 @@ fn ingest_e820_types() {
     assert_eq!(memory.page_count(), 524157);
     // SOFT_RESERVED reserved
     assert_eq!(reserved.cnt(), 1);
-    assert_eq!(reserved.get(0), Some(Region::new(0xe0000, 0x1000)));
+    assert_eq!(
+        reserved.get(0),
+        Some(Region::with_node(0xe0000, 0x1000, 0, NUMA_NO_NODE))
+    );
     // SOFT_RESERVED must NOT be in memory
     assert!(!covers(&memory, 0xe0000));
 }

@@ -13,8 +13,8 @@
 //!   `(max(m_start, r_start), min(m_end, r_end))`, and the advance rule
 //!   `if (m_start >= r_start) idx_a--; else idx_b--;`. The yielded sequence
 //!   is the free ranges (memory minus reserved) in descending order.
-//!   `should_skip_region` (memblock.c:1207-1246) never skips in the slice
-//!   (single node; `numa_valid_node(NUMA_NO_NODE)` false; no hotplug).
+//!   `should_skip_region` (memblock.c:1207-1246) never skips for this
+//!   `NUMA_NO_NODE` call shape (all nodes; no hotplug model).
 //! - [`find_range_top_down`] mirrors `__memblock_find_range_top_down`
 //!   (memblock.c:269-291): clamp this_start/this_end to [start, end];
 //!   `if (this_end < size) continue;` (faithful: the C compares the CLAMPED
@@ -41,7 +41,8 @@
 //!   NOT modeled (no unwinder in the slice; the branch is unreachable from
 //!   relocate_initrd, which passes PAGE_SIZE — recorded); on found,
 //!   `__memblock_reserve(found, size, NUMA_NO_NODE, MEMBLOCK_RSRV_KERN)`
-//!   (:1587 → :1007-1016) = [`RegionList::add`] on the reserved list; a
+//!   (:1587 → :1007-1016) = [`RegionList::reserve_with_flags`] on the reserved
+//!   list; a
 //!   failed reserve (NoRoom) falls through the NUMA fallback (skipped:
 //!   `numa_valid_node(NUMA_NO_NODE)` false, :1590-1596) and the MIRROR
 //!   retry (skipped: flags == MEMBLOCK_NONE, :1598-1603) and returns 0 —
@@ -60,7 +61,8 @@
 //!
 //! Recorded out-of-slice (design §3.6): bottom-up search + the ascending
 //! `__next_mem_range` twin (unreachable in the kernel proper — bottom_up is
-//! never set), NUMA/movable-node, MEMBLOCK_MIRROR/KHO flags, the
+//! never set), general multi-node SRAT parsing and movable-node policy,
+//! MEMBLOCK_MIRROR/KHO flags, the
 //! current_limit sentinel pump-up, the slab-resident replacement-array path,
 //! kmemleak, accept_memory (SEV/TDX), dump_stack in the !align branch, the
 //! post-buddy phys_free
@@ -248,8 +250,15 @@ pub unsafe fn double_array(request: DoubleArrayRequest) -> Result<(), MemblockEr
         }
     }
 
-    let reserve_result =
-        unsafe { add_range_raw(reserved, address, new_alloc_size, crate::MEMBLOCK_RSRV_KERN) };
+    let reserve_result = unsafe {
+        add_range_raw(
+            reserved,
+            address,
+            new_alloc_size,
+            crate::NUMA_NO_NODE,
+            crate::MEMBLOCK_RSRV_KERN,
+        )
+    };
     if let Err(error) = reserve_result {
         return Err(match error {
             MemblockError::ResizeReserveFailed { .. } | MemblockError::ResizeDisabled { .. } => {
@@ -315,8 +324,9 @@ impl<'a> Iterator for FreeRangesRev<'a> {
             };
             let m_start = m.base;
             let m_end = m.end();
-            // should_skip_region (memblock.c:1390): never skips in the slice
-            // (single node, MEMBLOCK_NONE, no hotplug — memblock.c:1207-1246).
+            // should_skip_region (memblock.c:1390): never skips for this
+            // NUMA_NO_NODE/MEMBLOCK_NONE call shape (no hotplug model —
+            // memblock.c:1207-1246).
             //
             // for (; idx_b >= 0; idx_b--)   (memblock.c:1406)
             while self.idx_b >= 0 {
@@ -438,7 +448,7 @@ pub fn alloc_range(
         // (:1007-1016).  Keep the allocation's kernel flag for the later
         // memblock_estimated_nr_free_pages consumer.
         if reserved
-            .add_with_flags(found, size, crate::MEMBLOCK_RSRV_KERN)
+            .reserve_with_flags(found, size, crate::MEMBLOCK_RSRV_KERN)
             .is_ok()
         {
             // memblock.c:1608 memblock_prep_allocation (:1508-1532): kmemleak
@@ -467,6 +477,65 @@ pub fn alloc_range(
 /// recorded).
 pub fn phys_free(reserved: &mut RegionList, base: u64, size: u64) {
     let _ = reserved.remove(base, size);
+}
+
+/// Assign each reserved range the node of its containing memory region, as the
+/// first half of `memmap_init_reserved_pages` (memblock.c:2397-2426). The
+/// reserved array may grow during `set_node`; repeat the complete memory walk
+/// when its capacity changes, matching the pinned `max_reserved` protocol.
+/// Nonfatal per-region errors are retained and reported after the walk, since
+/// the pinned caller ignores each return and continues. Page marking and
+/// NOMAP-specific handling remain with the caller.
+pub fn assign_reserved_nodes_from_memory(
+    memory: &RegionList,
+    reserved: &mut RegionList,
+) -> Result<(), MemblockError> {
+    let mut first_error = None;
+    loop {
+        let max_reserved = reserved.max();
+        let mut index = 0usize;
+        while index < memory.cnt() {
+            let region = memory.get(index).expect("memory region index");
+            if let Err(error) = reserved.set_node(region.base, region.size, region.nid) {
+                match error {
+                    MemblockError::NoRoom | MemblockError::ResizeFailed { .. } => {
+                        // memmap_init_reserved_pages ignores each set_node
+                        // return and continues the complete memory walk. Keep
+                        // the first nonfatal error for the caller to report.
+                        if first_error.is_none() {
+                            first_error = Some(error);
+                        }
+                    }
+                    _ => return Err(error),
+                }
+            }
+            index += 1;
+        }
+        if max_reserved == reserved.max() {
+            return match first_error {
+                Some(error) => Err(error),
+                None => Ok(()),
+            };
+        }
+    }
+}
+
+/// `memblock_start_of_DRAM` and `memblock_end_of_DRAM` (memblock.c:1966-1975).
+/// The list is sorted, so the first region supplies the low bound and the last
+/// region supplies the high bound. Empty lists return `(0, 0)` as a safe
+/// host-model boundary; the pinned NUMA caller requires a nonempty DRAM map,
+/// which is the fixed-boot precondition.
+pub fn dram_bounds(memory: &RegionList) -> (u64, u64) {
+    let start = memory.get(0).map(|region| region.base).unwrap_or(0);
+    let end = if memory.cnt() == 0 {
+        0
+    } else {
+        memory
+            .get(memory.cnt() - 1)
+            .expect("last DRAM region")
+            .end()
+    };
+    (start, end)
 }
 
 /// Highest region end (exclusive) in `list`; 0 when empty. The payload's

@@ -4,9 +4,13 @@
 //! handling are the production `memblock` implementation.
 
 use core::ffi::c_void;
-use memblock::alloc::{alloc_range, double_array, phys_free, DoubleArrayRequest, RegionArrayAlloc};
+use memblock::alloc::{
+    alloc_range, assign_reserved_nodes_from_memory, double_array, phys_free, DoubleArrayRequest,
+    RegionArrayAlloc,
+};
 use memblock::{
     MemblockError, Region, RegionList, RegionListKind, MEMBLOCK_NONE, MEMBLOCK_RSRV_KERN,
+    NUMA_NO_NODE,
 };
 use std::boxed::Box;
 use std::vec::Vec;
@@ -276,10 +280,94 @@ fn memory_array_growth_reserves_the_replacement_in_reserved_list() {
     // Top-down placement in [0x1000000,0x1200000), with an 8 KiB array.
     assert_eq!(
         fixture.reserved.get(0),
-        Some(Region::with_flags(0x11fe000, 0x2000, MEMBLOCK_RSRV_KERN))
+        Some(Region::with_node(
+            0x11fe000,
+            0x2000,
+            MEMBLOCK_RSRV_KERN,
+            NUMA_NO_NODE,
+        ))
     );
     assert_minimal(&fixture.memory);
     assert_minimal(&fixture.reserved);
+}
+
+#[test]
+fn node_assignment_grows_before_isolation_and_preserves_accounting() {
+    let mut fixture = Fixture::filled_reserved();
+    let target = fixture.reserved.get(10).unwrap();
+    fixture.prepare_write();
+    fixture
+        .reserved
+        .set_node(target.base + 0x40, 0x40, 1)
+        .unwrap();
+
+    assert!(fixture.reserved.max() >= 256);
+    assert!(fixture.reserved.iter().any(|region| {
+        region.base == target.base + 0x40 && region.size == 0x40 && region.nid == 1
+    }));
+    assert_eq!(
+        fixture.reserved.total_size(),
+        fixture
+            .reserved
+            .iter()
+            .map(|region| region.size)
+            .sum::<u64>()
+    );
+    assert_minimal(&fixture.reserved);
+}
+
+#[test]
+fn node_assignment_growth_failure_is_atomic() {
+    let mut fixture = Fixture::filled_reserved();
+    let target = fixture.reserved.get(10).unwrap();
+    fixture.prepare_write();
+    let before: Vec<Region> = fixture.reserved.iter().copied().collect();
+    let total = fixture.reserved.total_size();
+    fixture.state.fail_allocation = true;
+
+    let result = fixture.reserved.set_node(target.base + 0x40, 0x40, 1);
+    assert!(matches!(
+        result,
+        Err(MemblockError::ResizeFailed {
+            kind: RegionListKind::Reserved,
+            ..
+        })
+    ));
+    assert_eq!(fixture.reserved.max(), 128);
+    assert_eq!(fixture.reserved.total_size(), total);
+    assert_eq!(fixture.reserved.iter().copied().collect::<Vec<_>>(), before);
+}
+
+#[test]
+fn reserved_node_assignment_continues_after_nonfatal_growth_failure() {
+    let reserved: Vec<(u64, u64, u32)> = (0..128u64)
+        .map(|index| (0x100000 + index * 0x1000, 0x100, MEMBLOCK_RSRV_KERN))
+        .collect();
+    let mut fixture = Fixture::build(
+        &[
+            (0x100000, 0x1000, MEMBLOCK_NONE),
+            (0x200000, 0x20000, MEMBLOCK_NONE),
+            (0x300000, 0x20000, MEMBLOCK_NONE),
+        ],
+        &reserved,
+    );
+    fixture.prepare_write();
+    fixture.memory.set_node(0x100000, 0x1000, 1).unwrap();
+    fixture.prepare_read();
+    fixture.state.fail_allocation = true;
+    let result = assign_reserved_nodes_from_memory(&fixture.memory, &mut fixture.reserved);
+    assert!(matches!(
+        result,
+        Err(MemblockError::ResizeFailed {
+            kind: RegionListKind::Reserved,
+            ..
+        })
+    ));
+    assert!(fixture.state.grow_calls >= 2);
+    assert!(fixture
+        .reserved
+        .iter()
+        .any(|region| region.base == 0x100000 && region.nid == 1));
 }
 
 #[test]

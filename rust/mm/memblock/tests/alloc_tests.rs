@@ -11,10 +11,10 @@
 //! evidence; these tests pin the transcription.
 
 use memblock::alloc::{
-    alloc_range, find_in_range_node, find_range_top_down, highest_region_end, phys_free,
-    range_is_mapped_model, FreeRangesRev, SMP_CACHE_BYTES,
+    alloc_range, dram_bounds, find_in_range_node, find_range_top_down, highest_region_end,
+    phys_free, range_is_mapped_model, FreeRangesRev, SMP_CACHE_BYTES,
 };
-use memblock::{Region, RegionList, MEMBLOCK_RSRV_KERN};
+use memblock::{Region, RegionList, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE};
 
 /// Golden `-m 2048` memory geometry (design §3.5): regions
 /// [(0x1000, 0x9fc00), (0x100000, 0x7ffdf000)] as (start, END) pairs;
@@ -286,9 +286,9 @@ fn alloc_range_top_down_sequence_and_reserve() {
     let a2 = alloc_range(&mem, &mut res, 0x1000, 0x1000, 0, end);
     assert_eq!(a2, 0x7ffdd000);
     assert_eq!(res.cnt(), 3); // 64K-low + image + MERGED top pair
-    assert!(res
-        .iter()
-        .any(|r| *r == Region::with_flags(0x7ffdd000, 0x2000, MEMBLOCK_RSRV_KERN)));
+    assert!(res.iter().any(|r| {
+        *r == Region::with_node(0x7ffdd000, 0x2000, MEMBLOCK_RSRV_KERN, NUMA_NO_NODE)
+    }));
 }
 
 #[test]
@@ -420,6 +420,12 @@ fn highest_region_end_model_bound() {
     assert_eq!(highest_region_end(&golden_memory()), 0x7ffdf000);
     assert_eq!(highest_region_end(&RegionList::new()), 0);
 }
+#[test]
+fn dram_bounds_use_the_first_and_last_regions() {
+    assert_eq!(dram_bounds(&golden_memory()), (0x1000, 0x7ffdf000));
+    assert_eq!(dram_bounds(&RegionList::new()), (0, 0));
+}
+
 #[test]
 fn phys_free_returns_the_extent_to_free_space() {
     // F.1 (2026-12-19) — the payload's managed-count identity gate

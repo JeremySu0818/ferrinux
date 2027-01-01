@@ -4780,7 +4780,22 @@ fn f_memblock_add_reserved(
     flags: u32,
 ) -> Result<(), memblock::MemblockError> {
     f_memblock_prepare_read(memory, reserved);
-    reserved.add_with_flags(base, size, flags)
+    reserved.reserve_with_flags(base, size, flags)
+}
+
+fn f_memblock_set_node(
+    memory: &mut memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    kind: memblock::RegionListKind,
+    base: u64,
+    size: u64,
+    nid: i32,
+) -> Result<(), memblock::MemblockError> {
+    f_memblock_prepare_write(memory, reserved);
+    match kind {
+        memblock::RegionListKind::Memory => memory.set_node(base, size, nid),
+        memblock::RegionListKind::Reserved => reserved.set_node(base, size, nid),
+    }
 }
 
 fn f_memblock_phys_free(
@@ -7024,9 +7039,25 @@ fn mb9_emit_unavailable(
 /// assignment, numa.c:130).
 fn mb9_numa_fallback_prints(
     max_pfn: u64,
-    memory: &memblock::RegionList,
+    memory: &mut memblock::RegionList,
     reserved: &mut memblock::RegionList,
 ) {
+    // numa_memblks_init first clears both lists to NUMA_NO_NODE before the
+    // dummy init callback. This is a real node reassignment, not a display
+    // model: later reservation merging and consumers observe these identities.
+    // Its WARN_ON callers continue after a nonfatal isolation error; the
+    // existing resize-error path remains loud and preserves fatal failures.
+    for kind in [
+        memblock::RegionListKind::Memory,
+        memblock::RegionListKind::Reserved,
+    ] {
+        if let Err(error) =
+            f_memblock_set_node(memory, reserved, kind, 0, u64::MAX, memblock::NUMA_NO_NODE)
+        {
+            f_memblock_resize_error(error);
+        }
+    }
+
     record(|co| co.bytes(b"No NUMA configuration found"));
     record(|co| {
         co.bytes(b"Faking a node at [mem ");
@@ -7035,6 +7066,30 @@ fn mb9_numa_fallback_prints(
         co.hash018llx((max_pfn << 12).wrapping_sub(1));
         co.bytes(b"]");
     });
+
+    // numa_cleanup_meminfo trims the dummy block to the actual DRAM bounds;
+    // numa_register_meminfo then assigns node 0 to memory, and
+    // numa_clear_kernel_node_hotplug assigns the same cleaned block to the
+    // reserved list. Keep the pinned memory-before-reserved order. The fixed
+    // q35 fallback has one overlapping dummy block; multi-node SRAT parsing
+    // remains a separate obligation.
+    let (dram_start, dram_end) = memblock::alloc::dram_bounds(&*memory);
+    let dummy_end = max_pfn.wrapping_shl(12);
+    let node_end = dummy_end.min(dram_end);
+    let node_size = node_end.saturating_sub(dram_start);
+    if node_size != 0 {
+        for kind in [
+            memblock::RegionListKind::Memory,
+            memblock::RegionListKind::Reserved,
+        ] {
+            if let Err(error) =
+                f_memblock_set_node(memory, reserved, kind, dram_start, node_size, 0)
+            {
+                f_memblock_resize_error(error);
+            }
+        }
+    }
+
     // alloc_node_data(0) (mm/numa.c:13-33, via
     // numa_register_nodes arch/x86/mm/numa.c:126):
     // allocate the pgdat through the live memblock
@@ -7046,8 +7101,8 @@ fn mb9_numa_fallback_prints(
     // The print comes from the ACTUAL allocation;
     // failure is the C panic path.
     const ND_SIZE: u64 = 0x3980;
-    let bound = memblock::alloc::highest_region_end(memory);
-    let nd_pa = f_memblock_alloc_range(memory, reserved, ND_SIZE, 64, 0, bound);
+    let bound = memblock::alloc::highest_region_end(&*memory);
+    let nd_pa = f_memblock_alloc_range(&*memory, reserved, ND_SIZE, 64, 0, bound);
     if nd_pa == 0 {
         panic_model_numa(b"alloc-node-data", ND_SIZE);
     }
@@ -37245,7 +37300,7 @@ fn mb20_vmalloc_free_space() {
 
 fn mb11_buddy_free_path(
     memory: &memblock::RegionList,
-    reserved: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
     max_low_pfn: u64,
     zone_model: &Mb9ZoneModel,
 ) {
@@ -37289,7 +37344,15 @@ fn mb11_buddy_free_path(
         // tables, the per-cpu chunk and the HASH tables alongside the
         // early reservations (the pfn_up tail-page bound:
         // memmap_init_reserved_range [PFN_DOWN, PFN_UP) ∩ valid).
-        if let Err(err) = obj_model.memmap_init_reserved_pages(reserved, max_low_pfn) {
+        // The first half of memmap_init_reserved_pages assigns each memory
+        // region's node to the corresponding reserved range. It repeats the
+        // walk if reserved-array growth publishes a new capacity; the page
+        // marking walk below remains the second half's consumer.
+        f_memblock_prepare_read(memory, reserved);
+        if let Err(error) = memblock::alloc::assign_reserved_nodes_from_memory(memory, reserved) {
+            f_memblock_resize_error(error);
+        }
+        if let Err(err) = obj_model.memmap_init_reserved_pages(&*reserved, max_low_pfn) {
             panic_model_buddy_obj_fail(b"memmap_init_reserved", err);
         }
         // The F.3c STATE GATE (the functional verification of the
