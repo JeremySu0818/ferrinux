@@ -193,6 +193,9 @@ pub struct MpIoapic {
     /// (io_apic.c:2245) — the domain-object state the golden family
     /// carries from setup_IO_APIC onward.
     pub irqdomain_created: bool,
+    /// `ioapics[i].iomem_res`: the live resource RID allocated by
+    /// `ioapic_setup_resources`, or `resource::NIL` before that producer.
+    pub iomem_res: resource::Rid,
 }
 
 /// One MP interrupt entry — `struct mpc_config_interrupt` as built by
@@ -374,6 +377,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
                 apicver: 0,
                 domain_legacy: false,
                 irqdomain_created: false,
+                iomem_res: resource::NIL,
             }; NIO],
             nr_ioapics: 0,
             gsi_top: 0,
@@ -499,6 +503,7 @@ impl<const NIO: usize, const NIR: usize> MpTables<NIO, NIR> {
             // LEGACY domain cfg (ioapic_domain_cfg in acpi/boot.c).
             domain_legacy: true,
             irqdomain_created: false,
+            iomem_res: resource::NIL,
         };
         if gsi_end >= self.gsi_top {
             self.gsi_top = gsi_end + 1; // :2749-2750

@@ -1,0 +1,75 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10c0f30
+PANIC_PCI rip=0x10c0f30 return=0x10c8545 ndev=6 fixups=2 nprints=20
+DEV_ORDER [0, 1, 2, 3, 4, 5]
+DEV 0 devfn=0x0 hdr=0x0 added=0x1 did=0x2d
+MODEL 45 used=0x1 bus=0x119f5d0
+DEV 1 devfn=0x8 hdr=0x0 added=0x1 did=0x2e
+MODEL 46 used=0x1 bus=0x119f5d0
+DEV 2 devfn=0x10 hdr=0x0 added=0x1 did=0x2f
+MODEL 47 used=0x1 bus=0x119f5d0
+DEV 3 devfn=0xf8 hdr=0x0 added=0x1 did=0x30
+MODEL 48 used=0x1 bus=0x119f5d0
+DEV 4 devfn=0xfa hdr=0x0 added=0x1 did=0x31
+MODEL 49 used=0x1 bus=0x119f5d0
+DEV 5 devfn=0xfb hdr=0x0 added=0x1 did=0x32
+MODEL 50 used=0x1 bus=0x119f5d0
+RES root-mem32 addr=0x11ba830 flags=0x200200 parent=0x1 sibling=0x11 child=0xffffffff
+RES root-mem-low addr=0x11ba870 flags=0x200200 parent=0x1 sibling=0x109 child=0x14
+RES root-mem-high addr=0x11ba8b0 flags=0x200200 parent=0x1 sibling=0xffffffff child=0xffffffff
+RES video-bar0 addr=0x11ba930 flags=0x42200 parent=0x11 sibling=0x1b child=0xffffffff
+RES video-bar2 addr=0x11ba970 flags=0x40200 parent=0x11 sibling=0x1e child=0xffffffff
+RES e1000-bar0 addr=0x11ba9f0 flags=0x40200 parent=0x11 sibling=0x18 child=0xffffffff
+RES e1000-bar1 addr=0x11baa30 flags=0x40200 parent=0x11 sibling=0x1a child=0xffffffff
+RES e1000-bar2 addr=0x11baa70 flags=0x40100 parent=0xe sibling=0x1d child=0xffffffff
+RES e1000-bar3 addr=0x11baab0 flags=0x40200 parent=0x11 sibling=0x15 child=0xffffffff
+RES e1000-rom addr=0x11baaf0 flags=0x46200 parent=0x11 sibling=0x17 child=0xffffffff
+RES ich-quirk0 addr=0x11bab30 flags=0x100 parent=0xd sibling=0x1f child=0xffffffff
+RES ahci-bar4 addr=0x11bab70 flags=0x40100 parent=0xe sibling=0xffffffff child=0xffffffff
+RES ahci-bar5 addr=0x11babb0 flags=0x40200 parent=0x11 sibling=0xffffffff child=0xffffffff
+RES smbus-bar4 addr=0x11babf0 flags=0x40100 parent=0xd sibling=0xffffffff child=0xffffffff
+RES video-bar0 addr=0x11bf5d0 flags=0x0 parent=0x3030303000050c0d sibling=0x302e31303a30303a child=0x2052414200000000
+RES video-bar2 addr=0x11bf618 flags=0x0 parent=0x3030303000030c0d sibling=0x302e31303a30303a child=0x4d4f5200000000
+RES e1000-bar0 addr=0x11bf738 flags=0x0 parent=0x3030303000050c0d sibling=0x302e32303a30303a child=0x2052414200000000
+RES e1000-bar1 addr=0x11bf780 flags=0x0 parent=0x3030303000050c0d sibling=0x302e32303a30303a child=0x2052414200000000
+RES e1000-bar2 addr=0x11bf7c8 flags=0x0 parent=0x3030303000050c0d sibling=0x302e32303a30303a child=0x2052414200000000
+RES e1000-bar3 addr=0x11bf810 flags=0x0 parent=0x3030303000030c0d sibling=0x302e32303a30303a child=0x4d4f5200000000
+RES e1000-rom addr=0x11bf858 flags=0x0 parent=0x303a303030300c0e sibling=0x302e32303a30 child=0x0
+RES ich-quirk0 addr=0x11bf918 flags=0x302e6631 parent=0x542f4f4950472f49 sibling=0x4f43 child=0x0
+RES ahci-bar4 addr=0x11bf9c0 flags=0x0 parent=0x3030303000050c0d sibling=0x322e66313a30303a child=0x2052414200000000
+RES ahci-bar5 addr=0x11bfa08 flags=0x0 parent=0x2930808600000c0c sibling=0x303a303030300001 child=0x332e66313a30
+RES smbus-bar4 addr=0x11bfa98 flags=0x0 parent=0xff sibling=0x0 child=0x0
+RES video-bar0 addr=0x11d3e40 flags=0x0 parent=0x0 sibling=0xffffffff child=0x40200
+RES video-bar2 addr=0x11d3e80 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+RES e1000-bar0 addr=0x11d3fd0 flags=0x40200 parent=0xfebbffff sibling=0x18 child=0x40100
+RES e1000-bar1 addr=0x11d3ff0 flags=0x40100 parent=0xc05f sibling=0x19 child=0x40200
+RES e1000-bar2 addr=0x11d4010 flags=0x40200 parent=0xfebd3fff sibling=0x1a child=0x0
+RES e1000-bar3 addr=0x11d4030 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+RES e1000-rom addr=0x11d4090 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+RES ich-quirk0 addr=0x11d4240 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+RES ahci-bar4 addr=0x11d4370 flags=0x40200 parent=0xfebd5fff sibling=0x1e child=0x0
+RES ahci-bar5 addr=0x11d4390 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+RES smbus-bar4 addr=0x11d4500 flags=0x0 parent=0x0 sibling=0xffffffff child=0x0
+rax            0xffffffff          4294967295
+rbx            0x1f                31
+rcx            0x700               1792
+rdx            0xfeb7ffff          4273471487
+rsi            0x7c0               1984
+rdi            0x11b61b0           18571696
+r8             0x0                 0
+r9             0x0                 0
+r10            0x1406850           20998224
+r11            0x0                 0
+r12            0x14e3278           21901944
+r13            0x14                20
+r14            0xffffffff          4294967295
+r15            0x3                 3
+#0  0x00000000010c0f30 in ferrinux_x86_64::panic_model_pci_enum_window ()
+#1  0x00000000010c8545 in ferrinux_x86_64::mb37f_pci_enumeration_window ()
+#2  0x0000000001087f38 in ferrinux_x86_64::mb5c_memory_accounting ()
+#3  0x00000000010eff69 in rust_main ()
+#4  0x0000000001000269 in fill_stack ()
+#5  0x0000000000000000 in ?? ()
+/tmp/opencode/root_window_model_probe.gdb:16: Error in sourced command file:
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

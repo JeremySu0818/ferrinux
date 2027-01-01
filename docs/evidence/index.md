@@ -53,6 +53,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [do-shrink](do-shrink/README.md)
 - [driver-exit](driver-exit/README.md)
 - [driver-init](driver-init/README.md)
+- [e820-resource-array-20270101](e820-resource-array-20270101/README.md)
 - [early-serial-compressed-20270101](early-serial-compressed-20270101/README.md)
 - [early-serial-setup-20270101](early-serial-setup-20270101/README.md)
 - [early-serial-video-20270101](early-serial-video-20270101/README.md)

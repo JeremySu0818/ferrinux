@@ -1,0 +1,11 @@
+# IOAPIC name-length diagnosis for boot f29d433c038d
+
+- Tested image: SHA-256 `adcc08d5e7693ffeac43d2684879e0a7d493a3106e5129cbd6d649088965b56d` (immutable copy `/tmp/opencode/root-window-decoder-image-adcc08d5.bin`).
+- Tested ELF: SHA-256 `3c85c0eac4df7661b9117e85026a7b16a787588120f56cfcf0b47c1f65fb18ab`; initramfs SHA-256 `702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3`.
+- The taken-branch probe (`branch-gdb.log`, SHA-256 `8a79683966e4bdf220fbb3fd01e47c7451eb9c1d4a9884e983316d632ce4126e`) records `TAKEN 0x10ae4fb jne eflags=0x297`, followed by `PANIC_PNP` with return `0x10ba75f`. The instruction follows `ResourceTree::name` and compares its returned length with the formatter's expected length.
+- The focused name-buffer probe (`namecheck-launch.log`, SHA-256 `4e523a6f1dd595fb3fe43625e2818dc7097c670568708a5edddb8fbbed973ea5`; `namecheck-gdb.log`, SHA-256 `15ff4946083888a6da54533cd88ef3e3d00e68330cfd3d3689a0948c03ecc923`) shows `actual_len=8`, `expected_len=9`. The actual bytes are `49 4f 41 50 49 43 20 30`, namely `"IOAPIC 0"`; the expected buffer contains the same string followed by NUL.
+- `apic::ioapic_resources::format_name` returns `n + 1`, including the terminating NUL, and its host tests explicitly pin that extent. `ResourceTree::name` returns the C-string bytes without the terminator (`tree.name_len(first) == 8` in the host tests). The live gate at `kernel-x86-64/src/main.rs:28785-28789` incorrectly compares `tree.name(rid)` with `&name[..name_len]`, including that NUL in the expected length.
+- The live PNP tree itself has the corrected root flags and child census. The earliest remaining mismatch is therefore the IOAPIC endstate name comparison, not a missing PCI/PNP child or a missing IOAPIC resource.
+- Repair the gate to compare the C-string extent (`name_len - 1`) while retaining the formatter's NUL-inclusive API and the full name/`iomem_res` checks. Add a host regression assertion relating `tree.name` to `&expected[..expected_len - 1]`, then rerun the affected and full workspace gates, build a fresh image, and boot it again.
+
+The probe scripts and raw logs are preserved in this directory. This is diagnostic evidence for the failed boot, not a passing gate or a live-parity claim.

@@ -1,0 +1,17 @@
+warning: function `count_corrected` is never used
+  --> /tmp/opencode/check_preorder_current.rs:12:4
+   |
+12 | fn count_corrected(t: &ResourceTree, parent: resource::Rid) -> Option<usize> {
+   |    ^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: 1 warning emitted
+
+
+thread 'main' (3213241) panicked at /tmp/opencode/check_preorder_current.rs:64:9:
+assertion `left == right` failed: seed 0: expected Some(30) actual 20
+  left: Some(30)
+ right: Some(20)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+probe_exit=101

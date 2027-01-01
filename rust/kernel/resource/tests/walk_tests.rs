@@ -129,6 +129,170 @@ fn walk_mem_includes_plain_and_reserved() {
 }
 
 #[test]
+fn matching_preorder_ignores_non_busy_acpi_windows() {
+    let mut t = ResourceTree::NEW;
+    let root = t.new_resource(0, u64::MAX, b"root", IORESOURCE_MEM, IORES_DESC_NONE);
+    t.iomem_root = root;
+    let busy = t.new_resource(
+        0x1000,
+        0x1fff,
+        b"busy",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(root, busy), 0);
+    for start in [0x2000, 0x3000, 0x4000, 0x5000] {
+        let window = t.new_resource(
+            start,
+            start + 0xfff,
+            b"PCI Bus",
+            IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
+            IORES_DESC_NONE,
+        );
+        assert_eq!(t.insert_resource(root, window), 0);
+    }
+
+    // The four ACPI windows are linked but deliberately not BUSY. The
+    // unfiltered MEM census sees all five children; the MEM|BUSY walk sees
+    // only the one busy resource.
+    assert_eq!(
+        t.count_matching_preorder(root, IORESOURCE_MEM, IORES_DESC_NONE),
+        Some(5)
+    );
+    assert_eq!(
+        t.count_matching_preorder(root, IORESOURCE_MEM | IORESOURCE_BUSY, IORES_DESC_NONE),
+        Some(1)
+    );
+    let mut walked = 0;
+    t.walk_mem_res(0, u64::MAX, |_res| {
+        walked += 1;
+        0
+    });
+    assert_eq!(walked, 1);
+}
+
+#[test]
+fn matching_preorder_descends_only_through_nonmatching_parents() {
+    let mut t = ResourceTree::NEW;
+    let root = t.new_resource(0, u64::MAX, b"root", IORESOURCE_MEM, IORES_DESC_NONE);
+    t.iomem_root = root;
+    let window = t.new_resource(
+        0x1000,
+        0x1fff,
+        b"ACPI window",
+        IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(root, window), 0);
+    let nested = t.new_resource(
+        0x1100,
+        0x11ff,
+        b"nested busy",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(window, nested), 0);
+
+    let busy_parent = t.new_resource(
+        0x2000,
+        0x2fff,
+        b"busy parent",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(root, busy_parent), 0);
+    let hidden = t.new_resource(
+        0x2100,
+        0x21ff,
+        b"hidden child",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(busy_parent, hidden), 0);
+
+    // The nonmatching window is descended into, while the matching parent's
+    // child is skipped after that parent is returned.
+    assert_eq!(
+        t.count_matching_preorder(root, IORESOURCE_MEM | IORESOURCE_BUSY, IORES_DESC_NONE),
+        Some(2)
+    );
+    let mut starts = Vec::new();
+    t.walk_mem_res(0, u64::MAX, |res| {
+        starts.push(res.start);
+        0
+    });
+    assert_eq!(starts, vec![0x1100, 0x2000]);
+}
+
+#[test]
+fn matching_preorder_handles_nested_matching_ancestors() {
+    let mut t = ResourceTree::NEW;
+    let root = t.new_resource(0, u64::MAX, b"root", IORESOURCE_MEM, IORES_DESC_NONE);
+    t.iomem_root = root;
+
+    let window = t.new_resource(
+        0x1000,
+        0x1fff,
+        b"nonmatching parent",
+        IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(root, window), 0);
+    let child = t.new_resource(
+        0x1100,
+        0x17ff,
+        b"nonmatching child",
+        IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(window, child), 0);
+    let grandchild = t.new_resource(
+        0x1200,
+        0x12ff,
+        b"matching grandchild",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(child, grandchild), 0);
+
+    let busy_parent = t.new_resource(
+        0x2000,
+        0x2fff,
+        b"matching parent",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(root, busy_parent), 0);
+    let busy_child = t.new_resource(
+        0x2100,
+        0x27ff,
+        b"matching child",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(busy_parent, busy_child), 0);
+    let hidden = t.new_resource(
+        0x2200,
+        0x22ff,
+        b"hidden grandchild",
+        IORESOURCE_MEM | IORESOURCE_BUSY,
+        IORES_DESC_NONE,
+    );
+    assert_eq!(t.insert_resource(busy_child, hidden), 0);
+
+    assert_eq!(
+        t.count_matching_preorder(root, IORESOURCE_MEM | IORESOURCE_BUSY, IORES_DESC_NONE),
+        Some(2)
+    );
+    let mut starts = Vec::new();
+    t.walk_mem_res(0, u64::MAX, |res| {
+        starts.push(res.start);
+        0
+    });
+    assert_eq!(starts, vec![0x1200, 0x2000]);
+}
+
+#[test]
 fn walk_system_ram_rev_reverses() {
     let t = tree_with_ram();
     let mut seen = Vec::new();

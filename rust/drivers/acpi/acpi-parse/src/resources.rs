@@ -51,6 +51,12 @@ pub struct ResDesc {
     pub consumer: bool,
     /// 64-bit-capable address leg (QWord): consumer-side MEM64 flag.
     pub wide: bool,
+    /// ACPI IO address decode is 16-bit rather than 10-bit. This is the
+    /// wire-level distinction used by `acpi_dev_ioresource_flags`.
+    pub io_16bit: bool,
+    /// ACPI memory write-protect is clear (read/write memory), which maps to
+    /// `IORESOURCE_MEM_WRITEABLE` in the generic resource conversion.
+    pub mem_writeable: bool,
     // Memory window cacheable/prefetch hint not modeled in this slice
     // (not needed by the M-B.36-F consumers; descriptors carrying
     // unmodeled flags are still decoded, never dropped).
@@ -96,6 +102,8 @@ pub fn walk_resources(data: &[u8]) -> AcpiResult<ResList> {
                         len,
                         consumer: data[i + 1] & 1 == 0,
                         wide: false,
+                        io_16bit: data[i + 1] & 1 == 1,
+                        mem_writeable: false,
                     })?;
                 }
                 0x22 => {
@@ -135,6 +143,8 @@ pub fn walk_resources(data: &[u8]) -> AcpiResult<ResList> {
                         len,
                         consumer: data[i + 3] & 1 == 1,
                         wide: false,
+                        io_16bit: false,
+                        mem_writeable: data[i + 3] & 1 == 1,
                     })?;
                 }
                 0x87 | 0x88 | 0x8A => {
@@ -172,7 +182,7 @@ pub fn walk_resources(data: &[u8]) -> AcpiResult<ResList> {
                             }
                         })
                     };
-                    let _ = rd(gran_off)?; // granularity (recorded, unused here)
+                    let gran = rd(gran_off)?; // granularity controls IO decode
                     let min = rd(min_off)?;
                     let len = rd(len_off)?;
                     let kind = match rtype {
@@ -187,6 +197,8 @@ pub fn walk_resources(data: &[u8]) -> AcpiResult<ResList> {
                         len,
                         consumer: info & 1 == 1,
                         wide: b0 == 0x8A,
+                        io_16bit: gran != 0xfff,
+                        mem_writeable: data[i + 5] & 1 == 1,
                     })?;
                 }
                 _ => return Err(AcpiErr::AmlBadOpcode(b0 as u16)),
@@ -482,6 +494,8 @@ impl ResList {
                 len: 0,
                 consumer: false,
                 wide: false,
+                io_16bit: false,
+                mem_writeable: false,
             }; 16],
             count: 0,
         }

@@ -1,0 +1,9 @@
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "adcc08d5e7693ffeac43d2684879e0a7d493a3106e5129cbd6d649088965b56d",
+  "elf_sha256": "3c85c0eac4df7661b9117e85026a7b16a787588120f56cfcf0b47c1f65fb18ab",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-window-pnp-probe-adcc-namecheck/gdb.log",
+  "serial_log": "/tmp/opencode/root-window-pnp-probe-adcc-namecheck/candidate.log",
+  "diagnostic_expected_stop": true
+}

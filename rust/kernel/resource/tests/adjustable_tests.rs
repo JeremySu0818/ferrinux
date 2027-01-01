@@ -24,7 +24,7 @@ fn kids(t: &ResourceTree, parent: resource::Rid) -> Vec<(u64, u64)> {
     while c != resource::NIL {
         let s = t.slot(c).expect("slot");
         out.push((s.start, s.end));
-        c = s.sibling;
+        c = s.sibling as resource::Rid;
     }
     out
 }

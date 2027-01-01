@@ -294,8 +294,10 @@ pub fn pnpacpi_add_devices(
         if !acpi_is_pnp_device(&d.ids) {
             continue;
         }
-        // (1) physical_node_count — 0 for every pnp-eligible device
-        // in this fixture family (no bound driver at fs_initcall).
+        // (1) physical_node_count: already-bound devices are skipped.
+        if d.physical_node_count != 0 {
+            continue;
+        }
         // (2) acpi_has_method(_CRS).
         if !d.has_method(ns, "_CRS") {
             continue;

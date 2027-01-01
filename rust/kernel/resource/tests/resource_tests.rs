@@ -125,7 +125,7 @@ fn _release_resource_einval_legs() {
     // parent set but NOT linked into the parent's child chain ->
     // the :224 `if (!tmp) break` -> :244 return -EINVAL (no event).
     let ghost = mk(&mut t, 30, 40, b"ghost", IORESOURCE_MEM);
-    t.slots[ghost as usize].parent = root;
+    t.slots[ghost as usize].parent = root as resource::ResourceLink;
     assert_eq!(t.release_resource(ghost), -22);
     assert_eq!(t.events(), 0);
 }
@@ -298,14 +298,10 @@ fn request_region_window_descent_and_markers() {
 
     // busy conflict at the leaf: the second request fails and its
     // temp slot is freed (:1389-1391).
-    let used_before = t.slots.iter().filter(|s| s.used).count();
+    let used_before = t.used_count();
     let bad = t.__request_region(root, 0x810, 4, b"other", 0);
     assert_eq!(bad, NIL, ":1358 Uhhuh");
-    assert_eq!(
-        t.slots.iter().filter(|s| s.used).count(),
-        used_before,
-        "failed region freed"
-    );
+    assert_eq!(t.used_count(), used_before, "failed region freed");
     assert_eq!(t.events(), 0);
 }
 
@@ -365,7 +361,7 @@ fn release_region_exact_and_gone() {
     // frees the exact match under it.
     t.__release_region(root, 0x810, 0x10);
     assert_eq!(t.child(w), NIL, ":1442 *p = res->sibling");
-    assert!(!t.slots[r as usize].used, ":1445 free_resource");
+    assert!(!t.is_used(r), ":1445 free_resource");
     assert_eq!(t.events(), 0);
 
     // gone the second time -> :1447 pr_warn leg.

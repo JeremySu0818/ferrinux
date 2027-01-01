@@ -1,0 +1,7 @@
+image_sha256=aca5b7fca15c5dc0b3f96fc992ad1ba180b41b1e3bcfe7227393a922a6140d24
+reg4096 rc=3
+serial_sha256=932aff2d62a82308f2d268245cbbe338cc41813bb83117505fca0e5410c8f86f
+completion_sentinel=absent
+panic=level-6 device run out of model
+acpi_pnp_ioapic_gates=passed
+last_success=00:03: ttyS0 16550A probe

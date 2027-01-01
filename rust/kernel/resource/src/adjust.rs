@@ -26,8 +26,8 @@ impl ResourceTree {
             }
             let mut tmp = self.child(parent);
             if tmp != res {
-                while tmp != crate::NIL && self.slots[tmp as usize].sibling != res {
-                    tmp = self.slots[tmp as usize].sibling;
+                while tmp != crate::NIL && self.slots[tmp as usize].sibling as crate::Rid != res {
+                    tmp = self.slots[tmp as usize].sibling as crate::Rid;
                 }
                 // C dereferences tmp unchecked: res is a child of
                 // parent, so the scan always terminates at res.
@@ -42,7 +42,7 @@ impl ResourceTree {
             if c.start < start || c.end > end {
                 return -16;
             }
-            tmp = c.sibling;
+            tmp = c.sibling as crate::Rid;
         }
         self.slots[res as usize].start = start;
         self.slots[res as usize].end = end;

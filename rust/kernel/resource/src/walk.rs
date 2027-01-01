@@ -15,6 +15,33 @@ pub const fn is_type_match(flags: u64, desc: u64, p_flags: u64, p_desc: u64) -> 
     (p_flags & flags) == flags && (desc == IORES_DESC_NONE || desc == p_desc)
 }
 
+impl ResourceTree {
+    /// Count the resources visited by a full-tree matching walk.
+    ///
+    /// This is the direct pre-order counterpart of the full-range
+    /// `walk_res_desc` traversal. A matching resource is counted and its
+    /// descendants are skipped, just as advancing past its end does in the
+    /// range walk. A nonmatching resource is descended into so nested matches
+    /// are not lost. The root itself is excluded, as in `find_next_res`.
+    ///
+    /// `None` reports an invalid resource link or a count overflow; callers
+    /// must fail loudly rather than silently accepting a partial census.
+    pub fn count_matching_preorder(&self, parent: Rid, flags: u64, desc: u64) -> Option<usize> {
+        self.slot(parent)?;
+        let mut count = 0usize;
+        let mut current = self.child(parent);
+        while current != crate::NIL {
+            let rec = self.slot(current)?;
+            let matches = is_type_match(flags, desc, rec.flags, rec.desc);
+            count = count.checked_add(usize::from(matches))?;
+            current = self
+                .next_resource(current, matches, parent)
+                .unwrap_or(crate::NIL);
+        }
+        Some(count)
+    }
+}
+
 /// The `find_next_res` result: the part of the matched
 /// resource inside `[start, end]` (resource.c:393-400).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,10 +169,12 @@ impl ResourceTree {
                     end: end.min(rec.end),
                     flags: rec.flags,
                     desc: rec.desc,
-                    parent: rec.parent,
+                    parent: rec.parent as crate::Rid,
                 });
             }
-            p = self.next_resource(p, skip_children, parent).unwrap_or(crate::NIL);
+            p = self
+                .next_resource(p, skip_children, parent)
+                .unwrap_or(crate::NIL);
         }
         Err(FindErr::NotFound)
     }

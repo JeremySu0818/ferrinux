@@ -1,0 +1,39 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10c2780
+Hardware assisted breakpoint 2 at 0x10c2c12
+Hardware assisted breakpoint 3 at 0x10c2c20
+Hardware assisted breakpoint 4 at 0x10c0f30
+ENTRY disabled=0 root_ready=1 bus=0 ndev=0 nprints=8
+0x1330df8 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT>:	0x0000000000000000	0x0000000000000000
+0x1330e08 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+16>:	0x0000000000000000	0x0000000000000cf7
+0x1330e18 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+32>:	0x0000000000000d00	0x000000000000ffff
+0x1330e28 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+48>:	0x0000000000000000	0x0000000000000000
+WALK_DONE rip=0x10c2c12 walked=9 direct_iomem=13 direct_io=3 ndev=0 nprints=8
+PANIC_PCI rip=0x10c0f30 return=0x10c8495 walked_r12=9 direct_iomem=13 direct_io=3 ndev=0 fixups=0 nprints=8
+rax            0x1                 1
+rbx            0x1                 1
+rcx            0x97fffffff         40802189311
+rdx            0xffffffff          4294967295
+rsi            0x480               1152
+rdi            0x11b60f0           18571504
+r8             0xbf                191
+r9             0x13d5850           20797520
+r10            0x1405850           20994128
+r11            0x0                 0
+r12            0x9                 9
+r13            0x0                 0
+r14            0x14e2240           21897792
+r15            0x0                 0
+0x1330df8 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT>:	0x0000000000000000	0x0000000000000000
+0x1330e08 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+16>:	0x0000000000000000	0x0000000000000cf7
+0x1330e18 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+32>:	0x0000000000000d00	0x000000000000ffff
+0x1330e28 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6410MB36F_ROOT+48>:	0x0000000000000000	0x0000000000000000
+#0  0x00000000010c0f30 in ferrinux_x86_64::panic_model_pci_enum_window ()
+#1  0x00000000010c8495 in ferrinux_x86_64::mb37f_pci_enumeration_window ()
+#2  0x0000000001087f38 in ferrinux_x86_64::mb5c_memory_accounting ()
+#3  0x00000000010efea9 in rust_main ()
+#4  0x0000000001000269 in fill_stack ()
+#5  0x0000000000000000 in ?? ()
+/tmp/opencode/root_window_early_probe.gdb:35: Error in sourced command file:
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

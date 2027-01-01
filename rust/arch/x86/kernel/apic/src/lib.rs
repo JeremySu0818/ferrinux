@@ -71,6 +71,8 @@ pub mod apicdef {
     /// `APIC_DEFAULT_PHYS_BASE` (apicdef.h:19) — the fallback LAPIC
     /// page when the MADT supplies nothing usable.
     pub const APIC_DEFAULT_PHYS_BASE: usize = 0xfee0_0000;
+    /// `IO_APIC_SLOT_SIZE` (apicdef.h:21) — the 1 KiB IOAPIC MMIO window.
+    pub const IO_APIC_SLOT_SIZE: u64 = 1024;
 
     pub const APIC_ID: u16 = 0x20; // apicdef.h:27
     pub const APIC_LVR: u16 = 0x30; // apicdef.h:29

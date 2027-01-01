@@ -1,0 +1,7 @@
+image_sha256=1e3cf2d58b63520149276275deeb8b17821c49afff4368b5eaf0280fa43c3f29
+reg4096 rc=0
+qemu_exit=99
+serial_sha256=c07a5c7c6c774ef47ee934ee5ce70eda00c1cb2b973eb1bc6fefcffad0a5e96b
+completion_sentinel=present
+panic_lines=0
+matrix=pending

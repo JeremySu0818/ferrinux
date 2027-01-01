@@ -1,0 +1,16 @@
+The target architecture is set to "i386:x86-64".
+/tmp/opencode/root_tree_gdb.gdb:6: Error in sourced command file:
+unix:/tmp/opencode/root-tree-gdb.sock: cannot resolve name: Servname not supported for ai_socktype
+
+
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-tree-probe/gdb.log",
+  "serial_log": "/tmp/opencode/root-tree-probe/reference.log"
+}
+Traceback (most recent call last):
+  File "/tmp/opencode/run_root_tree_probe.py", line 47, in <module>
+    raise RuntimeError(f'GDB failed: {result.returncode}')
+RuntimeError: GDB failed: 1

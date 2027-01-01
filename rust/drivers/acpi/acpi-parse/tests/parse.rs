@@ -190,6 +190,12 @@ fn pci0_crs_descriptors_per_size() {
             .map(|d| (d.kind, d.min, d.min + d.len - 1))
             .collect();
         assert_eq!(got, expected_crs(m), "_CRS descriptors {m} MiB");
+        for d in list.iter().filter(|d| d.kind == ResType::Io) {
+            assert!(d.io_16bit, "IO decode {m} MiB");
+        }
+        for d in list.iter().filter(|d| d.kind == ResType::Memory) {
+            assert!(d.mem_writeable, "memory write-protect {m} MiB");
+        }
     }
 }
 
@@ -213,6 +219,28 @@ fn small_item_crs_legs() {
     assert_eq!(f.gpe0_blk, 0x620);
     assert_eq!(f.gpe0_blk_len, 16);
     assert_eq!(f.gpe0_count(), 64, "golden L183 block 00 to 3F");
+}
+
+#[test]
+fn io_decode_flag_is_preserved() {
+    for (flags, expected) in [(0, false), (1, true)] {
+        let raw = [0x47, flags, 0x00, 0x10, 0x00, 0x10, 0x01, 0x0c, 0x78];
+        let list = walk_resources(&raw).unwrap();
+        assert_eq!(list.count, 1);
+        assert_eq!(list.descs[0].io_16bit, expected, "flags {flags}");
+    }
+}
+
+#[test]
+fn memory_write_protect_flag_is_preserved() {
+    for (flags, expected) in [(0, false), (1, true)] {
+        let raw = [
+            0x86, 0x09, 0x00, flags, 0x00, 0x10, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x78,
+        ];
+        let list = walk_resources(&raw).unwrap();
+        assert_eq!(list.count, 1);
+        assert_eq!(list.descs[0].mem_writeable, expected, "flags {flags}");
+    }
 }
 
 #[test]

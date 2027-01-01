@@ -644,6 +644,125 @@ const WS_DEAD: WindowSpec = WindowSpec {
     end: 0,
 };
 
+/// One original ACPI `_CRS` MEM/IO resource before root insertion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AcpiRootResource {
+    pub start: u64,
+    pub end: u64,
+    pub flags: u64,
+}
+
+/// Original resource identities and their insertion outcomes. `rids` retains
+/// even conflict-destroyed identities for diagnostics; `surviving` identifies
+/// list entries which remain eligible for the PCI bus list.
+#[derive(Clone, Copy, Debug)]
+pub struct AcpiRootResourceList {
+    pub rids: [Rid; NWIN],
+    pub surviving: [bool; NWIN],
+    pub conflicts: [bool; NWIN],
+    pub conflict_with: [Rid; NWIN],
+    pub n: usize,
+}
+
+impl Default for AcpiRootResourceList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AcpiRootResourceList {
+    pub const fn new() -> Self {
+        Self {
+            rids: [RNIL; NWIN],
+            surviving: [false; NWIN],
+            conflicts: [false; NWIN],
+            conflict_with: [RNIL; NWIN],
+            n: 0,
+        }
+    }
+
+    /// Release records still owned by this list after a later root-creation
+    /// failure. Conflict-destroyed and already-coalesced slots are absent and
+    /// are skipped; surviving linked records are unlinked before being freed.
+    pub fn release(&self, tree: &mut ResourceTree) {
+        for index in 0..self.n {
+            if !self.surviving[index] {
+                continue;
+            }
+            let rid = self.rids[index];
+            if rid == RNIL || tree.slot(rid).is_none() {
+                continue;
+            }
+            if tree.parent(rid) != RNIL {
+                let _ = tree.release_resource(rid);
+            }
+            tree.free_resource(rid);
+        }
+    }
+}
+
+/// `pci_acpi_root_add_resources`: allocate every original `_CRS` object before
+/// inserting any of them, then insert in list order with conflict destruction.
+/// Earlier successful insertions are retained when a later entry conflicts.
+pub fn acpi_root_add_resources(
+    tree: &mut ResourceTree,
+    iomem_root: Rid,
+    ioport_root: Rid,
+    resources: &[AcpiRootResource],
+    name: &[u8],
+) -> Result<AcpiRootResourceList, i32> {
+    if resources.len() > NWIN {
+        return Err(-28);
+    }
+    let needs_mem = resources
+        .iter()
+        .any(|r| r.flags & resource::IORESOURCE_MEM != 0);
+    let needs_io = resources
+        .iter()
+        .any(|r| r.flags & resource::IORESOURCE_IO != 0);
+    if (needs_mem && iomem_root == RNIL) || (needs_io && ioport_root == RNIL) {
+        return Err(-22);
+    }
+    if resources.iter().any(|r| {
+        r.flags & (resource::IORESOURCE_MEM | resource::IORESOURCE_IO) == 0 || r.end < r.start
+    }) {
+        return Err(-22);
+    }
+
+    let mut list = AcpiRootResourceList::new();
+    for (index, resource) in resources.iter().enumerate() {
+        let rid = tree.new_resource(resource.start, resource.end, name, resource.flags, 0);
+        if rid == RNIL {
+            list.release(tree);
+            return Err(-12);
+        }
+        list.rids[index] = rid;
+        list.surviving[index] = true;
+        list.n += 1;
+    }
+
+    for (index, resource) in resources.iter().enumerate().take(list.n) {
+        let rid = list.rids[index];
+        let flags = resource.flags;
+        let root = if flags & resource::IORESOURCE_MEM != 0 {
+            iomem_root
+        } else {
+            ioport_root
+        };
+        if rid == root {
+            continue;
+        }
+        let conflict = tree.insert_resource_conflict(root, rid);
+        if conflict != RNIL {
+            tree.free_resource(rid);
+            list.surviving[index] = false;
+            list.conflicts[index] = true;
+            list.conflict_with[index] = conflict;
+        }
+    }
+    Ok(list)
+}
+
 /// ≙ `pci_create_root_bus()` (probe.c:1239-1264) +
 /// `pci_register_host_bridge()` (:995-1160), single-root era:
 /// name the bridge `pci%04x:%02x` (:1036-1037) and `device_add`
@@ -668,6 +787,68 @@ pub fn pci_create_root_bus(
     bus_end: u8,
     windows: &[WindowSpec],
 ) -> i32 {
+    pci_create_root_bus_with_resource_ids(
+        o,
+        t,
+        tree,
+        model,
+        tab,
+        domain,
+        busnr,
+        bus_end,
+        windows,
+        &[],
+        None,
+        None,
+    )
+}
+
+/// ACPI variant which reuses original resource objects and optionally installs
+/// the host bridge's ACPI companion between initialization and `device_add`.
+#[allow(clippy::too_many_arguments)]
+pub fn pci_create_root_bus_with_resource_ids(
+    o: &mut PciObjects,
+    t: &mut PciTable,
+    tree: &mut ResourceTree,
+    model: &mut DeviceModel,
+    tab: &mut KobjectTable,
+    domain: u16,
+    busnr: u8,
+    bus_end: u8,
+    windows: &[WindowSpec],
+    resource_ids: &[Rid],
+    companion: Option<&[u8]>,
+    mut root_list: Option<&mut AcpiRootResourceList>,
+) -> i32 {
+    if !resource_ids.is_empty() && resource_ids.len() != windows.len() {
+        return -22;
+    }
+    if !resource_ids.is_empty() && windows.len() > NWIN {
+        return -28;
+    }
+    for (index, &rid) in resource_ids.iter().enumerate() {
+        if rid == RNIL {
+            continue;
+        }
+        if windows[index].flags & resource::IORESOURCE_BUS != 0 {
+            return -22;
+        }
+        let Some(rec) = tree.slot(rid) else {
+            return -22;
+        };
+        if tree.parent(rid) == RNIL
+            || rec.start != windows[index].start
+            || rec.end != windows[index].end
+            || rec.flags != windows[index].flags
+        {
+            return -22;
+        }
+        for prior in &resource_ids[..index] {
+            if *prior == rid {
+                return -22;
+            }
+        }
+    }
     o.ready = true;
     o.domain = domain;
     o.busnr = busnr;
@@ -694,21 +875,29 @@ pub fn pci_create_root_bus(
     let nt = PciObjects::format_busname(domain, busnr, &mut tmp);
     bname[3..3 + nt].copy_from_slice(&tmp[..nt]);
     nb += nt;
-    let (bdid, err) = model.device_register(
-        tab,
-        &DeviceInit {
-            name: Some(&bname[..nb]),
-            parent: NONE,
-            bus: None, // host-bridge device: no bus_type
-            class: None,
-            platform: None,
-            has_release: true,
-            id: 0,
-            kobj_parent: kobject::NIL,
-            offline: false,
-            offline_disabled: false,
-        },
-    );
+    let bridge_init = DeviceInit {
+        name: Some(&bname[..nb]),
+        parent: NONE,
+        bus: None, // host-bridge device: no bus_type
+        class: None,
+        platform: None,
+        has_release: true,
+        id: 0,
+        kobj_parent: kobject::NIL,
+        offline: false,
+        offline_disabled: false,
+    };
+    let (bdid, err) = if let Some(hid) = companion {
+        let did = model.device_initialize(tab, &bridge_init);
+        if did == NONE {
+            return -12;
+        }
+        model.set_acpi_companion(did, hid);
+        let err = model.device_add(tab, did);
+        (did, err)
+    } else {
+        model.device_register(tab, &bridge_init)
+    };
     if err != 0 {
         return err; // :1046-1047 goto free
     }
@@ -753,10 +942,36 @@ pub fn pci_create_root_bus(
         return -28; // -ENOSPC capacity (caller gate: out of model)
     }
     ws[..n].copy_from_slice(&windows[..n]);
+    let mut ids = [RNIL; NWIN];
+    if !resource_ids.is_empty() {
+        ids[..n].copy_from_slice(resource_ids);
+    }
     let mut i = 0usize;
     while i + 1 < n {
         if ws[i].flags == ws[i + 1].flags && ws[i].end + 1 == ws[i + 1].start {
-            ws[i + 1].start = ws[i].start;
+            let start = ws[i].start;
+            ws[i + 1].start = start;
+            if ids[i + 1] != RNIL {
+                tree.set_range(ids[i + 1], start, ws[i + 1].end);
+            }
+            if ids[i] != RNIL {
+                let old = ids[i];
+                tree.set_range(old, 0, 0);
+                tree.set_flags(old, 0);
+                if tree.parent(old) != RNIL {
+                    let rc = tree.release_resource(old);
+                    if rc != 0 {
+                        return rc;
+                    }
+                }
+                tree.free_resource(old);
+                if let Some(list) = root_list.as_mut() {
+                    if let Some(index) = list.rids[..list.n].iter().position(|&rid| rid == old) {
+                        list.surviving[index] = false;
+                    }
+                }
+                ids[i] = RNIL;
+            }
             ws[i] = WS_DEAD;
         }
         i += 1;
@@ -770,7 +985,7 @@ pub fn pci_create_root_bus(
     // pci_bus_add_resource; #9 print :1141 for every live entry
     // (the PRINT carries the list entry's flags; the busn SLOT
     // carries the busn_res state incl. PCI_FIXED per :3327).
-    for w in ws[..n].iter() {
+    for (index, w) in ws[..n].iter().enumerate() {
         if w.flags == 0 && w.start == 0 && w.end == 0 {
             continue; // :1112-1116 release_resource + destroy
         }
@@ -794,8 +1009,16 @@ pub fn pci_create_root_bus(
             if o.nwin >= NWIN {
                 return -28;
             }
-            o.wins[o.nwin] =
-                tree.new_resource(w.start, w.end, b"PCI host bridge window", w.flags, 0);
+            let rid = if ids[index] != RNIL {
+                ids[index]
+            } else {
+                let rid = tree.new_resource(w.start, w.end, b"PCI host bridge window", w.flags, 0);
+                if rid == RNIL {
+                    return -28;
+                }
+                rid
+            };
+            o.wins[o.nwin] = rid;
             o.nwin += 1;
         }
         // :1133-1141: offset == 0 on this firmware → no
@@ -1119,9 +1342,9 @@ fn pci_read_base(
     if !is_rom {
         // :231-240 decode_bar + masks (IO_SPACE_LIMIT = 0xffff).
         flags = if l & 1 != 0 {
-            resource::IORESOURCE_IO
+            (l & !PCI_BASE_ADDRESS_IO_MASK) as u64 | resource::IORESOURCE_IO
         } else {
-            let mut f = resource::IORESOURCE_MEM;
+            let mut f = (l & !PCI_BASE_ADDRESS_MEM_MASK) as u64 | resource::IORESOURCE_MEM;
             if l & 8 != 0 {
                 f |= resource::IORESOURCE_PREFETCH;
             }

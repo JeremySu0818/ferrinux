@@ -279,3 +279,26 @@ fn pnp_irq_registration_uses_final_attributes_and_mapped_irq() {
     assert!(!list.res[0].disabled);
     assert_eq!(policy.seen.get(), (3, 1, 0));
 }
+
+#[test]
+fn physical_node_bound_pnp_device_is_skipped() {
+    let ns = live_ns(256);
+    let mut regs = LiveRegs::boot();
+    let mut set = devices::DeviceSet::new();
+    let mut counters = devices::HidCounters::new();
+    // Bind before enumeration, as host-bridge registration does before the
+    // scan objects are materialized. KBD's first HID instance is `PNP0303:00`.
+    set.physical_nodes.bind(b"PNP0303:00", 0x1234).unwrap();
+    devices::enumerate_devices(&ns, 1, &mut regs, &mut counters, &mut set).expect("enumerate");
+    let kbd = set
+        .iter()
+        .find(|device| device.ids.id(0) == b"PNP0303")
+        .expect("KBD device");
+    assert_eq!(kbd.physical_node_count, 1);
+
+    let mut bus = PnpBus::new();
+    pnpacpi_add_devices(&ns, &mut regs, &Q35Policy, &set, &mut bus, &mut |_| Ok(()))
+        .expect("pnp add");
+    assert_eq!(bus.n, 3);
+    assert!(!bus.iter().any(|device| device.name_str() == b"KBD"));
+}

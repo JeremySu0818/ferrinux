@@ -1,0 +1,9 @@
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "f045d85514af331a17f78186a0da148a8546f06f309d82984ef672edf0111c94",
+  "elf_sha256": "2fd7f0997bb7e130ea8b39f2049458a18523bc78d0a55f22c64f930b9cdbe891",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-window-state-probe/gdb.log",
+  "serial_log": "/tmp/opencode/root-window-state-probe/candidate.log",
+  "diagnostic_expected_stop": false
+}

@@ -255,7 +255,7 @@ impl World {
         while rid != resource::NIL {
             let sl = &self.tree.slots[rid as usize];
             out.push((sl.start, sl.end, sl.flags, self.tree.name(rid).to_vec()));
-            rid = sl.sibling;
+            rid = sl.sibling as resource::Rid;
         }
         out
     }

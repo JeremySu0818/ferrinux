@@ -1,0 +1,10 @@
+FLAG 4096 check_rcu_window rc=1
+MATRIX e820-resource-array-20270101-final pass=19 fail=1 (of 20)
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=no-completion-sentinel
+flag4096 attempts=1 final=no-completion-sentinel

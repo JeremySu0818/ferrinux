@@ -1,0 +1,5 @@
+image_sha256=08172e203197a15b1384c6b0522de46a35c8d0503ff2bb997f54de74e5ab1f3b
+reg4096 rc=3
+serial_sha256=ca3ed539df0c300d9e19b66fada91bcc1e1c55ee1373bb9075dc005690c59522
+completion_sentinel=absent
+panic=acpi/pci-root window out of model

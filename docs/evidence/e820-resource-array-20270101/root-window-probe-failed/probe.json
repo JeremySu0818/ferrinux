@@ -1,0 +1,7 @@
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-tree-probe/gdb.log",
+  "serial_log": "/tmp/opencode/root-tree-probe/reference.log"
+}

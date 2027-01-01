@@ -1,0 +1,38 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10c0f30
+PANIC_PCI rip=0x10c0f30 return=0x10c8545 ndev=6 fixups=2 nprints=20
+DEV_ORDER [0, 1, 2, 3, 4, 5]
+DEV 0 devfn=0x0 hdr=0x0 added=0x1 did=0x2d used=0x0
+MODEL 45 used=0x1 bus=0x0
+DEV 1 devfn=0x8 hdr=0x0 added=0x1 did=0x2e used=0x0
+MODEL 46 used=0x1 bus=0x0
+DEV 2 devfn=0x10 hdr=0x0 added=0x1 did=0x2f used=0x0
+MODEL 47 used=0x1 bus=0x0
+DEV 3 devfn=0xf8 hdr=0x0 added=0x1 did=0x30 used=0x0
+MODEL 48 used=0x1 bus=0x0
+DEV 4 devfn=0xfa hdr=0x0 added=0x1 did=0x31 used=0x0
+MODEL 49 used=0x1 bus=0x0
+DEV 5 devfn=0xfb hdr=0x0 added=0x1 did=0x32 used=0x0
+MODEL 50 used=0x1 bus=0x0
+rax            0xffffffff          4294967295
+rbx            0x1f                31
+rcx            0x700               1792
+rdx            0xfeb7ffff          4273471487
+rsi            0x7c0               1984
+rdi            0x11b61b0           18571696
+r8             0x0                 0
+r9             0x0                 0
+r10            0x1406850           20998224
+r11            0x0                 0
+r12            0x14e3278           21901944
+r13            0x14                20
+r14            0xffffffff          4294967295
+r15            0x3                 3
+#0  0x00000000010c0f30 in ferrinux_x86_64::panic_model_pci_enum_window ()
+#1  0x00000000010c8545 in ferrinux_x86_64::mb37f_pci_enumeration_window ()
+#2  0x0000000001087f38 in ferrinux_x86_64::mb5c_memory_accounting ()
+#3  0x00000000010eff69 in rust_main ()
+#4  0x0000000001000269 in fill_stack ()
+#5  0x0000000000000000 in ?? ()
+[Inferior 1 (process 1) killed]

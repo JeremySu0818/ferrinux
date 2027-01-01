@@ -1,0 +1,7 @@
+reg512 rc=0
+qemu_exit=99
+serial_sha256=aa686526c63772a617fb7130490cbc420b439035ecf19da2ec7b02d560aadf9b
+meta_sha256=615b43d3f58ddc498d712dec2ca15d4261506b91bc48de54b30de93102396cc1
+completion_sentinel=present
+comparison=DIFF-PASS
+matrix_rerun=pending

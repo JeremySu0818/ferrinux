@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/root-window-vga-focused/root-window-vga-reg4096-20270101T155610Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

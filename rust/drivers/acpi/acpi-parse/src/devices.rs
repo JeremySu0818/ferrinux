@@ -152,6 +152,122 @@ pub struct AcpiDevice<'n> {
     pub bus_id_len: usize,
     /// `device->device_type` (one of the `BUS_TYPE_*` values).
     pub device_type: u8,
+    /// `device->physical_node_count`, including attachments made before the
+    /// scan set is materialized.
+    pub physical_node_count: usize,
+    /// `device->pnp.type.backlight` (the video-device flag).
+    pub backlight: bool,
+}
+
+pub const MAX_PHYSICAL_NODES: usize = MAX_DEVICES;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicalNodeError {
+    Capacity,
+    CompanionConflict,
+    NotFound,
+    InvalidName,
+}
+
+#[derive(Clone, Copy)]
+pub struct PhysicalNodeRef {
+    device: u32,
+    node_id: u32,
+    name: [u8; DEV_NAME_BYTES],
+    name_len: usize,
+}
+
+#[derive(Clone, Copy)]
+pub struct PhysicalNodeList {
+    entries: [Option<PhysicalNodeRef>; MAX_PHYSICAL_NODES],
+    n: usize,
+}
+
+impl Default for PhysicalNodeList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PhysicalNodeList {
+    pub const fn new() -> Self {
+        Self {
+            entries: [None; MAX_PHYSICAL_NODES],
+            n: 0,
+        }
+    }
+
+    fn find_device(&self, device: u32) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|entry| entry.is_some_and(|entry| entry.device == device))
+    }
+
+    fn matches(entry: &PhysicalNodeRef, name: &[u8]) -> bool {
+        entry.name[..entry.name_len] == *name
+    }
+
+    /// `acpi_bind_one`: attach one physical device, preserving idempotent
+    /// duplicate binds and rejecting a different companion or capacity overflow.
+    pub fn bind(&mut self, name: &[u8], device: u32) -> Result<u32, PhysicalNodeError> {
+        if name.len() > DEV_NAME_BYTES {
+            return Err(PhysicalNodeError::InvalidName);
+        }
+        if let Some(index) = self.find_device(device) {
+            let entry = self.entries[index].expect("physical node missing");
+            if Self::matches(&entry, name) {
+                return Ok(entry.node_id);
+            }
+            return Err(PhysicalNodeError::CompanionConflict);
+        }
+        let slot = self
+            .entries
+            .iter()
+            .position(Option::is_none)
+            .ok_or(PhysicalNodeError::Capacity)?;
+        let node_id = (0..=self.n)
+            .find(|id| {
+                !self
+                    .entries
+                    .iter()
+                    .flatten()
+                    .any(|entry| entry.node_id == *id as u32)
+            })
+            .ok_or(PhysicalNodeError::Capacity)?;
+        let node_id = u32::try_from(node_id).map_err(|_| PhysicalNodeError::Capacity)?;
+        let mut stored_name = [0; DEV_NAME_BYTES];
+        stored_name[..name.len()].copy_from_slice(name);
+        self.entries[slot] = Some(PhysicalNodeRef {
+            device,
+            node_id,
+            name: stored_name,
+            name_len: name.len(),
+        });
+        self.n += 1;
+        Ok(node_id)
+    }
+
+    /// `acpi_unbind_one`: remove the attachment and make its node ID reusable.
+    pub fn unbind(&mut self, name: &[u8], device: u32) -> Result<u32, PhysicalNodeError> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| {
+                entry.is_some_and(|entry| entry.device == device && Self::matches(&entry, name))
+            })
+            .ok_or(PhysicalNodeError::NotFound)?;
+        let entry = self.entries[index].take().expect("physical node missing");
+        self.n -= 1;
+        Ok(entry.node_id)
+    }
+
+    pub fn count(&self, name: &[u8]) -> usize {
+        self.entries
+            .iter()
+            .flatten()
+            .filter(|entry| Self::matches(entry, name))
+            .count()
+    }
 }
 
 impl<'n> AcpiDevice<'n> {
@@ -177,6 +293,8 @@ impl<'n> AcpiDevice<'n> {
 /// The enumerated set, in scan DFS order.
 pub struct DeviceSet<'n> {
     pub devs: [AcpiDevice<'n>; MAX_DEVICES],
+    /// Physical-node attachments persist independently of scan-set enumeration.
+    pub physical_nodes: PhysicalNodeList,
     pub n: usize,
 }
 
@@ -189,6 +307,7 @@ impl<'n> Default for DeviceSet<'n> {
 impl<'n> DeviceSet<'n> {
     pub const fn new() -> Self {
         DeviceSet {
+            physical_nodes: PhysicalNodeList::new(),
             devs: [AcpiDevice {
                 path: "",
                 ids: DevIds::new(),
@@ -200,6 +319,8 @@ impl<'n> DeviceSet<'n> {
                 bus_id: [0; BUS_ID_BYTES],
                 bus_id_len: 0,
                 device_type: BUS_TYPE_DEVICE,
+                physical_node_count: 0,
+                backlight: false,
             }; MAX_DEVICES],
             n: 0,
         }
@@ -469,6 +590,14 @@ where
     dfs_devices(ns, "", &mut visit)
 }
 
+/// `acpi_is_video_device`'s nonzero video-caps predicate. The backlight walk
+/// only adds capability bits; any of these methods makes `pnp.type.backlight`
+/// nonzero in the pinned scan-time object.
+fn is_video_device(ns: &Namespace<'_>, path: &str) -> bool {
+    let has = |name| child_entry(ns, path, name).is_some();
+    has("_DOD") || has("_DOS") || has("_ROM") || (has("_VPO") && has("_GPD") && has("_SPD"))
+}
+
 /// The scan pass: `acpi_bus_scan`'s namespace DFS over the Device
 /// objects, `_STA` gate, ids, and the BUS-ID assignment of
 /// `acpi_device_add`. Returns the enumerated count. The `counters`
@@ -498,6 +627,8 @@ pub fn enumerate_devices<'n, 'a>(
         let i = out.n;
         let instance = counters.alloc(ids.hid())?;
         let dn_len = write_bid(&mut out.devs[i].dev_name, ids.hid(), instance)?;
+        let physical_node_count = out.physical_nodes.count(&out.devs[i].dev_name[..dn_len]);
+        let backlight = is_video_device(ns, path);
         out.devs[i].path = path;
         out.devs[i].ids = ids;
         out.devs[i].sta = sta;
@@ -527,6 +658,8 @@ pub fn enumerate_devices<'n, 'a>(
         }
         out.devs[i].bus_id_len = bl;
         out.devs[i].device_type = BUS_TYPE_DEVICE;
+        out.devs[i].physical_node_count = physical_node_count;
+        out.devs[i].backlight = backlight;
         out.n += 1;
         Ok(())
     })?;
@@ -579,6 +712,7 @@ pub fn add_fixed_device<'n>(
     ids.hid_valid = true;
     let instance = counters.alloc(hid)?;
     let dn_len = write_bid(&mut out.devs[i].dev_name, hid, instance)?;
+    let physical_node_count = out.physical_nodes.count(&out.devs[i].dev_name[..dn_len]);
     out.devs[i].path = ""; // handle == NULL
     out.devs[i].ids = ids;
     out.devs[i].sta = 0xF; // ACPI_STA_DEFAULT
@@ -588,6 +722,8 @@ pub fn add_fixed_device<'n>(
     out.devs[i].bus_id[..bus_id.len()].copy_from_slice(bus_id);
     out.devs[i].bus_id_len = bus_id.len();
     out.devs[i].device_type = device_type;
+    out.devs[i].physical_node_count = physical_node_count;
+    out.devs[i].backlight = false;
     out.n += 1;
     Ok(i)
 }

@@ -436,6 +436,8 @@ const MEM_SA: u64 = resource::IORESOURCE_MEM | resource::IORESOURCE_SIZEALIGN;
 const MP_SA: u64 = MEM_SA | resource::IORESOURCE_PREFETCH;
 const ROM_FL: u64 = MP_SA | resource::IORESOURCE_READONLY;
 const IO_SA: u64 = resource::IORESOURCE_IO | resource::IORESOURCE_SIZEALIGN;
+const MP_SA_BAR0: u64 = MP_SA | 0x8; // decode_bar preserves BAR bit 3
+const IO_SA_16: u64 = IO_SA | resource::IORESOURCE_IO_16BIT_ADDR;
 
 fn kids(t: &ResourceTree, root: Rid) -> Vec<(u64, u64)> {
     let mut v = Vec::new();
@@ -738,7 +740,7 @@ fn f9b2_scan_stream_and_objects() {
         b"BAR 0",
         0xfd00_0000,
         0xfdff_ffff,
-        MP_SA,
+        MP_SA_BAR0,
     );
     expect_res(
         b.nth(3),
@@ -799,7 +801,7 @@ fn f9b2_scan_stream_and_objects() {
         b"BAR 2",
         0x0000_c040,
         0x0000_c05f,
-        IO_SA,
+        IO_SA_16,
     );
     expect_res(
         b.nth(10),
@@ -860,7 +862,7 @@ fn f9b2_scan_stream_and_objects() {
         b"BAR 4",
         0x0000_c060,
         0x0000_c07f,
-        IO_SA,
+        IO_SA_16,
     );
     expect_res(
         b.nth(17),
@@ -887,7 +889,7 @@ fn f9b2_scan_stream_and_objects() {
         b"BAR 4",
         0x0000_0700,
         0x0000_073f,
-        IO_SA,
+        IO_SA_16,
     );
 
     // --- the object endstate.
@@ -1074,6 +1076,24 @@ fn f9b2_survey_claims_tree() {
     pcibios_allocate_rom_resources(&mut b.o, &b.t, &mut b.tree);
     assert_eq!(kids(&b.tree, w4).len(), n4);
     assert_eq!((0..NWIN).map(|k| b.o.wins[k]).collect::<Vec<Rid>>(), before);
+    assert_eq!(b.tree.events(), 0);
+}
+
+/// The console-era vga+ claim survives the resource survey under the ACPI
+/// IO window, before the two PCI claims in address order.
+#[test]
+fn f9b2_survey_preserves_console_vga_claim() {
+    let mut b = boot_all();
+    let vga = b
+        .tree
+        .new_resource(0x03c0, 0x03df, b"vga+", resource::IORESOURCE_IO, 0);
+    assert_eq!(b.tree.insert_resource(b.o.wins[0], vga), 0);
+    b.survey();
+    assert_eq!(
+        kids(&b.tree, b.o.wins[0]),
+        vec![(0x03c0, 0x03df), (0x0600, 0x067f), (0x0700, 0x073f)]
+    );
+    assert_eq!(b.tree.parent(vga), b.o.wins[0]);
     assert_eq!(b.tree.events(), 0);
 }
 
@@ -1885,4 +1905,176 @@ fn resource_layout_matches_pinned_no_iov_configuration() {
     assert_eq!(PCI_ROM_RESOURCE, 6);
     assert_eq!(PCI_BRIDGE_RESOURCES, 7);
     assert_eq!(NRES, 11);
+}
+
+#[test]
+fn acpi_root_resources_keep_identity_and_conflict_cleanup() {
+    let mut tree = ResourceTree::NEW;
+    let iomem_root = tree.new_resource(0, u64::MAX, b"iomem", resource::IORESOURCE_MEM, 0);
+    tree.iomem_root = iomem_root;
+    let ioport_root = tree.new_resource(0, 0xffff, b"ioport", resource::IORESOURCE_IO, 0);
+    let occupied = tree.new_resource(0x1000, 0x1fff, b"occupied", resource::IORESOURCE_MEM, 0);
+    assert_eq!(tree.insert_resource(iomem_root, occupied), 0);
+    let before = tree.used_count();
+    let resources = [
+        AcpiRootResource {
+            start: 0x1800,
+            end: 0x2000,
+            flags: resource::IORESOURCE_MEM,
+        },
+        AcpiRootResource {
+            start: 0x3000,
+            end: 0x3fff,
+            flags: resource::IORESOURCE_MEM,
+        },
+    ];
+    let list = acpi_root_add_resources(
+        &mut tree,
+        iomem_root,
+        ioport_root,
+        &resources,
+        b"PCI Bus 0000:00",
+    )
+    .unwrap();
+    assert!(list.conflicts[0]);
+    assert!(!list.surviving[0]);
+    assert_eq!(list.conflict_with[0], occupied);
+    assert!(tree.slot(list.rids[0]).is_none());
+    assert!(list.surviving[1]);
+    assert_eq!(tree.parent(list.rids[1]), iomem_root);
+    assert_eq!(tree.name(list.rids[1]), b"PCI Bus 0000:00");
+    assert_eq!(tree.used_count(), before + 1);
+    list.release(&mut tree);
+    assert_eq!(tree.used_count(), before);
+}
+
+#[test]
+fn acpi_root_allocation_failure_rolls_back() {
+    let mut tree = ResourceTree::NEW;
+    let iomem_root = tree.new_resource(0, u64::MAX, b"iomem", resource::IORESOURCE_MEM, 0);
+    tree.iomem_root = iomem_root;
+    let ioport_root = tree.new_resource(0, 0xffff, b"ioport", resource::IORESOURCE_IO, 0);
+    let mut fillers = Vec::new();
+    loop {
+        let rid = tree.new_resource(0x100000, 0x100000, b"fill", resource::IORESOURCE_MEM, 0);
+        if rid == RNIL {
+            break;
+        }
+        fillers.push(rid);
+    }
+    tree.free_resource(fillers.pop().expect("filler RID"));
+    let before = tree.used_count();
+    let resources = [
+        AcpiRootResource {
+            start: 0x2000,
+            end: 0x2fff,
+            flags: resource::IORESOURCE_MEM,
+        },
+        AcpiRootResource {
+            start: 0x3000,
+            end: 0x3fff,
+            flags: resource::IORESOURCE_MEM,
+        },
+    ];
+    assert!(matches!(
+        acpi_root_add_resources(
+            &mut tree,
+            iomem_root,
+            ioport_root,
+            &resources,
+            b"PCI Bus 0000:00",
+        ),
+        Err(-12)
+    ));
+    assert_eq!(tree.used_count(), before);
+}
+
+#[test]
+fn acpi_root_bus_reuses_original_rids_during_coalescing() {
+    let mut w = World::new();
+    assert_eq!(pci_driver_init(&mut w.model, &mut w.tab), 0);
+    assert_eq!(pcibus_class_init(&mut w.model, &mut w.tab), 0);
+    let mut t = PciTable::NEW;
+    t.raw_pci_ops = RawOps::Conf1;
+    let mut tree = ResourceTree::NEW;
+    let iomem_root = tree.new_resource(0, u64::MAX, b"iomem", resource::IORESOURCE_MEM, 0);
+    tree.iomem_root = iomem_root;
+    let ioport_root = tree.new_resource(0, 0xffff, b"ioport", resource::IORESOURCE_IO, 0);
+    let flags = resource::IORESOURCE_MEM | resource::IORESOURCE_WINDOW;
+    let resources = [
+        AcpiRootResource {
+            start: 0x1000,
+            end: 0x1fff,
+            flags,
+        },
+        AcpiRootResource {
+            start: 0x2000,
+            end: 0x2fff,
+            flags,
+        },
+    ];
+    let mut list = acpi_root_add_resources(
+        &mut tree,
+        iomem_root,
+        ioport_root,
+        &resources,
+        b"PCI Bus 0000:00",
+    )
+    .unwrap();
+    let windows = vec![
+        WindowSpec {
+            flags,
+            start: 0x1000,
+            end: 0x1fff,
+        },
+        WindowSpec {
+            flags,
+            start: 0x2000,
+            end: 0x2fff,
+        },
+        WindowSpec {
+            flags: resource::IORESOURCE_BUS,
+            start: 0,
+            end: 0xff,
+        },
+    ];
+    let ids = vec![list.rids[0], list.rids[1], RNIL];
+    let mut o = PciObjects::NEW;
+    assert_eq!(
+        pci_create_root_bus_with_resource_ids(
+            &mut o,
+            &mut t,
+            &mut tree,
+            &mut w.model,
+            &mut w.tab,
+            0,
+            0,
+            0xff,
+            &windows,
+            &ids,
+            Some(b"PNP0A08"),
+            Some(&mut list),
+        ),
+        0
+    );
+    assert_eq!(o.nwin, 1);
+    assert!(!list.surviving[0]);
+    assert!(list.surviving[1]);
+    assert_eq!(o.wins[0], list.rids[1]);
+    assert_eq!(tree.parent(o.wins[0]), iomem_root);
+    assert_eq!(tree.name(o.wins[0]), b"PCI Bus 0000:00");
+    let surviving = tree.slot(o.wins[0]).unwrap();
+    assert_eq!((surviving.start, surviving.end), (0x1000, 0x2fff));
+    assert!(!o.wins[..o.nwin].contains(&list.rids[0]));
+    if tree.slot(list.rids[0]).is_some() {
+        // The freed RID may be reused by the new bus-number allocation;
+        // it must not remain a stale PCI Bus window.
+        assert_eq!(tree.name(list.rids[0]), b"PCI busn");
+    }
+    assert_ne!(o.busn_rid, RNIL);
+    let bridge = w.model.dev(o.bridge_did).unwrap();
+    assert!(bridge.acpi_companion);
+    assert_eq!(&bridge.acpi_hid[..bridge.acpi_hid_len as usize], b"PNP0A08");
+    list.release(&mut tree);
+    assert!(tree.slot(o.busn_rid).is_some());
 }

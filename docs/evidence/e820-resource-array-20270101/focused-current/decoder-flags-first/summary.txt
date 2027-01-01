@@ -1,0 +1,6 @@
+image_sha256=adcc08d5e7693ffeac43d2684879e0a7d493a3106e5129cbd6d649088965b56d
+reg4096 rc=3
+serial_sha256=e35f8f26a539dfec008db3160fb20dfcb0a257057a10f456a6c27bf07737f22f
+completion_sentinel=absent
+panic=pnp resource window out of model
+acpi_root_gate=passed

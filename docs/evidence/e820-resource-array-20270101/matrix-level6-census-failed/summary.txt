@@ -1,0 +1,9 @@
+matrix_pass=19
+matrix_fail=1
+failed_check=REG-CMP-512
+reg512_attempts=1
+reg512_completion=absent
+reg512_qemu_exit=124
+reg512_serial_sha256=1f5e545337d0c879c28a908d7c3355481002eb43ca2b53fd24ee75da169021b1
+reg512_meta_sha256=52a352c1069bcee56c5480c227e77b7b7cfd8555c47c2e78054e1b31a242c4ae
+next=focused-reg512-reproduction

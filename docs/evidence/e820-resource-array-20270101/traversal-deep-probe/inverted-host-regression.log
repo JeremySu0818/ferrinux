@@ -1,0 +1,24 @@
+   Compiling resource v0.0.0 (/tmp/opencode/resource-corrected)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/walk_tests.rs (/tmp/opencode/resource-corrected-target/debug/deps/walk_tests-550415b0b2bb4730)
+
+running 1 test
+test matching_preorder_handles_nested_matching_ancestors ... FAILED
+
+failures:
+
+---- matching_preorder_handles_nested_matching_ancestors stdout ----
+
+thread 'matching_preorder_handles_nested_matching_ancestors' (3215306) panicked at tests/walk_tests.rs:283:5:
+assertion `left == right` failed
+  left: Some(3)
+ right: Some(2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    matching_preorder_handles_nested_matching_ancestors
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test walk_tests`

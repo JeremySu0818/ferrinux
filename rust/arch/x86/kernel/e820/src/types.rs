@@ -88,3 +88,35 @@ pub fn firmware_type_name(r#type: E820Type) -> &'static [u8] {
         _ => b"Unknown E820 type\0",
     }
 }
+
+/// `e820_type_to_iomem_type` from the pinned E820 resource producer.
+pub fn e820_type_to_iomem_type(r#type: E820Type) -> u64 {
+    if r#type == E820_TYPE_RAM {
+        resource::IORESOURCE_SYSTEM_RAM
+    } else {
+        resource::IORESOURCE_MEM
+    }
+}
+
+/// `e820_type_to_iores_desc` from the pinned E820 resource producer.
+pub fn e820_type_to_iores_desc(r#type: E820Type) -> u64 {
+    match r#type {
+        E820_TYPE_ACPI => resource::IORES_DESC_ACPI_TABLES,
+        E820_TYPE_NVS => resource::IORES_DESC_ACPI_NV_STORAGE,
+        E820_TYPE_PMEM => resource::IORES_DESC_PERSISTENT_MEMORY,
+        E820_TYPE_PRAM => resource::IORES_DESC_PERSISTENT_MEMORY_LEGACY,
+        E820_TYPE_RESERVED => resource::IORES_DESC_RESERVED,
+        E820_TYPE_SOFT_RESERVED => resource::IORES_DESC_SOFT_RESERVED,
+        _ => resource::IORES_DESC_NONE,
+    }
+}
+
+/// `e820_device_region`: regions at or above 1 MiB that are deferred for
+/// later PCI/resource-survey insertion rather than marked busy immediately.
+pub fn e820_device_region(r#type: E820Type, start: u64) -> bool {
+    start >= 1024 * 1024
+        && matches!(
+            r#type,
+            E820_TYPE_RESERVED | E820_TYPE_SOFT_RESERVED | E820_TYPE_PRAM | E820_TYPE_PMEM
+        )
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux/../ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/e820-repro-reg2048/mxb-e820-resource-array-20270101-o-reg2048-repro-20270101T143341Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

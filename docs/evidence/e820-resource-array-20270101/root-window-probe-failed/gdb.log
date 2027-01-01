@@ -1,0 +1,4 @@
+The target architecture is set to "i386:x86-64".
+/tmp/opencode/root_tree_gdb.gdb:6: Error in sourced command file:
+unix:/tmp/opencode/root-tree-gdb.sock: cannot resolve name: Servname not supported for ai_socktype
+

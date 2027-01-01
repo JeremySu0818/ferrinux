@@ -1,0 +1,42 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10cc4e0
+PANIC_PNP rip=0x10cc4e0 return=0x1003738
+WINDOW 13 addr=0x11ba7a0 range=0x0-0xcf7
+WINDOW 14 addr=0x11ba7e0 range=0xd00-0xffff
+WINDOW 15 addr=0x11ba820 range=0xa0000-0xbffff
+WINDOW 16 addr=0x11ba860 range=0x80000000-0xafffffff
+WINDOW 17 addr=0x11ba8a0 range=0xc0000000-0xfebfffff
+WINDOW 18 addr=0x11ba8e0 range=0x180000000-0x97fffffff
+INLINE_BASE 0x11ba460
+ROOT_CHILD 0 rid=0xd range=0x0-0xcf7 flags=0x200100 parent=0x0
+ROOT_CHILD 1 rid=0xc range=0xcf8-0xcff flags=0x80000100 parent=0x0
+ROOT_CHILD 2 rid=0xe range=0xd00-0xffff flags=0x200100 parent=0x0
+CHILD 0 rid=0x21 range=0x70-0x77 flags=0x101 parent=0xd
+CHILD 0 rid=0xb range=0x3c0-0x3df flags=0x100 parent=0xd
+CHILD 0 rid=0x20 range=0x510-0x51b flags=0x101 parent=0xd
+CHILD 0 rid=0x1c range=0x600-0x67f flags=0x100 parent=0xd
+CHILD 0 rid=0x1f range=0x700-0x73f flags=0x40100 parent=0xd
+CHILD_COUNT 0 5
+CHILD_COUNT 1 0
+CHILD 2 rid=0x19 range=0xc040-0xc05f flags=0x40100 parent=0xe
+CHILD 2 rid=0x1d range=0xc060-0xc07f flags=0x40100 parent=0xe
+CHILD_COUNT 2 2
+Python Exception <class 'ValueError'>: Argument 'count' should be greater than zero
+/tmp/opencode/root_window_pnp_probe.gdb:16: Error in sourced command file:
+Error occurred in Python: Argument 'count' should be greater than zero
+[Inferior 1 (process 1) detached]
+
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "fb6db493fcf67e164d6b6bd72a43d40c48937e8da0457797b53b7e5cc8eaeeef",
+  "elf_sha256": "259bf0b87ca0dd40dd6995c4114e41da59a173d01029a3b4d1b551e986c0bf08",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-window-pnp-probe/gdb.log",
+  "serial_log": "/tmp/opencode/root-window-pnp-probe/candidate.log",
+  "diagnostic_expected_stop": false
+}
+Traceback (most recent call last):
+  File "/tmp/opencode/run_root_window_pnp_probe.py", line 64, in <module>
+    raise RuntimeError(f'GDB failed: {result.returncode}')
+RuntimeError: GDB failed: 1

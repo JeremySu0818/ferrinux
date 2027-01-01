@@ -27,11 +27,10 @@ impl ResourceTree {
         let (a, b) = (&self.slots[r1 as usize], &self.slots[r2 as usize]);
         a.flags == b.flags
             && a.end.wrapping_add(1) == b.start
-            && a.name == b.name
-            && a.name_len == b.name_len
+            && self.name(r1) == self.name(r2)
             && a.desc == b.desc
-            && a.child == NIL
-            && b.child == NIL
+            && a.child as crate::Rid == NIL
+            && b.child as crate::Rid == NIL
     }
 
     /// `merge_system_ram_resource()` (resource.c:1627-1660):
@@ -48,7 +47,7 @@ impl ResourceTree {
         let cur = self.sibling(res);
         if cur != NIL && self.system_ram_resources_mergeable(res, cur) {
             self.slots[res as usize].end = self.slots[cur as usize].end;
-            self.slots[res as usize].sibling = self.sibling(cur);
+            self.slots[res as usize].sibling = self.sibling(cur) as crate::ResourceLink;
             self.free_resource(cur);
         }
         // Merge with previous.
@@ -59,7 +58,7 @@ impl ResourceTree {
         }
         if prev != NIL && self.system_ram_resources_mergeable(prev, res) {
             self.slots[prev as usize].end = self.slots[res as usize].end;
-            self.slots[prev as usize].sibling = self.sibling(res);
+            self.slots[prev as usize].sibling = self.sibling(res) as crate::ResourceLink;
             self.free_resource(res);
             return Some(prev);
         }

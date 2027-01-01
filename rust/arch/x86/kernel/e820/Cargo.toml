@@ -9,6 +9,10 @@ publish = false
 path = "src/lib.rs"
 test = false
 bench = false
+
+[dependencies]
+resource = { path = "../../../../kernel/resource" }
+
 # NOTE: [profile.release] lives at the workspace root (Cargo.toml);
 # cargo ignores profiles in non-root members. Tests run via the host
 # default dev profile (unwinding) — integration tests under tests/.

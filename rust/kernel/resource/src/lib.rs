@@ -20,14 +20,16 @@
 //!
 //! # Representation deviations (recorded)
 //!
-//! * Slot table + `Rid` indices for `struct resource *` (the kobject
+//! * Inline slot table + `Rid` indices for `struct resource *` (the kobject
 //!   precedent); upstream embeds statics (`iomem_resource`,
-//!   `ioport_resource`) and `kzalloc`s request regions — here every
-//!   resource is a slot (`alloc_resource`/`free_resource` ≙
+//!   `ioport_resource`) and `kzalloc`s request regions — here inline
+//!   resources are slots (`alloc_resource`/`free_resource` ≙
 //!   `alloc_resource`/`free_resource` :173-186, the slab/PageSlab
-//!   discrimination is the slot table's `used` bit).
-//! * `name` is a `[u8; NAME_MAX]` copy (upstream `const char *`);
-//!   overflow past NAME_MAX is recorded (every boot-era name fits).
+//!   discrimination is the slot table's `used` bit). Caller-owned external
+//!   arrays use the C-layout `ResourceRec` storage while links remain RIDs.
+//! * Inline `name` is a `[u8; NAME_MAX]` copy (upstream `const char *`);
+//!   overflow past NAME_MAX is recorded (every boot-era name fits). External
+//!   E820 names remain static C strings.
 //! * The `resource_lock` read/write regions are single-CPU
 //!   boot-ordered (recorded, as in kobject/lib/list).
 //! * `resource_size_t` is u64 (x86_64 `unsigned long`); the C
@@ -57,16 +59,32 @@
 
 #![no_std]
 
-/// Slot handle (≙ `struct resource *`).
+use core::ffi::CStr;
+use core::ops::{Deref, DerefMut, Index, IndexMut};
+
+/// Slot handle (≙ `struct resource *`). Keep the original public `u32` RID
+/// representation used by existing callers.
 pub type Rid = u32;
-/// ≙ NULL.
+/// Pointer-sized link storage inside the C-layout resource record. It is not
+/// a dereferenceable pointer; values are RIDs zero-extended to the link width.
+pub type ResourceLink = usize;
+/// `resource_size_t` for the pinned x86-64 target (`phys_addr_t` is u64).
+pub type ResourceSize = u64;
+/// ≙ NULL. Keep the original 32-bit sentinel value for public RIDs and store
+/// the same zero-extended value in pointer-sized record links.
 pub const NIL: Rid = u32::MAX;
+pub const LINK_NIL: ResourceLink = NIL as ResourceLink;
 
 /// Name capacity (recorded — upstream is a `const char *`).
 pub const NAME_MAX: usize = 64;
 /// Resource slot capacity (boot era: the two iomem/ioport roots,
 /// host windows, device BARs, ECAM, driver regions; recorded).
 const NSLOT: usize = 256;
+/// First RID in an optional caller-owned external resource array.
+pub const EXTERNAL_RID_BASE: Rid = NSLOT as Rid;
+/// Maximum simultaneously attached caller-owned arrays (E820, IOAPIC, and
+/// later resource producers). Exhaustion is reported by attachment failure.
+const EXTERNAL_REGION_CAPACITY: usize = 4;
 
 // errno magnitudes (asm-generic/errno.h): EBUSY 16, EINVAL 22 —
 // used negated, as upstream returns -EBUSY / -EINVAL.
@@ -167,41 +185,329 @@ pub const EV_RELEASE_GONE: u32 = 1 << 5; // __release_region pr_warn "Trying to 
 pub const EV_RELEASE_NO_PARENT: u32 = 1 << 6; // release of an unlinked resource (:221 `old->parent->child` — C NULL-deref oops; modelled as -EINVAL + event)
 pub const EV_EXPAND: u32 = 1 << 7; // insert_resource_expand_to_fit expansion pr_info (:1049)
 
-/// One resource (≙ `struct resource`, ioport.h:20-27; `start`/`end`
-/// are inclusive, `parent`/`sibling`/`child` ≙ the three pointers).
+/// One resource record. The field order and pointer-sized link fields mirror
+/// `struct resource` (ioport.h:22-29) on x86-64. Links remain RID handles, as
+/// in the rest of this slot-table implementation; they are not raw pointers.
+/// The private name pointer is installed only from a static C string, while
+/// inline names retain the existing bounded-copy representation.
+#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ResourceRec {
-    pub used: bool,
     pub start: u64,
     pub end: u64,
-    pub name: [u8; NAME_MAX],
-    pub name_len: u8,
+    name: *const core::ffi::c_char,
     pub flags: u64,
     pub desc: u64,
-    pub parent: Rid,
-    pub sibling: Rid,
-    pub child: Rid,
+    pub parent: ResourceLink,
+    pub sibling: ResourceLink,
+    pub child: ResourceLink,
 }
 
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(core::mem::size_of::<ResourceRec>() == 64);
+    assert!(core::mem::offset_of!(ResourceRec, start) == 0);
+    assert!(core::mem::offset_of!(ResourceRec, end) == 8);
+    assert!(core::mem::offset_of!(ResourceRec, name) == 16);
+    assert!(core::mem::offset_of!(ResourceRec, flags) == 24);
+    assert!(core::mem::offset_of!(ResourceRec, desc) == 32);
+    assert!(core::mem::offset_of!(ResourceRec, parent) == 40);
+    assert!(core::mem::offset_of!(ResourceRec, sibling) == 48);
+    assert!(core::mem::offset_of!(ResourceRec, child) == 56);
+};
+
 const ZERO_SLOT: ResourceRec = ResourceRec {
-    used: false,
     start: 0,
     end: 0,
-    name: [0; NAME_MAX],
-    name_len: 0,
+    name: core::ptr::null(),
     flags: 0,
     desc: IORES_DESC_NONE,
-    parent: NIL,
-    sibling: NIL,
-    child: NIL,
+    parent: LINK_NIL,
+    sibling: LINK_NIL,
+    child: LINK_NIL,
 };
+
+impl Default for ResourceRec {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ResourceRec {
+    /// Return an empty, unlinked record for a caller-owned array.
+    pub const fn new() -> Self {
+        ZERO_SLOT
+    }
+
+    /// Set the C name pointer to caller-owned, NUL-terminated storage.
+    ///
+    /// # Safety
+    /// `name` must remain readable as a NUL-terminated string for the entire
+    /// time this record or a tree link can observe it. The storage must not be
+    /// freed, moved, or overwritten while that pointer is in use.
+    pub unsafe fn set_name_ptr(&mut self, name: *const core::ffi::c_char) {
+        self.name = name;
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SlotMeta {
+    used: bool,
+    name: [u8; NAME_MAX],
+    name_len: u8,
+}
+
+const ZERO_META: SlotMeta = SlotMeta {
+    used: false,
+    name: [0; NAME_MAX],
+    name_len: 0,
+};
+
+#[derive(Clone, Copy)]
+struct ExternalResources {
+    base: usize,
+    records: *mut ResourceRec,
+    len: usize,
+}
+
+/// Inline resource slots with non-overlapping caller-owned external arrays.
+///
+/// Indexing dispatches each external RID range to its live records; all
+/// existing inline users retain their original behavior. The records are the
+/// objects used by tree links, not copies that can become stale after insertion
+/// or re-homing. Each `'static` slice makes its storage lifetime explicit.
+pub struct SlotTable {
+    inline: [ResourceRec; NSLOT],
+    meta: [SlotMeta; NSLOT],
+    external: [Option<ExternalResources>; EXTERNAL_REGION_CAPACITY],
+}
+
+impl SlotTable {
+    pub const NEW: Self = Self {
+        inline: [ZERO_SLOT; NSLOT],
+        meta: [ZERO_META; NSLOT],
+        external: [None; EXTERNAL_REGION_CAPACITY],
+    };
+
+    /// Attach the first caller-owned array at [`EXTERNAL_RID_BASE`].
+    pub fn attach_external(&mut self, records: &'static mut [ResourceRec]) -> bool {
+        self.attach_external_at(records, EXTERNAL_RID_BASE)
+    }
+
+    /// Attach a caller-owned array at an explicit external RID base.
+    ///
+    /// The slice is consumed for the tree's lifetime. Its records must be valid
+    /// `ResourceRec` values, and the caller must initialize them before any
+    /// tree access. The E820 producer supplies zeroed memblock bytes (valid for
+    /// this record) and `e820::reserve_resources` resets every element before
+    /// reading links or names. Overlapping ranges and capacity exhaustion are
+    /// rejected without changing the existing regions.
+    pub fn attach_external_at(&mut self, records: &'static mut [ResourceRec], base: Rid) -> bool {
+        let base = base as usize;
+        if base < EXTERNAL_RID_BASE as usize {
+            return false;
+        }
+        let Some(end) = base.checked_add(records.len()) else {
+            return false;
+        };
+        for existing in self.external.iter().flatten() {
+            let existing_end = existing.base + existing.len;
+            if base < existing_end && existing.base < end {
+                return false;
+            }
+        }
+        let Some(slot) = self.external.iter_mut().find(|slot| slot.is_none()) else {
+            return false;
+        };
+        *slot = Some(ExternalResources {
+            base,
+            records: records.as_mut_ptr(),
+            len: records.len(),
+        });
+        true
+    }
+
+    fn external_index(&self, index: usize) -> Option<(usize, usize)> {
+        for (region, external) in self.external.iter().enumerate() {
+            let Some(external) = external else {
+                continue;
+            };
+            let Some(relative) = index.checked_sub(external.base) else {
+                continue;
+            };
+            if relative < external.len {
+                return Some((region, relative));
+            }
+        }
+        None
+    }
+
+    fn get(&self, index: usize) -> Option<&ResourceRec> {
+        if let Some((region, relative)) = self.external_index(index) {
+            let external = self.external[region].expect("external resource table missing");
+            // SAFETY: the attached slice is live for `'static`, and `relative`
+            // is within its extent.
+            return Some(unsafe { &*external.records.add(relative) });
+        }
+        self.inline.get(index)
+    }
+
+    fn get_mut(&mut self, index: usize) -> Option<&mut ResourceRec> {
+        if let Some((region, relative)) = self.external_index(index) {
+            let external = self.external[region].expect("external resource table missing");
+            // SAFETY: the attached slice is live for `'static`, and `relative`
+            // is within its extent. The existing boot owner excludes concurrent
+            // access to the tree.
+            return Some(unsafe { &mut *external.records.add(relative) });
+        }
+        self.inline.get_mut(index)
+    }
+
+    fn inline_used(&self, index: usize) -> bool {
+        self.meta.get(index).is_some_and(|meta| meta.used)
+    }
+
+    fn init_inline(&mut self, index: usize) {
+        self.inline[index] = ZERO_SLOT;
+        self.meta[index] = SlotMeta {
+            used: true,
+            ..ZERO_META
+        };
+    }
+
+    fn clear_inline(&mut self, index: usize) {
+        self.inline[index] = ZERO_SLOT;
+        self.meta[index] = ZERO_META;
+    }
+
+    fn is_used(&self, index: usize) -> bool {
+        if self.external_index(index).is_some() {
+            let rec = self.get(index).expect("attached external record missing");
+            // The C record has no slot `used` bit. An empty model record
+            // (including its NIL links) is the unused/skipped E820 entry; every
+            // published E820 record has a name and/or range, and links also make
+            // a record live.
+            !rec.name.is_null()
+                || rec.start != 0
+                || rec.end != 0
+                || rec.flags != 0
+                || rec.desc != IORES_DESC_NONE
+                || rec.parent as crate::Rid != NIL
+                || rec.sibling as crate::Rid != NIL
+                || rec.child as crate::Rid != NIL
+        } else {
+            self.inline_used(index)
+        }
+    }
+
+    fn name(&self, index: usize) -> &[u8] {
+        if self.external_index(index).is_some() {
+            let rec = self.get(index).expect("attached external record missing");
+            if rec.name.is_null() {
+                return &[];
+            }
+            // SAFETY: the private field is set only from a `'static CStr` (or
+            // remains null); safe record copying preserves that pointer.
+            unsafe { CStr::from_ptr(rec.name) }.to_bytes()
+        } else {
+            let meta = self.meta.get(index).expect("resource slot out of range");
+            &meta.name[..meta.name_len as usize]
+        }
+    }
+
+    fn set_name(&mut self, index: usize, name: &[u8]) {
+        if self.external_index(index).is_some() {
+            panic!("external resource names require a static C string");
+        }
+        let n = name.len().min(NAME_MAX);
+        let meta = self
+            .meta
+            .get_mut(index)
+            .expect("resource slot out of range");
+        meta.name = [0; NAME_MAX];
+        meta.name[..n].copy_from_slice(&name[..n]);
+        meta.name_len = n as u8;
+    }
+
+    fn set_name_cstr(&mut self, index: usize, name: &'static CStr) {
+        if self.external_index(index).is_some() {
+            let rec = self
+                .get_mut(index)
+                .expect("attached external record missing");
+            rec.name = name.as_ptr();
+        } else {
+            self.set_name(index, name.to_bytes());
+        }
+    }
+
+    fn used_count(&self) -> usize {
+        let mut count = 0;
+        for index in 0..NSLOT {
+            if self.meta[index].used {
+                count += 1;
+            }
+        }
+        for external in self.external.iter().flatten() {
+            for relative in 0..external.len {
+                if self.is_used(external.base + relative) {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+}
+
+impl Index<usize> for SlotTable {
+    type Output = ResourceRec;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        self.get(index).expect("resource slot out of range")
+    }
+}
+
+impl IndexMut<usize> for SlotTable {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        self.get_mut(index).expect("resource slot out of range")
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+impl Index<Rid> for SlotTable {
+    type Output = ResourceRec;
+
+    fn index(&self, index: Rid) -> &Self::Output {
+        self.index(index as usize)
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+impl IndexMut<Rid> for SlotTable {
+    fn index_mut(&mut self, index: Rid) -> &mut Self::Output {
+        self.index_mut(index as usize)
+    }
+}
+
+impl Deref for SlotTable {
+    type Target = [ResourceRec];
+
+    fn deref(&self) -> &Self::Target {
+        &self.inline[..]
+    }
+}
+
+impl DerefMut for SlotTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inline[..]
+    }
+}
 
 /// The resource universe for this boot era (one instance owned by
 /// the consumer; upstream's global `resource_lock`-protected forest
 /// hangs from roots the caller allocates, ≙ `iomem_resource` /
 /// `ioport_resource`).
 pub struct ResourceTree {
-    pub slots: [ResourceRec; NSLOT],
+    pub slots: SlotTable,
     events: u32,
     /// Slot id of the `iomem_resource` counterpart (NIL until the
     /// consumer registers it) — the `parent == &iomem_resource`
@@ -213,7 +519,7 @@ pub struct ResourceTree {
 
 impl ResourceTree {
     pub const NEW: ResourceTree = ResourceTree {
-        slots: [ZERO_SLOT; NSLOT],
+        slots: SlotTable::NEW,
         events: 0,
         iomem_root: NIL,
         expand_count: 0,
@@ -230,24 +536,43 @@ impl ResourceTree {
     }
 
     pub fn slot(&self, rid: Rid) -> Option<&ResourceRec> {
-        if rid < NSLOT as u32 && self.slots[rid as usize].used {
-            Some(&self.slots[rid as usize])
+        let index = rid as usize;
+        if self.slots.is_used(index) {
+            self.slots.get(index)
         } else {
             None
         }
     }
     pub fn name(&self, rid: Rid) -> &[u8] {
-        let s = &self.slots[rid as usize];
-        &s.name[..s.name_len as usize]
+        self.slots.name(rid as usize)
+    }
+    pub fn name_len(&self, rid: Rid) -> usize {
+        self.name(rid).len()
+    }
+    pub fn is_used(&self, rid: Rid) -> bool {
+        self.slots.is_used(rid as usize)
+    }
+    pub fn used_count(&self) -> usize {
+        self.slots.used_count()
+    }
+    /// Return whether an exact caller-owned external region is attached.
+    /// Producers use this to validate early/late array identity before reading
+    /// any external RID; a zero-length region is a valid attachment.
+    pub fn has_external_region(&self, base: Rid, len: usize) -> bool {
+        self.slots
+            .external
+            .iter()
+            .flatten()
+            .any(|region| region.base == base as usize && region.len == len)
     }
     pub fn parent(&self, rid: Rid) -> Rid {
-        self.slots[rid as usize].parent
+        self.slots[rid as usize].parent as crate::Rid
     }
     pub fn child(&self, rid: Rid) -> Rid {
-        self.slots[rid as usize].child
+        self.slots[rid as usize].child as crate::Rid
     }
     pub fn sibling(&self, rid: Rid) -> Rid {
-        self.slots[rid as usize].sibling
+        self.slots[rid as usize].sibling as crate::Rid
     }
 
     /// ≙ `resource_size()` (ioport.h:297-300) — unsigned wrap kept.
@@ -260,11 +585,8 @@ impl ResourceTree {
     /// kzalloc failure (returns NIL, sets [`EV_REGION_NOMEM`]).
     pub fn alloc_resource(&mut self) -> Rid {
         for i in 0..NSLOT {
-            if !self.slots[i].used {
-                self.slots[i] = ResourceRec {
-                    used: true,
-                    ..ZERO_SLOT
-                };
+            if !self.slots.inline_used(i) {
+                self.slots.init_inline(i);
                 return i as Rid;
             }
         }
@@ -275,8 +597,13 @@ impl ResourceTree {
     /// ≙ `free_resource()` (:173-179, the PageSlab/kfree leg is the
     /// slot-table `used` bit).
     pub fn free_resource(&mut self, rid: Rid) {
-        if rid < NSLOT as u32 {
-            self.slots[rid as usize] = ZERO_SLOT;
+        let index = rid as usize;
+        if self.slots.external_index(index).is_some() {
+            if let Some(rec) = self.slots.get_mut(index) {
+                *rec = ZERO_SLOT;
+            }
+        } else if index < NSLOT {
+            self.slots.clear_inline(index);
         }
     }
 
@@ -328,14 +655,17 @@ impl ResourceTree {
         self.slots[rid as usize].flags = flags;
     }
 
-    /// Copy `name` into the slot (truncation beyond NAME_MAX is the
-    /// recorded capacity deviation).
+    /// Copy `name` into an inline slot (truncation beyond NAME_MAX is the
+    /// recorded capacity deviation). External records use [`Self::set_name_cstr`]
+    /// so their C name pointer cannot outlive a borrowed Rust slice.
     pub fn set_name(&mut self, rid: Rid, name: &[u8]) {
-        let n = name.len().min(NAME_MAX);
-        let s = &mut self.slots[rid as usize];
-        s.name = [0; NAME_MAX];
-        s.name[..n].copy_from_slice(&name[..n]);
-        s.name_len = n as u8;
+        self.slots.set_name(rid as usize, name);
+    }
+
+    /// Install a static C name in either storage region. External E820 names
+    /// come from the pinned static string table and need no copied allocation.
+    pub fn set_name_cstr(&mut self, rid: Rid, name: &'static CStr) {
+        self.slots.set_name_cstr(rid as usize, name);
     }
 
     /// ≙ `rename_region()` (`p->name = new_name` — the C leg is a
@@ -366,19 +696,19 @@ impl ResourceTree {
         // `p` starts at &root->child; holder==NIL means "the link is
         // root.child", else holder.sibling is the link.
         let mut holder: Rid = NIL;
-        let mut tmp = self.slots[root as usize].child;
+        let mut tmp = self.slots[root as usize].child as crate::Rid;
         loop {
             if tmp == NIL || self.slots[tmp as usize].start > ne {
-                self.slots[new as usize].sibling = tmp;
+                self.slots[new as usize].sibling = tmp as crate::ResourceLink;
                 if holder == NIL {
-                    self.slots[root as usize].child = new;
+                    self.slots[root as usize].child = new as crate::ResourceLink;
                 } else {
-                    self.slots[holder as usize].sibling = new;
+                    self.slots[holder as usize].sibling = new as crate::ResourceLink;
                 }
-                self.slots[new as usize].parent = root;
+                self.slots[new as usize].parent = root as crate::ResourceLink;
                 return NIL;
             }
-            let next = self.slots[tmp as usize].sibling;
+            let next = self.slots[tmp as usize].sibling as crate::Rid;
             if self.slots[tmp as usize].end < ns {
                 holder = tmp;
                 tmp = next;
@@ -413,47 +743,47 @@ impl ResourceTree {
     /// [`EV_RELEASE_NO_PARENT`] + `-EINVAL` (the chain walk not
     /// finding `old` is the plain `-EINVAL` at :244).
     pub fn __release_resource(&mut self, old: Rid, release_child: bool) -> i32 {
-        let parent = self.slots[old as usize].parent;
+        let parent = self.slots[old as usize].parent as crate::Rid;
         if parent == NIL {
             self.events |= EV_RELEASE_NO_PARENT;
             return -EINVAL;
         }
         let mut holder: Rid = NIL; // ≙ `p` link (NIL ⇒ parent.child)
-        let mut tmp = self.slots[parent as usize].child;
+        let mut tmp = self.slots[parent as usize].child as crate::Rid;
         loop {
             if tmp == NIL {
                 return -EINVAL; // :224-225 `if (!tmp) break`
             }
             if tmp == old {
-                let old_sib = self.slots[tmp as usize].sibling;
+                let old_sib = self.slots[tmp as usize].sibling as crate::Rid;
                 let link;
-                if release_child || self.slots[tmp as usize].child == NIL {
+                if release_child || self.slots[tmp as usize].child as crate::Rid == NIL {
                     link = old_sib; // :228 `*p = tmp->sibling`
                 } else {
                     // :230-235: every child re-parented to old->parent,
                     // child chain spliced in, chain tail picks up
                     // old->sibling.
-                    let mut chd = self.slots[tmp as usize].child;
+                    let mut chd = self.slots[tmp as usize].child as crate::Rid;
                     loop {
-                        self.slots[chd as usize].parent = parent;
-                        if self.slots[chd as usize].sibling == NIL {
+                        self.slots[chd as usize].parent = parent as crate::ResourceLink;
+                        if self.slots[chd as usize].sibling as crate::Rid == NIL {
                             break;
                         }
-                        chd = self.slots[chd as usize].sibling;
+                        chd = self.slots[chd as usize].sibling as crate::Rid;
                     }
-                    link = self.slots[tmp as usize].child;
-                    self.slots[chd as usize].sibling = old_sib;
+                    link = self.slots[tmp as usize].child as crate::Rid;
+                    self.slots[chd as usize].sibling = old_sib as crate::ResourceLink;
                 }
                 if holder == NIL {
-                    self.slots[parent as usize].child = link;
+                    self.slots[parent as usize].child = link as crate::ResourceLink;
                 } else {
-                    self.slots[holder as usize].sibling = link;
+                    self.slots[holder as usize].sibling = link as crate::ResourceLink;
                 }
-                self.slots[old as usize].parent = NIL;
+                self.slots[old as usize].parent = NIL as crate::ResourceLink;
                 return 0;
             }
             holder = tmp;
-            tmp = self.slots[tmp as usize].sibling;
+            tmp = self.slots[tmp as usize].sibling as crate::Rid;
         }
     }
 
@@ -474,13 +804,13 @@ impl ResourceTree {
     /// KERN_DEBUG per-child print (:260) is [`EV_RELEASE_CHILD_DBG`]
     /// (dynamic-debug default-off; the caller renders).
     pub fn __release_child_resources(&mut self, r: Rid) {
-        let mut p = self.slots[r as usize].child;
-        self.slots[r as usize].child = NIL;
+        let mut p = self.slots[r as usize].child as crate::Rid;
+        self.slots[r as usize].child = NIL as crate::ResourceLink;
         while p != NIL {
             let tmp = p;
-            p = self.slots[tmp as usize].sibling;
-            self.slots[tmp as usize].parent = NIL;
-            self.slots[tmp as usize].sibling = NIL;
+            p = self.slots[tmp as usize].sibling as crate::Rid;
+            self.slots[tmp as usize].parent = NIL as crate::ResourceLink;
+            self.slots[tmp as usize].sibling = NIL as crate::ResourceLink;
             self.__release_child_resources(tmp);
             self.events |= EV_RELEASE_CHILD_DBG;
             let size = self.resource_size(tmp);
@@ -545,7 +875,7 @@ impl ResourceTree {
             if ns2 < ns || ne2 > ne {
                 return next; // :949-950 "Partial overlap? Bad, and unfixable"
             }
-            let sib = self.slots[next as usize].sibling;
+            let sib = self.slots[next as usize].sibling as crate::Rid;
             if sib == NIL {
                 break; // :951-952
             }
@@ -555,27 +885,27 @@ impl ResourceTree {
             next = sib;
         }
 
-        self.slots[new as usize].parent = parent;
+        self.slots[new as usize].parent = parent as crate::ResourceLink;
         self.slots[new as usize].sibling = self.slots[next as usize].sibling; // :957
-        self.slots[new as usize].child = first; // :958
-        self.slots[next as usize].sibling = NIL; // :960
+        self.slots[new as usize].child = first as crate::ResourceLink; // :958
+        self.slots[next as usize].sibling = NIL as crate::ResourceLink; // :960
 
         // :961-962 re-home every moved child under `new`.
         let mut n = first;
         while n != NIL {
-            self.slots[n as usize].parent = new;
-            n = self.slots[n as usize].sibling;
+            self.slots[n as usize].parent = new as crate::ResourceLink;
+            n = self.slots[n as usize].sibling as crate::Rid;
         }
 
         // :964-969 re-link `new` into parent's child chain at `first`'s place.
-        if self.slots[parent as usize].child == first {
-            self.slots[parent as usize].child = new;
+        if self.slots[parent as usize].child as crate::Rid == first {
+            self.slots[parent as usize].child = new as crate::ResourceLink;
         } else {
-            let mut n2 = self.slots[parent as usize].child;
-            while self.slots[n2 as usize].sibling != first {
-                n2 = self.slots[n2 as usize].sibling;
+            let mut n2 = self.slots[parent as usize].child as crate::Rid;
+            while self.slots[n2 as usize].sibling as crate::Rid != first {
+                n2 = self.slots[n2 as usize].sibling as crate::Rid;
             }
-            self.slots[n2 as usize].sibling = new;
+            self.slots[n2 as usize].sibling = new as crate::ResourceLink;
         }
         NIL // :970 `return NULL`
     }
@@ -684,7 +1014,7 @@ impl ResourceTree {
         // else slots[holder].sibling.
         let mut holder: Rid = NIL;
         let mut p_is_child = false;
-        let mut res = self.slots[parent as usize].child;
+        let mut res = self.slots[parent as usize].child as crate::Rid;
         let end = start.wrapping_add(n).wrapping_sub(1); // :1417
         loop {
             if res == NIL {
@@ -698,7 +1028,7 @@ impl ResourceTree {
                 if self.slots[res as usize].flags & IORESOURCE_BUSY == 0 {
                     holder = res; // :1438-1439 p = &res->child
                     p_is_child = true;
-                    res = self.slots[res as usize].child;
+                    res = self.slots[res as usize].child as crate::Rid;
                     continue;
                 }
                 if rs != start || re != end {
@@ -718,7 +1048,7 @@ impl ResourceTree {
             }
             holder = res; // p = &res->sibling
             p_is_child = false;
-            res = self.slots[res as usize].sibling;
+            res = self.slots[res as usize].sibling as crate::Rid;
         }
         self.events |= EV_RELEASE_GONE; // :1447 pr_warn
     }

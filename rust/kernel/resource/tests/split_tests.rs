@@ -21,12 +21,9 @@ fn kids(t: &ResourceTree, parent: resource::Rid) -> Vec<(u64, u64, Vec<u8>)> {
     let mut c = t.child(parent);
     while c != resource::NIL {
         let s = t.slot(c).expect("slot");
-        let mut name = Vec::new();
-        for &b in &s.name[..s.name_len as usize] {
-            name.push(b);
-        }
+        let name = t.name(c).to_vec();
         out.push((s.start, s.end, name));
-        c = s.sibling;
+        c = s.sibling as resource::Rid;
     }
     out
 }

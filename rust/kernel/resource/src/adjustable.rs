@@ -35,15 +35,15 @@ impl ResourceTree {
     fn append_child_to_parent(&mut self, parent: Rid, child: Rid) {
         let mut p = self.child(parent);
         if p == NIL {
-            self.slots[parent as usize].child = child;
+            self.slots[parent as usize].child = child as crate::ResourceLink;
         } else {
             while self.sibling(p) != NIL {
                 p = self.sibling(p);
             }
-            self.slots[p as usize].sibling = child;
+            self.slots[p as usize].sibling = child as crate::ResourceLink;
         }
-        self.slots[child as usize].parent = parent;
-        self.slots[child as usize].sibling = NIL;
+        self.slots[child as usize].parent = parent as crate::ResourceLink;
+        self.slots[child as usize].sibling = NIL as crate::ResourceLink;
     }
 
     /// `reparent_children_after_split()` (resource.c:1467-1483):
@@ -63,8 +63,8 @@ impl ResourceTree {
             if self.slots[child as usize].start > split_addr {
                 // unlink child
                 match link {
-                    None => self.slots[low as usize].child = next,
-                    Some(prev) => self.slots[prev as usize].sibling = next,
+                    None => self.slots[low as usize].child = next as crate::ResourceLink,
+                    Some(prev) => self.slots[prev as usize].sibling = next as crate::ResourceLink,
                 }
                 self.append_child_to_parent(high, child);
             } else {
@@ -132,9 +132,9 @@ impl ResourceTree {
                 // free the whole entry
                 let sib = self.sibling(res);
                 if holder == NIL {
-                    self.slots[parent as usize].child = sib;
+                    self.slots[parent as usize].child = sib as crate::ResourceLink;
                 } else {
-                    self.slots[holder as usize].sibling = sib;
+                    self.slots[holder as usize].sibling = sib as crate::ResourceLink;
                 }
                 self.free_resource(res);
                 outcome = ReleaseAdjust::FreedWhole;
@@ -161,23 +161,22 @@ impl ResourceTree {
                         break;
                     }
                 }
-                let (rname, rdesc, rparent, rsib) = {
+                let (rdesc, rparent, rsib) = {
                     let r = &self.slots[res as usize];
-                    (
-                        r.name,
-                        r.desc,
-                        r.parent,
-                        r.sibling,
-                    )
+                    (r.desc, r.parent as crate::Rid, r.sibling as crate::Rid)
                 };
-                self.set_name(new_res, &rname[..self.slots[res as usize].name_len as usize]);
+                let name = self.name(res);
+                let mut rname = [0u8; crate::NAME_MAX];
+                let rname_len = name.len().min(crate::NAME_MAX);
+                rname[..rname_len].copy_from_slice(&name[..rname_len]);
+                self.set_name(new_res, &rname[..rname_len]);
                 self.slots[new_res as usize].start = end.wrapping_add(1);
                 self.slots[new_res as usize].end = re;
                 self.slots[new_res as usize].flags = flags;
                 self.slots[new_res as usize].desc = rdesc;
-                self.slots[new_res as usize].parent = rparent;
-                self.slots[new_res as usize].sibling = rsib;
-                self.slots[new_res as usize].child = NIL;
+                self.slots[new_res as usize].parent = rparent as crate::ResourceLink;
+                self.slots[new_res as usize].sibling = rsib as crate::ResourceLink;
+                self.slots[new_res as usize].child = NIL as crate::ResourceLink;
                 self.reparent_children_after_split(res, new_res, end);
                 if self.__adjust_resource(res, rs, start.wrapping_sub(rs)) != 0 {
                     // C breaks; new_res stays unlinked and
@@ -185,7 +184,7 @@ impl ResourceTree {
                     outcome = ReleaseAdjust::AdjustFailed;
                     break;
                 }
-                self.slots[res as usize].sibling = new_res;
+                self.slots[res as usize].sibling = new_res as crate::ResourceLink;
                 new_res = NIL;
                 outcome = ReleaseAdjust::Split;
             }

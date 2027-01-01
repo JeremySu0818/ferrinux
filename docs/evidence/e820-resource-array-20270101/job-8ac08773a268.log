@@ -1,0 +1,69 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff81997790
+Breakpoint 2 at 0xffffffff83623c70
+ROOT_ADEV=0xffff888003ef7000
+PNPACPI root=0xffff888003ef7000 physical_node_count=1
+ROOT iomem_resource addr=0xffffffff82e53bc0 start=0x0 end=0xffffffffff flags=0x200 child=0xffff88807ffdb300
+RES 0xffff88807ffdb300 range=0x0-0xfff flags=0x80000200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb340 child=0x0
+RES 0xffff88807ffdb340 range=0x1000-0x9fbff flags=0x81000200 name='System RAM' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb380 child=0x0
+RES 0xffff88807ffdb380 range=0x9fc00-0x9ffff flags=0x80000200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff8880044bf740 child=0x0
+RES 0xffff8880044bf740 range=0xa0000-0xbffff flags=0x200201 name='PCI Bus 0000:00' parent=0xffffffff82e53bc0 sibling=0xffffffff82e3a860 child=0x0
+RES 0xffffffff82e3a860 range=0xc0000-0xc8dff flags=0x80004200 name='Video ROM' parent=0xffffffff82e53bc0 sibling=0xffffffff82e3a8a0 child=0x0
+RES 0xffffffff82e3a8a0 range=0xc9000-0xc9dff flags=0x80004200 name='Adapter ROM' parent=0xffffffff82e53bc0 sibling=0xffffffff82e3a8e0 child=0x0
+RES 0xffffffff82e3a8e0 range=0xca000-0xca5ff flags=0x80004200 name='Adapter ROM' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb3c0 child=0x0
+RES 0xffff88807ffdb3c0 range=0xf0000-0xfffff flags=0x80000200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb400 child=0xffffffff82e3aa60
+RES 0xffffffff82e3aa60 range=0xf0000-0xfffff flags=0x80004200 name='System ROM' parent=0xffff88807ffdb3c0 sibling=0x0 child=0x0
+RES 0xffff88807ffdb400 range=0x100000-0x7ffdefff flags=0x81000200 name='System RAM' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb440 child=0xffffffff82e3a540
+RES 0xffffffff82e3a540 range=0x1000000-0x2472aa7 flags=0x81000200 name='Kernel code' parent=0xffff88807ffdb400 sibling=0xffffffff82e3a5c0 child=0x0
+RES 0xffffffff82e3a5c0 range=0x2600000-0x2de9fff flags=0x81000200 name='Kernel rodata' parent=0xffff88807ffdb400 sibling=0xffffffff82e3a580 child=0x0
+RES 0xffffffff82e3a580 range=0x2e00000-0x30eafff flags=0x81000200 name='Kernel data' parent=0xffff88807ffdb400 sibling=0xffffffff82e3a500 child=0x0
+RES 0xffffffff82e3a500 range=0x38aa000-0x3940fff flags=0x81000200 name='Kernel bss' parent=0xffff88807ffdb400 sibling=0x0 child=0x0
+RES 0xffff88807ffdb440 range=0x7ffdf000-0x7fffffff flags=0x200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff8880044bf6e0 child=0x0
+RES 0xffff8880044bf6e0 range=0x80000000-0xafffffff flags=0x200201 name='PCI Bus 0000:00' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb480 child=0x0
+RES 0xffff88807ffdb480 range=0xb0000000-0xbfffffff flags=0x200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff8880044bf680 child=0xffff88800451c940
+RES 0xffff88800451c940 range=0xb0000000-0xbfffffff flags=0x200 name='PNP0C01:00' parent=0xffff88807ffdb480 sibling=0x0 child=0x0
+RES 0xffff8880044bf680 range=0xc0000000-0xfebfffff flags=0x200201 name='PCI Bus 0000:00' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb580 child=0xffff88800476e3c8
+RES 0xffff88800476e3c8 range=0xfd000000-0xfdffffff flags=0x42208 name='0000:00:01.0' parent=0xffff8880044bf680 sibling=0xffff888004779bc8 child=0x0
+RES 0xffff888004779bc8 range=0xfeb80000-0xfeb9ffff flags=0x40200 name='0000:00:02.0' parent=0xffff8880044bf680 sibling=0xffff888004779c08 child=0x0
+RES 0xffff888004779c08 range=0xfeba0000-0xfebbffff flags=0x40200 name='0000:00:02.0' parent=0xffff8880044bf680 sibling=0xffff888004779c88 child=0x0
+RES 0xffff888004779c88 range=0xfebd0000-0xfebd3fff flags=0x40200 name='0000:00:02.0' parent=0xffff8880044bf680 sibling=0xffff88800476e448 child=0x0
+RES 0xffff88800476e448 range=0xfebd4000-0xfebd4fff flags=0x40200 name='0000:00:01.0' parent=0xffff8880044bf680 sibling=0xffff888004778d08 child=0x0
+RES 0xffff888004778d08 range=0xfebd5000-0xfebd5fff flags=0x40200 name='0000:00:1f.2' parent=0xffff8880044bf680 sibling=0x0 child=0x0
+RES 0xffff88807ffdb580 range=0xfec00000-0xfec003ff flags=0x80000200 name='IOAPIC 0' parent=0xffffffff82e53bc0 sibling=0xffff8880044cb680 child=0x0
+RES 0xffff8880044cb680 range=0xfed00000-0xfed003ff flags=0x200 name='PNP0103:00' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb4c0 child=0x0
+RES 0xffff88807ffdb4c0 range=0xfed1c000-0xfed1ffff flags=0x200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb500 child=0x0
+RES 0xffff88807ffdb500 range=0xfffc0000-0xffffffff flags=0x200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0xffff8880044bf620 child=0x0
+RES 0xffff8880044bf620 range=0x100000000-0x8ffffffff flags=0x200201 name='PCI Bus 0000:00' parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb540 child=0x0
+RES 0xffff88807ffdb540 range=0xfd00000000-0xffffffffff flags=0x200 name='Reserved' parent=0xffffffff82e53bc0 sibling=0x0 child=0x0
+ROOT ioport_resource addr=0xffffffff82e53c00 start=0x0 end=0xffff flags=0x100 child=0xffff8880044bf800
+RES 0xffff8880044bf800 range=0x0-0xcf7 flags=0x200101 name='PCI Bus 0000:00' parent=0xffffffff82e53c00 sibling=0xffff8880044b8040 child=0xffffffff82e3a280
+RES 0xffffffff82e3a280 range=0x0-0x1f flags=0x80000100 name='dma1' parent=0xffff8880044bf800 sibling=0xffffffff82e3a2c0 child=0x0
+RES 0xffffffff82e3a2c0 range=0x20-0x21 flags=0x80000100 name='pic1' parent=0xffff8880044bf800 sibling=0xffffffff82e3a300 child=0x0
+RES 0xffffffff82e3a300 range=0x40-0x43 flags=0x80000100 name='timer0' parent=0xffff8880044bf800 sibling=0xffffffff82e3a340 child=0x0
+RES 0xffffffff82e3a340 range=0x50-0x53 flags=0x80000100 name='timer1' parent=0xffff8880044bf800 sibling=0xffffffff82e3a380 child=0x0
+RES 0xffffffff82e3a380 range=0x60-0x60 flags=0x80000100 name='keyboard' parent=0xffff8880044bf800 sibling=0xffffffff82e3a3c0 child=0x0
+RES 0xffffffff82e3a3c0 range=0x64-0x64 flags=0x80000100 name='keyboard' parent=0xffff8880044bf800 sibling=0xffff8880044f7e80 child=0x0
+RES 0xffff8880044f7e80 range=0x70-0x77 flags=0x101 name='PNP0B00:00' parent=0xffff8880044bf800 sibling=0xffffffff82e3a400 child=0x0
+RES 0xffffffff82e3a400 range=0x80-0x8f flags=0x80000100 name='dma page reg' parent=0xffff8880044bf800 sibling=0xffffffff82e3a440 child=0x0
+RES 0xffffffff82e3a440 range=0xa0-0xa1 flags=0x80000100 name='pic2' parent=0xffff8880044bf800 sibling=0xffffffff82e3a480 child=0x0
+RES 0xffffffff82e3a480 range=0xc0-0xdf flags=0x80000100 name='dma2' parent=0xffff8880044bf800 sibling=0xffffffff82e3a4c0 child=0x0
+RES 0xffffffff82e3a4c0 range=0xf0-0xff flags=0x80000100 name='fpu' parent=0xffff8880044bf800 sibling=0xffffffff82ff25a0 child=0x0
+RES 0xffffffff82ff25a0 range=0x3c0-0x3df flags=0x100 name='vga+' parent=0xffff8880044bf800 sibling=0xffff8880044cb6c0 child=0x0
+RES 0xffff8880044cb6c0 range=0x510-0x51b flags=0x101 name='QEMU0002:00' parent=0xffff8880044bf800 sibling=0xffff888004779588 child=0x0
+RES 0xffff888004779588 range=0x600-0x67f flags=0x100 name='0000:00:1f.0' parent=0xffff8880044bf800 sibling=0xffff8880047784c8 child=0x0
+RES 0xffff8880047784c8 range=0x700-0x73f flags=0x40101 name='0000:00:1f.3' parent=0xffff8880044bf800 sibling=0x0 child=0x0
+RES 0xffff8880044b8040 range=0xcf8-0xcff flags=0x80000100 name='PCI conf1' parent=0xffffffff82e53c00 sibling=0xffff8880044bf7a0 child=0x0
+RES 0xffff8880044bf7a0 range=0xd00-0xffff flags=0x200101 name='PCI Bus 0000:00' parent=0xffffffff82e53c00 sibling=0x0 child=0xffff888004779c48
+RES 0xffff888004779c48 range=0xc040-0xc05f flags=0x40101 name='0000:00:02.0' parent=0xffff8880044bf7a0 sibling=0xffff888004778cc8 child=0x0
+RES 0xffff888004778cc8 range=0xc060-0xc07f flags=0x40101 name='0000:00:1f.2' parent=0xffff8880044bf7a0 sibling=0x0 child=0x0
+ACPI root=0xffff888003ef7000 physical_node_count=1 list_next=0xffff888004504340 list_prev=0xffff888004504340
+[Inferior 1 (process 1) killed]
+
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-tree-probe3/gdb.log",
+  "serial_log": "/tmp/opencode/root-tree-probe3/reference.log"
+}

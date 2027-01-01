@@ -170,6 +170,9 @@ version = "0.0.0"
 [[package]]
 name = "e820"
 version = "0.0.0"
+dependencies = [
+ "resource",
+]
 
 [[package]]
 name = "firmware-memmap"
@@ -325,6 +328,7 @@ dependencies = [
  "percpu",
  "pnp",
  "printk",
+ "probe-roms",
  "rcu",
  "resource",
  "rtc-core",
@@ -420,6 +424,13 @@ name = "printk"
 version = "0.0.0"
 dependencies = [
  "cmdline",
+]
+
+[[package]]
+name = "probe-roms"
+version = "0.0.0"
+dependencies = [
+ "resource",
 ]
 
 [[package]]

@@ -1,0 +1,58 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x1096209
+LEVEL6_TREE sibling=0x1c index=4 rec=0x11bae70
+WINDOW 13 addr=0x11ba9b0 range=0x0-0xcf7
+WINDOW 14 addr=0x11ba9f0 range=0xd00-0xffff
+WINDOW 15 addr=0x11baa30 range=0xa0000-0xbffff
+WINDOW 16 addr=0x11baa70 range=0x80000000-0xafffffff
+WINDOW 17 addr=0x11baab0 range=0xc0000000-0xfebfffff
+WINDOW 18 addr=0x11baaf0 range=0x180000000-0x97fffffff
+INLINE_BASE 0x11ba670
+ROOT_CHILD 0 rid=0xd range=0x0-0xcf7 flags=0x200101 parent=0x0
+ROOT_CHILD 1 rid=0xc range=0xcf8-0xcff flags=0x80000100 parent=0x0
+ROOT_CHILD 2 rid=0xe range=0xd00-0xffff flags=0x200101 parent=0x0
+ROOT_CHILD_COUNT 3
+CHILD 0 rid=0x21 range=0x70-0x77 flags=0x101 parent=0xd
+CHILD 0 rid=0xb range=0x3c0-0x3df flags=0x100 parent=0xd
+CHILD 0 rid=0x24 range=0x3f8-0x3ff flags=0x80000100 parent=0xd
+CHILD 0 rid=0x20 range=0x510-0x51b flags=0x101 parent=0xd
+CHILD 0 rid=0x1c range=0x600-0x67f flags=0x100 parent=0xd
+CHILD 0 rid=0x1f range=0x700-0x73f flags=0x40101 parent=0xd
+CHILD_COUNT 0 6
+CHILD_COUNT 1 0
+CHILD 2 rid=0x19 range=0xc040-0xc05f flags=0x40101 parent=0xe
+CHILD 2 rid=0x1d range=0xc060-0xc07f flags=0x40101 parent=0xe
+CHILD_COUNT 2 2
+MODEL_DEV 51 b'QEMU0002:00' companion=0x1
+MODEL_DEV 52 b'PNP0B00:00' companion=0x1
+MODEL_DEV 53 b'PNP0103:00' companion=0x1
+MODEL_DEV 54 b'LNXPWRBN:00' companion=0x1
+MODEL_USED_COUNT 65
+EVENTS 0x0
+NPRINTS 0x14
+rax            0x4                 4
+rbx            0x1c                28
+rcx            0x30                48
+rdx            0x30                48
+rsi            0x11b6cbb           18574523
+rdi            0x303a              12346
+r8             0x303a              12346
+r9             0x2                 2
+r10            0x118a542           18392386
+r11            0x2                 2
+r12            0x4                 4
+r13            0x1                 1
+r14            0x11bae70           18591344
+r15            0x3a                58
+[Inferior 1 (process 1) killed]
+
+{
+  "qemu_exit": 0,
+  "kernel_sha256": "aca5b7fca15c5dc0b3f96fc992ad1ba180b41b1e3bcfe7227393a922a6140d24",
+  "elf_sha256": "38e1f6917e094a2ba53827da7265c36135790d92715b0a157ad0aba392a9c86c",
+  "initrd_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "gdb_log": "/tmp/opencode/root-window-level6-tree/gdb.log",
+  "serial_log": "/tmp/opencode/root-window-level6-tree/candidate.log",
+  "diagnostic_expected_stop": true
+}

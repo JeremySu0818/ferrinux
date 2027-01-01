@@ -1,0 +1,19 @@
+    Finished `release` profile [optimized] target(s) in 0.06s
+     Running tests/walk_tests.rs (/tmp/opencode/resource-live-release-target/release/deps/walk_tests-665720e09bee82a6)
+
+running 12 tests
+test find_next_clips_to_window_and_matches_flags ... ok
+test walk_system_ram_rev_reverses ... ok
+test matching_preorder_descends_only_through_nonmatching_parents ... ok
+test matching_preorder_ignores_non_busy_acpi_windows ... ok
+test walk_system_ram_collects_in_order ... ok
+test walk_system_ram_range_pfn_legs ... ok
+test walk_stops_on_callback_error ... ok
+test matching_preorder_handles_nested_matching_ancestors ... ok
+test walk_mem_includes_plain_and_reserved ... ok
+test walk_soft_reserve_matches_desc_only ... ok
+test find_next_descends_only_after_overlap ... ok
+test page_is_ram_legs ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

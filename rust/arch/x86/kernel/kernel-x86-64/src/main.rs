@@ -4352,10 +4352,183 @@ fn print_e820_table(who: &str, entries: &[E820Entry]) {
     }
 }
 
+/// Allocate and publish the live E820 resource array used by
+/// `e820__reserve_resources` (e820.c:1113-1147). The array elements are the
+/// actual records linked into `iomem_resource`; the external slot-table region
+/// keeps their addresses stable while insertion re-homes children.
+fn f_e820_reserve_resources(
+    table: &[E820Entry],
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let root = tree.iomem_root;
+    if root == resource::NIL {
+        panic_model_device_probe();
+    }
+    let bytes = (core::mem::size_of::<resource::ResourceRec>() as u64)
+        .checked_mul(table.len() as u64)
+        .unwrap_or_else(|| panic_model_percpu_setup());
+    // A zero-sized memblock allocation is valid and reserves no bytes. The
+    // zeroing helper deliberately rejects zero, so use the range allocator for
+    // that case and the zeroing helper for every nonempty array.
+    let address = if bytes == 0 {
+        f_memblock_alloc_range(memory, reserved, 0, 64, 0, current_limit)
+    } else {
+        f_memblock_alloc_zeroed(memory, reserved, bytes, 64, 0, current_limit)
+    };
+    if address == 0 {
+        panic_model_percpu_setup();
+    }
+    let records = address as *mut resource::ResourceRec;
+    // SAFETY: the reservation is aligned to SMP_CACHE_BYTES and has exactly
+    // `bytes` writable bytes. Its zeroed bytes are valid `ResourceRec` values;
+    // `e820::reserve_resources` initializes every element before any tree
+    // access. The memblock extent remains live for the rest of early boot.
+    let external = unsafe { core::slice::from_raw_parts_mut(records, table.len()) };
+    unsafe {
+        *core::ptr::addr_of_mut!(F_E820_RES) = records;
+        *core::ptr::addr_of_mut!(F_E820_RES_NR) = table.len();
+    }
+    match e820::reserve_resources_report(table, tree, external, root) {
+        Ok(report) => unsafe {
+            *core::ptr::addr_of_mut!(F_E820_REPORT) = report;
+        },
+        Err(_) => panic_model_device_probe(),
+    }
+}
+
+/// Allocate and initialize IOAPIC's resource array and names before the E820
+/// array, matching `io_apic_init_mappings` (io_apic.c:2500-2584).
+fn f_ioapic_init_mappings(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+    e820_nr: usize,
+) {
+    let (nr, addresses) = {
+        // SAFETY: copy the live MADT/MP addresses before borrowing the tree.
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        let nr = tables.nr_ioapics;
+        if nr > tables.ioapics.len() || nr > apic::ioapic_resources::MAX_IOAPICS_RES {
+            panic_model_device_probe();
+        }
+        let mut addresses = [0u64; apic::ioapic_resources::MAX_IOAPICS_RES];
+        for (index, address) in addresses.iter_mut().enumerate().take(nr) {
+            *address = u64::from(tables.ioapics[index].address);
+        }
+        (nr, addresses)
+    };
+    if nr == 0 {
+        return;
+    }
+    if e820_nr > e820::E820_MAX_ENTRIES {
+        panic_model_device_probe();
+    }
+    let base = apic::ioapic_resources::external_base(e820_nr, nr)
+        .unwrap_or_else(|_| panic_model_percpu_setup());
+    let entry_bytes = core::mem::size_of::<resource::ResourceRec>() as u64
+        + apic::ioapic_resources::IOAPIC_RESOURCE_NAME_SIZE as u64;
+    let bytes = entry_bytes
+        .checked_mul(nr as u64)
+        .unwrap_or_else(|| panic_model_percpu_setup());
+    let address = f_memblock_alloc_zeroed(memory, reserved, bytes, 64, 0, current_limit);
+    if address == 0 {
+        panic_model_percpu_setup();
+    }
+    let records_ptr = address as *mut resource::ResourceRec;
+    let names_ptr =
+        (address + core::mem::size_of::<resource::ResourceRec>() as u64 * nr as u64) as *mut u8;
+    // SAFETY: the zeroed memblock extent is aligned and has exactly `bytes`
+    // writable bytes. Its first `nr` records and following `nr * 11` bytes are
+    // valid for the respective slices and remain live for early boot.
+    let records = unsafe { core::slice::from_raw_parts_mut(records_ptr, nr) };
+    let names = unsafe {
+        core::slice::from_raw_parts_mut(
+            names_ptr,
+            nr * apic::ioapic_resources::IOAPIC_RESOURCE_NAME_SIZE,
+        )
+    };
+    // SAFETY: the late/early boot owner serializes the resource tree.
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    if apic::ioapic_resources::setup_resources_live(tree, records, names, base, &addresses[..nr])
+        .is_err()
+    {
+        panic_model_device_probe();
+    }
+    unsafe {
+        *core::ptr::addr_of_mut!(F_IOAPIC_RES) = records_ptr;
+        *core::ptr::addr_of_mut!(F_IOAPIC_RES_BASE) = base;
+        *core::ptr::addr_of_mut!(F_IOAPIC_RES_NR) = nr;
+        let tables = &mut *core::ptr::addr_of_mut!(F7B_TABLES);
+        for index in 0..nr {
+            tables.ioapics[index].iomem_res = base + index as resource::Rid;
+        }
+    }
+}
+
+/// Insert the already allocated IOAPIC records after the late E820 walk.
+fn f_ioapic_insert_resources_late() {
+    let base = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_BASE) };
+    let nr = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_NR) };
+    if nr == 0 {
+        return;
+    }
+    // SAFETY: the late initcall owner serializes the resource tree.
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let root = tree.iomem_root;
+    // The C caller ignores insert_resource's return value. Keep conflict state
+    // and events rather than converting them into a new boot error; the report
+    // is retained only for independent live validation.
+    match apic::ioapic_resources::insert_resources_live_with_report(tree, root, base, nr) {
+        Ok(report) => unsafe {
+            *core::ptr::addr_of_mut!(F_IOAPIC_INSERT_REPORT) = report;
+        },
+        Err(_) => panic_model_l4_initcall_window(),
+    }
+}
+
+/// Run the deferred E820 resource walk over the same live array and roots.
+/// The soft-reserve root is initialized only when an eligible record needs it.
+fn f_e820_reserve_resources_late() {
+    let kernel_nr = unsafe { *core::ptr::addr_of!(MB5A_KERNEL_NR) } as usize;
+    let kernel_table = unsafe { &*core::ptr::addr_of!(MB5A_KERNEL_TABLE) };
+    let needs_soft_root = {
+        // SAFETY: this short immutable borrow ends before root initialization.
+        // The helper validates the exact early attachment before any record
+        // read, so a changed late table cannot inspect unrelated storage.
+        let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
+        match e820::late_soft_root_needed(&kernel_table[..kernel_nr], tree) {
+            Ok(needed) => needed,
+            Err(_) => panic_model_l4_initcall_window(),
+        }
+    };
+    if needs_soft_root {
+        f9_ensure_soft_reserve_root();
+    }
+    // SAFETY: the late initcall owner serializes the tree and its roots.
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let iomem_root = tree.iomem_root;
+    let soft_root = unsafe { *core::ptr::addr_of!(F9_SOFT_RESERVE_ROOT) };
+    match e820::reserve_resources_late_report(
+        &kernel_table[..kernel_nr],
+        tree,
+        iomem_root,
+        soft_root,
+    ) {
+        Ok(late) => unsafe {
+            (*core::ptr::addr_of_mut!(F_E820_REPORT)).merge_late(&late);
+        },
+        Err(_) => panic_model_l4_initcall_window(),
+    }
+}
+
 /// `e820__reserve_resources`' firmware-map leg (e820.c:1149-1154 and
-/// drivers/firmware/memmap.c:324-334). The resource-array/tree half of that
-/// function is a separate open unit; this producer allocates and publishes the
-/// real early entries from the preserved kexec table.
+/// drivers/firmware/memmap.c:324-334). The early resource array is produced by
+/// `e820::reserve_resources`; this producer independently allocates and
+/// publishes the real early entries from the preserved kexec table. The late
+/// resource transition remains a separate obligation.
 fn f_e820_firmware_map_early(
     memory: &memblock::RegionList,
     reserved: &mut memblock::RegionList,
@@ -4445,6 +4618,22 @@ static mut MB5C_RESERVED: memblock::RegionList = memblock::RegionList::new();
 /// inventing the still-unimplemented WARN_ON stack rendering.
 static mut F_FIRMWARE_MAP: firmware_memmap::FirmwareMap = firmware_memmap::FirmwareMap::new();
 static mut F_FIRMWARE_MAP_FAILED: usize = 0;
+
+/// Live E820 resource array and entry count, retained for the late resource
+/// transition and independent geometry witnesses.
+static mut F_E820_RES: *mut resource::ResourceRec = core::ptr::null_mut();
+static mut F_E820_RES_NR: usize = 0;
+static mut F_E820_REPORT: e820::reserve::ReserveReport = e820::reserve::ReserveReport::new();
+
+/// IOAPIC's independently allocated resource array and its external RID base.
+static mut F_IOAPIC_RES: *mut resource::ResourceRec = core::ptr::null_mut();
+static mut F_IOAPIC_RES_BASE: resource::Rid = resource::NIL;
+static mut F_IOAPIC_RES_NR: usize = 0;
+static mut F_IOAPIC_INSERT_REPORT: apic::ioapic_resources::IoapicInsertReport =
+    apic::ioapic_resources::IoapicInsertReport {
+        failed: 0,
+        linked: [false; apic::ioapic_resources::MAX_IOAPICS_RES],
+    };
 
 /// Boot-only replacement-array grower context. `memory` and `reserved` are
 /// derived from the active `mb5c_memory_accounting` reborrows, never from a
@@ -20687,11 +20876,38 @@ fn mb35_device_probe_window(zp: usize) {
         "ioport_resource children"
     );
     assert_eq!(crid, resource::NIL, "ioport_resource children");
-    assert_eq!(
-        tree.child(tree.iomem_root),
-        resource::NIL,
-        "ECAM iomem insert is the late_initcall leg (out of this era)"
-    );
+    // Early E820 and probe_roms insertion are real, so the former empty-iomem
+    // assertion is not a valid gate. At this era only those early producers'
+    // RIDs may be linked; every deferred device region (including ECAM) must
+    // still await the late resource transition. Check live provenance/state.
+    let e820_nr = unsafe { *core::ptr::addr_of!(F_E820_RES_NR) };
+    let rom_rids = unsafe { *core::ptr::addr_of!(F_PROBE_ROM_RIDS) };
+    let rom_count = unsafe { *core::ptr::addr_of!(F_PROBE_ROM_RID_COUNT) };
+    let iomem_root = tree.iomem_root;
+    let mut rid = tree.child(iomem_root);
+    while rid != resource::NIL {
+        let early_e820 = rid >= resource::EXTERNAL_RID_BASE
+            && rid < resource::EXTERNAL_RID_BASE + e820_nr as resource::Rid;
+        let early_rom = rom_rids[..rom_count].contains(&rid);
+        assert!(
+            early_e820 || early_rom,
+            "unexpected iomem insertion before the late_initcall leg"
+        );
+        rid = tree
+            .next_resource(rid, false, iomem_root)
+            .unwrap_or(resource::NIL);
+    }
+    let kernel_nr = unsafe { *core::ptr::addr_of!(MB5A_KERNEL_NR) } as usize;
+    let kernel_table = unsafe { &*core::ptr::addr_of!(MB5A_KERNEL_TABLE) };
+    for (index, entry) in kernel_table[..kernel_nr].iter().enumerate() {
+        if e820::e820_device_region(entry.r#type, entry.addr) {
+            assert_eq!(
+                tree.parent(resource::EXTERNAL_RID_BASE + index as resource::Rid),
+                resource::NIL,
+                "deferred E820 region linked before the late_initcall leg"
+            );
+        }
+    }
 
     // --- L170-L174 (m4096 numbering): mtrr_init_finalize
     // (mtrr.c:614-634, subsys_initcall) — F.22: the mtrr_state_warn
@@ -21826,12 +22042,16 @@ fn mb36f_acpi_window(zp: usize) {
         start: u64,
         end: u64,
         window: bool,
+        io_16bit: bool,
+        mem_writeable: bool,
     }
     let mut wins = [Win {
         kind: resources::ResType::Io,
         start: 0,
         end: 0,
         window: false,
+        io_16bit: false,
+        mem_writeable: false,
     }; 16];
     let mut nwin = 0usize;
     for d in rlist.iter() {
@@ -21874,6 +22094,8 @@ fn mb36f_acpi_window(zp: usize) {
             start: d.min,
             end,
             window: !d.consumer, // acpi_decode_space: producer = WINDOW
+            io_16bit: d.io_16bit,
+            mem_writeable: d.mem_writeable,
         };
         nwin += 1;
     }
@@ -21905,6 +22127,11 @@ fn mb36f_acpi_window(zp: usize) {
     // the unlinked window slots + #9 prints (:1109-1144) and the
     // pci_bus_insert_busn_res (:1127). root->secondary rides in
     // LAST, exactly as acpi_pci_root_add appends it upstream.
+    let mut root_resources = [pci::probe::AcpiRootResource {
+        start: 0,
+        end: 0,
+        flags: 0,
+    }; 16];
     let mut specs = [pci::probe::WindowSpec {
         flags: 0,
         start: 0,
@@ -21919,7 +22146,18 @@ fn mb36f_acpi_window(zp: usize) {
         if wins[k].window {
             flags |= resource::IORESOURCE_WINDOW;
         }
+        if wins[k].kind == resources::ResType::Io && wins[k].io_16bit {
+            flags |= resource::IORESOURCE_IO_16BIT_ADDR;
+        }
+        if wins[k].kind == resources::ResType::Memory && wins[k].mem_writeable {
+            flags |= resource::IORESOURCE_MEM_WRITEABLE;
+        }
         specs[k] = pci::probe::WindowSpec {
+            flags,
+            start: wins[k].start,
+            end: wins[k].end,
+        };
+        root_resources[k] = pci::probe::AcpiRootResource {
             flags,
             start: wins[k].start,
             end: wins[k].end,
@@ -21935,7 +22173,46 @@ fn mb36f_acpi_window(zp: usize) {
     let (t, tree) = f9_pci_state();
     t.clear_prints(); // the F.9a access-layer prints rendered at mb35's
                       // own window leave the ring here
-    let rc = pci::probe::pci_create_root_bus(
+    f9_ensure_resource_roots();
+    let iomem_root = tree.iomem_root;
+    let ioport_root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
+    let mut root_name = [0u8; 32];
+    root_name[..8].copy_from_slice(b"PCI Bus ");
+    let mut bus_name = [0u8; 8];
+    let bus_name_len =
+        pci::probe::PciObjects::format_busname(domain as u16, bus_start as u8, &mut bus_name);
+    root_name[8..8 + bus_name_len].copy_from_slice(&bus_name[..bus_name_len]);
+    let root_name_len = 8 + bus_name_len;
+    let mut root_list = match pci::probe::acpi_root_add_resources(
+        tree,
+        iomem_root,
+        ioport_root,
+        &root_resources[..nwin],
+        &root_name[..root_name_len],
+    ) {
+        Ok(list) => list,
+        Err(_) => panic_model_acpi_window(),
+    };
+    // Only surviving original list entries enter the PCI bus list. Conflict-
+    // destroyed entries stay in the report but cannot be allocated again.
+    let mut active_specs = [pci::probe::WindowSpec {
+        flags: 0,
+        start: 0,
+        end: 0,
+    }; 17];
+    let mut active_ids = [resource::NIL; 17];
+    let mut active_n = 0usize;
+    for k in 0..nwin {
+        if root_list.surviving[k] {
+            active_specs[active_n] = specs[k];
+            active_ids[active_n] = root_list.rids[k];
+            active_n += 1;
+        }
+    }
+    active_specs[active_n] = specs[nwin];
+    active_ids[active_n] = resource::NIL;
+    active_n += 1;
+    let rc = pci::probe::pci_create_root_bus_with_resource_ids(
         o,
         t,
         tree,
@@ -21944,17 +22221,40 @@ fn mb36f_acpi_window(zp: usize) {
         domain as u16,
         bus_start as u8,
         bus_end as u8,
-        &specs[..nwin + 1],
+        &active_specs[..active_n],
+        &active_ids[..active_n],
+        Some(&hid_str),
+        Some(&mut root_list),
     );
+    unsafe {
+        core::ptr::addr_of_mut!(F9_ROOT_RESOURCE_LIST).write(root_list);
+    }
     if rc != 0 {
+        root_list.release(tree);
         panic_model_acpi_window(); // -ENOSPC capacity: out of model
     }
 
+    // The host bridge's device_add notification attaches its physical node to
+    // the root ACPI object before the later scan set is materialized.
+    let mut root_dev_name = [0u8; devices::DEV_NAME_BYTES];
+    let root_dev_name_len = devices::write_bid(&mut root_dev_name, &hid_str, uid as u32)
+        .unwrap_or_else(|_| panic_model_acpi_window());
+    {
+        let set = unsafe { &mut *core::ptr::addr_of_mut!(MB42F_SCANSET) };
+        if set
+            .physical_nodes
+            .bind(&root_dev_name[..root_dev_name_len], o.bridge_did)
+            .is_err()
+        {
+            panic_model_acpi_window();
+        }
+    }
+
     // ---- Endstate gates (twins of the F.9b-2 crate differential
-    // cell): six merged UNLINKED window slots named "PCI host bridge
-    // window" carrying this firmware's geometry, the parentless busn
-    // slot with BUS|PCI_FIXED, and the two driver-model devices with
-    // the reference names and link (bus device parent = bridge).
+    // cell): six original linked window slots named "PCI Bus 0000:00"
+    // carrying this firmware's geometry, the parentless busn slot with
+    // BUS|PCI_FIXED, and the two driver-model devices with the reference
+    // names and link (bus device parent = bridge).
     //
     // SIZE CONTRACT (2026-12-19, live 256/512/4096 boots + all four
     // reference goldens): the q35/SeaBIOS _CRS is NOT memory-size
@@ -21976,40 +22276,31 @@ fn mb36f_acpi_window(zp: usize) {
     if o.nwin != 6 || o.busn_rid == resource::NIL {
         panic_model_acpi_window(); // coalesce/shape drift
     }
-    const WANT_FIXED: [(usize, u64, u64, u64); 4] = [
-        (
-            0,
-            0x0000,
-            0x0cf7,
-            resource::IORESOURCE_IO | resource::IORESOURCE_WINDOW,
-        ),
-        (
-            1,
-            0x0d00,
-            0xffff,
-            resource::IORESOURCE_IO | resource::IORESOURCE_WINDOW,
-        ),
-        (
-            2,
-            0x000a_0000,
-            0x000b_ffff,
-            resource::IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
-        ),
-        (
-            4,
-            0xc000_0000,
-            0xfebf_ffff,
-            resource::IORESOURCE_MEM | resource::IORESOURCE_WINDOW,
-        ),
+    // The live _CRS descriptors carry the ACPI decode and write bits;
+    // keep this endstate gate on the same full-flag contract as the producer.
+    let io_win =
+        resource::IORESOURCE_IO | resource::IORESOURCE_IO_16BIT_ADDR | resource::IORESOURCE_WINDOW;
+    let mem_win =
+        resource::IORESOURCE_MEM | resource::IORESOURCE_MEM_WRITEABLE | resource::IORESOURCE_WINDOW;
+    let want_fixed = [
+        (0, 0x0000, 0x0cf7, io_win),
+        (1, 0x0d00, 0xffff, io_win),
+        (2, 0x000a_0000, 0x000b_ffff, mem_win),
+        (4, 0xc000_0000, 0xfebf_ffff, mem_win),
     ];
-    for &(k, start, end, flags) in WANT_FIXED.iter() {
+    for &(k, start, end, flags) in want_fixed.iter() {
         let rid = o.wins[k];
         let sl = match tree.slot(rid) {
             Some(s) => s,
             None => panic_model_acpi_window(),
         };
-        if tree.parent(rid) != resource::NIL
-            || tree.name(rid) != b"PCI host bridge window"
+        let expected_root = if flags & resource::IORESOURCE_IO != 0 {
+            unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) }
+        } else {
+            tree.iomem_root
+        };
+        if tree.parent(rid) != expected_root
+            || tree.name(rid) != &root_name[..root_name_len]
             || (sl.start, sl.end, sl.flags) != (start, end, flags)
         {
             panic_model_acpi_window();
@@ -22035,9 +22326,9 @@ fn mb36f_acpi_window(zp: usize) {
                 Some(s) => s,
                 None => panic_model_acpi_window(),
             };
-            if tree.parent(rid) != resource::NIL
-                || tree.name(rid) != b"PCI host bridge window"
-                || sl.flags != resource::IORESOURCE_MEM | resource::IORESOURCE_WINDOW
+            if tree.parent(rid) != tree.iomem_root
+                || tree.name(rid) != &root_name[..root_name_len]
+                || sl.flags != mem_win
                 || sl.start < lo
                 || sl.start > hi
                 || sl.start % align != 0
@@ -22357,10 +22648,28 @@ fn f9b2_name_prefix(co: &mut ConsoleOut, name: &[u8]) {
 fn f9b2_kids(t: &resource::ResourceTree, parent: resource::Rid, out: &mut [(u64, u64)]) -> usize {
     let mut n = 0usize;
     let mut c = t.child(parent);
-    while c != resource::NIL && n < out.len() {
+    while c != resource::NIL {
+        if n == out.len() {
+            return usize::MAX; // overflow: never silently truncate a census
+        }
         match t.slot(c) {
             Some(s) => out[n] = (s.start, s.end),
             None => return usize::MAX, // corrupt link: never equal
+        }
+        n += 1;
+        c = t.sibling(c);
+    }
+    n
+}
+
+/// Count direct children without a fixed output buffer. Used for before/after
+/// root censuses where the exact child list is not needed.
+fn f9b2_kid_count(t: &resource::ResourceTree, parent: resource::Rid) -> usize {
+    let mut n = 0usize;
+    let mut c = t.child(parent);
+    while c != resource::NIL {
+        if t.slot(c).is_none() {
+            return usize::MAX;
         }
         n += 1;
         c = t.sibling(c);
@@ -22526,20 +22835,29 @@ fn mb37f_pci_enumeration_window() {
 
     let ev_before = tree.events();
     let ioport_root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
-    let mut rbuf = [(0u64, 0u64); 8];
-    let n_ioport_before = f9b2_kids(tree, ioport_root, &mut rbuf);
-    let n_iomem_before = f9b2_kids(tree, tree.iomem_root, &mut rbuf);
-    // `walk_mem_res` (resource.c:546) cross-check: the
-    // find_next_res traversal over the LIVE iomem tree must
-    // visit exactly the top-level MEM|BUSY children the
-    // direct sibling walk counted.
+    let n_ioport_before = f9b2_kid_count(tree, ioport_root);
+    let n_iomem_before = f9b2_kid_count(tree, tree.iomem_root);
+    // `walk_mem_res` (resource.c:546) requires MEM|BUSY and walks in
+    // pre-order. ACPI root windows are intentionally linked without BUSY;
+    // counting every direct child would therefore reject the correct tree.
+    // Use the independent full-tree census, which also descends through a
+    // nonmatching parent, while retaining the unfiltered counts above for the
+    // later root-hygiene check.
+    let expected_walked = match tree.count_matching_preorder(
+        tree.iomem_root,
+        resource::IORESOURCE_MEM | resource::IORESOURCE_BUSY,
+        resource::IORES_DESC_NONE,
+    ) {
+        Some(count) => count,
+        None => panic_model_pci_enum_window(),
+    };
     {
         let mut walked = 0usize;
         tree.walk_mem_res(0, u64::MAX, |_res| {
             walked += 1;
             0
         });
-        if walked != n_iomem_before {
+        if walked != expected_walked {
             panic_model_pci_enum_window();
         }
     }
@@ -22876,8 +23194,13 @@ fn mb37f_pci_enumeration_window() {
         // nests under the era's global roots; the video shadow ROM is
         // the ROM_SHADOW silent leg (flag set, NEVER linked); no UNSET
         // anywhere; the busn stays parentless.
-        if !f9b2_kids_eq(tree, o.wins[0], &[(0x0600, 0x067f), (0x0700, 0x073f)])
-            || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
+        // The console-era vga+ claim is re-homed under this ACPI IO window;
+        // the pinned census includes it before the two PCI claims.
+        if !f9b2_kids_eq(
+            tree,
+            o.wins[0],
+            &[(0x03c0, 0x03df), (0x0600, 0x067f), (0x0700, 0x073f)],
+        ) || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
             || !f9b2_kids_eq(tree, o.wins[2], &[])
             || !f9b2_kids_eq(tree, o.wins[3], &[])
             || !f9b2_kids_eq(
@@ -22899,9 +23222,11 @@ fn mb37f_pci_enumeration_window() {
         }
     }
     {
-        let mut buf = [(0u64, 0u64); 8];
-        if f9b2_kids(tree, ioport_root, &mut buf) != n_ioport_before
-            || f9b2_kids(tree, tree.iomem_root, &mut buf) != n_iomem_before
+        // Use the same unbounded census on both sides. A fixed output buffer
+        // would turn a valid root with more than eight children into a false
+        // mismatch after an otherwise unchanged claim sequence.
+        if f9b2_kid_count(tree, ioport_root) != n_ioport_before
+            || f9b2_kid_count(tree, tree.iomem_root) != n_iomem_before
             || tree.events() != ev_before
         {
             panic_model_pci_enum_window(); // global roots + tree hygiene
@@ -23497,23 +23822,6 @@ fn panic_model_l4_initcall_window() -> ! {
     halt_forever()
 }
 
-/// e820.c:1160-1175 ram_alignment (pos >> 20 thresholds).
-fn mb39f_ram_alignment(pos: u64) -> u64 {
-    let mb = pos >> 20;
-    if mb == 0 {
-        64 * 1024
-    } else if mb < 16 {
-        1024 * 1024
-    } else {
-        64 * 1024 * 1024
-    }
-}
-
-/// linux.h round_up(x, a) for power-of-2 a.
-fn mb39f_round_up(x: u64, a: u64) -> u64 {
-    (x + a - 1) & !(a - 1)
-}
-
 /// Emit the golden L233-L250 window (see the header comment for the
 /// full baseline chain and the per-producer citations).
 fn mb39f_l4_initcall_window(zp: usize) {
@@ -23610,19 +23918,15 @@ fn mb39f_l4_initcall_window(zp: usize) {
         f38_init_irq_penalty();
     }
     // e820__reserve_resources_late (e820.c:1178-1229) over the LIVE
-    // kernel e820 table; reserve_region_with_split (silent here — its
-    // resource-tree leg is a recorded shadow obligation).
+    // kernel e820 table. The deferred records are inserted first; each RAM
+    // buffer then prints and reserves through the real split operation.
+    f_e820_reserve_resources_late();
     let kernel_nr = unsafe { *core::ptr::addr_of!(MB5A_KERNEL_NR) } as usize;
     let kernel_table = unsafe { &*core::ptr::addr_of!(MB5A_KERNEL_TABLE) };
     for e in &kernel_table[..kernel_nr] {
-        if e.r#type != e820::E820_TYPE_RAM {
+        let Some((start, end)) = e820::ram_buffer_range(e) else {
             continue;
-        }
-        let start = e.addr + e.size;
-        let end = mb39f_round_up(start, mb39f_ram_alignment(start)) - 1;
-        if start >= end {
-            continue;
-        }
+        };
         record(|co| {
             co.bytes(b"e820: register RAM buffer resource [mem ");
             co.hash010llx(start);
@@ -23630,7 +23934,12 @@ fn mb39f_l4_initcall_window(zp: usize) {
             co.hash010llx(end);
             co.bytes(b"]");
         });
+        // SAFETY: the late initcall owner serializes the resource tree.
+        let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+        let root = tree.iomem_root;
+        let _ = tree.reserve_region_with_split(root, start, end, b"RAM buffer");
     }
+    f_ioapic_insert_resources_late();
 }
 
 // ===========================================================================
@@ -25712,12 +26021,27 @@ static mut F9_RES_TREE: resource::ResourceTree = resource::ResourceTree::NEW;
 /// the PCI-era gates can pin that no PCI claim nests under it.
 static mut F9_IOPORT_ROOT: resource::Rid = resource::NIL;
 
+/// `soft_reserve_resource`, created only if the late E820 walk actually needs
+/// it. Keeping it out of the common root initialization preserves the existing
+/// inline RID allocation order for boots without soft-reserved entries.
+static mut F9_SOFT_RESERVE_ROOT: resource::Rid = resource::NIL;
+
+/// RIDs materialized by `probe_roms`, retained for era/provenance gates.
+static mut F_PROBE_ROM_RIDS: [resource::Rid; 9] = [resource::NIL; 9];
+static mut F_PROBE_ROM_RID_COUNT: usize = 0;
+static mut F_PROBE_ROM_REQUESTED: [bool; 9] = [false; 9];
+
 /// F.9b-2: the PCI object layer — the host bridge / root bus /
 /// `pci_dev` records, the root-bus window list + `busn_res` and the
 /// header-fixup count (`rust/drivers/pci::probe`), filled by the
 /// level-2 registrations plus the mb36f `pci_create_root_bus` and
 /// the mb37f scan/survey legs. Safety: as `F9_PCI_TABLE`.
 static mut F9_PCI_OBJECTS: pci::probe::PciObjects = pci::probe::PciObjects::NEW;
+
+/// Original ACPI root-resource identities and conflict outcomes, retained for
+/// the live PNP endstate and failure cleanup.
+static mut F9_ROOT_RESOURCE_LIST: pci::probe::AcpiRootResourceList =
+    pci::probe::AcpiRootResourceList::new();
 
 /// The zeropage pointer captured for [`pci_e820_reserved`] (the
 /// model-era E820 table read — same table the pre-F.9 leg used).
@@ -25784,6 +26108,29 @@ fn f9_ensure_resource_roots() {
         resource::IORES_DESC_NONE,
     );
     tree.iomem_root = iomem_root;
+}
+
+/// Instantiate `soft_reserve_resource` on the first late soft-reserved E820
+/// record. It is an unlinked root in the same slot table, so its records can
+/// be inserted without creating a second, unrelated tree.
+fn f9_ensure_soft_reserve_root() {
+    if unsafe { *core::ptr::addr_of!(F9_SOFT_RESERVE_ROOT) } != resource::NIL {
+        return;
+    }
+    // SAFETY: the payload's whole-kernel statics are serialized by the early
+    // boot owner; this function is called only from the late E820 caller.
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let root = tree.new_resource(
+        0,
+        u64::MAX,
+        b"Soft Reserved",
+        resource::IORESOURCE_MEM,
+        resource::IORES_DESC_SOFT_RESERVED,
+    );
+    if root == resource::NIL {
+        panic_model_device_probe();
+    }
+    unsafe { core::ptr::addr_of_mut!(F9_SOFT_RESERVE_ROOT).write(root) };
 }
 
 /// Mutable access to the F.9b-2 PCI object universe
@@ -27739,14 +28086,12 @@ fn mb42f_pnp_resource_window(zp: usize) {
     // insert_resource legs (PCI0's windows, the RTC/FWCFG ioport
     // pairs, the HPET MMIO block), so __request_region's
     // descend-past-non-busy leg sees the same containers upstream
-    // does. The IOAPIC 4 KiB windows (ioapic_insert_resources) and
-    // the e820 System-RAM entries remain unmodeled tree inserts
-    // (recorded deltas, docs/inventory/08) — the e820 device region
-    // hosting 0xb0000000 is NON-busy upstream (e820.c:1137-1146
-    // skips it) and the PCI host windows are non-busy containers,
-    // which is why the golden's 0xb0000000 reservation succeeds
-    // either way. MMCONFIG insertion is late_initcall
-    // (mmconfig-shared.c:744-776), AFTER this window.
+    // does. IOAPIC and E820 records are inserted by their live producers;
+    // the e820 device region hosting 0xb0000000 is NON-busy upstream
+    // (e820.c:1137-1146 skips it) and the PCI host windows are non-busy
+    // containers, which is why the golden's 0xb0000000 reservation succeeds.
+    // MMCONFIG insertion is late_initcall (mmconfig-shared.c:744-776),
+    // AFTER this window.
 
     // The x86 override-policy inputs (mp_irqs + the LIVE io-apic
     // set + acpi_int_src_ovr + the Zen gate): both legs' _CRS walks
@@ -27855,14 +28200,16 @@ fn mb42f_pnp_resource_window(zp: usize) {
         if d.has_method(ns, "_DEP") {
             panic_model_pnp_resource_window(); // the dep-deferral leg
         }
-        if ["_BIF", "_BTF", "_BCM", "_BCL", "_DOD"]
-            .iter()
-            .any(|m| d.has_method(ns, m))
-        {
+        if d.backlight {
             panic_model_pnp_resource_window(); // the video/backlight leg
         }
         if d.ids.id(0) == b"PNP0C01".as_slice() || d.ids.id(0) == b"PNP0C02".as_slice() {
             continue; // the system-dev list -- leg 1 claims its resources
+        }
+        // acpi_create_platform_device skips regular devices which already
+        // have a physical node; backlight devices take their separate leg.
+        if d.physical_node_count != 0 && !d.backlight {
+            continue;
         }
         if (0..d.ids.n).any(|k| FORBIDDEN_IDS.contains(&d.ids.id(k))) {
             continue; // forbidden_id_list -> -EINVAL
@@ -27962,7 +28309,6 @@ fn mb42f_pnp_resource_window(zp: usize) {
     // the system-dev list and the six _ADR slots to nothing.
     {
         let want = [
-            b"PNP0A08:00".as_slice(),
             b"QEMU0002:00".as_slice(),
             b"PNP0B00:00".as_slice(),
             b"PNP0103:00".as_slice(),
@@ -27976,6 +28322,14 @@ fn mb42f_pnp_resource_window(zp: usize) {
             {
                 panic_model_pnp_resource_window();
             }
+        }
+        let duplicate = b"PNP0A08:00".as_slice();
+        if model.devices.iter().any(|dv| {
+            dv.used
+                && dv.pname_len as usize == duplicate.len()
+                && dv.pname[..duplicate.len()] == *duplicate
+        }) {
+            panic_model_pnp_resource_window(); // physical-node guard failed
         }
         // The power button object's fixed identity (the probe
         // inputs the level-6 trampoline reads back by name).
@@ -28059,16 +28413,14 @@ fn mb42f_pnp_resource_window(zp: usize) {
                     panic_model_pnp_resource_window();
                 }
                 resource::IORESOURCE_MEM => {
-                    // The unmodeled IOAPIC busy windows (ioapic_insert_-
-                    // resources — a recorded tree-insert delta) must
-                    // not collide with a modeled claim: upstream
-                    // would print "Could not reserve" against the
-                    // BUSY pin window while our tree (without that
-                    // insert) would not. The fixture's 0xFEC00000-class
-                    // windows never overlap a system-dev MEM range —
-                    // verified here, not assumed.
+                    // Check the live IOAPIC busy windows before claiming a
+                    // system-dev MEM range. The pinned slot is 1 KiB; a
+                    // collision would take upstream's "Could not reserve"
+                    // path and is outside this fixture.
                     for io in ios[..nio].iter() {
-                        if io.addr <= r.end && r.start <= io.addr + 0x3ff {
+                        if io.addr <= r.end
+                            && r.start <= io.addr.wrapping_add(apic::apicdef::IO_APIC_SLOT_SIZE - 1)
+                        {
                             panic_model_pnp_resource_window();
                         }
                     }
@@ -28192,7 +28544,7 @@ fn mb42f_pnp_resource_window(zp: usize) {
                     panic_model_pnp_resource_window();
                 }
                 n += 1;
-                rid = sl.sibling;
+                rid = sl.sibling as resource::Rid;
             }
             if n != expect.len() {
                 panic_model_pnp_resource_window(); // missing child
@@ -28203,44 +28555,51 @@ fn mb42f_pnp_resource_window(zp: usize) {
         // the RTC/FWCFG pairs nest in the [0x0-0xCF7] window, and
         // that window's insertion RE-HOMED the console-era "vga+"
         // claim (insert_resource :947-968 containment leg) into it.
-        let mut io_children = [resource::NIL; 3];
-        {
-            let mut rid = tree.child(ioport_root);
-            for slot in io_children.iter_mut() {
-                if rid == resource::NIL {
-                    panic_model_pnp_resource_window();
-                }
-                *slot = rid;
-                rid = tree.sibling(rid);
-            }
-            if rid != resource::NIL {
-                panic_model_pnp_resource_window();
-            }
-        }
+        let pci = unsafe { &*core::ptr::addr_of!(F9_PCI_OBJECTS) };
         check(
             ioport_root,
             &[
-                (0x0, 0xCF7, io_win, b"PNP0A08:00"),
-                (0xCF8, 0xCFF, io16, b"PNP0A08:00"),
-                (0xD00, 0xFFFF, io_win, b"PNP0A08:00"),
+                (0x0, 0xCF7, io_win, b"PCI Bus 0000:00"),
+                (
+                    0xCF8,
+                    0xCFF,
+                    resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
+                    b"PCI conf1",
+                ),
+                (0xD00, 0xFFFF, io_win, b"PCI Bus 0000:00"),
             ],
         );
         check(
-            io_children[0],
+            pci.wins[0],
             &[
                 (0x70, 0x77, io16, b"PNP0B00:00"),
                 (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+"),
                 (0x510, 0x51B, io16, b"QEMU0002:00"),
+                (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0"),
+                (
+                    0x700,
+                    0x73F,
+                    io16 | resource::IORESOURCE_SIZEALIGN,
+                    b"0000:00:1f.3",
+                ),
             ],
         );
         check(
-            io_children[1],
-            &[(
-                0xCF8,
-                0xCFF,
-                resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
-                b"PCI conf1",
-            )],
+            pci.wins[1],
+            &[
+                (
+                    0xC040,
+                    0xC05F,
+                    io16 | resource::IORESOURCE_SIZEALIGN,
+                    b"0000:00:02.0",
+                ),
+                (
+                    0xC060,
+                    0xC07F,
+                    io16 | resource::IORESOURCE_SIZEALIGN,
+                    b"0000:00:1f.2",
+                ),
+            ],
         );
         // iomem: the four PCI0 windows + the claim-leg DRAC region
         // (flags derived from the iomem root at __request_region
@@ -28249,17 +28608,228 @@ fn mb42f_pnp_resource_window(zp: usize) {
         // is excluded from the host-bridge _CRS, so it lands at the
         // root, as upstream).
         let mem_root = tree.iomem_root;
-        check(
-            mem_root,
-            &[
-                (0xA_0000, 0xB_FFFF, mem_win, b"PNP0A08:00"),
-                (mem_lo, 0xAFFF_FFFF, mem_win, b"PNP0A08:00"),
-                (0xB000_0000, 0xBFFF_FFFF, mem_only, b"PNP0C01:00"),
-                (0xC000_0000, 0xFEBF_FFFF, mem_win, b"PNP0A08:00"),
-                (0xFED0_0000, 0xFED0_03FF, mem_only, b"PNP0103:00"),
-                (q_lo, q_hi, mem_win, b"PNP0A08:00"),
-            ],
-        );
+        let e820_base = resource::EXTERNAL_RID_BASE;
+        let e820_nr = unsafe { *core::ptr::addr_of!(F_E820_RES_NR) };
+        let ioapic_base = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_BASE) };
+        let ioapic_nr = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_NR) };
+        let rom_rids = unsafe { *core::ptr::addr_of!(F_PROBE_ROM_RIDS) };
+        let rom_count = unsafe { *core::ptr::addr_of!(F_PROBE_ROM_RID_COUNT) };
+        let kernel_nr = unsafe { *core::ptr::addr_of!(MB5A_KERNEL_NR) } as usize;
+        if e820_nr != kernel_nr {
+            panic_model_pnp_resource_window();
+        }
+        let is_early_producer = |rid: resource::Rid| {
+            (rid >= e820_base && rid < e820_base + e820_nr as resource::Rid)
+                || (rid >= ioapic_base && rid < ioapic_base + ioapic_nr as resource::Rid)
+                || rom_rids[..rom_count].contains(&rid)
+        };
+        // The four PCI windows, HPET, and the above-4G window retain their
+        // original root-level checks. E820, ROM, and IOAPIC records are
+        // checked through their own producers and are not hidden by this walk.
+        let expected = [
+            (0xA_0000, 0xB_FFFF, mem_win, b"PCI Bus 0000:00".as_slice()),
+            (mem_lo, 0xAFFF_FFFF, mem_win, b"PCI Bus 0000:00".as_slice()),
+            (
+                0xC000_0000,
+                0xFEBF_FFFF,
+                mem_win,
+                b"PCI Bus 0000:00".as_slice(),
+            ),
+            (0xFED0_0000, 0xFED0_03FF, mem_only, b"PNP0103:00".as_slice()),
+            (q_lo, q_hi, mem_win, b"PCI Bus 0000:00".as_slice()),
+        ];
+        let mut n = 0usize;
+        let mut rid = tree.child(mem_root);
+        while rid != resource::NIL {
+            if !is_early_producer(rid) {
+                if n == expected.len() {
+                    panic_model_pnp_resource_window(); // extra child
+                }
+                let sl = &tree.slots[rid as usize];
+                let (es, ee, ef, en) = expected[n];
+                if sl.start != es || sl.end != ee || sl.flags != ef || tree.name(rid) != en {
+                    panic_model_pnp_resource_window();
+                }
+                n += 1;
+            }
+            rid = tree.sibling(rid);
+        }
+        if n != expected.len() {
+            panic_model_pnp_resource_window(); // missing child
+        }
+
+        // Validate every live producer record, including records which are
+        // intentionally unlinked after a conflict. A linked record must have
+        // a containing parent; a conflict must remain unlinked.
+        let check_link = |rid: resource::Rid, linked: bool| {
+            let Some(rec) = tree.slot(rid) else {
+                panic_model_pnp_resource_window();
+            };
+            let parent = tree.parent(rid);
+            if linked {
+                if parent == resource::NIL {
+                    panic_model_pnp_resource_window();
+                }
+                let Some(parent_rec) = tree.slot(parent) else {
+                    panic_model_pnp_resource_window();
+                };
+                if parent_rec.start > rec.start || parent_rec.end < rec.end {
+                    panic_model_pnp_resource_window();
+                }
+            } else if parent != resource::NIL {
+                panic_model_pnp_resource_window();
+            }
+        };
+
+        let report = unsafe { *core::ptr::addr_of!(F_E820_REPORT) };
+        for (index, entry) in kernel_table[..kernel_nr].iter().enumerate() {
+            let expected_end = entry.addr.wrapping_add(entry.size).wrapping_sub(1);
+            if resource::ResourceSize::try_from(expected_end).is_err() {
+                continue;
+            }
+            let rid = e820_base + index as resource::Rid;
+            let Some(rec) = tree.slot(rid) else {
+                panic_model_pnp_resource_window();
+            };
+            let device = e820::e820_device_region(entry.r#type, entry.addr);
+            let mut expected_flags = e820::e820_type_to_iomem_type(entry.r#type);
+            if !device {
+                expected_flags |= resource::IORESOURCE_BUSY;
+            }
+            let name = e820::firmware_type_name(entry.r#type);
+            if rec.flags != expected_flags
+                || rec.desc != e820::e820_type_to_iores_desc(entry.r#type)
+                || tree.name(rid) != &name[..name.len() - 1]
+            {
+                panic_model_pnp_resource_window();
+            }
+            // Early conflicts may be retried and expanded by the late walk.
+            // A record linked in the early pass retains its original range.
+            if report.early_linked(index) {
+                if rec.start != entry.addr || rec.end != expected_end {
+                    panic_model_pnp_resource_window();
+                }
+            } else if rec.start > entry.addr || rec.end < expected_end {
+                panic_model_pnp_resource_window();
+            }
+            check_link(rid, report.early_linked(index) || report.late_linked(index));
+        }
+
+        if rom_count != 9 {
+            panic_model_pnp_resource_window();
+        }
+        let rom_requested = unsafe { *core::ptr::addr_of!(F_PROBE_ROM_REQUESTED) };
+        for (index, rid) in rom_rids[..rom_count].iter().enumerate() {
+            let Some(rec) = tree.slot(*rid) else {
+                panic_model_pnp_resource_window();
+            };
+            let expected_name: &[u8] = match index {
+                0 => b"System ROM",
+                1 => b"Extension ROM",
+                8 => b"Video ROM",
+                _ => b"Adapter ROM",
+            };
+            if tree.name(*rid) != expected_name
+                || rec.flags
+                    != resource::IORESOURCE_BUSY
+                        | resource::IORESOURCE_READONLY
+                        | resource::IORESOURCE_MEM
+            {
+                panic_model_pnp_resource_window();
+            }
+            match index {
+                0 if (rec.start, rec.end) != (0xf0000, 0xfffff) => {
+                    panic_model_pnp_resource_window();
+                }
+                1 if (rec.start, rec.end) != (0xe0000, 0xeffff) => {
+                    panic_model_pnp_resource_window();
+                }
+                2..=7
+                    if (rec.start != 0 || rec.end != 0)
+                        && (rec.start < 0xc8000
+                            || rec.end >= 0xf0000
+                            || rec.start % 2048 != 0
+                            || rec.end < rec.start) =>
+                {
+                    panic_model_pnp_resource_window();
+                }
+                8 if rec.start < 0xc0000
+                    || rec.start >= 0xc8000
+                    || rec.start % 2048 != 0
+                    || rec.end < rec.start =>
+                {
+                    panic_model_pnp_resource_window();
+                }
+                _ => {}
+            }
+            check_link(*rid, rom_requested[index]);
+        }
+
+        let ioapic_report = unsafe { *core::ptr::addr_of!(F_IOAPIC_INSERT_REPORT) };
+        let tables = unsafe { &*core::ptr::addr_of!(F7B_TABLES) };
+        if tables.nr_ioapics != ioapic_nr {
+            panic_model_pnp_resource_window();
+        }
+        for index in 0..ioapic_nr {
+            let rid = ioapic_base + index as resource::Rid;
+            let Some(rec) = tree.slot(rid) else {
+                panic_model_pnp_resource_window();
+            };
+            let address = u64::from(tables.ioapics[index].address);
+            if rec.start != address
+                || rec.end != address.wrapping_add(apic::apicdef::IO_APIC_SLOT_SIZE - 1)
+                || rec.flags != resource::IORESOURCE_MEM | resource::IORESOURCE_BUSY
+            {
+                panic_model_pnp_resource_window();
+            }
+            let mut name = [0u8; apic::ioapic_resources::IOAPIC_RESOURCE_NAME_SIZE];
+            let name_len = apic::ioapic_resources::format_name(index, &mut name)
+                .expect("IOAPIC name capacity");
+            // The formatter extent includes NUL; ResourceTree::name does not.
+            let name_len = name_len - 1;
+            if tree.name(rid) != &name[..name_len] || tables.ioapics[index].iomem_res != rid {
+                panic_model_pnp_resource_window();
+            }
+            check_link(rid, ioapic_report.linked[index]);
+        }
+
+        // The DRAC claim is nested under its deferred E820 parent, not left
+        // at the root. Find it by its live name and validate the parent range
+        // and descriptor against the same table used by the producer.
+        let mut found_drac = false;
+        let mut rid = tree.child(mem_root);
+        while rid != resource::NIL {
+            if tree.name(rid) == b"PNP0C01:00" {
+                found_drac = true;
+                let rec = tree.slot(rid).expect("DRAC resource missing");
+                if rec.flags != mem_only {
+                    panic_model_pnp_resource_window();
+                }
+                let parent = tree.parent(rid);
+                if parent < e820_base || parent >= e820_base + e820_nr as resource::Rid {
+                    panic_model_pnp_resource_window();
+                }
+                let parent_index = (parent - e820_base) as usize;
+                if parent_index >= kernel_nr {
+                    panic_model_pnp_resource_window();
+                }
+                let entry = &kernel_table[parent_index];
+                let parent_rec = &tree.slots[parent as usize];
+                if !e820::e820_device_region(entry.r#type, entry.addr)
+                    || parent_rec.start > rec.start
+                    || parent_rec.end < rec.end
+                    || parent_rec.desc != e820::e820_type_to_iores_desc(entry.r#type)
+                {
+                    panic_model_pnp_resource_window();
+                }
+            }
+            rid = tree
+                .next_resource(rid, false, mem_root)
+                .unwrap_or(resource::NIL);
+        }
+        if !found_drac {
+            panic_model_pnp_resource_window(); // missing DRAC claim
+        }
     }
 
     // ============ leg 2: pnpacpi_init ===============================
@@ -35029,7 +35599,7 @@ fn f14a_rtc_endstate() {
     // PNP0B00:00 firmware claim, flags = type(parent)|BUSY.
     {
         let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
-        let pnp_rid = unsafe { (*core::ptr::addr_of!(F14A_CMOS)).iomem_rid as u32 };
+        let pnp_rid = unsafe { (*core::ptr::addr_of!(F14A_CMOS)).iomem_rid as resource::Rid };
         // The claim itself: the nested entry.
         assert_eq!(tree.name(pnp_rid), b"rtc0", "rename_region landed");
         let (s, e) = (
@@ -35869,7 +36439,7 @@ fn mb46f_level6_device_run(zp: usize) {
                 if sl.flags & resource::IORESOURCE_UNSET != 0 {
                     bad();
                 }
-                rid = sl.sibling;
+                rid = sl.sibling as resource::Rid;
             }
             if !serial {
                 bad();
@@ -35879,7 +36449,8 @@ fn mb46f_level6_device_run(zp: usize) {
             // EXACTLY the RTC, the console-era "vga+" claim (re-homed
             // by the window insertion), the surviving serial claim
             // (IO|BUSY, "serial" — the only 8250 claim left; the three
-            // empty-port claims were released) and FWCFG.
+            // empty-port claims were released), FWCFG, and the two PCI
+            // BAR claims in address order.
             let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
             let iop = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
             let io16 = resource::IORESOURCE_IO | resource::IORESOURCE_IO_16BIT_ADDR;
@@ -35891,12 +36462,12 @@ fn mb46f_level6_device_run(zp: usize) {
                     win = rid;
                     break;
                 }
-                rid = sl.sibling;
+                rid = sl.sibling as resource::Rid;
             }
             if win == resource::NIL {
                 bad();
             }
-            let want: [(u64, u64, u64, &[u8]); 4] = [
+            let want: [(u64, u64, u64, &[u8]); 6] = [
                 (0x70, 0x77, io16, b"PNP0B00:00"),
                 (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+"),
                 (
@@ -35906,6 +36477,13 @@ fn mb46f_level6_device_run(zp: usize) {
                     b"serial",
                 ),
                 (0x510, 0x51B, io16, b"QEMU0002:00"),
+                (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0"),
+                (
+                    0x700,
+                    0x73F,
+                    io16 | resource::IORESOURCE_SIZEALIGN,
+                    b"0000:00:1f.3",
+                ),
             ];
             let mut n = 0usize;
             let mut rid = tree.child(win);
@@ -35919,7 +36497,7 @@ fn mb46f_level6_device_run(zp: usize) {
                     bad();
                 }
                 n += 1;
-                rid = sl.sibling;
+                rid = sl.sibling as resource::Rid;
             }
             if n != want.len() || rid != resource::NIL {
                 bad();
@@ -37943,6 +38521,22 @@ fn mb5c_memory_accounting(zp: usize) {
         // print (see the section header).
         f6b_tsc_early_era(zp);
 
+        // --- probe_roms (setup.c:1022, before setup_kernel_resources and
+        // trim_bios_range). C's resource roots are compile-time statics; the
+        // payload materializes the same roots before the first request.
+        f9_ensure_resource_roots();
+        // SAFETY: the early boot owner serializes the tree; ROM reads use the
+        // identity-mapped low addresses just like `isa_bus_to_virt` here.
+        let tree = &mut *core::ptr::addr_of_mut!(F9_RES_TREE);
+        let root = tree.iomem_root;
+        let rom_ids = match probe_roms::probe_roms(tree, root, |address| Some(rd8(address))) {
+            Ok(ids) => ids,
+            Err(_) => panic_model_device_probe(),
+        };
+        *core::ptr::addr_of_mut!(F_PROBE_ROM_RIDS) = rom_ids.as_array();
+        *core::ptr::addr_of_mut!(F_PROBE_ROM_REQUESTED) = rom_ids.requested;
+        *core::ptr::addr_of_mut!(F_PROBE_ROM_RID_COUNT) = 9;
+
         // --- trim_bios_range (setup.c:1031, BEFORE ingestion) ---
         let kernel_table = &mut *core::ptr::addr_of_mut!(MB5A_KERNEL_TABLE);
         let kernel_nr = &mut *core::ptr::addr_of_mut!(MB5A_KERNEL_NR);
@@ -38160,13 +38754,27 @@ fn mb5c_memory_accounting(zp: usize) {
         // trim_bios_range split is one of the golden lines) and the
         // paging_init-oversized max_pfn.
         // e820__reserve_resources precedes nosave/PCI-gap setup in the pin.
-        // Its firmware-map leg uses the preserved kexec table; the separate
-        // resource-array/tree transition remains an open obligation.
+        // Its resource array uses the live post-trim table; its firmware-map
+        // leg independently uses the preserved pre-trim kexec table.
+        let nr_kt = *kernel_nr as usize;
+        // C's iomem_resource/ioport_resource are compile-time roots, so they
+        // already exist at this setup_arch point. Materialize the payload's
+        // equivalents before the E820 producer, not at the later console era.
+        f9_ensure_resource_roots();
+        f_ioapic_init_mappings(
+            &*memory,
+            &mut *reserved,
+            (*resize_state).current_limit,
+            nr_kt,
+        );
+        f_e820_reserve_resources(
+            &kernel_table[..nr_kt],
+            &*memory,
+            &mut *reserved,
+            (*resize_state).current_limit,
+        );
         f_e820_firmware_map_early(&*memory, &mut *reserved, (*resize_state).current_limit);
-        {
-            let nr_kt = *kernel_nr as usize;
-            f16d1_nosave_and_pci_gap(&kernel_table[..nr_kt], max_pfn, &*memory, &mut *reserved);
-        }
+        f16d1_nosave_and_pci_gap(&kernel_table[..nr_kt], max_pfn, &*memory, &mut *reserved);
 
         // --- F.16d-2 (part 2): x86_init.oem.banner() (setup.c:
         // 1269, x86_init.c:94 = default_banner): the

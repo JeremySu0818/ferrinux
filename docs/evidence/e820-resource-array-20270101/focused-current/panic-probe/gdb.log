@@ -1,0 +1,38 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10c0f30
+PANIC_PCI rip=0x10c0f30 rsp=0x14e21f8 return=0x10c8495
+rax            0x1                 1
+rbx            0x1                 1
+rcx            0x97fffffff         40802189311
+rdx            0xffffffff          4294967295
+rsi            0x480               1152
+rdi            0x11b60f0           18571504
+r8             0xc0                192
+r9             0x13d5850           20797520
+r10            0x1405850           20994128
+r11            0x0                 0
+r12            0x9                 9
+r13            0x0                 0
+r14            0x14e2240           21897792
+r15            0x0                 0
+=> 0x10c0f30 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window>:	push   %r14
+   0x10c0f32 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+2>:	push   %rbx
+   0x10c0f33 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+3>:	sub    $0x418,%rsp
+   0x10c0f3a <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+10>:	rdtsc
+   0x10c0f3c <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+12>:	mov    0x3f9b65(%rip),%rcx        # 0x14baaa8 <_RNvCs65MIkTvr9PQ_10time_timer10JIFFIES_64>
+   0x10c0f43 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+19>:	cmpb   $0x0,0x3136ee(%rip)        # 0x13d4638 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_649F6D_SCHED+40>
+   0x10c0f4a <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+26>:	je     0x10c0f97 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+103>
+   0x10c0f4c <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+28>:	mov    0x3136dd(%rip),%rdi        # 0x13d4630 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_649F6D_SCHED+32>
+   0x10c0f53 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+35>:	cmp    $0x1,%rdi
+   0x10c0f57 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+39>:	ja     0x10c10e1 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+433>
+   0x10c0f5d <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+45>:	shl    $0x20,%rdx
+   0x10c0f61 <_RNvCshJ7tBfP34Bc_15ferrinux_x86_6427panic_model_pci_enum_window+49>:	mov    %eax,%esi
+#0  0x00000000010c0f30 in ferrinux_x86_64::panic_model_pci_enum_window ()
+#1  0x00000000010c8495 in ferrinux_x86_64::mb37f_pci_enumeration_window ()
+#2  0x0000000001087f38 in ferrinux_x86_64::mb5c_memory_accounting ()
+#3  0x00000000010efea9 in rust_main ()
+#4  0x0000000001000269 in fill_stack ()
+#5  0x0000000000000000 in ?? ()
+/tmp/opencode/root_window_panic_probe.gdb:16: Error in sourced command file:
+Remote communication error.  Target disconnected: error while writing: Broken pipe.

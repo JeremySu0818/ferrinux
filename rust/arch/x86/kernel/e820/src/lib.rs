@@ -32,6 +32,7 @@
 
 pub mod append;
 pub mod fallback;
+pub mod reserve;
 pub mod sanitize;
 pub mod setup;
 pub mod trim;
@@ -41,6 +42,11 @@ pub use append::{
     append_e820_table, format_table_full, range_add, AppendError, TABLE_FULL_MSG_MAX,
 };
 pub use fallback::{build_fallback_map, HIGH_MEMORY, LOWMEMSIZE};
+pub use reserve::{
+    late_soft_root_needed, ram_alignment, ram_buffer_range, reserve_resources,
+    reserve_resources_late, reserve_resources_late_report, reserve_resources_report, ReserveError,
+    ReserveReport,
+};
 pub use sanitize::{e820_type_mergeable, update_table, Cp, UpdateOutcome, UpdateScratch};
 pub use setup::memory_setup_default;
 pub use trim::{range_remove, range_update, trim_bios_range, BIOS_BEGIN, BIOS_END, PAGE_SIZE};

@@ -1,0 +1,85 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1093f45
+Breakpoint 2 at 0x1093f65
+Breakpoint 3 at 0x1095718
+Breakpoint 4 at 0x1095721
+Breakpoint 5 at 0x10957e4
+Breakpoint 6 at 0x10957f5
+Breakpoint 7 at 0x1095813
+Breakpoint 8 at 0x1095833
+Breakpoint 9 at 0x1095902
+Breakpoint 10 at 0x1095916
+Breakpoint 11 at 0x1095957
+Breakpoint 12 at 0x1095961
+Breakpoint 13 at 0x109596a
+Breakpoint 14 at 0x1095973
+Breakpoint 15 at 0x109597b
+Breakpoint 16 at 0x109598f
+Breakpoint 17 at 0x1095b7d
+Breakpoint 18 at 0x1095bd3
+Breakpoint 19 at 0x1095c6b
+Breakpoint 20 at 0x1095c7d
+Breakpoint 21 at 0x1095c8b
+Breakpoint 22 at 0x1095c98
+Breakpoint 23 at 0x1095cb4
+Breakpoint 24 at 0x1095ccc
+Breakpoint 25 at 0x1095cd9
+Breakpoint 26 at 0x1095ce6
+Breakpoint 27 at 0x1095cf7
+Breakpoint 28 at 0x1095d04
+Breakpoint 29 at 0x1095d10
+Breakpoint 30 at 0x1095d1d
+Breakpoint 31 at 0x1095d2a
+Breakpoint 32 at 0x1095d37
+Breakpoint 33 at 0x1095d44
+Breakpoint 34 at 0x1095d50
+Breakpoint 35 at 0x1095d5d
+Breakpoint 36 at 0x1095d6a
+Breakpoint 37 at 0x1095d77
+Breakpoint 38 at 0x1095d84
+Breakpoint 39 at 0x1095d90
+Breakpoint 40 at 0x1095d9d
+Breakpoint 41 at 0x1095daa
+Breakpoint 42 at 0x1095db7
+Breakpoint 43 at 0x1095ddc
+Breakpoint 44 at 0x1095de4
+Breakpoint 45 at 0x1095df1
+Breakpoint 46 at 0x1095dfe
+Breakpoint 47 at 0x1095e19
+Breakpoint 48 at 0x1095e29
+Breakpoint 49 at 0x1095f5a
+Breakpoint 50 at 0x1095fe1
+Breakpoint 51 at 0x1095ffa
+Breakpoint 52 at 0x1096005
+Breakpoint 53 at 0x1096138
+Breakpoint 54 at 0x109616a
+Breakpoint 55 at 0x1096180
+Breakpoint 56 at 0x1096196
+Breakpoint 57 at 0x10961b5
+Breakpoint 58 at 0x10961d2
+Breakpoint 59 at 0x1096200
+Breakpoint 60 at 0x1096209
+Hardware assisted breakpoint 61 at 0x10cb300
+TAKEN 0x1096209 jne eflags=0x217
+LEVEL6_PANIC rip=0x10cb300 return=0x1093f8f eflags=0x217
+rax            0x4                 4
+rbx            0x1c                28
+rcx            0x30                48
+rdx            0x30                48
+rsi            0x11b6cbb           18574523
+rdi            0x303a              12346
+r8             0x303a              12346
+r9             0x2                 2
+r10            0x118a542           18392386
+r11            0x2                 2
+r12            0x4                 4
+r13            0x1                 1
+r14            0x11bae70           18591344
+r15            0x3a                58
+#0  0x00000000010cb300 in ferrinux_x86_64::panic_model_level6_device_run ()
+#1  0x0000000001093f8f in ferrinux_x86_64::mb5c_memory_accounting ()
+#2  0x00000000010f0169 in rust_main ()
+#3  0x0000000001000269 in fill_stack ()
+#4  0x0000000000000000 in ?? ()
+[Inferior 1 (process 1) killed]

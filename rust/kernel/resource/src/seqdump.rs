@@ -109,13 +109,13 @@ impl ResourceTree {
         len += 1;
         buf[len] = b' ';
         len += 1;
-        if rec.name_len == 0 {
+        let name = self.name(r);
+        if name.is_empty() {
             buf[len..len + 5].copy_from_slice(b"<BAD>");
             len += 5;
         } else {
-            buf[len..len + rec.name_len as usize]
-                .copy_from_slice(&rec.name[..rec.name_len as usize]);
-            len += rec.name_len as usize;
+            buf[len..len + name.len()].copy_from_slice(name);
+            len += name.len();
         }
         buf[len] = b'\n';
         len += 1;
