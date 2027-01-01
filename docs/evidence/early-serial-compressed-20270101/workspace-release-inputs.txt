@@ -1,0 +1,8 @@
+Job c5819e2f88c2: exit 0; 2633 passed; 0 failed; 0 ignored; 424 result targets.
+Base 18056ed168ba87bef14b2adc57c37d5c931d3a21
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot and current staged input digest: 267702466c5e2e3e23f9ca6f68e026ff1e99c78c3bbacb902f5695b8a6b2caa6 (match).
+Command: env CARGO_BUILD_JOBS=24 cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Raw log sha256: 19bed667fa39bdefd4f981bde516d2c4c81e0c5ad8ddf1037c87d372d86ccc3d
+Raw log: workspace-release.log.gz (gzip of the unmodified job log).
+Boundary-correct attempt: workspace-release-boundary.log.gz; pre-boundary attempt: workspace-release-pre-boundary.log.gz.

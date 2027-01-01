@@ -145,9 +145,11 @@ host gzip — build tooling).
   `parse_earlyprintk()` + (if unset) `parse_console_uart8250()` — the
   latter requires `console=uart8250,io,...` / `console=uart,io,...`
   (:117-147). Golden conditions (`console=ttyS0 panic=-1`) trigger
-  NEITHER → `early_serial_base = 0` → `__putstr` silent. Empirically
+  NEITHER → `early_serial_base = 0` → the serial leg is silent. Empirically
   confirmed: zero "Decompressing"/"early console" matches in
-  `tests/golden/reference-defconfig-boot.log`.
+  `tests/golden/reference-defconfig-boot.log`. The Rust serial leg is
+  implemented for enabled early-serial options; its video leg and later
+  decompressor diagnostics remain separate open gates.
 - `error()` (compressed/error.c:17-25): warn text via error_putstr +
   " -- System halted" + `while (1) asm("hlt")`.
 - `init_size` formula (header.S:496-522), ARITHMETIC-VERIFIED against the
@@ -239,20 +241,21 @@ differential). Sub-unit names M-B.6a/b/c (§3).
   rust_main) — it does not depend on entry32 having run. Recorded
   deviation #10: the slice payload never accesses ≥ 4 GiB (e820 comes
   from the low zeropage); -m 4096 covered by boot evidence.
-- **D5 — Stub mirrors extract_kernel's zeropage-observable effects only**:
+- **D5 — Stub mirrors extract_kernel's zeropage and bounded early-serial effects**:
   `sanitize_boot_params` (reuse rust/arch/x86/kernel/bootparam — the baseline decompressor
   sanitizes at misc.c:417; idempotent with the payload's own sanitize,
   proven M-B.5b) + `hdr.loadflags &= ~KASLR_FLAG` (misc.c:413-414;
   KASLR_FLAG = 1<<1). Deferred with records (deviation #4): RSDP get
   (misc.c:453 — acpi_rsdp_addr not consumed by the slice), parse_mem_
-  encrypt (:415), TDX/SEV detect (:437-440), video mode (:419-427),
-  console_init (:447 — NO early console in the stub; the baseline is
-  silent under golden conditions anyway, §1.3 gating — parity holds;
-  earlyprintk=/console=uart8250,io, paths recorded as future console
-  work), 5-level toggle, stage2 IDT, accept_memory (SEV-only),
-  cleanup_exception_handling, needed_size/e820 validation of the
-  destination (the baseline's non-relocatable shape validates virt_addr
-  only; we add no e820 walk — QEMU always provides RAM at the link base;
+  encrypt (:415), TDX/SEV detect (:437-440), video mode/video output
+  (:419-427 and __putstr), and recognized EFI handover remain deferred.
+  The compressed `console_init` serial leg (:447), combined 64-bit command-line
+  reader, UART setup, and `early console in extract_kernel` serial output
+  (:456) are implemented; the default golden path remains silent because the
+  base is zero under §1.3 gating. The 5-level toggle, stage2 IDT,
+  accept_memory (SEV-only), cleanup_exception_handling, needed_size/e820
+  validation of the destination (the baseline's non-relocatable shape
+  validates virt_addr only; we add no e820 walk — QEMU always provides RAM at the link base;
   recorded).
 - **D6 — Stub stack = static boot stack** (the stub image's own .boot_bss,
   as the payload does today) instead of the baseline's init_size-area
@@ -301,10 +304,11 @@ differential). Sub-unit names M-B.6a/b/c (§3).
   olen = last 4 bytes LE; input_len = full file size (§1.2 ftell-after-
   fread fact).
 - **D11 — Error path**: decompression failure → `hlt` loop (the
-  baseline's error() halt shape, error.c:23-25) WITHOUT message text (no
-  console in the stub — deviation #6; unreachable in practice: xtask
-  generates the blob from the payload at build time and the host
-  round-trip test gates it, §3 M-B.6b).
+  baseline's error() halt shape, error.c:23-25) WITHOUT message text
+  (recorded deviation #6; the bounded serial leg does not implement the
+  error-text producer; unreachable in practice: xtask generates the blob
+  from the payload at build time and the host round-trip test gates it,
+  §3 M-B.6b).
 - **D12 — Uncompressed variant preserved**: xtask `--layout
   uncompressed|compressed` (default switches to compressed at this
   milestone; the uncompressed image remains buildable for the regression
@@ -367,8 +371,9 @@ differential). Sub-unit names M-B.6a/b/c (§3).
 4. **Uncompressed regression**: rebuild --layout uncompressed → boot
    strict DIFF-PASS (the xtask layout refactor must not disturb the
    proven path).
-5. **Stub silence check**: grep the compressed captures for stub-side
-   output (expect zero beyond the protocol block).
+5. **Stub silence check**: default golden captures expect zero stub-side
+   output beyond the protocol block; enabled early-serial probes are bounded
+   separately and are not used to weaken the default capture gate.
 6. Raw logs + meta per run; every mismatch investigated; no universal-
    equivalence claims from finite tests.
 
@@ -381,11 +386,13 @@ differential). Sub-unit names M-B.6a/b/c (§3).
    parse_elf + relocs; trigger: relocatable/ELF payload unit).
 3. No relocs in the stream (!NEED_RELOCS no-op shape, misc.c:276-280).
 4. extract_kernel observable-effect subset (D5): sanitize + KASLR_FLAG
-   clear mirrored; RSDP/parse_mem_encrypt/TDX/SEV/video/console_init/
-   5-level/stage2-IDT/accept_memory deferred (none affect slice-observable
-   state; triggers: ACPI unit, SEV/TDX unit, console unit, 5-level unit).
+   clear mirrored; RSDP/parse_mem_encrypt/TDX/SEV/video/full-console-video/
+   5-level/stage2-IDT/accept_memory deferred. The bounded compressed serial
+   console leg is implemented and separately verified (triggers: ACPI unit,
+   SEV/TDX unit, video/EFI unit, 5-level unit).
 5. Static stub stack (baseline: init_size-area arithmetic).
-6. Error path halts without message text (no stub console).
+6. Error path halts without message text (the error-text producer remains
+   an open deviation).
 7. Header claims kept minimal: xloadflags 0x01, kernel_info_offset/handover_
    offset 0 (baseline 0x7f/EFI/ZO_kernel_info — we do not claim
    unimplemented features; loaders tolerate absence, QEMU-proven since

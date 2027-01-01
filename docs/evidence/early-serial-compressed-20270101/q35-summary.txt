@@ -1,0 +1,18 @@
+Q35 verification — 2027-01-01
+
+Job: 9d79fe3275d4 (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: 31cff6ec52d889be926d01592eb0d0378ae02aaec7d261b56c9f6118842d3b9c
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, 0 DIFF-FAIL verdicts
+Boots: 8/8 reached-model on attempt 1; no PIT retries
+Raw matrix output: q35-matrix.log
+Raw logs, attempts, metadata, and comparisons: q35-logs.tar.gz
+File manifest: q35-manifest.txt
+Base: 18056ed168ba87bef14b2adc57c37d5c931d3a21
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command: env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh early-serial-compressed-final-boundary-20270101 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+Worktree early_serial.rs hash: b1c537499c92dd737e25f24e63310d05f70e8ba9
+Staged early_serial.rs blob: b1c537499c92dd737e25f24e63310d05f70e8ba9
+Worktree/staged match: True
+Unstaged Rust/tools/tests diff after run: []

@@ -1,9 +1,10 @@
-# Early-serial console research and bounded setup increment
+# Early-serial console research and bounded increments
 
-The setup-stage `debug` unit now includes the pinned valued-option parser and
-UART output path. The compressed-stub early console remains unimplemented, and
-the payload option-family console gate is separate; neither is closed by the
-setup increment or by payload-side loglevel work.
+The setup-stage `debug` unit and the compressed stub's serial leg now include
+the pinned valued-option parser and UART output path. The compressed video leg,
+TDX/SEV overrides, EFI handover, error text, later decompressor diagnostics, and
+the payload option-family console gate remain separate open work; neither
+increment is closed by payload-side loglevel work.
 
 ## Pinned producers
 
@@ -29,13 +30,20 @@ Bounded Q35 probes compare exact setup-line bytes and the serial trace through
 that line at both `0x3f8` and `0x2f8`; see
 `docs/evidence/early-serial-setup-20270101/`.
 
-`rust/arch/x86/boot/compressed/src/main.rs` remains intentionally silent and has
-no `console_init` call. The compressed early console, its separate 64-bit
-command-line pointer wrapper, and the payload option-family console gate remain
-open. The setup increment does not claim full early-console, verbose-log, or
-whole-image Linux parity. The 16-bit setup constraint and the separate
-compressed parser ABI must be reviewed before choosing where reusable Rust
-logic belongs.
+`rust/arch/x86/boot/compressed/src/early_serial.rs` now implements the combined
+64-bit command-line reader, valued-option parser, default port-I/O operations,
+UART initialization/probing, and the serial leg of compressed output.
+`stub_rust_main` calls it at the pinned `console_init`, RSDP, and
+`early console in extract_kernel` positions. Bounded probes compare the exact
+compressed serial prefix and UART trace through that line; see
+`docs/evidence/early-serial-compressed-20270101/`.
+
+The compressed video leg, TDX/SEV detection and I/O overrides, recognized EFI
+handover, error-text producer, and later decompression diagnostics remain open.
+The payload option-family console gate is also open. Neither increment claims
+full early-console, verbose-log, or whole-image Linux parity. The 16-bit setup
+constraint and the separate compressed parser ABI remain distinct review
+boundaries.
 
 ## Parser and UART requirements for the next unit
 

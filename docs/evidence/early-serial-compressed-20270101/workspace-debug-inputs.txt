@@ -1,0 +1,9 @@
+Base 18056ed168ba87bef14b2adc57c37d5c931d3a21
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Final staged input digest: 267702466c5e2e3e23f9ca6f68e026ff1e99c78c3bbacb902f5695b8a6b2caa6
+Command: cd rust && cargo test --workspace --locked
+Result: exit 0; 2633 passed; 0 failed; 0 ignored; 424 result targets.
+Archive sha256: db0378632494fd00bfe17bb75f0ffdb371e5fedc808cc59a5eec759a75e12d1f
+Raw log sha256: 55a8d1c00b7ed5054134b3d7d418e3c29051e87693ebb9a1d278442be7c7faec
+Raw log: workspace-debug-final.log.gz
+Boundary-correct attempt: workspace-debug.log.gz; pre-boundary attempt: workspace-debug-pre-boundary.log.gz.

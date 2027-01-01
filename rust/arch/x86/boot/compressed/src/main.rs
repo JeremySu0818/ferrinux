@@ -26,12 +26,12 @@
 //!          entry (offset 0x200 — "64bit entry is 0x200 and it is ABI
 //!          so immutable!", head_64.S:283-284) with %rsi = zeropage.
 //!
-//! The stub is SILENT (D5): the baseline's early console is silent under
-//! the golden conditions too (console_init gates on earlyprintk= /
-//! console=uart8250,io, — arch/x86/boot/early_serial_console.c:117-157;
-//! empirically: zero decompressor messages in the golden capture). The
-//! error path is a silent hlt loop (D11; baseline error() shape
-//! compressed/error.c:17-25, message text omitted — no console).
+//! The default golden path remains silent because `console_init` leaves
+//! `early_serial_base` zero (console=ttyS0). The bounded serial leg for
+//! earlyprintk=/console=uart8250,io, is implemented at the pinned extract_kernel
+//! sites. Video output, TDX/SEV overrides, EFI handover, and later decompressor
+//! diagnostics remain open. The error path is still a silent hlt loop (D11;
+//! baseline error() shape compressed/error.c:17-25, message text omitted).
 //!
 //! Asm hazards (recorded in kernel-x86-64/src/main.rs, M-B.1/M-B.3):
 //! global_asm! needs the leading `.att_syntax` (Intel parsing corrupts
@@ -45,6 +45,9 @@
 
 use core::arch::asm;
 use core::panic::PanicInfo;
+
+mod early_serial;
+use early_serial::{init_default_io_ops, EarlySerial, PhysicalCmdline};
 
 // ===========================================================================
 // Constants (citations: design note §1)
@@ -75,6 +78,13 @@ const KASLR_FLAG: u8 = 0x02;
 /// Written by get_rsdp_addr() at misc.c:454 (after console_init,
 /// before the heap).
 const ZP_ACPI_RSDP_ADDR: usize = 0x070;
+
+/// bootparam.h:130,134,156 — combined command-line pointer and EFI signature.
+const ZP_EXT_CMD_LINE_PTR: usize = 0x0c8;
+const ZP_CMD_LINE_PTR: usize = 0x228;
+const ZP_EFI_INFO: usize = 0x1c0;
+const EFI32_LOADER_SIGNATURE: u32 = u32::from_le_bytes(*b"EL32");
+const EFI64_LOADER_SIGNATURE: u32 = u32::from_le_bytes(*b"EL64");
 
 /// acconfig.h:150-173: legacy RSDP scan geometry.
 const ACPI_EBDA_PTR_LOCATION: usize = 0x0000_040E;
@@ -377,20 +387,26 @@ fn bios_get_rsdp_addr() -> usize {
 }
 
 /// `get_rsdp_addr` (compressed/acpi.c:156-166): the loader-provided
-/// field (always 0 for this family's boot path — SeaBIOS direct
-/// boot), then the EFI leg (FIXTURE ABSENT: no EFI handover,
-/// `efi_system_table` never set — design f15 D-15-3, never faked),
-/// then the legacy scan. A 0 result stays 0: the kernel's
-/// CONFIG_ACPI_LEGACY_TABLES_LOOKUP fallback owns that case
-/// (design f15 §3, D-15-4).
-fn get_rsdp_addr(zp: usize) -> u64 {
+/// field, the EFI type probe, then the legacy scan. The no-EFI diagnostic is a
+/// real `efi_get_type` branch through the compressed serial leg. Recognized EFI
+/// handover remains an open fixture gate; the pre-existing fallback is retained
+/// rather than claiming EFI parity.
+fn get_rsdp_addr(zp: usize, serial: &EarlySerial) -> u64 {
     // SAFETY: the field was sanitized above; a loader preset is
     // honoured exactly as C honours it.
-    let pa = unsafe { core::ptr::read_volatile((zp + ZP_ACPI_RSDP_ADDR) as *const u64) };
-    if pa != 0 {
-        return pa;
+    let mut pa = unsafe { core::ptr::read_volatile((zp + ZP_ACPI_RSDP_ADDR) as *const u64) };
+    if pa == 0 {
+        // compressed/efi.c:19-35: efi_loader_signature is the first u32 in
+        // efi_info. The no-match branch emits through the real console producer.
+        let signature = unsafe { core::ptr::read_volatile((zp + ZP_EFI_INFO) as *const u32) };
+        if signature != EFI32_LOADER_SIGNATURE && signature != EFI64_LOADER_SIGNATURE {
+            serial.put_str(b"No EFI environment detected.\n");
+        }
+        // Recognized EFI handover is not implemented in this slice. Keep the
+        // existing BIOS fallback explicit and leave that gate open.
+        pa = bios_get_rsdp_addr() as u64;
     }
-    bios_get_rsdp_addr() as u64
+    pa
 }
 
 /// Rust entry (called from entry64 with %rdi = zeropage physical).
@@ -413,21 +429,39 @@ pub extern "C" fn stub_rust_main(zp: usize) -> ! {
 
         // 2. sanitize_boot_params (misc.c:417; rust/arch/x86/kernel/bootparam = mirror
         //    of bootparam_utils.h:38-96; idempotent with the payload's
-        //    own sanitize — proven M-B.5b).
-        let bp = &mut *(zp as *mut [u8; bootparam::BOOT_PARAMS_SIZE]);
-        bootparam::sanitize(bp);
+        //    own sanitize — proven M-B.5b). End the mutable zeropage borrow
+        //    before the console's independent raw accesses.
+        {
+            let bp = &mut *(zp as *mut [u8; bootparam::BOOT_PARAMS_SIZE]);
+            bootparam::sanitize(bp);
+        }
 
-        // 2b. Save the RSDP address for kernel use (misc.c:454,
+        // 2b. init_default_io_ops and console_init (misc.c:435-447).
+        // TDX/SEV detection and video setup remain separate deferred gates;
+        // the default I/O operations are installed at the pinned position.
+        init_default_io_ops();
+        let cmdline_ptr = early_serial::command_line_pointer(
+            core::ptr::read_volatile((zp + ZP_CMD_LINE_PTR) as *const u32),
+            core::ptr::read_volatile((zp + ZP_EXT_CMD_LINE_PTR) as *const u32),
+        );
+        let physical_cmdline = PhysicalCmdline::new(cmdline_ptr);
+        let mut serial = EarlySerial::new();
+        serial.console_init(&physical_cmdline, physical_cmdline.base());
+
+        // 2c. Save the RSDP address for kernel use (misc.c:454,
         //     AFTER console_init and BEFORE the heap setup — the
         //     position mirrors C's comment "Have this after
         //     console_init()"). The kernel's acpi_os_get_root_pointer
         //     (osl.c:192) reads this field via
         //     acpi_arch_get_root_pointer (boot.c:1836).
-        let rsdp = get_rsdp_addr(zp);
+        let rsdp = get_rsdp_addr(zp, &serial);
         // SAFETY: zp is the 4096-byte zeropage; 0x070 is inside the
         // struct (uapi bootparam.h:122). (Already inside the fn's
         // outer unsafe block.)
         core::ptr::write_volatile((zp + ZP_ACPI_RSDP_ADDR) as *mut u64, rsdp);
+
+        // 2d. debug_putstr at misc.c:456, before heap/decompression.
+        serial.put_str(b"early console in extract_kernel\n");
 
         // 3. Decompress the piggy blob to PAYLOAD_BASE.
         //    Baseline: decompress_kernel (misc.c:344-362) feeds
@@ -486,10 +520,10 @@ pub extern "C" fn stub_rust_main(zp: usize) -> ! {
 }
 
 /// Silent halt (D11): the baseline error() = message text + `while (1)
-/// asm("hlt")` (compressed/error.c:17-25); the stub has no console (D5)
-/// — same divergence shape, text omitted. HLT with IF=0 halts the
-/// processor until NMI/reset (the baseline's own shape). Unreachable in
-/// practice (build-time generation + round-trip gate above).
+/// asm("hlt")` (compressed/error.c:17-25). The new serial leg does not implement
+/// the error-text producer; this recorded deviation remains open. HLT with IF=0
+/// halts the processor until NMI/reset (the baseline's own shape). Unreachable
+/// in practice (build-time generation + round-trip gate above).
 fn halt_silently() -> ! {
     loop {
         // SAFETY: hlt with no operands; interrupts are disabled (entry
@@ -500,7 +534,7 @@ fn halt_silently() -> ! {
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
-    // No console in the stub (D5) — silent halt, same shape as the
-    // payload's panic handler minus the serial line.
+    // Error text remains the recorded D11 deviation; do not synthesize a
+    // diagnostic through the newly implemented serial leg.
     halt_silently()
 }

@@ -1,0 +1,15 @@
+Pre-boundary Q35 verification — 2027-01-01
+
+Job: e7f59eb8c7d8 (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: 4d53177a3ed409b5ac438a1460f54cac87fa79b1a72b806e204a56bf13bdd144
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, 0 DIFF-FAIL verdicts
+Boots: 8/8 reached-model; 6 on attempt 1; flag256 on attempt 4 after three PIT flakes; flag2048 on attempt 2 after one PIT flake
+Raw matrix output: q35-pre-boundary-matrix.log
+Raw logs, attempts, metadata, and comparisons: q35-pre-boundary-logs.tar.gz
+File manifest: q35-pre-boundary-manifest.txt
+Base: 18056ed168ba87bef14b2adc57c37d5c931d3a21
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Current early_serial.rs worktree hash: b1c537499c92dd737e25f24e63310d05f70e8ba9
+Status: SUPERSEDED pre-boundary attempt; not the corrected-image gate.
