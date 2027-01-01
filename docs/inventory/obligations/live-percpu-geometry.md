@@ -44,7 +44,7 @@ in `matrix-final2/`.
 The NPROC gate remains **DIFF-FAIL/open**. The latest preserved NPROC captures
 have reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
 the reference still has the 176,920-byte section and 53 pages/cpu. Those captures
-are historical: the current payload section is 160 bytes with five templates and
+are historical: the current payload section is 160 bytes with six templates and
 10 pages/cpu after image `32ab02fe…`, but no fresh NPROC capture has been taken
 on that image, so no new NPROC value is inferred. The reference also has later
 dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
@@ -63,3 +63,10 @@ jobs `fa81e8e0b6dd` and `51dcfd081b08` with 2,664 tests each and Q35 job
 that later native-kick readers use the published per-CPU values rather than the
 retired early map. The complete variable set, new-chunk/population paths, exact
 NPROC/reservation geometry, and live SMP remain open.
+
+The preemption follow-up adds the 64-bit `__preempt_count` template and real
+atomic initcall readers/writers that preserve `PREEMPT_NEED_RESCHED`. Image
+`375470b0…` passes debug/release jobs `af9438a769d7` and `b5679f1e9ee2` with
+2,664 tests each and Q35 job `8d89ecfe2aa7` with 20/20 `DIFF-PASS` results and
+every boot on attempt 1; see `docs/evidence/smp-locking/preempt-count-20270101/`.
+Earlier scheduler transitions and exact warning rendering remain open.

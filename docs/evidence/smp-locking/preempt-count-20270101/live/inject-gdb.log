@@ -1,0 +1,15 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10f69f0
+
+Thread 1 hit Breakpoint 1, 0x00000000010f69f0 in f5_pcibus_class_init ()
+BEFORE_INJECT pc=0x7dc00090 raw=0x8000000000000000
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+INJECTED raw=0x8000000000000007
+Hardware assisted breakpoint 2 at 0x10f69e0
+
+Thread 1 hit Breakpoint 2, 0x00000000010f69e0 in f5_pci_driver_init ()
+AFTER_RESTORE pc=0x7dc00090 raw=0x8000000000000000
+=> 0x10f69e0 <f5_pci_driver_init>:	mov    $0x11a7250,%rdi
+[Inferior 1 (process 1) detached]

@@ -1,0 +1,13 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffff8361d0a0
+
+Thread 1 hit Breakpoint 1, 0xffffffff8361d0a0 in pcibus_class_init ()
+BEFORE_INJECT pc=0xffff88807dc14028 raw=0x8000000000000000
+INJECTED raw=0x8000000000000007
+Hardware assisted breakpoint 2 at 0xffffffff8361d650
+
+Thread 1 hit Breakpoint 2, 0xffffffff8361d650 in pci_driver_init ()
+AFTER_RESTORE pc=0xffff88807dc14028 raw=0x8000000000000000
+=> 0xffffffff8361d650 <pci_driver_init>:	endbr64
+[Inferior 1 (process 1) detached]

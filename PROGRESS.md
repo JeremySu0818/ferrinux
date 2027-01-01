@@ -22,8 +22,8 @@ Task RCU `7f57e272…`: active_task_ids, workspace e374a1f4b3ce (2619), Q35 7c3e
 Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
 Interface review routing: 5fb52d65429f (42 tool tests).
 Early loglevel: Q35 pass; loglevel=6 open.
-Console: 2664x2; matrix 20/20; gates open.
-Topology: 32ab02fe…; 2664x2; Q35 20/20; gates open.
+Console: 2664x2; Q35 20/20; gates open.
+Topology: 32ab02fe…; preempt: 375470b0…; Q35 20/20.
 ```sh
 python3 tools/tests/context.py smp include/linux/local_lock_internal.h:145-203 rust/mm/slub/src/shared.rs:247-287 rust/mm/slub/tests/defer_tests.rs:1305-1346
 ```

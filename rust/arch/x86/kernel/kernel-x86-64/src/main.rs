@@ -73,6 +73,7 @@
 
 use core::arch::asm;
 use core::panic::PanicInfo;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 // M-B.5a: e820 memory-map processing (rust/arch/x86/kernel/e820 — baseline-semantics
 // mirror of the arch/x86/kernel/e820.c early-boot subset; design note
@@ -4898,6 +4899,17 @@ static MB18F_X86_CPU_TO_APICID: u32 = F16D3_BAD_APICID;
 #[link_section = ".data..percpu"]
 static MB18F_X86_CPU_TO_ACPIID: u32 = F16D3_CPU_ACPIID_INVALID;
 
+// x86 __preempt_count is an unsigned long with PREEMPT_NEED_RESCHED in the
+// high bit.  INIT_PREEMPT_COUNT is PREEMPT_OFFSET (one); the initcall slice
+// starts after the scheduler's balanced transitions have installed
+// PREEMPT_ENABLED in each published instance.
+const PREEMPT_NEED_RESCHED: u64 = 1 << 63;
+const PREEMPT_ENABLED: u64 = PREEMPT_NEED_RESCHED;
+const INIT_PREEMPT_COUNT: u64 = 1;
+
+#[link_section = ".data..percpu"]
+static MB18F_PREEMPT_COUNT: u64 = INIT_PREEMPT_COUNT;
+
 /// The memblock-backed objects published by `pcpu_setup_first_chunk`.
 /// Pointers are addresses, not borrowed references: every object remains
 /// reserved for the life of the boot and is accessed only through the
@@ -7954,7 +7966,7 @@ fn mb23a_vmap_node_shrinker(zone_model: &Mb9ZoneModel) {
 /// precondition precursor (percpu.c:2600 `PCPU_SETUP_BUG_ON(!ai->
 /// static_size)` under CONFIG_SMP + :2601 offset_in_page
 /// (__per_cpu_start)). The f.2 content pin covers the vmalloc and qnodes
-/// templates plus the x86 topology u32 templates (the vmalloc layouts are
+/// templates plus the x86 topology and preemption templates (the vmalloc layouts are
 /// host-tested in rust/mm/vmalloc/tests/percpu_var_tests.rs). Fail-loud: a
 /// zero/misaligned/mismatched section is a model violation (the embed flow
 /// f.3 would BUG). Runs UNCONDITIONALLY (the reg ×4 boots exercise it
@@ -7975,6 +7987,7 @@ fn mb18f_percpu_section_check() {
     let qnodes = core::ptr::addr_of!(MB18F_QNODES) as u64;
     let apic = core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID) as u64;
     let acpi = core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID) as u64;
+    let preempt = core::ptr::addr_of!(MB18F_PREEMPT_COUNT) as u64;
     // link.ld aligns the section end to 16 bytes.  Derive that end from the
     // actual producers rather than freezing a payload-specific byte count.
     let template_end = [
@@ -7983,6 +7996,7 @@ fn mb18f_percpu_section_check() {
         qnodes + core::mem::size_of::<Mb18fQNodes>() as u64,
         apic + core::mem::size_of::<u32>() as u64,
         acpi + core::mem::size_of::<u32>() as u64,
+        preempt + core::mem::size_of::<u64>() as u64,
     ]
     .into_iter()
     .max()
@@ -8006,6 +8020,9 @@ fn mb18f_percpu_section_check() {
         || acpi < start
         || acpi >= end
         || acpi & 3 != 0
+        || preempt < start
+        || preempt >= end
+        || preempt & 7 != 0
     {
         panic_model_percpu_section();
     }
@@ -14311,10 +14328,10 @@ fn f16d3_find_next_andnot(smt: &[u64; 4], not: &[u64; 4], start: u32) -> u32 {
     u32::MAX
 }
 
-/// Resolve a published per-CPU u32 template to the instance for `cpu`.
+/// Resolve a published per-CPU template to the instance for `cpu`.
 /// The template must be in the payload's `.data..percpu` section and the
 /// per-CPU state must already have been published by `mb18f3_percpu_setup`.
-fn f16d3_percpu_id_ptr(template: *const u32, cpu: usize) -> *mut u32 {
+fn f16d3_percpu_id_ptr<T>(template: *const T, cpu: usize) -> *mut T {
     if cpu >= F16D3_NR_CPUS {
         panic_model_f16(b"f16d3-percpu-range", cpu as u64);
     }
@@ -14328,7 +14345,7 @@ fn f16d3_percpu_id_ptr(template: *const u32, cpu: usize) -> *mut u32 {
     // layout come from the same embed publication, and the returned unit is
     // reserved for the boot lifetime.  The caller serializes early-boot and
     // the existing ACPI hotplug serialization before using the pointer.
-    unsafe { state.layout.per_cpu_ptr(template, state.delta, cpu as u32) as *mut u32 }
+    unsafe { state.layout.per_cpu_ptr(template, state.delta, cpu as u32) as *mut T }
 }
 
 fn f16d3_early_ptr_active() -> bool {
@@ -26364,6 +26381,56 @@ fn f8b_driver_init() {
     }
 }
 
+/// Read the BSP's published x86 `__preempt_count`, masking off the separate
+/// PREEMPT_NEED_RESCHED bit just as arch/x86/include/asm/preempt.h does.
+fn f5_preempt_count() -> i32 {
+    let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_PREEMPT_COUNT), 0);
+    // SAFETY: the per-CPU state is published before the first initcall and
+    // the u64 instance is aligned for AtomicU64.  The payload's initcall
+    // engine is serialized on the BSP.
+    let raw = unsafe { &*(ptr as *const AtomicU64) }.load(Ordering::Acquire);
+    (raw & !PREEMPT_NEED_RESCHED) as i32
+}
+
+/// Restore a visible preemption count while preserving the independent
+/// PREEMPT_NEED_RESCHED bit.  The compare-exchange loop is the x86
+/// preempt_count_set operation, including concurrent resched-bit updates.
+fn f5_preempt_count_set(pc: i32) {
+    let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_PREEMPT_COUNT), 0);
+    // SAFETY: as in f5_preempt_count; the instance remains allocated for the
+    // entire initcall and subsequent boot consumers.
+    let atomic = unsafe { &*(ptr as *const AtomicU64) };
+    let mut old = atomic.load(Ordering::Acquire);
+    loop {
+        let new = (old & PREEMPT_NEED_RESCHED) | ((pc as u64) & !PREEMPT_NEED_RESCHED);
+        match atomic.compare_exchange_weak(old, new, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return,
+            Err(actual) => old = actual,
+        }
+    }
+}
+
+/// Complete the scheduler/preemption setup visible at the payload's first
+/// initcall boundary.  The template retains INIT_PREEMPT_COUNT; each embedded
+/// instance is then published as PREEMPT_ENABLED, matching the reference's
+/// initcall-time raw value.  Earlier scheduler transitions remain a separate
+/// open lifecycle unit; this does not claim to model them.
+fn f5_preempt_count_init() {
+    // SAFETY: setup_per_cpu_areas has published the layout and all possible
+    // units before this first initcall boundary.  Initialization is serialized
+    // on the BSP and occurs before any initcall can observe the counter.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if state.nr_cpus == 0 || state.nr_cpus as usize > F16D3_NR_CPUS {
+        panic_model_percpu_setup();
+    }
+    for cpu in 0..state.nr_cpus as usize {
+        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_PREEMPT_COUNT), cpu);
+        // SAFETY: each pointer denotes the aligned u64 instance in a reserved
+        // per-CPU unit; no other accessor runs during this initialization.
+        unsafe { &*(ptr as *const AtomicU64) }.store(PREEMPT_ENABLED, Ordering::Release);
+    }
+}
+
 /// F.9b-2: the engine's levels 0..=3 walk. Upstream `do_initcalls()`
 /// (:1441-1458) runs levels 0..7 in ONE loop, and this boot's
 /// level-2 -> level-3 -> level-4 order is
@@ -26383,16 +26450,16 @@ fn f8b_driver_init() {
 /// byte position in the stream.
 #[inline(never)]
 fn f5_run_postcore_initcalls(_zp: usize) {
+    f5_preempt_count_init();
     let bl = f5_blacklist_view();
     let name_of = f5_initcall_name;
     let irqs_enabled = f7c_irqs_enabled;
     // SAFETY note as in f5_run_initcalls: the IF-imbalance restore
     // is the LIVE local_irq_enable() (init/main.c:1384).
     let local_irq_enable = || unsafe { f7c_sti() };
-    // No preemption model in the boot payload: preempt_count is
-    // structurally 0, so the :1378 leg cannot fire (recorded).
-    let preempt_count = || 0i32;
-    let preempt_count_set = |_v: i32| {};
+    // The initcall engine reads and restores the real per-CPU counter.
+    let preempt_count = f5_preempt_count;
+    let preempt_count_set = f5_preempt_count_set;
     let env = init::InitcallEnv {
         blacklist: bl,
         name_of: &name_of,
@@ -26543,11 +26610,9 @@ fn f5_run_initcalls(_zp: usize) {
     // below AND diverges the byte stream — a genuine mismatch to
     // investigate, never to paper over.
     let local_irq_enable = || unsafe { f7c_sti() };
-    // No preemption model in the boot payload: preempt_count is
-    // structurally 0, so the :1378 leg cannot fire (recorded; the
-    // engine leg itself is host-tested).
-    let preempt_count = || 0i32;
-    let preempt_count_set = |_v: i32| {};
+    // The initcall engine reads and restores the real per-CPU counter.
+    let preempt_count = f5_preempt_count;
+    let preempt_count_set = f5_preempt_count_set;
     let env = init::InitcallEnv {
         blacklist: bl,
         name_of: &name_of,
@@ -40788,7 +40853,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // percpu-slice.md §7.3 f.2) — the static_size precondition
     // precursor (percpu.c:2600/:2601). Unconditional (the reg ×4
     // boots exercise it — silent success); the vmalloc, qnodes and x86
-    // topology templates are the section's content.
+    // topology and preemption templates are the section's content.
     mb18f_percpu_section_check();
 
     // F.23: the loop block driver (drivers/block/loop.c:2272-2316
