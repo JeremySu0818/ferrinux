@@ -26,6 +26,20 @@ without normalization:
 These are sampling-time differences, not return-code or state-machine
 mismatches. Raw logs: reference.log and rust.log.
 
+Additional edge-order probe (identical initramfs
+ba6698e4e14055bf06db5706210c16053c83021d77ea11a25391a93cb14326e9)
+  77 fields total; 72 match exactly. All 45 return-code/ID fields match,
+  including SET_OLD_FAULT_RC=-14 with a subsequent successful get, GET_NULL_RC=-14,
+  GET_BAD_ID_NULL_RC=-22, SET_NULL_BAD_ID_RC=-22, SET_BAD_TIMESPEC_RC=-22,
+  CREATE_BAD_OUTPUT_RC=-14, CREATE_BAD_NOTIFY_OUTPUT_RC=-22, and
+  OVERRUN_INTERVAL=0 on both sides. The five timing-dependent differences are:
+    AFTER_OLD_FAULT_VALUE_NSEC: reference 928048, Rust 920382
+    CURRENT_INTERVAL_VALUE_NSEC: reference 797650, Rust 782658
+    CURRENT_REL_VALUE_NSEC:      reference 4659042, Rust 4592083
+    OLD_INTERVAL_VALUE_NSEC:     reference 4266614, Rust 4184318
+    OLD_ZERO_VALUE_NSEC:         reference 596961, Rust 253906
+  Raw logs: edge-reference.log and edge-rust.log.
+
 Open fields are not counted as passes: signal-producing notification modes,
 common and dynamic clock timer producers, signal delivery and restart,
 multi-thread/process-group expiry, and general scheduler/SMP behavior remain

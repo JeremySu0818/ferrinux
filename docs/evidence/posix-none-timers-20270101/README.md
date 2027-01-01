@@ -50,6 +50,11 @@ the output ID so that ordering cannot be hidden by a simple errno comparison.
   all **32 return-code/ID fields**. Four time-dependent nanosecond remainders
   are preserved explicitly in `differential.txt`; no return-code or ID field is
   open. Raw logs: `reference.log` and `rust.log`.
+- The additional edge-order probe has **72/72 non-timing fields matching**,
+  including all **45 return-code/ID fields**, old-output fault handling, null
+  outputs, invalid IDs/timespecs, and interval overrun. Its five timing-dependent
+  remainders are recorded in `differential.txt`; raw logs are `edge-reference.log`
+  and `edge-rust.log`.
 - Q35 matrix job `6fd0e32cf501` passed **20/20** on the final image, with all
   eight boots on attempt 1 and every comparison `DIFF-PASS` (`matrix-final2.log`
   and `matrix-final2/`).
