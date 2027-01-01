@@ -29,8 +29,8 @@
 //! The default golden path remains silent because `console_init` leaves
 //! `early_serial_base` zero (console=ttyS0). The bounded serial leg for
 //! earlyprintk=/console=uart8250,io, is implemented at the pinned extract_kernel
-//! sites. Video output, TDX/SEV overrides, EFI handover, and later decompressor
-//! diagnostics remain open. The error path is still a silent hlt loop (D11;
+//! sites. TDX/SEV overrides, EFI handover, and later decompressor diagnostics
+//! remain open. The error path is still a silent hlt loop (D11;
 //! baseline error() shape compressed/error.c:17-25, message text omitted).
 //!
 //! Asm hazards (recorded in kernel-x86-64/src/main.rs, M-B.1/M-B.3):
@@ -391,7 +391,7 @@ fn bios_get_rsdp_addr() -> usize {
 /// real `efi_get_type` branch through the compressed serial leg. Recognized EFI
 /// handover remains an open fixture gate; the pre-existing fallback is retained
 /// rather than claiming EFI parity.
-fn get_rsdp_addr(zp: usize, serial: &EarlySerial) -> u64 {
+fn get_rsdp_addr(zp: usize, serial: &mut EarlySerial) -> u64 {
     // SAFETY: the field was sanitized above; a loader preset is
     // honoured exactly as C honours it.
     let mut pa = unsafe { core::ptr::read_volatile((zp + ZP_ACPI_RSDP_ADDR) as *const u64) };
@@ -400,7 +400,7 @@ fn get_rsdp_addr(zp: usize, serial: &EarlySerial) -> u64 {
         // efi_info. The no-match branch emits through the real console producer.
         let signature = unsafe { core::ptr::read_volatile((zp + ZP_EFI_INFO) as *const u32) };
         if signature != EFI32_LOADER_SIGNATURE && signature != EFI64_LOADER_SIGNATURE {
-            serial.put_str(b"No EFI environment detected.\n");
+            unsafe { serial.put_str(b"No EFI environment detected.\n") };
         }
         // Recognized EFI handover is not implemented in this slice. Keep the
         // existing BIOS fallback explicit and leave that gate open.
@@ -436,16 +436,16 @@ pub extern "C" fn stub_rust_main(zp: usize) -> ! {
             bootparam::sanitize(bp);
         }
 
-        // 2b. init_default_io_ops and console_init (misc.c:435-447).
-        // TDX/SEV detection and video setup remain separate deferred gates;
-        // the default I/O operations are installed at the pinned position.
+        // 2b. Video setup, init_default_io_ops, and console_init
+        // (misc.c:419-447). TDX/SEV detection remains a separate deferred gate.
+        let mut serial = EarlySerial::new(zp);
+        serial.init_video();
         init_default_io_ops();
         let cmdline_ptr = early_serial::command_line_pointer(
             core::ptr::read_volatile((zp + ZP_CMD_LINE_PTR) as *const u32),
             core::ptr::read_volatile((zp + ZP_EXT_CMD_LINE_PTR) as *const u32),
         );
         let physical_cmdline = PhysicalCmdline::new(cmdline_ptr);
-        let mut serial = EarlySerial::new();
         serial.console_init(&physical_cmdline, physical_cmdline.base());
 
         // 2c. Save the RSDP address for kernel use (misc.c:454,
@@ -454,7 +454,7 @@ pub extern "C" fn stub_rust_main(zp: usize) -> ! {
         //     console_init()"). The kernel's acpi_os_get_root_pointer
         //     (osl.c:192) reads this field via
         //     acpi_arch_get_root_pointer (boot.c:1836).
-        let rsdp = get_rsdp_addr(zp, &serial);
+        let rsdp = get_rsdp_addr(zp, &mut serial);
         // SAFETY: zp is the 4096-byte zeropage; 0x070 is inside the
         // struct (uapi bootparam.h:122). (Already inside the fn's
         // outer unsafe block.)

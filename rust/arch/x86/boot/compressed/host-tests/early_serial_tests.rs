@@ -4,7 +4,7 @@ mod early_serial;
 
 use early_serial::{
     command_line_pointer, find_option, parse_console_uart8250_value, parse_earlyprintk_value,
-    simple_strtoull, BaudSelection, CmdlineReader,
+    simple_strtoull, BaudSelection, CmdlineReader, EarlySerial,
 };
 
 struct SliceReader<'a> {
@@ -179,4 +179,69 @@ fn command_line_pointer_combines_both_words() {
         0x1234_5678_89ab_cdef
     );
     assert_eq!(command_line_pointer(0, 0), 0);
+}
+
+fn video_fixture(cols: u8, lines: u8) -> (EarlySerial, Vec<u8>, Vec<u8>) {
+    let mut zp = vec![0u8; 64];
+    zp[0x06] = 3;
+    zp[0x07] = cols;
+    zp[0x0e] = lines;
+    let mut serial = EarlySerial::new(zp.as_mut_ptr() as usize);
+    unsafe { serial.init_video() };
+    let mut vga = vec![0u8; (cols as usize * lines as usize) * 2];
+    for cell in vga.chunks_exact_mut(2) {
+        cell[0] = b' ';
+        cell[1] = 0x07;
+    }
+    serial.set_video_memory_for_test(vga.as_mut_ptr() as usize);
+    (serial, zp, vga)
+}
+
+fn row(vga: &[u8], row: usize, cols: usize) -> String {
+    (0..cols)
+        .map(|column| vga[(row * cols + column) * 2] as char)
+        .collect()
+}
+
+#[test]
+fn video_cells_wrap_scroll_and_update_live_cursor() {
+    let (mut serial, mut zp, vga) = video_fixture(3, 2);
+    unsafe { serial.put_bytes(b"ab\ncd") };
+    assert_eq!(row(&vga, 0, 3), "ab ");
+    assert_eq!(row(&vga, 1, 3), "cd ");
+    assert_eq!((zp[0], zp[1]), (2, 1));
+
+    unsafe { serial.put_bytes(b"e") };
+    assert_eq!(row(&vga, 0, 3), "cde");
+    assert_eq!(row(&vga, 1, 3), "   ");
+    assert_eq!((zp[0], zp[1]), (0, 1));
+
+    // The next call must reread the live cursor rather than reuse a stale
+    // register or a cached position from the preceding call.
+    zp[0] = 1;
+    zp[1] = 0;
+    unsafe { serial.put_bytes(b"Z") };
+    assert_eq!(row(&vga, 0, 3), "cZe");
+    assert_eq!((zp[0], zp[1]), (2, 0));
+}
+
+#[test]
+fn video_preserves_attributes_and_zero_geometry_is_silent() {
+    let (mut serial, zp, mut vga) = video_fixture(2, 2);
+    for attribute in vga.iter_mut().skip(1).step_by(2) {
+        *attribute = 0x07;
+    }
+    unsafe { serial.put_bytes(b"ab") };
+    assert_eq!(row(&vga, 0, 2), "ab");
+    assert_eq!(row(&vga, 1, 2), "  ");
+    assert!(vga.iter_mut().skip(1).step_by(2).all(|byte| *byte == 0x07));
+    assert_eq!((zp[0], zp[1]), (0, 1));
+
+    let (mut silent, silent_zp, silent_vga) = video_fixture(0, 0);
+    let before = silent_vga.clone();
+    unsafe { silent.put_str(b"ignored") };
+    unsafe { silent.put_bytes(b"ignored") };
+    assert_eq!(silent_vga, before);
+    assert_eq!(silent_zp[0], 0);
+    assert_eq!(silent_zp[1], 0);
 }

@@ -342,15 +342,52 @@ fn unsigned_div_115200(quot: u32) -> u32 {
     quotient
 }
 
-/// The compressed early-serial state and serial output leg. Video output and
-/// later compressed diagnostic producers are separate open work.
+/// Compressed early-console state. The serial and video legs share the pinned
+/// `__putstr` ordering; later diagnostic producers remain separate work.
 pub(crate) struct EarlySerial {
     base: i32,
+    zp: usize,
+    lines: usize,
+    cols: usize,
+    vidmem: usize,
+    vidport: u16,
 }
 
 impl EarlySerial {
-    pub(crate) const fn new() -> Self {
-        Self { base: 0 }
+    pub(crate) const fn new(zp: usize) -> Self {
+        Self {
+            base: 0,
+            zp,
+            lines: 0,
+            cols: 0,
+            vidmem: 0,
+            vidport: 0,
+        }
+    }
+
+    /// Initialize the compressed video globals from the live setup-produced
+    /// screen_info (compressed/misc.c:419-427). The cursor is read afresh on
+    /// every `__putstr`, as in the pinned C implementation.
+    ///
+    /// # Safety
+    /// `zp` must denote the live 4096-byte boot_params object with readable
+    /// screen_info fields.
+    pub(crate) unsafe fn init_video(&mut self) {
+        // SAFETY: `zp` is the live 4096-byte boot_params object constructed by
+        // setup.S. These are the packed screen_info offsets from screen_info.h;
+        // all reads are within its first 16 bytes.
+        let mode = unsafe { core::ptr::read_volatile((self.zp + 0x06) as *const u8) };
+        let cols = unsafe { core::ptr::read_volatile((self.zp + 0x07) as *const u8) } as usize;
+        let lines = unsafe { core::ptr::read_volatile((self.zp + 0x0e) as *const u8) } as usize;
+        self.lines = lines;
+        self.cols = cols;
+        if mode == 0x07 {
+            self.vidmem = 0xb0000;
+            self.vidport = 0x3b4;
+        } else {
+            self.vidmem = 0xb8000;
+            self.vidport = 0x3d4;
+        }
     }
 
     fn serial_putchar(&self, ch: u8) {
@@ -373,18 +410,105 @@ impl EarlySerial {
         outb(ch, base as u16);
     }
 
-    /// Serial leg of compressed `__putstr`; the byte slice excludes the C NUL.
-    /// LF is emitted as CR followed by LF, in the same order as the pinned code.
-    pub(crate) fn put_str(&self, bytes: &[u8]) {
-        if self.base == 0 {
+    /// Compressed `__putstr`: serial output first, then the video cell writer
+    /// and cursor update. The byte slice excludes the C NUL.
+    ///
+    /// # Safety
+    /// `zp` and `vidmem` must denote the live boot_params and VGA extents
+    /// described by `init_video`; port I/O must be in the decompressor context.
+    pub(crate) unsafe fn put_str(&mut self, bytes: &[u8]) {
+        if self.base != 0 {
+            for &ch in bytes {
+                if ch == b'\n' {
+                    self.serial_putchar(b'\r');
+                }
+                self.serial_putchar(ch);
+            }
+        }
+        if self.lines == 0 || self.cols == 0 {
             return;
         }
+        unsafe { self.put_bytes(bytes) };
+        self.update_cursor();
+    }
+
+    /// Write text cells and update `screen_info.orig_x/orig_y`, without the
+    /// cursor-port side effect. This is separated so the memory operation can
+    /// be tested with host-owned buffers.
+    ///
+    /// # Safety
+    /// `zp` and `vidmem` must be valid for the screen_info and `lines * cols *
+    /// 2` byte VGA extents, respectively. The forward scroll copy is valid
+    /// because its destination starts before its source.
+    pub(crate) unsafe fn put_bytes(&mut self, bytes: &[u8]) {
+        if self.lines == 0 || self.cols == 0 {
+            return;
+        }
+        let mut x = unsafe { core::ptr::read_volatile(self.zp as *const u8) } as usize;
+        let mut y = unsafe { core::ptr::read_volatile((self.zp + 0x01) as *const u8) } as usize;
         for &ch in bytes {
             if ch == b'\n' {
-                self.serial_putchar(b'\r');
+                x = 0;
+                y += 1;
+                if y >= self.lines {
+                    self.scroll();
+                    y -= 1;
+                }
+            } else {
+                let offset = (x + self.cols * y) * 2;
+                unsafe { core::ptr::write_volatile((self.vidmem + offset) as *mut u8, ch) };
+                x += 1;
+                if x >= self.cols {
+                    x = 0;
+                    y += 1;
+                    if y >= self.lines {
+                        self.scroll();
+                        y -= 1;
+                    }
+                }
             }
-            self.serial_putchar(ch);
         }
+        unsafe {
+            core::ptr::write_volatile(self.zp as *mut u8, x as u8);
+            core::ptr::write_volatile((self.zp + 0x01) as *mut u8, y as u8);
+        }
+    }
+
+    /// `scroll()` from compressed/misc.c:95-102. The source is above the
+    /// destination, so a forward volatile copy has memmove's required result
+    /// without an external C memory routine.
+    fn scroll(&mut self) {
+        let row_bytes = self.cols * 2;
+        let move_bytes = (self.lines - 1) * row_bytes;
+        for i in 0..move_bytes {
+            // SAFETY: the VGA extent was validated by `put_bytes`' caller;
+            // source and destination are both inside that extent.
+            let value =
+                unsafe { core::ptr::read_volatile((self.vidmem + row_bytes + i) as *const u8) };
+            unsafe { core::ptr::write_volatile((self.vidmem + i) as *mut u8, value) };
+        }
+        for i in (move_bytes..self.lines * row_bytes).step_by(2) {
+            // SAFETY: character cells are two bytes; attributes are preserved.
+            unsafe { core::ptr::write_volatile((self.vidmem + i) as *mut u8, b' ') };
+        }
+    }
+
+    /// Update the hardware cursor from the just-written screen_info position.
+    fn update_cursor(&self) {
+        // SAFETY: these are the live screen_info cursor bytes written by
+        // `put_bytes`; the decompressor owns the VGA CRTC port pair.
+        let x = unsafe { core::ptr::read_volatile(self.zp as *const u8) } as usize;
+        let y = unsafe { core::ptr::read_volatile((self.zp + 0x01) as *const u8) } as usize;
+        let pos = (x + self.cols * y) * 2;
+        outb(14, self.vidport);
+        outb(((pos >> 9) & 0xff) as u8, self.vidport + 1);
+        outb(15, self.vidport);
+        outb(((pos >> 1) & 0xff) as u8, self.vidport + 1);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_video_memory_for_test(&mut self, address: usize) {
+        self.vidmem = address;
     }
 
     fn early_serial_init(&mut self, port: i32, baud: i32) {

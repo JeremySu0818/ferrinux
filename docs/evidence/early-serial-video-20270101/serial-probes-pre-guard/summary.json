@@ -1,0 +1,2437 @@
+{
+  "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate": "/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "candidate_sha256": "e0dd9d7c21fca73bf92786b0d9b5bde10ed8a92f8c812f8313a7d17534a25a09",
+  "reference": "/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage",
+  "reference_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "qemu_sha256": "30e4df64e659597827b767a67e6442fbab6f76e20040484027c6917b71f8eb08",
+  "cases": {
+    "early-00": {
+      "append": "earlyprintk=serial,ttyS0,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-01": {
+      "append": "earlyprintk=serial,ttyS1,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-02": {
+      "append": "earlyprintk=serial,0x2f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-03": {
+      "append": "earlyprintk=serial,0X2f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "325e163cf4d77c641f008649c05c75101b04523bc6a568cdc2da547adf19015d",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "efda7cd126e6fba7db98637346b055b5776553765b49adc6dcb8fa7e787757be"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "325e163cf4d77c641f008649c05c75101b04523bc6a568cdc2da547adf19015d",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "efda7cd126e6fba7db98637346b055b5776553765b49adc6dcb8fa7e787757be"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-04": {
+      "append": "earlyprintk=serial,0x0,115200 debug quiet",
+      "reference": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-05": {
+      "append": "earlyprintk=serial,ttyS0,abc debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-06": {
+      "append": "earlyprintk=serial,ttyS0,0x10000 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-07": {
+      "append": "earlyprintk=serial,ttyS0,4294967296 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-08": {
+      "append": "earlyprintk=serial,ttyS0,4294967297 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "9fa375bf482c1dcbe7642b7a0d30ec78248e7883aee660d223c69c7c4b40782f",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "59753e33546942586d286cb62a34af72b149707cfe3be3d68797f372168a3b08"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "9fa375bf482c1dcbe7642b7a0d30ec78248e7883aee660d223c69c7c4b40782f",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "59753e33546942586d286cb62a34af72b149707cfe3be3d68797f372168a3b08"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-09": {
+      "append": "earlyprintk=serial,ttyS0,18446744073709551615 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-10": {
+      "append": "earlyprintk=serial,ttyS0,18446744073709551616 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-11": {
+      "append": "earlyprintk=serial,ttyS0,18446744073709551617 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-12": {
+      "append": "earlyprintk=serial,ttyS0,123456789012345678901234567890123456789 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-13": {
+      "append": "earlyprintk=serial,ttyS0,115200 junk debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-14": {
+      "append": "earlyprintk=serial,0x100000000,115200 debug quiet",
+      "reference": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "explicit0": {
+      "append": "console=uart8250,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "explicit-alias": {
+      "append": "console=uart,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "explicit1": {
+      "append": "console=uart8250,io,0x2f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "probe": {
+      "append": "console=uart8250,io,0x3f8 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 87,
+        "trace_sha256": "61dd28e8b4ab416c4e9837d89814b2bb11d1a005848317b4746b3ca911aef77a",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 234,
+        "compressed_trace_sha256": "9bda50676794fd70c63009a3095be41c616b8a70e3979494b73caaa1a5f326cb"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 87,
+        "trace_sha256": "61dd28e8b4ab416c4e9837d89814b2bb11d1a005848317b4746b3ca911aef77a",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 234,
+        "compressed_trace_sha256": "9bda50676794fd70c63009a3095be41c616b8a70e3979494b73caaa1a5f326cb"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "zero-baud": {
+      "append": "console=uart8250,io,0x3f8,0 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bad-baud": {
+      "append": "console=uart8250,io,0x3f8,abc debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "empty-baud": {
+      "append": "console=uart8250,io,0x3f8, debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "3543fe0bb444555a139f8baf8018b7ab08053323d1dd4c34494d9615b322d274",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "4154a8aa4048a6d0f5c53f88286b0f3e3816a1156b684d96e1d25c45d5cb7339"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "options-tail": {
+      "append": "console=uart8250,io,0x3f8,115200n8 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "uppercase-port": {
+      "append": "console=uart8250,io,0X2f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "zero-port": {
+      "append": "console=uart8250,io,0x0,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 57,
+        "trace_sha256": "43f8d52bbed16e584afbb5486dd0ed4d46144cc4309fe1d6c74b8ef828bc063e",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 57,
+        "compressed_trace_sha256": "43f8d52bbed16e584afbb5486dd0ed4d46144cc4309fe1d6c74b8ef828bc063e"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 20,
+        "trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 20,
+        "compressed_trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": null
+    },
+    "repeat-last-tty": {
+      "append": "console=uart8250,io,0x3f8,115200 console=ttyS0 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 3459,
+        "trace_sha256": "6f53f6d6040d578bfadca464c22db40122c5fad95d5be66ed48e8206331dd9cd",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 3459,
+        "compressed_trace_sha256": "6f53f6d6040d578bfadca464c22db40122c5fad95d5be66ed48e8206331dd9cd"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 20,
+        "trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 20,
+        "compressed_trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": null
+    },
+    "repeat-last-uart": {
+      "append": "console=ttyS0 console=uart8250,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "early-priority": {
+      "append": "earlyprintk=serial,ttyS1,115200 console=uart8250,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ]
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [],
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ]
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "truncated-value": {
+      "append": "console=uart8250,io,0x3f8,123456789012345678901234567890123456789 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "efea68f5241da2b90a0855ed4de23d7ddcf3f9ff94a5738b8d8f7f787b200347",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "0ac73fd1bc74e56d190fe89a35df15ec4a447b547f4109eda279661d9d740a5c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "embedded-space": {
+      "append": "console=uart8250,io,0x3f8,115200 junk debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "leading-tab": {
+      "append": "\tconsole=uart8250,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "space-before-equals": {
+      "append": "console =uart8250,io,0x3f8,115200 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 57,
+        "trace_sha256": "43f8d52bbed16e584afbb5486dd0ed4d46144cc4309fe1d6c74b8ef828bc063e",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 57,
+        "compressed_trace_sha256": "43f8d52bbed16e584afbb5486dd0ed4d46144cc4309fe1d6c74b8ef828bc063e"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 20,
+        "trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 20,
+        "compressed_trace_sha256": "9dc32263f055aacfc19a11e865dc592207a11be9dc2ecb0b374ba2e2226ac127"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": null
+    },
+    "bool-debug-first": {
+      "append": "debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-only": {
+      "append": "debug earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-quiet-first": {
+      "append": "quiet debug earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-equals": {
+      "append": "debug=1 earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 17809,
+        "trace_sha256": "ae20f5389966ae18c57105b5b0c18b1f31a315440aca87a4974dcbd96b38b034",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 16114,
+        "trace_sha256": "3bb48c499bbb0649726a79037edcfdf8243b94914fb986e875feb7da94a2ae09",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-equals-quiet": {
+      "append": "debug=1 quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 1187,
+        "trace_sha256": "6485094a149e71ec9bb92f837dc3e3225f5cd3f56e235459ff83ce8479cce1c0",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 174,
+        "trace_sha256": "3da10af2f14c3315be2fa7b929cb8824b5b640d079f1bcd6306fe9868dd70862",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-quiet-only": {
+      "append": "quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 1187,
+        "trace_sha256": "6485094a149e71ec9bb92f837dc3e3225f5cd3f56e235459ff83ce8479cce1c0",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 174,
+        "trace_sha256": "3da10af2f14c3315be2fa7b929cb8824b5b640d079f1bcd6306fe9868dd70862",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-short-d": {
+      "append": "d debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 1187,
+        "trace_sha256": "6485094a149e71ec9bb92f837dc3e3225f5cd3f56e235459ff83ce8479cce1c0",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 174,
+        "trace_sha256": "3da10af2f14c3315be2fa7b929cb8824b5b640d079f1bcd6306fe9868dd70862",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-short-de": {
+      "append": "de debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 1187,
+        "trace_sha256": "6485094a149e71ec9bb92f837dc3e3225f5cd3f56e235459ff83ce8479cce1c0",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 174,
+        "trace_sha256": "3da10af2f14c3315be2fa7b929cb8824b5b640d079f1bcd6306fe9868dd70862",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-short-debu": {
+      "append": "debu debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 1187,
+        "trace_sha256": "6485094a149e71ec9bb92f837dc3e3225f5cd3f56e235459ff83ce8479cce1c0",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 174,
+        "trace_sha256": "3da10af2f14c3315be2fa7b929cb8824b5b640d079f1bcd6306fe9868dd70862",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 162,
+        "compressed_trace_sha256": "8ef9e151215c21f498d22e184cfb232da9f623e71e26a3e289a6e74db13d9b60"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debugger": {
+      "append": "debugger debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-equals-then-debug": {
+      "append": "debug=1 debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-other-first": {
+      "append": "x debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-tab": {
+      "append": "debug\tquiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-space": {
+      "append": "debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-leading-space": {
+      "append": "  debug quiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "bool-debug-newline": {
+      "append": "debug\nquiet earlyprintk=serial,ttyS0,115200",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [
+            "6561726c7920636f6e736f6c6520696e20736574757020636f64650d0a"
+          ],
+          []
+        ],
+        "trace_found": true,
+        "trace_events": 80,
+        "trace_sha256": "c0d7514e5c41fd096cb4bc3809991937ca70a92fa568a9f589e167a442b48777",
+        "compressed_observations": [
+          [
+            "4e6f2045464920656e7669726f6e6d656e742064657465637465642e0d0a",
+            "6561726c7920636f6e736f6c6520696e20657874726163745f6b65726e656c0d0a"
+          ],
+          []
+        ],
+        "compressed_trace_found": true,
+        "compressed_trace_events": 220,
+        "compressed_trace_sha256": "68b79ee2898a5ab1b9af13a7ab1510d59dadd4a21c157bdf6be424abe0788c88"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": true
+    },
+    "default-debug": {
+      "append": "console=ttyS0 panic=-1 debug quiet",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 355,
+        "trace_sha256": "b2168883ebfbda10f93afb20824fa029b9bd3f888367c7f818d7446771e1c086",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 355,
+        "compressed_trace_sha256": "b2168883ebfbda10f93afb20824fa029b9bd3f888367c7f818d7446771e1c086"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 85,
+        "trace_sha256": "0478c055580ea11687e72f6c6eb40277e0036a64d2b1e9c6b1c15a7ddbe4040c",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 85,
+        "compressed_trace_sha256": "0478c055580ea11687e72f6c6eb40277e0036a64d2b1e9c6b1c15a7ddbe4040c"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": null
+    },
+    "default-quiet": {
+      "append": "console=ttyS0 panic=-1",
+      "reference": {
+        "exit": 99,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 54839,
+        "trace_sha256": "e988b5aed21cf26978344690f39d2c0267b9bfd6328688f688fbd1901d4a5703",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 54839,
+        "compressed_trace_sha256": "e988b5aed21cf26978344690f39d2c0267b9bfd6328688f688fbd1901d4a5703"
+      },
+      "candidate": {
+        "exit": 124,
+        "observations": [
+          [],
+          []
+        ],
+        "trace_found": false,
+        "trace_events": 41775,
+        "trace_sha256": "a7c9c114b1c885a19c9c9eaac9633ad509ee436f396c06e425cff761c86aaf69",
+        "compressed_observations": [
+          [],
+          []
+        ],
+        "compressed_trace_found": false,
+        "compressed_trace_events": 41775,
+        "compressed_trace_sha256": "a7c9c114b1c885a19c9c9eaac9633ad509ee436f396c06e425cff761c86aaf69"
+      },
+      "setup_match": true,
+      "compressed_match": true,
+      "trace_match": null
+    }
+  }
+}

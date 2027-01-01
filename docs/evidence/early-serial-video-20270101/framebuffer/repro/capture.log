@@ -1,0 +1,15 @@
+reference extract row 10 candidate extract row 10 rows_match True
+reference screen_info 171500fc000003500000030000001901
+reference row 0 'SeaBIOS (version Arch Linux 1.17.0-2-2)                                         '
+reference row 3 'iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+0EFD3CA0+0EF33CA0 C900      '
+reference row 7 'Booting from ROM...                                                             '
+reference row 8 'early console in setup code                                                     '
+reference row 9 'No EFI environment detected.                                                    '
+reference row 10 'early console in extract_kernel                                                 '
+candidate screen_info 000b00fc000003500000030000001901
+candidate row 0 'SeaBIOS (version Arch Linux 1.17.0-2-2)                                         '
+candidate row 3 'iPXE (http://ipxe.org) 00:02.0 C900 PCI2.10 PnP PMM+0EFD3CA0+0EF33CA0 C900      '
+candidate row 7 'Booting from ROM...                                                             '
+candidate row 8 'early console in setup code                                                     '
+candidate row 9 'No EFI environment detected.                                                    '
+candidate row 10 'early console in extract_kernel                                                 '

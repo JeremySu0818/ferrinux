@@ -30,9 +30,9 @@ is part of the acceptance criteria.
   increment adds the valued-option scanner and UART initialization/transmission
   routines mirroring `arch/x86/boot/early_serial_console.c` and `tty.c`.
   These are bounded real-mode interface routines, not a C backend. The
-  compressed stub's Rust serial leg is not covered by this assembly exception;
-  its remaining video/TDX/SEV/EFI paths and the payload-side console gate remain
-  separate open work. Fixed-sequence
+  compressed stub's Rust serial/video legs are not covered by this assembly
+  exception; its remaining TDX/SEV/EFI paths and the payload-side console gate
+  remain separate open work. Fixed-sequence
   fallback cascades (e.g., A20 methods) mirror documented baseline behavior
   and are annotated line-by-line in the source; no additional open-ended
   logic may be added without revising this exception.

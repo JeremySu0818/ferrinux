@@ -1,10 +1,10 @@
 # Early-serial console research and bounded increments
 
-The setup-stage `debug` unit and the compressed stub's serial leg now include
-the pinned valued-option parser and UART output path. The compressed video leg,
-TDX/SEV overrides, EFI handover, error text, later decompressor diagnostics, and
-the payload option-family console gate remain separate open work; neither
-increment is closed by payload-side loglevel work.
+The setup-stage `debug` unit and the compressed stub's serial/video legs now
+include the pinned valued-option parser, UART output path, and VGA cell/cursor
+output path. TDX/SEV overrides, EFI handover, error text, later decompressor
+diagnostics, and the payload option-family console gate remain separate open
+work; neither increment is closed by payload-side loglevel work.
 
 ## Pinned producers
 
@@ -36,14 +36,16 @@ UART initialization/probing, and the serial leg of compressed output.
 `stub_rust_main` calls it at the pinned `console_init`, RSDP, and
 `early console in extract_kernel` positions. Bounded probes compare the exact
 compressed serial prefix and UART trace through that line; see
-`docs/evidence/early-serial-compressed-20270101/`.
+`docs/evidence/early-serial-compressed-20270101/`. Setup mode preservation and
+framebuffer evidence are in `docs/evidence/early-serial-video-20270101/`.
 
-The compressed video leg, TDX/SEV detection and I/O overrides, recognized EFI
-handover, error-text producer, and later decompression diagnostics remain open.
-The payload option-family console gate is also open. Neither increment claims
-full early-console, verbose-log, or whole-image Linux parity. The 16-bit setup
-constraint and the separate compressed parser ABI remain distinct review
-boundaries.
+The compressed video leg now writes character cells with wrapping, scrolling,
+attribute preservation, live cursor rereads, and hardware cursor updates. TDX/SEV
+detection and I/O overrides, recognized EFI handover, error-text production, and
+later decompression diagnostics remain open. The payload option-family console
+gate is also open. Neither increment claims full early-console, verbose-log, or
+whole-image Linux parity. The 16-bit setup constraint and the separate
+compressed parser ABI remain distinct review boundaries.
 
 ## Parser and UART requirements for the next unit
 

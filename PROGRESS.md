@@ -7,7 +7,7 @@ GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibrati
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
 Large/krealloc: `ea36f73a`; Q35 20/20; live/post-commit gates open.
 Pool: allocator preflights fixed; ws/release 2633; Q35 20/20.
-Early serial: Q35 20/20; see early-serial-compressed-20270101
+Early serial: video Q35 20/20; see early-serial-video-20270101
 Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), Q35 `25fc49748491` 20/20; backtrace/EFI/BIOS open.
 
 TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35 acdda10f939b 20/20. GP/sharing/lockdown/cred_jar/auxv open.

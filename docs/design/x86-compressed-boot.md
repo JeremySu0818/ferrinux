@@ -148,8 +148,9 @@ host gzip — build tooling).
   NEITHER → `early_serial_base = 0` → the serial leg is silent. Empirically
   confirmed: zero "Decompressing"/"early console" matches in
   `tests/golden/reference-defconfig-boot.log`. The Rust serial leg is
-  implemented for enabled early-serial options; its video leg and later
-  decompressor diagnostics remain separate open gates.
+  implemented for enabled early-serial options, including its video cell,
+  scroll, and cursor legs; later decompressor diagnostics remain separate open
+  gates.
 - `error()` (compressed/error.c:17-25): warn text via error_putstr +
   " -- System halted" + `while (1) asm("hlt")`.
 - `init_size` formula (header.S:496-522), ARITHMETIC-VERIFIED against the
@@ -247,12 +248,12 @@ differential). Sub-unit names M-B.6a/b/c (§3).
   proven M-B.5b) + `hdr.loadflags &= ~KASLR_FLAG` (misc.c:413-414;
   KASLR_FLAG = 1<<1). Deferred with records (deviation #4): RSDP get
   (misc.c:453 — acpi_rsdp_addr not consumed by the slice), parse_mem_
-  encrypt (:415), TDX/SEV detect (:437-440), video mode/video output
-  (:419-427 and __putstr), and recognized EFI handover remain deferred.
-  The compressed `console_init` serial leg (:447), combined 64-bit command-line
-  reader, UART setup, and `early console in extract_kernel` serial output
-  (:456) are implemented; the default golden path remains silent because the
-  base is zero under §1.3 gating. The 5-level toggle, stage2 IDT,
+  encrypt (:415), TDX/SEV detect (:437-440), and recognized EFI handover remain
+  deferred. The compressed `console_init` serial/video legs (:447 and
+  __putstr), combined 64-bit command-line reader, UART setup, VGA cell/scroll and
+  cursor output, and `early console in extract_kernel` output (:456) are
+  implemented; the default golden path remains silent because the base is zero
+  under §1.3 gating. The 5-level toggle, stage2 IDT,
   accept_memory (SEV-only), cleanup_exception_handling, needed_size/e820
   validation of the destination (the baseline's non-relocatable shape
   validates virt_addr only; we add no e820 walk — QEMU always provides RAM at the link base;
@@ -386,9 +387,9 @@ differential). Sub-unit names M-B.6a/b/c (§3).
    parse_elf + relocs; trigger: relocatable/ELF payload unit).
 3. No relocs in the stream (!NEED_RELOCS no-op shape, misc.c:276-280).
 4. extract_kernel observable-effect subset (D5): sanitize + KASLR_FLAG
-   clear mirrored; RSDP/parse_mem_encrypt/TDX/SEV/video/full-console-video/
-   5-level/stage2-IDT/accept_memory deferred. The bounded compressed serial
-   console leg is implemented and separately verified (triggers: ACPI unit,
+   clear mirrored; RSDP/parse_mem_encrypt/TDX/SEV/later-console-diagnostics/
+   5-level/stage2-IDT/accept_memory deferred. The bounded compressed serial and
+   video legs are implemented and separately verified (triggers: ACPI unit,
    SEV/TDX unit, video/EFI unit, 5-level unit).
 5. Static stub stack (baseline: init_size-area arithmetic).
 6. Error path halts without message text (the error-text producer remains

@@ -1,0 +1,63 @@
+warning: A handler for the OS ABI "GNU/Linux" is not built into this configuration
+of GDB.  Attempting to continue with the default i8086 settings.
+
+The target architecture is set to "i8086".
+Dump of assembler code from 0xda5 to 0xe25:
+   0x00000da5 <set_basic_mode+0>:	53                 	push   %bx
+   0x00000da6 <set_basic_mode+1>:	52                 	push   %dx
+   0x00000da7 <set_basic_mode+2>:	55                 	push   %bp
+   0x00000da8 <set_basic_mode+3>:	66 31 c0           	xor    %eax,%eax
+   0x00000dab <set_basic_mode+6>:	66 31 db           	xor    %ebx,%ebx
+   0x00000dae <set_basic_mode+9>:	66 31 c9           	xor    %ecx,%ecx
+   0x00000db1 <set_basic_mode+12>:	66 31 d2           	xor    %edx,%edx
+   0x00000db4 <set_basic_mode+15>:	66 31 f6           	xor    %esi,%esi
+   0x00000db7 <set_basic_mode+18>:	66 31 ff           	xor    %edi,%edi
+   0x00000dba <set_basic_mode+21>:	b8 00 0f           	mov    $0xf00,%ax
+   0x00000dbd <set_basic_mode+24>:	1e                 	push   %ds
+   0x00000dbe <set_basic_mode+25>:	06                 	push   %es
+   0x00000dbf <set_basic_mode+26>:	cd 10              	int    $0x10
+   0x00000dc1 <set_basic_mode+28>:	07                 	pop    %es
+   0x00000dc2 <set_basic_mode+29>:	1f                 	pop    %ds
+   0x00000dc3 <set_basic_mode+30>:	66 0f b7 e8        	movzwl %ax,%ebp
+   0x00000dc7 <set_basic_mode+34>:	89 ea              	mov    %bp,%dx
+   0x00000dc9 <set_basic_mode+36>:	80 fa 03           	cmp    $0x3,%dl
+   0x00000dcc <set_basic_mode+39>:	74 08              	je     0xdd6 <set_basic_mode+49>
+   0x00000dce <set_basic_mode+41>:	80 fa 07           	cmp    $0x7,%dl
+   0x00000dd1 <set_basic_mode+44>:	74 03              	je     0xdd6 <set_basic_mode+49>
+   0x00000dd3 <set_basic_mode+46>:	bd 03 00           	mov    $0x3,%bp
+   0x00000dd6 <set_basic_mode+49>:	66 31 c0           	xor    %eax,%eax
+   0x00000dd9 <set_basic_mode+52>:	66 31 db           	xor    %ebx,%ebx
+   0x00000ddc <set_basic_mode+55>:	66 31 c9           	xor    %ecx,%ecx
+   0x00000ddf <set_basic_mode+58>:	66 31 d2           	xor    %edx,%edx
+   0x00000de2 <set_basic_mode+61>:	66 31 f6           	xor    %esi,%esi
+   0x00000de5 <set_basic_mode+64>:	66 31 ff           	xor    %edi,%edi
+   0x00000de8 <set_basic_mode+67>:	89 e8              	mov    %bp,%ax
+   0x00000dea <set_basic_mode+69>:	1e                 	push   %ds
+   0x00000deb <set_basic_mode+70>:	06                 	push   %es
+   0x00000dec <set_basic_mode+71>:	cd 10              	int    $0x10
+   0x00000dee <set_basic_mode+73>:	07                 	pop    %es
+   0x00000def <set_basic_mode+74>:	1f                 	pop    %ds
+   0x00000df0 <set_basic_mode+75>:	5d                 	pop    %bp
+   0x00000df1 <set_basic_mode+76>:	5a                 	pop    %dx
+   0x00000df2 <set_basic_mode+77>:	5b                 	pop    %bx
+   0x00000df3 <set_basic_mode+78>:	c3                 	ret
+   0x00000df4 <enable_a20+0>:	53                 	push   %bx
+   0x00000df5 <enable_a20+1>:	56                 	push   %si
+   0x00000df6 <enable_a20+2>:	57                 	push   %di
+   0x00000df7 <enable_a20+3>:	c7 06 80 20 ff 00  	movw   $0xff,0x2080
+   0x00000dfd <enable_a20+9>:	e8 64 00           	call   0xe64 <a20_test_short>
+   0x00000e00 <enable_a20+12>:	66 85 c0           	test   %eax,%eax
+   0x00000e03 <enable_a20+15>:	75 58              	jne    0xe5d <enable_a20+105>
+   0x00000e05 <enable_a20+17>:	66 31 c0           	xor    %eax,%eax
+   0x00000e08 <enable_a20+20>:	66 31 db           	xor    %ebx,%ebx
+   0x00000e0b <enable_a20+23>:	66 31 c9           	xor    %ecx,%ecx
+   0x00000e0e <enable_a20+26>:	66 31 d2           	xor    %edx,%edx
+   0x00000e11 <enable_a20+29>:	66 31 f6           	xor    %esi,%esi
+   0x00000e14 <enable_a20+32>:	66 31 ff           	xor    %edi,%edi
+   0x00000e17 <enable_a20+35>:	b8 01 24           	mov    $0x2401,%ax
+   0x00000e1a <enable_a20+38>:	cd 15              	int    $0x15
+   0x00000e1c <enable_a20+40>:	e8 45 00           	call   0xe64 <a20_test_short>
+   0x00000e1f <enable_a20+43>:	66 85 c0           	test   %eax,%eax
+   0x00000e22 <enable_a20+46>:	75 39              	jne    0xe5d <enable_a20+105>
+   0x00000e24 <enable_a20+48>:	e8 99 00           	call   0xec0 <empty_8042>
+End of assembler dump.

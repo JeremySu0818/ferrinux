@@ -1559,6 +1559,7 @@ vga_probe:
 set_basic_mode:
 	pushw	%bx
 	pushw	%dx
+	pushw	%bp
 
 	bios_zero
 	movw	$0x0f00, %ax
@@ -1567,21 +1568,24 @@ set_basic_mode:
 	int	$0x10
 	popw	%es
 	popw	%ds
-	movb	%al, %dl
+	/* Keep the queried mode in BP: bios_zero clears DX but not BP. */
+	movzwl	%ax, %ebp
+	movw	%bp, %dx
 	cmpb	$3, %dl
 	je	.Lsbm_set
 	cmpb	$7, %dl
 	je	.Lsbm_set
-	movb	$3, %dl
+	movw	$3, %bp
 .Lsbm_set:
 	bios_zero
-	movb	%dl, %al
+	movw	%bp, %ax
 	pushw	%ds
 	pushw	%es
 	int	$0x10
 	popw	%es
 	popw	%ds
 
+	popw	%bp
 	popw	%dx
 	popw	%bx
 	ret

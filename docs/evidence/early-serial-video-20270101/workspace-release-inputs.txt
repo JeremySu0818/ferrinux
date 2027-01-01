@@ -1,0 +1,7 @@
+Job f70462200c32: exit 0; 2633 passed; 0 failed; 0 ignored; 424 result targets.
+Base 89fdbba3ce56d313f63896392711d9a9788f3bad
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Snapshot and current staged input digest: 0efb27a53fda659b3a1c45f922c3800bcf9410f4c501c484525dba6bf65cce85 (match).
+Command: env CARGO_BUILD_JOBS=24 cargo test --manifest-path rust/Cargo.toml --workspace --locked --release
+Raw log sha256: c4d1a5e29de5f4e467895b27ad9b499a23703e7179dd1dcc0b66cce0a7b874b7
+Raw log: workspace-release.log.gz (gzip of the unmodified job log).

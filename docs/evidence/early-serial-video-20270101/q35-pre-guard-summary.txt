@@ -1,0 +1,15 @@
+Pre-guard Q35 verification — 2027-01-01
+
+Job: 22727e167e77 (exit 0)
+Image: dist/ferrinux-mb1-x86_64.bin
+Image SHA-256: e0dd9d7c21fca73bf92786b0d9b5bde10ed8a92f8c812f8313a7d17534a25a09
+Matrix: pass=20 fail=0 (of 20)
+Comparisons: 20 files, 20 DIFF-PASS verdicts, 0 DIFF-FAIL verdicts
+Boots: 8/8 reached-model; 7 on attempt 1; reg256 on attempt 4 after three PIT flakes
+Raw matrix output: q35-pre-guard-matrix.log
+Raw logs, attempts, metadata, and comparisons: q35-pre-guard-logs.tar.gz
+File manifest: q35-pre-guard-manifest.txt
+Base: 89fdbba3ce56d313f63896392711d9a9788f3bad
+Reference pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Current early_serial.rs worktree hash: 93aafc6b5c0da37238f16e15935339e32f00d8ee
+Status: SUPERSEDED pre-guard attempt; not the final2 gate.
