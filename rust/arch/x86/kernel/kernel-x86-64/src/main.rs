@@ -43295,6 +43295,33 @@ impl InitSyscallSink {
 }
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
+    fn user_read(&mut self, ptr: *const u8, out: &mut [u8]) -> i64 {
+        if !access_ok(ptr as usize, out.len()) || !init_user_range(ptr as usize, out.len()) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        if out.is_empty() {
+            return 0;
+        }
+        // SAFETY: the complete source range was validated and the stopped init
+        // task cannot change its mappings while the kernel destination is filled.
+        unsafe { core::ptr::copy_nonoverlapping(user_alias(ptr), out.as_mut_ptr(), out.len()) };
+        0
+    }
+
+    fn signal_masks(&mut self) -> Result<(u64, u64), i64> {
+        let current = task::current_task_mut().map_err(|_| -i64::from(kernel_syscall::ENOSYS))?;
+        Ok(current.signal_masks())
+    }
+
+    fn change_signal_mask(&mut self, how: i32, set: u64) -> Result<(), i64> {
+        let mut current =
+            task::current_task_mut().map_err(|_| -i64::from(kernel_syscall::ENOSYS))?;
+        current.sigprocmask(how, set).map_err(|error| match error {
+            task::signal::SignalError::InvalidMaskOperation => -i64::from(kernel_syscall::EINVAL),
+            task::signal::SignalError::InvalidSignal => -i64::from(kernel_syscall::ENOSYS),
+        })
+    }
+
     fn getcpu(&mut self, cpup: *mut u8, nodep: *mut u8) -> i64 {
         let cpu = task::current_cpu();
         let mut fault = false;
@@ -44363,6 +44390,9 @@ fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
         &mut |p, bytes| {
             if !access_ok(p as usize, bytes.len()) || !init_user_write(p as usize, bytes.len()) {
                 return -(kernel_syscall::EFAULT as i64);
+            }
+            if bytes.is_empty() {
+                return 0;
             }
             // SAFETY: the supervisor alias covers the checked writable pages.
             unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(p), bytes.len()) };

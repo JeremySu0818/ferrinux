@@ -1,0 +1,20 @@
+   Compiling task v0.0.0 (/home/jeremy/ferrinux/rust/kernel/task)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/signal.rs (target/debug/deps/signal-7b86fbd83a32f216)
+
+running 12 tests
+test blocked_pending_reads_the_real_pending_queue ... ok
+test forced_delivery_unblocks_and_resets_ignored_action ... ok
+test forced_segv_reaches_global_init_group_exit ... ok
+test group_exit_replaces_unkillable_flag ... ok
+test forced_synchronous_handlers_keep_order_and_skip_blocked_entries ... ok
+test handler_stop_and_invalid_inputs_are_not_silently_discarded ... ok
+test last_init_thread_publishes_wait_status_before_panic ... ok
+test non_core_fatal_starts_group_exit_before_dequeue ... ok
+test prepare_flushes_opposites_before_ignoring_continue ... ok
+test signal_mask_operations_strip_unblockable_bits_and_validate_how ... ok
+test published_init_uses_the_same_signal_producer ... ok
+test syscall_exit_shift_and_first_group_code_are_preserved ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

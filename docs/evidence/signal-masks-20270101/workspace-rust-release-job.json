@@ -1,0 +1,23 @@
+{
+  "id": "b01648e49ed3",
+  "state": "passed",
+  "started": 1798804018.3927124,
+  "head": "09d54bf40468f3cbabb62f4f8d67a7235007c0e9",
+  "snapshot": "live",
+  "why": "run kernel release workspace for signal masks",
+  "work": "verify profile-sensitive behavior in the rust workspace",
+  "resume": "inspect all raw result rows and complete image and Q35 gates",
+  "command": "sh -c 'cd /home/jeremy/ferrinux/rust && exec env CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/signal-masks-20270101/workspace-rust-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2130941,
+  "exit": 0,
+  "ended": 1798804124.5236197,
+  "delivered_at": 1798804124.6382568
+}

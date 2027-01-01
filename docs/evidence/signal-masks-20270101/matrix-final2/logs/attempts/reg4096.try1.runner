@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/signal-mask-matrix-final2-qemu-logs/mxb-signal-masks-20270101-final2-reg4096-20270101T115634Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

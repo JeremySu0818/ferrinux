@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use task::signal::{
     ExitDecision, SignalDelivery, SignalError, SignalQueue, SignalState, PF_EXITING, PF_SIGNALED,
-    SIGNAL_UNKILLABLE, SIGSEGV, SIGSTOP,
+    SIGNAL_UNKILLABLE, SIGSEGV, SIGSTOP, SIG_BLOCK, SIG_SETMASK, SIG_UNBLOCK,
 };
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -199,4 +199,38 @@ fn last_init_thread_publishes_wait_status_before_panic() {
         assert_eq!(task.flags() & PF_SIGNALED, 0);
         assert_ne!(task.flags() & PF_EXITING, 0);
     }
+}
+
+#[test]
+fn signal_mask_operations_strip_unblockable_bits_and_validate_how() {
+    let mut state = SignalState::new(false);
+    let requested = mask(9) | mask(19) | mask(10) | mask(64);
+    assert_eq!(state.sigprocmask(SIG_SETMASK, requested), Ok(()));
+    assert_eq!(state.blocked(), mask(10) | mask(64));
+
+    assert_eq!(state.sigprocmask(SIG_BLOCK, mask(11)), Ok(()));
+    assert_eq!(state.blocked(), mask(10) | mask(11) | mask(64));
+    assert_eq!(state.sigprocmask(SIG_UNBLOCK, mask(10)), Ok(()));
+    assert_eq!(state.blocked(), mask(11) | mask(64));
+
+    let before = state.blocked();
+    assert_eq!(
+        state.sigprocmask(99, mask(12)),
+        Err(SignalError::InvalidMaskOperation)
+    );
+    assert_eq!(state.blocked(), before);
+}
+
+#[test]
+fn blocked_pending_reads_the_real_pending_queue() {
+    let mut state = SignalState::new(false);
+    state.set_action_masks(0, mask(10));
+    assert_eq!(state.force_sig(10, false), Ok(SignalQueue::Queued));
+    state.set_blocked(mask(10));
+    assert_eq!(state.pending_blocked(), mask(10));
+
+    state.set_blocked(0);
+    assert_eq!(state.pending_blocked(), 0);
+    assert_eq!(state.get_signal(false, &mut 0), SignalDelivery::Handler(10));
+    assert_eq!(state.pending(), 0);
 }

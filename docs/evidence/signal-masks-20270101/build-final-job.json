@@ -1,0 +1,23 @@
+{
+  "id": "6c518fedefbb",
+  "state": "passed",
+  "started": 1798804364.723907,
+  "head": "09d54bf40468f3cbabb62f4f8d67a7235007c0e9",
+  "snapshot": "live",
+  "why": "build final signal mask payload",
+  "work": "produce the image from the final cleaned Rust snapshot",
+  "resume": "run the final matched probe, workspace, and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone signal-masks-20270101 --record build-record-signal-masks-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/signal-masks-20270101/build-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2177980,
+  "exit": 0,
+  "ended": 1798804382.3024166,
+  "delivered_at": 1798804382.684845
+}

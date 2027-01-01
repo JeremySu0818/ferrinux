@@ -1,0 +1,23 @@
+{
+  "id": "f8f569b1bb7c",
+  "state": "failed",
+  "started": 1798804150.0516212,
+  "head": "09d54bf40468f3cbabb62f4f8d67a7235007c0e9",
+  "snapshot": "live",
+  "why": "run Q35 matrix for signal masks",
+  "work": "validate the frozen signal-mask image across all 20 checks",
+  "resume": "inspect raw matrix results and complete review and local commit",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/signal-mask-matrix-qemu-logs bash tools/tests/run_matrix.sh signal-masks-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/signal-masks-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2167674,
+  "exit": 1,
+  "ended": 1798804343.389494,
+  "delivered_at": 1798804343.6814518
+}

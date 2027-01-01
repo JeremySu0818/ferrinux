@@ -1,0 +1,23 @@
+{
+  "id": "82dec6827653",
+  "state": "passed",
+  "started": 1798803990.8081026,
+  "head": "09d54bf40468f3cbabb62f4f8d67a7235007c0e9",
+  "snapshot": "live",
+  "why": "run release workspace for signal masks",
+  "work": "verify profile-sensitive signal-mask behavior across the full workspace",
+  "resume": "inspect the raw log and complete image and Q35 gates",
+  "command": "env CARGO_BUILD_JOBS=24 cargo test --workspace --locked --release",
+  "log": "/home/jeremy/ferrinux/docs/evidence/signal-masks-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2129496,
+  "exit": 0,
+  "ended": 1798803991.1877613,
+  "delivered_at": 1798803991.4980872
+}

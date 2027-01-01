@@ -13,6 +13,12 @@ pub const SIGSEGV: u32 = 11;
 pub const SIGCONT: u32 = 18;
 pub const SIGSTOP: u32 = 19;
 
+/// `SIG_BLOCK`, `SIG_UNBLOCK`, and `SIG_SETMASK` from
+/// `include/uapi/asm-generic/signal-defs.h`.
+pub const SIG_BLOCK: i32 = 0;
+pub const SIG_UNBLOCK: i32 = 1;
+pub const SIG_SETMASK: i32 = 2;
+
 /// `SIGNAL_GROUP_EXIT` and `SIGNAL_UNKILLABLE` from
 /// `include/linux/sched/signal.h`.
 pub const SIGNAL_GROUP_EXIT: u32 = 0x0000_0004;
@@ -57,6 +63,7 @@ fn sig_kernel_ignore(sig: u32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignalError {
     InvalidSignal,
+    InvalidMaskOperation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +133,13 @@ impl SignalState {
         self.pending
     }
 
+    /// `do_sigpending` for the bounded private queue: only signals which are
+    /// pending and currently blocked are reported.  The process/shared pending
+    /// queue has no producer in this model and remains an explicit obligation.
+    pub const fn pending_blocked(&self) -> u64 {
+        self.pending & self.blocked
+    }
+
     pub const fn blocked(&self) -> u64 {
         self.blocked
     }
@@ -152,7 +166,27 @@ impl SignalState {
     }
 
     pub fn set_blocked(&mut self, mask: u64) {
-        self.blocked = mask & !SIG_KERNEL_ONLY_MASK;
+        self.set_blocked_raw(mask & !SIG_KERNEL_ONLY_MASK);
+    }
+
+    fn set_blocked_raw(&mut self, mask: u64) {
+        self.blocked = mask;
+    }
+
+    /// Apply the user `sigprocmask` set operation, removing SIGKILL and
+    /// SIGSTOP from the imported set.  The raw setter deliberately does not
+    /// strip those bits from an already-existing mask; this preserves the
+    /// pinned `__set_current_blocked` distinction.
+    pub fn sigprocmask(&mut self, how: i32, set: u64) -> Result<(), SignalError> {
+        let set = set & !SIG_KERNEL_ONLY_MASK;
+        let new_set = match how {
+            SIG_BLOCK => self.blocked | set,
+            SIG_UNBLOCK => self.blocked & !set,
+            SIG_SETMASK => set,
+            _ => return Err(SignalError::InvalidMaskOperation),
+        };
+        self.set_blocked_raw(new_set);
+        Ok(())
     }
 
     /// `force_sig_info_to_task` followed by `send_signal_locked` for the

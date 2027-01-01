@@ -1,0 +1,17 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on shared package cache
+   Compiling kernel-syscall v0.0.0 (/home/jeremy/ferrinux/rust/kernel/syscall)
+    Finished `release` profile [optimized] target(s) in 2.92s
+     Running tests/signal_masks.rs (target/release/deps/signal_masks-b20d89bded2e0ef8)
+
+running 6 tests
+test input_fault_precedes_mask_change_and_old_output ... ok
+test null_new_mask_ignores_how_and_returns_the_snapshot ... ok
+test pending_honors_size_and_copies_only_the_requested_prefix ... ok
+test wrong_procmask_size_fails_before_state_or_user_copies ... ok
+test invalid_how_after_input_has_no_output_or_mask_change ... ok
+test old_output_fault_preserves_the_committed_mask_change ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

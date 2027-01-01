@@ -45,12 +45,12 @@ busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
 
-CPU-time units passed workspaces 2694/0, 2696/0, and 2699/0 and Q35 20/20 on
-`0e58b9ae…`/`7ae2a407…`/`6321c509…` (jobs `e97a5e1d…`/`86d277d7…`/`6fd0e32c…`).
-POSIX signal/timer and scheduler work, full `update_process_times`, dynamic
-clocks, and `smp`/`dispatch` remain open. Evidence:
-`docs/evidence/cpu-accounting-20270101/`, `docs/evidence/cpu-nanosleep-20270101/`,
-and `docs/evidence/posix-none-timers-20270101/`.
+Signal-mask unit verified on image `89dbdfea…`: fresh probe target fields
+match, debug/release exercises passed 2707/0, and Q35 job `6f7348bf2c46`
+passed 20/20. Earlier failed attempts are preserved. Earlier CPU-time evidence
+remains in `docs/evidence/cpu-accounting-20270101/`, `cpu-nanosleep-20270101/`,
+and `posix-none-timers-20270101/`. General signal producers, full scheduler
+work, and `smp`/`dispatch` remain open.
 
 ## Dependency closure
 

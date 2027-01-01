@@ -1,0 +1,157 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Checking xarray v0.0.0 (/home/jeremy/ferrinux/rust/lib/xarray)
+warning: the loop variable `l` is only used to index `counts`
+   --> lib/decompress/src/inflate.rs:165:18
+    |
+165 |         for l in 1..=15 {
+    |                  ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+    |
+165 -         for l in 1..=15 {
+165 +         for <item> in counts.iter().skip(1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:214:14
+    |
+214 |     for i in 0..=143 {
+    |              ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+214 -     for i in 0..=143 {
+214 +     for <item> in l.iter_mut().take(143 + 1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:217:14
+    |
+217 |     for i in 144..=255 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+217 -     for i in 144..=255 {
+217 +     for <item> in l.iter_mut().take(255 + 1).skip(144) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:220:14
+    |
+220 |     for i in 256..=279 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+220 -     for i in 256..=279 {
+220 +     for <item> in l.iter_mut().take(279 + 1).skip(256) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:223:14
+    |
+223 |     for i in 280..=287 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+223 -     for i in 280..=287 {
+223 +     for <item> in l.iter_mut().skip(280) {
+    |
+
+warning: manual `!RangeInclusive::contains` implementation
+   --> lib/decompress/src/inflate.rs:304:12
+    |
+304 |         if sym < 257 || sym > 285 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(257..=285).contains(&sym)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+    = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: the variable `src` is used as a loop counter
+   --> lib/decompress/src/inflate.rs:331:9
+    |
+331 |         for _ in 0..length {
+    |         ^^^^^^^^^^^^^^^^^^ help: consider using: `for src in (*written - dist_val..).take(length)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#explicit_counter_loop
+    = note: `#[warn(clippy::explicit_counter_loop)]` on by default
+
+warning: the loop variable `i` is used to index `bp`
+   --> arch/x86/kernel/bootparam/src/lib.rs:135:14
+    |
+135 |     for i in 0..BOOT_PARAMS_SIZE {
+    |              ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+135 -     for i in 0..BOOT_PARAMS_SIZE {
+135 +     for (i, <item>) in bp.iter_mut().enumerate().take(BOOT_PARAMS_SIZE) {
+    |
+
+warning: `decompress-gz` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p decompress-gz -- ` to apply 1 suggestion)
+warning: `bootparam` (lib) generated 1 warning
+    Checking slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Checking idr v0.0.0 (/home/jeremy/ferrinux/rust/lib/idr)
+    Checking acpi-parse v0.0.0 (/home/jeremy/ferrinux/rust/drivers/acpi/acpi-parse)
+    Checking fs-core v0.0.0 (/home/jeremy/ferrinux/rust/fs/core)
+    Checking shrinker v0.0.0 (/home/jeremy/ferrinux/rust/mm/shrinker)
+    Checking vmalloc v0.0.0 (/home/jeremy/ferrinux/rust/mm/vmalloc)
+    Checking pnp v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pnp)
+    Checking acpi-acpica v0.0.0 (/home/jeremy/ferrinux/rust/drivers/acpi/acpica)
+    Checking drivers-base v0.0.0 (/home/jeremy/ferrinux/rust/drivers/base)
+    Checking net-core v0.0.0 (/home/jeremy/ferrinux/rust/net/core)
+    Checking input v0.0.0 (/home/jeremy/ferrinux/rust/drivers/input)
+    Checking drivers-tty v0.0.0 (/home/jeremy/ferrinux/rust/drivers/tty)
+    Checking drivers-hid v0.0.0 (/home/jeremy/ferrinux/rust/drivers/hid)
+    Checking rtc-core v0.0.0 (/home/jeremy/ferrinux/rust/drivers/rtc)
+    Checking pci v0.0.0 (/home/jeremy/ferrinux/rust/drivers/pci)
+    Checking kernel-tail v0.0.0 (/home/jeremy/ferrinux/rust/kernel/tail)
+    Checking acpi-button v0.0.0 (/home/jeremy/ferrinux/rust/drivers/acpi/button)
+    Checking kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:107:17
+    |
+107 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+error: unwinding panics are not supported without std
+  |
+  = help: using nightly cargo, use -Zbuild-std with panic="abort" to avoid unwinding
+  = note: since the core library is usually precompiled with panic="unwind", rebuilding your crate with panic="abort" may not be enough to fix the problem
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:33013:26
+      |
+33013 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:41099:5
+      |
+41097 |     run_init();
+      |     ---------- any code following this expression is unreachable
+41098 |     // Unreachable: run_init diverges into user mode.
+41099 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 3 warnings
+error: could not compile `kernel-x86-64` (bin "ferrinux-x86-64") due to 1 previous error; 3 warnings emitted

@@ -381,6 +381,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [selection](selection/README.md)
 - [selection-entry](selection-entry/README.md)
 - [shrinker-free](shrinker-free/README.md)
+- [signal-masks-20270101](signal-masks-20270101/README.md)
 - [signalfd-fd-rollback-20261230](signalfd-fd-rollback-20261230/README.md)
 - [slab-partial-preflight-20261230](slab-partial-preflight-20261230/README.md)
 - [slub-backing](slub-backing/README.md)

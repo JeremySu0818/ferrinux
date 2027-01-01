@@ -944,6 +944,18 @@ impl Task {
         &self.signal
     }
 
+    /// Return `(blocked_pending, blocked)` from the current task's real signal
+    /// state for the `rt_sigpending` and `rt_sigprocmask` syscall boundary.
+    pub fn signal_masks(&self) -> (u64, u64) {
+        (self.signal.pending_blocked(), self.signal.blocked())
+    }
+
+    /// Apply a user signal-mask operation while retaining the task as owner of
+    /// the blocked set and its unblockable-signal rules.
+    pub fn sigprocmask(&mut self, how: i32, set: u64) -> Result<(), signal::SignalError> {
+        self.signal.sigprocmask(how, set)
+    }
+
     pub fn posix_timers(&self) -> &posix_timer::PosixTimerStore {
         &self.posix_timers
     }

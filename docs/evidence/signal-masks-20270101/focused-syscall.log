@@ -1,0 +1,15 @@
+    Blocking waiting for file lock on build directory
+   Compiling kernel-syscall v0.0.0 (/home/jeremy/ferrinux/rust/kernel/syscall)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running tests/signal_masks.rs (target/debug/deps/signal_masks-4ca34ad4bd429831)
+
+running 6 tests
+test input_fault_precedes_mask_change_and_old_output ... ok
+test pending_honors_size_and_copies_only_the_requested_prefix ... ok
+test invalid_how_after_input_has_no_output_or_mask_change ... ok
+test null_new_mask_ignores_how_and_returns_the_snapshot ... ok
+test wrong_procmask_size_fails_before_state_or_user_copies ... ok
+test old_output_fault_preserves_the_committed_mask_change ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

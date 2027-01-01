@@ -1,0 +1,11 @@
+Final-image Q35 failure and focused retry record
+
+Job 52838e6b3151 ran on image 89dbdfea1df51f20eb1530f83991d978bf2b18544cc96d5241dade0f86184f62 and exited 1 with 14/20 checks passing. All eight boots reached the model, but flag256/512/2048 logs were truncated after the early timer record and lacked the Memory delimiter; the corresponding meminfo and RCU-window checks failed. The complete failed matrix is preserved in matrix-final-failed/ and matrix-final-failed.log.
+
+A matched control then ran the preserved pre-format image and the same final image with flag256. Both produced full 391-line logs with Memory and the init completion marker (control-old-flag256.log and control-final-flag256.log), so the truncation was not a deterministic source regression.
+
+The three affected final-image boots were rerun sequentially with identical arguments. Each produced a 391-line log with one Memory line and the completion marker. All four comparison checks passed for each memory size: check_meminfo, check_rcu_window, check_zonemap, and check_cmdline_logbuf (12/12 DIFF-PASS). Raw logs are in retry-logs/; comparison output is in retry-checks/.
+
+Fresh full matrix job 6f7348bf2c46 passed 20/20 on the same immutable image;
+all eight boots reached the model on attempt 1 and all 20 comparisons passed.
+See matrix-final2.log and matrix-final2/.

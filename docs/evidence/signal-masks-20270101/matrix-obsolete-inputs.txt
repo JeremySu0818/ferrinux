@@ -1,0 +1,8 @@
+Failed/obsolete matrix input identity
+job=f8f569b1bb7c exit=1 head=09d54bf40468f3cbabb62f4f8d67a7235007c0e9 snapshot=live
+image=f668551dd24983a86ff61708f06451a95ca31055cecafb9909a19226187a5952
+current_staged_payload_blob:
+9a647ddf3cb53be6d897e1abbe17d08eceae54a5
+current_staged_signal_blob:
+97a9d4ddec53e11e5e456cb7d7ca07fe23fa5121
+The final rustfmt/error-mapping edits postdate this job; it is not final coverage.

@@ -1,0 +1,5 @@
+Failed final matrix input identity
+job=52838e6b3151 exit=1 head=09d54bf40468f3cbabb62f4f8d67a7235007c0e9 snapshot=live
+image=89dbdfea1df51f20eb1530f83991d978bf2b18544cc96d5241dade0f86184f62
+result=14/20; all boots reached model; flag256/512/2048 missing Memory delimiter
+matched control on identical final image subsequently passed full flag256 boot

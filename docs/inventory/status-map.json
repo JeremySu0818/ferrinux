@@ -640,7 +640,8 @@
         "docs/evidence/getcpu-20270101/",
         "docs/evidence/cpu-accounting-20270101/",
         "docs/evidence/cpu-nanosleep-20270101/",
-        "docs/evidence/posix-none-timers-20270101/"
+        "docs/evidence/posix-none-timers-20270101/",
+        "docs/evidence/signal-masks-20270101/"
       ]
     },
     "ipc": {

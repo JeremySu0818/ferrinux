@@ -93,6 +93,7 @@ pub const SYS_WRITE: u64 = 1;
 pub const SYS_OPEN: u64 = 2;
 pub const SYS_CLOSE: u64 = 3;
 pub const SYS_STAT: u64 = 4;
+pub const SYS_RT_SIGPROCMASK: u64 = 14;
 pub const SYS_NANOSLEEP: u64 = 35;
 pub const SYS_SOCKET: u64 = 41;
 pub const SYS_CONNECT: u64 = 42;
@@ -108,6 +109,7 @@ pub const SYS_GETSOCKOPT: u64 = 55;
 pub const SYS_UNAME: u64 = 63;
 pub const SYS_REBOOT: u64 = 169;
 pub const SYS_GETPID: u64 = 39;
+pub const SYS_RT_SIGPENDING: u64 = 127;
 pub const SYS_IOPL: u64 = 172;
 pub const SYS_IOPERM: u64 = 173;
 pub const SYS_EXIT: u64 = 60;
@@ -131,6 +133,9 @@ pub const SYS_PRLIMIT64: u64 = 302;
 pub const SYS_GETCPU: u64 = 309;
 pub const RLIMIT_NPROC: u32 = 6;
 pub const RLIM_NLIMITS: u32 = 16;
+
+/// Native x86-64 `sigset_t`: one 64-bit word for `_NSIG == 64`.
+pub const SIGSET_SIZE: usize = 8;
 
 /// `CLOCK_*` from `include/uapi/linux/time.h`.
 pub const CLOCK_REALTIME: i32 = 0;
@@ -309,6 +314,20 @@ pub trait SyscallSink {
     /// Write the current CPU and then its node to optional user pointers.
     fn getcpu(&mut self, _cpup: *mut u8, _nodep: *mut u8) -> i64 {
         -(ENOSYS as i64)
+    }
+    /// Import one native signal set from a checked user pointer.  The default
+    /// preserves the unimplemented-input boundary for host fixtures.
+    fn user_read(&mut self, _ptr: *const u8, _out: &mut [u8]) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Return `(blocked_pending, blocked)` from the current task.  The default
+    /// keeps signal-mask syscalls unimplemented for sinks without task state.
+    fn signal_masks(&mut self) -> Result<(u64, u64), i64> {
+        Err(-(ENOSYS as i64))
+    }
+    /// Apply `SIG_BLOCK`, `SIG_UNBLOCK`, or `SIG_SETMASK` to the current task.
+    fn change_signal_mask(&mut self, _how: i32, _set: u64) -> Result<(), i64> {
+        Err(-(ENOSYS as i64))
     }
     /// Read a regular file into a user buffer and advance its file position.
     fn read(&mut self, _fd: u64, _buf: *mut u8, _count: usize) -> i64 {
@@ -631,6 +650,45 @@ pub fn dispatch_with_fallible_user_write(
             args[2] as usize,
         ),
         SYS_GETCPU => sink.getcpu(args[0] as *mut u8, args[1] as *mut u8),
+        SYS_RT_SIGPENDING => {
+            if args[1] > SIGSET_SIZE as u64 {
+                return -(EINVAL as i64);
+            }
+            let pending = match sink.signal_masks() {
+                Ok((pending, _)) => pending,
+                Err(rc) => return rc,
+            };
+            let bytes = pending.to_le_bytes();
+            user_write(args[0] as *mut u8, &bytes[..args[1] as usize])
+        }
+        SYS_RT_SIGPROCMASK => {
+            if args[3] != SIGSET_SIZE as u64 {
+                return -(EINVAL as i64);
+            }
+            // The old mask is sampled before importing nset.  In particular,
+            // a null nset does not validate how, while a non-null nset does so
+            // only after a successful user copy.
+            let old = match sink.signal_masks() {
+                Ok((_, blocked)) => blocked,
+                Err(rc) => return rc,
+            };
+            if args[1] != 0 {
+                let mut new_bytes = [0u8; SIGSET_SIZE];
+                let rc = sink.user_read(args[1] as *const u8, &mut new_bytes);
+                if rc != 0 {
+                    return rc;
+                }
+                let new_set = u64::from_le_bytes(new_bytes);
+                if let Err(rc) = sink.change_signal_mask(args[0] as i32, new_set) {
+                    return rc;
+                }
+            }
+            if args[2] != 0 {
+                user_write(args[2] as *mut u8, &old.to_le_bytes())
+            } else {
+                0
+            }
+        }
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
         SYS_CLOCK_GETRES => {
             let which_clock = args[0] as i32;

@@ -1427,6 +1427,15 @@ deviations = ["Full mount_root_generic/rootfs population, other block devices, n
 evidence = ["docs/evidence/smp-locking/initramfs-noinit-20261231/README.md", "docs/evidence/smp-locking/initramfs-noinit-20261231/differential/validation.json", "docs/evidence/smp-locking/initramfs-noinit-20261231/regressions/validation.json", "docs/evidence/smp-locking/initramfs-noinit-20261231/matrix-final/validation.json"]
 
 [[unit]]
+id = "signal-mask-syscalls"
+upstream = ["kernel/signal.c:3394-3478 (rt_sigprocmask, do_sigpending, rt_sigpending)", "include/uapi/asm-generic/signal.h:7-9,60-63", "include/uapi/asm-generic/signal-defs.h:72-78"]
+symbols = ["rt_sigprocmask", "rt_sigpending", "sigprocmask", "do_sigpending", "SignalState::sigprocmask", "SignalState::pending_blocked"]
+rust = ["rust/kernel/syscall/src/lib.rs", "rust/kernel/task/src/signal.rs", "rust/kernel/task/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs", "rust/kernel/syscall/tests/signal_masks.rs", "rust/kernel/task/tests/signal.rs"]
+status = "partial-model (native x86-64 signal-mask transitions and blocked pending reads are live with checked copies and pinned error ordering; shared/process pending queues and normal signal producers remain open)"
+kconfig = ["CONFIG_X86_64"]
+evidence = ["rust/kernel/syscall/tests/signal_masks.rs", "rust/kernel/task/tests/signal.rs", "docs/evidence/signal-masks-20270101/"]
+
+[[unit]]
 id = "task-forced-signals"
 upstream = ["kernel/signal.c:674-710,878-942,970-1040,1330-1361,2946-3043", "kernel/exit.c:877-941,1105-1130", "include/linux/signal.h:419-453"]
 symbols = ["force_sig", "prepare_signal", "complete_signal", "dequeue_synchronous_signal", "get_signal", "do_group_exit"]

@@ -1,0 +1,4 @@
+Final matrix input identity
+job=6f7348bf2c46 exit=0 head=09d54bf40468f3cbabb62f4f8d67a7235007c0e9 snapshot=live
+image=89dbdfea1df51f20eb1530f83991d978bf2b18544cc96d5241dade0f86184f62
+result=20/20; all eight boots reached-model on attempt 1; all comparisons DIFF-PASS

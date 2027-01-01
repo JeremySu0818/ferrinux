@@ -1,0 +1,35 @@
+Signal-mask syscall differential — 2027-01-01
+
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Reference: /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage
+Rust image: 89dbdfea1df51f20eb1530f83991d978bf2b18544cc96d5241dade0f86184f62
+Initramfs: f879ad03ca4ea6396683f41dce0a660d352e992e5319d5c5c358207fcf3a9e4b
+
+The same 41-field probe ran to orderly shutdown on both kernels. 39 fields
+match exactly. All rt_sigprocmask (14) and rt_sigpending (127) return-code,
+mask, and output fields match, including:
+  SET_INITIAL_OLD=0x8000008000000a00 (SIGKILL/SIGSTOP stripped)
+  BLOCK_OLD=0x8000008000000a00
+  UNBLOCK_OLD=0x8000008000000e00
+  BAD_HOW_RC=-22 with the old output left untouched
+  BAD_HOW_NULL_RC=0 with the old mask returned
+  BAD_NEW_RC=-14 with no old output or mask change
+  BAD_OLD_RC=-14 followed by QUERY_AFTER_BAD_OLD=0x2000 (the change committed)
+  BAD_SIZE7_RC=BAD_SIZE9_RC=-22
+  PEND_ZERO_BAD_RC=PEND_NULL_ZERO_RC=0
+  PEND_ONE_OUT=0xaaaaaaaaaaaaaa00
+  PEND_SEVEN_OUT=0xaa00000000000000
+  PEND_EIGHT_OUT=0
+  PEND_NINE_RC=-22 with the output left untouched
+  PEND_NULL_ONE_RC=PEND_BAD_ONE_RC=-14
+
+The two remaining differences are an explicit, separate producer obligation,
+not a mask-syscall mismatch:
+  KILL_USR1_RC: reference 0, Rust -38 (kill syscall 62 is unimplemented)
+  PEND_AFTER_KILL_OUT: reference 512 (blocked SIGUSR1), Rust 0
+PEND_AFTER_KILL_RC itself is 0 on both sides. The probe leaves SIGUSR1 blocked,
+so the reference does not deliver it during the probe. No timing-dependent
+fields are present.
+
+Raw logs: reference.log and rust.log. Pre-change logs before-reference.log and
+before-rust.log show the former -ENOSYS boundary for both target syscalls.

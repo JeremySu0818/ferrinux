@@ -1,0 +1,8 @@
+[3] golden: SLUB line #94, Memory line #143, window span 48
+[3] replacement: SLUB line #94, Memory line #-, window span -
+[17] golden: calibration line exact; detected 3686202 kHz
+[17] replacement: calibration line exact; detected 3686266 kHz
+[18] golden: zero-ts through era-1 pair (records 0..22), non-zero after, boot-CPU monotonic records 23..134 (3750 us first non-zero, 389103 us last)
+[18] replacement: zero/non-zero contract checked (smp anchor count 0 — monotonic region skipped)
+FAIL [3] replacement: window delimiters not exactly one each in order (SLUB at [94], Memory at [])
+VERDICT: DIFF-FAIL (1 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m256-boot.log | /tmp/opencode/matrix-signal-masks-20270101-final/logs/flag-256.log])
