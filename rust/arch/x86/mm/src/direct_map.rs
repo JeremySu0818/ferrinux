@@ -347,20 +347,16 @@ impl Default for MappedRanges {
     }
 }
 
-/// Parse the `gbpages`/`nogbpages` early parameters in command-line order.
-/// Whole words are required because `nogbpages` contains `gbpages` as a
-/// substring; the last occurrence wins, matching `early_param_on_off`.
+/// Apply `early_param_on_off` for `gbpages` in the pinned configuration.
 pub fn gbpages_enabled(cmdline: &[u8]) -> bool {
+    let mut args = cmdline::NextArg::new(cmdline);
     let mut enabled = true;
-    let mut start = 0;
-    for i in 0..=cmdline.len() {
-        if i == cmdline.len() || cmdline[i] == b' ' || cmdline[i] == b'\t' {
-            if &cmdline[start..i] == b"nogbpages" {
-                enabled = false;
-            } else if &cmdline[start..i] == b"gbpages" {
-                enabled = true;
-            }
-            start = i + 1;
+    while let Some(arg) = args.next_arg() {
+        match args.param(&arg) {
+            b"--" if arg.value.is_none() => break,
+            b"nogbpages" => enabled = false,
+            b"gbpages" => enabled = true,
+            _ => {}
         }
     }
     enabled
@@ -540,7 +536,7 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
         end: u64,
         ram_or_acpi: &impl Fn(u64, u64) -> bool,
     ) {
-        if !ram_or_acpi(start, end) {
+        if !self.after_bootmem && !ram_or_acpi(start, end) {
             self.memory.write(table, slot, 0);
         }
     }
@@ -625,14 +621,11 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
                 // its protection bits except for the huge-page bit.
                 new_prot = (old & !PTE_PS) & !ADDR_MASK;
             }
-            if page_size_mask & PAGE_SIZE_2M != 0
-                && paddr & ((PMD_SIZE) - 1) == 0
-                && paddr_next <= paddr_end
-            {
+            if page_size_mask & PAGE_SIZE_2M != 0 {
                 self.memory.write(
                     table,
                     i,
-                    (paddr & ADDR_MASK) | new_prot | PTE_PS | PTE_PRESENT,
+                    (round_down(paddr, PMD_SIZE) & ADDR_MASK) | prot | PTE_PS | PTE_PRESENT,
                 );
                 paddr_last = paddr_next;
                 i += 1;
@@ -692,14 +685,11 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
                 }
                 new_prot = (old & !PTE_PS) & !ADDR_MASK;
             }
-            if page_size_mask & PAGE_SIZE_1G != 0
-                && paddr & (PUD_SIZE - 1) == 0
-                && paddr_next <= paddr_end
-            {
+            if page_size_mask & PAGE_SIZE_1G != 0 {
                 self.memory.write(
                     table,
                     i,
-                    (paddr & ADDR_MASK) | new_prot | PTE_PS | PTE_PRESENT,
+                    (round_down(paddr, PUD_SIZE) & ADDR_MASK) | new_prot | PTE_PS | PTE_PRESENT,
                 );
                 paddr_last = paddr_next;
                 i += 1;

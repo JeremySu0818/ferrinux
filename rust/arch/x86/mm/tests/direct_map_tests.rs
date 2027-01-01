@@ -182,6 +182,65 @@ fn split_range_upgrades_only_when_aligned_extent_is_memory() {
 }
 
 #[test]
+fn upgraded_partial_ranges_use_aligned_large_leaves() {
+    for (size, mask, expected_allocations) in
+        [(PMD_SIZE, PAGE_SIZE_2M, 2), (PUD_SIZE, PAGE_SIZE_1G, 1)]
+    {
+        let mut memory = TestMemory::new(ROOT);
+        let mut mapped = MappedRanges::new();
+        let ret = direct_map(&mut memory, &mut mapped, mask)
+            .init_memory_mapping(
+                size + PAGE_SIZE,
+                size + 2 * PAGE_SIZE,
+                PAGE_KERNEL,
+                ALWAYS,
+                ALWAYS,
+            )
+            .unwrap();
+        assert_eq!(ret, 2 * size / PAGE_SIZE);
+        assert_eq!(memory.allocations, expected_allocations);
+        let pgd = memory.page(ROOT)[index_for_test(PAGE_OFFSET_BASE_L4, PGDIR_SHIFT)];
+        let pud = memory.page(pgd & ADDR_MASK);
+        let leaf = if mask == PAGE_SIZE_1G {
+            pud[1]
+        } else {
+            memory.page(pud[0] & ADDR_MASK)[1]
+        };
+        assert_eq!(leaf, size | PAGE_KERNEL_LARGE);
+    }
+}
+
+#[test]
+fn after_bootmem_preserves_existing_entries_past_the_requested_end() {
+    for after_bootmem in [false, true] {
+        let mut memory = TestMemory::new(ROOT);
+        let mut mapped = MappedRanges::new();
+        let mut map = DirectMap::new(
+            &mut memory,
+            ROOT,
+            PAGE_OFFSET_BASE_L4,
+            0,
+            after_bootmem,
+            &mut mapped,
+        )
+        .unwrap();
+        for start in [0, PMD_SIZE, PUD_SIZE] {
+            map.init_memory_mapping(start, start + 2 * PAGE_SIZE, PAGE_KERNEL, ALWAYS, ALWAYS)
+                .unwrap();
+        }
+        map.init_memory_mapping(0, PAGE_SIZE, PAGE_KERNEL, ALWAYS, NEVER_MEMORY)
+            .unwrap();
+        let pgd = memory.page(ROOT)[index_for_test(PAGE_OFFSET_BASE_L4, PGDIR_SHIFT)];
+        let pud = memory.page(pgd & ADDR_MASK);
+        let pmd = memory.page(pud[0] & ADDR_MASK);
+        let pte = memory.page(pmd[0] & ADDR_MASK);
+        assert_eq!(pud[1] != 0, after_bootmem);
+        assert_eq!(pmd[1] != 0, after_bootmem);
+        assert_eq!(pte[1] != 0, after_bootmem);
+    }
+}
+
+#[test]
 fn mapped_ranges_merge_sort_and_keep_original_high_water_marks() {
     let mut mapped = MappedRanges::new();
     mapped.add(0x2000, 0x3000);
@@ -287,6 +346,11 @@ fn gbpages_options_are_whole_words_and_ordered() {
     assert!(!gbpages_enabled(b"gbpages nogbpages"));
     assert!(gbpages_enabled(b"nogbpages_extra"));
     assert!(!gbpages_enabled(b"nogbpages\t"));
+    assert!(!gbpages_enabled(b"nogbpages=ignored"));
+    assert!(!gbpages_enabled(b"\"nogbpages\"\n"));
+    assert!(gbpages_enabled(b"unrelated=\"value nogbpages here\""));
+    assert!(gbpages_enabled(b"-- nogbpages"));
+    assert!(!gbpages_enabled(b"--=value nogbpages"));
 }
 
 #[derive(Default)]

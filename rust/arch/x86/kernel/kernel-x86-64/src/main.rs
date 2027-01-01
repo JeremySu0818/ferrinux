@@ -13633,9 +13633,7 @@ fn f_pfn_range_is_mapped(start_pfn: u64, end_pfn: u64) -> bool {
     unsafe { &*core::ptr::addr_of!(F_PFN_MAPPED) }.contains(start_pfn, end_pfn)
 }
 
-/// Parse `gbpages`/`nogbpages` as whole command-line words in order.  The
-/// generic substring helper is intentionally not used here: `nogbpages`
-/// contains `gbpages`, and early_param_on_off gives the last occurrence.
+/// Apply the `gbpages`/`nogbpages` early parameters in command-line order.
 fn f_direct_gbpages(zp: usize) -> bool {
     let clp = unsafe {
         rd32(zp + ZP_CMD_LINE_PTR) as u64 | (rd32(zp + ZP_EXT_CMD_LINE_PTR) as u64) << 32

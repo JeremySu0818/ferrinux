@@ -44,6 +44,9 @@ dependencies = [
 [[package]]
 name = "arch-x86-mm"
 version = "0.0.0"
+dependencies = [
+ "cmdline",
+]
 
 [[package]]
 name = "asymmetric-keys"

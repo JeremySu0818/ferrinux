@@ -1518,12 +1518,12 @@ evidence = ["docs/evidence/smp-locking/mark-rodata-start-20261231/", "dist/build
 
 [[unit]]
 id = "x86-initial-direct-map"
-upstream = ["arch/x86/mm/init.c:126-197,501-813", "arch/x86/mm/init_64.c:470-803", "kernel/range.c:29-158"]
+upstream = ["arch/x86/mm/init.c:126-256,343-813", "arch/x86/mm/init_64.c:470-803", "kernel/range.c:29-158", "kernel/params.c:161-184", "include/linux/init.h:357-373"]
 symbols = ["alloc_low_pages", "early_alloc_pgt_buf", "init_memory_mapping", "init_mem_mapping", "kernel_physical_mapping_init", "add_pfn_range_mapped", "pfn_range_is_mapped", "add_range_with_merge", "clean_sort_range"]
 rust = ["rust/arch/x86/mm/src/direct_map.rs", "rust/arch/x86/mm/src/init.rs", "rust/arch/x86/mm/tests/direct_map_tests.rs", "rust/arch/x86/mm/tests/mm_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (f_init_mem_mapping, f_alloc_low_pages, mark_readonly, init publication)"]
 status = "partial-model (live four-level nokaslr direct map and allocation fallback are implemented; KASLR memory randomization, non-qemu64 PTI/PCID variants, a live post-bootmem caller, and exact reservation geometry remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_RANDOMIZE_MEMORY", "CONFIG_X86_DIRECT_GBPAGES", "CONFIG_MITIGATION_PAGE_TABLE_ISOLATION"]
-evidence = ["docs/evidence/smp-locking/nproc-node-identity-20270102/direct-map-producer-20270102/", "dist/build-record-direct-map-final2-20270102.json"]
+evidence = ["docs/evidence/smp-locking/nproc-node-identity-20270102/direct-map-producer-20270102/", "dist/build-record-direct-map-final2-20270102.json", "docs/evidence/smp-locking/direct-map-parity/"]
 
 [[unit]]
 id = "e1000e-pcie-cap-walk"
