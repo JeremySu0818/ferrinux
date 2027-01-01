@@ -436,13 +436,12 @@ control also passed. Full panic
   workspace job `c8f9f6e4c499` passes 2,371 tests with no failures or ignored
   cases; the complete normalized differential is `DIFF-PASS` at 7,444 bytes per
   side. Corrected matrix job `83f4d0b70d31` passed 20/20 with one attempt per boot.
-  `SO_PRIORITY` remains blocked on the
-  existing `policy`/`dispatch` credential prerequisites: the live init syscall
-  path has no current-credential/user-namespace producer, so no unconditional
-  privilege assumption or partial priority rule is claimed. Other socket
-  options, sysfs, allocation-failure injection, randomized CRNG parity, listener
-  RCU lifecycle, and other SMP gates remain open. Evidence:
-  `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
+  `SO_PRIORITY`/`SO_DEBUG` bounded initial-credential paths are verified by a
+  fresh unchanged probe on image `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`
+  (1008 bytes per side; see `docs/evidence/smp-locking/priority-current-20270101/`).
+  Real unprivileged current-task transitions, user-namespace creation/mapping,
+  exec credential changes, LSM/audit effects, and general socket/SMP gates remain
+  open. Evidence: `docs/evidence/smp-locking/netlink-bsdcompat-20261231/`.
 - The `SO_SNDBUF` follow-up adds per-socket send-buffer and user-lock state,
   pinned initial-`wmem_max` normalization, and the live send-limit check. Image
   `34318890…` passes `xtask verify`; the complete normalized differential is

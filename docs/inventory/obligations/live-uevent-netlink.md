@@ -499,16 +499,13 @@ rate-limited path. See `docs/evidence/smp-locking/timeout-current-20270101/`.
 General socket families, credential/user-namespace producers, listener/RCU
 behavior, and the other SMP/foundation gates remain open.
 
-`SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
-values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a
-socket-user-namespace `CAP_NET_RAW`/`CAP_NET_ADMIN` check; other values return
-`EPERM`. The live init syscall adapter has no current-credential or
-user-namespace producer, and `kernel::task::Task` does not yet carry
-credentials. The fs-core `Cred` bitmask is only a value model, not a live
-permission path. Implementing only the unprivileged range, assuming init is
-privileged, or rejecting every out-of-range value unconditionally would not
-match the full pinned domain. This remains a `policy`/`dispatch` prerequisite;
-no priority state or privilege rule has been substituted.
+`SO_PRIORITY`/`SO_DEBUG` bounded initial-credential paths are implemented and
+verified by a fresh unchanged probe on image `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`
+(1008 bytes per side; see `docs/evidence/smp-locking/priority-current-20270101/`).
+The signed 0..6 range, capability fallback, u32 round trips, debug enable/clear,
+short/negative lengths, and bad-pointer behavior match the pin. Real unprivileged
+current-task transitions, user-namespace creation/mapping, exec credential
+changes, LSM/audit effects, and general socket/SMP gates remain open.
 
 Still open: other vendor/family canonicalization, heterogeneous AP CPUID
 observation, auxiliary and multi-ID ACPI/OF MODALIAS, devt/DEVTYPE/class and
