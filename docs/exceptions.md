@@ -26,9 +26,12 @@ is part of the acceptance criteria.
   register handoff (%esi/%rsi = zeropage). The 2027-01-01 setup-debug
   follow-up also includes the real-mode boolean-option scanner mirroring
   `arch/x86/boot/cmdline.c:100-156` and the BIOS `putchar`/`puts` interface
-  needed by `arch/x86/boot/main.c:140-143`. These are bounded real-mode
-  interface routines, not a C backend. Early-serial option parsing and
-  payload-side console logic remain separate open work. Fixed-sequence
+  needed by `arch/x86/boot/main.c:140-143`. The setup-stage early-serial
+  increment adds the valued-option scanner and UART initialization/transmission
+  routines mirroring `arch/x86/boot/early_serial_console.c` and `tty.c`.
+  These are bounded real-mode interface routines, not a C backend. The
+  compressed-stub early console and payload-side console logic remain separate
+  open work. Fixed-sequence
   fallback cascades (e.g., A20 methods) mirror documented baseline behavior
   and are annotated line-by-line in the source; no additional open-ended
   logic may be added without revising this exception.

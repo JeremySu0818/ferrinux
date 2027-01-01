@@ -50,6 +50,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [do-shrink](do-shrink/README.md)
 - [driver-exit](driver-exit/README.md)
 - [driver-init](driver-init/README.md)
+- [early-serial-setup-20270101](early-serial-setup-20270101/README.md)
 - [epoll-creation-rollback-20261229](epoll-creation-rollback-20261229/README.md)
 - [eventfd-fd-rollback-20261230](eventfd-fd-rollback-20261230/README.md)
 - [f1-initrd-release-20261219](f1-initrd-release-20261219/README.md)

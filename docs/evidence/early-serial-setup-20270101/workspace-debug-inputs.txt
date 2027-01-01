@@ -1,0 +1,8 @@
+Base a3e02d0fc758d2abeb48c1f52682ff607f56f116
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Staged setup.S: 100644 a5cf4719e740783a073705178458a52feb1f54ae 0	rust/arch/x86/boot/setup.S
+Command: cd rust && cargo test --workspace --locked
+Result: exit 0; 2633 passed; 0 failed; 0 ignored; 424 result targets.
+Archive sha256: 01499af7bd8b1784591b27eda544ea26c6fd815915059b6a71185efb15583a40
+Raw log sha256: 86bfb003449c9f96ab76d77608b51cede45f2f67e050ee252aeeac4fce60aaf8
+Raw log: workspace-debug.log.gz

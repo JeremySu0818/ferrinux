@@ -39,10 +39,13 @@ one PIT retry). Verbose `quiet debug`, `debug`, and `debug=1` logs remain
 **DIFF-FAIL** for the pre-existing kernel log model, although their setup-line
 presence and position match.
 
-The enabled-early-serial probe still differs: the reference emits the setup
-line on the serial chardev, while the candidate does not. Early-serial option
-parsing, the compressed-stub early console, and complete verbose debug/loglevel
-parity remain open. Stage-by-stage research is recorded in
-`docs/design/early-serial-console.md`. See
-`docs/evidence/debug-early-console-final-20270101/README.md` for raw attempts,
-input identities, and verification limits.
+The setup-stage early-serial increment now implements valued-option parsing,
+UART initialization/transmission, and the scanner read-before-increment fix.
+Bounded probes match exact setup-line bytes and UART trace prefixes for
+`earlyprintk` and `console=uart8250`/`uart`; see
+`docs/evidence/early-serial-setup-20270101/`. The compressed-stub early console,
+payload option-family console gate, and complete verbose debug/loglevel parity
+remain open. Stage-by-stage research is recorded in
+`docs/design/early-serial-console.md`. Earlier raw attempts, input identities,
+and verification limits remain in
+`docs/evidence/debug-early-console-final-20270101/README.md`.

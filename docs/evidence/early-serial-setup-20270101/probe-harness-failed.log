@@ -1,0 +1,66 @@
+early-00 setup True trace True
+early-01 setup True trace True
+early-02 setup True trace True
+early-03 setup True trace True
+early-04 setup True trace True
+early-05 setup True trace True
+early-06 setup True trace True
+early-07 setup True trace True
+early-08 setup True trace True
+early-09 setup True trace True
+early-10 setup True trace True
+early-11 setup True trace True
+early-12 setup True trace True
+explicit0 setup True trace True
+explicit-alias setup True trace True
+explicit1 setup True trace True
+probe setup True trace True
+zero-baud setup True trace True
+bad-baud setup True trace True
+empty-baud setup True trace True
+options-tail setup True trace True
+uppercase-port setup True trace True
+zero-port setup True trace None
+repeat-last-tty setup True trace None
+repeat-last-uart setup True trace True
+early-priority setup True trace True
+bool-debug-first setup True trace True
+bool-debug-only setup True trace True
+bool-quiet-first setup True trace True
+bool-debug-equals setup True trace None
+bool-debug-equals-quiet setup True trace None
+bool-quiet-only setup True trace None
+bool-short-d setup True trace None
+bool-short-de setup True trace None
+bool-short-debu setup True trace None
+bool-debugger setup True trace True
+bool-equals-then-debug setup True trace True
+bool-other-first setup True trace True
+bool-debug-tab setup True trace True
+bool-debug-space setup True trace True
+bool-leading-space setup True trace True
+bool-debug-newline setup True trace True
+Traceback (most recent call last):
+  File "/home/jeremy/ferrinux/docs/evidence/early-serial-setup-20270101/probe.py", line 180, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/jeremy/ferrinux/docs/evidence/early-serial-setup-20270101/probe.py", line 174, in main
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+                                      ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/json/__init__.py", line 242, in dumps
+    **kw).encode(obj)
+          ~~~~~~^^^^^
+  File "/usr/lib/python3.14/json/encoder.py", line 202, in encode
+    chunks = self.iterencode(o, _one_shot=True)
+  File "/usr/lib/python3.14/json/encoder.py", line 263, in iterencode
+    return _iterencode(o, 0)
+  File "/usr/lib/python3.14/json/encoder.py", line 182, in default
+    raise TypeError(f'Object of type {o.__class__.__name__} '
+                    f'is not JSON serializable')
+TypeError: Object of type bytes is not JSON serializable
+when serializing list item 0
+when serializing list item 0
+when serializing dict item 'observations'
+when serializing dict item 'reference'
+when serializing dict item 'early-00'
+when serializing dict item 'cases'

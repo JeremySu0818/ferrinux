@@ -7,7 +7,7 @@ GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibrati
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
 Large/krealloc: `ea36f73a`; Q35 20/20; live/post-commit gates open.
 Pool: allocator preflights fixed; ws/release 2633; Q35 20/20.
-Other: region/options/argv open; see PLAN.md.
+Early serial: see early-serial-setup-20270101.
 
 Overflow `51974e37…`: FADT reset/restart; workspace `f145ebf399d7` (2,565), Q35 `25fc49748491` 20/20; backtrace/EFI/BIOS open.
 
@@ -21,7 +21,7 @@ Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
 Interface review routing: 5fb52d65429f (42 tool tests).
 Early loglevel `91e07a19…`: workspace/Q35 pass; full `loglevel=6` open.
 
-Other: cmdline, blacklist, init options, nosave/mem trim, VT8237, credentials/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
+Other: region/options/argv, cmdline, blacklist, init, nosave/mem trim, VT8237, creds/routes, VFS, registry/krealloc, SMP open; see PLAN.md.
 
 ```sh
 python3 tools/tests/context.py smp include/linux/local_lock_internal.h:145-203 rust/mm/slub/src/shared.rs:247-287 rust/mm/slub/tests/defer_tests.rs:1305-1346

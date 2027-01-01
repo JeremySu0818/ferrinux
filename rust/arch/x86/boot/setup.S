@@ -299,7 +299,9 @@ start_of_setup:
  * puts() still emits through the BIOS.  Keep this at the pinned setup position,
  * before init_heap and the payload handoff.  The boolean scanner mirrors
  * arch/x86/boot/cmdline.c, including its consumed-character state transitions.
- * Early-serial option parsing is a separate, still-open boot-console gate. */
+ * Setup-stage early-serial parsing is implemented below; the compressed-stub
+ * early console remains a separate open boot-console gate. */
+	calll	console_init
 	movl	zp_boot_params + ZP_CMD_LINE_PTR, %eax
 	movl	$msg_debug_option, %edx
 	calll	boot_find_option_bool
@@ -601,9 +603,9 @@ boot_find_option_bool:
 .Lbool_loop:
 	cmpl	$0x10000, %edi
 	jae	.Lbool_not_found
+	movb	%fs:(%di), %al
 	incl	%edi			/* cptr++ */
 	incl	%ebx			/* pos++ */
-	movb	%fs:(%di), %al
 
 	cmpl	$0, %ecx
 	je	.Lbool_wordstart
@@ -669,6 +671,535 @@ boot_find_option_bool:
 	retl
 
 /* =====================================================================
+ * boot_find_option — arch/x86/boot/cmdline.c:28-92
+ * Input: %eax = low 32-bit command-line pointer, %edx = option string,
+ *        %esi = output buffer, %ecx = buffer size.
+ * Output: %eax = argument length (or -1), with the pinned NUL termination.
+ * The parser is single-boot and keeps only the original option/buffer
+ * pointers in BSS; all callee-saved registers are preserved. FS is left at
+ * the command-line segment, as in the pinned routine.
+ * ===================================================================== */
+boot_find_option:
+	testl	%eax, %eax
+	jz	.Lfo_inaccessible
+	cmpl	$0x100000, %eax
+	jae	.Lfo_inaccessible
+	pushl	%ebp
+	pushl	%edi
+	pushl	%esi
+	pushl	%ebx
+	movl	%edx, fo_option
+	movl	%esi, fo_buffer
+	movl	%ecx, fo_bufsize
+	movl	%eax, %ecx
+	shrl	$4, %ecx
+	movw	%cx, %fs
+	movl	%eax, %edi
+	andl	$0xf, %edi
+	movl	$-1, %ebx
+	movl	%esi, %ebp
+	xorl	%ecx, %ecx
+	jmp	.Lfo_loop
+
+.Lfo_loop:
+	cmpl	$0x10000, %edi
+	jae	.Lfo_done
+	movb	%fs:(%di), %al
+	incl	%edi
+	testb	%al, %al
+	jz	.Lfo_done
+	cmpl	$0, %ecx
+	je	.Lfo_wordstart
+	cmpl	$1, %ecx
+	je	.Lfo_wordcmp
+	cmpl	$2, %ecx
+	je	.Lfo_wordskip
+	jmp	.Lfo_bufcpy
+
+.Lfo_wordstart:
+	cmpb	$0x20, %al
+	jbe	.Lfo_loop
+	movl	$1, %ecx
+	movl	fo_option, %esi
+
+.Lfo_wordcmp:
+	movb	(%si), %ah
+	testb	%ah, %ah
+	jnz	.Lfo_compare
+	/* The option is exhausted.  '=' starts value copying; any other
+	 * non-space character is a mismatch. */
+	cmpb	$ '=', %al
+	je	.Lfo_start_copy
+	cmpb	$0x20, %al
+	jbe	.Lfo_wordstart_state
+	incl	%esi
+	movl	$2, %ecx
+	jmp	.Lfo_loop
+
+.Lfo_compare:
+	cmpb	$0x20, %al
+	jbe	.Lfo_wordstart_state
+	incl	%esi
+	cmpb	%ah, %al
+	je	.Lfo_loop
+	movl	$2, %ecx
+	jmp	.Lfo_loop
+
+.Lfo_start_copy:
+	xorl	%ebx, %ebx
+	movl	fo_buffer, %ebp
+	movl	$3, %ecx
+	jmp	.Lfo_loop
+
+.Lfo_wordskip:
+	cmpb	$0x20, %al
+	jbe	.Lfo_wordstart_state
+	jmp	.Lfo_loop
+
+.Lfo_wordstart_state:
+	xorl	%ecx, %ecx
+	jmp	.Lfo_loop
+
+.Lfo_bufcpy:
+	cmpb	$0x20, %al
+	jbe	.Lfo_wordstart_state
+	movl	fo_bufsize, %edx
+	decl	%edx
+	cmpl	%edx, %ebx
+	jge	.Lfo_no_copy
+	movb	%al, (%ebp)
+	incl	%ebp
+.Lfo_no_copy:
+	incl	%ebx
+	jmp	.Lfo_loop
+
+.Lfo_done:
+	cmpl	$0, fo_bufsize
+	je	.Lfo_return
+	movb	$0, (%ebp)
+.Lfo_return:
+	movl	%ebx, %eax
+	popl	%ebx
+	popl	%esi
+	popl	%edi
+	popl	%ebp
+	retl
+.Lfo_inaccessible:
+	movl	$-1, %eax
+	retl
+
+/* =====================================================================
+ * starts_with — %esi = string, %edx = NUL-terminated prefix.
+ * Returns %eax = 1 for a prefix match and 0 otherwise.  The string and
+ * prefix pointers are preserved; %edx is caller-saved.
+ * ===================================================================== */
+starts_with:
+	pushl	%esi
+	pushl	%edi
+	movl	%edx, %edi
+.Lsw_loop:
+	movb	(%edi), %ah
+	testb	%ah, %ah
+	jz	.Lsw_yes
+	movb	(%esi), %al
+	cmpb	%ah, %al
+	jne	.Lsw_no
+	incl	%esi
+	incl	%edi
+	jmp	.Lsw_loop
+.Lsw_yes:
+	movl	$1, %eax
+	jmp	.Lsw_out
+.Lsw_no:
+	xorl	%eax, %eax
+.Lsw_out:
+	popl	%edi
+	popl	%esi
+	retl
+
+/* =====================================================================
+ * isxdigit — input %al, output %eax = 1/0.  Only %al/%ah and flags are
+ * used; the caller reloads the character after this predicate.
+ * ===================================================================== */
+isxdigit:
+	cmpb	$ '0', %al
+	jb	.Lisxdigit_no
+	cmpb	$ '9', %al
+	jbe	.Lisxdigit_yes
+	movb	%al, %ah
+	orb	$0x20, %ah
+	cmpb	$ 'a', %ah
+	jb	.Lisxdigit_no
+	cmpb	$ 'f', %ah
+	jbe	.Lisxdigit_yes
+.Lisxdigit_no:
+	xorl	%eax, %eax
+	ret
+.Lisxdigit_yes:
+	movl	$1, %eax
+	ret
+
+/* =====================================================================
+ * simple_strtoull — %esi = string, %edx = base (0 = guess).
+ * Returns the low 32 bits in %eax and the end pointer in %ecx.  UART port
+ * and baud assignments are C ints, so modulo-2^32 arithmetic is exact for
+ * the resulting values, including overflow of the unsigned 64-bit source.
+ * ===================================================================== */
+simple_strtoull:
+	pushl	%ebx
+	pushl	%edi
+	pushl	%esi
+	movl	%edx, %edi
+	xorl	%ebx, %ebx
+	testl	%edi, %edi
+	jnz	.Lsu_base_ready
+	movb	(%esi), %al
+	cmpb	$ '0', %al
+	jne	.Lsu_base10
+	movb	1(%esi), %al
+	orb	$0x20, %al
+	cmpb	$ 'x', %al
+	jne	.Lsu_base8
+	movb	2(%esi), %al
+	call	isxdigit
+	testl	%eax, %eax
+	jz	.Lsu_base8
+	movl	$16, %edi
+	jmp	.Lsu_base_ready
+.Lsu_base8:
+	movl	$8, %edi
+	jmp	.Lsu_base_ready
+.Lsu_base10:
+	movl	$10, %edi
+.Lsu_base_ready:
+	cmpl	$16, %edi
+	jne	.Lsu_prefix_done
+	movb	(%esi), %al
+	cmpb	$ '0', %al
+	jne	.Lsu_prefix_done
+	movb	1(%esi), %al
+	orb	$0x20, %al
+	cmpb	$ 'x', %al
+	jne	.Lsu_prefix_done
+	addl	$2, %esi
+.Lsu_prefix_done:
+.Lsu_loop:
+	movb	(%esi), %al
+	call	isxdigit
+	testl	%eax, %eax
+	jz	.Lsu_done
+	movzbl	(%esi), %edx
+	cmpb	$ '9', %dl
+	jbe	.Lsu_digit
+	movb	%dl, %cl
+	orb	$0x20, %cl
+	subb	$ 'a', %cl
+	addb	$10, %cl
+	jmp	.Lsu_value_ready
+.Lsu_digit:
+	subb	$ '0', %dl
+	movb	%dl, %cl
+.Lsu_value_ready:
+	movzbl	%cl, %ecx
+	cmpl	%edi, %ecx
+	jae	.Lsu_done
+	movl	%ebx, %eax
+	mull	%edi
+	addl	%ecx, %eax
+	movl	%eax, %ebx
+	incl	%esi
+	jmp	.Lsu_loop
+.Lsu_done:
+	movl	%ebx, %eax
+	movl	%esi, %ecx
+	popl	%esi
+	popl	%edi
+	popl	%ebx
+	retl
+
+/* =====================================================================
+ * early_serial_init — arch/x86/boot/early_serial_console.c:26-44
+ * Input: %eax = port, %edx = baud.  Programs 8n1, no FIFO/interrupts,
+ * DTR+RTS, and the divisor latch, then publishes early_serial_base.
+ * ===================================================================== */
+early_serial_init:
+	pushl	%ebp
+	pushl	%edi
+	pushl	%esi
+	pushl	%ebx
+	movl	%eax, %ebx
+	movl	%edx, %esi
+	leal	3(%ebx), %edx
+	movb	$3, %al
+	outb	%al, %dx
+	leal	1(%ebx), %edx
+	xorl	%eax, %eax
+	outb	%al, %dx
+	leal	2(%ebx), %edx
+	outb	%al, %dx
+	leal	4(%ebx), %edx
+	movb	$3, %al
+	outb	%al, %dx
+	movl	$115200, %eax
+	xorl	%edx, %edx
+	idivl	%esi
+	movl	%eax, %esi
+	leal	3(%ebx), %edx
+	inb	%dx, %al
+	movzbl	%al, %edi
+	orb	$0x80, %al
+	outb	%al, %dx
+	movl	%ebx, %edx
+	movl	%esi, %eax
+	outb	%al, %dx
+	incl	%edx
+	shrl	$8, %esi
+	movl	%esi, %eax
+	outb	%al, %dx
+	leal	3(%ebx), %edx
+	movl	%edi, %eax
+	andb	$0x7f, %al
+	outb	%al, %dx
+	movl	%ebx, early_serial_base
+	popl	%ebx
+	popl	%esi
+	popl	%edi
+	popl	%ebp
+	retl
+
+/* =====================================================================
+ * probe_baud — arch/x86/boot/early_serial_console.c:101-115
+ * Input: %eax = port.  Returns the probed baud in %eax.
+ * ===================================================================== */
+probe_baud:
+	pushl	%ebp
+	pushl	%edi
+	pushl	%esi
+	pushl	%ebx
+	movl	%eax, %ebx
+	leal	3(%ebx), %edx
+	inb	%dx, %al
+	movzbl	%al, %edi
+	orb	$0x80, %al
+	outb	%al, %dx
+	movl	%ebx, %edx
+	inb	%dx, %al
+	movzbl	%al, %esi
+	incl	%edx
+	inb	%dx, %al
+	movzbl	%al, %ebp
+	leal	3(%ebx), %edx
+	movl	%edi, %eax
+	outb	%al, %dx
+	movl	%ebp, %ecx
+	shll	$8, %ecx
+	movzwl	%si, %edx
+	orl	%edx, %ecx
+	movl	$115200, %eax
+	xorl	%edx, %edx
+	divl	%ecx
+	popl	%ebx
+	popl	%esi
+	popl	%edi
+	popl	%ebp
+	retl
+
+/* =====================================================================
+ * parse_earlyprintk — arch/x86/boot/early_serial_console.c:46-99
+ * ===================================================================== */
+parse_earlyprintk:
+	movl	$0, early_pos
+	movl	$0, early_port
+	movl	$9600, early_baud
+	movl	zp_boot_params + ZP_CMD_LINE_PTR, %eax
+	movl	$msg_earlyprintk, %edx
+	movl	$earlyprintk_arg, %esi
+	movl	$32, %ecx
+	calll	boot_find_option
+	cmpl	$0, %eax
+	jle	.Lpep_done
+
+	movl	$earlyprintk_arg, %esi
+	movl	$msg_serial, %edx
+	calll	starts_with
+	testl	%eax, %eax
+	jz	.Lpep_after_serial
+	movl	$0x3f8, early_port
+	movl	$6, early_pos
+.Lpep_after_serial:
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movb	(%eax), %al
+	cmpb	$ ',', %al
+	jne	.Lpep_pos7
+	incl	early_pos
+.Lpep_pos7:
+	cmpl	$7, early_pos
+	jne	.Lpep_tty
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movl	%eax, %esi
+	movl	%eax, early_options
+	movl	$msg_0x, %edx
+	calll	starts_with
+	testl	%eax, %eax
+	jz	.Lpep_tty
+	movl	$16, %edx
+	calll	simple_strtoull
+	movl	%eax, early_port
+	movl	%ecx, early_end
+	testl	%eax, %eax
+	jz	.Lpep_default_port
+	movl	early_options, %edx
+	cmpl	%edx, %ecx
+	je	.Lpep_default_port
+	movl	%ecx, %edx
+	subl	$earlyprintk_arg, %edx
+	movl	%edx, early_pos
+	jmp	.Lpep_baud
+.Lpep_default_port:
+	movl	$0x3f8, early_port
+
+.Lpep_tty:
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movl	%eax, %esi
+	movl	$msg_ttyS, %edx
+	calll	starts_with
+	testl	%eax, %eax
+	jz	.Lpep_baud
+	addl	$4, early_pos
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movb	(%eax), %dl
+	incl	early_pos
+	cmpb	$ '1', %dl
+	jne	.Lpep_port0
+	movl	$0x2f8, early_port
+	jmp	.Lpep_baud
+.Lpep_port0:
+	movl	$0x3f8, early_port
+
+.Lpep_baud:
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movb	(%eax), %al
+	cmpb	$ ',', %al
+	jne	.Lpep_parse_baud
+	incl	early_pos
+.Lpep_parse_baud:
+	movl	$earlyprintk_arg, %eax
+	addl	early_pos, %eax
+	movl	%eax, %esi
+	movl	%eax, early_options
+	xorl	%edx, %edx
+	calll	simple_strtoull
+	movl	%eax, early_baud
+	movl	%ecx, early_end
+	testl	%eax, %eax
+	jz	.Lpep_default_baud
+	movl	early_options, %edx
+	cmpl	%edx, %ecx
+	jne	.Lpep_have_baud
+.Lpep_default_baud:
+	movl	$9600, early_baud
+.Lpep_have_baud:
+	movl	early_port, %eax
+	testl	%eax, %eax
+	jz	.Lpep_done
+	movl	early_baud, %edx
+	calll	early_serial_init
+.Lpep_done:
+	retl
+
+/* =====================================================================
+ * parse_console_uart8250 — arch/x86/boot/early_serial_console.c:117-149
+ * ===================================================================== */
+parse_console_uart8250:
+	movl	$console_arg, %esi
+	movl	$64, %ecx
+	movl	zp_boot_params + ZP_CMD_LINE_PTR, %eax
+	movl	$msg_console, %edx
+	calll	boot_find_option
+	cmpl	$0, %eax
+	jle	.Lcpu_done
+	movl	$console_arg, %esi
+	movl	$msg_uart8250_io, %edx
+	calll	starts_with
+	testl	%eax, %eax
+	jz	.Lcpu_uart
+	movl	$console_arg, %eax
+	addl	$12, %eax
+	movl	%eax, console_options
+	movl	%eax, %esi
+	xorl	%edx, %edx
+	calll	simple_strtoull
+	movl	%eax, console_port
+	movl	%ecx, console_options
+	jmp	.Lcpu_have_port
+.Lcpu_uart:
+	movl	$console_arg, %esi
+	movl	$msg_uart_io, %edx
+	calll	starts_with
+	testl	%eax, %eax
+	jz	.Lcpu_done
+	movl	$console_arg, %eax
+	addl	$8, %eax
+	movl	%eax, console_options
+	movl	%eax, %esi
+	xorl	%edx, %edx
+	calll	simple_strtoull
+	movl	%eax, console_port
+	movl	%ecx, console_options
+.Lcpu_have_port:
+	movl	console_options, %esi
+	cmpb	$0, (%esi)
+	je	.Lcpu_probe
+	cmpb	$ ',', (%esi)
+	jne	.Lcpu_probe
+	incl	%esi
+	movl	%esi, %edi
+	xorl	%edx, %edx
+	calll	simple_strtoull
+	movl	%eax, console_baud
+	testl	%eax, %eax
+	jnz	.Lcpu_init
+	movl	$9600, console_baud
+	jmp	.Lcpu_init
+.Lcpu_probe:
+	movl	console_port, %eax
+	calll	probe_baud
+	movl	%eax, console_baud
+.Lcpu_init:
+	movl	console_port, %eax
+	testl	%eax, %eax
+	jz	.Lcpu_done
+	movl	console_baud, %edx
+	calll	early_serial_init
+.Lcpu_done:
+	retl
+
+/* =====================================================================
+ * console_init — arch/x86/boot/early_serial_console.c:151-157
+ * ===================================================================== */
+console_init:
+	pushl	%ebp
+	pushl	%edi
+	pushl	%esi
+	pushl	%ebx
+	calll	parse_earlyprintk
+	movl	early_serial_base, %eax
+	testl	%eax, %eax
+	jnz	.Lconsole_done
+	calll	parse_console_uart8250
+.Lconsole_done:
+	popl	%ebx
+	popl	%esi
+	popl	%edi
+	popl	%ebp
+	retl
+
+/* =====================================================================
  * early_puts/early_putchar — arch/x86/boot/tty.c:28-65
  * %ds:%si = NUL-terminated string.  BIOS teletype uses page 7 and one
  * character, and putchar maps LF to CR followed by LF.  Save the complete
@@ -709,6 +1240,8 @@ early_putchar:
 	pushw	%fs
 	pushw	%gs
 	movw	%sp, %bp		/* BP is a valid 16-bit stack base */
+	movzbl	20(%bp), %eax
+	movb	%al, early_serial_char
 	bios_zero
 	movzbl	20(%bp), %eax		/* saved input AL = character */
 	xorl	%ebp, %ebp
@@ -717,6 +1250,27 @@ early_putchar:
 	movb	$0x0e, %ah
 	stc				/* initregs: input EFLAGS_CF */
 	int	$0x10
+	/* tty.c: serial_putchar follows the BIOS write when a base is set. */
+	movl	early_serial_base, %edx
+	testl	%edx, %edx
+	jz	.Learly_serial_done
+	movl	%edx, %edi
+	movzbl	early_serial_char, %ecx
+	movl	$0xffff, %esi
+.Learly_serial_check:
+	leal	5(%edi), %edx
+	inb	%dx, %al
+	andb	$0x20, %al
+	jnz	.Learly_serial_send
+	decl	%esi
+	jz	.Learly_serial_send
+	pause
+	jmp	.Learly_serial_check
+.Learly_serial_send:
+	movl	%edi, %edx
+	movb	%cl, %al
+	outb	%al, %dx
+.Learly_serial_done:
 	popw	%gs
 	popw	%fs
 	popw	%es
@@ -1212,6 +1766,20 @@ msg_debug_option:
 	.asciz	"debug"					/* main.c:142 */
 msg_early_debug:
 	.asciz	"early console in setup code\n"			/* main.c:143 */
+msg_earlyprintk:
+	.asciz	"earlyprintk"
+msg_console:
+	.asciz	"console"
+msg_serial:
+	.asciz	"serial"
+msg_0x:
+	.asciz	"0x"
+msg_ttyS:
+	.asciz	"ttyS"
+msg_uart8250_io:
+	.asciz	"uart8250,io,"
+msg_uart_io:
+	.asciz	"uart,io,"
 
 /* kernel version string (format mirrors version.c: UTS_RELEASE " (" BY "@"
  * HOST ") " UTS_VERSION; consumed only by ancient loadlin-1.5 via the
@@ -1293,5 +1861,40 @@ video_force_x:
 					 * sets 80 before store call #2) */
 video_force_y:
 	.fill	2, 1, 0
+
+/* Early console parser and UART state.  The boot is single-threaded; these
+ * are parser scratch cells, not fixture-specific state. */
+	.balign	4
+fo_option:
+	.fill	4, 1, 0
+fo_buffer:
+	.fill	4, 1, 0
+fo_bufsize:
+	.fill	4, 1, 0
+early_serial_base:
+	.fill	4, 1, 0
+early_serial_char:
+	.fill	1, 1, 0
+early_pos:
+	.fill	4, 1, 0
+early_port:
+	.fill	4, 1, 0
+early_baud:
+	.fill	4, 1, 0
+early_end:
+	.fill	4, 1, 0
+early_options:
+	.fill	4, 1, 0
+console_options:
+	.fill	4, 1, 0
+console_port:
+	.fill	4, 1, 0
+console_baud:
+	.fill	4, 1, 0
+	.balign	16
+earlyprintk_arg:
+	.fill	32, 1, 0
+console_arg:
+	.fill	64, 1, 0
 /* __bss_start / __bss_end / _end are provided by the linker script
  * (arch/x86/boot/setup.ld), mirroring baseline setup.ld:56-61. */

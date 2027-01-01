@@ -1,8 +1,9 @@
-# Early-serial console research (not implemented)
+# Early-serial console research and bounded setup increment
 
-The bounded setup `debug` unit implements only the default BIOS path. The
-remaining early-serial behavior has two distinct stages and must not be closed
-by the payload-side loglevel work.
+The setup-stage `debug` unit now includes the pinned valued-option parser and
+UART output path. The compressed-stub early console remains unimplemented, and
+the payload option-family console gate is separate; neither is closed by the
+setup increment or by payload-side loglevel work.
 
 ## Pinned producers
 
@@ -19,16 +20,22 @@ by the payload-side loglevel work.
   checks. The boot boolean state machine must not be replaced by `NextArg` token
   semantics.
 
-## Current Rust boundary and next evidence needs
+## Current Rust boundary and remaining gates
 
-`rust/arch/x86/boot/compressed/src/main.rs` is intentionally silent and has no
-`console_init` call; `rust/arch/x86/boot/setup.S` currently emits only BIOS for
-the setup `debug` line. A future unit needs matched `earlyprintk=serial,...` and
-`console=uart8250,io,...` probes in both stages, including exact UART divisor,
-CR/LF bytes, option ordering, and the negative default-`console=ttyS0` control.
-The 16-bit setup constraint and the separate compressed parser ABI must be
-reviewed before choosing where reusable Rust logic belongs; no early-serial
-implementation or parity claim is made here.
+`rust/arch/x86/boot/setup.S` now performs the setup-stage `earlyprintk` and
+`console=uart8250`/`uart` parsing, initializes the UART with the pinned register
+and divisor sequence, and emits setup characters to BIOS and the selected UART.
+Bounded Q35 probes compare exact setup-line bytes and the serial trace through
+that line at both `0x3f8` and `0x2f8`; see
+`docs/evidence/early-serial-setup-20270101/`.
+
+`rust/arch/x86/boot/compressed/src/main.rs` remains intentionally silent and has
+no `console_init` call. The compressed early console, its separate 64-bit
+command-line pointer wrapper, and the payload option-family console gate remain
+open. The setup increment does not claim full early-console, verbose-log, or
+whole-image Linux parity. The 16-bit setup constraint and the separate
+compressed parser ABI must be reviewed before choosing where reusable Rust
+logic belongs.
 
 ## Parser and UART requirements for the next unit
 
