@@ -1,0 +1,18 @@
+{
+  "id": "e97a5e1dacb6",
+  "state": "passed",
+  "started": 1798801993.25596,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "retry the Q35 matrix on the post-cleanup final image",
+  "work": "require all 20 comparisons after preserving the SeaBIOS-only failed attempt",
+  "resume": "inspect a clean matrix and complete the final review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh cpu-accounting-final4",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/matrix-final4.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798802008.9394634
+}

@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux-ref/qemu-logs/mxb-cpu-accounting-final3-flag4096-20270101T110816Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

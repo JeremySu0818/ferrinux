@@ -1,0 +1,18 @@
+{
+  "id": "e5cabba1252b",
+  "state": "launch-error",
+  "started": 1798801430.7140284,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "build the final CPU accounting payload with early-publish gating",
+  "work": "verify the complete tick producer and boot-time fail-closed behavior",
+  "resume": "run final matched probes, workspaces, and Q35 matrix",
+  "command": "cargo run --locked -p xtask -- build --milestone cpu-accounting-20270101 --record build-record-cpu-accounting-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/build-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "error": "[Errno 17] File exists: '/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/build-final.log'",
+  "ended": 1798801430.7159157
+}

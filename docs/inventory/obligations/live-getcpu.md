@@ -16,6 +16,7 @@ checks. Fresh matrix job `5666a6cd71f5` passed 20/20 with all boots on attempt
 1; earlier failed attempts remain preserved.
 
 Still open: multi-node CPU-to-node mappings, CPU migration/hotplug, full
-scheduler/SMP behavior, and real task CPU-time/timer producers for the open
-process/CPU-time sleep and `clock_gettime` fields. The `dispatch`, `task`, and
+scheduler/SMP behavior, and POSIX CPU-time timer expiry for process/CPU-time
+sleep. The bounded `clock_gettime` producer is covered separately in
+`docs/inventory/obligations/live-cpu-accounting.md`. The `dispatch`, `task`, and
 `smp` dependency rows remain `recheck`.

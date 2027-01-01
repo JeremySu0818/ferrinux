@@ -1,0 +1,47 @@
+CPU-time accounting differential — final frozen image
+
+Pin/reference image: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Rust image:          0e58b9ae16984d4cf83210316f1e5eaf03cee7f08918008e10b3c12958d57904
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+The probes use identical initramfs images on each side. Timespec values are
+time-dependent and are compared by return code, normalization, clock class,
+and tick quantization rather than by exact timestamp equality.
+
+Full clock_gettime probe (initramfs f652c4141086130a697c103ed317a6a08be2220393df186d2ea64ebe7460c6e9)
+  All 18 return-code fields MATCH, including GET_PROCESS=0 and GET_THREAD=0,
+  INVALID_NULL=-22, VALID_NULL=-14, GET_NEG1=-22, GET_NEGFD=-22,
+  ABS_FUTURE_RC=0, and ALARM_ABS_FUTURE_RC=0. Raw logs:
+  clock-gettime-reference-final.log and clock-gettime-rust-final.log.
+
+Encoded CPU-clock probe (initramfs fef5906d380a1d6c1b708a0f16c1bb87586afd3b002e992ef73d7a07eddbc859)
+  All 19 return-code fields MATCH. Current-PID and PID1 PROF, VIRT, and SCHED
+  clocks for process and thread variants return 0. FD, bad-PID, null-output,
+  and bad-output cases return the same -EINVAL/-EFAULT values as the pin.
+  Reference PROF/VIRT samples are all exact 1 ms multiples; Rust samples are
+  also all exact 1 ms multiples. SCHED samples remain nanosecond-resolution.
+  Raw logs: cpu-clock-ids-reference-final.log and cpu-clock-ids-rust-final.log.
+
+Sleep/accounting probe (initramfs 39b91b6392a0366cbf86fe4a92172a7889411cecfcd3de52a3db3d010922fbc2)
+  All six return-code fields MATCH and SLEEP_RC=0 on both sides.
+  Across a 5 ms absolute monotonic sleep, process CPU time advanced:
+    reference 1,609,774 ns; Rust 1,117,468 ns.
+  Thread CPU time advanced:
+    reference 1,238,295 ns; Rust 928,221 ns.
+  The earlier Rust image charged approximately 5 ms more; that counterexample
+  is preserved in sleep-before-reference.log and sleep-before-rust.log.
+  Raw logs: sleep-reference-final.log and sleep-rust-final.log.
+
+Controlled user/kernel-mode probe (initramfs 4dd4c2771a9d452fbe8146b4f7cc1fd3c0816c68a24214c3b3fc693116ac35bc)
+  All five return-code fields MATCH. A 40,000,000-cycle user busy interval
+  advanced VIRT by 11,000,000 ns on both sides. The following 5 ms sleep
+  advanced VIRT by 1,000,000 ns on the reference and 0 ns on Rust; neither
+  charges the full wall-clock sleep. Exact small deltas are timing-dependent.
+  Raw logs: cpu-mode-reference-final.log and cpu-mode-rust-final.log.
+
+Open fields are not counted as passes: process/thread and negative CPU-clock
+clock_nanosleep still return explicit -ENOSYS because POSIX CPU timer expiry,
+scheduler context switching, and the remaining update_process_times work are
+not implemented. Dynamic POSIX clocks, general scheduler/SMP behavior, and
+full timekeeping completion remain open. No full Ferrinux acceptance claim is
+made by this differential.

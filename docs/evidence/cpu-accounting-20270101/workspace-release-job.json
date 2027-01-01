@@ -1,0 +1,18 @@
+{
+  "id": "f990e86003a6",
+  "state": "passed",
+  "started": 1798800983.7754204,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "run the full release workspace for CPU accounting",
+  "work": "compare release and debug accounting behavior before the live probe",
+  "resume": "inspect counts and rebuild the verified payload",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798801050.6740146
+}

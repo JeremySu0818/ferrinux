@@ -28,6 +28,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [consolemap-unimap](consolemap-unimap/README.md)
 - [cppc-probe](cppc-probe/README.md)
 - [cppc-psd](cppc-psd/README.md)
+- [cpu-accounting-20270101](cpu-accounting-20270101/README.md)
 - [cpu-under-node](cpu-under-node/README.md)
 - [cpuidle-cstates](cpuidle-cstates/README.md)
 - [cpuidle-cx](cpuidle-cx/README.md)

@@ -1,0 +1,23 @@
+{
+  "id": "6bcd6c0731f9",
+  "state": "failed",
+  "started": 1798801682.86293,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix for CPU accounting",
+  "work": "require all 20 boot comparisons on the frozen final image",
+  "resume": "inspect raw matrix evidence and complete the staged review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh cpu-accounting-final3",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/matrix-final3.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1942273,
+  "exit": 1,
+  "ended": 1798801876.360474,
+  "delivered_at": 1798801876.724252
+}

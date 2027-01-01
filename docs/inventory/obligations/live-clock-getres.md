@@ -12,8 +12,8 @@ tests passed 115/0; debug and release workspaces each passed 2,690 tests.
 The initial matrix attempt failed and is preserved; after a clean control,
 fresh Q35 matrix job `c357f2f3e15e` passed 20/20 with all boots on attempt 1.
 
-Still open: real process/thread and valid negative CPU-time task/scheduler
-producers for sleep and `clock_gettime`, dynamic POSIX clock descriptors,
-full alarmtimer suspend behavior, signal remainder handling, time namespaces,
-and general scheduler/SMP parity. The `dispatch` and `task` dependency rows
-remain `recheck`; this is not a full timekeeping or Ferrinux completion claim.
+Still open: process/thread and negative CPU-clock `clock_nanosleep`, dynamic
+POSIX clock descriptors, full alarmtimer suspend behavior, signal remainder
+handling, time namespaces, and general scheduler/SMP parity. The `dispatch`,
+`task`, and `smp` dependency rows remain `recheck`; this is not a full
+timekeeping or Ferrinux completion claim.

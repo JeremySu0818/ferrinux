@@ -617,6 +617,7 @@
         "tools/oracle/spinlock/",
         "rust/kernel/time/clocksource/",
         "rust/kernel/time/timekeeping/",
+        "rust/kernel/time/tick/",
         "rust/kernel/syscall/",
         "tools/tests/check_rcu_window.py"
       ],
@@ -636,7 +637,8 @@
         "docs/evidence/timekeeping/clock-nanosleep-20270101/",
         "docs/evidence/timekeeping/clock-gettime-20270101/",
         "docs/evidence/timekeeping/clock-getres-20270101/",
-        "docs/evidence/getcpu-20270101/"
+        "docs/evidence/getcpu-20270101/",
+        "docs/evidence/cpu-accounting-20270101/"
       ]
     },
     "ipc": {

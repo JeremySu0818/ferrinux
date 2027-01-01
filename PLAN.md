@@ -45,12 +45,12 @@ busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
 
-The next bounded timekeeping syscall unit is real task CPU-time/timer support:
-common/alarm sleep, timekeeping-backed reads, and `clock_getres` are implemented
-on image `4ebd8b2b…`, and `getcpu` passed a fresh 20/20 matrix on `ff361c64…`.
-Valid process-CPU sleep/gettime requests still return `-ENOSYS` and the reference
-`PROCESS_1MS` probe timed out. Establish real task CPU-time/timer producers
-before changing those paths; keep the general scheduler and `smp` gates open.
+CPU-time accounting is implemented on image `0e58b9ae…`: raw tick user/system
+and continuous scheduler runtime, live `clock_gettime` CPU reads, and sleep-safe
+accounting. Debug/release workspaces passed 2694/0; final Q35 job `e97a5e1d…`
+passed 20/20. CPU-time sleep, full `update_process_times`, dynamic clocks,
+general scheduler/SMP, and `smp`/`dispatch` remain open. Evidence:
+`docs/evidence/cpu-accounting-20270101/`.
 
 ## Dependency closure
 

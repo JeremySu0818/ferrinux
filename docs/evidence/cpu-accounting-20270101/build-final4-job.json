@@ -1,0 +1,18 @@
+{
+  "id": "8d0fc8a1490a",
+  "state": "passed",
+  "started": 1798801924.3464775,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "build the post-cleanup final CPU accounting payload",
+  "work": "produce the exact cleaned snapshot for final verification and matrix retry",
+  "resume": "verify, rerun probes if needed, and obtain a clean Q35 matrix",
+  "command": "cargo run --locked -p xtask -- build --milestone cpu-accounting-20270101 --record build-record-cpu-accounting-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/build-final4.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798801935.0780294
+}

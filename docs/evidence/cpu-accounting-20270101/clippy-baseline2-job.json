@@ -1,0 +1,18 @@
+{
+  "id": "eac7d7523acf",
+  "state": "failed",
+  "started": 1798801982.9770029,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "rerun clean-baseline payload Clippy with generated metadata",
+  "work": "obtain a valid same-input host lint comparison",
+  "resume": "compare diagnostics and preserve the failed host checks",
+  "command": "bash -c 'cd /tmp/opencode/cpu-accounting-baseline/rust && CARGO_BUILD_JOBS=24 CARGO_TARGET_DIR=/tmp/opencode/cpu-accounting-baseline-target cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/clippy-baseline2.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798801983.7421396
+}

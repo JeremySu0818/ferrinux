@@ -1,0 +1,18 @@
+{
+  "id": "2df5de3711db",
+  "state": "passed",
+  "started": 1798801385.3811066,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "verify the tick-accounted CPU-time payload",
+  "work": "check the image before live tick and clock probes",
+  "resume": "compare quantized clocks and complete the matrix",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/verify-tick.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798801385.393132
+}

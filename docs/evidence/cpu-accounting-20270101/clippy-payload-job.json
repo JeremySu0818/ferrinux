@@ -1,0 +1,18 @@
+{
+  "id": "e349ad4d682e",
+  "state": "failed",
+  "started": 1798801967.2098906,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "run payload Clippy for the final CPU accounting candidate",
+  "work": "compare host lint diagnostics with the clean committed baseline",
+  "resume": "record any new diagnostic and complete the Q35 matrix retry",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/clippy-payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798801968.6277628
+}

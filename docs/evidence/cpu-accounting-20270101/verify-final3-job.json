@@ -1,0 +1,18 @@
+{
+  "id": "00e0340de053",
+  "state": "passed",
+  "started": 1798801657.569967,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "verify the frozen final CPU accounting payload",
+  "work": "check the exact final image before matrix and differential evidence",
+  "resume": "complete final probes, matrix, review, and local commit",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/verify-final3.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798801657.5826344
+}

@@ -1,0 +1,182 @@
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:56:
+ #![no_std]
+ 
+ use clockevents::{
+-    clockevents_shutdown, clockevents_switch_state, clockevents_program_event,
+-    clockevents_exchange_device_core, CeHandler, CeList, CeWarn, ClockEventDevice, Cpumask,
+-    Ktime, OUT_OF_MODEL,
++    clockevents_exchange_device_core, clockevents_program_event, clockevents_shutdown,
++    clockevents_switch_state, CeHandler, CeList, CeWarn, ClockEventDevice, Cpumask, Ktime,
++    OUT_OF_MODEL,
+ };
+ use clocksource::{tick_nsec, CONFIG_HZ};
+ 
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:203:
+ /// `update_process_times(user_mode(get_irq_regs()))` (:101) and
+ /// `profile_tick(CPU_PROFILING)` (:102) calls are RECORDED
+ /// OBLIGATIONS (module docs) — honestly absent, never faked.
+-pub fn tick_periodic(
+-    cpu: usize,
+-    layer: &mut TickLayer,
+-    update_wall_time: &mut dyn FnMut(),
+-) {
++pub fn tick_periodic(cpu: usize, layer: &mut TickLayer, update_wall_time: &mut dyn FnMut()) {
+     if layer.do_timer_cpu == cpu as i32 {
+         // raw_spin_lock(&jiffies_lock); write_seqcount_begin(&jiffies_seq);
+         if !time_timer::jiffies_lock() {
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:501:
+     // a lower rating than a non-CPU local device":
+     match curdev {
+         None => true,
+-        Some(c) => {
+-            newdev.rating > c.rating
+-                || !cpumask_equal(c.cpumask, newdev.cpumask)
+-        }
++        Some(c) => newdev.rating > c.rating || !cpumask_equal(c.cpumask, newdev.cpumask),
+     }
+ }
+ 
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:571:
+         // based" (:318-320):
+         if !bc_is_null {
+             // SAFETY: as above (the bc slot is a live device).
+-            let bc_hrtimer = unsafe {
+-                (*layer.broadcast.dev.evtdev).features & clockevents::feat::HRTIMER
+-            } != 0;
++            let bc_hrtimer =
++                unsafe { (*layer.broadcast.dev.evtdev).features & clockevents::feat::HRTIMER } != 0;
+             if !bc_hrtimer {
+                 return i32::from(cpumask_test_cpu(cpu, layer.broadcast.mask));
+             }
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:635:
+     } else {
+         Some(unsafe { &mut *curdev })
+     };
+-    let curdev_ptr = curdev_opt.as_ref().map_or_else(core::ptr::null, |c| *c as *const ClockEventDevice);
++    let curdev_ptr = curdev_opt
++        .as_ref()
++        .map_or_else(core::ptr::null, |c| *c as *const ClockEventDevice);
+     if tick_is_broadcast_device(&layer.broadcast, curdev_ptr) {
+         if let Some(c) = curdev_opt.as_mut() {
+             clockevents_shutdown(c);
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/src/lib.rs:645:
+     clockevents_exchange_device_core(curdev_opt, Some(newdev), devices, released);
+     let cpumask = clockevents::cpumask_of(cpu);
+     let setup_ret = tick_setup_device_core(
+-        layer, newdev, cpu, cpumask, handler, now, warn, set_affinity,
++        layer,
++        newdev,
++        cpu,
++        cpumask,
++        handler,
++        now,
++        warn,
++        set_affinity,
+     );
+     if setup_ret != 0 {
+         return setup_ret;
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:8:
+ //! separate ones).
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+-use clockevents::{self, CeState, CeWarn, ClockEventDevice, cpumask_of};
++use clockevents::{self, cpumask_of, CeState, CeWarn, ClockEventDevice};
+ use tick::{
+     tick_check_new_device_core, tick_device_is_functional, tick_handle_periodic_core,
+-    tick_set_periodic_handler, tick_setup_periodic_core, TickLayer, TickdevMode, TICK_DO_TIMER_BOOT,
+-    TICK_NSEC,
++    tick_set_periodic_handler, tick_setup_periodic_core, TickLayer, TickdevMode,
++    TICK_DO_TIMER_BOOT, TICK_NSEC,
+ };
+ 
+ const EPOCH: i64 = 0x0BAD_0000; // the frozen early-boot ktime_get()
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:111:
+     assert_eq!(layer.next_period, EPOCH, "tick_next_period = ktime_get()");
+     assert_eq!(layer.td.mode, TickdevMode::Periodic, "periodic mode first");
+     assert_eq!(
+-        layer.td.evtdev,
+-        &mut hpet as *mut ClockEventDevice,
++        layer.td.evtdev, &mut hpet as *mut ClockEventDevice,
+         "td.evtdev bound"
+     );
+     assert!(hpet.is_periodic(), "switched to CLOCK_EVT_STATE_PERIODIC");
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:123:
+     );
+     assert!(
+         hpet.event_handler.is_some()
+-            && core::ptr::fn_addr_eq(hpet.event_handler.unwrap(), glue_a as clockevents::CeHandler),
++            && core::ptr::fn_addr_eq(
++                hpet.event_handler.unwrap(),
++                glue_a as clockevents::CeHandler
++            ),
+         "tick_set_periodic_handler bound the handler"
+     );
+-    assert!(layer.oneshot_check_clocks, "ONESHOT feature → tick_oneshot_notify");
+-    assert_eq!(AFF_CALLS.load(Ordering::SeqCst), 0, "cpu-local: no set_affinity");
++    assert!(
++        layer.oneshot_check_clocks,
++        "ONESHOT feature → tick_oneshot_notify"
++    );
++    assert_eq!(
++        AFF_CALLS.load(Ordering::SeqCst),
++        0,
++        "cpu-local: no set_affinity"
++    );
+ 
+     // ---- (2) the equality gate: a re-`tick_setup_periodic` (the
+     // `tick_oneshot_notify` → `tick_setup_periodic` shape) rebinds
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:237:
+     );
+     assert_eq!(released.count, 1, "old entered clockevents_released");
+     assert_eq!(
+-        layer.td.evtdev,
+-        &mut lapic as *mut ClockEventDevice,
++        layer.td.evtdev, &mut lapic as *mut ClockEventDevice,
+         "td.evtdev moved"
+     );
+     assert!(lapic.is_periodic());
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:245:
+     assert_eq!(PERIODIC_CALLS[1].load(Ordering::SeqCst), 1);
+-    assert_eq!(layer.next_period, EPOCH + 3 * TICK_NSEC as i64, "period untouched");
++    assert_eq!(
++        layer.next_period,
++        EPOCH + 3 * TICK_NSEC as i64,
++        "period untouched"
++    );
+ 
+     // ---- (6) a lower-rated arrival is rejected (tick_check_replacement
+     // false → out_bc, an explicit boundary in this model).
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:262:
+     );
+     assert_eq!(r, clockevents::OUT_OF_MODEL, "out_bc is loud, never silent");
+     assert_eq!(
+-        layer.td.evtdev,
+-        &mut lapic as *mut ClockEventDevice,
++        layer.td.evtdev, &mut lapic as *mut ClockEventDevice,
+         "the layer is untouched on rejection"
+     );
+ 
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:282:
+     let mut dev = ClockEventDevice::new();
+     assert!(tick_device_is_functional(&dev));
+     dev.features = clockevents::feat::DUMMY;
+-    assert!(!tick_device_is_functional(&dev), "only DUMMY is non-functional");
++    assert!(
++        !tick_device_is_functional(&dev),
++        "only DUMMY is non-functional"
++    );
+ 
+     // tick_device_uses_broadcast with no broadcast device installed.
+     let mut layer = TickLayer::default();
+Diff in /tmp/opencode/cpu-accounting-baseline/rust/kernel/time/tick/tests/tick_setup_tests.rs:298:
+     assert!(tick::cpumask_test_cpu(0, cpumask_of(0)));
+     assert!(tick::cpumask_empty(0));
+     assert_eq!(CeState::Periodic as u32, 2, "enum clock_event_state order");
+-    assert_eq!(
+-        TICK_NSEC,
+-        1_000_000,
+-        "TICK_NSEC at HZ=1000 is 1 ms in ns"
+-    );
++    assert_eq!(TICK_NSEC, 1_000_000, "TICK_NSEC at HZ=1000 is 1 ms in ns");
+ }
+ 

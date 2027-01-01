@@ -3358,7 +3358,7 @@ fn f7c_ce_set_next_event(delta: u32, dev: &mut clockevents::ClockEventDevice) ->
 /// recorded trap-era deviation).
 fn f7c_tick_handle_periodic(dev: &mut clockevents::ClockEventDevice) {
     let layer = tick::tick_layer();
-    let rc = tick::tick_handle_periodic_core(
+    let rc = tick::tick_handle_periodic_core_with_process_times(
         dev,
         0, // smp_processor_id()
         layer,
@@ -3366,6 +3366,17 @@ fn f7c_tick_handle_periodic(dev: &mut clockevents::ClockEventDevice) {
         &mut f7c_ktime_get,
         &mut f7c_valid_for_hres,
         &mut f6c_update_wall_time, // tick-common.c:99 — F.6c real leg
+        irq_user_mode(),
+        &mut |user_tick| {
+            if !task::cpu_accounting_active() {
+                return;
+            }
+            if task::account_current_process_tick(cpu_time_now(), user_tick, tick::TICK_NSEC)
+                .is_err()
+            {
+                panic_model_irq_substrate(b"cpu-accounting-tick", user_tick as u64);
+            }
+        },
         &mut f7c_ce_warn_oob,
     );
     if rc != 0 {
@@ -3387,6 +3398,24 @@ fn f7c_ktime_get() -> clockevents::Ktime {
     // SAFETY: read-only view; single boot CPU (the MB5A precedent).
     let tkd = unsafe { &*core::ptr::addr_of!(F6C_TK) };
     timekeeping::ktime_get(tkd, f6c_ticker_read())
+}
+
+/// Live monotonic scheduler-clock sample used by task CPU-time accounting.
+fn cpu_time_now() -> u64 {
+    f7c_ktime_get() as u64
+}
+
+/// `user_mode(get_irq_regs())` for the periodic tick. The assembly IRQ
+/// entry publishes its pt_regs frame through x86_irq for this handler.
+fn irq_user_mode() -> bool {
+    let regs = x86_irq::get_irq_regs();
+    if regs == 0 {
+        panic_model_irq_substrate(b"tick-user-mode", 0);
+    }
+    // SAFETY: common_interrupt installs the asm-built pt_regs frame for the
+    // duration of this handler. cs is the qword at offset 136; CPL 3 is user.
+    let cs = unsafe { (regs as *const u64).add(136 / 8).read_volatile() };
+    cs & 3 == 3
 }
 
 /// Real-time producer for initramfs inode ctime. The timekeeper is initialized
@@ -19688,8 +19717,18 @@ fn mb33_smpbringup_window(zp: usize, zonelist: &Mb9Zonelist) {
     if task::create_init_task().is_err() {
         panic_model_smpbringup();
     }
+    // Publish CPU accounting only after the task CPU map is complete. Keep
+    // the slot transitions non-reentrant with respect to the live timer IRQ.
+    let restore_irqs = f7c_irqs_enabled();
+    unsafe { f7c_cli() };
     for cpu in 0..ncpus {
         task::set_task_cpu(cpu, cpu);
+    }
+    if task::init_current_cpu_accounting(cpu_time_now()).is_err() {
+        panic_model_smpbringup();
+    }
+    if restore_irqs {
+        unsafe { f7c_sti() };
     }
 
     // --- L143: tmigr_init (timer_migration.c:2110-2162). ncpus ==
@@ -41826,9 +41865,34 @@ impl InitSyscallSink {
         timekeeping::ktime_get_with_offset(tkd, offset, f6c_ticker_read())
     }
 
-    /// Read the clock selected by `clock_gettime`. CPU-time and dynamic POSIX
-    /// clock callbacks remain explicit gaps; invalid targets fail before any
-    /// user output write.
+    /// Convert the current task's accounted CPU times to the clock selected
+    /// by `clock_gettime`. PROF uses user+system time, VIRT uses user time,
+    /// and SCHED uses total scheduler runtime.
+    fn cpu_time_timespec(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
+        let (utime, stime, sum_exec_runtime) = match task::current_cpu_times(cpu_time_now()) {
+            Ok(Some(times)) => times,
+            Ok(None) | Err(_) => return Err(-i64::from(kernel_syscall::ENOSYS)),
+        };
+        let clkid = if matches!(
+            which_clock,
+            kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID
+        ) {
+            2
+        } else {
+            which_clock & 3
+        };
+        let total = match clkid {
+            0 => utime.wrapping_add(stime),
+            1 => utime,
+            2 => sum_exec_runtime,
+            _ => return Err(-i64::from(kernel_syscall::EINVAL)),
+        };
+        Ok(timekeeping::ns_to_timespec64(total as i64))
+    }
+
+    /// Read the clock selected by `clock_gettime`. Dynamic POSIX clock
+    /// callbacks remain explicit gaps; invalid targets fail before any user
+    /// output write.
     fn clock_gettime_value(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
         // SAFETY: read-only view of the single BSP timekeeper, matching the
         // existing f7c_ktime_get reader; the init syscall is serialized.
@@ -41863,7 +41927,7 @@ impl InitSyscallSink {
                 timekeeping::ktime_get_with_offset(tkd, timekeeping::TkOffset::Tai, now),
             )),
             kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID => {
-                Err(-i64::from(kernel_syscall::ENOSYS))
+                Self::cpu_time_timespec(which_clock)
             }
             _ if which_clock < 0 && (which_clock & 7) == 3 => {
                 // CLOCKFD lookup has no POSIX clock producer in this init model.
@@ -41873,7 +41937,7 @@ impl InitSyscallSink {
                 if (which_clock & 3) == 3 || !Self::cpu_clock_target_valid(which_clock) {
                     Err(-i64::from(kernel_syscall::EINVAL))
                 } else {
-                    Err(-i64::from(kernel_syscall::ENOSYS))
+                    Self::cpu_time_timespec(which_clock)
                 }
             }
             _ => Err(-i64::from(kernel_syscall::EINVAL)),
@@ -41974,6 +42038,18 @@ impl InitSyscallSink {
         parent.can_wakeup && parent.wakeup_ws
     }
 
+    fn account_sleep_enter() {
+        if task::account_current_sleep_enter(cpu_time_now()).is_err() {
+            panic_model_netfam(b"cpu-accounting-sleep-enter", 0);
+        }
+    }
+
+    fn account_sleep_exit() {
+        if task::account_current_sleep_exit(cpu_time_now()).is_err() {
+            panic_model_netfam(b"cpu-accounting-sleep-exit", 0);
+        }
+    }
+
     /// Wait until the selected live clock reaches `deadline`. Each bounded
     /// jiffy chunk re-reads the clock, so absolute requests observe clock
     /// changes and large requests are not truncated. The init task has no
@@ -41983,8 +42059,11 @@ impl InitSyscallSink {
             return 0;
         }
         let restore_irqs = f7c_irqs_enabled();
-        // IA32_FMASK clears IF on syscall entry. Let the timer IRQ advance the
-        // live clock, then restore the entry state before returning.
+        // The wait is a descheduled task interval, not task execution time.
+        // Keep the task-slot transition non-reentrant before enabling the
+        // timer IRQ that advances the live clock.
+        unsafe { f7c_cli() };
+        Self::account_sleep_enter();
         unsafe { f7c_sti() };
         loop {
             let now = Self::clock_nanosleep_now(which_clock);
@@ -42000,10 +42079,12 @@ impl InitSyscallSink {
                 f7c_pause();
             }
         }
+        // Do not allow a nested timer tick to borrow the task slot while the
+        // resume transition is in progress. Restore the entry IF state last.
+        unsafe { f7c_cli() };
+        Self::account_sleep_exit();
         if restore_irqs {
             unsafe { f7c_sti() };
-        } else {
-            unsafe { f7c_cli() };
         }
         0
     }
@@ -43189,6 +43270,11 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         // timer IRQ advance jiffies, then restore the entry state before the
         // syscall returns (sysretq restores the user's saved RFLAGS separately).
         let restore_irqs = f7c_irqs_enabled();
+        // As in sleep_until, do not charge the descheduled wait to utime or
+        // stime. The zero-length case returned before this transition. Keep
+        // the task-slot transition non-reentrant before enabling the tick.
+        unsafe { f7c_cli() };
+        Self::account_sleep_enter();
         unsafe { f7c_sti() };
         while ticks != 0 {
             // Bound each wrap-safe interval; larger requests retain their
@@ -43201,10 +43287,10 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             }
             ticks -= chunk;
         }
+        unsafe { f7c_cli() };
+        Self::account_sleep_exit();
         if restore_irqs {
             unsafe { f7c_sti() };
-        } else {
-            unsafe { f7c_cli() };
         }
         0
     }
@@ -43872,11 +43958,17 @@ extern "C" {
 pub unsafe extern "C" fn syscall_dispatch_struct(regs: *mut [u64; 21]) {
     // SAFETY: all 21 slots are initialized by syscall_entry before the call.
     let regs = unsafe { &mut *regs };
+    if task::account_syscall_entry(cpu_time_now()).is_err() {
+        panic_model_netfam(b"cpu-accounting-entry", 0);
+    }
     // asm/ptrace.h: ax at 80, orig_ax at 120. The six arguments are
     // di, si, dx, r10, r8, r9. Preserve orig_ax for the return path.
     let nr = regs[15] as i32 as u64;
     let args = [regs[14], regs[13], regs[12], regs[7], regs[9], regs[8]];
     regs[10] = dispatch_init_syscall(nr, args) as u64;
+    if task::account_syscall_exit(cpu_time_now()).is_err() {
+        panic_model_netfam(b"cpu-accounting-exit", 0);
+    }
 }
 
 fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
@@ -44367,6 +44459,9 @@ fn exec_init_file<'a>(
         INIT_EXEC_FILE_LEN = file.len;
         INIT_EXEC_NAME_LEN = file.name_len;
         INIT_EXEC_VALID = true;
+        if task::enter_user_cpu_mode(cpu_time_now()).is_err() {
+            panic_model_netfam(b"cpu-accounting-user", 0);
+        }
         enter_user_mode(
             rsp,
             plan.entry,

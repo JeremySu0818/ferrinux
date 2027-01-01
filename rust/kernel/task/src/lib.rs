@@ -691,6 +691,20 @@ pub struct Task {
     pub(crate) rlimit_nproc_max: Option<u64>,
     /// Current task credentials, including saved and filesystem IDs.
     pub cred: Cred,
+    /// Raw tick-accounted user-mode CPU time in nanoseconds.
+    pub(crate) utime: u64,
+    /// Raw tick-accounted kernel-mode CPU time in nanoseconds.
+    pub(crate) stime: u64,
+    /// Total scheduler runtime in nanoseconds.
+    pub(crate) sum_exec_runtime: u64,
+    /// Start of the current unaccounted execution interval.
+    pub(crate) exec_start: u64,
+    /// Whether this task currently occupies a CPU.
+    pub(crate) on_cpu: bool,
+    /// Whether the current interval is user mode rather than kernel mode.
+    pub(crate) user_mode: bool,
+    /// Whether the init task has a live CPU-time accounting producer.
+    pub(crate) cpu_accounting_active: bool,
 }
 
 impl Task {
@@ -719,7 +733,91 @@ impl Task {
             // Only the separately published init task receives init_cred.
             // Other task slots fail closed until a real credential producer exists.
             cred: Cred::new(0, 0),
+            utime: 0,
+            stime: 0,
+            sum_exec_runtime: 0,
+            exec_start: 0,
+            on_cpu: false,
+            user_mode: false,
+            cpu_accounting_active: false,
         }
+    }
+
+    /// Start CPU-time accounting for the published init task. The timestamp
+    /// is the live monotonic scheduler-clock sample at task creation.
+    pub fn init_cpu_accounting(&mut self, now: u64) {
+        self.utime = 0;
+        self.stime = 0;
+        self.sum_exec_runtime = 0;
+        self.exec_start = now;
+        self.on_cpu = true;
+        self.user_mode = false;
+        self.cpu_accounting_active = true;
+    }
+
+    /// Commit the current scheduler-runtime interval, then select the next
+    /// interval's mode. Raw user/system counters change only on CPU ticks.
+    pub fn set_user_mode(&mut self, now: u64, user_mode: bool) {
+        self.account_delta(now);
+        self.user_mode = user_mode;
+    }
+
+    /// Change CPU occupancy without losing the interval being committed.
+    pub fn set_on_cpu(&mut self, now: u64, on_cpu: bool) {
+        self.account_delta(now);
+        if on_cpu {
+            self.exec_start = now;
+        }
+        self.on_cpu = on_cpu;
+    }
+
+    /// Sample raw tick-accounted user/system time and continuous scheduler
+    /// runtime. Only the latter includes the current uncommitted interval.
+    pub fn cpu_times(&self, now: u64) -> Option<(u64, u64, u64)> {
+        if !self.cpu_accounting_active {
+            return None;
+        }
+        let delta = if self.on_cpu {
+            now.wrapping_sub(self.exec_start)
+        } else {
+            0
+        };
+        Some((
+            self.utime,
+            self.stime,
+            self.sum_exec_runtime.wrapping_add(delta),
+        ))
+    }
+
+    /// Charge one periodic CPU tick. The scheduler-runtime interval is
+    /// committed first; raw user/system time changes only for a task that is
+    /// actually on a CPU. `cputime` is the pinned tick's accounted duration.
+    pub fn account_process_tick(&mut self, now: u64, user_tick: bool, cputime: u64) {
+        self.account_delta(now);
+        if !self.cpu_accounting_active || !self.on_cpu {
+            return;
+        }
+        if user_tick {
+            self.utime = self.utime.wrapping_add(cputime);
+        } else {
+            self.stime = self.stime.wrapping_add(cputime);
+        }
+    }
+
+    /// Return the most recent user/kernel mode transition. The IRQ frame is
+    /// authoritative for an individual tick; this state remains available to
+    /// scheduler consumers at non-IRQ transition boundaries.
+    pub fn user_mode(&self) -> bool {
+        self.user_mode
+    }
+
+    fn account_delta(&mut self, now: u64) {
+        if !self.cpu_accounting_active || !self.on_cpu {
+            return;
+        }
+        let delta = now.wrapping_sub(self.exec_start);
+        self.exec_start = now;
+        self.sum_exec_runtime = self.sum_exec_runtime.wrapping_add(delta);
     }
 
     pub fn user_handle(&self) -> u64 {
@@ -975,6 +1073,9 @@ static G_INIT_TASK: Slot<Task> = Slot::new(Task::new());
 // 0 = uncreated, 1 = creation claimed, 2 = published.  The creating state
 // prevents a concurrent exec reader from observing a half-initialized task.
 static G_INIT_STATE: AtomicU8 = AtomicU8::new(0);
+/// Publication gate for the separate CPU-time producer. It lets early timer
+/// ticks fail closed without borrowing a task slot that is still being booted.
+static CPU_ACCOUNTING_ACTIVE: AtomicBool = AtomicBool::new(false);
 static INIT_NPROC_RLIMIT: AtomicU64 = AtomicU64::new(0);
 static INIT_NPROC_RLIMIT_SET: AtomicBool = AtomicBool::new(false);
 
@@ -1054,9 +1155,10 @@ pub fn boot_task_pool(n: usize) {
     credential::reset_registries();
     INIT_NPROC_RLIMIT_SET.store(false, Ordering::Release);
     INIT_NPROC_RLIMIT.store(0, Ordering::Release);
-    // A new boot invalidates the separate userspace identity as well.  Publish
-    // the invalid state before reusing its storage, so no reader can retain a
-    // stale init snapshot across a pool reboot.
+    // A new boot invalidates the separate userspace identity as well. Publish
+    // both invalid states before reusing storage, so no reader can retain a
+    // stale init snapshot or CPU-time producer across a pool reboot.
+    CPU_ACCOUNTING_ACTIVE.store(false, Ordering::Release);
     G_INIT_STATE.store(INIT_UNCREATED, Ordering::Release);
     G_INIT_CPU.store(0, Ordering::Release);
     {
@@ -1173,6 +1275,85 @@ pub fn try_current() -> Result<Guard<Task>, InitTaskError> {
 /// the task alive and serialized through commit or abort.
 pub fn current_task_mut() -> Result<Guard<Task>, InitTaskError> {
     try_current()
+}
+
+/// Whether the live task CPU-time producer has been published.
+pub fn cpu_accounting_active() -> bool {
+    CPU_ACCOUNTING_ACTIVE.load(Ordering::Acquire)
+}
+
+/// Initialize CPU-time accounting for the published init task. Publication is
+/// last, so early timer ticks cannot observe a half-initialized producer.
+pub fn init_current_cpu_accounting(now: u64) -> Result<(), InitTaskError> {
+    CPU_ACCOUNTING_ACTIVE.store(false, Ordering::Release);
+    current_task_mut()?.init_cpu_accounting(now);
+    CPU_ACCOUNTING_ACTIVE.store(true, Ordering::Release);
+    Ok(())
+}
+
+/// Account a transition from kernel mode to user mode.
+pub fn enter_user_cpu_mode(now: u64) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.set_user_mode(now, true);
+    }
+    Ok(())
+}
+
+/// Account entry into the kernel syscall path.
+pub fn account_syscall_entry(now: u64) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.set_user_mode(now, false);
+    }
+    Ok(())
+}
+
+/// Account return from the kernel syscall path to user mode.
+pub fn account_syscall_exit(now: u64) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.set_user_mode(now, true);
+    }
+    Ok(())
+}
+
+/// Mark the current task descheduled when it enters a sleeping wait. The
+/// timestamp commits the kernel interval before the wall-clock wait begins.
+pub fn account_current_sleep_enter(now: u64) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.set_on_cpu(now, false);
+    }
+    Ok(())
+}
+
+/// Mark the current task running again after a sleeping wait. The next
+/// interval starts at this timestamp; time spent waiting is not task CPU time.
+pub fn account_current_sleep_exit(now: u64) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.set_on_cpu(now, true);
+    }
+    Ok(())
+}
+
+/// Charge the current task for one periodic tick, using the interrupted
+/// mode and the tick duration supplied by the tick layer. Before publication
+/// the tick is outside the producer domain and needs no task-slot borrow.
+pub fn account_current_process_tick(
+    now: u64,
+    user_tick: bool,
+    cputime: u64,
+) -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.account_process_tick(now, user_tick, cputime);
+    }
+    Ok(())
+}
+
+/// Sample the current task's user, system, and total CPU times. `None` means
+/// that no live accounting producer has been published.
+pub fn current_cpu_times(now: u64) -> Result<Option<(u64, u64, u64)>, InitTaskError> {
+    if !cpu_accounting_active() {
+        return Ok(None);
+    }
+    Ok(current_task_mut()?.cpu_times(now))
 }
 
 /// Snapshot the current task's credentials.

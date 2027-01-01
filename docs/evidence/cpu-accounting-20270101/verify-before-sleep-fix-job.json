@@ -1,0 +1,18 @@
+{
+  "id": "fc2d60a23cc5",
+  "state": "passed",
+  "started": 1798800906.1722882,
+  "head": "4f59f018515e9f9e8088e77e5e3c3adc4ec8ad2a",
+  "snapshot": "live",
+  "why": "verify the CPU accounting payload image",
+  "work": "check the immutable payload and boot image round trip",
+  "resume": "run the matched live probe on the verified image",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-accounting-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798800906.184534
+}
