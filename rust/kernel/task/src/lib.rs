@@ -630,6 +630,14 @@ pub struct RcuSpecialBits {
     pub need_mb: u8,
 }
 
+/// The three CPU clock classes sampled by POSIX CPU timers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CpuClockClass {
+    Prof,
+    Virt,
+    Sched,
+}
+
 /// The acting task's identity + RCU reader state — the
 /// task_struct subset this row pins (sched.h:951-954 field block,
 /// declaration order, plus the corpus-observed identity).
@@ -705,6 +713,14 @@ pub struct Task {
     pub(crate) user_mode: bool,
     /// Whether the init task has a live CPU-time accounting producer.
     pub(crate) cpu_accounting_active: bool,
+    /// Absolute deadline for the current CPU-time nanosleep timer.
+    pub(crate) nanosleep_deadline: u64,
+    /// CPU clock class sampled by the current nanosleep timer.
+    pub(crate) nanosleep_clock: CpuClockClass,
+    /// Whether a CPU-time nanosleep timer is armed.
+    pub(crate) nanosleep_active: bool,
+    /// Whether tick sampling has fired the current nanosleep timer.
+    pub(crate) nanosleep_fired: bool,
 }
 
 impl Task {
@@ -740,6 +756,10 @@ impl Task {
             on_cpu: false,
             user_mode: false,
             cpu_accounting_active: false,
+            nanosleep_deadline: 0,
+            nanosleep_clock: CpuClockClass::Prof,
+            nanosleep_active: false,
+            nanosleep_fired: false,
         }
     }
 
@@ -753,6 +773,10 @@ impl Task {
         self.on_cpu = true;
         self.user_mode = false;
         self.cpu_accounting_active = true;
+        self.nanosleep_deadline = 0;
+        self.nanosleep_clock = CpuClockClass::Prof;
+        self.nanosleep_active = false;
+        self.nanosleep_fired = false;
     }
 
     /// Commit the current scheduler-runtime interval, then select the next
@@ -789,19 +813,53 @@ impl Task {
         ))
     }
 
+    /// Arm a CPU-time nanosleep deadline in the selected clock class.
+    pub fn arm_cpu_nanosleep(&mut self, deadline: u64, clock: CpuClockClass) {
+        self.nanosleep_deadline = deadline;
+        self.nanosleep_clock = clock;
+        self.nanosleep_active = true;
+        self.nanosleep_fired = false;
+    }
+
+    /// Disarm and clear the current CPU-time nanosleep timer.
+    pub fn disarm_cpu_nanosleep(&mut self) {
+        self.nanosleep_deadline = 0;
+        self.nanosleep_clock = CpuClockClass::Prof;
+        self.nanosleep_active = false;
+        self.nanosleep_fired = false;
+    }
+
     /// Charge one periodic CPU tick. The scheduler-runtime interval is
     /// committed first; raw user/system time changes only for a task that is
-    /// actually on a CPU. `cputime` is the pinned tick's accounted duration.
-    pub fn account_process_tick(&mut self, now: u64, user_tick: bool, cputime: u64) {
+    /// actually on a CPU. Return whether an armed nanosleep deadline fired.
+    pub fn account_process_tick(&mut self, now: u64, user_tick: bool, cputime: u64) -> bool {
         self.account_delta(now);
-        if !self.cpu_accounting_active || !self.on_cpu {
-            return;
+        if self.cpu_accounting_active && self.on_cpu {
+            if user_tick {
+                self.utime = self.utime.wrapping_add(cputime);
+            } else {
+                self.stime = self.stime.wrapping_add(cputime);
+            }
         }
-        if user_tick {
-            self.utime = self.utime.wrapping_add(cputime);
-        } else {
-            self.stime = self.stime.wrapping_add(cputime);
+        self.check_cpu_nanosleep(now)
+    }
+
+    fn check_cpu_nanosleep(&mut self, now: u64) -> bool {
+        if !self.nanosleep_active || self.nanosleep_fired {
+            return self.nanosleep_fired;
         }
+        let Some((utime, stime, sum_exec_runtime)) = self.cpu_times(now) else {
+            return false;
+        };
+        let sample = match self.nanosleep_clock {
+            CpuClockClass::Prof => utime.wrapping_add(stime),
+            CpuClockClass::Virt => utime,
+            CpuClockClass::Sched => sum_exec_runtime,
+        };
+        if sample >= self.nanosleep_deadline {
+            self.nanosleep_fired = true;
+        }
+        self.nanosleep_fired
     }
 
     /// Return the most recent user/kernel mode transition. The IRQ frame is
@@ -1333,18 +1391,36 @@ pub fn account_current_sleep_exit(now: u64) -> Result<(), InitTaskError> {
     Ok(())
 }
 
+/// Arm the current task's CPU-time nanosleep timer after the producer is live.
+pub fn arm_current_cpu_nanosleep(deadline: u64, clock: CpuClockClass) -> Result<(), InitTaskError> {
+    if !cpu_accounting_active() {
+        return Err(InitTaskError::NotCreated);
+    }
+    current_task_mut()?.arm_cpu_nanosleep(deadline, clock);
+    Ok(())
+}
+
+/// Disarm the current task's CPU-time nanosleep timer during syscall cleanup.
+pub fn disarm_current_cpu_nanosleep() -> Result<(), InitTaskError> {
+    if cpu_accounting_active() {
+        current_task_mut()?.disarm_cpu_nanosleep();
+    }
+    Ok(())
+}
+
 /// Charge the current task for one periodic tick, using the interrupted
-/// mode and the tick duration supplied by the tick layer. Before publication
-/// the tick is outside the producer domain and needs no task-slot borrow.
+/// mode and the tick duration supplied by the tick layer. The boolean result
+/// reports whether an armed CPU-time nanosleep deadline fired. Before
+/// publication the tick is outside the producer domain and needs no borrow.
 pub fn account_current_process_tick(
     now: u64,
     user_tick: bool,
     cputime: u64,
-) -> Result<(), InitTaskError> {
-    if cpu_accounting_active() {
-        current_task_mut()?.account_process_tick(now, user_tick, cputime);
+) -> Result<bool, InitTaskError> {
+    if !cpu_accounting_active() {
+        return Ok(false);
     }
-    Ok(())
+    Ok(current_task_mut()?.account_process_tick(now, user_tick, cputime))
 }
 
 /// Sample the current task's user, system, and total CPU times. `None` means

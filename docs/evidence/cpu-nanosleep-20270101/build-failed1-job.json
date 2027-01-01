@@ -1,0 +1,18 @@
+{
+  "id": "565008f7c34c",
+  "state": "failed",
+  "started": 1798802287.959702,
+  "head": "33933ea4f566a3105454cc6ea43e10e1a3820a12",
+  "snapshot": "live",
+  "why": "build the CPU-time nanosleep producer",
+  "work": "verify immediate and blocking CPU-clock sleep behavior against the pin",
+  "resume": "run nonhanging and timeout differentials, then complete all gates",
+  "command": "cargo run --locked -p xtask -- build --milestone cpu-nanosleep-20270101 --record build-record-cpu-nanosleep-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-nanosleep-20270101/build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 1,
+  "ended": 1798802290.0378919
+}

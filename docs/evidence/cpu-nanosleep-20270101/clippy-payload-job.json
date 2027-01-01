@@ -1,0 +1,18 @@
+{
+  "id": "a075ab17bea0",
+  "state": "failed",
+  "started": 1798802531.402497,
+  "head": "33933ea4f566a3105454cc6ea43e10e1a3820a12",
+  "snapshot": "live",
+  "why": "run payload Clippy for CPU-time nanosleep",
+  "work": "compare final host lint with the clean nanosleep baseline",
+  "resume": "record diagnostics and complete review and local commit",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-nanosleep-20270101/clippy-payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798802533.430945
+}

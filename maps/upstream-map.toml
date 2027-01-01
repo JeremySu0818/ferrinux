@@ -553,10 +553,10 @@ evidence = ["docs/evidence/smp-locking/syscall-register-abi-20261231/", "docs/ev
 id = "clock-nanosleep"
 upstream = ["kernel/time/posix-timers.c:1351-1405 (common_nsleep, common_nsleep_timens, SYSCALL_DEFINE4 clock_nanosleep lookup/copy/validation order)", "kernel/time/hrtimer.c:364-378,1868-1937,2478-2522 (ktime_add_safe, clock bases, relative realtime conversion, hrtimer_nanosleep)", "kernel/time/alarmtimer.c:765-825 (alarm_timer_nsleep RTC/flags/capability and alarm clock callback)", "include/linux/time64.h:97-145 and include/linux/ktime.h:36-42,69-72 (sleep-domain validation and conversion clamps)"]
 symbols = ["clock_nanosleep", "clock_nanosleep_precheck", "timespec64_valid", "ktime_add_safe", "InitSyscallSink::clock_nanosleep", "alarm_timer_nsleep"]
-rust = ["rust/kernel/syscall/src/lib.rs", "rust/kernel/time/timekeeping/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink timespec import, live deadline loop, RTC selection and alarm path)", "rust/kernel/task/src/lib.rs (CAP_WAKE_ALARM)"]
-status = "partial-model (common realtime/monotonic/boottime/TAI and normal alarm sleeps use live clock state with pinned validation and capability ordering; process/negative CPU-time callbacks remain ENOSYS, and full alarmtimer suspend/RTC wakeup, signal remainder, time-namespace, and scheduler behavior remain open)"
+rust = ["rust/kernel/syscall/src/lib.rs", "rust/kernel/time/timekeeping/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (InitSyscallSink timespec import, live deadline loop, RTC selection and alarm path, and CPU nanosleep deadline/wait path)", "rust/kernel/task/src/lib.rs (CAP_WAKE_ALARM and CPU nanosleep deadline state)"]
+status = "partial-model (common realtime/monotonic/boottime/TAI and normal alarm sleeps use live clock state with pinned validation and capability ordering; bounded process/negative CPU-time nanosleep handles zero/expired and future single-task deadlines with tick-driven expiry. General POSIX timer creation/signal delivery, multi-thread expiry, full alarmtimer suspend/RTC wakeup, signal remainder, time-namespace, and scheduler behavior remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_POSIX_TIMERS", "CONFIG_HIGH_RES_TIMERS", "CONFIG_RTC_CLASS"]
-evidence = ["rust/kernel/syscall/tests/syscall_cells.rs", "rust/kernel/time/timekeeping/tests/timekeeping_tests.rs", "docs/evidence/timekeeping/clock-nanosleep-20270101/"]
+evidence = ["rust/kernel/syscall/tests/syscall_cells.rs", "rust/kernel/time/timekeeping/tests/timekeeping_tests.rs", "docs/evidence/timekeeping/clock-nanosleep-20270101/", "docs/evidence/cpu-nanosleep-20270101/"]
 
 [[unit]]
 id = "clock-gettime"
@@ -572,9 +572,9 @@ id = "cpu-accounting"
 upstream = ["kernel/time/posix-cpu-timers.c:57-111,194-227,358-378 (CPU clock target lookup, raw samples, and scheduler-runtime samples)", "kernel/sched/cputime.c:712-749 (tick-based account_process_tick)", "kernel/sched/core.c:5703-5744 (task_sched_runtime current interval)", "kernel/time/tick-common.c:86-103 and kernel/time/timer.c:2465-2484 (periodic update_process_times boundary)"]
 symbols = ["Task::account_process_tick", "account_current_process_tick", "current_cpu_times", "task_sched_runtime", "account_process_tick", "update_process_times", "irq_user_mode"]
 rust = ["rust/kernel/task/src/lib.rs", "rust/kernel/time/tick/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (IRQ user-mode decode, tick callback, syscall/sleep transitions, and CPU clock reads)"]
-status = "partial-model (bounded init-task raw tick user/system accounting and continuous scheduler runtime are live for clock_gettime; CPU-time sleep, the remaining update_process_times legs, tick-overlap/IRQ/steal adjustments, NOHZ, dynamic clocks, and general scheduler/SMP behavior remain open)"
+status = "partial-model (bounded init-task raw tick user/system accounting and continuous scheduler runtime are live for clock_gettime, with bounded single-task CPU nanosleep deadline handling. General POSIX timer creation/signal delivery and multi-thread expiry, the remaining update_process_times legs, tick-overlap/IRQ/steal adjustments, NOHZ, dynamic clocks, and general scheduler/SMP behavior remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_TICK_CPU_ACCOUNTING", "CONFIG_HZ_1000", "CONFIG_POSIX_TIMERS"]
-evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/"]
+evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/", "docs/evidence/cpu-nanosleep-20270101/"]
 
 [[unit]]
 id = "clock-getres"

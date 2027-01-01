@@ -73,7 +73,7 @@
 
 use core::arch::asm;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 // M-B.5a: e820 memory-map processing (rust/arch/x86/kernel/e820 — baseline-semantics
 // mirror of the arch/x86/kernel/e820.c early-boot subset; design note
@@ -3371,10 +3371,13 @@ fn f7c_tick_handle_periodic(dev: &mut clockevents::ClockEventDevice) {
             if !task::cpu_accounting_active() {
                 return;
             }
-            if task::account_current_process_tick(cpu_time_now(), user_tick, tick::TICK_NSEC)
-                .is_err()
-            {
-                panic_model_irq_substrate(b"cpu-accounting-tick", user_tick as u64);
+            match task::account_current_process_tick(cpu_time_now(), user_tick, tick::TICK_NSEC) {
+                Ok(fired) => {
+                    if fired {
+                        CPU_NANOSLEEP_FIRED.store(true, Ordering::Release);
+                    }
+                }
+                Err(_) => panic_model_irq_substrate(b"cpu-accounting-tick", user_tick as u64),
             }
         },
         &mut f7c_ce_warn_oob,
@@ -3399,6 +3402,10 @@ fn f7c_ktime_get() -> clockevents::Ktime {
     let tkd = unsafe { &*core::ptr::addr_of!(F6C_TK) };
     timekeeping::ktime_get(tkd, f6c_ticker_read())
 }
+
+/// Lock-free wakeup flag for the current init task's CPU-time nanosleep.
+/// The tick handler sets it after the task accounting sample crosses deadline.
+static CPU_NANOSLEEP_FIRED: AtomicBool = AtomicBool::new(false);
 
 /// Live monotonic scheduler-clock sample used by task CPU-time accounting.
 fn cpu_time_now() -> u64 {
@@ -41850,6 +41857,72 @@ impl InitSyscallSink {
         0
     }
 
+    /// Sleep on a validated process or negative CPU clock. Zero and already
+    /// expired requests complete immediately. A future request arms a real
+    /// CPU-deadline timer and waits for tick-driven expiry while descheduled;
+    /// it is never converted into a wall-clock or jiffies delay.
+    fn cpu_nanosleep(&mut self, which_clock: i32, flags: i32, ts: timekeeping::Timespec64) -> i64 {
+        if which_clock < 0 {
+            // The sole published task is current. Per-thread current clocks
+            // are rejected by posix_cpu_nsleep before timer creation; invalid
+            // targets and FD-shaped CPU clocks fail with EINVAL here.
+            if (which_clock & 3) == 3
+                || (which_clock & 4) != 0
+                || !Self::cpu_clock_target_valid(which_clock)
+            {
+                return -i64::from(kernel_syscall::EINVAL);
+            }
+        }
+        let now = match Self::cpu_time_sample(which_clock) {
+            Ok(now) => now,
+            Err(rc) => return rc,
+        };
+        let request = timekeeping::timespec64_to_ktime(ts);
+        if request == 0 {
+            return 0;
+        }
+        let request = request as u64;
+        let deadline = if flags & kernel_syscall::TIMER_ABSTIME != 0 {
+            request
+        } else {
+            now.wrapping_add(request)
+        };
+        if deadline == 0 || now >= deadline {
+            return 0;
+        }
+        let class = match Self::cpu_clock_class(which_clock) {
+            Ok(class) => class,
+            Err(rc) => return rc,
+        };
+        let restore_irqs = f7c_irqs_enabled();
+        unsafe { f7c_cli() };
+        CPU_NANOSLEEP_FIRED.store(false, Ordering::Release);
+        if task::arm_current_cpu_nanosleep(deadline, class).is_err() {
+            if restore_irqs {
+                unsafe { f7c_sti() };
+            }
+            return -i64::from(kernel_syscall::ENOSYS);
+        }
+        Self::account_sleep_enter();
+        // A single-task future CPU sleep has no other CPU-time producer. Keep
+        // waiting for the real timer rather than inventing a wall-clock wakeup.
+        // Signal restart and remainder handling remain separate open work.
+        unsafe { f7c_sti() };
+        while !CPU_NANOSLEEP_FIRED.load(Ordering::Acquire) {
+            f7c_pause();
+        }
+        unsafe { f7c_cli() };
+        Self::account_sleep_exit();
+        if task::disarm_current_cpu_nanosleep().is_err() {
+            panic_model_netfam(b"cpu-accounting-disarm", 0);
+        }
+        CPU_NANOSLEEP_FIRED.store(false, Ordering::Release);
+        if restore_irqs {
+            unsafe { f7c_sti() };
+        }
+        0
+    }
+
     /// Read one of the four hrtimer base clocks through the live timekeeper.
     fn clock_nanosleep_now(which_clock: i32) -> i64 {
         let offset = match which_clock {
@@ -41865,29 +41938,45 @@ impl InitSyscallSink {
         timekeeping::ktime_get_with_offset(tkd, offset, f6c_ticker_read())
     }
 
-    /// Convert the current task's accounted CPU times to the clock selected
-    /// by `clock_gettime`. PROF uses user+system time, VIRT uses user time,
-    /// and SCHED uses total scheduler runtime.
-    fn cpu_time_timespec(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
+    /// Resolve the CPU clock class using the pinned process/thread special
+    /// cases and the negative clock's low two bits.
+    fn cpu_clock_class(which_clock: i32) -> Result<task::CpuClockClass, i64> {
+        if matches!(
+            which_clock,
+            kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID
+        ) {
+            return Ok(task::CpuClockClass::Sched);
+        }
+        match which_clock & 3 {
+            0 => Ok(task::CpuClockClass::Prof),
+            1 => Ok(task::CpuClockClass::Virt),
+            2 => Ok(task::CpuClockClass::Sched),
+            _ => Err(-i64::from(kernel_syscall::EINVAL)),
+        }
+    }
+
+    /// Sample the current task in the selected CPU clock class. PROF uses
+    /// user+system time, VIRT uses user time, and SCHED uses total scheduler
+    /// runtime, exactly as the pinned CPU-clock callback.
+    fn cpu_time_sample(which_clock: i32) -> Result<u64, i64> {
+        let class = Self::cpu_clock_class(which_clock)?;
         let (utime, stime, sum_exec_runtime) = match task::current_cpu_times(cpu_time_now()) {
             Ok(Some(times)) => times,
             Ok(None) | Err(_) => return Err(-i64::from(kernel_syscall::ENOSYS)),
         };
-        let clkid = if matches!(
-            which_clock,
-            kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID
-        ) {
-            2
-        } else {
-            which_clock & 3
-        };
-        let total = match clkid {
-            0 => utime.wrapping_add(stime),
-            1 => utime,
-            2 => sum_exec_runtime,
-            _ => return Err(-i64::from(kernel_syscall::EINVAL)),
-        };
-        Ok(timekeeping::ns_to_timespec64(total as i64))
+        Ok(match class {
+            task::CpuClockClass::Prof => utime.wrapping_add(stime),
+            task::CpuClockClass::Virt => utime,
+            task::CpuClockClass::Sched => sum_exec_runtime,
+        })
+    }
+
+    /// Convert the current task's accounted CPU times to the clock selected
+    /// by `clock_gettime`.
+    fn cpu_time_timespec(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
+        Ok(timekeeping::ns_to_timespec64(
+            Self::cpu_time_sample(which_clock)? as i64,
+        ))
     }
 
     /// Read the clock selected by `clock_gettime`. Dynamic POSIX clock
@@ -43183,7 +43272,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
 
     /// `clock_nanosleep` with the pinned lookup/copy/validation order. Common
     /// and normal alarm-clock sleeps use live timekeeper reads; CPU-time
-    /// callbacks remain explicit ENOSYS gaps until their producer exists.
+    /// callbacks use the task deadline producer above.
     fn clock_nanosleep(
         &mut self,
         which_clock: i32,
@@ -43247,9 +43336,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             }
             kernel_syscall::ClockNanosleepClass::ProcessCpu
             | kernel_syscall::ClockNanosleepClass::Cpu => {
-                // The generic user copy and timespec validation above are real;
-                // no CPU-time sleep is claimed without its producer.
-                -i64::from(kernel_syscall::ENOSYS)
+                self.cpu_nanosleep(which_clock, flags, ts)
             }
         }
     }

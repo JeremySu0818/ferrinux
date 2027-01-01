@@ -1,4 +1,4 @@
-use task::Task;
+use task::{CpuClockClass, Task};
 
 const TICK: u64 = 1_000_000;
 
@@ -33,4 +33,29 @@ fn cpu_accounting_ignores_ticks_while_descheduled() {
     task.set_user_mode(300, true);
     task.account_process_tick(300, true, TICK);
     assert_eq!(task.cpu_times(350), Some((TICK, 0, 150)));
+}
+
+#[test]
+fn cpu_nanosleep_fires_at_the_cpu_deadline_and_disarms() {
+    let mut task = Task::new();
+    task.init_cpu_accounting(100);
+    task.arm_cpu_nanosleep(TICK, CpuClockClass::Virt);
+
+    assert!(!task.account_process_tick(110, false, TICK));
+    assert!(task.account_process_tick(120, true, TICK));
+
+    task.disarm_cpu_nanosleep();
+    assert!(!task.account_process_tick(130, true, TICK));
+}
+
+#[test]
+fn cpu_nanosleep_does_not_fire_while_descheduled() {
+    let mut task = Task::new();
+    task.init_cpu_accounting(100);
+    task.arm_cpu_nanosleep(TICK, CpuClockClass::Sched);
+    task.set_on_cpu(110, false);
+
+    assert!(!task.account_process_tick(1000, false, TICK));
+    task.set_on_cpu(1100, true);
+    assert!(!task.account_process_tick(1100, false, TICK));
 }

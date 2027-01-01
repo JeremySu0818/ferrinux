@@ -1,0 +1,18 @@
+{
+  "id": "953e002ee5e0",
+  "state": "passed",
+  "started": 1798802360.2512746,
+  "head": "33933ea4f566a3105454cc6ea43e10e1a3820a12",
+  "snapshot": "live",
+  "why": "verify the CPU-time nanosleep payload",
+  "work": "check the image before immediate and blocking sleep probes",
+  "resume": "run matched nonhanging and future-deadline differentials",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-nanosleep-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798802360.265433
+}

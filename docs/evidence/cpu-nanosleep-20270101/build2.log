@@ -1,0 +1,62 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/xtask build --milestone cpu-nanosleep-20270101 --record build-record-cpu-nanosleep-20270101.json`
+[xtask] assemble setup block (gcc -m16, baseline kbuild pattern): cd "/home/jeremy/ferrinux/rust/arch/x86/boot" && "gcc" "-m16" "-c" "/home/jeremy/ferrinux/rust/arch/x86/boot/setup.S" "-o" "/home/jeremy/ferrinux/build/setup.o"
+[xtask] stderr: /tmp/ccK805E2.s: Assembler messages:
+/home/jeremy/ferrinux/rust/arch/x86/boot/setup.S:1762: Warning: ignoring changed section attributes for .data
+[xtask] link setup block: "ld" "-m" "elf_i386" "-z" "noexecstack" "-T" "/home/jeremy/ferrinux/rust/arch/x86/boot/setup.ld" "-o" "/home/jeremy/ferrinux/build/setup.elf" "/home/jeremy/ferrinux/build/setup.o"
+[xtask] stderr: /usr/bin/ld: warning: /home/jeremy/ferrinux/build/setup.elf has a LOAD segment with RWX permissions
+[xtask] objcopy setup block -> raw binary: "objcopy" "-O" "binary" "/home/jeremy/ferrinux/build/setup.elf" "/home/jeremy/ferrinux/build/setup.bin"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+[xtask] nm /home/jeremy/ferrinux/build/setup.elf: "nm" "/home/jeremy/ferrinux/build/setup.elf"
+   Compiling kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:107:17
+    |
+107 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:33013:26
+      |
+33013 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:41099:5
+      |
+41097 |     run_init();
+      |     ---------- any code following this expression is unreachable
+41098 |     // Unreachable: run_init diverges into user mode.
+41099 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43339:17
+      |
+43339 |                 Self::cpu_nanosleep(which_clock, flags, ts)
+      |                 ^^^^^^^^^^^^^^^^^^^ ----------- argument #1 of type `&mut InitSyscallSink` is missing
+      |
+note: method defined here
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:41864:8
+      |
+41864 |     fn cpu_nanosleep(&mut self, which_clock: i32, flags: i32, ts: timekeeping::Timespec64) -> i64 {
+      |        ^^^^^^^^^^^^^ ---------
+help: provide the argument
+      |
+43339 -                 Self::cpu_nanosleep(which_clock, flags, ts)
+43339 +                 Self::cpu_nanosleep(/* &mut InitSyscallSink */, flags, which_clock, ts)
+      |
+
+For more information about this error, try `rustc --explain E0061`.
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 3 warnings
+error: could not compile `kernel-x86-64` (bin "ferrinux-x86-64") due to 1 previous error; 3 warnings emitted
+[xtask] payload build FAILED

@@ -8,11 +8,13 @@ IRQ frame's user mode and does not charge descheduled sleep waits.
 
 Evidence: `docs/evidence/cpu-accounting-20270101/README.md` and
 `differential.txt`, including matched reference/Rust probes and preserved
-counterexamples.
+counterexamples. Bounded CPU-time nanosleep is covered separately in
+`live-cpu-nanosleep.md`.
 
-Still open: process/thread and negative CPU-clock `clock_nanosleep`, POSIX CPU
-timer expiry, the rest of `update_process_times` (local timers, RCU, scheduler,
-and POSIX CPU timers), tick-overlap/IRQ/steal adjustments, NOHZ, dynamic POSIX
-clocks, general task groups, migration/hotplug, and SMP. The `task`, `dispatch`,
-and `smp` dependency rows remain `recheck`; this is not a full timekeeping,
+Still open: general POSIX CPU timer creation and signal delivery,
+multi-thread/process-group expiry, signal restart and remainder handling, the
+rest of `update_process_times` (local timers, RCU, scheduler, and POSIX CPU
+timers), tick-overlap/IRQ/steal adjustments, NOHZ, dynamic POSIX clocks,
+general task groups, migration/hotplug, and SMP. The `task`, `dispatch`, and
+`smp` dependency rows remain `recheck`; this is not a full timekeeping,
 scheduler, or Ferrinux completion claim.

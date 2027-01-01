@@ -1,0 +1,18 @@
+{
+  "id": "ac91ed8c9595",
+  "state": "passed",
+  "started": 1798802422.460974,
+  "head": "33933ea4f566a3105454cc6ea43e10e1a3820a12",
+  "snapshot": "live",
+  "why": "run the full release workspace for CPU-time nanosleep",
+  "work": "compare release and debug timer and accounting behavior",
+  "resume": "inspect counts and run the final Q35 matrix",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-nanosleep-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798802490.3700855
+}

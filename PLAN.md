@@ -45,12 +45,11 @@ busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
 
-CPU-time accounting is implemented on image `0e58b9ae…`: raw tick user/system
-and continuous scheduler runtime, live `clock_gettime` CPU reads, and sleep-safe
-accounting. Debug/release workspaces passed 2694/0; final Q35 job `e97a5e1d…`
-passed 20/20. CPU-time sleep, full `update_process_times`, dynamic clocks,
-general scheduler/SMP, and `smp`/`dispatch` remain open. Evidence:
-`docs/evidence/cpu-accounting-20270101/`.
+CPU-time accounting/nanosleep passed workspaces 2694/0 and 2696/0 and Q35
+20/20 on `0e58b9ae…`/`7ae2a407…` (jobs `e97a5e1d…`/`86d277d7…`).
+General POSIX timers/signals, full `update_process_times`, dynamic clocks,
+scheduler/SMP, and `smp`/`dispatch` remain open. Evidence:
+`docs/evidence/cpu-accounting-20270101/` and `docs/evidence/cpu-nanosleep-20270101/`.
 
 ## Dependency closure
 

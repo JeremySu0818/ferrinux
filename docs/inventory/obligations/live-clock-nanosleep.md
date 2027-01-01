@@ -11,10 +11,11 @@ capability-denial probe also matches the pin.
 Evidence: `docs/evidence/timekeeping/clock-nanosleep-20270101/README.md` and
 `differential-final.txt`.
 
-Still open: real process/negative CPU-time task and timer producers (valid
-sleep and `clock_gettime` requests remain `-ENOSYS`, and the reference
-`PROCESS_1MS` probe timed out),
-full alarmtimer queue/RTC suspend wakeup behavior, absolute-future and signal
-remainder coverage, time namespaces, and general scheduler/SMP parity. The
-`dispatch`, `task`, and `smp` dependency rows remain `recheck`; this is not a
-full `clock_nanosleep` or Ferrinux completion claim.
+Bounded process/negative CPU-time nanosleep is covered separately in
+`live-cpu-nanosleep.md`, including immediate success and the intentional
+single-task future timeout. Still open: general POSIX CPU timer creation and
+signal delivery, multi-thread/process-group expiry, signal restart and
+remainder handling, full alarmtimer queue/RTC suspend wakeup behavior,
+time namespaces, and general scheduler/SMP parity. The `dispatch`, `task`, and
+`smp` dependency rows remain `recheck`; this is not a full `clock_nanosleep` or
+Ferrinux completion claim.

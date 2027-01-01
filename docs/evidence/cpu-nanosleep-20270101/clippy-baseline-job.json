@@ -1,0 +1,18 @@
+{
+  "id": "f031254e7fe0",
+  "state": "failed",
+  "started": 1798802534.9756923,
+  "head": "33933ea4f566a3105454cc6ea43e10e1a3820a12",
+  "snapshot": "live",
+  "why": "run clean-baseline payload Clippy for CPU-time nanosleep",
+  "work": "identify the same host no-std and pre-existing payload diagnostics",
+  "resume": "compare with the candidate and preserve failed host checks",
+  "command": "bash -c 'cd /tmp/opencode/cpu-nanosleep-baseline/rust && CARGO_BUILD_JOBS=24 CARGO_TARGET_DIR=/tmp/opencode/cpu-nanosleep-baseline-target cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/cpu-nanosleep-20270101/clippy-baseline.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 101,
+  "ended": 1798802537.1236017
+}

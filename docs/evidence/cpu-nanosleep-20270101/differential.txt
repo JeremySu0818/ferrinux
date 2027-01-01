@@ -1,0 +1,30 @@
+CPU-time nanosleep differential — 2027-01-01
+
+Reference image: eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d
+Rust image:      7ae2a4077c8fddf67332a1ae7d3c7156646e71d51df0d9d5ed09930ee6b8ebbc
+Pin: d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+
+Immediate/error-order probe (identical initramfs
+8b377276e4cd851de5f152959cb78f70d925aed814660a30c4a764175ed1a16d)
+  All 38 return-code fields MATCH. This includes PROCESS_ZERO=0,
+  PROCESS_BAD_FLAG=0, PROCESS_ABS_EPOCH=0, valid negative PROF/VIRT/SCHED
+  process clocks, PID1 process clocks, null/faulting outputs, invalid
+  timespecs, bad PIDs, and per-thread current-clock -EINVAL results. The
+  previous Rust -ENOSYS results for zero and bad-flag zero requests are no
+  longer present. Raw logs: immediate-reference.log and immediate-rust.log.
+
+Future-deadline probe (identical initramfs
+4633945be8e3b0b9995c7365234a35edf3467631c3da5ff4fa9ee3e67c590e8e)
+  Both reference and Rust print CPU_NANOSLEEP_FUTURE:start and then remain in
+  the PROCESS_1MS request until the runner's 10 s timeout. Neither prints
+  CPU_NANOSLEEP_FUTURE:returned, PROCESS_1MS_RC, a completion marker, or a
+  panic. This matches the pinned single-task behavior: the task is
+  descheduled and its own CPU-time deadline does not advance. No wall-clock or
+  jiffies substitute is used. Raw logs and metadata: future-reference.log and
+  future-rust.log.
+
+Open fields are not counted as passes: general POSIX CPU timer creation and
+signal delivery, multi-thread/process-group expiry, signal restart and
+remainder handling, full scheduler context switching, and SMP remain open.
+The host tick-expiry regressions cover deadline firing and disarm, but do not
+claim those unimplemented userspace timer families or full Ferrinux acceptance.
