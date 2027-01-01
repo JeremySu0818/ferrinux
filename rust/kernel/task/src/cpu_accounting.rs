@@ -59,6 +59,11 @@ pub(crate) struct CpuAccounting {
     stime: AtomicU64,
     sum_exec_runtime: AtomicU64,
     exec_start: AtomicU64,
+    /// `exec_start - sum_exec_runtime` for the active on-CPU interval. It
+    /// remains constant while the task stays on-CPU, so concurrent readers and
+    /// IRQ ticks compute `sum_exec_runtime.max(now.saturating_sub(bias))`
+    /// without double-counting, backwards jumps, or unsigned wraparound.
+    runtime_bias: AtomicU64,
     flags: AtomicU32,
     nanosleep_deadline: AtomicU64,
     nanosleep_state: AtomicU64,
@@ -71,6 +76,7 @@ impl CpuAccounting {
             stime: AtomicU64::new(0),
             sum_exec_runtime: AtomicU64::new(0),
             exec_start: AtomicU64::new(0),
+            runtime_bias: AtomicU64::new(0),
             flags: AtomicU32::new(0),
             nanosleep_deadline: AtomicU64::new(0),
             nanosleep_state: AtomicU64::new(0),
@@ -101,18 +107,23 @@ impl CpuAccounting {
         if !self.active() {
             return None;
         }
-        let delta = if self.on_cpu() {
-            now.wrapping_sub(self.exec_start.load(Ordering::Acquire))
-        } else {
-            0
-        };
-        Some((
-            self.utime.load(Ordering::Acquire),
-            self.stime.load(Ordering::Acquire),
-            self.sum_exec_runtime
-                .load(Ordering::Acquire)
-                .wrapping_add(delta),
-        ))
+        loop {
+            let on_cpu = self.on_cpu();
+            let bias = self.runtime_bias.load(Ordering::Acquire);
+            let sum = self.sum_exec_runtime.load(Ordering::Acquire);
+            let utime = self.utime.load(Ordering::Acquire);
+            let stime = self.stime.load(Ordering::Acquire);
+            let bias_after = self.runtime_bias.load(Ordering::Acquire);
+            let on_cpu_after = self.on_cpu();
+            if on_cpu == on_cpu_after && bias == bias_after {
+                let total = if on_cpu {
+                    sum.max(now.saturating_sub(bias))
+                } else {
+                    sum
+                };
+                return Some((utime, stime, total));
+            }
+        }
     }
 
     pub(crate) fn cpu_times(&self, now: u64) -> Option<(u64, u64, u64)> {
@@ -120,45 +131,40 @@ impl CpuAccounting {
     }
 
     pub(crate) fn reset(&self) {
+        self.flags.store(0, Ordering::Release);
         self.utime.store(0, Ordering::Release);
         self.stime.store(0, Ordering::Release);
         self.sum_exec_runtime.store(0, Ordering::Release);
         self.exec_start.store(0, Ordering::Release);
-        self.flags.store(0, Ordering::Release);
+        self.runtime_bias.store(0, Ordering::Release);
         self.nanosleep_deadline.store(0, Ordering::Release);
         self.nanosleep_state.store(0, Ordering::Release);
     }
 
     pub(crate) fn init(&self, now: u64) {
+        self.flags.store(0, Ordering::Release);
         self.utime.store(0, Ordering::Release);
         self.stime.store(0, Ordering::Release);
         self.sum_exec_runtime.store(0, Ordering::Release);
         self.exec_start.store(now, Ordering::Release);
-        self.flags
-            .store(ON_CPU | ACCOUNTING_ACTIVE, Ordering::Release);
+        self.runtime_bias.store(now, Ordering::Release);
         self.nanosleep_deadline.store(0, Ordering::Release);
         self.nanosleep_state.store(0, Ordering::Release);
+        self.flags
+            .store(ON_CPU | ACCOUNTING_ACTIVE, Ordering::Release);
     }
 
     fn account_delta(&self, now: u64) {
         if !self.active() || !self.on_cpu() {
             return;
         }
-        loop {
-            let start = self.exec_start.load(Ordering::Acquire);
-            if now <= start {
-                return;
-            }
-            let delta = now - start;
-            if self
-                .exec_start
-                .compare_exchange(start, now, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                self.sum_exec_runtime.fetch_add(delta, Ordering::Release);
-                return;
-            }
+        let bias = self.runtime_bias.load(Ordering::Acquire);
+        if !self.on_cpu() {
+            return;
         }
+        let target = now.saturating_sub(bias);
+        self.sum_exec_runtime.fetch_max(target, Ordering::AcqRel);
+        self.exec_start.fetch_max(now, Ordering::AcqRel);
     }
 
     pub(crate) fn set_user_mode(&self, now: u64, user_mode: bool) {
@@ -167,11 +173,23 @@ impl CpuAccounting {
     }
 
     pub(crate) fn set_on_cpu(&self, now: u64, on_cpu: bool) {
-        self.account_delta(now);
-        if on_cpu {
-            self.exec_start.fetch_max(now, Ordering::AcqRel);
+        if !self.active() {
+            return;
         }
-        self.set_flag(ON_CPU, on_cpu);
+        if !on_cpu {
+            self.account_delta(now);
+            self.set_flag(ON_CPU, false);
+            return;
+        }
+        if self.on_cpu() {
+            self.account_delta(now);
+            return;
+        }
+        let resume = self.exec_start.fetch_max(now, Ordering::AcqRel).max(now);
+        let sum = self.sum_exec_runtime.load(Ordering::Acquire);
+        self.runtime_bias
+            .store(resume.saturating_sub(sum), Ordering::Release);
+        self.set_flag(ON_CPU, true);
     }
 
     pub(crate) fn user_mode(&self) -> bool {

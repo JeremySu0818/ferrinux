@@ -571,10 +571,10 @@ evidence = ["rust/kernel/syscall/tests/syscall_cells.rs", "rust/kernel/time/time
 id = "cpu-accounting"
 upstream = ["kernel/time/posix-cpu-timers.c:57-111,194-227,358-378 (CPU clock target lookup, raw samples, and scheduler-runtime samples)", "kernel/sched/cputime.c:712-749 (tick-based account_process_tick)", "kernel/sched/core.c:5703-5744 (task_sched_runtime current interval)", "kernel/time/tick-common.c:86-103 and kernel/time/timer.c:2465-2484 (periodic update_process_times boundary)"]
 symbols = ["Task::account_process_tick", "account_current_process_tick", "current_cpu_times", "task_sched_runtime", "account_process_tick", "update_process_times", "irq_user_mode"]
-rust = ["rust/kernel/task/src/lib.rs", "rust/kernel/time/tick/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (IRQ user-mode decode, tick callback, syscall/sleep transitions, and CPU clock reads)"]
+rust = ["rust/kernel/task/src/lib.rs", "rust/kernel/task/src/cpu_accounting.rs", "rust/kernel/time/tick/src/lib.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (IRQ user-mode decode, tick callback, syscall/sleep transitions, and CPU clock reads)"]
 status = "partial-model (bounded init-task raw tick user/system accounting and continuous scheduler runtime are live for clock_gettime, with bounded single-task CPU nanosleep deadline handling. General POSIX timer creation/signal delivery and multi-thread expiry, the remaining update_process_times legs, tick-overlap/IRQ/steal adjustments, NOHZ, dynamic clocks, and general scheduler/SMP behavior remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_TICK_CPU_ACCOUNTING", "CONFIG_HZ_1000", "CONFIG_POSIX_TIMERS"]
-evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/", "docs/evidence/cpu-nanosleep-20270101/", "docs/evidence/posix-none-timers-20270101/"]
+evidence = ["rust/kernel/task/tests/cpu_accounting_tests.rs", "rust/kernel/time/tick/tests/process_time_tests.rs", "docs/evidence/cpu-accounting-20270101/", "docs/evidence/cpu-nanosleep-20270101/", "docs/evidence/posix-none-timers-20270101/", "docs/evidence/smp-locking/cpu-accounting-monotonic/"]
 
 [[unit]]
 id = "posix-none-timers"

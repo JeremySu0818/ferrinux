@@ -74,3 +74,68 @@ fn tick_during_current_task_guard_does_not_reborrow_the_slot() {
         "the IRQ tick must commit without waiting for the syscall guard"
     );
 }
+
+#[test]
+fn stale_timestamp_after_tick_or_wakeup_never_wraps_cpu_time() {
+    let task = Task::new();
+    task.init_cpu_accounting(100);
+    task.set_on_cpu(120, false);
+    task.set_on_cpu(200, true);
+
+    // Reader sampled `now = 150` before the wakeup/tick moved `exec_start` to 200.
+    // Pinned Linux ignores non-positive deltas; wrapping subtraction would turn
+    // this into ~584 years (u64::MAX - 29).
+    assert_eq!(task.cpu_times(150), Some((0, 0, 20)));
+
+    // Same invariant when a tick advances `exec_start` past the caller's sample.
+    task.account_process_tick(260, false, TICK);
+    assert_eq!(task.cpu_times(210), Some((0, TICK, 80)));
+    assert_eq!(task.cpu_times(260), Some((0, TICK, 80)));
+    assert_eq!(task.cpu_times(300), Some((0, TICK, 120)));
+
+    // Redundant on-CPU transition preserves accumulated runtime and continuity.
+    task.set_on_cpu(320, true);
+    assert_eq!(task.cpu_times(350), Some((0, TICK, 170)));
+}
+
+#[test]
+fn concurrent_tick_and_cpu_times_reads_remain_monotonic_and_bounded() {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::Arc;
+
+    let task = Arc::new(Task::new());
+    task.init_cpu_accounting(1_000);
+    let clock = Arc::new(AtomicU64::new(1_000));
+    let done = Arc::new(AtomicBool::new(false));
+
+    let writer_task = Arc::clone(&task);
+    let writer_clock = Arc::clone(&clock);
+    let writer_done = Arc::clone(&done);
+    let writer = std::thread::spawn(move || {
+        for _ in 0..20_000 {
+            let now = writer_clock.fetch_add(10, Ordering::AcqRel) + 10;
+            writer_task.account_process_tick(now, false, 1);
+        }
+        writer_done.store(true, Ordering::Release);
+    });
+
+    let mut prev_sched = 0u64;
+    while !done.load(Ordering::Acquire) {
+        let now = clock.load(Ordering::Acquire);
+        let (_, _, sched) = task.cpu_times(now).unwrap();
+        let max_possible = clock.load(Ordering::Acquire).saturating_sub(1_000);
+        assert!(
+            sched >= prev_sched,
+            "scheduler CPU time went backwards: {sched} < {prev_sched}"
+        );
+        assert!(
+            sched <= max_possible,
+            "scheduler CPU time exceeded elapsed monotonic time (double-counted or wrapped): {sched} > {max_possible}"
+        );
+        prev_sched = sched;
+    }
+
+    writer.join().unwrap();
+    let final_now = clock.load(Ordering::Acquire);
+    assert_eq!(task.cpu_times(final_now).unwrap().2, final_now - 1_000);
+}
