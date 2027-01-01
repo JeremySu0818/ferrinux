@@ -1,0 +1,23 @@
+{
+  "id": "e9b704b7c455",
+  "state": "passed",
+  "started": 1798824355.901559,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup image verification",
+  "work": "Verify the immutable formatted SMP cleanup payload image and header layout",
+  "resume": "Inspect verify exit and raw header output, then preserve the image for the fresh full boot matrix",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify /tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin",
+  "log": "/tmp/opencode/smp-defer-cleanup-payload-verify.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3567207,
+  "exit": 0,
+  "ended": 1798824355.9162247,
+  "delivered_at": 1798824356.1008804
+}

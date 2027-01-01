@@ -1,0 +1,10 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/smp_defer_ownership.rs (target/release/deps/smp_defer_ownership-5d8db6993446cbbe)
+
+running 3 tests
+test failed_owner_cannot_leave_a_claim_for_the_next_delivery ... ok
+test sheaf_finish_requires_a_claimed_entry ... ok
+test object_finish_requires_a_claimed_entry ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

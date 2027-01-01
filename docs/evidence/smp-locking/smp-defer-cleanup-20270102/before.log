@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/slub-ba04f4fecbc3f0a9)
+
+running 1 test
+
+thread 'shared::tests::delivery_cleanup_excludes_writer_until_irq_restore' (3508193) panicked at mm/slub/src/shared.rs:1356:9:
+a whole-state writer entered between IRQ cleanup phases
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test shared::tests::delivery_cleanup_excludes_writer_until_irq_restore ... FAILED
+
+failures:
+
+failures:
+    shared::tests::delivery_cleanup_excludes_writer_until_irq_restore
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --lib`

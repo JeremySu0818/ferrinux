@@ -1,0 +1,23 @@
+{
+  "id": "78ffaf8245ca",
+  "state": "passed",
+  "started": 1798824514.4512973,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "Focused formatted-image 2048 MiB reproduction",
+  "work": "Reproduce the formatted image's 2048 MiB early-boot stall with QEMU exception and reset logging",
+  "resume": "Inspect focused exit, raw serial log, QEMU debug log, and image hash; keep the full matrix gate open",
+  "command": "sh /tmp/opencode/run_smp_defer_focused_2048.sh",
+  "log": "/tmp/opencode/smp-defer-focused-2048.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3570497,
+  "exit": 0,
+  "ended": 1798824516.4071531,
+  "delivered_at": 1798824516.5931244
+}

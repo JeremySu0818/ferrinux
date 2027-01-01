@@ -1,0 +1,23 @@
+{
+  "id": "1e8bcb7a2b37",
+  "state": "passed",
+  "started": 1798825105.8309555,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup full matrix with temporary QEMU logs",
+  "work": "Rerun all 20 boot checks on the same immutable image with QEMU logs under /tmp/opencode",
+  "resume": "Inspect every comparison, attempt, raw log, metadata hash, completion sentinel, log path, and tested image/source identity before acknowledgement",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh smp-defer-cleanup-20270102-retry3 /tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin",
+  "log": "/tmp/opencode/smp-defer-cleanup-matrix-retry3.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3589661,
+  "exit": 0,
+  "ended": 1798825120.8594627,
+  "delivered_at": 1798825121.0084987
+}

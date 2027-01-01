@@ -302,13 +302,18 @@ struct DeliveryCleanup<'a, 'b> {
     cpu: usize,
     saved_irq: bool,
     rearm: bool,
+    #[cfg(test)]
+    before_restore: Option<&'a dyn Fn(&SharedSlub<'b>)>,
 }
 
 #[allow(unsafe_code)]
 impl Drop for DeliveryCleanup<'_, '_> {
     fn drop(&mut self) {
+        // Keep whole-state mutation excluded through both cleanup phases. The
+        // active delivery owner alone does not stop a whole-state writer from
+        // intervening between IRQ-work completion and IRQ restoration.
+        let _guard = self.shared.read_guard();
         {
-            let _guard = self.shared.read_guard();
             // SAFETY: `_guard` excludes whole-state mutation; the queue's own
             // lock and atomic IRQ work protect completion and re-arming.
             let state = unsafe { &*self.shared.state.get() };
@@ -319,14 +324,13 @@ impl Drop for DeliveryCleanup<'_, '_> {
             // owner until the IRQ state has been restored.
             state.deferred[self.cpu].finish_irq_work();
         }
-        // Restore the atomic per-CPU IRQ word and release the delivery owner
-        // in one read-guard scope.  The active owner prevents a new election
-        // between those two operations; whole-state/model mutation remains
-        // separately write-guarded.
+        #[cfg(test)]
+        if let Some(hook) = self.before_restore {
+            hook(self.shared);
+        }
         {
-            let _guard = self.shared.read_guard();
-            // SAFETY: `_guard` excludes whole-state mutation while the active
-            // owner restores IRQ state and is then released.
+            // SAFETY: the same `_guard` excludes whole-state mutation while
+            // the active owner restores IRQ state and is then released.
             let state = unsafe { &*self.shared.state.get() };
             state.cpus[self.cpu].restore_interrupts_enabled(self.saved_irq);
             state.deferred[self.cpu].release_delivery();
@@ -988,6 +992,8 @@ impl<'a> SharedSlub<'a> {
             cpu,
             saved_irq,
             rearm: true,
+            #[cfg(test)]
+            before_restore: None,
         };
         {
             let _guard = self.read_guard();
@@ -1146,6 +1152,7 @@ mod tests {
     use super::*;
     use crate::lock::UNLOCKED_OWNER;
     use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::{boxed::Box, vec};
 
     #[test]
     fn shared_contention_restores_only_the_attempted_level() {
@@ -1268,5 +1275,78 @@ mod tests {
             .recv_timeout(Duration::from_secs(1))
             .unwrap();
         reader.join().unwrap();
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn delivery_cleanup_excludes_writer_until_irq_restore() {
+        fn page_window() -> buddy::PageData<'static> {
+            buddy::PageData::new(0, Box::leak(vec![0u8; 16 << 20].into_boxed_slice()))
+        }
+
+        fn sparse_backing(memory: &memblock::RegionList) -> buddy::SectionTable<'static> {
+            let roots = Box::leak(vec![0u64; buddy::NR_SECTION_ROOTS].into_boxed_slice());
+            let memmaps = Box::leak(vec![buddy::MemmapSpan::ZERO; 64].into_boxed_slice());
+            let mut alloc = |size: u64, align: u64, _min: u64| -> u64 {
+                assert!(align.is_power_of_two());
+                let len = usize::try_from(size.checked_add(align - 1).unwrap()).unwrap();
+                let backing = Box::leak(vec![0u8; len].into_boxed_slice());
+                (backing.as_mut_ptr() as u64).next_multiple_of(align)
+            };
+            let mut table = buddy::SectionTable::new(roots, memmaps);
+            table.memblocks_present(memory, &mut alloc).unwrap();
+            table.sparse_init(memory, &mut alloc).unwrap();
+            table
+        }
+
+        fn model() -> buddy::BuddyObjModel<'static> {
+            let mut memory = memblock::RegionList::new();
+            memory.add(0, 16 << 20).unwrap();
+            let spans = buddy::zone_spans(&memory, 0x1000);
+            let arena = buddy::PageArena::new(sparse_backing(&memory));
+            let mut model =
+                buddy::BuddyObjModel::new(0x3000_0000_0000, arena, page_window(), &spans, false);
+            model.memmap_init(&memory, 0x1000).unwrap();
+            model
+                .memmap_init_reserved_pages(&memblock::RegionList::new(), 0x1000)
+                .unwrap();
+            model
+        }
+
+        let shared = SharedSlub::new(crate::sheaf::SlubState::new(), model());
+        shared.defer_free_on_cpu(0, 0, 0xdead).unwrap();
+        {
+            let _guard = shared.read_guard();
+            let state = unsafe { &*shared.state.get() };
+            assert!(state.deferred[0].begin_delivery());
+            assert!(state.cpus[0].replace_interrupts_enabled(false));
+        }
+
+        let intervened = core::sync::atomic::AtomicBool::new(false);
+        let hook = |shared: &SharedSlub<'_>| {
+            // The old cleanup drops its read guard here. A writer can then
+            // acquire the whole-state lock before IRQ restoration. With one
+            // guard held across cleanup, this handoff remains excluded.
+            if shared.lock.state.load(Ordering::Acquire) != 0 {
+                return;
+            }
+            let _guard = shared.guard();
+            let state = unsafe { &*shared.state.get() };
+            intervened.store(!state.cpus[0].interrupts_enabled(), Ordering::SeqCst);
+        };
+        let cleanup = DeliveryCleanup {
+            shared: &shared,
+            cpu: 0,
+            saved_irq: true,
+            rearm: true,
+            before_restore: Some(&hook),
+        };
+        drop(cleanup);
+
+        assert!(
+            !intervened.load(Ordering::SeqCst),
+            "a whole-state writer entered between IRQ cleanup phases"
+        );
+        assert!(shared.interrupts_enabled_on_cpu(0).unwrap());
     }
 }

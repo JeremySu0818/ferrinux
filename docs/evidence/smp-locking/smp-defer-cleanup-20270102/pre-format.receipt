@@ -1,0 +1,6 @@
+snapshot=941cd80fc510e1389bbce4ebe43d19c78d080c9f27adbe25464d75ac7274308c
+current_formatted_snapshot=03d452f2082ecbfea5fcb5086b743ef30a2bb94d3d1d27430525ef295a62168a
+debug_exercise=a31bad699e1d passed on the pre-format snapshot; invalidated for the formatted candidate
+release_workspace=4c0193a17f04 exited 90 because tested inputs changed during the run
+release_raw_tests=442 result lines, 2759 passed, 0 failed, Exit 0 on the pre-format snapshot
+status=preserved invalidated evidence; fresh formatted workspace and SLUB gates are required

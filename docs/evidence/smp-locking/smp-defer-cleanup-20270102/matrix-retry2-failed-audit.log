@@ -1,0 +1,63 @@
+reg-256: completion=True raw_sha256=d2e75bbbbd07d634c467d4bec0c4b25dc6acb29c601d9f49a6b706d20d385ec8 original=byte-identical
+cmp-reg-256.txt: replay_rc=0 verdict=DIFF-PASS
+flag-256: completion=True raw_sha256=6c35fbd5cdda56e3f7f70cfc9956fbecb7ef547909187f961080c8e6f318377c original=byte-identical
+cmp-flag-256-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-512: completion=False raw_sha256=c0157fe414a43f4ce995a1b0ab0f111edef38e36430a25b1b3c2de4096d68eb6 original=byte-identical
+cmp-reg-512.txt: replay_rc=1 verdict=DIFF-FAIL
+    FAIL replacement: no cmdline line found (raw or protocol form)
+    FAIL replacement: no 'e820 entries=' line found
+    FAIL counts: golden mem lines=9 replacement entries=0
+    FAIL gaps: golden=[(655360, 983039), (536870912, 2952790015), (3221225472, 4275159039), (4275175424, 4294705151), (4294967296, 1086626725887)] replacement=[]
+  VERDICT: DIFF-FAIL
+flag-512: completion=False raw_sha256=259f10540b5967dc234819e743058bdf95f7f72fb7836ce34a53bd7b2968b58c original=byte-identical
+cmp-flag-512-check_meminfo.txt: replay_rc=1 verdict=DIFF-FAIL
+    FAIL replacement RAMDISK: line not found
+    FAIL replacement Memory:: line not found
+    FAIL e820: no System RAM entries parsed
+  VERDICT: DIFF-FAIL (3 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-512-check_zonemap.txt: replay_rc=1 verdict=DIFF-FAIL
+    FAIL replacement emission absent: last_pfn=0 numa=0 zone=0 zonelist=0
+    FAIL last_pfn sequence:
+    FAIL NUMA fallback sequence:
+    FAIL zone cluster block:
+    FAIL zonelist window sequence:
+  VERDICT DIFF-FAIL (emission-absent, last_pfn sequence, NUMA fallback sequence, zone cluster block, zonelist window sequence)
+cmp-flag-512-check_rcu_window.txt: replay_rc=1 verdict=DIFF-FAIL
+  FAIL [3] replacement: window delimiters not exactly one each in order (SLUB at [], Memory at [])
+  FAIL [17] replacement: era-1 pair missing/dup/out-of-order (cal 0, det 0)
+  FAIL [18] replacement: Detected anchor count 0
+  VERDICT: DIFF-FAIL (3 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-smp-defer-cleanup-20270102-retry2/logs/flag-512.log])
+cmp-flag-512-check_cmdline_logbuf.txt: replay_rc=1 verdict=DIFF-FAIL
+  FAIL [1] replacement: expected exactly 1 command-line echo, found 0
+  FAIL [2] replacement: expected exactly 1 log-buffer stats line, found 0
+  FAIL [3] replacement: expected exactly 1 setup_percpu announce, found 0
+  VERDICT: DIFF-FAIL (3 hard-check failure(s); [/home/jeremy/ferrinux/tests/golden/reference-m512-boot.log | /tmp/opencode/matrix-smp-defer-cleanup-20270102-retry2/logs/flag-512.log])
+reg-2048: completion=True raw_sha256=bf6dfc14fab909381ccc3788d6aa9ee693128953691456299883ea893de9f171 original=byte-identical
+cmp-reg-2048.txt: replay_rc=0 verdict=DIFF-PASS
+flag-2048: completion=True raw_sha256=194c3495e67c7cea64f3b7f3fc7177e5766b694deb1326e619243b0c4422a63a original=byte-identical
+cmp-flag-2048-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-4096: completion=True raw_sha256=498a82b5337440e812275fa83744aa6543e761b908b25c0901e796e07692f893 original=byte-identical
+cmp-reg-4096.txt: replay_rc=0 verdict=DIFF-PASS
+flag-4096: completion=True raw_sha256=23a8f0e806b1108c7ab4028b26e1c776494e640f6152eaf0732d416311a3f3bc original=byte-identical
+cmp-flag-4096-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+attempts:
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=no-completion-sentinel
+flag512 attempts=1 final=no-completion-sentinel
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+comparisons=15 DIFF-PASS, 5 DIFF-FAIL; independent replay=byte-identical
+source_snapshot=03d452f2082ecbfea5fcb5086b743ef30a2bb94d3d1d27430525ef295a62168a; index=match
+FAILED_MATRIX_EVIDENCE_AUDIT=PASS

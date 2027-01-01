@@ -1,0 +1,23 @@
+{
+  "id": "4c0193a17f04",
+  "state": "failed",
+  "started": 1798824085.6406782,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup release workspace",
+  "work": "Run the full release workspace against the staged deferred-cleanup guard snapshot",
+  "resume": "Inspect exit, raw workspace counts, embedded staged snapshot and HEAD, profile comparison, and original log before acknowledgement",
+  "command": "python3 /tmp/opencode/run_smp_defer_cleanup_release_workspace.py",
+  "log": "/tmp/opencode/smp-defer-cleanup-workspace-release.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3530215,
+  "exit": 90,
+  "ended": 1798824139.698885,
+  "delivered_at": 1798824139.9207087
+}

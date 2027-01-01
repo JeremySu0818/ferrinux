@@ -1,0 +1,11 @@
+formatted_job=c3df3d4d49b7
+previous_job=f7b1209000cd
+formatted_image_sha256=05dd7a77fe775b551bb6b940d69c5def1a9b69183d9cd560800c0315591d139a
+previous_image_sha256=2a205328eaf5f95253e767ea471c2577bf57df6db9f3a252279363fa6abee5ea
+conditions=q35 qemu64 512M smp=4 append="console=ttyS0 panic=-1 ferrinux.meminfo" timeout=45s
+formatted_serial_lines=392
+previous_serial_lines=392
+formatted_serial_sha256=4eea988f67892c1594537607cc5bc5d4bf5f06a258d0b869200e2ee1e6b9e7a8
+previous_serial_sha256=f2a6e1d3e69711930f819db03b5714b7e26d918497979cf72ff4c4ab0dd9eba0
+checks=both images: check_meminfo, check_zonemap, check_rcu_window, check_cmdline_logbuf all DIFF-PASS
+status=diagnostic evidence of transient matrix serial truncation; not a substitute for a fresh full matrix

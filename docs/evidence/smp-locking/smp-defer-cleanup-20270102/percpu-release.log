@@ -1,0 +1,63 @@
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running tests/first_chunk_tests.rs (target/release/deps/first_chunk_tests-8d66879e6594fecd)
+
+running 15 tests
+test attachment_materializes_nonzero_values_in_zeroed_storage ... ok
+test dynamic_area_rejects_an_oversized_request_without_mutation ... ok
+test dynamic_area_allocates_zeroed_geometry_and_retries_after_free ... ok
+test attachment_preflights_all_slots_before_writing ... ok
+test geometry_rejects_overflow_and_preserves_zero_region ... ok
+test pinned_layout_and_bits_to_longs ... ok
+test dynamic_array_addresses_real_per_cpu_objects ... ok
+test dynamic_chunk_initializes_real_bitmap_and_metadata ... ok
+test attachment_initializes_typed_slots_in_cpu_order ... ok
+test reserved_allocation_bypasses_normal_chunk_reintegration ... ok
+test reserved_and_dynamic_geometry_match_the_pinned_arithmetic ... ok
+test reserved_chunk_initializes_real_bitmap_and_metadata ... ok
+test slot_layout_and_relocation_publish_real_list_links ... ok
+test zero_region_initialization_does_not_form_null_slices ... ok
+test dynamic_chunk_zeroes_every_cpu_and_releases_the_same_area ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/percpu_embed_tests.rs (target/release/deps/percpu_embed_tests-9ed331b26b03c477)
+
+running 10 tests
+test embed_areas_size_single_group ... ok
+test embed_delta_producer ... ok
+test embed_base_and_highest_group ... ok
+test embed_max_distance_payload ... ok
+test setup_sanity_payload_passes ... ok
+test payload_sizing ... ok
+test setup_sanity_violations ... ok
+test embed_base_offsets_payload ... ok
+test sizing_feeds_embed_pipeline ... ok
+test unit_tail_end_identity ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/percpu_layout_tests.rs (target/release/deps/percpu_layout_tests-6719c9f40009c63a)
+
+running 11 tests
+test array_bound_is_nr_cpus ... ok
+test golden_pages_cpu ... ok
+test multi_group_back_to_back ... ok
+test offsets_consistent_invariant ... ok
+test payload_single_group_layout ... ok
+test per_cpu_access_offset ... ok
+test per_cpu_ptr_address_computation ... ok
+test roundup_matches_the_kernel_macro ... ok
+test sizing_feeds_layout_pipeline ... ok
+test sizing_payload_golden ... ok
+test golden_sizing_anchor_unit_size ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests percpu
+
+running 1 test
+test mm/percpu/src/dynamic.rs - dynamic::PerCpuArray<T,N>::try_set_area (line 155) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

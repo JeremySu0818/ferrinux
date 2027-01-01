@@ -1,0 +1,12 @@
+job=78ffaf8245ca
+exit=0
+image=/tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin
+image_sha256=05dd7a77fe775b551bb6b940d69c5def1a9b69183d9cd560800c0315591d139a
+machine=q35 cpu=qemu64 mem=2048M smp=4
+append=console=ttyS0 panic=-1
+timeout=30s
+serial_completion=FERRINUX-INIT: done, requesting orderly shutdown (exactly once at end)
+serial_sha256=5082371ad0d018f9a19a7d2c0dea234dcb4c996234ff4f0298596423d4fa9074
+qemu_debug_sha256=8b843f241c055c05d39f2bb2a5aca7a7356927ef2c2e638e79980f73a65ea7d0
+qemu_debug=CPU resets present; no Triple or check_exception records
+status=focused diagnostic pass only; does not replace the fresh full matrix

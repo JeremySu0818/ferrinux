@@ -1,0 +1,17 @@
+debug_slub: targets=33 passed=427 failed=0 ignored=0 regression=PASS sha256=630e3dcccacecab245b33648c7556684f572dc4ca4b5773bb9160019758a6d00
+release_slub: targets=33 passed=427 failed=0 ignored=0 regression=PASS sha256=1fed2db9d90ed7ac3562a95defdae9d22746e96153057aab84ad01ea16023fc9
+slub_debug_release: target_multisets=equal normalized_result_sequences=equal
+debug_doc_tests: PASS (0 tests)
+release_doc_tests: PASS (0 tests)
+debug_workspace: result_lines=442 passed=2759 failed=0 ignored=0 embedded_snapshot=match sha256=27f5dab12c0fd89562d5635c65273cebb619b00a8c630a699a11160058d45f82
+release_workspace: result_lines=442 passed=2759 failed=0 ignored=0 embedded_snapshot=match sha256=4ebe357fcf89af2c29e25f6f9517bf693c71605cf364f739a3178cdb0267a9e8
+workspace_debug_release: target_multisets=equal(442) normalized_result_sequences=equal(442)
+222e65b6bd38: receipt=passed exit=0
+665e52e1cea1: receipt=passed exit=0
+6982c8f80924: receipt=passed exit=0
+c79d22000374: receipt=passed exit=0
+invalidated_receipts: skills failure and pre-format input-change failure preserved
+before_after: original race reproduced; formatted regression=PASS
+checks.receipt: fmt=0 clippy=0 doc-debug=0 doc-release=0
+source_snapshot=03d452f2082ecbfea5fcb5086b743ef30a2bb94d3d1d27430525ef295a62168a; index=match; unstaged_rust_tools_tests=none
+FINAL_CANDIDATE_AUDIT=PASS

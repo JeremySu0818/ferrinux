@@ -1,0 +1,23 @@
+{
+  "id": "06cf1c717bd0",
+  "state": "failed",
+  "started": 1798824167.275289,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup formatted workspace exercise",
+  "work": "Run the full debug workspace on the formatted cleanup snapshot and produce a fresh exercise receipt",
+  "resume": "Inspect exit, raw counts, embedded formatted snapshot, and original log before staging and acknowledgement",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/smp-defer-cleanup-20270102/workspace-debug.log.gz",
+  "log": "/tmp/opencode/smp-defer-cleanup-formatted-workspace-debug.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3539332,
+  "exit": 1,
+  "ended": 1798824167.3458393,
+  "delivered_at": 1798824167.473769
+}

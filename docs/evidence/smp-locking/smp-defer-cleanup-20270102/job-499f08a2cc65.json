@@ -1,0 +1,23 @@
+{
+  "id": "499f08a2cc65",
+  "state": "passed",
+  "started": 1798824900.2229233,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "Previous-image regular 512 MiB control boot",
+  "work": "Boot the previous known-good image at regular 512 MiB to diagnose the repeated early-boot stalls",
+  "resume": "Inspect control exit, raw serial completion, metadata, and image hash; diagnostic only",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/slub-consumer-image-2a205328.bin --tag control-smp-defer-previous-reg512 --memory 512 --timeout 45 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/smp-defer-previous-reg512-control.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3582972,
+  "exit": 0,
+  "ended": 1798824901.9085557,
+  "delivered_at": 1798824902.1095798
+}

@@ -1,0 +1,10 @@
+debug: targets=33 integration=32 result_lines=33 passed=427 failed=0 ignored=0 regression=PASS sha256=b09e09ae7a522df0f88ce5bce2ec9ca729908dbc99c2e135800f368700a48432
+release: targets=33 integration=32 result_lines=33 passed=427 failed=0 ignored=0 regression=PASS sha256=42d865da17317b0b963d7523b1b8a0b8ed6ac6bae60e01870a24853ec70a0b5c
+debug: doc-tests=PASS (0 tests)
+release: doc-tests=PASS (0 tests)
+debug_release: target_multisets=equal(33) normalized_result_sequences=equal(33)
+507a0cc582bd: receipt=passed exit=0 command_targets=lib+tests
+7cf4f27d64ab: receipt=passed exit=0 command_targets=lib+tests
+before_after: failing regression preserved; fixed regression=PASS
+source_snapshot=941cd80fc510e1389bbce4ebe43d19c78d080c9f27adbe25464d75ac7274308c; index=match; unstaged_rust_tools_tests=none
+COMPLETE_SLUB_AUDIT=PASS

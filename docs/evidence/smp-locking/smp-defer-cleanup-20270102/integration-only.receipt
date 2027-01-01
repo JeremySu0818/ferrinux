@@ -1,0 +1,9 @@
+jobs=0b19d6a9e222,dd291c319ac2
+debug_exit=0
+release_exit=0
+integration_passed_each=421
+integration_failed_each=0
+library_unit_target_present=false
+new_regression_present=false
+reason=[lib] test=false in rust/mm/slub/Cargo.toml; plain cargo test -p slub omits library unit tests
+status=integration-only historical evidence; complete --lib --tests jobs 507a0cc582bd and 7cf4f27d64ab passed and supply the missing library-target coverage

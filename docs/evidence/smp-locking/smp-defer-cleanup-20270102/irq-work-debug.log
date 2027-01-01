@@ -1,0 +1,20 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on shared package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/irq_work-be62297bbf1f51bf)
+
+running 4 tests
+test coalesce_and_reclaim_during_callback ... ok
+test shared_reclaim_is_preserved_until_next_delivery ... ok
+test shared_begin_has_exactly_one_consumer ... ok
+test shared_claim_has_one_publisher ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests irq_work
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

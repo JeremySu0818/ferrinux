@@ -1,0 +1,23 @@
+{
+  "id": "7539d6ab8b10",
+  "state": "failed",
+  "started": 1798824694.999956,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup second full matrix retry",
+  "work": "Run a fresh full 20-check matrix on the same immutable image after focused flag512 differentials pass",
+  "resume": "Inspect every comparison, attempt, raw log, metadata hash, completion sentinel, and tested image/source identity before acknowledgement",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh smp-defer-cleanup-20270102-retry2 /tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin",
+  "log": "/tmp/opencode/smp-defer-cleanup-matrix-retry2.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3575744,
+  "exit": 1,
+  "ended": 1798825067.3086374,
+  "delivered_at": 1798825067.4166343
+}

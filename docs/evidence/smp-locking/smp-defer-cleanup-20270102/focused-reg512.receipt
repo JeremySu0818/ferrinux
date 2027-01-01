@@ -1,0 +1,10 @@
+job=8e23d2eb839d
+exit=0
+image=/tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin
+image_sha256=05dd7a77fe775b551bb6b940d69c5def1a9b69183d9cd560800c0315591d139a
+conditions=q35 qemu64 512M smp=4 append="console=ttyS0 panic=-1" timeout=45s
+serial_lines=391
+serial_sha256=287ea74e1d84d8ced5a08b56177ae5b83f7a066617417ccb06af47b40c0ac200
+completion=FERRINUX-INIT: done, requesting orderly shutdown (exactly once at end)
+compare_boot=DIFF-PASS with conditions, command line, E820 entries/gaps, and protocol checks
+status=diagnostic evidence for the regular 512 MiB path; not a substitute for the full matrix

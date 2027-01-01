@@ -1,0 +1,23 @@
+{
+  "id": "40c4f645ffde",
+  "state": "failed",
+  "started": 1798824372.436698,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup fresh full boot matrix",
+  "work": "Run all 20 regular and meminfo boot checks on the immutable formatted SMP cleanup image",
+  "resume": "Inspect every comparison, attempt, raw log, metadata hash, completion sentinel, and tested image/source identity before acknowledgement",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh smp-defer-cleanup-20270102 /tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin",
+  "log": "/tmp/opencode/smp-defer-cleanup-matrix.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3567662,
+  "exit": 1,
+  "ended": 1798824566.3767097,
+  "delivered_at": 1798824566.6233456
+}

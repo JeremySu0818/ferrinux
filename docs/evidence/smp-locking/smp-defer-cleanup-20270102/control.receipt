@@ -1,0 +1,11 @@
+job=2c9a4d24e63f
+exit=0
+runner=RAN-TO-END (isa-debug-exit)
+image=/tmp/opencode/slub-consumer-image-2a205328.bin
+image_sha256=2a205328eaf5f95253e767ea471c2577bf57df6db9f3a252279363fa6abee5ea
+machine=q35 cpu=qemu64 mem=2048M smp=4
+append=console=ttyS0 panic=-1
+timeout=45s
+completion=FERRINUX-INIT: done, requesting orderly shutdown (exactly once at end)
+raw_log_sha256=1cb867d73e2197642deb697a5db751e1ccc9dcc6c038d070e0f9ee2537ffbcba
+status=diagnostic control only; previous known-good image passed while the formatted image's 2048 MiB matrix attempt was stalled; not matrix evidence

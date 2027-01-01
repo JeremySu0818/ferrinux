@@ -1,0 +1,10 @@
+job=499f08a2cc65
+exit=0
+image=/tmp/opencode/slub-consumer-image-2a205328.bin
+image_sha256=2a205328eaf5f95253e767ea471c2577bf57df6db9f3a252279363fa6abee5ea
+conditions=q35 qemu64 512M smp=4 append="console=ttyS0 panic=-1" timeout=45s
+serial_lines=391
+serial_sha256=6f951b2666597feab8b3a5370b0f1f33fb2900b6d706230e10502f022b7890fb
+completion=FERRINUX-INIT: done, requesting orderly shutdown (exactly once at end)
+compare_boot=DIFF-PASS
+status=diagnostic control only; does not replace the formatted full matrix

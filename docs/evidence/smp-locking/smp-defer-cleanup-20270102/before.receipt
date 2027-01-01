@@ -1,0 +1,6 @@
+command=CARGO_BUILD_JOBS=24 cargo test --locked -p slub delivery_cleanup_excludes_writer_until_irq_restore -- --nocapture
+working_directory=/home/jeremy/ferrinux/rust
+exit=101
+expected=FAIL before the cleanup guard-scope repair
+observation=a whole-state writer entered between IRQ cleanup phases
+raw_log=before.log

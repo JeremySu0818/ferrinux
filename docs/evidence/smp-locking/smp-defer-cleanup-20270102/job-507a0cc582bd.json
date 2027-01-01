@@ -1,0 +1,23 @@
+{
+  "id": "507a0cc582bd",
+  "state": "passed",
+  "started": 1798823950.227137,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "SMP deferred cleanup complete debug SLUB targets",
+  "work": "Run both library unit tests and all SLUB integration targets in debug after the cleanup guard repair",
+  "resume": "Inspect exit, raw target coverage, counts, before/after regression, and staged snapshot identity; integration-only job 0b19d6a9e222 is not a substitute",
+  "command": "env CARGO_BUILD_JOBS=24 cargo test --manifest-path /home/jeremy/ferrinux/rust/Cargo.toml --locked -p slub --lib --tests",
+  "log": "/tmp/opencode/smp-defer-cleanup-complete-debug.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3515178,
+  "exit": 0,
+  "ended": 1798823951.1775723,
+  "delivered_at": 1798823951.3739295
+}

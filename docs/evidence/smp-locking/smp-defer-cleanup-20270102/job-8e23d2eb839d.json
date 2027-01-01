@@ -1,0 +1,23 @@
+{
+  "id": "8e23d2eb839d",
+  "state": "passed",
+  "started": 1798824733.322735,
+  "head": "97ad55dfc5d98d1b6c36c61d0351753c099a7bad",
+  "snapshot": "live",
+  "why": "Focused formatted-image regular 512 MiB boot",
+  "work": "Reproduce the formatted image's regular 512 MiB boot without meminfo after the early-boot stall",
+  "resume": "Inspect focused exit, raw serial completion, metadata, and image hash; keep the full matrix gate open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/smp-defer-cleanup-image-05dd7a77.bin --tag focused-smp-defer-reg512 --memory 512 --timeout 45 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/smp-defer-focused-reg512.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3577103,
+  "exit": 0,
+  "ended": 1798824735.0469034,
+  "delivered_at": 1798824735.2251096
+}

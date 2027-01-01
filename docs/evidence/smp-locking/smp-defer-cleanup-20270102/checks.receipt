@@ -1,0 +1,8 @@
+fmt_command=cargo fmt --check -p slub
+fmt_exit=0
+clippy_command=CARGO_BUILD_JOBS=24 cargo clippy --locked -p slub --all-targets
+clippy_exit=0
+doc_debug_command=CARGO_BUILD_JOBS=24 cargo test --locked -p slub --doc
+doc_debug_exit=0
+doc_release_command=CARGO_BUILD_JOBS=24 cargo test --locked --release -p slub --doc
+doc_release_exit=0

@@ -1,0 +1,9 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.89s
+     Running unittests src/lib.rs (target/debug/deps/slub-ba04f4fecbc3f0a9)
+
+running 1 test
+test shared::tests::delivery_cleanup_excludes_writer_until_irq_restore ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+

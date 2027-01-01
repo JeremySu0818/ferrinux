@@ -1,0 +1,41 @@
+reg-256: completion=True raw_sha256=bdfd9dd91a3092997605d06a334723e6f1ade4a63022bbaa0ac947fa8fef992e original=byte-identical
+cmp-reg-256.txt: replay_rc=0 verdict=DIFF-PASS
+flag-256: completion=True raw_sha256=037d47cd5260df832fdb0778db95ca1542e263b33db2820914695a512e24386b original=byte-identical
+cmp-flag-256-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-512: completion=True raw_sha256=0f88cffeccd45c07d1eb6e695f2ea9038ad34691b85f1875de57ff6a89ead393 original=byte-identical
+cmp-reg-512.txt: replay_rc=0 verdict=DIFF-PASS
+flag-512: completion=True raw_sha256=db16ddf9385e888d86b3b17ea877d3c9f4a76ecd44256efa217a7d760499ada3 original=byte-identical
+cmp-flag-512-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-2048: completion=False raw_sha256=4bbccc5302eebde74f22cdaf493a2f87b5f8c638c10214ade9012f469e5fb4e9 original=byte-identical
+cmp-reg-2048.txt: replay_rc=1 verdict=DIFF-FAIL
+    FAIL replacement: no cmdline line found (raw or protocol form)
+    FAIL replacement: no 'e820 entries=' line found
+    FAIL counts: golden mem lines=9 replacement entries=0
+    FAIL gaps: golden=[(655360, 983039), (2147483648, 2952790015), (3221225472, 4275159039), (4275175424, 4294705151), (4294967296, 1086626725887)] replacement=[]
+  VERDICT: DIFF-FAIL
+flag-2048: completion=True raw_sha256=833dd748da563c51ba0b58762160dca7ce102e1b0c8fab8f06e37af16faf9e15 original=byte-identical
+cmp-flag-2048-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-4096: completion=True raw_sha256=8682cc77b6018b4609e4337c70657bc6f1b72584dccaafe39ed5ac93e836ab6f original=byte-identical
+cmp-reg-4096.txt: replay_rc=0 verdict=DIFF-PASS
+flag-4096: completion=True raw_sha256=c88f06278bc32743ad4dc0d8a99deb86799666e04e38d1d7e4ea07a4cb034d5a original=byte-identical
+cmp-flag-4096-check_meminfo.txt: replay_rc=1 verdict=DIFF-FAIL
+    FAIL replacement Memory:: line not found
+  VERDICT: DIFF-FAIL (1 hard-check failure(s); checks [1]-[4] both sides)
+cmp-flag-4096-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_rcu_window.txt: replay_rc=1 verdict=DIFF-FAIL
+  FAIL [3] replacement: window delimiters not exactly one each in order (SLUB at [99], Memory at [])
+  VERDICT: DIFF-FAIL (1 hard-check failure(s); window [/home/jeremy/ferrinux/tests/golden/reference-m4096-boot.log | /tmp/opencode/matrix-smp-defer-cleanup-20270102/logs/flag-4096.log])
+cmp-flag-4096-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+attempts=8/8 first-attempt; reg2048=no-completion-sentinel; other boots=completed
+comparisons=17 DIFF-PASS, 3 DIFF-FAIL; independent replay=byte-identical
+source_snapshot=03d452f2082ecbfea5fcb5086b743ef30a2bb94d3d1d27430525ef295a62168a; index=match
+FAILED_MATRIX_EVIDENCE_AUDIT=PASS
