@@ -1,0 +1,19 @@
+{
+  "id": "a48206e734d9",
+  "state": "passed",
+  "started": 1798795976.540818,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Verify UART clock with separate boot console and default ttyS0",
+  "work": "Match 38 commit paths and retained probe transcripts to the source review",
+  "resume": "Compare console switches and completion with Linux",
+  "command": "bash -ec 'kernel=dist/ferrinux-mb1-x86_64.bin; sha256sum \"$kernel\"; sh tools/qemu/run_kernel.sh --kernel \"$kernel\" --tag clock-final --timeout 30 --append \"earlycon=uart8250,io,0x3f8,115200,+1843200 console=ttyS0 panic=-1\"'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/clock-final.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1484120,
+  "exit": 0,
+  "ended": 1798795978.4427392
+}

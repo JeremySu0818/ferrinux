@@ -1,0 +1,19 @@
+{
+  "id": "9bb38735a4b3",
+  "state": "passed",
+  "started": 1798795921.0693958,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Verify staged console-handoff-20270101 workspace",
+  "work": "Compare the real and early console transitions with pinned Q35 and record the review of 38 changes",
+  "resume": "Inspect workspace snapshot, exit, test counts and all skips",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/console-review-20270101/workspace.log.gz",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/gate.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1479295,
+  "exit": 0,
+  "ended": 1798795928.8434265
+}

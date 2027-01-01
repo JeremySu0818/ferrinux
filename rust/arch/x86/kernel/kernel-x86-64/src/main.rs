@@ -5663,9 +5663,19 @@ fn printk_flush_locked_with_cfg(cfg: &printk::LogConsoleCfg) {
                 None
             },
         };
-        // Use a fixed array of readers, not a heap allocation.
+        // A preferred ttyS replaces the boot console at the head of the
+        // list before both observe the handoff records (printk.c:4191).
+        let real_first = F_REAL_CONSOLE_ACTIVE
+            && F_EARLYCON_ACTIVE
+            && (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).list[0].name == b"ttyS";
         let mut reader_slots = [early_reader, real_reader];
+        if real_first {
+            reader_slots.swap(0, 1);
+        }
         printk::console_flush_multi(prb, &mut reader_slots, cfg);
+        if real_first {
+            reader_slots.swap(0, 1);
+        }
         PRB_EARLY_CON_SEQ = reader_slots[0].seq;
         PRB_EARLY_CON_DROPPED = reader_slots[0].dropped;
         PRB_CON_SEQ = reader_slots[1].seq;
@@ -9023,22 +9033,9 @@ fn mb25_console_announce(zp: usize) {
     // reads console_cmdline[] before this window's walk). An
     // unparseable/foreign console= target stays the boundary B-25-2
     // sentinel (now registry-derived).
-    let clp = unsafe {
-        rd32(zp + ZP_CMD_LINE_PTR) as u64 | (rd32(zp + ZP_EXT_CMD_LINE_PTR) as u64) << 32
-    };
-    let mut clbuf = [0u8; COMMAND_LINE_SIZE];
-    let mut clen = 0usize;
-    if clp != 0 {
-        while clen < COMMAND_LINE_SIZE {
-            let c = unsafe { rd8(clp as usize + clen) };
-            if c == 0 {
-                break;
-            }
-            clbuf[clen] = c;
-            clen += 1;
-        }
-    }
-    let cmdline = &clbuf[..clen];
+    // setup_command_line has already published the reserved static copy.
+    // Options remain borrowed by the registry through late UART registration.
+    let cmdline = f_static_command_line().unwrap_or_else(|| panic_model_cmdline_logbuf());
     // Decode every console= token in command-line order through the
     // real printk handler. NextArg supplies the pinned quoting and
     // whitespace rules; the registry, not a fixture-sized array,
@@ -9050,10 +9047,7 @@ fn mb25_console_announce(zp: usize) {
         // the first late console_setup writer).
         let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
         let mut args = cmdline::NextArg::new(cmdline);
-        while let Some(arg) = args.next_arg() {
-            if !cmdline::parameq(args.param(&arg), b"console") {
-                continue;
-            }
+        while let Some(arg) = args.find_param(b"console") {
             let Some(value) = args.value(&arg) else {
                 continue;
             };
@@ -9072,12 +9066,16 @@ fn mb25_console_announce(zp: usize) {
         let preferred = reg.preferred_console as usize;
         con_idx = Some(reg.cmdline[preferred].index as u64);
     }
+    // SAFETY: the serialized boot thread owns this registry. Snapshot
+    // the boot console before the initcalls can unregister it.
+    let had_boot_console =
+        unsafe { (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).have_boot_console };
     let default_console_family = unsafe {
         let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
         reg.n_cmdline == 1
             && reg.cmdline[0].name_str() == b"ttyS"
             && reg.cmdline[0].index == 0
-            && !reg.cmdline[0].options_present
+            && reg.cmdline[0].options.is_none()
     };
     let supported_console_family = unsafe {
         let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
@@ -9095,7 +9093,7 @@ fn mb25_console_announce(zp: usize) {
         reg.n_cmdline == 1
             && reg.cmdline[0].name_str() == b"ttynull"
             && reg.cmdline[0].index == 0
-            && !reg.cmdline[0].options_present
+            && reg.cmdline[0].options.is_none()
     };
 
     // F.VTc: the retired modeled "Console:" record (the old L116
@@ -9219,10 +9217,16 @@ fn mb25_console_announce(zp: usize) {
                 panic_f11b_console_lifecycle(0x1110);
             }
             let con = &reg.list[0];
+            // register_console clears CON_PRINTBUFFER only on handoff.
+            let (replay, initial_seq) = if had_boot_console {
+                (0, reg.next_seq)
+            } else {
+                (printk::console::CON_PRINTBUFFER, 0)
+            };
             if con.name != b"ttyS"
                 || con.index != 0
                 || con.flags
-                    != (printk::console::CON_PRINTBUFFER
+                    != (replay
                         | printk::console::CON_ANYTIME
                         | printk::console::CON_NBCON
                         | printk::console::CON_ENABLED
@@ -9230,7 +9234,7 @@ fn mb25_console_announce(zp: usize) {
                 || con.cflag != 0xCBD
                 || con.ispeed != 9600
                 || con.ospeed != 9600
-                || con.seq != 0
+                || con.seq != initial_seq
                 || !reg.console_set_on_cmdline
                 || !reg.have_nbcon_console
                 || reg.have_legacy_console
@@ -24369,11 +24373,7 @@ fn fvt_vt_endstate_gates() {
 /// Publish the registered real console and flush both reader states.
 /// Returns the observed enabled index, or -1 when registration did not
 /// produce one. The callback uses the same completion path as initcall.
-fn f11_finish_console_registration(
-    next_seq: u64,
-    had_boot: bool,
-    cfg: &printk::LogConsoleCfg,
-) -> i32 {
+fn f11_finish_console_registration(had_boot: bool, cfg: &printk::LogConsoleCfg) -> i32 {
     let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
     let real = reg.list[..reg.n]
         .iter()
@@ -24385,11 +24385,8 @@ fn f11_finish_console_registration(
         unsafe {
             if !F_REAL_CONSOLE_ACTIVE {
                 F_REAL_CONSOLE_ACTIVE = true;
-                PRB_CON_DROPPED = 0;
-                let handoff = had_boot
-                    && (con.flags & (printk::console::CON_CONSDEV | printk::console::CON_BOOT))
-                        == printk::console::CON_CONSDEV;
-                PRB_CON_SEQ = if handoff { next_seq } else { 0 };
+                PRB_CON_DROPPED = con.dropped;
+                PRB_CON_SEQ = con.seq;
             }
         }
     }
@@ -24425,7 +24422,7 @@ fn f11_reregister_console(index: i32) -> i32 {
     if ret != 0 {
         return -1;
     }
-    f11_finish_console_registration(next_seq, had_boot, &cfg)
+    f11_finish_console_registration(had_boot, &cfg)
 }
 
 /// The REAL `univ8250_console_init()` (8250_core.c:535-543) as the
@@ -24459,7 +24456,7 @@ fn f6_univ8250_console_init() -> i32 {
         &mut f11_render_console_event,
     );
 
-    f11_finish_console_registration(next_seq, had_boot, &cfg);
+    f11_finish_console_registration(had_boot, &cfg);
     ret
 }
 
@@ -30016,7 +30013,7 @@ static F11_ISA_SERIAL_DRIVER: base::model::DriverType = base::model::DriverType 
 ///
 /// SAFETY: single boot thread; the writers (console era) precede the
 /// readers (level-6 era) in boot order.
-static mut F11_CONSOLE_REGISTRY: printk::console::ConsoleRegistry =
+static mut F11_CONSOLE_REGISTRY: printk::console::ConsoleRegistry<'static> =
     printk::console::ConsoleRegistry::new();
 
 /// The era's singletons: the tty core driver table (`TTY_MAJOR`
@@ -30100,6 +30097,14 @@ impl drivers_tty::serial8250_port::PortIo for F11PortIo {
 struct F11EarlyIo;
 
 impl drivers_tty::earlycon::EarlyconIo for F11EarlyIo {
+    fn warn_invalid_uartclk(&mut self, options: &[u8]) {
+        record_warn(|co| {
+            co.bytes(b"earlycon: [");
+            co.bytes(options);
+            co.bytes(b"] unsupported earlycon uart clkrate option");
+        });
+    }
+
     fn read(&mut self, addr: u64, access: drivers_tty::earlycon::EarlyAccess, port: bool) -> u32 {
         use drivers_tty::earlycon::EarlyAccess;
         if port {
@@ -35373,12 +35378,12 @@ fn mb46f_level6_device_run(zp: usize) {
         let golden_default = reg.n_cmdline == 1
             && reg.cmdline[0].name_str() == b"ttyS"
             && reg.cmdline[0].index == 0
-            && !reg.cmdline[0].options_present;
+            && reg.cmdline[0].options.is_none();
         let devname_only_family = reg.n_cmdline == 1 && reg.cmdline[0].devname_len != 0;
         let null_console_family = reg.n_cmdline == 1
             && reg.cmdline[0].name_str() == b"ttynull"
             && reg.cmdline[0].index == 0
-            && !reg.cmdline[0].options_present;
+            && reg.cmdline[0].options.is_none();
         let alternate_family = !golden_default
             && (devname_only_family
                 || null_console_family
@@ -37078,13 +37083,6 @@ fn f_setup_earlycon_alias(value: &[u8], cfg: &printk::LogConsoleCfg) -> i32 {
             f_earlycon_map,
             &mut io,
         );
-        if device.invalid_uartclk {
-            record_warn(|co| {
-                co.bytes(b"earlycon: [");
-                co.bytes(&device.options[..device.options_len]);
-                co.bytes(b"] unsupported earlycon uart clkrate option");
-            });
-        }
         // The info record is emitted even when setup fails.
         f_emit_earlycon_info(device.info());
         if let Err(error) = result {
@@ -37112,8 +37110,8 @@ fn f_setup_earlycon_alias(value: &[u8], cfg: &printk::LogConsoleCfg) -> i32 {
                     panic!("earlycon registration did not publish a bootconsole");
                 }
                 F_EARLYCON_ACTIVE = true;
-                PRB_EARLY_CON_SEQ = 0;
-                PRB_EARLY_CON_DROPPED = 0;
+                PRB_EARLY_CON_SEQ = reg.list[0].seq;
+                PRB_EARLY_CON_DROPPED = reg.list[0].dropped;
             }
             // The info and enabled records are already in the ring;
             // publishing the writer replays them with the state at this

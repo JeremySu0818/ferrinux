@@ -34,6 +34,8 @@ pub enum EarlyAccess {
 /// actual port or mapped-MMIO addresses; the implementation chooses
 /// the instruction width and endianness from `EarlyAccess`.
 pub trait EarlyconIo {
+    /// Emit the parse warning before mapping or touching port registers.
+    fn warn_invalid_uartclk(&mut self, options: &[u8]);
     fn read(&mut self, addr: u64, access: EarlyAccess, port: bool) -> u32;
     fn write(&mut self, addr: u64, access: EarlyAccess, value: u32, port: bool);
 }
@@ -115,6 +117,8 @@ pub fn simple_strtoull(input: &[u8]) -> (u64, usize) {
 /// Strict `kstrtouint(..., base = 0)` for the optional earlycon clock
 /// field. Unlike `simple_strtoull`, the whole field must be consumed.
 fn parse_u32_strict(input: &[u8]) -> Option<u32> {
+    let input = input.strip_prefix(b"+").unwrap_or(input);
+    let input = input.strip_suffix(b"\n").unwrap_or(input);
     if input.is_empty() {
         return None;
     }
@@ -170,7 +174,6 @@ pub struct EarlyconDevice {
     pub baud: u32,
     pub write_ready: bool,
     /// The optional `,uartclk` field failed strict kstrtouint parsing.
-    /// The payload emits the pinned warning from this state.
     pub invalid_uartclk: bool,
 }
 
@@ -213,7 +216,12 @@ impl EarlyconDevice {
     /// supplies the port's iotype/address and the optional baud/clock
     /// fields; a failed parse leaves the original setup buffer for the
     /// caller, whose 8250 setup then rejects the absent device.
-    pub fn parse_options(&mut self, input: Option<&[u8]>) -> Result<(), EarlyconError> {
+    fn parse_options(
+        &mut self,
+        input: Option<&[u8]>,
+        io: &mut dyn EarlyconIo,
+    ) -> Result<(), EarlyconError> {
+        self.invalid_uartclk = false;
         let Some(input) = input else {
             return Ok(());
         };
@@ -238,7 +246,10 @@ impl EarlyconDevice {
             if let Some(comma) = options.iter().position(|&b| b == b',') {
                 match parse_u32_strict(&options[comma + 1..]) {
                     Some(clock) => self.port.uartclk = clock,
-                    None => self.invalid_uartclk = true,
+                    None => {
+                        self.invalid_uartclk = true;
+                        io.warn_invalid_uartclk(options);
+                    }
                 }
             }
             let content_len = options
@@ -247,6 +258,7 @@ impl EarlyconDevice {
                 .unwrap_or(options.len());
             let len = content_len.min(EARLYCON_OPTIONS_SIZE - 1);
             self.options[..len].copy_from_slice(&options[..len]);
+            self.options[len] = 0;
             self.options_len = len;
         }
         Ok(())
@@ -296,27 +308,35 @@ impl EarlyconDevice {
             let ier = self.early_in(io, UART_IER) as u8;
             self.early_out(io, UART_IER, u32::from(ier & UART_IER_UUE));
         } else {
-            self.init_port(io);
+            self.init_port(io)?;
         }
         self.write_ready = true;
         Ok(())
     }
 
-    fn init_port(&mut self, io: &mut dyn EarlyconIo) {
+    fn init_port(&mut self, io: &mut dyn EarlyconIo) -> Result<(), EarlyconError> {
         self.early_out(io, UART_LCR, u32::from(UART_LCR_WLEN8));
         let ier = self.early_in(io, UART_IER) as u8;
         self.early_out(io, UART_IER, u32::from(ier & UART_IER_UUE));
         self.early_out(io, UART_FCR, 0);
         self.early_out(io, UART_MCR, u32::from(UART_MCR_DTR | UART_MCR_RTS));
         if self.port.uartclk != 0 {
-            let denominator = 16u64 * u64::from(self.baud);
-            let divisor = (u64::from(self.port.uartclk) + denominator / 2) / denominator;
+            // DIV_ROUND_CLOSEST operates on unsigned int on both sides.
+            // Do not program a fabricated divisor for an undefined C divide.
+            let denominator = self.baud.wrapping_mul(16);
+            let divisor = self
+                .port
+                .uartclk
+                .wrapping_add(denominator / 2)
+                .checked_div(denominator)
+                .ok_or(EarlyconError::InvalidOption)?;
             let lcr = self.early_in(io, UART_LCR) as u8;
             self.early_out(io, UART_LCR, u32::from(lcr | UART_LCR_DLAB));
-            self.early_out(io, UART_DLL, divisor as u32 & 0xff);
-            self.early_out(io, UART_DLM, (divisor >> 8) as u32 & 0xff);
+            self.early_out(io, UART_DLL, divisor & 0xff);
+            self.early_out(io, UART_DLM, (divisor >> 8) & 0xff);
             self.early_out(io, UART_LCR, u32::from(lcr & !UART_LCR_DLAB));
         }
+        Ok(())
     }
 
     /// `early_serial8250_write` via `uart_console_write`: CR is emitted
@@ -391,7 +411,7 @@ pub fn setup_earlycon_device(
     // A parse error is not returned directly: C passes the original
     // buffer to setup and lets the absent-device check decide. Keep
     // that error precedence rather than turning it into a new error.
-    let _ = device.parse_options(input);
+    let _ = device.parse_options(input, io);
     device.port.lock_inited = true;
     if device.port.uartclk == 0 {
         device.port.uartclk = BASE_BAUD * 16;

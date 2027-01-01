@@ -636,8 +636,10 @@ pub(crate) fn parse_console_uart8250_value(arg: &[u8]) -> Option<(i32, BaudSelec
     let port = value as i32;
     let selection = if byte(arg, end) == b',' {
         let (baud, _) = simple_strtoull(arg, end + 1, 0);
+        // parse_console_uart8250 assigns to int before testing !baud.
+        let baud = baud as i32;
         let baud = if baud == 0 { 9600 } else { baud };
-        BaudSelection::Explicit(baud as i32)
+        BaudSelection::Explicit(baud)
     } else {
         BaudSelection::Probe
     };

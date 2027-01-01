@@ -45,7 +45,7 @@ fn console_setup_decodes_ttys0() {
     let c = &reg.cmdline[0];
     assert_eq!(c.name_str(), b"ttyS");
     assert_eq!(c.index, 0);
-    assert_eq!(c.options_len, 0);
+    assert_eq!(c.options_opt(), None);
     assert!(c.user_specified);
     assert_eq!(reg.preferred_console, 0);
     assert!(reg.console_set_on_cmdline);
@@ -70,13 +70,11 @@ fn console_setup_options_split() {
 }
 
 #[test]
-fn console_setup_out_of_model_legs() {
+fn console_setup_leading_colon_selects_devname_without_braille() {
     let mut reg = ConsoleRegistry::new();
-    assert_eq!(
-        console_setup(&mut reg, b":brl:1", true),
-        Err(ConsoleErr::BrailleNotModeled)
-    );
-    assert_eq!(reg.n_cmdline, 0);
+    console_setup(&mut reg, b":brl:1", true).unwrap();
+    assert_eq!(reg.cmdline[0].devname_str(), b":brl:1");
+    assert_eq!(reg.cmdline[0].index, -1);
 }
 
 #[test]
@@ -89,7 +87,7 @@ fn console_setup_null_records_ttynull_without_registration() {
         let c = &reg.cmdline[0];
         assert_eq!(c.name_str(), b"ttynull");
         assert_eq!(c.index, 0);
-        assert!(!c.options_present);
+        assert!(c.options.is_none());
         assert!(c.user_specified);
         assert_eq!(reg.preferred_console, 0);
         assert!(reg.console_set_on_cmdline);
@@ -201,21 +199,18 @@ fn add_preferred_twice_updates_preferred_only() {
 }
 
 #[test]
-fn duplicate_options_are_ignored_but_new_overflow_is_atomic() {
-    let options = [b'x'; CONSOLE_OPT_SIZE + 1];
+fn duplicate_options_are_ignored_and_new_options_borrow_the_input() {
+    let options = [b'x'; 128];
     let mut reg = ConsoleRegistry::new();
     add_preferred_console(&mut reg, b"ttyS", 0, None, true).unwrap();
     add_preferred_console(&mut reg, b"ttyS", 0, Some(&options), true).unwrap();
     assert_eq!(reg.n_cmdline, 1);
-    assert!(!reg.cmdline[0].options_present);
-
-    let mut fresh = ConsoleRegistry::new();
-    assert_eq!(
-        add_preferred_console(&mut fresh, b"ttyS", 0, Some(&options), true),
-        Err(ConsoleErr::OptionsTooLong)
-    );
-    assert_eq!(fresh.n_cmdline, 0);
-    assert_eq!(fresh.preferred_console, -1);
+    assert!(reg.cmdline[0].options.is_none());
+    add_preferred_console(&mut reg, b"ttyS", 1, Some(&options), true).unwrap();
+    assert!(core::ptr::eq(
+        reg.cmdline[1].options_opt().unwrap(),
+        &options[..]
+    ));
 }
 
 #[test]
@@ -224,14 +219,14 @@ fn console_setup_uart_without_index_and_empty_options() {
     console_setup(&mut reg, b"uart", true).unwrap();
     assert_eq!(reg.cmdline[0].name_str(), b"uart");
     assert_eq!(reg.cmdline[0].index, 0);
-    assert!(!reg.cmdline[0].options_present);
+    assert!(reg.cmdline[0].options.is_none());
     assert_eq!(reg.cmdline[0].options_opt(), None);
 
     let mut empty = ConsoleRegistry::new();
     console_setup(&mut empty, b"uart,", true).unwrap();
     assert_eq!(empty.cmdline[0].name_str(), b"uart");
     assert_eq!(empty.cmdline[0].index, 0);
-    assert!(empty.cmdline[0].options_present);
+    assert!(empty.cmdline[0].options.is_some());
     assert_eq!(empty.cmdline[0].options_opt(), Some(&b""[..]));
 
     let mut early = ConsoleRegistry::new();
@@ -564,4 +559,93 @@ fn consdev_head_transfer_on_second_consent() {
     assert_eq!(reg.list[1].name, TTY_S);
     assert_eq!(reg.list[1].flags & CON_CONSDEV, 0);
     assert!(reg.list[1].flags & CON_ENABLED != 0);
+}
+
+#[test]
+fn console_setup_narrows_the_index_before_duplicate_and_sign_checks() {
+    let mut reg = ConsoleRegistry::new();
+    console_setup(&mut reg, b"ttyS65536,9600", true).unwrap();
+    assert_eq!(reg.cmdline[0].index, 0);
+    console_setup(&mut reg, b"1", true).unwrap();
+    console_setup(&mut reg, b"0,115200", true).unwrap();
+    assert_eq!(reg.preferred_console, 0);
+    assert_eq!(reg.cmdline[0].options_opt(), Some(b"9600".as_slice()));
+    console_setup(&mut reg, b"ttyS32768", true).unwrap();
+    assert_eq!(reg.preferred_console, 0);
+    assert_eq!(reg.n_cmdline, 2);
+    console_setup(&mut reg, b"ttyS1", true).unwrap();
+    console_setup(&mut reg, b"ttyS18446744073709551616", true).unwrap();
+    assert_eq!(reg.preferred_console, 1);
+    assert_eq!(reg.n_cmdline, 2);
+    console_setup(&mut reg, b"ttyS32767", true).unwrap();
+    assert_eq!(reg.cmdline[2].index, 32767);
+}
+
+#[test]
+fn console_setup_copies_bounded_names_but_splits_options_from_original() {
+    let mut reg = ConsoleRegistry::new();
+    let long = "1".repeat(64);
+    let token = format!(":{long},{long}");
+    console_setup(&mut reg, token.as_bytes(), true).unwrap();
+    assert_eq!(reg.cmdline[0].devname_len, CONSOLE_DEVNAME_SIZE - 1);
+    assert_eq!(reg.cmdline[0].options_opt(), Some(long.as_bytes()));
+    console_setup(&mut reg, b"abcdefghijklmnopqr12,9600", true).unwrap();
+    assert_eq!(reg.cmdline[1].name_str(), b"abcdefghijklmno");
+    assert_eq!(reg.cmdline[1].index, 12);
+}
+
+#[test]
+fn separate_earlycon_hands_off_to_default_ttys_without_replay() {
+    let mut reg = ConsoleRegistry::new();
+    let early = Console {
+        has_device: false,
+        has_setup: false,
+        has_match: false,
+        ..Console::new(b"uart", 8250, CON_PRINTBUFFER | CON_BOOT)
+    };
+    ok_reg!(&mut reg, early, &mut |_| {}).unwrap();
+    console_setup(&mut reg, b"ttyS0", true).unwrap();
+    reg.next_seq = 12;
+    ok_reg!(&mut reg, univ8250(), &mut |_| {}).unwrap();
+    assert_eq!(reg.n, 1);
+    assert!(!reg.have_boot_console);
+    assert_eq!(reg.list[0].seq, 12);
+    assert_eq!(
+        reg.list[0].flags,
+        CON_ANYTIME | CON_NBCON | CON_ENABLED | CON_CONSDEV
+    );
+}
+
+#[test]
+fn full_console_list_rejects_before_publishing_or_running_setup() {
+    let mut reg = ConsoleRegistry::new();
+    for name in [b"a", b"b", b"c", b"d"] {
+        add_preferred_console(&mut reg, name, 0, None, true).unwrap();
+        ok_reg!(
+            &mut reg,
+            Console::new(name, 0, CON_PRINTBUFFER),
+            &mut |_| {}
+        )
+        .unwrap();
+    }
+    assert_eq!(reg.n, MAX_CONSOLES);
+    let last = reg.matched_cmdline;
+    console_setup(&mut reg, b"ttyS0", true).unwrap();
+    let mut setup_calls = 0;
+    let result = register_console(
+        &mut reg,
+        univ8250(),
+        &mut RegHooks {
+            con_match: &mut |_, _| MatchOutcome::NotMatched,
+            setup: &mut |_, _| {
+                setup_calls += 1;
+                0
+            },
+        },
+        &mut |_| panic!("rejected console cannot be announced"),
+    );
+    assert_eq!(result, Err(ConsoleErr::OutOfSpace));
+    assert_eq!(setup_calls, 0);
+    assert_eq!(reg.matched_cmdline, last);
+    assert!(!reg.have_nbcon_console);
 }

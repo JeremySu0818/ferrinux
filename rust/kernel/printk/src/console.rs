@@ -37,10 +37,8 @@
 //!   printer threads are recorded unmodeled);
 //!   `console_sysfs_notify`, `printk_kthreads_check_locked`, SRCU
 //!   and the console locks are recorded absent (single boot thread).
-//! - `options`/`brl_options` char-pointers become inline byte arrays
-//!   (fixed capacity, no allocation). The braille legs are
-//!   fixture-dead (defconfig: no CONFIG_A11Y_BRAILLE_CONSOLE →
-//!   `braille_set_options`/`_braille_register_console` are stubs).
+//! - Options borrow the original command line. The pinned configuration
+//!   disables CONFIG_A11Y_BRAILLE_CONSOLE, so a colon selects a devname.
 //! - `get_init_console_seq`: the fixture reaches the
 //!   `CON_PRINTBUFFER && !bootcon_registered` leg ⇒ `init_seq =
 //!   syslog_seq`; `syslog_seq` is boot-pinned 0 (no userspace reader
@@ -56,8 +54,6 @@ pub const CONSOLE_DEVNAME_SIZE: usize = 32;
 /// Fixed registry capacity (the C hlist is a linked list; the
 /// fixture registers ONE console; capacity exhaustion is fail-loud).
 pub const MAX_CONSOLES: usize = 4;
-/// `options` inline capacity (fixed-capacity reduction).
-pub const CONSOLE_OPT_SIZE: usize = 32;
 
 // CON_* bits — `enum cons_flags` (include/linux/console.h:185-195).
 pub const CON_PRINTBUFFER: u32 = 1 << 0;
@@ -78,21 +74,9 @@ pub const CON_NBCON_ATOMIC_UNSAFE: u32 = 1 << 9;
 pub enum ConsoleErr {
     /// `console_cmdline` full (C -E2BIG, :2595-2596) — capacity.
     TooManyConsoles,
-    /// `console=` target was empty or `null` (the ttynull leg
-    /// :2641-2645) — ttynull is not modeled.
-    TtynullNotModeled,
-    /// a malformed or empty `DEVNAME:0.0` style console argument.
-    DevnameNotModeled,
     /// a devname matching argument violates the pinned non-null or
     /// nonnegative-index preconditions.
     InvalidDevname,
-    /// a devname exceeds the fixed registry representation.  The C
-    /// object has a bounded `devname` array too; do not silently change
-    /// the match identity by truncating it here.
-    DevnameTooLong,
-    /// braille console prefix (`:brl,...`) — CONFIG_A11Y_BRAILLE is
-    /// off, the prefix is fixture-dead.
-    BrailleNotModeled,
     /// A second, distinct console registering under an already
     /// registered name (deviation note above).
     DuplicateNameNotModeled,
@@ -126,36 +110,27 @@ pub enum ConsoleErr {
     DefaultEnableNotModeled,
     /// registry capacity (deviation note).
     OutOfSpace,
-    /// `console_cmdline.name` longer than `CONSOLE_NAME_SIZE - 1`
-    /// (C `strscpy` truncation :2599-2602 — truncation would change
-    /// match outcomes: fail loud instead).
+    /// A registered driver name must fit struct console.name.
     NameTooLong,
-    /// console options longer than the inline capacity.
-    OptionsTooLong,
 }
 
 /// `struct console_cmdline` (console_cmdline.h:4-15). `name`/`devname`
 /// are inline fixed arrays (len = the string length, 0 = empty slot;
 /// `devname_len == 0` ≙ `devname[0] == '\0'`).
 #[derive(Clone, Copy)]
-pub struct ConsoleCmdline {
+pub struct ConsoleCmdline<'a> {
     pub name: [u8; CONSOLE_NAME_SIZE],
     pub name_len: usize,
     pub devname: [u8; CONSOLE_DEVNAME_SIZE],
     pub devname_len: usize,
-    /// `c->index` — the decoded trailing decimal (`-1` only for the
-    /// devname form, which is out of model here).
+    /// A signed short promoted to int. Unresolved devices start at -1.
     pub index: i32,
-    /// `c->options` ≙ presence + bytes (the C char* reduction).
-    /// `options_present` is separate from `options_len`: C distinguishes
-    /// a NULL options pointer from a present pointer to an empty string.
-    pub options: [u8; CONSOLE_OPT_SIZE],
-    pub options_len: usize,
-    pub options_present: bool,
+    /// Keep a missing pointer distinct from a present empty string.
+    pub options: Option<&'a [u8]>,
     pub user_specified: bool,
 }
 
-impl ConsoleCmdline {
+impl ConsoleCmdline<'_> {
     pub const fn empty() -> Self {
         ConsoleCmdline {
             name: [0; CONSOLE_NAME_SIZE],
@@ -163,9 +138,7 @@ impl ConsoleCmdline {
             devname: [0; CONSOLE_DEVNAME_SIZE],
             devname_len: 0,
             index: 0,
-            options: [0; CONSOLE_OPT_SIZE],
-            options_len: 0,
-            options_present: false,
+            options: None,
             user_specified: false,
         }
     }
@@ -176,11 +149,7 @@ impl ConsoleCmdline {
         &self.devname[..self.devname_len]
     }
     pub fn options_opt(&self) -> Option<&[u8]> {
-        if self.options_present {
-            Some(&self.options[..self.options_len])
-        } else {
-            None
-        }
+        self.options
     }
 }
 
@@ -200,7 +169,7 @@ pub struct Console {
     /// `con->seq` / (nbcon) `nbcon_seq` — the model keeps one field
     /// (set at `init_seq` time, :4165-4173).
     pub seq: u64,
-    pub dropped: u32,
+    pub dropped: u64,
     /// `con->device` presence (the `try_enable_default_console`
     /// CON_CONSDEV leg :3963-3964; C tests the non-NULL fn).
     pub has_device: bool,
@@ -232,10 +201,10 @@ impl Console {
 /// registration-ordered, head at index 0; the CON_CONSDEV
 /// head-transfer rules of :4183-4199 keep `list[0]` the CONSDEV).
 #[derive(Clone, Copy)]
-pub struct ConsoleRegistry {
+pub struct ConsoleRegistry<'a> {
     pub list: [Console; MAX_CONSOLES],
     pub n: usize,
-    pub cmdline: [ConsoleCmdline; MAX_CMDLINECONSOLES],
+    pub cmdline: [ConsoleCmdline<'a>; MAX_CMDLINECONSOLES],
     pub n_cmdline: usize,
     /// `preferred_console` (printk.c:369) — `-1` until set.
     pub preferred_console: i32,
@@ -258,7 +227,7 @@ pub struct ConsoleRegistry {
     pub matched_cmdline: Option<usize>,
 }
 
-impl ConsoleRegistry {
+impl ConsoleRegistry<'_> {
     pub const fn new() -> Self {
         ConsoleRegistry {
             // SAFETY of the zero Console: `name: b""` is a valid
@@ -291,7 +260,7 @@ impl ConsoleRegistry {
     }
 }
 
-impl Default for ConsoleRegistry {
+impl Default for ConsoleRegistry<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -384,122 +353,71 @@ impl ConsoleEvent {
     }
 }
 
-/// `console_setup` (printk.c:2626-2690) for the fixture decode:
-/// no `:` (devname/braille are out of model), optional options after
-/// the first `,`, a leading-digit rewrite `console=0` → `ttyS0`
-/// (:2659-2661), then the trailing-decimal split (:2674-2685).
-pub fn console_setup(
-    reg: &mut ConsoleRegistry,
-    val: &[u8],
+/// Decode the bounded name copy while keeping options in the original
+/// command line (printk.c:2625-2689). A colon anywhere selects devname.
+///
+/// Options cannot outlive the command line that supplies them.
+///
+/// ```compile_fail,E0597
+/// use printk::console::{console_setup, ConsoleRegistry};
+/// let mut registry = ConsoleRegistry::new();
+/// {
+///     let token = String::from("ttyS0,9600");
+///     console_setup(&mut registry, token.as_bytes(), true).unwrap();
+/// }
+/// assert!(registry.cmdline[0].options_opt().is_some());
+/// ```
+pub fn console_setup<'a>(
+    reg: &mut ConsoleRegistry<'a>,
+    val: &'a [u8],
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
     if val.is_empty() || val == b"null" {
-        // :2640-2645 (`console=""`/`null` ⇒ ttynull).  The pinned
-        // configuration has CONFIG_NULL_TTY off: record the preferred
-        // entry exactly as C does, but do not invent a ttynull driver or
-        // console registration.  The registry's ordinary no-match path
-        // therefore leaves the boot without a serial console.
         return add_preferred_console(reg, b"ttynull", 0, None, user_specified);
     }
-    if val[0] == b':' {
-        // _braille_console_setup prefix leg (A11Y off ⇒ C would
-        // return false and continue; a leading ':' is otherwise a
-        // fixture-dead shape here).
-        return Err(ConsoleErr::BrailleNotModeled);
-    }
-    let devname_form = val.contains(&b':');
-    if devname_form {
-        // `strchr(str, ':')` selects the devname form before the options
-        // split.  The complete DEVNAME:ctrl.port string is retained in
-        // `console_cmdline.devname`; its index remains -1 until a serial
-        // device supplies the driver name and line (:2649-2686).
-        return console_setup_devname(reg, val, user_specified);
-    }
-
-    // Options split (:2663-2666): FIRST ',' of the raw val.
-    let (base, options) = match val.iter().position(|&c| c == b',') {
-        Some(k) => (&val[..k], Some(&val[k + 1..])),
-        None => (val, None),
-    };
-
-    // buf: leading-digit rewrite to "ttyS%s" (:2659-2661).
-    let mut buf = [0u8; CONSOLE_NAME_SIZE];
-    let mut blen = 0usize;
-    let rewritten = matches!(base.first(), Some(c) if c.is_ascii_digit());
-    let src: &[u8] = if rewritten {
-        buf[0] = b't';
-        buf[1] = b't';
-        buf[2] = b'y';
-        buf[3] = b'S';
-        blen = 4;
-        base
+    let options = val.iter().position(|&c| c == b',').map(|i| &val[i + 1..]);
+    let devname = val.contains(&b':');
+    let prefix: &[u8] = if !devname && val[0].is_ascii_digit() {
+        b"ttyS"
     } else {
-        base
+        b""
     };
-    for &c in src {
-        if blen >= CONSOLE_NAME_SIZE {
-            return Err(ConsoleErr::NameTooLong); // strscpy truncation
-        }
-        buf[blen] = c;
-        blen += 1;
+    let mut buf = [0u8; CONSOLE_DEVNAME_SIZE];
+    let copied = val.len().min(buf.len() - 1 - prefix.len());
+    buf[..prefix.len()].copy_from_slice(prefix);
+    buf[prefix.len()..prefix.len() + copied].copy_from_slice(&val[..copied]);
+    let base = buf.split(|&c| c == 0 || c == b',').next().unwrap();
+    if devname {
+        return add_preferred_console_devname(reg, base, options, user_specified);
     }
-
-    // Scan for the first digit (:2674-2677: `isdigit(*s) || *s ==
-    // ','` — ',' is already split, so only digits here) → idx.
-    let mut s = 0usize;
-    while s < blen && !buf[s].is_ascii_digit() {
-        s += 1;
+    let split = base
+        .iter()
+        .position(u8::is_ascii_digit)
+        .unwrap_or(base.len());
+    // simple_strtoul(..., 10) passes through int and then signed short.
+    let mut value = 0u64;
+    for &digit in base[split..].iter().take_while(|c| c.is_ascii_digit()) {
+        // _parse_integer_limit saturates on unsigned long long overflow.
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u64::from(digit - b'0'));
     }
-    if blen == 0 {
-        // An empty base has no name to publish. The empty/`null`
-        // ttynull forms were handled above; a leading comma is the
-        // devname/empty-name shape and remains explicitly out of model.
-        return Err(ConsoleErr::TtynullNotModeled);
+    let idx = value as i16;
+    // console_setup consumes the token even on __add_preferred_console's
+    // -EINVAL for a negative short. No preference is published in that case.
+    if idx < 0 {
+        return Ok(());
     }
-    let mut idx: i32 = 0;
-    let name_end = s; // C's `*s = 0` boundary (:2684) — BEFORE the
-                      // digits are consumed.
-    while s < blen && buf[s].is_ascii_digit() {
-        idx = idx.wrapping_mul(10).wrapping_add((buf[s] - b'0') as i32);
-        s += 1;
-    }
-    // With no digit, simple_strtoul at the terminating NUL (or at
-    // the already-split comma) returns zero. In particular,
-    // `console=uart,...` is a valid name `uart`, index 0, not an
-    // error. The name is the prefix before the first digit.
-    let name = &buf[..name_end];
-
-    add_preferred_console(reg, name, idx, options, user_specified)
-}
-
-/// Decode the `DEVNAME:ctrl.port` form of `console_setup`.  Unlike the
-/// named form, there is no driver name or index yet: the complete string
-/// before the first comma is stored in `devname`, and `idx` stays -1.
-fn console_setup_devname(
-    reg: &mut ConsoleRegistry,
-    val: &[u8],
-    user_specified: bool,
-) -> Result<(), ConsoleErr> {
-    let (base, options) = match val.iter().position(|&c| c == b',') {
-        Some(k) => (&val[..k], Some(&val[k + 1..])),
-        None => (val, None),
-    };
-    if base.is_empty() {
-        return Err(ConsoleErr::DevnameNotModeled);
-    }
-    if base.len() >= CONSOLE_DEVNAME_SIZE {
-        return Err(ConsoleErr::DevnameTooLong);
-    }
-    add_preferred_console_devname(reg, base, options, user_specified)
+    add_preferred_console(reg, &base[..split], i32::from(idx), options, user_specified)
 }
 
 /// `__add_preferred_console` (printk.c:2561-2608) with `devname =
 /// NULL`, `brl_options = NULL` (A11Y off).
-pub fn add_preferred_console(
-    reg: &mut ConsoleRegistry,
+pub fn add_preferred_console<'a>(
+    reg: &mut ConsoleRegistry<'a>,
     name: &[u8],
     idx: i32,
-    options: Option<&[u8]>,
+    options: Option<&'a [u8]>,
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
     add_preferred_console_inner(reg, Some(name), idx, None, options, user_specified)
@@ -507,46 +425,28 @@ pub fn add_preferred_console(
 
 /// `__add_preferred_console` with `name = NULL` and `idx = -1`, used by
 /// the `console=DEVNAME:ctrl.port` parser.
-pub fn add_preferred_console_devname(
-    reg: &mut ConsoleRegistry,
+pub fn add_preferred_console_devname<'a>(
+    reg: &mut ConsoleRegistry<'a>,
     devname: &[u8],
-    options: Option<&[u8]>,
+    options: Option<&'a [u8]>,
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
     add_preferred_console_inner(reg, None, -1, Some(devname), options, user_specified)
 }
 
 /// The common occupied-slot, duplicate, preferred-console and ownership
-/// transition for named and devname entries.  Options are validated only
-/// when inserting a new slot; a duplicate ignores the new options as in C,
-/// and a model-capacity error cannot leave a partial command-line entry.
-fn add_preferred_console_inner(
-    reg: &mut ConsoleRegistry,
+/// transition for named and devname entries. A duplicate retains its options.
+fn add_preferred_console_inner<'a>(
+    reg: &mut ConsoleRegistry<'a>,
     name: Option<&[u8]>,
     idx: i32,
     devname: Option<&[u8]>,
-    options: Option<&[u8]>,
+    options: Option<&'a [u8]>,
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
-    if name.is_none() && devname.is_none() {
+    let idx = i32::from(idx as i16);
+    if (name.is_none() && devname.is_none()) || (name.is_some() && idx < 0) {
         return Err(ConsoleErr::InvalidDevname);
-    }
-    if let Some(n) = name {
-        if n.is_empty() || n.len() >= CONSOLE_NAME_SIZE {
-            return Err(ConsoleErr::NameTooLong);
-        }
-        // `if (name && idx < 0) return -EINVAL` (:2577-2579).
-        if idx < 0 {
-            return Err(ConsoleErr::DevnameNotModeled);
-        }
-    }
-    if let Some(d) = devname {
-        if d.is_empty() {
-            return Err(ConsoleErr::DevnameNotModeled);
-        }
-        if d.len() >= CONSOLE_DEVNAME_SIZE {
-            return Err(ConsoleErr::DevnameTooLong);
-        }
     }
     let mut found: Option<usize> = None;
     for (i, c) in reg.cmdline[..reg.n_cmdline].iter().enumerate() {
@@ -571,29 +471,26 @@ fn add_preferred_console_inner(
     if reg.n_cmdline >= MAX_CMDLINECONSOLES {
         return Err(ConsoleErr::TooManyConsoles); // :2595-2596
     }
-    if let Some(o) = options {
-        if o.len() > CONSOLE_OPT_SIZE {
-            return Err(ConsoleErr::OptionsTooLong);
-        }
-    }
     let i = reg.n_cmdline;
-    let mut slot = ConsoleCmdline::empty();
+    let slot = &mut reg.cmdline[i];
     if let Some(n) = name {
-        slot.name[..n.len()].copy_from_slice(n);
-        slot.name_len = n.len();
+        let len = n.len().min(CONSOLE_NAME_SIZE - 1);
+        slot.name[..len].copy_from_slice(&n[..len]);
+        slot.name[len] = 0;
+        slot.name_len = len;
     }
     if let Some(d) = devname {
-        slot.devname[..d.len()].copy_from_slice(d);
-        slot.devname_len = d.len();
+        let len = d.len().min(CONSOLE_DEVNAME_SIZE - 1);
+        slot.devname[..len].copy_from_slice(&d[..len]);
+        slot.devname[len] = 0;
+        slot.devname_len = len;
     }
     slot.index = idx;
-    if let Some(o) = options {
-        slot.options[..o.len()].copy_from_slice(o);
-        slot.options_len = o.len();
-        slot.options_present = true;
+    slot.options = options;
+    // Empty names do not occupy a slot in the next C scan.
+    if slot.name_len != 0 || slot.devname_len != 0 {
+        reg.n_cmdline = i + 1;
     }
-    reg.cmdline[i] = slot;
-    reg.n_cmdline = i + 1;
     reg.preferred_console = i as i32; // :2597-2598 (brl NULL)
     set_user_specified(reg, i, user_specified);
     Ok(())
@@ -614,6 +511,7 @@ pub fn match_devname_and_update_preferred_console(
     idx: i32,
     ev: &mut DevnameAssociationCallback<'_>,
 ) -> Result<bool, ConsoleErr> {
+    let idx = i32::from(idx as i16);
     if devname.is_empty() || name.is_empty() || idx < 0 {
         return Err(ConsoleErr::InvalidDevname);
     }
@@ -681,6 +579,11 @@ pub fn register_console(
     // 2. "Too late to register bootconsole" (:4087-4092).
     if newcon.flags & CON_BOOT != 0 && realcon_registered {
         return Err(ConsoleErr::LateBootconsoleNotModeled);
+    }
+    // The fixed list must have storage before driver setup can touch
+    // hardware or publish a matched entry. Linux embeds the list node.
+    if reg.n >= MAX_CONSOLES {
+        return Err(ConsoleErr::OutOfSpace);
     }
     // 3. nbcon_alloc (:4094-4101): success transition only (buffers
     //    recorded unmodeled).
@@ -814,9 +717,6 @@ pub fn register_console(
     // 9. device_lock/unlock (:4181-4183, :4207-4208): single-thread
     //    no-op (recorded).
     // 10. The hlist insertion (:4183-4199).
-    if reg.n >= MAX_CONSOLES {
-        return Err(ConsoleErr::OutOfSpace);
-    }
     if reg.n == 0 {
         newcon.flags |= CON_CONSDEV; // :4183-4186 "always set for the head"
         reg.list[0] = newcon;

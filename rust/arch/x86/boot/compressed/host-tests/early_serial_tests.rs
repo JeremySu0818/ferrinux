@@ -123,6 +123,13 @@ fn earlyprintk_parser_covers_ports_defaults_and_overflow() {
 
 #[test]
 fn console_parser_preserves_probe_and_explicit_baud_selection() {
+    for (input, baud) in [(4294967296u64, 9600), (4294967297, 1)] {
+        let token = format!("uart,io,0x3f8,{input}");
+        assert_eq!(
+            parse_console_uart8250_value(token.as_bytes()),
+            Some((0x3f8, BaudSelection::Explicit(baud)))
+        );
+    }
     assert_eq!(
         parse_console_uart8250_value(b"uart8250,io,0x3f8,115200"),
         Some((0x3f8, BaudSelection::Explicit(115200)))

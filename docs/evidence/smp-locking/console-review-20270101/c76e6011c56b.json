@@ -1,0 +1,19 @@
+{
+  "id": "c76e6011c56b",
+  "state": "passed",
+  "started": 1798795969.5299006,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Compare tty index narrowing and adjacent console control on after",
+  "work": "Check console registration order, truncation and dropped-record semantics",
+  "resume": "Compare exit, UART records and completion with reference",
+  "command": "bash -c '\nrc=0\nfor side in after; do\nkernel=dist/ferrinux-mb1-x86_64.bin\nif test \"$side\" = ref; then kernel=../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage; fi\nsha256sum \"$kernel\"\nfor index in 0 65536; do\nsh tools/qemu/run_kernel.sh --kernel \"$kernel\" --tag \"$side-$index\" --timeout 30 --append \"console=ttyS$index panic=-1\" || rc=$?\ndone\ndone\nexit $rc'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/probe-after.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1483992,
+  "exit": 0,
+  "ended": 1798795973.2363071
+}

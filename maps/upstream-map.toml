@@ -1505,3 +1505,11 @@ symbols = ["__local_trylock", "__local_trylock_irqsave", "__local_unlock", "__lo
 rust = ["rust/mm/slub/src/lock.rs", "rust/mm/slub/src/shared.rs", "rust/mm/slub/src/sheaf.rs"]
 status = "partial-model"
 evidence = ["docs/evidence/smp-locking/sheaf-lock-review-20270101/README.md"]
+
+[[unit]]
+id = "console-reader-and-uart-handoff"
+upstream = ["kernel/printk/printk.c", "include/linux/console.h", "init/main.c", "lib/kstrtox.c", "drivers/tty/serial/earlycon.c", "drivers/tty/serial/8250/8250_early.c", "arch/x86/boot/early_serial_console.c"]
+symbols = ["console_setup", "__add_preferred_console", "get_init_console_seq", "register_console", "console_prepend_dropped", "console_flush_all", "parse_options", "init_port", "parse_console_uart8250"]
+rust = ["rust/kernel/printk/src/console.rs", "rust/kernel/printk/src/lib.rs", "rust/drivers/tty/src/earlycon.rs", "rust/arch/x86/boot/compressed/src/early_serial.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/smp-locking/console-review-20270101/README.md"]

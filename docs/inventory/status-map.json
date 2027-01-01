@@ -35,6 +35,7 @@
         "docs/evidence/mb3-console-protocol-20261217/",
         "docs/evidence/debug-early-console-final-20270101/",
         "docs/evidence/smp-locking/console-capacity-20270101/",
+        "docs/evidence/smp-locking/console-review-20270101/",
         "dist/build-record-mb3.json",
         "dist/build-record-debug-early-console-abi-20270101.json",
         "docs/evidence/mb4-decompress-20261217/",

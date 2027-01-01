@@ -109,3 +109,13 @@ results and every boot on attempt 1; see `final-matrix/`.  The separate early
 screen-clear tail boundary, registered-list capacity, exact MMIO behavior, and live SMP
 remain open. Command-line capacity overflow/duplicate controls are verified on image
 `a17cfc0b…` in `docs/evidence/smp-locking/console-capacity-20270101/`.
+
+## Console review
+
+The later [review](../../evidence/smp-locking/console-review-20270101/README.md)
+supersedes the overlong identity and option restrictions above. The parser
+truncates its name copy and borrows the option field. Reader order, loss and
+the separate earlycon to ttyS0 handoff have regression coverage. A full
+registered list now rejects before setup. Linux embeds the list node, so
+the fixed four-entry limit remains open, along with concurrent printing
+and exact hardware handling of undefined divisor inputs.

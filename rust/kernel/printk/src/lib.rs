@@ -1488,11 +1488,23 @@ pub fn console_flush(
     con.dropped = reader.dropped;
 }
 
-/// Flush records to all currently registered consoles in ring order.
-/// Each record is formatted and written to every reader whose sequence
-/// reaches it before either reader advances past that record. This is
-/// the payload's earlycon/real-console handoff: an enabled or disabled
-/// event is visible on both sides in the same order as `con_printk`.
+/// Prepend the non-extended console loss notice, retaining room for the
+/// terminator as in console_prepend_message (printk.c:2951-2982).
+fn console_prepend_dropped(out: &mut OutBuf, dropped: u64) {
+    let digits = dropped.ilog10() as usize + 1;
+    let suffix = b" printk messages dropped **\n";
+    let prefix_len = 3 + digits + suffix.len();
+    let keep = out.len.min(out.buf.len() - prefix_len - 1);
+    out.buf.copy_within(..keep, prefix_len);
+    out.buf[..3].copy_from_slice(b"** ");
+    dec_zero(dropped, &mut out.buf[3..3 + digits], digits);
+    out.buf[3 + digits..prefix_len].copy_from_slice(suffix);
+    out.len = keep + prefix_len;
+    out.buf[out.len] = 0;
+}
+
+/// Each console gets one turn per pass in list order, even when a
+/// neighboring reader is further behind (console_flush_one_record).
 pub fn console_flush_multi(
     rb: &mut PrintkRingbuffer<'_>,
     readers: &mut [ConsoleReader<'_>],
@@ -1500,49 +1512,17 @@ pub fn console_flush_multi(
 ) {
     let mut outbuf = OutBuf::new();
     loop {
-        // Find the oldest next record among all active readers. A
-        // reader with no writer is deliberately invisible here.
-        let mut next = None;
+        let mut progress = false;
         for reader in readers.iter_mut() {
-            if reader.writer.is_none() {
+            let Some(writer) = reader.writer.as_deref_mut() else {
                 continue;
-            }
-            let mut seq = reader.seq;
-            if let Some(seq_read) = rb._prb_read_valid(&mut seq) {
-                if match next {
-                    None => true,
-                    Some(best) => seq_read < best,
-                } {
-                    next = Some(seq_read);
-                }
-            }
-        }
-        let Some(seq_read) = next else {
-            break;
-        };
-
-        let mut info = PrintkInfo::ZERO;
-        let mut text = [0u8; LOG_LINE_MAX];
-        if rb
-            .prb_read(seq_read, Some(&mut info), Some(&mut text))
-            .is_err()
-        {
-            // C re-reads and bails on a race; ST unreachable.
-            continue;
-        }
-        let force_con = info.flags() & LOG_FORCE_CON != 0;
-        for reader in readers.iter_mut() {
-            if reader.writer.is_none() || reader.seq > seq_read {
+            };
+            let Some((seq, info, text)) = rb.prb_read_valid(reader.seq) else {
                 continue;
-            }
-            let requested = reader.seq;
-            reader.dropped = reader
-                .dropped
-                .wrapping_add(seq_read.wrapping_sub(requested));
-            reader.seq = seq_read.wrapping_add(1);
-
-            // Suppressed records still advance the reader sequence.
-            if force_con || !suppress_message_printing(info.level(), cfg) {
+            };
+            reader.dropped = reader.dropped.wrapping_add(seq.wrapping_sub(reader.seq));
+            let forced = info.flags() & LOG_FORCE_CON != 0;
+            if forced || !suppress_message_printing(info.level(), cfg) {
                 let len = record_print_text(
                     &info,
                     &text[..core::cmp::min(info.text_len as usize, LOG_LINE_MAX)],
@@ -1550,11 +1530,19 @@ pub fn console_flush_multi(
                     &mut outbuf,
                 );
                 if len != 0 {
-                    if let Some(writer) = reader.writer.as_deref_mut() {
-                        writer.write(outbuf.as_slice());
+                    if reader.dropped != 0 {
+                        console_prepend_dropped(&mut outbuf, reader.dropped);
+                        reader.dropped = 0;
                     }
+                    writer.write(outbuf.as_slice());
                 }
             }
+            // Suppressed records advance the cursor but retain pending loss.
+            reader.seq = seq.wrapping_add(1);
+            progress = true;
+        }
+        if !progress {
+            return;
         }
     }
 }

@@ -1,0 +1,19 @@
+{
+  "id": "632a4ea535f8",
+  "state": "failed",
+  "started": 1798795775.6174746,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Q35 compare optional plus in UART clock on both images",
+  "work": "Match socket differentials and per-CPU layout against source",
+  "resume": "Check earlycon clock and completion on both images",
+  "command": "bash -ec 'for side in ref after; do kernel=dist/ferrinux-mb1-x86_64.bin; if test \"$side\" = ref; then kernel=../ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage; fi; sha256sum \"$kernel\"; sh tools/qemu/run_kernel.sh --kernel \"$kernel\" --tag \"clock-$side\" --timeout 30 --append \"earlycon=uart8250,io,0x3f8,115200,+1843200 console=ttyS0 panic=-1\"; done'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/clock.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1475171,
+  "exit": 3,
+  "ended": 1798795807.92214
+}

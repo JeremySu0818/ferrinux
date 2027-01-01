@@ -17,6 +17,7 @@ struct TestIo {
     base: u64,
     regs: [u8; 8],
     writes: Vec<Write>,
+    warnings: Vec<(usize, Vec<u8>)>,
 }
 
 impl TestIo {
@@ -28,6 +29,7 @@ impl TestIo {
             base,
             regs,
             writes: Vec::new(),
+            warnings: Vec::new(),
         }
     }
 
@@ -44,6 +46,10 @@ impl TestIo {
 const UART_LSR_INDEX: usize = 5;
 
 impl EarlyconIo for TestIo {
+    fn warn_invalid_uartclk(&mut self, options: &[u8]) {
+        self.warnings.push((self.writes.len(), options.to_vec()));
+    }
+
     fn read(&mut self, addr: u64, access: EarlyAccess, _port: bool) -> u32 {
         let index = self.index(addr, access);
         u32::from(self.regs[index])
@@ -289,4 +295,66 @@ fn invalid_uartclk_is_remembered_for_the_pinned_warning() {
     assert!(device.invalid_uartclk);
     assert_eq!(device.port.uartclk, 1_843_200);
     assert_eq!(device.info().options, b"115200,not-a-clock");
+}
+
+#[test]
+fn early_clock_uses_kstrtouint_and_unsigned_divisor_arithmetic() {
+    for (field, clock, dll) in [
+        ("+3686400", 3_686_400, 2),
+        ("0x384000\n", 3_686_400, 2),
+        ("4294967295", u32::MAX, 0),
+        ("4294967296", 1_843_200, 1),
+        ("+\n", 1_843_200, 1),
+    ] {
+        let mut device = EarlyconDevice::new();
+        let mut io = TestIo::new(0x3f8);
+        let input = format!("io,0x3f8,115200,{field}");
+        setup_earlycon_device(
+            &mut device,
+            Some(input.as_bytes()),
+            b"uart",
+            |_, _| panic!("port I/O must not be mapped"),
+            &mut io,
+        )
+        .unwrap();
+        assert_eq!(device.port.uartclk, clock, "{field}");
+        assert_eq!(device.invalid_uartclk, clock == 1_843_200);
+        assert_eq!(io.writes[5].value, dll, "{field}");
+        assert_eq!(io.writes[6].value, 0, "{field}");
+    }
+}
+
+#[test]
+fn clock_warning_precedes_io_and_keeps_full_input() {
+    let mut device = EarlyconDevice::new();
+    let mut io = TestIo::new(0x3f8);
+    let options = "115200,clock-field-that-does-not-fit-the-device-buffer";
+    let input = format!("io,0x3f8,{options}");
+    setup_earlycon_device(
+        &mut device,
+        Some(input.as_bytes()),
+        b"uart",
+        |_, _| unreachable!(),
+        &mut io,
+    )
+    .unwrap();
+    assert_eq!(io.warnings, [(0, options.as_bytes().to_vec())]);
+    assert_eq!(device.info().options, &options.as_bytes()[..31]);
+    assert!(!io.writes.is_empty());
+}
+
+#[test]
+fn zero_wrapped_denominator_stops_before_dlab() {
+    let mut device = EarlyconDevice::new();
+    let mut io = TestIo::new(0x3f8);
+    let result = setup_earlycon_device(
+        &mut device,
+        Some(b"io,0x3f8,268435456"),
+        b"uart",
+        |_, _| unreachable!(),
+        &mut io,
+    );
+    assert_eq!(result, Err(EarlyconError::InvalidOption));
+    assert_eq!(io.writes.len(), 4);
+    assert!(!device.write_ready);
 }

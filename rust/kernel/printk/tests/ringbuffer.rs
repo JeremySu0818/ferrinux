@@ -162,7 +162,8 @@ fn ring_wrap_drops_oldest_and_reads_catch_up() {
     // by later records — the C overwrite semantics).
     console_flush(&mut rb, &mut con, &cfg);
     let out = String::from_utf8(con.writer.0.clone()).unwrap();
-    let printed: Vec<String> = out
+    let (notice, messages) = out.split_once('\n').unwrap();
+    let printed: Vec<String> = messages
         .lines()
         .map(|l| l.strip_prefix("[    0.000000] ").unwrap().to_string())
         .collect();
@@ -178,7 +179,8 @@ fn ring_wrap_drops_oldest_and_reads_catch_up() {
     // Console seq sits one past the last stored record.
     assert_eq!(con.seq, n as u64);
     // The first flush caught up from seq 0 past the dropped records.
-    assert_eq!(con.dropped, k as u64);
+    assert_eq!(notice, format!("** {k} printk messages dropped **"));
+    assert_eq!(con.dropped, 0);
     // First VALID seq equals the first printed record.
     let fv = rb.prb_first_valid_seq();
     assert_eq!(fv, k as u64);
@@ -595,4 +597,68 @@ fn multi_reader_flush_preserves_each_console_sequence() {
     assert_eq!(String::from_utf8(real.0).unwrap(), "[    0.000000] two\n");
     assert_eq!(early_seq, 2);
     assert_eq!(real_seq, 2);
+}
+
+#[test]
+fn flush_visits_each_reader_once_per_round() {
+    use std::cell::RefCell;
+    struct Port<'a>(u8, &'a RefCell<Vec<(u8, u8)>>);
+    impl ConsoleWrite for Port<'_> {
+        fn write(&mut self, bytes: &[u8]) {
+            self.1.borrow_mut().push((self.0, bytes[bytes.len() - 2]));
+        }
+    }
+    let (mut d, mut ds, mut is) = static_ring();
+    let mut rb = full_ring(&mut d, &mut ds, &mut is);
+    for msg in ["a\n", "b\n", "c\n"] {
+        store(&mut rb, msg).unwrap();
+    }
+    let writes = RefCell::new(Vec::new());
+    let mut first = Port(1, &writes);
+    let mut second = Port(2, &writes);
+    let mut readers = [
+        ConsoleReader {
+            seq: 2,
+            dropped: 0,
+            writer: Some(&mut first),
+        },
+        ConsoleReader {
+            seq: 0,
+            dropped: 0,
+            writer: Some(&mut second),
+        },
+        ConsoleReader {
+            seq: 0,
+            dropped: 4,
+            writer: None,
+        },
+    ];
+    console_flush_multi(&mut rb, &mut readers, &LogConsoleCfg::default());
+    assert_eq!(
+        *writes.borrow(),
+        [(1, b'c'), (2, b'a'), (2, b'b'), (2, b'c')]
+    );
+    assert_eq!((readers[0].seq, readers[1].seq), (3, 3));
+    assert_eq!((readers[2].seq, readers[2].dropped), (0, 4));
+}
+
+#[test]
+fn suppressed_record_defers_drop_notice_until_next_write() {
+    let (mut d, mut ds, mut is) = static_ring();
+    let mut rb = full_ring(&mut d, &mut ds, &mut is);
+    let mut con = Console::new(Sink(Vec::new()));
+    con.dropped = u64::MAX;
+    store(&mut rb, "hidden\n").unwrap();
+    let cfg = LogConsoleCfg {
+        console_loglevel: 1,
+        ..Default::default()
+    };
+    console_flush(&mut rb, &mut con, &cfg);
+    assert_eq!((con.seq, con.dropped), (1, u64::MAX));
+    assert!(con.writer.0.is_empty());
+    store(&mut rb, "shown\n").unwrap();
+    store(&mut rb, "next\n").unwrap();
+    console_flush(&mut rb, &mut con, &LogConsoleCfg::default());
+    assert_eq!(con.writer.0, b"** 18446744073709551615 printk messages dropped **\n[    0.000000] shown\n[    0.000000] next\n");
+    assert_eq!((con.seq, con.dropped), (3, 0));
 }

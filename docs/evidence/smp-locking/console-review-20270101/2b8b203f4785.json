@@ -1,0 +1,19 @@
+{
+  "id": "2b8b203f4785",
+  "state": "passed",
+  "started": 1798795496.4927473,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Verify staged console-review-20270101 workspace",
+  "work": "Compare serial setup, UART registration and early command line handling with the pin",
+  "resume": "Inspect workspace snapshot, exit, test counts and all skips",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/console-review-20270101/workspace.log.gz",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/gate.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1462623,
+  "exit": 0,
+  "ended": 1798795504.4473825
+}

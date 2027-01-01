@@ -1,0 +1,19 @@
+{
+  "id": "f782a631839e",
+  "state": "passed",
+  "started": 1798795921.1465702,
+  "head": "0b4c34dff57e3b95727d3c04ec78dd03e40a4d94",
+  "snapshot": "live",
+  "why": "Check optimized console-handoff-20270101",
+  "work": "Review the upstream branch and cross-check console consumer coverage",
+  "resume": "Compare debug and optimized tests and failures",
+  "command": "sh -ec 'cd rust && cargo test --release --locked -p printk -p drivers-tty'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/console-review-20270101/release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1479363,
+  "exit": 0,
+  "ended": 1798795926.4450343
+}
