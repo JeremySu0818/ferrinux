@@ -1,0 +1,23 @@
+{
+  "id": "614f0f322db8",
+  "state": "passed",
+  "started": 1798825748.6950498,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic reg512 truncation reproduction",
+  "work": "Reproduce the anomalous regular 512 MiB serial capture on the immutable candidate image",
+  "resume": "Inspect the fresh raw log length and content, completion marker, QEMU exit, metadata, and differential result; preserve the truncated matrix evidence",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-reg512-repro TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/slab-create-panic-image.bin --tag slab-create-panic-reg512-repro --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/slab-create-panic-reg512-repro.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3625454,
+  "exit": 0,
+  "ended": 1798825750.4576929,
+  "delivered_at": 1798825750.6164865
+}

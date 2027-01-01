@@ -1,0 +1,14 @@
+fresh_log /tmp/opencode/qemu-logs-reg512-repro/slab-create-panic-reg512-repro-20270101T174908Z.log
+fresh_sha256 fefc23f85058fc86c3d588e66e28b24a03d7c162753f97c3b4a4552f44be1e41
+line_count=391 late_markers=complete completion=once
+control_differences 8
+32 OLD b'tsc: Detected 3686.174 MHz processor' NEW b'tsc: Detected 3686.228 MHz processor'
+123 OLD b'clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a44a24ca5f, max_idle_ns: 881590757177 ns' NEW b'clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6a45084fe24, max_idle_ns: 881591047369 ns'
+124 OLD b'Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.34 BogoMIPS (lpj=3686174)' NEW b'Calibrating delay loop (skipped), value calculated using timer frequency.. 7372.45 BogoMIPS (lpj=3686228)'
+149 OLD b'smpboot: Total of 4 processors activated (29497.22 BogoMIPS)' NEW b'smpboot: Total of 4 processors activated (29797.20 BogoMIPS)'
+150 OLD b'Memory: 508632K/523764K available (1501K kernel code, 1083K rwdata, 183K rodata, 0K init, 2375K bss, 15048K reserved, 0K cma-reserved)' NEW b'Memory: 508632K/523764K available (1501K kernel code, 1083K rwdata, 184K rodata, 0K init, 2375K bss, 15048K reserved, 0K cma-reserved)'
+154 OLD b'PM: RTC time: 17:38:29, date: 2027-01-01' NEW b'PM: RTC time: 17:49:08, date: 2027-01-01'
+359 OLD b'sched_clock: Marking stable (572778835, 0)->(591902957, -19124122)' NEW b'sched_clock: Marking stable (575218846, 0)->(596461434, -21242588)'
+363 OLD b'PM:  Magic number: 11:427:642' NEW b'PM:  Magic number: 11:633:844'
+difference_classification=measured-timing plus expected rodata layout 183K->184K
+REG512_REPRO_AUDIT=PASS

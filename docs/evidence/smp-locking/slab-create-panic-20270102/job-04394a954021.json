@@ -1,0 +1,23 @@
+{
+  "id": "04394a954021",
+  "state": "passed",
+  "started": 1798825596.1440792,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic payload build",
+  "work": "Build the payload with the staged creation-error boundary fix and record the candidate image",
+  "resume": "Inspect the build log, build record, component hashes, and immutable image identity before verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone slab-create-panic-20270102 --record build-record-slab-create-panic-20270102.json",
+  "log": "/tmp/opencode/slab-create-panic-build.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3620823,
+  "exit": 0,
+  "ended": 1798825612.5833411,
+  "delivered_at": 1798825612.758169
+}

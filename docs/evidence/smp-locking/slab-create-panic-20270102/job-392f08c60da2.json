@@ -1,0 +1,23 @@
+{
+  "id": "392f08c60da2",
+  "state": "passed",
+  "started": 1798825565.3787365,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic workspace release",
+  "work": "Run the full workspace release suite against the same staged creation-error boundary fix",
+  "resume": "Inspect the raw release log, test counts, staged Rust identity, and all new consumer regressions before staging or acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/slab-create-panic-20270102/workspace-release.log.gz",
+  "log": "/tmp/opencode/slab-create-panic-workspace-release.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3616238,
+  "exit": 0,
+  "ended": 1798825576.1545565,
+  "delivered_at": 1798825576.3560727
+}

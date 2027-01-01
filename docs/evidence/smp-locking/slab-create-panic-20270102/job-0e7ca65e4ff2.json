@@ -1,0 +1,23 @@
+{
+  "id": "0e7ca65e4ff2",
+  "state": "passed",
+  "started": 1798825647.5086706,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic full boot matrix",
+  "work": "Run all 20 boot checks on the immutable creation-error candidate image",
+  "resume": "Inspect every comparison, attempt, raw log, metadata hash, completion sentinel, QEMU log path, and tested image identity before acknowledgement",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh slab-create-panic-20270102 /tmp/opencode/slab-create-panic-image.bin",
+  "log": "/tmp/opencode/slab-create-panic-matrix.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3622625,
+  "exit": 0,
+  "ended": 1798825662.3556619,
+  "delivered_at": 1798825662.539847
+}

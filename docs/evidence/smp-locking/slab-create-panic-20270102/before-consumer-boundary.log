@@ -1,0 +1,60 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/init_chain_tests.rs (target/debug/deps/init_chain_tests-68a940566bb00ae2)
+
+running 5 tests
+test invalid_flags_panic_at_the_consumer_boundary ... FAILED
+test descriptor_oom_panics_at_the_consumer_boundary ... FAILED
+test invalid_freeptr_panics_at_the_consumer_boundary ... FAILED
+test node_init_failure_panics_at_the_consumer_boundary ... FAILED
+test sheaf_init_failure_panics_at_the_consumer_boundary ... FAILED
+
+failures:
+
+---- invalid_flags_panic_at_the_consumer_boundary stdout ----
+
+thread 'invalid_flags_panic_at_the_consumer_boundary' (3594326) panicked at mm/slub/src/create.rs:364:13:
+kmem_cache_create(invalid-flags): flags 0x80000100 outside SLAB_FLAGS_PERMITTED
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'invalid_flags_panic_at_the_consumer_boundary' (3594326) panicked at mm/slub/tests/init_chain_tests.rs:1985:5:
+assertion `left == right` failed
+  left: "kmem_cache_create(invalid-flags): flags 0x80000100 outside SLAB_FLAGS_PERMITTED"
+ right: "__kmem_cache_create_args: Failed to create slab 'invalid-flags'. Error -22\n"
+
+---- descriptor_oom_panics_at_the_consumer_boundary stdout ----
+
+thread 'descriptor_oom_panics_at_the_consumer_boundary' (3594325) panicked at mm/slub/tests/init_chain_tests.rs:1977:26:
+SLAB_PANIC must preserve the consumer panic path: Err(ZallocOom)
+
+---- invalid_freeptr_panics_at_the_consumer_boundary stdout ----
+
+thread 'invalid_freeptr_panics_at_the_consumer_boundary' (3594327) panicked at mm/slub/src/create.rs:281:13:
+create_cache(invalid-freeptr): invalid freeptr_offset 32 (object_size 64)
+
+thread 'invalid_freeptr_panics_at_the_consumer_boundary' (3594327) panicked at mm/slub/tests/init_chain_tests.rs:1985:5:
+assertion `left == right` failed
+  left: "create_cache(invalid-freeptr): invalid freeptr_offset 32 (object_size 64)"
+ right: "__kmem_cache_create_args: Failed to create slab 'invalid-freeptr'. Error -22\n"
+
+---- node_init_failure_panics_at_the_consumer_boundary stdout ----
+
+thread 'node_init_failure_panics_at_the_consumer_boundary' (3594328) panicked at mm/slub/tests/init_chain_tests.rs:1977:26:
+SLAB_PANIC must preserve the consumer panic path: Err(NodeInitFailed)
+
+---- sheaf_init_failure_panics_at_the_consumer_boundary stdout ----
+
+thread 'sheaf_init_failure_panics_at_the_consumer_boundary' (3594329) panicked at mm/slub/tests/init_chain_tests.rs:1977:26:
+SLAB_PANIC must preserve the consumer panic path: Err(SheafBootstrapFailed)
+
+
+failures:
+    descriptor_oom_panics_at_the_consumer_boundary
+    invalid_flags_panic_at_the_consumer_boundary
+    invalid_freeptr_panics_at_the_consumer_boundary
+    node_init_failure_panics_at_the_consumer_boundary
+    sheaf_init_failure_panics_at_the_consumer_boundary
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 27 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test init_chain_tests`

@@ -1,0 +1,13 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running tests/init_chain_tests.rs (target/debug/deps/init_chain_tests-68a940566bb00ae2)
+
+running 5 tests
+test invalid_flags_panic_at_the_consumer_boundary ... ok
+test descriptor_oom_panics_at_the_consumer_boundary ... ok
+test invalid_freeptr_panics_at_the_consumer_boundary ... ok
+test sheaf_init_failure_panics_at_the_consumer_boundary ... ok
+test node_init_failure_panics_at_the_consumer_boundary ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 27 filtered out; finished in 0.00s
+

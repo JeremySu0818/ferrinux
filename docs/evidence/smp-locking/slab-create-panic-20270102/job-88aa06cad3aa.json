@@ -1,0 +1,23 @@
+{
+  "id": "88aa06cad3aa",
+  "state": "passed",
+  "started": 1798825814.5275614,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic full matrix retry after truncated capture",
+  "work": "Rerun all 20 boot checks on the same immutable image after rejecting the truncated reg512 capture",
+  "resume": "Inspect every raw log for complete late-boot content as well as comparisons, attempts, metadata, QEMU paths, and image/source identity",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-retry1 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh slab-create-panic-20270102-retry1 /tmp/opencode/slab-create-panic-image.bin",
+  "log": "/tmp/opencode/slab-create-panic-matrix-retry1.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3626789,
+  "exit": 0,
+  "ended": 1798825830.0022602,
+  "delivered_at": 1798825830.1984441
+}

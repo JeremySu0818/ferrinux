@@ -1,0 +1,9 @@
+slub_debug: targets=33 result_lines=33 passed=433 failed=0 ignored=0 lib=True
+slub_release: targets=33 result_lines=33 passed=433 failed=0 ignored=0 lib=True
+slub_debug_release: target_multisets= True normalized_result_sequences= True
+workspace_debug: targets=362 result_lines=442 passed=2765 failed=0 ignored=0 exit0=True
+workspace_release: targets=362 result_lines=442 passed=2765 failed=0 ignored=0 exit0=True
+workspace_debug_release: target_multisets= True normalized_result_sequences= True
+red_reproduction: failed= 5 passed= 0
+fixed_initial_regression: passed= 5 failed= 0
+PRE_PAYLOAD_AUDIT=PASS

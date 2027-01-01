@@ -1,0 +1,3 @@
+:100644 100644 7ded45edf5a904bedd4ac837c1eb02cbb4dbd38f 7fbcc1114e3b548958d8a1a84a5cfd9f207c9488 M	rust/mm/slub/src/create.rs
+:100644 100644 7e8c580501fab1c0ba72fee2558d05802d5bdd09 960bd22fc3dabc2b9f687a84c63be187832405b6 M	rust/mm/slub/src/init_chain.rs
+:100644 100644 065323dd525cdb36896ef3da71cbc60d2705f3a0 1ce78eabd807030a773d03887bbfffce9a4df47d M	rust/mm/slub/tests/init_chain_tests.rs

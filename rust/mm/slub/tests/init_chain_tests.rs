@@ -1968,3 +1968,227 @@ fn geometry_failure_with_panic_flag_panics_after_rollback() {
     );
     assert_eq!(state.registry.len(), before);
 }
+
+fn assert_creation_panic(operation: impl FnOnce() -> Result<u32, SlabError>, expected: &str) {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation));
+    let payload = result.expect_err("SLAB_PANIC must preserve the consumer panic path");
+    let message = if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else {
+        panic!("unexpected panic payload");
+    };
+    assert_eq!(message, expected);
+}
+
+#[test]
+fn invalid_flags_panic_at_the_consumer_boundary() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let args = KmemCacheArgs::new();
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &[ZONE_DMA],
+                &ref_order_cfg(),
+                "invalid-flags",
+                64,
+                &args,
+                SLAB_PANIC | (1 << 31),
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'invalid-flags'. Error -22\n",
+    );
+    assert_eq!(state.registry.len(), 0);
+}
+
+#[test]
+fn invalid_freeptr_panics_at_the_consumer_boundary() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let args = KmemCacheArgs {
+        use_freeptr_offset: true,
+        freeptr_offset: 32,
+        ..KmemCacheArgs::new()
+    };
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &[ZONE_DMA],
+                &ref_order_cfg(),
+                "invalid-freeptr",
+                64,
+                &args,
+                SLAB_PANIC,
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'invalid-freeptr'. Error -22\n",
+    );
+    assert_eq!(state.registry.len(), 0);
+}
+
+#[test]
+fn descriptor_oom_panics_at_the_consumer_boundary() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+    let node_cache = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
+    state.kmem_cache_node_id = node_cache;
+    let before = state.registry.len();
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &zonelist,
+                &ref_order_cfg(),
+                "descriptor-oom",
+                64,
+                &KmemCacheArgs::new(),
+                SLAB_PANIC,
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'descriptor-oom'. Error -12\n",
+    );
+    assert_eq!(state.registry.len(), before);
+}
+
+#[test]
+fn percpu_allocation_failure_panics_at_the_consumer_boundary() {
+    fn alloc_without_area(
+        _context: usize,
+        _size: u64,
+        _align: u64,
+        _reserved: bool,
+        _gfp: u32,
+    ) -> Result<Option<percpu::PerCpuArea>, SlabError> {
+        Ok(None)
+    }
+
+    fn free_without_area(_context: usize, _area: &percpu::PerCpuArea) -> Result<(), SlabError> {
+        Ok(())
+    }
+
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+    state.percpu_alloc = Some(PerCpuAllocBackend {
+        context: 0,
+        alloc: alloc_without_area,
+        free: free_without_area,
+    });
+    let before = state.registry.len();
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &zonelist,
+                &ref_order_cfg(),
+                "percpu-allocation-oom",
+                64,
+                &KmemCacheArgs::new(),
+                SLAB_PANIC,
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'percpu-allocation-oom'. Error -12\n",
+    );
+    assert_eq!(state.registry.len(), before);
+}
+
+#[test]
+fn node_init_failure_panics_at_the_consumer_boundary() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    let node_cache = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
+    state.kmem_cache_node_id = node_cache;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, node_cache).unwrap();
+    let before = state.registry.len();
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &zonelist,
+                &ref_order_cfg(),
+                "node-init-oom",
+                64,
+                &KmemCacheArgs::new(),
+                SLAB_PANIC,
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'node-init-oom'. Error -22\n",
+    );
+    assert_eq!(state.registry.len(), before);
+}
+
+#[test]
+fn sheaf_init_failure_panics_at_the_consumer_boundary() {
+    let mut model = seeded_model();
+    seed_o0(&mut model, [1000u64, 1001, 1002]);
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    state.kmem_cache_id = cache;
+    let node_cache = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
+    state.kmem_cache_node_id = node_cache;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, cache).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, node_cache).unwrap();
+    new_kmalloc_cache(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        KmallocCacheType::Normal,
+        6,
+    )
+    .unwrap();
+    new_kmalloc_cache(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        KmallocCacheType::Normal,
+        9,
+    )
+    .unwrap();
+    let before = state.registry.len();
+    assert_creation_panic(
+        || {
+            kmem_cache_create(
+                &mut state,
+                &mut model,
+                &zonelist,
+                &ref_order_cfg(),
+                "sheaf-init-oom",
+                64,
+                &KmemCacheArgs::new(),
+                SLAB_PANIC | SLAB_NO_MERGE,
+            )
+        },
+        "__kmem_cache_create_args: Failed to create slab 'sheaf-init-oom'. Error -12\n",
+    );
+    assert_eq!(state.registry.len(), before);
+    assert!(!state.barns[before].allocated);
+}

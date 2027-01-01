@@ -57,7 +57,9 @@ use crate::cache::{
     SLAB_RECLAIM_ACCOUNT, SLAB_RED_ZONE, SLAB_STORE_USER, SLAB_TRACE, SLAB_TYPESAFE_BY_RCU,
 };
 use crate::geometry::OrderConfig;
-use crate::init_chain::{desc_zalloc, do_kmem_cache_create_tail_transaction, rollback_creation};
+use crate::init_chain::{
+    creation_errno, desc_zalloc, do_kmem_cache_create_tail_transaction, rollback_creation,
+};
 use crate::sheaf::SlubState;
 use crate::slab::{CacheRegistry, SlabError};
 
@@ -277,12 +279,6 @@ fn create_cache(
             || (flags & SLAB_TYPESAFE_BY_RCU == 0 && args.ctor.is_none())
             || !is_aligned(args.freeptr_offset, SIZEOF_VOID_P))
     {
-        if flags & SLAB_PANIC != 0 {
-            panic!(
-                "create_cache({name}): invalid freeptr_offset {} (object_size {object_size})",
-                args.freeptr_offset
-            );
-        }
         return Err(SlabError::InvalidFreeptrOffset);
     }
     // kmem_cache_zalloc(kmem_cache, GFP_KERNEL) (:249) — the descriptor.
@@ -326,6 +322,22 @@ fn create_cache(
 // The consumer entry.
 // ---------------------------------------------------------------------------
 
+/// Apply the pinned `__kmem_cache_create_args` failure boundary after the
+/// lower-level creation transaction has finished its required rollback.
+/// Errors that only exist in the Rust model retain their explicit error rather
+/// than receiving an invented Linux errno.
+fn creation_failure(name: &str, flags: SlabFlags, error: SlabError) -> Result<u32, SlabError> {
+    if flags & SLAB_PANIC != 0 {
+        if let Some(code) = creation_errno(&error) {
+            panic!(
+                "__kmem_cache_create_args: Failed to create slab '{}'. Error {}\n",
+                name, code
+            );
+        }
+    }
+    Err(error)
+}
+
 /// `__kmem_cache_create_args` (`mm/slab_common.c:318-408`) — the
 /// consumer-facing cache-creation entry. Returns the new (or merged)
 /// cache_id.
@@ -355,15 +367,14 @@ pub fn kmem_cache_create(
         flags |= SLAB_NO_MERGE;
     }
     // kmem_cache_sanity_check (:352 — CONFIG_DEBUG_VM unset → no-op).
-    kmem_cache_sanity_check(object_size)?;
+    if let Err(error) = kmem_cache_sanity_check(object_size) {
+        return creation_failure(name, flags, error);
+    }
     // flags & ~SLAB_FLAGS_PERMITTED → -EINVAL before alias lookup
     // (:357-360). The outer error path panics only for SLAB_PANIC;
     // otherwise the caller receives the failure and can report it.
     if flags & !SLAB_FLAGS_PERMITTED != 0 {
-        if flags & SLAB_PANIC != 0 {
-            panic!("kmem_cache_create({name}): flags {flags:#x} outside SLAB_FLAGS_PERMITTED");
-        }
-        return Err(SlabError::InvalidSlabFlags);
+        return creation_failure(name, flags, SlabError::InvalidSlabFlags);
     }
     // [the memcg SLAB_MAY_ACCOUNT block (:366-367) — MEMCG unset →
     //  skipped; the usercopy block (:369-374) — HARDENED_USERCOPY unset
@@ -393,15 +404,6 @@ pub fn kmem_cache_create(
         flags,
     ) {
         Ok(id) => Ok(id),
-        Err(error) => {
-            if flags & SLAB_PANIC != 0 && error == SlabError::InvalidCacheGeometry {
-                panic!(
-                    "__kmem_cache_create_args: Failed to create slab '{}'. Error {}\n",
-                    name,
-                    -crate::boot::EINVAL
-                );
-            }
-            Err(error)
-        }
+        Err(error) => creation_failure(name, flags, error),
     }
 }

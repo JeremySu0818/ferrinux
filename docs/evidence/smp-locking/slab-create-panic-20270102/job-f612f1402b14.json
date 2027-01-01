@@ -1,0 +1,23 @@
+{
+  "id": "f612f1402b14",
+  "state": "passed",
+  "started": 1798825633.643044,
+  "head": "50ff8400bdea8307f76e4d143348b393bed59108",
+  "snapshot": "live",
+  "why": "SLUB creation panic payload verification",
+  "work": "Verify the immutable candidate image produced by the staged creation-error boundary fix",
+  "resume": "Inspect the verifier exit, raw log, image hash, and tested source identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/slab-create-panic-verify.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3622111,
+  "exit": 0,
+  "ended": 1798825633.6577172,
+  "delivered_at": 1798825633.890334
+}

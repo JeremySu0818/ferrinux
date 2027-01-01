@@ -1,0 +1,4 @@
+ACCEPTANCE=REJECTED
+Job 0e7ca65e4ff2 printed 20/20 DIFF-PASS verdicts, but raw reg-512 is truncated.
+The replay log is preserved as matrix-truncated-replay.log; it is not matrix acceptance.
+A fresh full-matrix run is required with complete raw logs for every boot.

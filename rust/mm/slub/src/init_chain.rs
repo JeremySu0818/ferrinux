@@ -854,19 +854,24 @@ pub fn bootstrap(
 // :1036-1067).
 // ---------------------------------------------------------------------------
 
-/// The `create_boot_cache` panic errno mapping (slab_common.c:734-736
-/// — "Creation of kmalloc slab %s size=%u failed. Reason %d\n"): the
-/// node-init failure → `-EINVAL` (the err INITIAL — slub.c:8817 — the
-/// node-failure path never reassigns); the sheaf-init failure →
-/// `-ENOMEM` (slub.c:8888-8889 — any `alloc_empty_sheaf` failure).
-/// `None`: the invariant-violation Err (the fail-loud propagation —
-/// the tail's surface: [`SlabError::NodeInitFailed`] /
-/// [`SlabError::SheafBootstrapFailed`] are the faithful-NULL signals;
-/// anything else is a model violation — recorded).
-fn creation_errno(e: &SlabError) -> Option<i32> {
+/// Map a cache-creation failure to the errno carried by the pinned path.
+///
+/// `create_cache` and `do_kmem_cache_create` use `-EINVAL` for argument,
+/// geometry and node-initialization failures, and `-ENOMEM` for descriptor,
+/// per-CPU and sheaf allocation failures (slab_common.c:240-263 and
+/// slub.c:8817-8889). The boot/km alloc creation panic uses the same mapping
+/// at slab_common.c:734-736. Model-only failures have no pinned errno and
+/// return `None`, so registry-cap and unsupported per-CPU paths remain visible
+/// instead of being assigned a synthetic Linux error.
+pub(crate) fn creation_errno(e: &SlabError) -> Option<i32> {
     match e {
-        SlabError::NodeInitFailed => Some(-EINVAL),
-        SlabError::SheafBootstrapFailed | SlabError::PerCpuAllocationFailed => Some(-ENOMEM),
+        SlabError::InvalidFreeptrOffset
+        | SlabError::InvalidSlabFlags
+        | SlabError::InvalidCacheGeometry
+        | SlabError::NodeInitFailed => Some(-EINVAL),
+        SlabError::ZallocOom
+        | SlabError::SheafBootstrapFailed
+        | SlabError::PerCpuAllocationFailed => Some(-ENOMEM),
         _ => None,
     }
 }
