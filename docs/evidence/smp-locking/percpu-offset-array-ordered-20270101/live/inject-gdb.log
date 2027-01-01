@@ -1,0 +1,19 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10f44f0
+[Switching to thread 2 (Thread 1.2)]
+
+Thread 2 hit Breakpoint 1, 0x00000000010f44f0 in f21_ap_entry ()
+BEFORE raw1=0x7c9c7000 raw2=0x7ca47000 array1=0x7c9c7000 array2=0x7ca47000
+TOPO_CONTROL_RETURN cpu1=0x1 raw_topo=0x1
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+INJECTED array1=0x7ca47000 array2=0x7ca47000 raw1=0x7c9c7000 raw2=0x7ca47000
+Hardware assisted breakpoint 2 at 0x10f456c
+
+Thread 2 hit Breakpoint 2, 0x00000000010f456c in f21_ap_entry ()
+CALLIN_WRITE pc=0x10f456c bytes=0x100
+0x13351e8 <_RNvCs6Fz1Q01ftef_15ferrinux_x86_6410F21_CALLIN>:	0	1	0	0
+TOPO_BEFORE array1=0x7ca47000 array2=0x7ca47000 raw1=0x7c9c7000 expected_array_topo=0x2 raw_topo=0x1
+TOPO_DIRECT_RETURN cpu1=0x2 expected_array_topo=0x2 raw_topo=0x1
+[Inferior 1 (process 1) detached]

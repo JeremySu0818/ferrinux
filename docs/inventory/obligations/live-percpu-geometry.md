@@ -44,14 +44,16 @@ in `matrix-final2/`.
 The NPROC gate remains **DIFF-FAIL/open**. The latest preserved NPROC captures
 have reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
 the reference still has the 176,920-byte section and 53 pages/cpu. Those captures
-are historical: the current payload section is 176 bytes with seven templates and
+are historical: the current payload section is 176 bytes with seven templates plus alignment padding and
 10 pages/cpu after image `32ab02fe…`, but no fresh NPROC capture has been taken
 on that image, so no new NPROC value is inferred. The reference also has later
 dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
 176,920, copy the reference reservation list, synthesize a dynamic allocation,
 or substitute NPROC values. New-chunk/population paths and their exact upstream
 diagnostics remain unverified, and the recorded SMP/RCU/IRQ gates remain separate
-open work. Evidence: `docs/evidence/smp-locking/percpu-first-chunk-20270101/` and
+open work. The separate `__per_cpu_offset` BSS array is published in per-CPU
+order; its `__ro_after_init` page protection remains open. Evidence:
+`docs/evidence/smp-locking/percpu-first-chunk-20270101/` and
 `docs/evidence/smp-locking/percpu-dynamic-20270101/`.
 
 The x86 early-topology follow-up adds the `x86_cpu_to_apicid` and

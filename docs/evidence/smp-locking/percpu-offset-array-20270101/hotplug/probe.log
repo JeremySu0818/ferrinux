@@ -1,0 +1,15 @@
+addresses {'state': '0x11bc220', 'percpu': '0x13c8b28', 'offsets': '0x14b9850', 'apic_template': '0x12b90a4', 'acpi_template': '0x12b90a0', 'online': '0x11b1380'}
+greeting {"QMP": {"version": {"qemu": {"micro": 4, "minor": 1, "major": 11}, "package": ""}, "capabilities": ["oob"]}}
+capabilities {'return': {}}
+before {"early_acpi": ["0x0", "0x1", "0x2", "0x3"], "early_apic": ["0x0", "0x1", "0x2", "0x3"], "online": "0xf", "persistent": ["0x0", "0x1", "0x2", "0x3"], "possible": "0xf", "present": "0xf", "published_acpi": ["0x0", "0x1", "0x2", "0x3"], "published_apic": ["0x0", "0x1", "0x2", "0x3"]}
+device-del {'return': {}}
+after-delete {"early_acpi": ["0x0", "0x1", "0x2", "0x3"], "early_apic": ["0x0", "0x1", "0x2", "0x3"], "online": "0xb", "persistent": ["0x0", "0x1", "0x2", "0x3"], "possible": "0xf", "present": "0xb", "published_acpi": ["0x0", "0x1", "0x2", "0x3"], "published_apic": ["0x0", "0x1", "0xffffffff", "0x3"]}
+qemu-rc 0
+qemu-stderr 
+serial HALT-INIT: ready
+serial [    1.114620] smpboot: CPU 2 is now offline
+Traceback (most recent call last):
+  File "/tmp/opencode/percpu-offset-array-hotplug/probe.py", line 124, in <module>
+    assert after['possible'] == after['present'] == after['online'] == '0xb'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

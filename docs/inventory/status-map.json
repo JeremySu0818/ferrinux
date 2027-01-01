@@ -275,7 +275,8 @@
         "dist/build-record-sockopt-preamble-optlen-20270101.json",
         "docs/evidence/smp-locking/percpu-topology-20270101/",
         "docs/evidence/smp-locking/preempt-count-20270101/",
-        "docs/evidence/smp-locking/cpu-number-20270101/"
+        "docs/evidence/smp-locking/cpu-number-20270101/",
+        "docs/evidence/smp-locking/percpu-offset-array-ordered-20270101/"
       ]
     },
     "security": {
@@ -588,7 +589,8 @@
         "docs/evidence/smp-locking/duplicate-madt-20261230/",
         "docs/evidence/smp-locking/percpu-topology-20270101/",
         "docs/evidence/smp-locking/preempt-count-20270101/",
-        "docs/evidence/smp-locking/cpu-number-20270101/"
+        "docs/evidence/smp-locking/cpu-number-20270101/",
+        "docs/evidence/smp-locking/percpu-offset-array-ordered-20270101/"
       ]
     },
     "kernel": {

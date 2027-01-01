@@ -1,0 +1,18 @@
+Job: ea442ebdf961
+HEAD: fbdd8c7e8b84d3221ea60863ec25e5d3e37af013
+Snapshot: live
+Exit: 1
+Matrix result: 18 passed, 2 failed (of 20)
+Failed checks: flag-4096 check_meminfo; flag-4096 check_rcu_window
+Attempts: all eight boots attempt 1; all reached the initramfs completion marker
+Candidate image: dist/ferrinux-mb1-x86_64.bin
+Image SHA256: dfc1037fcd8907880b93e9301686921746f9b5603700e512eb335dcdba789b02
+Build record: dist/build-record-this-cpu-off-20270101.json
+Rust/tools/tests staged and current input SHA256: 3c3d0c3b51c81c462435e57a5454e1dee580ea9413e54bfa60b3b3b667e3e0d4
+Debug job 07c40e32d02c: 2664 passed, 0 failed, 0 ignored; same input SHA256
+Release job dd67358141bf: 2664 passed, 0 failed, 0 ignored; same input SHA256
+Initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+Initramfs SHA256: 702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+QEMU: /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 (11.1.4)
+Raw evidence: failed-matrix/logs and failed-matrix/cmp-*.txt
+Runner receipts: failed-matrix/logs/attempts/

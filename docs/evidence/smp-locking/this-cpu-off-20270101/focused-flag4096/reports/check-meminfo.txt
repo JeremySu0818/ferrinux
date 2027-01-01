@@ -1,0 +1,4 @@
+golden=tests/golden/reference-m4096-boot.log
+replacement=/tmp/opencode/this-cpu-off-flag4096-probe/rust/rust-flag4096-20270101T035828Z.log
+NOTE [5/golden] available+reserved = 4189328K vs total 4193780K — delta 4452K = 1113 pages busy-managed (allocations since the boot free); recorded divergence (§3.4/§3.5)
+VERDICT DIFF-PASS

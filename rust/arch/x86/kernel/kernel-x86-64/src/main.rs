@@ -4915,6 +4915,11 @@ static MB18F_PREEMPT_COUNT: u64 = INIT_PREEMPT_COUNT;
 #[link_section = ".data..percpu"]
 static MB18F_CPU_NUMBER: u32 = 0;
 
+// setup_percpu.c:32 defines the architecture's per-CPU access array.  It is
+// ordinary BSS, not another per-CPU template; per_cpu_ptr() consumes it.
+#[export_name = "__per_cpu_offset"]
+static mut MB18F_PER_CPU_OFFSET: [u64; F16D3_NR_CPUS] = [0; F16D3_NR_CPUS];
+
 /// The memblock-backed objects published by `pcpu_setup_first_chunk`.
 /// Pointers are addresses, not borrowed references: every object remains
 /// reserved for the life of the boot and is accessed only through the
@@ -9682,11 +9687,22 @@ fn f17a_setup_per_cpu_areas(memory: &memblock::RegionList, reserved: &mut memblo
     // embed first-chunk body + its :160-166 delta/per_cpu_offset
     // coverage).
     mb18f3_percpu_setup(memory, reserved);
-    // setup_percpu.c:167: publish each possible CPU's number directly.
-    f5_cpu_number_init();
-    // setup_percpu.c:176-207: publish the early topology maps into the
-    // embedded per-CPU units and retire the early pointers afterwards.
-    f16d3_publish_early_ids();
+    // setup_percpu.c:165-180: for each possible CPU, publish its access
+    // offset, CPU number, and early topology entries in the pinned order.
+    // Retire the early pointers only after the final per-CPU copy.
+    let nr_cpus = unsafe {
+        core::ptr::read_volatile(core::ptr::addr_of!(
+            (*core::ptr::addr_of!(MB18F_PERCPU_STATE)).nr_cpus
+        ))
+    } as usize;
+    if nr_cpus == 0 || nr_cpus > F16D3_NR_CPUS {
+        panic_model_percpu_setup();
+    }
+    for cpu in 0..nr_cpus {
+        f5_per_cpu_offset_init(cpu);
+        f5_cpu_number_init(cpu);
+        f16d3_publish_early_ids(cpu);
+    }
 }
 
 /// Signed-decimal leg for the M-B.29 `..TIMER:` line (`%d` fields):
@@ -14340,9 +14356,9 @@ fn f16d3_find_next_andnot(smt: &[u64; 4], not: &[u64; 4], start: u32) -> u32 {
     u32::MAX
 }
 
-/// Resolve a published per-CPU template to the instance for `cpu`.
-/// The template must be in the payload's `.data..percpu` section and the
-/// per-CPU state must already have been published by `mb18f3_percpu_setup`.
+/// Resolve a direct current-CPU per-CPU instance using the embed layout.
+/// This models GS-relative raw/this_cpu reads, not per_cpu_ptr(); the template
+/// must be in `.data..percpu` and the state must already be published.
 fn f16d3_percpu_id_ptr<T>(template: *const T, cpu: usize) -> *mut T {
     if cpu >= F16D3_NR_CPUS {
         panic_model_f16(b"f16d3-percpu-range", cpu as u64);
@@ -14360,6 +14376,33 @@ fn f16d3_percpu_id_ptr<T>(template: *const T, cpu: usize) -> *mut T {
     unsafe { state.layout.per_cpu_ptr(template, state.delta, cpu as u32) as *mut T }
 }
 
+/// Resolve `per_cpu_ptr(template, cpu)` through the published
+/// `__per_cpu_offset[cpu]` array (setup_percpu.c:165).  This is distinct from
+/// the raw layout resolver above, which models direct current-CPU accesses.
+fn f16d3_percpu_offset_ptr<T>(template: *const T, cpu: usize) -> *mut T {
+    if cpu >= F16D3_NR_CPUS {
+        panic_model_f16(b"f16d3-percpu-range", cpu as u64);
+    }
+    // SAFETY: MB18F_PERCPU_STATE is static and is published once during
+    // early boot; no per-CPU unit is accessed before that publication.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if state.nr_cpus == 0 || cpu >= state.nr_cpus as usize {
+        panic_model_f16(b"f16d3-percpu-range", cpu as u64);
+    }
+    // SAFETY: the array has NR_CPUS u64 entries and setup publishes each entry
+    // before the corresponding per_cpu access.  The returned unit is reserved
+    // for the boot lifetime; early-boot and ACPI hotplug callers retain their
+    // existing serialization.
+    let offset = unsafe {
+        core::ptr::read_volatile(
+            core::ptr::addr_of!(MB18F_PER_CPU_OFFSET)
+                .cast::<u64>()
+                .add(cpu),
+        )
+    };
+    (template as u64 + offset) as *mut T
+}
+
 fn f16d3_early_ptr_active() -> bool {
     // SAFETY: the flag is changed only by the serialized setup publication.
     unsafe { core::ptr::read_volatile(core::ptr::addr_of!(F16D3_EARLY_PERCPU_PTR_ACTIVE)) }
@@ -14374,7 +14417,7 @@ fn f16d3_cpu_to_apicid(st: &F16d3State, cpu: usize) -> u32 {
     if f16d3_early_ptr_active() {
         st.cpu_to_apicid[cpu]
     } else {
-        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+        let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
         // SAFETY: the pointer resolves to the published u32 instance.
         unsafe { ptr.read_volatile() }
     }
@@ -14389,7 +14432,7 @@ fn f16d3_cpu_to_acpiid(st: &F16d3State, cpu: usize) -> u32 {
     if f16d3_early_ptr_active() {
         st.cpu_to_acpiid[cpu]
     } else {
-        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+        let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
         // SAFETY: the pointer resolves to the published u32 instance.
         unsafe { ptr.read_volatile() }
     }
@@ -14408,8 +14451,8 @@ fn f16d3_set_cpu_ids(st: &mut F16d3State, cpu: usize, apic_id: u32, acpi_id: u32
     }
     // Compute both addresses before either store so an invalid second CPU
     // cannot leave a half-updated mapping.
-    let apic = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
-    let acpi = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+    let apic = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+    let acpi = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
     // SAFETY: both pointers are published, aligned u32 instances in distinct
     // per-CPU variables; the caller owns the topology mapping transition.
     unsafe {
@@ -14424,7 +14467,7 @@ fn f16d3_clear_cpu_apicid(cpu: usize) {
     if cpu >= F16D3_NR_CPUS || f16d3_early_ptr_active() {
         panic_model_f16(b"f16d3-hotunplug", cpu as u64);
     }
-    let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
     // SAFETY: hot-unplug runs after setup publication and owns this CPU's
     // mapping transition; the slot is a live u32 in the embedded unit.
     unsafe { ptr.write_volatile(F16D3_BAD_APICID) };
@@ -14443,11 +14486,11 @@ fn f16d3_cpu_to_apicid_snapshot(st: &F16d3State) -> [u32; F16D3_NR_CPUS] {
     ids
 }
 
-/// setup_percpu.c:163-207: copy the early map into every possible per-CPU
-/// unit, verify the stores, then retire the early pointers.  The copy is a
-/// plain u32 operation in C and cannot partially fail; a readback mismatch or
-/// inconsistent possible-CPU geometry is therefore a model violation.
-fn f16d3_publish_early_ids() {
+/// setup_percpu.c:176-180: copy the early map for one possible CPU and verify
+/// the stores.  The final call retires the early pointers after every possible
+/// unit has been copied.  A readback mismatch or inconsistent geometry is a
+/// model violation, not a partially successful publication.
+fn f16d3_publish_early_ids(cpu: usize) {
     if !f16d3_early_ptr_active() {
         panic_model_f16(b"f16d3-early-publish", 0);
     }
@@ -14458,52 +14501,78 @@ fn f16d3_publish_early_ids() {
     if per_cpu.nr_cpus == 0
         || per_cpu.nr_cpus as usize > F16D3_NR_CPUS
         || st.nr_cpu_ids != per_cpu.nr_cpus as usize
+        || cpu >= per_cpu.nr_cpus as usize
     {
         panic_model_f16(b"f16d3-early-publish", per_cpu.nr_cpus as u64);
     }
-    for cpu in 0..per_cpu.nr_cpus as usize {
-        let apic_id = st.cpu_to_apicid[cpu];
-        let acpi_id = st.cpu_to_acpiid[cpu];
-        let apic = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
-        let acpi = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
-        // SAFETY: the embed copy reserved each unit and the template offsets
-        // are in the same section; these are the setup_percpu.c copy stores.
-        unsafe {
-            apic.write_volatile(apic_id);
-            acpi.write_volatile(acpi_id);
-            if apic.read_volatile() != apic_id || acpi.read_volatile() != acpi_id {
-                panic_model_f16(b"f16d3-early-publish", cpu as u64);
-            }
+    let apic_id = st.cpu_to_apicid[cpu];
+    let acpi_id = st.cpu_to_acpiid[cpu];
+    let apic = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID), cpu);
+    let acpi = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID), cpu);
+    // SAFETY: the embed copy reserved each unit and the template offsets are
+    // in the same section; these are the setup_percpu.c copy stores.
+    unsafe {
+        apic.write_volatile(apic_id);
+        acpi.write_volatile(acpi_id);
+        if apic.read_volatile() != apic_id || acpi.read_volatile() != acpi_id {
+            panic_model_f16(b"f16d3-early-publish", cpu as u64);
         }
     }
-    // SAFETY: all possible units have been copied and verified.  Later
-    // early_per_cpu callers must not silently continue using the old maps.
-    unsafe {
-        core::ptr::write_volatile(
-            core::ptr::addr_of_mut!(F16D3_EARLY_PERCPU_PTR_ACTIVE),
-            false,
-        )
-    };
+    if cpu + 1 == per_cpu.nr_cpus as usize {
+        // SAFETY: all possible units have been copied and verified.  Later
+        // early_per_cpu callers must not silently continue using the old maps.
+        unsafe {
+            core::ptr::write_volatile(
+                core::ptr::addr_of_mut!(F16D3_EARLY_PERCPU_PTR_ACTIVE),
+                false,
+            )
+        };
+    }
 }
 
-/// setup_percpu.c:167: assign each possible CPU's number in its published
+/// setup_percpu.c:165: publish __per_cpu_offset[cpu] = delta +
+/// pcpu_unit_offsets[cpu] for one possible CPU and verify the store.
+fn f5_per_cpu_offset_init(cpu: usize) {
+    // SAFETY: the layout and reserved units were published by
+    // mb18f3_percpu_setup before this setup_per_cpu_areas substep.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if state.nr_cpus == 0 || state.nr_cpus as usize > F16D3_NR_CPUS || cpu >= state.nr_cpus as usize
+    {
+        panic_model_percpu_setup();
+    }
+    let expected = state.delta + state.layout.unit_off[cpu];
+    // SAFETY: the array has one aligned u64 slot per possible CPU and is
+    // exclusively written by serialized setup before AP bring-up.
+    let slot = unsafe {
+        core::ptr::addr_of_mut!(MB18F_PER_CPU_OFFSET)
+            .cast::<u64>()
+            .add(cpu)
+    };
+    unsafe {
+        slot.write_volatile(expected);
+        if slot.read_volatile() != expected {
+            panic_model_percpu_setup();
+        }
+    }
+}
+
+/// setup_percpu.c:167: assign one possible CPU's number in its published
 /// per-CPU instance and verify the store before AP entry can consume it.
-fn f5_cpu_number_init() {
+fn f5_cpu_number_init(cpu: usize) {
     // SAFETY: the per-CPU layout and reserved units were published by
     // mb18f3_percpu_setup before this setup_per_cpu_areas substep.
     let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
-    if state.nr_cpus == 0 || state.nr_cpus as usize > F16D3_NR_CPUS {
+    if state.nr_cpus == 0 || state.nr_cpus as usize > F16D3_NR_CPUS || cpu >= state.nr_cpus as usize
+    {
         panic_model_percpu_setup();
     }
-    for cpu in 0..state.nr_cpus as usize {
-        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_CPU_NUMBER), cpu);
-        // SAFETY: each pointer denotes the aligned u32 instance in a reserved
-        // per-CPU unit; setup is serialized before AP bring-up.
-        unsafe {
-            ptr.write_volatile(cpu as u32);
-            if ptr.read_volatile() != cpu as u32 {
-                panic_model_percpu_setup();
-            }
+    let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_CPU_NUMBER), cpu);
+    // SAFETY: the pointer denotes the aligned u32 instance in a reserved
+    // per-CPU unit; setup is serialized before AP bring-up.
+    unsafe {
+        ptr.write_volatile(cpu as u32);
+        if ptr.read_volatile() != cpu as u32 {
+            panic_model_percpu_setup();
         }
     }
 }
@@ -26470,7 +26539,7 @@ fn f5_preempt_count_init() {
         panic_model_percpu_setup();
     }
     for cpu in 0..state.nr_cpus as usize {
-        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_PREEMPT_COUNT), cpu);
+        let ptr = f16d3_percpu_offset_ptr(core::ptr::addr_of!(MB18F_PREEMPT_COUNT), cpu);
         // SAFETY: each pointer denotes the aligned u64 instance in a reserved
         // per-CPU unit; no other accessor runs during this initialization.
         unsafe { &*(ptr as *const AtomicU64) }.store(PREEMPT_ENABLED, Ordering::Release);

@@ -1,0 +1,7 @@
+Job: 00660d24541f
+Exit: 1 (workflow preflight, before any tests ran)
+Reason: context.py --exercise required a fresh context.py --skills delivery
+Raw release log produced: no
+Rust/tools/tests staged and current input SHA256: f36aab4e4e8386f98f98b58d50db9d784992393008b89f09422cb28ccec93740
+Candidate image: 6fcd5f98c7d985a5176ab6393a689b5fa1be117b4b0ee2ebd226e100b3edcde2
+Debug job 918510a28fa2 passed 2664 tests with zero failures/ignores on the same input hash.

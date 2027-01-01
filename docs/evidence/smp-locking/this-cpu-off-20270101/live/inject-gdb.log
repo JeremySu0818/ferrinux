@@ -1,0 +1,21 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10f4700
+[Switching to thread 2 (Thread 1.2)]
+
+Thread 2 hit Breakpoint 1, 0x00000000010f4700 in f21_ap_entry ()
+BEFORE_INJECT off1_addr=0x7dc80098 off2_addr=0x7dd00098 off1=0x7c9c7000 off2=0x7ca47000 cpu_number=0x1
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+INJECTED off1=0x7ca47000 off2=0x7ca47000
+Hardware watchpoint 2: -location *(unsigned int*)$callin
+[Switching to thread 4 (Thread 1.4)]
+
+Thread 4 hit Hardware watchpoint 2: -location *(unsigned int*)$callin
+
+Old value = 0
+New value = 16842752
+0x00000000010f478c in f21_ap_entry ()
+CALLIN_WRITE pc=0x10f478c bytes=0x1010000
+0x13351e8 <_RNvCs6Fz1Q01ftef_15ferrinux_x86_6410F21_CALLIN>:	0	0	1	1
+[Inferior 1 (process 1) detached]
