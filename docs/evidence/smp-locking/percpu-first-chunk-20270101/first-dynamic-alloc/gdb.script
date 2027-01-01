@@ -1,0 +1,19 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/vmlinux
+target remote 127.0.0.1:1261
+set $count = 0
+break *0xffffffff814f9800
+commands
+  silent
+  set $count = $count + 1
+  printf "PCPU_ALLOC_%ld size=%#lx align=%#lx reserved=%#x gfp=%#x caller=%#lx\n", $count, $rdi, $rsi, $rdx, $rcx, *(unsigned long*)$rsp
+  bt 4
+  if $count >= 5
+    kill
+  end
+  continue
+end
+continue

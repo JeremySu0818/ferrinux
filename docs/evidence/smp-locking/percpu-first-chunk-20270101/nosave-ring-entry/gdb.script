@@ -1,0 +1,38 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1260
+set $count = 0
+break *0x10c9a30
+commands
+  silent
+  set $count = $count + 1
+  printf "NOSAVE_CALL_%ld start=%#lx end=%#lx limit=%#lx nr=%lu\n", $count, $rdi, $rsi, $rdx, *(unsigned long*)0x1334a80
+  if $count == 2
+    set $nr_before = *(unsigned long*)0x1334a80
+    set $head_prev_before = *(unsigned long*)0x13baef0
+    set $reserved = 0x13316b8
+    set $rcnt_before = *(unsigned long*)($reserved+0xc30)
+    set $rtotal_before = *(unsigned long*)($reserved+0xc38)
+    printf "FORCING_SECOND_LIMIT_ZERO nr_before=%lu rcnt_before=%lu rtotal_before=%#lx\n", $nr_before, $rcnt_before, $rtotal_before
+    set $rdx = 0
+  end
+  continue
+end
+break *0x10b31a0
+commands
+  silent
+  set $reserved = 0x13316b8
+  set $rcnt_after = *(unsigned long*)($reserved+0xc30)
+  set $rtotal_after = *(unsigned long*)($reserved+0xc38)
+  printf "NOSAVE_FAIL nr_before=%lu nr_after=%lu rcnt_before=%lu rcnt_after=%lu rtotal_before=%#lx rtotal_after=%#lx head_prev_before=%#lx head_prev_after=%#lx\n", $nr_before, *(unsigned long*)0x1334a80, $rcnt_before, $rcnt_after, $rtotal_before, $rtotal_after, $head_prev_before, *(unsigned long*)0x13baef0
+  printf "RING_FLAGS real=%#x early=%#x con_seq=%#lx early_seq=%#lx\n", *(unsigned char*)0x13bcf69, *(unsigned char*)0x13baf38, *(unsigned long*)0x132aae0, *(unsigned long*)0x13bcad0
+  x/13gx 0x13bcfd0
+  dump binary memory /tmp/opencode/nosave-prb-data.bin 0x12c8085 0x12d8085
+  dump binary memory /tmp/opencode/nosave-prb-descs.bin 0x13cd850 0x13cf050
+  dump binary memory /tmp/opencode/nosave-prb-infos.bin 0x13fd850 0x14010050
+  kill
+end
+continue

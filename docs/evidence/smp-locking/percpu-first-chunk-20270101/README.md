@@ -106,3 +106,13 @@ truncation pattern and is retained in `matrix-final3/`. The combined
 matrix `22abcdb33f1b` passed 20/20 with every boot on attempt 1; its raw logs
 and comparisons are in `matrix-final4/`. The earlier failed attempts remain
 preserved and are not counted as passes.
+
+## Nosave allocation-failure witness
+
+The second non-adjacent nosave allocation was forced to fail by setting only
+its `current_limit` to zero in a disposable Q35 guest. The post-record ring in
+`nosave-ring-post/` contains `register_nosave_region: Failed to allocate
+0x0000000000000020 bytes`. GDB shows the node count, reserved count/total, and
+list tail unchanged by the failed allocation. The raw QEMU log is empty because
+this failure precedes console activation; the ring dump is the authoritative
+message witness. The earlier state-only capture is in `nosave-fail/`.

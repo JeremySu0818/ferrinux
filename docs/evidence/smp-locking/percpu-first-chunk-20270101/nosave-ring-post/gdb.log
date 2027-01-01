@@ -1,0 +1,17 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x10c9a30
+Breakpoint 2 at 0x10b3560
+NOSAVE_CALL_1 start=0 end=0x1 limit=0x7ffdf000 nr=0
+NOSAVE_CALL_2 start=0x9f end=0x100 limit=0x7ffdf000 nr=1
+FORCING_SECOND_LIMIT_ZERO nr_before=1 rcnt_before=9 rtotal_before=0x61cc0c
+NOSAVE_FAIL nr_before=1 nr_after=1 rcnt_before=9 rcnt_after=9 rtotal_before=0x61cc0c rtotal_after=0x61cc0c head_prev_before=0x7ffdb640 head_prev_after=0x7ffdb640
+RING_FLAGS real=0 early=0 con_seq=0 early_seq=0
+0x13bcfd0 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB>:	0x00000000012c8085	0x0000000000040000
+0x13bcfe0 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+16>:	0x00000000013cd850	0x0000000000002000
+0x13bcff0 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+32>:	0x00000000013fd850	0x0000000000002000
+0x13bd000 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+48>:	0x3fffffffffffe045	0x3fffffffffffdfff
+0x13bd010 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+64>:	0xfffffffffffc1308	0xfffffffffffc0000
+0x13bd020 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+80>:	0x0000000000000045	0x0000000000000000
+0x13bd030 <_RNvCs8TPUCGy1IuH_15ferrinux_x86_643PRB+96>:	0x000000120000000d
+[Inferior 1 (process 1) killed]

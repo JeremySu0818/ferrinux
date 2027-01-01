@@ -1,0 +1,9 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x10c9a30
+Breakpoint 2 at 0x10b31a0
+NOSAVE_CALL_1 start=0 end=0x1 limit=0x7ffdf000 nr=0
+NOSAVE_CALL_2 start=0x9f end=0x100 limit=0x7ffdf000 nr=1
+FORCING_SECOND_LIMIT_ZERO nr_before=1 rcnt_before=9 rtotal_before=0x61cc0c
+NOSAVE_FAIL nr_before=1 nr_after=1 rcnt_before=9 rcnt_after=9 rtotal_before=0x61cc0c rtotal_after=0x61cc0c head_prev_before=0x7ffdb640 head_prev_after=0x7ffdb640
+[Inferior 1 (process 1) exited normally]

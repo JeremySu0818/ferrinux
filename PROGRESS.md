@@ -5,9 +5,10 @@
 GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibration/audit open.
 
 NPROC DIFF-FAIL: ref 7881 vs current 8029; reservation geometry open.
-Per-CPU: producer/hints verified; debug+release/image pass;
-Q35 20/20. Section, dynamic callers, NPROC gates open.
-Earlycon: ws/release/Q35 pass; gaps open.
+Per-CPU: setup verified; debug+release/image pass;
+Q35 20/20. Section/dynamic/NPROC open.
+Nosave failure witness verified.
+Earlycon: Q35 pass; gaps open.
 Krealloc `ea36f73a`: Q35 20/20; live gates open.
 Pool: preflights fixed; ws/release 2633; Q35 20/20.
 Early serial/video: Q35 20/20; early-serial-video-20270101.

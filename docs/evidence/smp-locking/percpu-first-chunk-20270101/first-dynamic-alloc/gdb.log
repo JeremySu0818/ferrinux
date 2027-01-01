@@ -1,0 +1,31 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff814f9800
+PCPU_ALLOC_1 size=0x20 align=0x8 reserved=0 gfp=0xcc0 caller=0xffffffff8155e5f0
+#0  0xffffffff814f9800 in pcpu_alloc_noprof ()
+#1  0xffffffff8155e5f0 in do_kmem_cache_create ()
+#2  0xffffffff83608c7e in create_boot_cache ()
+#3  0x0000000000000000 in ?? ()
+PCPU_ALLOC_2 size=0x20 align=0x8 reserved=0 gfp=0xcc0 caller=0xffffffff8155e5f0
+#0  0xffffffff814f9800 in pcpu_alloc_noprof ()
+#1  0xffffffff8155e5f0 in do_kmem_cache_create ()
+#2  0xffffffff83608c7e in create_boot_cache ()
+#3  0x0000000000000000 in ?? ()
+PCPU_ALLOC_3 size=0x20 align=0x8 reserved=0 gfp=0xcc0 caller=0xffffffff8155e5f0
+#0  0xffffffff814f9800 in pcpu_alloc_noprof ()
+#1  0xffffffff8155e5f0 in do_kmem_cache_create ()
+#2  0xffffffff83608c7e in create_boot_cache ()
+#3  0x0000000000000000 in ?? ()
+PCPU_ALLOC_4 size=0x20 align=0x8 reserved=0 gfp=0xcc0 caller=0xffffffff8155e5f0
+#0  0xffffffff814f9800 in pcpu_alloc_noprof ()
+#1  0xffffffff8155e5f0 in do_kmem_cache_create ()
+#2  0xffffffff83608c7e in create_boot_cache ()
+#3  0x0000000000000000 in ?? ()
+PCPU_ALLOC_5 size=0x20 align=0x8 reserved=0 gfp=0xcc0 caller=0xffffffff8155e5f0
+#0  0xffffffff814f9800 in pcpu_alloc_noprof ()
+#1  0xffffffff8155e5f0 in do_kmem_cache_create ()
+#2  0xffffffff83608c7e in create_boot_cache ()
+#3  0x0000000000000000 in ?? ()
+[Inferior 1 (process 1) killed]
+/tmp/opencode/reference-first-pcpu-alloc-gdb.script:19: Error in sourced command file:
+The program is not being run.
