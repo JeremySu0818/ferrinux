@@ -1,0 +1,23 @@
+{
+  "id": "a3c4850e0751",
+  "state": "passed",
+  "started": 1798808041.4936514,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Diagnose firmware-map tick panic",
+  "work": "Capture current-task state at the tick panic while preserving the failed matrix",
+  "resume": "Inspect the panic state and identify the stale pointer or borrow owner; do not treat the diagnostic as a passing boot",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/firmware-map-panic-debug-qemu sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag firmware-map-panic-debug --timeout 180 --memory 256 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/firmware-map-panic-debug-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2423137,
+  "exit": 0,
+  "ended": 1798808044.0855393,
+  "delivered_at": 1798808044.2019982
+}

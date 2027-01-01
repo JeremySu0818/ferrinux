@@ -1,0 +1,23 @@
+{
+  "id": "20114d9a10ba",
+  "state": "failed",
+  "started": 1798808318.1140747,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Verify IRQ-reentrant accounting and firmware-map payload",
+  "work": "Run release workspace and staged review while the fresh matrix executes",
+  "resume": "Inspect all 20 comparisons, raw logs and image/input identity; preserve evidence before ACK",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh firmware-map-accounting-20270101",
+  "log": "/tmp/opencode/firmware-map-accounting-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2455852,
+  "exit": 1,
+  "ended": 1798808694.7705696,
+  "delivered_at": 1798808694.9003778
+}

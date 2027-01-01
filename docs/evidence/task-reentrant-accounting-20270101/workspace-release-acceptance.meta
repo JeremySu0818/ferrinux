@@ -1,0 +1,8 @@
+Base cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Job 99d8f308e1d2; exit 0; snapshot live
+Command cd /home/jeremy/ferrinux/rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked
+Passed 2716; failed 0; result rows 436; raw lines 5376
+Staged Rust inputs 13; current index matches workspace-acceptance header; unstaged Rust changes none
+Raw log workspace-release-acceptance.log
+Receipt release-acceptance-job.json

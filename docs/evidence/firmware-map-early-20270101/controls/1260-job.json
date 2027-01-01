@@ -1,0 +1,23 @@
+{
+  "id": "5fb0ae552f9c",
+  "state": "passed",
+  "started": 1798808067.542123,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Reproduce tick panic control 1260",
+  "work": "Capture task state if the intermittent tick panic recurs",
+  "resume": "Inspect the raw panic state or preserve the passing control",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/firmware-map-panic-1260-qemu sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag firmware-map-panic-1260 --timeout 180 --memory 256 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/firmware-map-panic-1260-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2424602,
+  "exit": 0,
+  "ended": 1798808071.3461142,
+  "delivered_at": 1798808071.4647179
+}

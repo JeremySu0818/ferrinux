@@ -1,0 +1,6 @@
+Base cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked
+Exit 0
+Passed 2712; failed 0; result rows 434
+Raw log workspace-release-final.log

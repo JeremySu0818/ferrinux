@@ -1,0 +1,14 @@
+{
+  "status": "prepared; run only after the acceptance matrix is inspected",
+  "initramfs": "/tmp/opencode/nproc-probe-initramfs.cpio.gz",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "reference_kernel": "/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage",
+  "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "candidate_kernel": "dist/ferrinux-mb1-x86_64.bin",
+  "candidate_kernel_sha256": "4e34b2d9e60da709fddad2b4463bd6de462bb99c75417db31c76ad1e1f6d2ff5",
+  "memory_mib": 2048,
+  "smp": 4,
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "marker": "NPROC:done",
+  "qemu": "/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64"
+}

@@ -1,0 +1,5 @@
+reference: RC=0 CUR=7881 MAX=7881 BADRC=-22 NULLRC=-14
+candidate: RC=0 CUR=8028 MAX=8028 BADRC=-22 NULLRC=-14
+result: DIFF-FAIL for initial NPROC geometry; return/error fields match
+candidate image: d7b1145e85ffe2df3916979f63d3784263d54f367538f4430c6f421ab90dd69a
+live registry: MAP_COUNT=9 MAP_FAILED=0 KEXEC_NR=9 RESERVED_REGIONS=36

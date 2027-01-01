@@ -1,0 +1,6 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x100757b
+Breakpoint 2 at 0x1004260
+RTC_RETURN fired=1 cfg=0x130 cmp=0x31aa8a4
+[Inferior 1 (process 1) exited with code 0143]

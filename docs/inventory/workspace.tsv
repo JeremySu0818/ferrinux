@@ -25,7 +25,8 @@ drivers-net-marvell	rust/drivers/net/ethernet/marvell/Cargo.toml	yes	1
 drivers-netconsole	rust/drivers/net/netconsole/Cargo.toml	yes	1
 drivers-tty	rust/drivers/tty/Cargo.toml	yes	10
 drivers-usb	rust/drivers/usb/Cargo.toml	yes	1
-e820	rust/arch/x86/kernel/e820/Cargo.toml	yes	2
+e820	rust/arch/x86/kernel/e820/Cargo.toml	yes	3
+firmware-memmap	rust/drivers/firmware/memmap/Cargo.toml	yes	1
 fs-binfmt-elf	rust/fs/binfmt-elf/Cargo.toml	yes	1
 fs-chardev	rust/fs/chardev/Cargo.toml	yes	1
 fs-core	rust/fs/core/Cargo.toml	yes	59
@@ -64,7 +65,7 @@ slub	rust/mm/slub/Cargo.toml	yes	32
 softirq	rust/kernel/softirq/Cargo.toml	yes	1
 sound-core	rust/sound/core/Cargo.toml	yes	1
 spinlock	rust/kernel/locking/spinlock/Cargo.toml	yes	5
-task	rust/kernel/task/Cargo.toml	yes	17
+task	rust/kernel/task/Cargo.toml	yes	18
 tick	rust/kernel/time/tick/Cargo.toml	yes	2
 time-timer	rust/kernel/time/timer/Cargo.toml	yes	4
 timekeeping	rust/kernel/time/timekeeping/Cargo.toml	yes	1

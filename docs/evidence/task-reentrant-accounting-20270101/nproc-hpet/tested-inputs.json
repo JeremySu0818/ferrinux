@@ -1,0 +1,13 @@
+{
+  "job": "959bf67ec930",
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "candidate_image_sha256": "4e34b2d9e60da709fddad2b4463bd6de462bb99c75417db31c76ad1e1f6d2ff5",
+  "reference_image_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "memory_mib": 2048,
+  "smp": 4,
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "marker": "NPROC:done",
+  "result": "DIFF-FAIL"
+}

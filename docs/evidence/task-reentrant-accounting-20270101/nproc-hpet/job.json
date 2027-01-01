@@ -1,0 +1,23 @@
+{
+  "id": "959bf67ec930",
+  "state": "passed",
+  "started": 1798810079.7131593,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Run matched NPROC differential on HPET image",
+  "work": "Preserve the passing matrix and verify probe input hashes",
+  "resume": "Inspect reference/candidate NPROC fields, raw logs and image identity; preserve any geometry DIFF-FAIL",
+  "command": "sh /tmp/opencode/run-nproc-hpet.sh",
+  "log": "/tmp/opencode/nproc-hpet-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2643175,
+  "exit": 0,
+  "ended": 1798810084.2004216,
+  "delivered_at": 1798810084.4356568
+}

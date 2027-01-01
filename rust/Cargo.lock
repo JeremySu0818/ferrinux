@@ -172,6 +172,13 @@ name = "e820"
 version = "0.0.0"
 
 [[package]]
+name = "firmware-memmap"
+version = "0.0.0"
+dependencies = [
+ "list",
+]
+
+[[package]]
 name = "fs-binfmt-elf"
 version = "0.0.0"
 
@@ -294,6 +301,7 @@ dependencies = [
  "drivers-tty",
  "drivers-usb",
  "e820",
+ "firmware-memmap",
  "fs-binfmt-elf",
  "fs-chardev",
  "fs-core",

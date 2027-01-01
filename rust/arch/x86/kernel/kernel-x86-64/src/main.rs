@@ -4352,6 +4352,57 @@ fn print_e820_table(who: &str, entries: &[E820Entry]) {
     }
 }
 
+/// `e820__reserve_resources`' firmware-map leg (e820.c:1149-1154 and
+/// drivers/firmware/memmap.c:324-334). The resource-array/tree half of that
+/// function is a separate open unit; this producer allocates and publishes the
+/// real early entries from the preserved kexec table.
+fn f_e820_firmware_map_early(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
+    let nr = unsafe { *core::ptr::addr_of!(MB5A_KEXEC_NR) } as usize;
+    let table = unsafe { &*core::ptr::addr_of!(MB5A_KEXEC_TABLE) };
+    let map = unsafe { &mut *core::ptr::addr_of_mut!(F_FIRMWARE_MAP) };
+    for entry in &table[..nr] {
+        let address = f_memblock_alloc_range(
+            memory,
+            reserved,
+            core::mem::size_of::<firmware_memmap::FirmwareMapEntry>() as u64,
+            64,
+            0,
+            current_limit,
+        );
+        if address == 0 {
+            // firmware_map_add_early returns -ENOMEM and its caller continues
+            // with the next entry. Keep that outcome visible in state; the
+            // full WARN_ON stack rendering remains an explicit open gate.
+            unsafe { *core::ptr::addr_of_mut!(F_FIRMWARE_MAP_FAILED) += 1 };
+            continue;
+        }
+        let end = entry.addr.wrapping_add(entry.size);
+        if entry.addr > end {
+            // firmware_map_add_entry's BUG_ON(start > end) is not an ENOMEM
+            // path and must not be converted into a skipped entry.
+            panic!("firmware_map_add_early: start > end");
+        }
+        let ptr = address as *mut firmware_memmap::FirmwareMapEntry;
+        // SAFETY: memblock returned a zeroed, aligned, live extent of exactly
+        // the entry size. The registry retains only its stable address and the
+        // type string is a static NUL-terminated byte string.
+        unsafe {
+            ptr.write(firmware_memmap::FirmwareMapEntry::new());
+            let type_name = e820::firmware_type_name(entry.r#type);
+            if map
+                .add_entry(ptr, entry.addr, end, type_name.as_ptr())
+                .is_err()
+            {
+                *core::ptr::addr_of_mut!(F_FIRMWARE_MAP_FAILED) += 1;
+            }
+        }
+    }
+}
+
 // M-B.5a statics (design note docs/design/x86-memory-slice.md §4).
 // SAFETY: single-threaded early boot, interrupts disabled, no other
 // accessors — the addr_of_mut! accesses at the consumption site are the
@@ -4371,6 +4422,14 @@ static mut MB5A_KERNEL_TABLE: [E820Entry; E820_MAX_ENTRIES] = [E820Entry {
     size: 0,
     r#type: 0,
 }; E820_MAX_ENTRIES];
+// e820_table_kexec is copied before the later trim/memblock mutations. The
+// firmware-map producer uses this preserved table, not the live kernel table.
+static mut MB5A_KEXEC_NR: u32 = 0;
+static mut MB5A_KEXEC_TABLE: [E820Entry; E820_MAX_ENTRIES] = [E820Entry {
+    addr: 0,
+    size: 0,
+    r#type: 0,
+}; E820_MAX_ENTRIES];
 static mut MB5A_SCRATCH: UpdateScratch = UpdateScratch::new();
 
 // M-B.5c statics: the memblock region lists (design note §4). `memory` +
@@ -4379,6 +4438,13 @@ static mut MB5A_SCRATCH: UpdateScratch = UpdateScratch::new();
 // array, no heap — the e820 caller-provided-scratch pattern).
 static mut MB5C_MEMORY: memblock::RegionList = memblock::RegionList::new();
 static mut MB5C_RESERVED: memblock::RegionList = memblock::RegionList::new();
+
+/// Early firmware-map owner and allocation-failure counter. Entries themselves
+/// are allocated from MB5C_RESERVED; the registry only links their stable
+/// storage. The counter makes per-entry `-ENOMEM` outcomes observable without
+/// inventing the still-unimplemented WARN_ON stack rendering.
+static mut F_FIRMWARE_MAP: firmware_memmap::FirmwareMap = firmware_memmap::FirmwareMap::new();
+static mut F_FIRMWARE_MAP_FAILED: usize = 0;
 
 /// Boot-only replacement-array grower context. `memory` and `reserved` are
 /// derived from the active `mb5c_memory_accounting` reborrows, never from a
@@ -35039,7 +35105,17 @@ fn f14a_rtc_endstate() {
     // at-most-single-firing channel lifecycle (armed OR
     // self-disabled; never two).
     {
+        // IRQ8 may run between the fired-counter and T1 CFG reads. Take both
+        // in one interrupt-excluded snapshot so the lifecycle assertions see
+        // either the pre-delivery armed state or the post-reinit disabled state,
+        // never a mixture produced by an interrupt between the two reads.
+        let restore_irqs = f7c_irqs_enabled();
+        unsafe { f7c_cli() };
         let fired = unsafe { *core::ptr::addr_of!(F14A_HPET_FIRED) };
+        let t1cfg = F7cHpet.readl(x86_hpet::HPET_T1_CFG);
+        if restore_irqs {
+            unsafe { f7c_sti() };
+        }
         let e = unsafe { &*core::ptr::addr_of!(F14A_HPET_RTC) };
         assert_eq!(
             e.irq_handler,
@@ -35057,7 +35133,6 @@ fn f14a_rtc_endstate() {
             fired <= 1,
             "the single self-capping delivery (fired={fired})"
         );
-        let t1cfg = F7cHpet.readl(x86_hpet::HPET_T1_CFG);
         if fired == 1 {
             assert_eq!(
                 t1cfg & x86_hpet::HPET_TN_ENABLE,
@@ -38084,6 +38159,10 @@ fn mb5c_memory_accounting(zp: usize) {
         // Inputs are the LIVE post-trim kernel e820 table (the
         // trim_bios_range split is one of the golden lines) and the
         // paging_init-oversized max_pfn.
+        // e820__reserve_resources precedes nosave/PCI-gap setup in the pin.
+        // Its firmware-map leg uses the preserved kexec table; the separate
+        // resource-array/tree transition remains an open obligation.
+        f_e820_firmware_map_early(&*memory, &mut *reserved, (*resize_state).current_limit);
         {
             let nr_kt = *kernel_nr as usize;
             f16d1_nosave_and_pci_gap(&kernel_table[..nr_kt], max_pfn, &*memory, &mut *reserved);
@@ -41015,8 +41094,8 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
         //    the RAW zeropage table — protocol-valid only because QEMU's
         //    map is already sanitized (sorted, non-overlapping, no
         //    adjacent same-type pair); the pipeline now runs for real.
-        //    (The kexec/firmware table copies of e820.c:1281-1282 have
-        //    no consumer in this slice — recorded in the design note.)
+        //    The kexec copy of e820.c:1281 is consumed by the early
+        //    firmware-map producer below; the firmware copy remains separate.
         //
         //    Zeropage parse: 20-byte packed stride (M-B.2 ABI), count
         //    from 0x1e8 (setup.S caps its own detection at 128,
@@ -41055,6 +41134,15 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
             rd16(zp + ZP_SCREEN_INFO_EXT_MEM_K),
             &mut *scratch,
         );
+        // e820__memory_setup copies both the kexec and firmware tables before
+        // the later trim and reservation mutations. Only the kexec copy has a
+        // consumer in this unit; preserve the complete table and count.
+        core::ptr::copy_nonoverlapping(
+            core::ptr::addr_of!(MB5A_KERNEL_TABLE),
+            core::ptr::addr_of_mut!(MB5A_KEXEC_TABLE),
+            1,
+        );
+        core::ptr::addr_of_mut!(MB5A_KEXEC_NR).write(*kernel_nr);
 
         record(|co| co.bytes(b"BIOS-provided physical RAM map:"));
         // e820__print_table (e820.c:205-232) over the SANITIZED table;

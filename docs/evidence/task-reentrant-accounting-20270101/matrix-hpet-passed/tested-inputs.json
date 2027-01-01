@@ -1,0 +1,14 @@
+{
+  "job": "a4c3a396798b",
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "image_sha256": "4e34b2d9e60da709fddad2b4463bd6de462bb99c75417db31c76ad1e1f6d2ff5",
+  "initramfs": "/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "rust_index_inputs": 13,
+  "rust_index_matches_hpet_retry_header": true,
+  "unstaged_rust_changes": [],
+  "comparison_reports": 20,
+  "diff_pass": 20,
+  "retries": 0
+}

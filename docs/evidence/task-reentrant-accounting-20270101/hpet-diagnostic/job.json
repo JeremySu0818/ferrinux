@@ -1,0 +1,23 @@
+{
+  "id": "eccd87080738",
+  "state": "passed",
+  "started": 1798809787.9913895,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Trace HPET RTC panic on acceptance image",
+  "work": "Record the failed matrix panic and prepare the IRQ8 breakpoint",
+  "resume": "Inspect IRQ8 handler trace, raw panic state and image identity",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 timeout 60 /home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 -machine q35 -cpu qemu64 -m 512 -smp 4 -kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin -initrd /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz -append 'console=ttyS0 panic=-1 ferrinux.meminfo' -device isa-debug-exit,iobase=0x501,iosize=0x04 -nographic -no-reboot -gdb tcp::1261 -S",
+  "log": "/tmp/opencode/hpet-acceptance-gdb-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2617384,
+  "exit": 0,
+  "ended": 1798809796.2538373,
+  "delivered_at": 1798809796.3773966
+}

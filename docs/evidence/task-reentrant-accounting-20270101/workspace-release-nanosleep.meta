@@ -1,0 +1,8 @@
+Base cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Job 2015a39168ae; exit 0; snapshot live
+Command cd /home/jeremy/ferrinux/rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked
+Passed 2715; failed 0; result rows 435; raw lines 5369
+Staged Rust inputs 12; current index matches workspace-nanosleep header; unstaged Rust changes none
+Raw log workspace-release-nanosleep.log
+Receipt release-nanosleep-job.json

@@ -1,0 +1,14 @@
+[package]
+name = "firmware-memmap"
+version = "0.0.0"
+edition = "2021"
+description = "Ferrinux early firmware memory-map entries"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+bench = false
+
+[dependencies]
+list = { path = "../../../lib/list" }

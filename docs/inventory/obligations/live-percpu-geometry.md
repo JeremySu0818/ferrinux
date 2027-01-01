@@ -126,3 +126,20 @@ This does not close scheduler context switches, migration, real SMP/RCU
 interleaving, independent live CPU callers, the complete per-CPU variable set,
 or NPROC geometry. `set_current_on_cpu` remains metadata rather than a full
 context-switch implementation.
+
+## Early firmware-map increment
+
+The `4e34b2d9e60da709fddad2b4463bd6de462bb99c75417db31c76ad1e1f6d2ff5`
+candidate preserves the pre-trim kexec E820 table and allocates/initializes nine
+104-byte `firmware_map_entry` objects through memblock. It also takes the HPET
+fired-counter and T1 CFG values in one IRQ-excluded endstate snapshot, avoiding
+an IRQ8-between-reads mismatch. Debug and release workspaces each pass 2716
+tests; Q35 job `a4c3a396798b` passes 20/20 with full raw boots, and four focused
+512 MiB flag boots pass without an HPET panic. The matched NPROC probe on this
+image remains DIFF-FAIL (reference 7881, candidate 8028) with matching `RC`,
+`BADRC`, and `NULLRC`. Evidence: `docs/evidence/task-reentrant-accounting-20270101/`
+and `docs/evidence/task-reentrant-accounting-20270101/nproc-hpet/`.
+
+The separate E820 resource array/tree transition, full `WARN_ON` stack rendering,
+complete per-CPU variable set, scheduler context switches, and NPROC geometry
+remain open. The unchanged NPROC value is not a parity claim.

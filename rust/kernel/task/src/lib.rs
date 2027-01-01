@@ -44,6 +44,10 @@ use list::ListHead;
 use rcu::reader;
 use rcu::slot::{Guard, Slot};
 
+mod cpu_accounting;
+use cpu_accounting::CpuAccounting;
+pub use cpu_accounting::CpuClockClass;
+
 pub mod credential;
 pub mod exec;
 pub mod io_bitmap;
@@ -631,14 +635,6 @@ pub struct RcuSpecialBits {
     pub need_mb: u8,
 }
 
-/// The three CPU clock classes sampled by POSIX CPU timers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CpuClockClass {
-    Prof,
-    Virt,
-    Sched,
-}
-
 /// The acting task's identity + RCU reader state — the
 /// task_struct subset this row pins (sched.h:951-954 field block,
 /// declaration order, plus the corpus-observed identity).
@@ -702,28 +698,12 @@ pub struct Task {
     pub(crate) rlimit_nproc_max: Option<u64>,
     /// Current task credentials, including saved and filesystem IDs.
     pub cred: Cred,
-    /// Raw tick-accounted user-mode CPU time in nanoseconds.
-    pub(crate) utime: u64,
-    /// Raw tick-accounted kernel-mode CPU time in nanoseconds.
-    pub(crate) stime: u64,
-    /// Total scheduler runtime in nanoseconds.
-    pub(crate) sum_exec_runtime: u64,
-    /// Start of the current unaccounted execution interval.
-    pub(crate) exec_start: u64,
-    /// Whether this task currently occupies a CPU.
-    pub(crate) on_cpu: bool,
-    /// Whether the current interval is user mode rather than kernel mode.
-    pub(crate) user_mode: bool,
-    /// Whether the init task has a live CPU-time accounting producer.
-    pub(crate) cpu_accounting_active: bool,
-    /// Absolute deadline for the current CPU-time nanosleep timer.
-    pub(crate) nanosleep_deadline: u64,
-    /// CPU clock class sampled by the current nanosleep timer.
-    pub(crate) nanosleep_clock: CpuClockClass,
-    /// Whether a CPU-time nanosleep timer is armed.
-    pub(crate) nanosleep_active: bool,
-    /// Whether tick sampling has fired the current nanosleep timer.
-    pub(crate) nanosleep_fired: bool,
+    /// Reentrant CPU-time state. Production task IDs use the separate stable
+    /// `G_TASK_ACCOUNTING` object; standalone task values use this embedded
+    /// object so host regressions remain independent.
+    pub(crate) accounting: CpuAccounting,
+    /// Index into `G_TASK_ACCOUNTING`, or `usize::MAX` for embedded state.
+    pub(crate) accounting_id: usize,
 }
 
 impl Task {
@@ -753,133 +733,68 @@ impl Task {
             // Only the separately published init task receives init_cred.
             // Other task slots fail closed until a real credential producer exists.
             cred: Cred::new(0, 0),
-            utime: 0,
-            stime: 0,
-            sum_exec_runtime: 0,
-            exec_start: 0,
-            on_cpu: false,
-            user_mode: false,
-            cpu_accounting_active: false,
-            nanosleep_deadline: 0,
-            nanosleep_clock: CpuClockClass::Prof,
-            nanosleep_active: false,
-            nanosleep_fired: false,
+            accounting: CpuAccounting::new(),
+            accounting_id: usize::MAX,
+        }
+    }
+
+    fn accounting_state(&self) -> &CpuAccounting {
+        if self.accounting_id == usize::MAX {
+            &self.accounting
+        } else {
+            &G_TASK_ACCOUNTING[self.accounting_id]
         }
     }
 
     /// Start CPU-time accounting for the published init task. The timestamp
     /// is the live monotonic scheduler-clock sample at task creation.
-    pub fn init_cpu_accounting(&mut self, now: u64) {
-        self.utime = 0;
-        self.stime = 0;
-        self.sum_exec_runtime = 0;
-        self.exec_start = now;
-        self.on_cpu = true;
-        self.user_mode = false;
-        self.cpu_accounting_active = true;
-        self.nanosleep_deadline = 0;
-        self.nanosleep_clock = CpuClockClass::Prof;
-        self.nanosleep_active = false;
-        self.nanosleep_fired = false;
+    pub fn init_cpu_accounting(&self, now: u64) {
+        self.accounting_state().init(now);
     }
 
     /// Commit the current scheduler-runtime interval, then select the next
     /// interval's mode. Raw user/system counters change only on CPU ticks.
-    pub fn set_user_mode(&mut self, now: u64, user_mode: bool) {
-        self.account_delta(now);
-        self.user_mode = user_mode;
+    pub fn set_user_mode(&self, now: u64, user_mode: bool) {
+        self.accounting_state().set_user_mode(now, user_mode);
     }
 
     /// Change CPU occupancy without losing the interval being committed.
-    pub fn set_on_cpu(&mut self, now: u64, on_cpu: bool) {
-        self.account_delta(now);
-        if on_cpu {
-            self.exec_start = now;
-        }
-        self.on_cpu = on_cpu;
+    pub fn set_on_cpu(&self, now: u64, on_cpu: bool) {
+        self.accounting_state().set_on_cpu(now, on_cpu);
     }
 
     /// Sample raw tick-accounted user/system time and continuous scheduler
     /// runtime. Only the latter includes the current uncommitted interval.
     pub fn cpu_times(&self, now: u64) -> Option<(u64, u64, u64)> {
-        if !self.cpu_accounting_active {
-            return None;
-        }
-        let delta = if self.on_cpu {
-            now.wrapping_sub(self.exec_start)
-        } else {
-            0
-        };
-        Some((
-            self.utime,
-            self.stime,
-            self.sum_exec_runtime.wrapping_add(delta),
-        ))
+        self.accounting_state().cpu_times(now)
     }
 
     /// Arm a CPU-time nanosleep deadline in the selected clock class.
-    pub fn arm_cpu_nanosleep(&mut self, deadline: u64, clock: CpuClockClass) {
-        self.nanosleep_deadline = deadline;
-        self.nanosleep_clock = clock;
-        self.nanosleep_active = true;
-        self.nanosleep_fired = false;
+    /// Arm/disarm are serialized process-context transitions; the payload
+    /// excludes IRQs around them, while tick accounting remains independent.
+    pub fn arm_cpu_nanosleep(&self, deadline: u64, clock: CpuClockClass) {
+        self.accounting_state().arm(deadline, clock);
     }
 
-    /// Disarm and clear the current CPU-time nanosleep timer.
-    pub fn disarm_cpu_nanosleep(&mut self) {
-        self.nanosleep_deadline = 0;
-        self.nanosleep_clock = CpuClockClass::Prof;
-        self.nanosleep_active = false;
-        self.nanosleep_fired = false;
+    /// Disarm and clear the current CPU-time nanosleep timer. This transition
+    /// is serialized with arm by the caller's process-context/IRQ discipline.
+    pub fn disarm_cpu_nanosleep(&self) {
+        self.accounting_state().disarm();
     }
 
     /// Charge one periodic CPU tick. The scheduler-runtime interval is
     /// committed first; raw user/system time changes only for a task that is
     /// actually on a CPU. Return whether an armed nanosleep deadline fired.
-    pub fn account_process_tick(&mut self, now: u64, user_tick: bool, cputime: u64) -> bool {
-        self.account_delta(now);
-        if self.cpu_accounting_active && self.on_cpu {
-            if user_tick {
-                self.utime = self.utime.wrapping_add(cputime);
-            } else {
-                self.stime = self.stime.wrapping_add(cputime);
-            }
-        }
-        self.check_cpu_nanosleep(now)
-    }
-
-    fn check_cpu_nanosleep(&mut self, now: u64) -> bool {
-        if !self.nanosleep_active || self.nanosleep_fired {
-            return self.nanosleep_fired;
-        }
-        let Some((utime, stime, sum_exec_runtime)) = self.cpu_times(now) else {
-            return false;
-        };
-        let sample = match self.nanosleep_clock {
-            CpuClockClass::Prof => utime.wrapping_add(stime),
-            CpuClockClass::Virt => utime,
-            CpuClockClass::Sched => sum_exec_runtime,
-        };
-        if sample >= self.nanosleep_deadline {
-            self.nanosleep_fired = true;
-        }
-        self.nanosleep_fired
+    pub fn account_process_tick(&self, now: u64, user_tick: bool, cputime: u64) -> bool {
+        self.accounting_state()
+            .account_process_tick(now, user_tick, cputime)
     }
 
     /// Return the most recent user/kernel mode transition. The IRQ frame is
     /// authoritative for an individual tick; this state remains available to
     /// scheduler consumers at non-IRQ transition boundaries.
     pub fn user_mode(&self) -> bool {
-        self.user_mode
-    }
-
-    fn account_delta(&mut self, now: u64) {
-        if !self.cpu_accounting_active || !self.on_cpu {
-            return;
-        }
-        let delta = now.wrapping_sub(self.exec_start);
-        self.exec_start = now;
-        self.sum_exec_runtime = self.sum_exec_runtime.wrapping_add(delta);
+        self.accounting_state().user_mode()
     }
 
     pub fn user_handle(&self) -> u64 {
@@ -1147,6 +1062,10 @@ impl rcu::gp::RcuBlockedTask for Task {
 }
 
 static G_TASK_POOL: [Slot<Task>; NUM_TASKS] = [const { Slot::new(Task::new()) }; NUM_TASKS];
+/// CPU accounting is separate from task-slot guards so timer IRQ accounting can
+/// run while a syscall transition holds the corresponding task guard.
+static G_TASK_ACCOUNTING: [CpuAccounting; NUM_TASKS + 1] =
+    [const { CpuAccounting::new() }; NUM_TASKS + 1];
 
 // The userspace init task is not an RCU oracle slot.  Keeping it separate
 // avoids changing the corpus's CPU-indexed idle identities while giving the
@@ -1321,14 +1240,18 @@ pub fn boot_task_pool(n: usize) {
     CPU_ACCOUNTING_ACTIVE.store(false, Ordering::Release);
     G_INIT_STATE.store(INIT_UNCREATED, Ordering::Release);
     G_INIT_CPU.store(0, Ordering::Release);
+    G_TASK_ACCOUNTING[NUM_TASKS].reset();
     {
         let mut init = G_INIT_TASK.borrow();
         *init = Task::new();
+        init.accounting_id = NUM_TASKS;
     }
     for (i, cell) in G_TASK_POOL.iter().enumerate() {
         G_TASK_CPU[i].store(0, Ordering::Release);
+        G_TASK_ACCOUNTING[i].reset();
         let mut t = cell.borrow();
         *t = Task::new();
+        t.accounting_id = i;
         if i < n {
             t.rcu_node_entry.init();
             t.pid = i as i32;
@@ -1367,6 +1290,8 @@ pub fn create_init_task() -> Result<TaskIdentity, InitTaskError> {
         }
     };
     *task = Task::new();
+    task.accounting_id = NUM_TASKS;
+    G_TASK_ACCOUNTING[NUM_TASKS].reset();
     task.signal = signal::SignalState::new(true);
     let initial_nproc = if INIT_NPROC_RLIMIT_SET.load(Ordering::Acquire) {
         Some(INIT_NPROC_RLIMIT.load(Ordering::Acquire))
@@ -1440,6 +1365,24 @@ pub fn current_task_mut() -> Result<Guard<Task>, InitTaskError> {
     try_current()
 }
 
+/// Resolve the independent accounting object for the current task without
+/// borrowing its task slot. Timer IRQ accounting can therefore run during any
+/// syscall transition that holds that guard.
+fn current_accounting() -> Result<&'static CpuAccounting, InitTaskError> {
+    let id = cur_id();
+    if id == NUM_TASKS {
+        if init_published() {
+            return Ok(&G_TASK_ACCOUNTING[NUM_TASKS]);
+        }
+        return Err(InitTaskError::NotCreated);
+    }
+    let tasks = nr_tasks();
+    if id >= tasks {
+        return Err(InitTaskError::NotCreated);
+    }
+    Ok(&G_TASK_ACCOUNTING[id])
+}
+
 /// Whether the live task CPU-time producer has been published.
 pub fn cpu_accounting_active() -> bool {
     CPU_ACCOUNTING_ACTIVE.load(Ordering::Acquire)
@@ -1449,7 +1392,7 @@ pub fn cpu_accounting_active() -> bool {
 /// last, so early timer ticks cannot observe a half-initialized producer.
 pub fn init_current_cpu_accounting(now: u64) -> Result<(), InitTaskError> {
     CPU_ACCOUNTING_ACTIVE.store(false, Ordering::Release);
-    current_task_mut()?.init_cpu_accounting(now);
+    current_accounting()?.init(now);
     CPU_ACCOUNTING_ACTIVE.store(true, Ordering::Release);
     Ok(())
 }
@@ -1457,7 +1400,7 @@ pub fn init_current_cpu_accounting(now: u64) -> Result<(), InitTaskError> {
 /// Account a transition from kernel mode to user mode.
 pub fn enter_user_cpu_mode(now: u64) -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.set_user_mode(now, true);
+        current_accounting()?.set_user_mode(now, true);
     }
     Ok(())
 }
@@ -1465,7 +1408,7 @@ pub fn enter_user_cpu_mode(now: u64) -> Result<(), InitTaskError> {
 /// Account entry into the kernel syscall path.
 pub fn account_syscall_entry(now: u64) -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.set_user_mode(now, false);
+        current_accounting()?.set_user_mode(now, false);
     }
     Ok(())
 }
@@ -1473,7 +1416,7 @@ pub fn account_syscall_entry(now: u64) -> Result<(), InitTaskError> {
 /// Account return from the kernel syscall path to user mode.
 pub fn account_syscall_exit(now: u64) -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.set_user_mode(now, true);
+        current_accounting()?.set_user_mode(now, true);
     }
     Ok(())
 }
@@ -1482,7 +1425,7 @@ pub fn account_syscall_exit(now: u64) -> Result<(), InitTaskError> {
 /// timestamp commits the kernel interval before the wall-clock wait begins.
 pub fn account_current_sleep_enter(now: u64) -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.set_on_cpu(now, false);
+        current_accounting()?.set_on_cpu(now, false);
     }
     Ok(())
 }
@@ -1491,24 +1434,27 @@ pub fn account_current_sleep_enter(now: u64) -> Result<(), InitTaskError> {
 /// interval starts at this timestamp; time spent waiting is not task CPU time.
 pub fn account_current_sleep_exit(now: u64) -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.set_on_cpu(now, true);
+        current_accounting()?.set_on_cpu(now, true);
     }
     Ok(())
 }
 
 /// Arm the current task's CPU-time nanosleep timer after the producer is live.
+/// The caller serializes this process-context transition with disarm; the tick
+/// path uses the independent atomic state and never borrows the task slot.
 pub fn arm_current_cpu_nanosleep(deadline: u64, clock: CpuClockClass) -> Result<(), InitTaskError> {
     if !cpu_accounting_active() {
         return Err(InitTaskError::NotCreated);
     }
-    current_task_mut()?.arm_cpu_nanosleep(deadline, clock);
+    current_accounting()?.arm(deadline, clock);
     Ok(())
 }
 
 /// Disarm the current task's CPU-time nanosleep timer during syscall cleanup.
+/// This is serialized with arm by the caller's process-context/IRQ discipline.
 pub fn disarm_current_cpu_nanosleep() -> Result<(), InitTaskError> {
     if cpu_accounting_active() {
-        current_task_mut()?.disarm_cpu_nanosleep();
+        current_accounting()?.disarm();
     }
     Ok(())
 }
@@ -1525,7 +1471,7 @@ pub fn account_current_process_tick(
     if !cpu_accounting_active() {
         return Ok(false);
     }
-    Ok(current_task_mut()?.account_process_tick(now, user_tick, cputime))
+    Ok(current_accounting()?.account_process_tick(now, user_tick, cputime))
 }
 
 /// Sample the current task's user, system, and total CPU times. `None` means
@@ -1534,7 +1480,7 @@ pub fn current_cpu_times(now: u64) -> Result<Option<(u64, u64, u64)>, InitTaskEr
     if !cpu_accounting_active() {
         return Ok(None);
     }
-    Ok(current_task_mut()?.cpu_times(now))
+    Ok(current_accounting()?.cpu_times(now))
 }
 
 /// Snapshot the current task's credentials.

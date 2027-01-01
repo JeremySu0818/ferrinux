@@ -1,0 +1,15 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x107b098
+RUST_NR_PAGES=0x7d732 MAP_COUNT=9 MAP_FAILED=0 KEXEC_NR=9
+MAPENTRY 0 entry=0x7ffdb600 start=0 end=0x9fbff type=0x118167f kref=1 state=0x1
+MAPENTRY 1 entry=0x7ffdb580 start=0x9fc00 end=0x9ffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 2 entry=0x7ffdb500 start=0xf0000 end=0xfffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 3 entry=0x7ffdb480 start=0x100000 end=0x7ffdefff type=0x118167f kref=1 state=0x1
+MAPENTRY 4 entry=0x7ffdb400 start=0x7ffdf000 end=0x7fffffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 5 entry=0x7ffdb380 start=0xb0000000 end=0xbfffffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 6 entry=0x7ffdb300 start=0xfed1c000 end=0xfed1ffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 7 entry=0x7ffdb280 start=0xfffc0000 end=0xffffffff type=0x11815ec kref=1 state=0x1
+MAPENTRY 8 entry=0x7ffdb200 start=0xfd00000000 end=0xffffffffff type=0x11815ec kref=1 state=0x1
+MEMORY_REGIONS=2 RESERVED_REGIONS=36
+[Inferior 1 (process 1) killed]

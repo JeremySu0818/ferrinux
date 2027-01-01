@@ -1,0 +1,23 @@
+{
+  "id": "2567564e2e4d",
+  "state": "failed",
+  "started": 1798807900.1733558,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Inspect live firmware-map publication",
+  "work": "Read the firmware-map registry at the NPROC snapshot while the matrix runs",
+  "resume": "Preserve the intentional registry capture and verify entry count, fields, and list order",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/firmware-map-geometry-qemu sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag firmware-map-geometry --timeout 180 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --marker NPROC:done --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-gdb tcp::1260 -S'",
+  "log": "/tmp/opencode/firmware-map-geometry-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2415667,
+  "exit": 4,
+  "ended": 1798807901.33579,
+  "delivered_at": 1798807901.4524567
+}

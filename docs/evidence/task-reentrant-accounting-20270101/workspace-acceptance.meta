@@ -1,0 +1,7 @@
+Base cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d
+Reference d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5
+Command CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/task-reentrant-accounting-20270101/workspace-acceptance.log.gz
+Exit 0
+Passed 2716; failed 0; result rows 436
+Staged Rust inputs 13; index match true; unstaged Rust changes none
+Raw log workspace-acceptance.log.gz

@@ -1,0 +1,23 @@
+{
+  "id": "99d8f308e1d2",
+  "state": "passed",
+  "started": 1798809526.2400217,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Run final revised release workspace",
+  "work": "Inspect and stage the 2716-test debug acceptance gate",
+  "resume": "Inspect release exit, raw result rows and 13-input identity before payload build",
+  "command": "sh -c 'cd /home/jeremy/ferrinux/rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/tmp/opencode/task-acceptance-release-workspace.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2595948,
+  "exit": 0,
+  "ended": 1798809619.7566981,
+  "delivered_at": 1798809619.8673491
+}

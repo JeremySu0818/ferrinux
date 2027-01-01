@@ -72,3 +72,19 @@ pub const MAX_NUMNODES: usize = 1 << NODES_SHIFT;
 /// E820_MAX_ENTRIES_ZEROPAGE + 3*MAX_NUMNODES = 320 under the reference
 /// defconfig.
 pub const E820_MAX_ENTRIES: usize = E820_MAX_ENTRIES_ZEROPAGE + 3 * MAX_NUMNODES;
+
+/// `e820_type_to_string` from arch/x86/kernel/e820.c:1030-1042, including
+/// the terminating NUL required by the firmware-map `const char *` field.
+pub fn firmware_type_name(r#type: E820Type) -> &'static [u8] {
+    match r#type {
+        E820_TYPE_RAM => b"System RAM\0",
+        E820_TYPE_ACPI => b"ACPI Tables\0",
+        E820_TYPE_NVS => b"ACPI Non-volatile Storage\0",
+        E820_TYPE_UNUSABLE => b"Unusable memory\0",
+        E820_TYPE_PRAM => b"Persistent Memory (legacy)\0",
+        E820_TYPE_PMEM => b"Persistent Memory\0",
+        E820_TYPE_RESERVED => b"Reserved\0",
+        E820_TYPE_SOFT_RESERVED => b"Soft Reserved\0",
+        _ => b"Unknown E820 type\0",
+    }
+}

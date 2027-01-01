@@ -1,0 +1,23 @@
+{
+  "id": "39e0e02b551b",
+  "state": "failed",
+  "started": 1798809658.7404363,
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "why": "Verify revised accounting and firmware-map payload",
+  "work": "Preserve the acceptance build record and image identity",
+  "resume": "Inspect all 20 comparisons, every raw log and attempt, and image/input identity before acknowledgement",
+  "command": "env TMPDIR=/tmp/opencode FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 bash tools/tests/run_matrix.sh firmware-map-acceptance-20270101",
+  "log": "/tmp/opencode/firmware-map-acceptance-matrix-job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 2611326,
+  "exit": 1,
+  "ended": 1798809852.283301,
+  "delivered_at": 1798809852.4725268
+}

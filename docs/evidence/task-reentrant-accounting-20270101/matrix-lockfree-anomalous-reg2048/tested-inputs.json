@@ -1,0 +1,25 @@
+{
+  "job": "be65d4bb0a97",
+  "head": "cd48cc4d2e4afeb06a38b47ddb8ba4d0a0d0aa4d",
+  "snapshot": "live",
+  "image": "dist/ferrinux-mb1-x86_64.bin",
+  "image_sha256": "7fd6c9be1c5240b9b3eb78ad4712b32599b4dfedd6e401b4ea515f339b749736",
+  "initramfs": "/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz",
+  "initramfs_sha256": "702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3",
+  "qemu": "QEMU emulator version 11.1.4",
+  "index_blobs": {
+    "rust/Cargo.lock": "31d1cdbc0049c34434b3b099d79d155e58f273f2",
+    "rust/arch/x86/kernel/e820/src/types.rs": "0b4c0ceeb596f62da3eb7ec396ddbeff14a17f23",
+    "rust/arch/x86/kernel/e820/tests/firmware_type.rs": "2d604f9d85529ca59de9dede3d723a4382d99b76",
+    "rust/arch/x86/kernel/kernel-x86-64/Cargo.toml": "08616b3a9360b4e68757d413e51d5bc68e1e141f",
+    "rust/arch/x86/kernel/kernel-x86-64/src/main.rs": "e6efe593b832312f4754319030d08e30c573e8e5",
+    "rust/drivers/firmware/memmap/Cargo.toml": "defc8e6931bc31ba8f6e5145961bba40c0e86a09",
+    "rust/drivers/firmware/memmap/src/lib.rs": "309703d2821616c8f6de2804273b00102b451698",
+    "rust/drivers/firmware/memmap/tests/memmap_tests.rs": "c2e6c0ae43129301e882ca3556f00621b4bb78c5",
+    "rust/kernel/task/src/cpu_accounting.rs": "4b2e7a22a07ef7069e7d15487c8145eed617ab41",
+    "rust/kernel/task/src/lib.rs": "12ebf231b436163662089c6d08d00c9ebc7fc153",
+    "rust/kernel/task/tests/cpu_accounting_tests.rs": "0b2903f896fc67c7aef2870290fe8f5944b7bd37"
+  },
+  "index_matches_workspace_lockfree_header": true,
+  "unstaged_rust_changes": []
+}
