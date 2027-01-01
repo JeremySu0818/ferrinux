@@ -493,13 +493,15 @@ fn dynamic_array_addresses_real_per_cpu_objects() {
         )
     };
     let mut array = PerCpuArray::new([DynamicObject([0; 4]); 4]);
-    array.set_area(area).unwrap();
+    array.try_set_area(area).unwrap();
     array[2].0[0] = 0x1122_3344_5566_7788;
-    assert_eq!(backing[2].0[0], 0x1122_3344_5566_7788);
+
     assert_eq!(array[2].0[0], 0x1122_3344_5566_7788);
     assert_eq!(array.iter().count(), 4);
-    assert_eq!(array.ptr(1) as u64, unsafe { backing.as_ptr().add(1) }
-        as u64);
+    let second = array.ptr(1);
+    let _area = array.take_area().unwrap();
+    assert_eq!(second, backing.as_ptr().wrapping_add(1));
+    assert_eq!(backing[2].0[0], 0x1122_3344_5566_7788);
 }
 
 #[test]
@@ -552,4 +554,119 @@ fn dynamic_chunk_zeroes_every_cpu_and_releases_the_same_area() {
     assert_eq!(area.cpu_addr(1).unwrap(), backing.ptr as u64 + 524288 + 144);
     unsafe { dynamic.free(&area) }.unwrap();
     assert_eq!(unsafe { &*chunk_ptr }.free_bytes, 32624);
+}
+
+#[test]
+fn attachment_preflights_all_slots_before_writing() {
+    use percpu::PerCpuAreaError::*;
+    for (count, bytes, stride, expected) in [
+        (1, 8, 8, CpuOutOfRange),
+        (2, 7, 8, ObjectTooLarge),
+        (2, 8, 9, Misaligned),
+    ] {
+        let mut backing = [77u64; 3];
+        // SAFETY: two disjoint byte ranges fit even at stride nine. The
+        // backing outlives the array and is untouched until rejection.
+        let area = unsafe {
+            PerCpuArea::new(
+                1,
+                backing.as_mut_ptr() as u64,
+                0,
+                stride,
+                count,
+                bytes,
+                2,
+                0,
+            )
+        };
+        let mut array = PerCpuArray::new([9u64, 17]);
+        let (area, error) = array.try_set_area(area).unwrap_err();
+        assert_eq!((area.token(), error), (1, expected));
+        assert!(!array.is_dynamic());
+        assert_eq!(array[1], 17);
+        assert_eq!(backing, [77; 3]);
+    }
+}
+
+#[test]
+fn attachment_initializes_typed_slots_in_cpu_order() {
+    let mut backing = [0u64; 3];
+    let offsets = [16u64, 0, 8];
+    // SAFETY: the live, immutable offsets select distinct, writable u64s.
+    let area = unsafe {
+        PerCpuArea::new(
+            1,
+            backing.as_mut_ptr() as u64,
+            offsets.as_ptr() as u64,
+            0,
+            3,
+            8,
+            2,
+            0,
+        )
+    };
+    let mut array = PerCpuArray::new([9u64, 17, 21]);
+    array.try_set_area(area).unwrap();
+    assert_eq!(array[1], 17);
+    array[0] = 42;
+    let area = array.take_area().unwrap();
+    assert_eq!(area.token(), 1);
+    assert_eq!(array[0], 42);
+    array.try_set_area(area).unwrap();
+    assert_eq!(array[0], 42);
+    let _area = array.take_area().unwrap();
+    assert_eq!(backing, [17, 21, 42]);
+}
+
+#[test]
+fn attachment_materializes_nonzero_values_in_zeroed_storage() {
+    use core::num::NonZeroU64;
+    let mut backing = [0u64; 2];
+    // SAFETY: both slots are live, disjoint and writable. They do not
+    // contain valid NonZeroU64 values until attachment initializes them.
+    let area = unsafe { PerCpuArea::new(1, backing.as_mut_ptr() as u64, 0, 8, 2, 8, 2, 0) };
+    let mut array = PerCpuArray::new([NonZeroU64::new(5).unwrap(); 2]);
+    array.try_set_area(area).unwrap();
+    assert_eq!(array[0].get(), 5);
+    assert_eq!(array[1].get(), 5);
+}
+
+#[test]
+fn reserved_allocation_bypasses_normal_chunk_reintegration() {
+    let geometry = FirstChunkGeometry::new(0x7de0_0000 + 8336, 32624).unwrap();
+    let mut empty = 0;
+    let (chunk, _alloc, _bound, _blocks) = initialize(geometry, &mut empty);
+    let (_, free_slot, _, nr_slots) = slot_layout(524288).unwrap();
+    let mut lists = vec![ListHead::new(); nr_slots as usize];
+    for head in &mut lists {
+        head.init();
+    }
+    let ptr = chunk.ptr.cast::<PcpuChunk>();
+    let backing = ChunkBuf::new(524288);
+    // SAFETY: the private unlisted chunk, maps and storage remain live
+    // through free. Mark it isolated to expose any unintended list update.
+    unsafe {
+        (*ptr).base_addr = backing.ptr as u64;
+        (*ptr).isolated = true;
+        let mut dynamic = DynamicChunk::new(
+            core::ptr::null_mut(),
+            ptr,
+            lists.as_mut_ptr(),
+            nr_slots,
+            free_slot,
+            524288,
+            0,
+            524288,
+            1,
+            backing.ptr as u64,
+            0x100000,
+            &mut empty,
+        );
+        let before = empty;
+        let area = dynamic.alloc(32, 8, true, 0xcc0).unwrap().unwrap();
+        assert!((*ptr).isolated);
+        assert_eq!(empty, before);
+        dynamic.free(&area).unwrap();
+        assert_eq!(empty, before);
+    }
 }

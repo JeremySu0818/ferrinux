@@ -1513,3 +1513,11 @@ symbols = ["console_setup", "__add_preferred_console", "get_init_console_seq", "
 rust = ["rust/kernel/printk/src/console.rs", "rust/kernel/printk/src/lib.rs", "rust/drivers/tty/src/earlycon.rs", "rust/arch/x86/boot/compressed/src/early_serial.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs"]
 status = "partial-model"
 evidence = ["docs/evidence/smp-locking/console-review-20270101/README.md"]
+
+[[unit]]
+id = "percpu-sheaf-attachment"
+upstream = ["mm/percpu.c", "mm/slub.c"]
+symbols = ["pcpu_alloc", "pcpu_reintegrate_chunk", "do_kmem_cache_create", "pcs_destroy", "free_percpu"]
+rust = ["rust/mm/percpu/src/area.rs", "rust/mm/percpu/src/dynamic.rs", "rust/mm/slub/src/init_chain.rs", "rust/mm/slub/src/sheaf.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/smp-locking/percpu-attachment-review-20270101/README.md"]

@@ -32,7 +32,10 @@ pub enum PerCpuAreaError {
 /// The caller must keep the chunk, its maps, and the unit-offset table alive
 /// for the complete lifetime of this descriptor.  Every table entry must be
 /// a valid offset for the corresponding CPU's mapped allocation, and the
-/// mapped extent must contain `size` bytes for every possible CPU.
+/// mapped extent must contain `size` writable bytes for every possible CPU.
+/// The ranges must be disjoint, non-null, exclusively owned and independent
+/// of the descriptor and its immutable, aligned offset table. All addresses
+/// must retain exposed provenance for their allocations until release.
 #[derive(Debug)]
 pub struct PerCpuArea {
     token: u64,
@@ -145,23 +148,68 @@ impl<T, const N: usize> PerCpuArray<T, N> {
         Self { inline, area: None }
     }
 
-    /// Attach a dynamic area, returning it unchanged if the array already
-    /// has an owner.  The error form preserves the allocation for cleanup.
-    pub fn try_set_area(&mut self, area: PerCpuArea) -> Result<(), (PerCpuArea, PerCpuAreaError)> {
+    /// Move to dynamic storage only after validating every destination.
+    /// On failure neither the inline array nor the allocation has changed.
+    /// Copying the inline values initializes types for which zero is invalid.
+    ///
+    /// ```compile_fail,E0277
+    /// use percpu::{PerCpuArea, PerCpuArray};
+    /// fn attach(area: PerCpuArea) {
+    ///     let mut owned = PerCpuArray::new([String::new()]);
+    ///     owned.try_set_area(area).unwrap();
+    /// }
+    /// ```
+    pub fn try_set_area(&mut self, area: PerCpuArea) -> Result<(), (PerCpuArea, PerCpuAreaError)>
+    where
+        T: Copy,
+    {
         if self.area.is_some() {
             return Err((area, PerCpuAreaError::AlreadyDynamic));
+        }
+        if N > area.nr_cpus() as usize {
+            return Err((area, PerCpuAreaError::CpuOutOfRange));
+        }
+        if area.size() < core::mem::size_of::<T>() as u64 {
+            return Err((area, PerCpuAreaError::ObjectTooLarge));
+        }
+        for cpu in 0..N {
+            if let Err(error) = Self::slot(&area, cpu) {
+                return Err((area, error));
+            }
+        }
+        for (cpu, value) in self.inline.iter().enumerate() {
+            let slot = Self::slot(&area, cpu).expect("validated immutable CPU mapping");
+            // SAFETY: preflight covered every aligned destination and its
+            // extent. The owner guarantees disjoint exclusive storage.
+            // Write without reading uninitialized bytes or dropping a T.
+            unsafe { slot.write(*value) };
         }
         self.area = Some(area);
         Ok(())
     }
 
-    /// Attach a dynamic area to an existing inline array.
-    pub fn set_area(&mut self, area: PerCpuArea) -> Result<(), PerCpuAreaError> {
-        self.try_set_area(area).map_err(|(_, error)| error)
+    fn slot(area: &PerCpuArea, index: usize) -> Result<*mut T, PerCpuAreaError> {
+        let address = usize::try_from(area.cpu_addr(index as u32)?)
+            .map_err(|_| PerCpuAreaError::OffsetOverflow)?;
+        address
+            .checked_add(core::mem::size_of::<T>())
+            .ok_or(PerCpuAreaError::OffsetOverflow)?;
+        if address == 0 || !address.is_multiple_of(core::mem::align_of::<T>()) {
+            return Err(PerCpuAreaError::Misaligned);
+        }
+        Ok(address as *mut T)
     }
 
-    /// Take ownership of the dynamic area for release or an owner move.
-    pub fn take_area(&mut self) -> Option<PerCpuArea> {
+    /// Detach the allocation for release, keeping the latest CPU values
+    /// available to the inline owner if it is used or attached again.
+    pub fn take_area(&mut self) -> Option<PerCpuArea>
+    where
+        T: Copy,
+    {
+        self.area.as_ref()?;
+        for cpu in 0..N {
+            self.inline[cpu] = self[cpu];
+        }
         self.area.take()
     }
 
@@ -202,19 +250,7 @@ impl<T, const N: usize> PerCpuArray<T, N> {
     fn dynamic_ptr(&self, index: usize) -> *mut T {
         assert!(index < N, "per-CPU array index out of bounds");
         let area = self.area.as_ref().expect("dynamic area missing");
-        if area.nr_cpus() as usize <= index {
-            panic!("per-CPU area CPU index out of bounds");
-        }
-        if area.size() < core::mem::size_of::<T>() as u64 {
-            panic!("per-CPU object does not fit the dynamic area");
-        }
-        let address = area
-            .cpu_addr(index as u32)
-            .unwrap_or_else(|error| panic!("invalid per-CPU area address: {error:?}"));
-        if !(address as usize).is_multiple_of(core::mem::align_of::<T>()) {
-            panic!("misaligned per-CPU object address");
-        }
-        address as *mut T
+        Self::slot(area, index).expect("validated immutable CPU mapping")
     }
 }
 
@@ -223,7 +259,7 @@ impl<T, const N: usize> Index<usize> for PerCpuArray<T, N> {
 
     fn index(&self, index: usize) -> &Self::Output {
         if self.area.is_some() {
-            // SAFETY: `dynamic_ptr` checks the area extent and alignment;
+            // SAFETY: attachment validated and initialized all N slots;
             // the area owner keeps the mapped object alive for this borrow.
             unsafe { &*self.dynamic_ptr(index) }
         } else {

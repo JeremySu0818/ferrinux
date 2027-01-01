@@ -852,8 +852,12 @@ impl DynamicChunk {
         };
         let result = (|| {
             let area = self.make_area(chunk, off, size)?;
+            // The reserved path jumps directly to area_found. Normal
+            // chunks rejoin the lists before clearing the CPU copies.
+            if chunk != self.reserved_chunk {
+                self.reintegrate(chunk)?;
+            }
             self.zero_area(&area)?;
-            self.reintegrate(chunk)?;
             Ok(area)
         })();
         match result {
@@ -872,7 +876,10 @@ impl DynamicChunk {
     ///
     /// # Safety
     /// All chunk, map, slot-list, offset-table, and global-counter objects must
-    /// remain live and exclusively owned by the serialized caller.
+    /// remain live and exclusively owned by the serialized caller. Each
+    /// unit must supply disjoint writable storage for every allocated
+    /// extent. The unit mappings and offset table remain stable through
+    /// release, including while the returned descriptor is attached.
     pub unsafe fn alloc(
         &mut self,
         size: u64,

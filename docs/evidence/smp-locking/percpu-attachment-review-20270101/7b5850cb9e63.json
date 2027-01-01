@@ -1,0 +1,19 @@
+{
+  "id": "7b5850cb9e63",
+  "state": "passed",
+  "started": 1798796351.2005394,
+  "head": "f51543c42b2896c1f714a898eca4b84d5775ac9f",
+  "snapshot": "live",
+  "why": "Verify staged percpu-attach-final-20270101 workspace",
+  "work": "Prepare a direct first-chunk allocation observation in disposable Q35 and compare the retry footprint",
+  "resume": "Inspect workspace snapshot, exit, test counts and all skips",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/percpu-attachment-review-20270101/workspace.log.gz",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/percpu-attachment-review-20270101/gate.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1505262,
+  "exit": 0,
+  "ended": 1798796366.5700529
+}

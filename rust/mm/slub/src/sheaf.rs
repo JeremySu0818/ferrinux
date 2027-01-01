@@ -1030,6 +1030,9 @@ pub struct SlubState {
     /// It is retained only for pre-mutation cleanup failures so a later caller
     /// can repair and retry without losing the object identity.
     pub(crate) pending_descriptor: Option<ChargedObject>,
+    /// Serialized creation must finish releasing the newest cache before
+    /// inserting another descriptor. Keep rejected storage untyped.
+    pub(crate) pending_percpu: Option<(u32, percpu::PerCpuArea, SlabError)>,
     /// A `krealloc` replacement or old-free transition whose ownership could
     /// not be completed. This is transient model metadata, never a cache store.
     pub(crate) pending_krealloc: Option<KreallocPending>,
@@ -1132,6 +1135,7 @@ impl SlubState {
             registry: CacheRegistry::new(),
             creation_rollback: [const { None }; CACHE_CAP],
             pending_descriptor: None,
+            pending_percpu: None,
             pending_krealloc: None,
             vmstat: SlabVmstat {
                 reclaimable_b: 0,
@@ -1194,11 +1198,16 @@ impl SlubState {
     }
 
     /// Release an owned dynamic area through its backend.
-    pub fn free_percpu_area(&mut self, area: &percpu::PerCpuArea) -> Result<(), SlabError> {
+    /// Consume the descriptor on success and return it for retry on error.
+    pub fn free_percpu_area(
+        &mut self,
+        area: percpu::PerCpuArea,
+    ) -> Result<(), (percpu::PerCpuArea, SlabError)> {
         match self.percpu_alloc {
-            Some(backend) => (backend.free)(backend.context, area),
+            Some(backend) => (backend.free)(backend.context, &area),
             None => Err(SlabError::PerCpuBackendMissing),
         }
+        .map_err(|error| (area, error))
     }
 
     /// Select the deferred RCU queue owned by `cpu`.

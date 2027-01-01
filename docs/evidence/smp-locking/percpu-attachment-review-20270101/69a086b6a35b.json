@@ -1,0 +1,19 @@
+{
+  "id": "69a086b6a35b",
+  "state": "passed",
+  "started": 1798796351.2783031,
+  "head": "f51543c42b2896c1f714a898eca4b84d5775ac9f",
+  "snapshot": "live",
+  "why": "Check optimized percpu-attach-final-20270101 and explicit SLUB unit tests",
+  "work": "Review the upstream branch and cross-check allocator consumer coverage",
+  "resume": "Compare debug and optimized tests and failures",
+  "command": "sh -ec 'cd rust && cargo test --release --locked -p slub -p percpu && cargo test --release --locked -p slub --lib'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/percpu-attachment-review-20270101/release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1505330,
+  "exit": 0,
+  "ended": 1798796380.8377113
+}

@@ -1,0 +1,19 @@
+{
+  "id": "299ffd504e08",
+  "state": "passed",
+  "started": 1798796403.681751,
+  "head": "f51543c42b2896c1f714a898eca4b84d5775ac9f",
+  "snapshot": "live",
+  "why": "Observe first SLUB allocation, its bitmap and all four CPU slots in disposable Q35",
+  "work": "Trace the first cache creation and identify geometry differences from the historical Q35 capture",
+  "resume": "Check bitmap transitions, slot addresses, free bytes and init completion",
+  "command": "python3 docs/evidence/smp-locking/percpu-attachment-review-20270101/observe.py",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/percpu-attachment-review-20270101/guest.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1521925,
+  "exit": 0,
+  "ended": 1798796405.6194015
+}

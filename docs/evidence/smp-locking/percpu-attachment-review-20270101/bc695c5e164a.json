@@ -1,0 +1,19 @@
+{
+  "id": "bc695c5e164a",
+  "state": "passed",
+  "started": 1798796351.356524,
+  "head": "f51543c42b2896c1f714a898eca4b84d5775ac9f",
+  "snapshot": "live",
+  "why": "Build verify and boot percpu-attach-final-20270101 on Q35",
+  "work": "Check range evidence against pinned boot and console consumers",
+  "resume": "Inspect image identity, attempts and each matrix verdict",
+  "command": "bash -ec 'cargo run --locked -p xtask -- build --milestone percpu-attach-final-20270101 --record build-record-percpu-attach-final-20270101.json && cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin && FERRINUX_QEMU=\"$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64\" bash tools/tests/run_matrix.sh percpu-attach-final-20270101'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/percpu-attachment-review-20270101/payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1505365,
+  "exit": 0,
+  "ended": 1798796393.5672746
+}

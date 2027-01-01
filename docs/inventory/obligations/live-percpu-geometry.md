@@ -105,3 +105,9 @@ The next increment must select one such caller and implement its storage,
 allocation, initialization, and failure behavior through that caller, with a
 reference/Rust differential. Copying or padding the reference section is not an
 acceptable substitute.
+
+The [attachment review](../../evidence/smp-locking/percpu-attachment-review-20270101/README.md)
+observed the first allocation at bits 44 through 51 on image 9e6d6062.
+The updated typed storage checks precede publication and retry an interrupted
+release before allocating another descriptor. The four-CPU host and guest
+checks leave the wider geometry and lifecycle gates open.

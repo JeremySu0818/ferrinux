@@ -1688,6 +1688,9 @@ struct TestPerCpuBackend {
     storage: [TestAreaStorage; 8],
     used: [bool; 8],
     offsets: [u64; 4],
+    cpus: u32,
+    fail_free: bool,
+    allocations: usize,
     last_request: (u64, u64, bool, u32),
 }
 
@@ -1697,6 +1700,9 @@ impl TestPerCpuBackend {
             storage: core::array::from_fn(|_| TestAreaStorage::new()),
             used: [false; 8],
             offsets: [0, 32, 64, 96],
+            cpus: 4,
+            fail_free: false,
+            allocations: 0,
             last_request: (0, 0, false, 0),
         }
     }
@@ -1722,6 +1728,7 @@ impl TestPerCpuBackend {
             .position(|used| !used)
             .ok_or(SlabError::PerCpuArea(percpu::AreaError::NoSpace))?;
         backend.used[slot] = true;
+        backend.allocations += 1;
         let base = backend.storage[slot].0.as_mut_ptr() as u64;
         unsafe { core::ptr::write_bytes(base as *mut u8, 0, 128) };
         // SAFETY: the backend owns this storage and its offset table for the
@@ -1732,7 +1739,7 @@ impl TestPerCpuBackend {
                 base,
                 backend.offsets.as_ptr() as u64,
                 32,
-                4,
+                backend.cpus,
                 32,
                 (slot + 1) as u64,
                 0,
@@ -1752,6 +1759,9 @@ impl TestPerCpuBackend {
             || area.mapped_base() != backend.storage[slot - 1].0.as_ptr() as u64
             || area.off() != 0
         {
+            return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree));
+        }
+        if backend.fail_free {
             return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree));
         }
         backend.used[slot - 1] = false;
@@ -1811,7 +1821,7 @@ fn dynamic_backend_publishes_consumers_and_rolls_back_area() {
         assert_eq!(state.sheaf_pool.get(main).unwrap().charged_obj, main);
     }
     let area = state.cache_sheaves[id as usize].percpu.take_area().unwrap();
-    state.free_percpu_area(&area).unwrap();
+    state.free_percpu_area(area).unwrap();
     state.cache_sheaves[id as usize] = CacheSheaves::ZERO;
     assert!(!backend.used.iter().any(|used| *used));
 
@@ -1833,4 +1843,78 @@ fn dynamic_backend_publishes_consumers_and_rolls_back_area() {
     assert_eq!(result, Err(SlabError::SheafCapacityTooLarge(u32::MAX)));
     assert_eq!(state.registry.len(), before);
     assert!(!backend.used.iter().any(|used| *used));
+
+    // A release failure after attachment keeps the descriptor reachable
+    // until the next creation drains it. The cache ID can then be reused.
+    backend.fail_free = true;
+    let create = |state: &mut SlubState, model: &mut BuddyObjModel<'_>| {
+        kmem_cache_create(
+            state,
+            model,
+            &zonelist,
+            &ref_order_cfg(),
+            "retry-dynamic",
+            72,
+            &args,
+            SLAB_NO_MERGE,
+        )
+    };
+    assert_eq!(
+        create(&mut state, &mut model),
+        Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree))
+    );
+    assert_eq!(
+        state.restore_error(),
+        Some(SlabError::SheafCapacityTooLarge(u32::MAX))
+    );
+    assert_eq!(state.registry.len(), before + 1);
+    assert_eq!(backend.used.iter().filter(|&&used| used).count(), 1);
+    backend.fail_free = false;
+    assert_eq!(
+        create(&mut state, &mut model),
+        Err(SlabError::SheafCapacityTooLarge(u32::MAX))
+    );
+    assert_eq!(state.registry.len(), before);
+    assert_eq!(state.restore_error(), None);
+    assert!(!backend.used.iter().any(|used| *used));
+}
+
+#[test]
+fn rejected_percpu_area_survives_cleanup_failure_and_retry() {
+    let mut model = seeded_model();
+    let mut backend = TestPerCpuBackend::new();
+    backend.cpus = 3;
+    backend.fail_free = true;
+    let mut state = SlubState::new();
+    state.percpu_alloc = Some(PerCpuAllocBackend {
+        context: &mut backend as *mut TestPerCpuBackend as usize,
+        alloc: TestPerCpuBackend::alloc,
+        free: TestPerCpuBackend::free,
+    });
+    let id = add_boot_cache(&mut state, "short-area", 64);
+    let original = SlabError::PerCpuAttach(percpu::PerCpuAreaError::CpuOutOfRange);
+    assert_eq!(
+        do_kmem_cache_create_tail_transaction(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree))
+    );
+    assert_eq!(state.restore_error(), Some(original));
+    assert!(backend.used[0]);
+    assert!(!state.cache_sheaves[id as usize].percpu.is_dynamic());
+    assert!(backend.storage[0].0.iter().all(|&byte| byte == 0));
+    // A later allocation must first retry this same release, without
+    // replacing its descriptor or inserting a newer registry entry.
+    assert_eq!(
+        desc_zalloc(&mut state, &mut model, &[ZONE_DMA]),
+        Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree))
+    );
+    assert_eq!(state.registry.len(), 1);
+    assert_eq!(backend.allocations, 1);
+    backend.fail_free = false;
+    assert_eq!(
+        do_kmem_cache_create_tail_transaction(&mut state, &mut model, &[ZONE_DMA], id),
+        Err(original)
+    );
+    assert_eq!(backend.allocations, 1);
+    assert!(!backend.used.iter().any(|&used| used));
+    assert_eq!(state.registry.len(), 0);
 }

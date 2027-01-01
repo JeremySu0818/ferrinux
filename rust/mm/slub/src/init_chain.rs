@@ -206,6 +206,12 @@ pub fn desc_zalloc(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
 ) -> Result<u32, SlabError> {
+    // Registry rollback removes only the newest cache. Drain a failed
+    // per-CPU release before inserting any subsequent descriptor.
+    if let Some((id, _, cause)) = state.pending_percpu.as_ref() {
+        let (id, cause) = (*id, *cause);
+        rollback_creation(state, model, zonelist, id, cause)?;
+    }
     // Retry a descriptor whose previous registry insertion failed but whose
     // cleanup did not complete.  Only the pre-mutation cache mismatch is
     // retryable; any later cleanup failure is an invariant violation.
@@ -310,6 +316,9 @@ pub fn desc_zalloc(
 /// model retains its inline representation when no backend is installed;
 /// production installs a backend and therefore always owns real storage.
 fn allocate_percpu_sheaves(state: &mut SlubState, cache_id: u32) -> Result<(), SlabError> {
+    if let Some((_, _, cause)) = &state.pending_percpu {
+        return Err(*cause);
+    }
     if state.percpu_alloc.is_none() {
         return Ok(());
     }
@@ -326,20 +335,13 @@ fn allocate_percpu_sheaves(state: &mut SlubState, cache_id: u32) -> Result<(), S
             crate::sheaf::GFP_KERNEL,
         )?
         .ok_or(SlabError::PerCpuAllocationFailed)?;
-    if let Err((area, error)) = state.cache_sheaves[cache_id as usize]
-        .percpu
-        .try_set_area(area)
-    {
-        if let Err(cleanup) = state.free_percpu_area(&area) {
-            state.set_restore_error(SlabError::PerCpuAttach(error));
-            return Err(cleanup);
-        }
-        return Err(SlabError::PerCpuAttach(error));
-    }
-    // `alloc_percpu` zeroes the complete area.  Materialize the model's NULL
-    // sentinels in each typed slot before any later initialization or rollback.
-    for cpu in 0..NR_POSSIBLE_CPUS {
-        state.cache_sheaves[cache_id as usize].percpu[cpu] = sheaf::PerCpuSheaves::ZERO;
+    // The allocator zeroes the bytes. Materialize the typed NULL
+    // sentinels in every slot before publishing the attached array.
+    let sheaves = &mut state.cache_sheaves[cache_id as usize];
+    if let Err((area, error)) = sheaves.percpu.try_set_area(area) {
+        let error = SlabError::PerCpuAttach(error);
+        state.pending_percpu = Some((cache_id, area, error));
+        return Err(error);
     }
     Ok(())
 }
@@ -359,12 +361,8 @@ fn allocate_percpu_sheaves(state: &mut SlubState, cache_id: u32) -> Result<(), S
 ///    `system_has_freelist_aba` block (:8848-8853): CONFIG_SLUB_DEBUG
 ///    off → dead — recorded.]
 /// 3. `s->cpu_sheaves = alloc_percpu(struct slub_percpu_sheaves)`
-///    (:8864-8867): the model — [`SlubState::cache_sheaves`] is
-///    embedded (the per-CPU area ≡ the SlubState slot — the alloc_percpu
-///    counterpart; the zero-init state = `CacheSheaves::ZERO` — the
-///    NULL pointers → the [`SHEAF_NONE`](crate::sheaf::SHEAF_NONE)
-///    sentinels — recorded; the -ENOMEM failure path unreachable: the
-///    embedded area).
+///    (:8864-8867) allocates through the installed backend. Only host
+///    models without a backend keep the embedded array.
 /// 4. [the `init_cache_random_seq` (:8870-8872): the `slab_state >= UP`
 ///    gate + CONFIG_SLAB_FREELIST_RANDOM unset → the stub — DEAD —
 ///    recorded.]
@@ -413,8 +411,8 @@ pub fn do_kmem_cache_create_tail(
 
 /// Roll back a failed cache creation through the pinned release order.
 ///
-/// The original error is returned after a successful cleanup. If cleanup
-/// itself fails, the original error is retained in `restore_error` and the
+/// Successful cleanup lets the caller propagate the original cause or
+/// continue a later allocation. On failure retain it in `restore_error`. The
 /// cleanup error is returned. Completed steps are cleared from the transient
 /// handle so a later cleanup retry does not free them again.
 fn rollback_creation(
@@ -447,15 +445,13 @@ fn rollback_creation(
             sheaf::free_empty_sheaf(state, model, zonelist, main)?;
             state.cache_sheaves[cache_id as usize].percpu[cpu].main = sheaf::SHEAF_NONE;
         }
-        if let Some(area) = state.cache_sheaves[cache_id as usize].percpu.take_area() {
-            if let Err(cleanup) = state.free_percpu_area(&area) {
-                if let Err((area, attach_error)) = state.cache_sheaves[cache_id as usize]
-                    .percpu
-                    .try_set_area(area)
-                {
-                    state.set_restore_error(cleanup);
-                    panic!("failed to restore per-CPU area {area:?} after release error: {attach_error:?}");
-                }
+        let release = match state.pending_percpu.take() {
+            Some((_, area, _)) => Some(area),
+            None => state.cache_sheaves[cache_id as usize].percpu.take_area(),
+        };
+        if let Some(area) = release {
+            if let Err((area, cleanup)) = state.free_percpu_area(area) {
+                state.pending_percpu = Some((cache_id, area, error));
                 return Err(cleanup);
             }
         }
@@ -498,7 +494,10 @@ fn rollback_creation(
     match result {
         Ok(()) => {
             state.creation_rollback[cache_id as usize] = None;
-            Err(error)
+            if state.restore_error.get() == Some(error) {
+                state.restore_error.set(None);
+            }
+            Ok(())
         }
         Err(cleanup_error) => {
             state.set_restore_error(error);
@@ -517,6 +516,13 @@ pub fn do_kmem_cache_create_tail_transaction(
     zonelist: &[usize],
     cache_id: u32,
 ) -> Result<(), SlabError> {
+    if let Some((owner, _, cause)) = &state.pending_percpu {
+        let cause = *cause;
+        if *owner != cache_id {
+            return Err(cause);
+        }
+        return rollback_creation(state, model, zonelist, cache_id, cause).and(Err(cause));
+    }
     if cache_id as usize >= state.registry.len() {
         if state
             .creation_rollback
@@ -527,12 +533,12 @@ pub fn do_kmem_cache_create_tail_transaction(
                 .restore_error
                 .get()
                 .unwrap_or(SlabError::CacheIdOutOfRange(cache_id));
-            return rollback_creation(state, model, zonelist, cache_id, error);
+            return rollback_creation(state, model, zonelist, cache_id, error).and(Err(error));
         }
         return Err(SlabError::CacheIdOutOfRange(cache_id));
     }
     if let Err(error) = do_kmem_cache_create_tail(state, model, zonelist, cache_id) {
-        return rollback_creation(state, model, zonelist, cache_id, error);
+        return rollback_creation(state, model, zonelist, cache_id, error).and(Err(error));
     }
     state.creation_rollback[cache_id as usize] = None;
     Ok(())
