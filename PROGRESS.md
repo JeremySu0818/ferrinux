@@ -4,19 +4,19 @@
 Active obligation: `smp` (`recheck`); SLUB `97ad55df`, E820 `2d870ff8`;
 other repairs remain open.
 
-E820 `2d870ff8`: gates and 20/20 matrix passed.
-SLUB `50ff8400`: earlier matrices failed 17/20, 18/20, 15/20; final
-`1e8bcb7a2b37` passed 20/20. Creation boundary: SLUB 433 tests/profile;
-workspace `102028d79919`/`392f08c60da2` passed 2765/profile; payload verify passed.
-Matrix retry `88aa06cad3aa` passed 20/20 with complete raw logs; earlier
-`0e7ca65e4ff2` was rejected for truncated `reg-512`. Evidence:
-`docs/evidence/smp-locking/slab-create-panic-20270102/`. Commit `e97d82de`
-is recorded. NPROC DIFF-FAIL (7881), cache variants, payload Clippy no-std
-error, and SMP/RCU/scheduler remain open. Next: NPROC analysis; no synthesized
-geometry. Census: `root-window-census/`.
+E820 `2d870ff8`: gates/matrix passed.
+SLUB `50ff8400`: failed 17/20, 18/20, 15/20; final `1e8bcb7a2b37` 20/20.
+Creation `e97d82de`: SLUB 433/profile; workspace 2765/profile; matrix
+`88aa06cad3aa` 20/20. `0e7ca65e4ff2` rejected (truncated reg-512). Evidence:
+`docs/evidence/smp-locking/slab-create-panic-20270102/`.
+Standard I/O: resource 65/profile; build/verify `16dbff6abbc9`/`560dabc7f96f`;
+focused `0ac216835baf` DIFF-PASS. Workspace `12404086b936`/`c1369fe78104`
+2770/profile, sets match; clean `380f1d6fa6d3` 20/20; prior failures
+retained. NPROC 7881 DIFF-FAIL; SMP/RCU/scheduler open. Next: commit.
+Details: `standard-io-20270102`.
 
 ```sh
-python3 tools/tests/context.py smp mm/slab_common.c:318-408 rust/mm/slub/src/create.rs:325-409 rust/mm/slub/tests/init_chain_tests.rs:1972-2091
+python3 tools/tests/context.py smp arch/x86/kernel/setup.c:633-664 rust/kernel/resource/src/standard_io.rs:89-163 rust/kernel/resource/tests/standard_io_tests.rs:1-120
 ```
 
 Earlier snapshots: Git history and docs/evidence/; no closure claimed.

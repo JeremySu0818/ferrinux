@@ -1,0 +1,23 @@
+{
+  "id": "16dbff6abbc9",
+  "state": "passed",
+  "started": 1798827333.762267,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O census candidate build",
+  "work": "Build the payload with complete standard-I/O and later ioport census expectations",
+  "resume": "Inspect the build receipt, image hash, and tested source identity before a focused boot",
+  "command": "env CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode cargo run --locked -p xtask -- build --milestone standard-io-census-20270102 --record build-record-standard-io-census-20270102.json",
+  "log": "/tmp/opencode/standard-io-census-build.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3689339,
+  "exit": 0,
+  "ended": 1798827350.6843958,
+  "delivered_at": 1798827350.8287568
+}

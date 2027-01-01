@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-focused/standard-io-focused-reg512-20270101T175548Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

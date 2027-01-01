@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-static-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-gdb/standard-io-gdb-20270101T180353Z.log
+[run_kernel] VERDICT: TIMEOUT after 30s

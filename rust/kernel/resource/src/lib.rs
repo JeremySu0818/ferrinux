@@ -161,6 +161,7 @@ pub mod intersects;
 pub mod merge;
 pub mod seqdump;
 pub mod split;
+pub mod standard_io;
 pub mod walk;
 
 /// ≙ `resource_type(res)` (ioport.h:301-304).

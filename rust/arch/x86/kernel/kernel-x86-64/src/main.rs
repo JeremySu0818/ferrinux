@@ -9432,9 +9432,9 @@ fn mb25_console_announce(zp: usize) {
         // asm/efi.h:29-30.
         const EFI32_LOADER_SIGNATURE: u32 = u32::from_le_bytes(*b"EL32");
         const EFI64_LOADER_SIGNATURE: u32 = u32::from_le_bytes(*b"EL64");
-        // The resource roots stand ready before this era's walk (the
-        // f7 cell's "vga+" claim is the first live ioport_resource
-        // claim — see the fn's note).
+        // The resource roots stand ready before this era's walk.  The
+        // setup_arch standard-I/O producer has already made the first ten
+        // live ioport_resource claims; the f7 cell's "vga+" claim is next.
         f9_ensure_resource_roots();
         // SAFETY: the zeropage is mapped and readable at zp (the
         // M-B.2 invariant).
@@ -14088,6 +14088,9 @@ fn f16d1_nosave_and_pci_gap(
     // identity map; this is the concrete end used by memblock_alloc().
     let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
     f16d1_register_nosave_regions(entries, max_pfn, memory, reserved, current_limit);
+    // setup.c:1259: standard PC I/O follows nosave registration and precedes
+    // e820__setup_pci_gap (setup.c:1261).
+    f_reserve_standard_io_resources();
     f16d1_setup_pci_gap(entries, max_pfn);
     // Fixture-shape gate: all four goldens carry BOTH universal
     // nosave lines (the zero-page split + the BIOS-area gap) and a
@@ -20698,10 +20701,10 @@ fn mb35_device_probe_window(zp: usize) {
 
     // The resource roots upstream creates at compile time
     // (ioport_resource/iomem_resource, kernel/resource.c:35-48) —
-    // instantiated at the CONSOLE era by f9_ensure_resource_roots
-    // (F.VTc moved the creation earlier: the f7 cell's "vga+" claim
-    // is now the FIRST live ioport_resource claim). Consume the
-    // statics; a NIL here means the init leg did not run.
+    // instantiated at setup_arch by f9_ensure_resource_roots before the
+    // standard-I/O producer's first request.  The console-era "vga+" claim
+    // follows those ten records.  Consume the statics; a NIL here means the
+    // init leg did not run.
     let io = pci::PciIo {
         rin: pci_io_in,
         rout: pci_io_out,
@@ -20848,14 +20851,21 @@ fn mb35_device_probe_window(zp: usize) {
     }
     assert_eq!(t.events(), 0, "no out-of-model PCI events");
     assert_eq!(tree.events(), 0, "no resource misuse legs");
-    // The conf1 probe's request_region(0xCF8, 8, "PCI conf1")
-    // (direct.c:287) is the SECOND ioport_resource child this boot
-    // (F.VTc): the f7 cell's "vga+" request_resource (vgacon.c:275-285)
-    // is the first — exactly [(0x3C0, 0x3DF, "vga+"), (0xCF8, 0xCFF,
-    // "PCI conf1")] address-sorted.
+    // The standard PC records precede the console-era vga+ claim and the
+    // conf1 probe's request_region(0xCF8, 8, "PCI conf1") (direct.c:287).
+    // Derive their expected ranges/names from the same pinned producer table
+    // used by the live insertion, rather than maintaining a second geometry.
     let mut n_ioport_children = 0usize;
-    let want_ioport: [(u64, u64, &[u8]); 2] =
-        [(0x3C0, 0x3DF, b"vga+"), (0xCF8, 0xCFF, b"PCI conf1")];
+    let mut want_ioport: [(u64, u64, &[u8]); resource::standard_io::STANDARD_IO_COUNT + 2] =
+        [(0, 0, &[]); resource::standard_io::STANDARD_IO_COUNT + 2];
+    for (index, spec) in resource::standard_io::STANDARD_IO_RESOURCES
+        .iter()
+        .enumerate()
+    {
+        want_ioport[index] = (spec.start, spec.end, spec.name.to_bytes());
+    }
+    want_ioport[resource::standard_io::STANDARD_IO_COUNT] = (0x3C0, 0x3DF, b"vga+");
+    want_ioport[resource::standard_io::STANDARD_IO_COUNT + 1] = (0xCF8, 0xCFF, b"PCI conf1");
     let mut crid = tree.child(ioport_root);
     while crid != resource::NIL && n_ioport_children < want_ioport.len() {
         let rec = tree.slot(crid).unwrap();
@@ -22680,9 +22690,20 @@ fn f9b2_kid_count(t: &resource::ResourceTree, parent: resource::Rid) -> usize {
 /// The golden claim-placement gates: `parent`'s children are exactly
 /// `want` (ranges, address order).
 fn f9b2_kids_eq(t: &resource::ResourceTree, parent: resource::Rid, want: &[(u64, u64)]) -> bool {
-    let mut buf = [(0u64, 0u64); 8];
-    let n = f9b2_kids(t, parent, &mut buf);
-    n == want.len() && &buf[..n] == want
+    let mut current = t.child(parent);
+    for &(start, end) in want {
+        if current == resource::NIL {
+            return false;
+        }
+        let Some(rec) = t.slot(current) else {
+            return false;
+        };
+        if (rec.start, rec.end) != (start, end) {
+            return false;
+        }
+        current = t.sibling(current);
+    }
+    current == resource::NIL
 }
 
 // The bus-0 walk: the REAL `pci_scan_child_bus_extend`
@@ -23185,6 +23206,16 @@ fn mb37f_pci_enumeration_window() {
         panic_model_pci_enum_window(); // claims must print nothing
     }
 
+    let mut claim_children = [(0u64, 0u64); resource::standard_io::STANDARD_IO_COUNT + 3];
+    for (index, spec) in resource::standard_io::STANDARD_IO_RESOURCES
+        .iter()
+        .enumerate()
+    {
+        claim_children[index] = (spec.start, spec.end);
+    }
+    claim_children[resource::standard_io::STANDARD_IO_COUNT] = (0x03c0, 0x03df);
+    claim_children[resource::standard_io::STANDARD_IO_COUNT + 1] = (0x0600, 0x067f);
+    claim_children[resource::standard_io::STANDARD_IO_COUNT + 2] = (0x0700, 0x073f);
     if !disabled {
         // ---- The claim tree, golden-exact (the _CRS-ordered windows:
         // w0 [io 0x0000-0x0cf7], w1 [io 0x0d00-0xffff],
@@ -23196,11 +23227,8 @@ fn mb37f_pci_enumeration_window() {
         // anywhere; the busn stays parentless.
         // The console-era vga+ claim is re-homed under this ACPI IO window;
         // the pinned census includes it before the two PCI claims.
-        if !f9b2_kids_eq(
-            tree,
-            o.wins[0],
-            &[(0x03c0, 0x03df), (0x0600, 0x067f), (0x0700, 0x073f)],
-        ) || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
+        if !f9b2_kids_eq(tree, o.wins[0], &claim_children)
+            || !f9b2_kids_eq(tree, o.wins[1], &[(0xc040, 0xc05f), (0xc060, 0xc07f)])
             || !f9b2_kids_eq(tree, o.wins[2], &[])
             || !f9b2_kids_eq(tree, o.wins[3], &[])
             || !f9b2_kids_eq(
@@ -24823,32 +24851,49 @@ fn fvt_vt_endstate_gates() {
     {
         panic_fvt_vt_console(0x1246);
     }
-    // The ioport census AT THIS ERA: exactly the "vga+" claim (the
-    // conf1 leg is the later F.9 era, and the mb35 gate sees the
-    // pair).
+    // The ioport census AT THIS ERA: the ten standard PC records followed
+    // by the console-era "vga+" claim.  The conf1 leg is the later F.9 era,
+    // and the mb35 gate sees the pair after vga+.  __request_resource keeps
+    // this chain address-sorted, so the pinned array order is also the live
+    // sibling order.
     {
         let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
         let iop = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
         if iop == resource::NIL {
             panic_fvt_vt_console(0x1205);
         }
+        let mut want: [(u64, u64, u64, &[u8]); resource::standard_io::STANDARD_IO_COUNT + 1] =
+            [(0, 0, 0, &[]); resource::standard_io::STANDARD_IO_COUNT + 1];
+        for (index, spec) in resource::standard_io::STANDARD_IO_RESOURCES
+            .iter()
+            .enumerate()
+        {
+            want[index] = (
+                spec.start,
+                spec.end,
+                resource::IORESOURCE_BUSY | resource::IORESOURCE_IO,
+                spec.name.to_bytes(),
+            );
+        }
+        want[resource::standard_io::STANDARD_IO_COUNT] =
+            (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+");
         let mut n = 0usize;
         let mut rid = tree.child(iop);
         while rid != resource::NIL {
-            if n != 0 {
+            if n == want.len() {
                 panic_fvt_vt_console(0x1247);
             }
-            let rec = tree.slot(rid).unwrap();
-            if (rec.start, rec.end) != (0x3C0, 0x3DF)
-                || tree.name(rid) != b"vga+"
-                || rec.flags != resource::IORESOURCE_IO
-            {
+            let Some(rec) = tree.slot(rid) else {
+                panic_fvt_vt_console(0x1247);
+            };
+            let (start, end, flags, name) = want[n];
+            if (rec.start, rec.end, rec.flags) != (start, end, flags) || tree.name(rid) != name {
                 panic_fvt_vt_console(0x1247);
             }
             n += 1;
             rid = tree.sibling(rid);
         }
-        if n != 1 {
+        if n != want.len() {
             panic_fvt_vt_console(0x1247);
         }
     }
@@ -26015,6 +26060,15 @@ static mut F9_PCI_TABLE: pci::PciTable = pci::PciTable::NEW;
 /// ioport root. Safety: as `F9_PCI_TABLE`.
 static mut F9_RES_TREE: resource::ResourceTree = resource::ResourceTree::NEW;
 
+/// Static storage for `standard_io_resources` (setup.c:633-654).  The records
+/// are attached to the live tree at a non-overlapping external RID range so
+/// insertion and PCI-window re-homing never leave stale copies behind.
+static mut F_STANDARD_IO_RES: [resource::ResourceRec; resource::standard_io::STANDARD_IO_COUNT] =
+    [const { resource::ResourceRec::new() }; resource::standard_io::STANDARD_IO_COUNT];
+static mut F_STANDARD_IO_RES_BASE: resource::Rid = resource::NIL;
+static mut F_STANDARD_IO_RES_RC: [i32; resource::standard_io::STANDARD_IO_COUNT] =
+    [0; resource::standard_io::STANDARD_IO_COUNT];
+
 /// F.9a: the `ioport_resource` slot (the tree keeps only
 /// `iomem_root` as a named field; C's ioport_resource is the other
 /// compile-time global). Stashed at creation in the mb35 window so
@@ -26067,11 +26121,11 @@ fn f9_pci_state() -> (
 // Instantiate the two compile-time resource roots
 // (ioport_resource/iomem_resource, kernel/resource.c:35-48) in the
 // payload tree. C has them as statics; the payload materializes
-// them before the FIRST live claim — since F.VTc that is the f7
+// them before the FIRST live claim — the setup_arch standard-I/O
+// producer requests the ten pinned records first, followed by the f7
 // con_init cell's `request_resource(&ioport_resource, "vga+"
-// 0x3C0-0x3DF)` (vgacon.c:275-285), so `mb25_console_announce`
-// calls this immediately
-// before its walk (previously the mb35 conf1 leg was the first
+// 0x3C0-0x3DF)` (vgacon.c:275-285).  `mb25_console_announce` calls this
+// immediately before its walk (previously the mb35 conf1 leg was the first
 // claimer and instantiated them there). Idempotent; the ids land in
 // [`F9_IOPORT_ROOT`] and `tree.iomem_root` (the
 // `__request_resource` :1338 global).
@@ -26108,6 +26162,46 @@ fn f9_ensure_resource_roots() {
         resource::IORES_DESC_NONE,
     );
     tree.iomem_root = iomem_root;
+}
+
+/// `reserve_standard_io_resources` (setup.c:656-664), called by
+/// `x86_init.resources.reserve_resources` at setup.c:1259.  The external
+/// records are initialized by the resource crate before any request, and the
+/// per-request results are retained for the live census rather than used to
+/// invent a new error path for the C caller's ignored return values.
+fn f_reserve_standard_io_resources() {
+    f9_ensure_resource_roots();
+    let e820_nr = unsafe { *core::ptr::addr_of!(F_E820_RES_NR) };
+    let ioapic_nr = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_NR) };
+    let base = resource::standard_io::external_base(e820_nr, ioapic_nr)
+        .unwrap_or_else(|_| panic_model_device_probe());
+    if ioapic_nr != 0 {
+        let expected_ioapic_base = resource::EXTERNAL_RID_BASE + e820_nr as resource::Rid;
+        if unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_BASE) } != expected_ioapic_base {
+            panic_model_device_probe();
+        }
+    }
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    let root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
+    if root == resource::NIL {
+        panic_model_device_probe();
+    }
+    // SAFETY: F_STANDARD_IO_RES is static for the boot lifetime.  The early
+    // boot owner serializes the tree and this array; attachment makes the
+    // records the live tree objects, and no other accessor retains a copy.
+    let records = unsafe {
+        core::slice::from_raw_parts_mut(
+            core::ptr::addr_of_mut!(F_STANDARD_IO_RES).cast::<resource::ResourceRec>(),
+            resource::standard_io::STANDARD_IO_COUNT,
+        )
+    };
+    match resource::standard_io::reserve_standard_io_resources(tree, records, root, base) {
+        Ok(results) => unsafe {
+            *core::ptr::addr_of_mut!(F_STANDARD_IO_RES_BASE) = base;
+            *core::ptr::addr_of_mut!(F_STANDARD_IO_RES_RC) = results;
+        },
+        Err(_) => panic_model_device_probe(),
+    }
 }
 
 /// Instantiate `soft_reserve_resource` on the first late soft-reserved E820
@@ -28569,21 +28663,70 @@ fn mb42f_pnp_resource_window(zp: usize) {
                 (0xD00, 0xFFFF, io_win, b"PCI Bus 0000:00"),
             ],
         );
-        check(
-            pci.wins[0],
-            &[
-                (0x70, 0x77, io16, b"PNP0B00:00"),
-                (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+"),
-                (0x510, 0x51B, io16, b"QEMU0002:00"),
-                (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0"),
-                (
-                    0x700,
-                    0x73F,
-                    io16 | resource::IORESOURCE_SIZEALIGN,
-                    b"0000:00:1f.3",
-                ),
-            ],
+        let mut pci0_children: [(u64, u64, u64, &[u8]);
+            resource::standard_io::STANDARD_IO_COUNT + 5] =
+            [(0, 0, 0, &[]); resource::standard_io::STANDARD_IO_COUNT + 5];
+        // The RTC firmware claim is inserted later, but __request_resource
+        // keeps the chain start-sorted: 0x70 belongs between keyboard 0x64
+        // and dma page reg 0x80, not after the standard array's last entry.
+        let rtc_index = resource::standard_io::STANDARD_IO_RESOURCES
+            .iter()
+            .position(|spec| spec.start > 0x70)
+            .unwrap_or(resource::standard_io::STANDARD_IO_COUNT);
+        for index in 0..rtc_index {
+            let spec = &resource::standard_io::STANDARD_IO_RESOURCES[index];
+            pci0_children[index] = (
+                spec.start,
+                spec.end,
+                resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
+                spec.name.to_bytes(),
+            );
+        }
+        pci0_children[rtc_index] = (0x70, 0x77, io16, b"PNP0B00:00");
+        for index in rtc_index..resource::standard_io::STANDARD_IO_COUNT {
+            let spec = &resource::standard_io::STANDARD_IO_RESOURCES[index];
+            pci0_children[index + 1] = (
+                spec.start,
+                spec.end,
+                resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
+                spec.name.to_bytes(),
+            );
+        }
+        let tail = resource::standard_io::STANDARD_IO_COUNT + 1;
+        pci0_children[tail] = (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+");
+        pci0_children[tail + 1] = (0x510, 0x51B, io16, b"QEMU0002:00");
+        pci0_children[tail + 2] = (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0");
+        pci0_children[tail + 3] = (
+            0x700,
+            0x73F,
+            io16 | resource::IORESOURCE_SIZEALIGN,
+            b"0000:00:1f.3",
         );
+        check(pci.wins[0], &pci0_children);
+        let standard_base = unsafe { *core::ptr::addr_of!(F_STANDARD_IO_RES_BASE) };
+        let standard_rc = unsafe { *core::ptr::addr_of!(F_STANDARD_IO_RES_RC) };
+        if standard_base == resource::NIL
+            || !tree.has_external_region(standard_base, resource::standard_io::STANDARD_IO_COUNT)
+        {
+            panic_model_pnp_resource_window();
+        }
+        for (index, spec) in resource::standard_io::STANDARD_IO_RESOURCES
+            .iter()
+            .enumerate()
+        {
+            let rid = standard_base + index as resource::Rid;
+            let Some(rec) = tree.slot(rid) else {
+                panic_model_pnp_resource_window();
+            };
+            let linked = tree.parent(rid) != resource::NIL;
+            let expected_flags = resource::IORESOURCE_IO | resource::IORESOURCE_BUSY;
+            if (rec.start, rec.end, rec.flags) != (spec.start, spec.end, expected_flags)
+                || tree.name(rid) != spec.name.to_bytes()
+                || (standard_rc[index] == 0) != linked
+            {
+                panic_model_pnp_resource_window();
+            }
+        }
         check(
             pci.wins[1],
             &[
@@ -36446,11 +36589,11 @@ fn mb46f_level6_device_run(zp: usize) {
             }
         } else {
             // The ioport census: the PCI0 [0x0000-0x0CF7] window holds
-            // EXACTLY the RTC, the console-era "vga+" claim (re-homed
-            // by the window insertion), the surviving serial claim
-            // (IO|BUSY, "serial" — the only 8250 claim left; the three
-            // empty-port claims were released), FWCFG, and the two PCI
-            // BAR claims in address order.
+            // EXACTLY the ten standard PC records, the RTC firmware claim,
+            // the console-era "vga+" claim (re-homed by the window insertion),
+            // the surviving serial claim (IO|BUSY, "serial" — the only 8250
+            // claim left; the three empty-port claims were released), FWCFG,
+            // and the two PCI BAR claims in address order.
             let tree = unsafe { &*core::ptr::addr_of!(F9_RES_TREE) };
             let iop = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
             let io16 = resource::IORESOURCE_IO | resource::IORESOURCE_IO_16BIT_ADDR;
@@ -36467,24 +36610,47 @@ fn mb46f_level6_device_run(zp: usize) {
             if win == resource::NIL {
                 bad();
             }
-            let want: [(u64, u64, u64, &[u8]); 6] = [
-                (0x70, 0x77, io16, b"PNP0B00:00"),
-                (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+"),
-                (
-                    0x3F8,
-                    0x3FF,
+            let mut want: [(u64, u64, u64, &[u8]); resource::standard_io::STANDARD_IO_COUNT + 6] =
+                [(0, 0, 0, &[]); resource::standard_io::STANDARD_IO_COUNT + 6];
+            let rtc_index = resource::standard_io::STANDARD_IO_RESOURCES
+                .iter()
+                .position(|spec| spec.start > 0x70)
+                .unwrap_or(resource::standard_io::STANDARD_IO_COUNT);
+            for index in 0..rtc_index {
+                let spec = &resource::standard_io::STANDARD_IO_RESOURCES[index];
+                want[index] = (
+                    spec.start,
+                    spec.end,
                     resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
-                    b"serial",
-                ),
-                (0x510, 0x51B, io16, b"QEMU0002:00"),
-                (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0"),
-                (
-                    0x700,
-                    0x73F,
-                    io16 | resource::IORESOURCE_SIZEALIGN,
-                    b"0000:00:1f.3",
-                ),
-            ];
+                    spec.name.to_bytes(),
+                );
+            }
+            want[rtc_index] = (0x70, 0x77, io16, b"PNP0B00:00");
+            for index in rtc_index..resource::standard_io::STANDARD_IO_COUNT {
+                let spec = &resource::standard_io::STANDARD_IO_RESOURCES[index];
+                want[index + 1] = (
+                    spec.start,
+                    spec.end,
+                    resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
+                    spec.name.to_bytes(),
+                );
+            }
+            let tail = resource::standard_io::STANDARD_IO_COUNT + 1;
+            want[tail] = (0x3C0, 0x3DF, resource::IORESOURCE_IO, b"vga+");
+            want[tail + 1] = (
+                0x3F8,
+                0x3FF,
+                resource::IORESOURCE_IO | resource::IORESOURCE_BUSY,
+                b"serial",
+            );
+            want[tail + 2] = (0x510, 0x51B, io16, b"QEMU0002:00");
+            want[tail + 3] = (0x600, 0x67F, resource::IORESOURCE_IO, b"0000:00:1f.0");
+            want[tail + 4] = (
+                0x700,
+                0x73F,
+                io16 | resource::IORESOURCE_SIZEALIGN,
+                b"0000:00:1f.3",
+            );
             let mut n = 0usize;
             let mut rid = tree.child(win);
             while rid != resource::NIL && n < want.len() {

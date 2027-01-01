@@ -1,0 +1,23 @@
+{
+  "id": "560dabc7f96f",
+  "state": "passed",
+  "started": 1798827388.503064,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O census image verification",
+  "work": "Verify the immutable census candidate image and its boot metadata",
+  "resume": "Inspect the verification receipt and raw log before focused boot verification",
+  "command": "env TMPDIR=/tmp/opencode cargo run --locked -p xtask -- verify /tmp/opencode/standard-io-census-image.bin",
+  "log": "/tmp/opencode/standard-io-census-verify.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3691346,
+  "exit": 0,
+  "ended": 1798827388.5179968,
+  "delivered_at": 1798827388.7485704
+}

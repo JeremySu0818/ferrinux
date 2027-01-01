@@ -1,0 +1,23 @@
+{
+  "id": "fb783ecd5df5",
+  "state": "passed",
+  "started": 1798826264.9475245,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard PC I/O workspace release",
+  "work": "Run the full workspace release suite on the corrected standard-I/O source",
+  "resume": "Inspect the raw release log, counts, new resource regressions, and staged source identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 python3 tools/tests/context.py --exercise docs/evidence/smp-locking/standard-io-20270102/workspace-release.log.gz",
+  "log": "/tmp/opencode/standard-io-workspace-release.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3659196,
+  "exit": 0,
+  "ended": 1798826276.7714233,
+  "delivered_at": 1798826276.9037418
+}

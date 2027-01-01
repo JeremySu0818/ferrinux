@@ -1,0 +1,23 @@
+{
+  "id": "4cf209e4f704",
+  "state": "passed",
+  "started": 1798827672.3738887,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O reg256 repeated diagnostic",
+  "work": "Run five uninstrumented 256 MiB boots and preserve every result",
+  "resume": "Inspect all five raw logs, completion markers, timeouts, and image identity before deciding whether a code repair is warranted",
+  "command": "bash /tmp/opencode/reg256_repeat.sh",
+  "log": "/tmp/opencode/standard-io-reg256-repeat.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3712085,
+  "exit": 0,
+  "ended": 1798827681.347525,
+  "delivered_at": 1798827681.5386357
+}

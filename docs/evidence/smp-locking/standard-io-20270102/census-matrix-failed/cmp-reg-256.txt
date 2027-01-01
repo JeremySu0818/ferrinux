@@ -1,0 +1,21 @@
+[1] conditions equivalence (run_kernel.sh .meta):
+  PASS conditions[qemu]: golden='QEMU emulator version 11.1.4' replacement='QEMU emulator version 11.1.4'
+  PASS conditions[machine]: golden='q35' replacement='q35'
+  PASS conditions[cpu]: golden='qemu64' replacement='qemu64'
+  PASS conditions[mem]: golden='256M' replacement='256M'
+  PASS conditions[smp]: golden='4' replacement='4'
+  PASS conditions[initramfs]: golden='/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz' replacement='/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz'
+  PASS conditions[append]: golden='console=ttyS0 panic=-1' replacement='console=ttyS0 panic=-1'
+[mode] replacement capture format: raw (legacy raw entries)
+[2] command-line echo:
+  FAIL replacement: no cmdline line found (raw or protocol form)
+[3] e820 entry counts:
+  FAIL replacement: no 'e820 entries=' line found
+  FAIL counts: golden mem lines=9 replacement entries=0
+[4] e820 entries (start, end-inclusive, type):
+[5] e820 gap sequences (e820__print_table semantics):
+  FAIL gaps: golden=[(655360, 983039), (268435456, 2952790015), (3221225472, 4275159039), (4275175424, 4294705151), (4294967296, 1086626725887)] replacement=[]
+[6] line protocol (byte-exact subset; M-B.3+):
+  SKIP replacement emits no baseline-protocol lines (legacy raw capture; checks [2]-[5] cover it)
+
+VERDICT: DIFF-FAIL

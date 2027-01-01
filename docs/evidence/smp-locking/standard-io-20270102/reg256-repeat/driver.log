@@ -1,0 +1,20 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-reg256-repeat/standard-io-reg256-repeat-1-20270101T182112Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-reg256-repeat/standard-io-reg256-repeat-2-20270101T182114Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-reg256-repeat/standard-io-reg256-repeat-3-20270101T182116Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-reg256-repeat/standard-io-reg256-repeat-4-20270101T182117Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-reg256-repeat/standard-io-reg256-repeat-5-20270101T182119Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

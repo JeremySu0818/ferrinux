@@ -1,0 +1,23 @@
+{
+  "id": "0ac216835baf",
+  "state": "passed",
+  "started": 1798827391.539186,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O census focused boot",
+  "work": "Boot the census-repaired candidate at 512 MiB and inspect the console/resource gates",
+  "resume": "Inspect the raw serial log, completion marker, QEMU exit, image hash, and any remaining gate sentinel",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-census-focused TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-census-image.bin --tag standard-io-census-reg512 --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/standard-io-census-focused.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3691461,
+  "exit": 0,
+  "ended": 1798827393.2203293,
+  "delivered_at": 1798827393.3998098
+}

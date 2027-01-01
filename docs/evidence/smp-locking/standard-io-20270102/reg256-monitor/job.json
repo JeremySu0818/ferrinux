@@ -1,0 +1,23 @@
+{
+  "id": "ece4ae06edde",
+  "state": "passed",
+  "started": 1798827646.5429578,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O reg256 monitor reproduction",
+  "work": "Reproduce the 256 MiB early-boot stall with CPU register capture",
+  "resume": "Inspect monitor RIP and serial output, then compare with the successful flag256 control",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-census-reg256-monitor TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-census-image.bin --tag standard-io-census-reg256-monitor --memory 256 --timeout 60 --append 'console=ttyS0 panic=-1' --extra-qemu -monitor unix:/tmp/opencode/standard-io-census-reg256-mon.sock,server=on,wait=off",
+  "log": "/tmp/opencode/standard-io-census-reg256-monitor.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3711429,
+  "exit": 0,
+  "ended": 1798827648.3821778,
+  "delivered_at": 1798827648.5681434
+}

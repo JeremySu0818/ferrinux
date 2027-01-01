@@ -1,0 +1,40 @@
+reg-256: completion=True raw_sha256=34dc90972c61c880181c907bbd55036d20fce8e4b6daaa4e13b2787347bb5ada original=byte-identical
+cmp-reg-256.txt: replay_rc=0 verdict=DIFF-PASS
+flag-256: completion=True raw_sha256=d9dde814eb470a66fdb8a751c157b33ab13637d67bf0aa83723cb89b195d8bcd original=byte-identical
+cmp-flag-256-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-256-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-512: completion=True raw_sha256=7efb519769547d851e7649f7c4f5c6173c8bbfe44a53325591ea07b429ed6fa0 original=byte-identical
+cmp-reg-512.txt: replay_rc=0 verdict=DIFF-PASS
+flag-512: completion=True raw_sha256=67db8a2b8e99cd2d3c8145f16a034382e15322495491d2975b8e8c1791d7c6ec original=byte-identical
+cmp-flag-512-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-512-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-2048: completion=True raw_sha256=edb68428173c70e36daa62b9036c01cd54595cb0644863565f10d51c3b3570eb original=byte-identical
+cmp-reg-2048.txt: replay_rc=0 verdict=DIFF-PASS
+flag-2048: completion=True raw_sha256=c6055a5fa5a15c0819ec26c3307c30719fee74d8c63cbeaefd735c860cd98e4a original=byte-identical
+cmp-flag-2048-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-2048-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+reg-4096: completion=True raw_sha256=a6c578c7cb386a428aa94270cbf72ba3ce1cb860532491b1cdbc012686c380ed original=byte-identical
+cmp-reg-4096.txt: replay_rc=0 verdict=DIFF-PASS
+flag-4096: completion=True raw_sha256=93949d87dfe65bb19689a543f077ea2e2d3c502801492ddda6fd2bc168e12db9 original=byte-identical
+cmp-flag-4096-check_meminfo.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_zonemap.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_rcu_window.txt: replay_rc=0 verdict=DIFF-PASS
+cmp-flag-4096-check_cmdline_logbuf.txt: replay_rc=0 verdict=DIFF-PASS
+attempts:
+reg256 attempts=1 final=reached-model
+flag256 attempts=1 final=reached-model
+reg512 attempts=1 final=reached-model
+flag512 attempts=1 final=reached-model
+reg2048 attempts=1 final=reached-model
+flag2048 attempts=1 final=reached-model
+reg4096 attempts=1 final=reached-model
+flag4096 attempts=1 final=reached-model
+comparisons=20 DIFF-PASS, 0 DIFF-FAIL; independent replay=byte-identical
+source_snapshot=d68b0ba85aa765a667eb18d112d0c256b5805cc4dbc7aa4f77865e6e660b051e; index=match; workspace=match; unstaged=none; untracked=none
+MATRIX_AUDIT=PASS

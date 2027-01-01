@@ -1,0 +1,3 @@
+mb42f_pnp_resource_window stack_subtractions ['0x1000', '0x1000', '0x1000', '0x1000', '0x1000', '0xca8'] sum 0x5ca8 pushes 6 approx_frame_with_pushes 0x5cd8
+f7_vt_con_init stack_subtractions ['0x1000', '0x448'] sum 0x1448 pushes 6 approx_frame_with_pushes 0x1478
+boot_stack_fill 0x40000 bytes 262144

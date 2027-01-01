@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-tsc-print-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-tsc-selector/standard-io-tsc-selector-20270101T180702Z.log
+[run_kernel] VERDICT: TIMEOUT after 60s

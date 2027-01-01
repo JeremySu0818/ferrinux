@@ -1,0 +1,23 @@
+{
+  "id": "15b39473cf5b",
+  "state": "failed",
+  "started": 1798826436.5219264,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O guest-error diagnostic",
+  "work": "Capture early QEMU guest errors from the corrected candidate without another full timeout",
+  "resume": "Inspect QEMU guest-error output, serial log, exit status, and image identity before deciding the repair",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-guest-errors TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-corrected-image.bin --tag standard-io-guest-errors --memory 512 --timeout 15 --append 'console=ttyS0 panic=-1' --extra-qemu -d guest_errors -D /tmp/opencode/standard-io-qemu-debug.log",
+  "log": "/tmp/opencode/standard-io-guest-errors.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3667977,
+  "exit": 3,
+  "ended": 1798826451.5763144,
+  "delivered_at": 1798826451.7584226
+}

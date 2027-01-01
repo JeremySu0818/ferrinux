@@ -1,0 +1,23 @@
+{
+  "id": "c1369fe78104",
+  "state": "passed",
+  "started": 1798827426.5795157,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O census workspace release",
+  "work": "Run the complete Rust workspace release suite on the staged census repair",
+  "resume": "Inspect the full test counts, failures, and staged/live input identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode cargo test --manifest-path rust/Cargo.toml --workspace --locked --release",
+  "log": "/tmp/opencode/standard-io-census-workspace-release.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3693199,
+  "exit": 0,
+  "ended": 1798827530.4928281,
+  "delivered_at": 1798827530.6871805
+}

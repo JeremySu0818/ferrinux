@@ -1,0 +1,23 @@
+{
+  "id": "1c4f5689e08c",
+  "state": "passed",
+  "started": 1798826120.8405693,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard PC I/O resource payload build",
+  "work": "Build the candidate with the standard I/O resource producer and live census updates",
+  "resume": "Inspect the build log, build record, component hashes, and image identity before focused boot verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone standard-io-20270102 --record build-record-standard-io-20270102.json",
+  "log": "/tmp/opencode/standard-io-build.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3634033,
+  "exit": 0,
+  "ended": 1798826135.7072647,
+  "delivered_at": 1798826135.8693779
+}

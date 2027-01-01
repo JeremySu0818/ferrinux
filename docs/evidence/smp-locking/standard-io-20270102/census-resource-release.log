@@ -1,0 +1,132 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/adjust_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/adjust_tests-8a5670e62084c41a)
+
+running 5 tests
+test adjust_escapes_parent_refused ... ok
+test expand_to_fit_already_linked_noop ... ok
+test expand_to_fit_clean_insert ... ok
+test adjust_within_bounds ... ok
+test expand_to_fit_grows_over_conflict ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/adjustable_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/adjustable_tests-087f128cc28fc87d)
+
+running 4 tests
+test out_of_root_and_not_found ... ok
+test adjust_start_and_end ... ok
+test free_whole_entry ... ok
+test split_reparents_children ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/external_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/external_tests-7245e3e2168d0aaa)
+
+running 4 tests
+test external_attachment_rejects_duplicate_registration ... ok
+test external_record_storage_has_the_pinned_x86_64_layout ... ok
+test external_records_are_live_tree_objects ... ok
+test multiple_external_regions_keep_independent_live_records ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/intersects_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/intersects_tests-10b3508366e42919)
+
+running 4 tests
+test alignment_legs ... ok
+test disjoint_and_intersects ... ok
+test mixed_ram_and_plain ... ok
+test nested_match_covers_parent ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/merge_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/merge_tests-47ad01eacec95999)
+
+running 5 tests
+test exclusive_system_ram ... ok
+test merge_gate_non_system_ram ... ok
+test lookup_by_start ... ok
+test merge_requires_prior_mark ... ok
+test sanity_check_legs ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/resource_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/resource_tests-c83cffc347e3809b)
+
+running 17 tests
+test release_child_resources_resets_ranges ... ok
+test request_out_of_root_three_legs ... ok
+test resource_size_unsigned_wrap ... ok
+test _release_resource_einval_legs ... ok
+test insert_partial_overlap_bad ... ok
+test release_resource_unlinks_subtree_plain ... ok
+test release_region_exact_and_gone ... ok
+test request_region_muxed_condition_detected ... ok
+test request_sorted_insert_and_conflict ... ok
+test remove_resource_rehomes_children_up ... ok
+test insert_exact_match_break_nests ... ok
+test insert_containment_descend_nests_under_child ... ok
+test insert_duplicate_insertion_event ... ok
+test request_region_iomem_devpriv_event ... ok
+test request_region_window_descent_and_markers ... ok
+test insert_out_of_parent_returns_parent_conflict ... ok
+test insert_absorbs_child_re_homed ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/seqdump_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/seqdump_tests-54c99813690ed9e8)
+
+running 4 tests
+test r_next_matches_r_start ... ok
+test r_show_format_and_depth ... ok
+test r_show_wide_root ... ok
+test r_start_walks_pre_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/split_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/split_tests-3f043a7a536e623e)
+
+running 5 tests
+test split_around_conflict ... ok
+test free_range_inserts_single ... ok
+test out_of_root_clamped_and_aborted ... ok
+test fully_covered_reserves_nothing ... ok
+test conflict_at_start_trims ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/standard_io_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/standard_io_tests-aaeacab50bd0f952)
+
+running 5 tests
+test attachment_and_length_failures_do_not_publish_records ... ok
+test external_base_accounts_for_both_existing_arrays ... ok
+test standard_records_are_exact_and_rehome_under_pci_window ... ok
+test request_conflict_is_reported_without_linking_or_rolling_back_others ... ok
+test later_rtc_and_serial_claims_preserve_sorted_standard_children ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/walk_tests.rs (/tmp/opencode/resource-census-release-target/release/deps/walk_tests-665720e09bee82a6)
+
+running 12 tests
+test find_next_clips_to_window_and_matches_flags ... ok
+test find_next_descends_only_after_overlap ... ok
+test matching_preorder_descends_only_through_nonmatching_parents ... ok
+test matching_preorder_handles_nested_matching_ancestors ... ok
+test matching_preorder_ignores_non_busy_acpi_windows ... ok
+test walk_stops_on_callback_error ... ok
+test walk_soft_reserve_matches_desc_only ... ok
+test walk_mem_includes_plain_and_reserved ... ok
+test walk_system_ram_rev_reverses ... ok
+test walk_system_ram_collects_in_order ... ok
+test walk_system_ram_range_pfn_legs ... ok
+test page_is_ram_legs ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests resource
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

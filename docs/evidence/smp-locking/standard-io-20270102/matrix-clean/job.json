@@ -1,0 +1,23 @@
+{
+  "id": "380f1d6fa6d3",
+  "state": "passed",
+  "started": 1798828347.1918366,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O clean full boot matrix",
+  "work": "Run all 20 boot checks on the immutable census-repaired image with fresh QEMU logs and no competing guests",
+  "resume": "Run the independent complete-log/comparison/source audit before acknowledgement; preserve every attempt and raw log",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-census-clean-matrix TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh standard-io-census-clean-20270102 /tmp/opencode/standard-io-census-image.bin",
+  "log": "/tmp/opencode/standard-io-census-clean-matrix.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3739077,
+  "exit": 0,
+  "ended": 1798828363.0883434,
+  "delivered_at": 1798828363.3281002
+}

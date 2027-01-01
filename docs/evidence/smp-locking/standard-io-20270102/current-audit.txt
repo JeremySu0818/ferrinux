@@ -1,0 +1,6 @@
+PASS pin, source identity, and ten-record table
+PASS focused completion and golden comparison
+PASS workspace debug/release counts
+PASS failed-matrix evidence retained as 19/20 with reg256 incomplete
+PASS repeat evidence retains four full and one truncated stream
+AUDIT=PASS

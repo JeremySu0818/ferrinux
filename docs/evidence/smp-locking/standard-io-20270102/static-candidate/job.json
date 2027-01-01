@@ -1,0 +1,23 @@
+{
+  "id": "792577a0925c",
+  "state": "passed",
+  "started": 1798826512.067505,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O static-census payload build",
+  "work": "Build with the PCI0 census moved to static boot storage to preserve the 16 KiB boot stack",
+  "resume": "Inspect the build record, image hash, and mb42f prologue before focused boot verification",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone standard-io-static-20270102 --record build-record-standard-io-static-20270102.json",
+  "log": "/tmp/opencode/standard-io-static-build.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3669435,
+  "exit": 0,
+  "ended": 1798826529.3151603,
+  "delivered_at": 1798826529.4794905
+}

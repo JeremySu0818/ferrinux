@@ -1,0 +1,23 @@
+{
+  "id": "16ec91d542e6",
+  "state": "passed",
+  "started": 1798826423.3353078,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Known-good image boot control",
+  "work": "Boot the prior verified image alone to distinguish a standard-I/O image regression from the earlier firmware-only stall",
+  "resume": "Inspect the control raw log, completion marker, QEMU exit, and image hash; this is a diagnostic control, not a new matrix gate",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-known-good-control TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/slab-create-panic-image.bin --tag known-good-reg512-control --memory 512 --timeout 60 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/known-good-control.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3667539,
+  "exit": 0,
+  "ended": 1798826425.1187344,
+  "delivered_at": 1798826425.3057065
+}

@@ -1,0 +1,23 @@
+{
+  "id": "036beb899562",
+  "state": "passed",
+  "started": 1798826319.9517636,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard PC I/O corrected image verification",
+  "work": "Verify the corrected standard-I/O image independently of the stalled focused boots",
+  "resume": "Inspect verifier exit, raw output, image hash, and source identity before acknowledgement",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/standard-io-corrected-verify.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3664050,
+  "exit": 0,
+  "ended": 1798826319.9684238,
+  "delivered_at": 1798826320.0994637
+}

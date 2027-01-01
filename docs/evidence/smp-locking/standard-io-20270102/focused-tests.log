@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/standard_io_tests.rs (target/debug/deps/standard_io_tests-806b3d6dadb01950)
+
+running 4 tests
+test attachment_and_length_failures_do_not_publish_records ... ok
+test external_base_accounts_for_both_existing_arrays ... ok
+test request_conflict_is_reported_without_linking_or_rolling_back_others ... ok
+test standard_records_are_exact_and_rehome_under_pci_window ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

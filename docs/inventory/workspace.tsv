@@ -58,7 +58,7 @@ printk	rust/kernel/printk/Cargo.toml	yes	4
 probe-roms	rust/arch/x86/kernel/probe-roms/Cargo.toml	yes	1
 rbtree	rust/lib/rbtree/Cargo.toml	yes	2
 rcu	rust/kernel/rcu/Cargo.toml	yes	11
-resource	rust/kernel/resource/Cargo.toml	yes	9
+resource	rust/kernel/resource/Cargo.toml	yes	10
 rtc-core	rust/drivers/rtc/Cargo.toml	yes	1
 security-keys	rust/security/keys/Cargo.toml	yes	1
 shrinker	rust/mm/shrinker/Cargo.toml	yes	3

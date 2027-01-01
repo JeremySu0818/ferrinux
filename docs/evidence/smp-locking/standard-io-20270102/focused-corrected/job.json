@@ -1,0 +1,23 @@
+{
+  "id": "afca60d6f81f",
+  "state": "failed",
+  "started": 1798826232.781194,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard PC I/O corrected focused boot",
+  "work": "Boot the corrected-order standard-I/O candidate at 512 MiB",
+  "resume": "Inspect the raw serial log, resource-gate sentinels, completion marker, image metadata, and complete late-boot content",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-corrected-focused TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-corrected-image.bin --tag standard-io-corrected-reg512 --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/standard-io-corrected-focused.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3657692,
+  "exit": 3,
+  "ended": 1798826412.8504183,
+  "delivered_at": 1798826413.1094804
+}

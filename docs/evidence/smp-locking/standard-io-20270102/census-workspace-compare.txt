@@ -1,0 +1,3 @@
+debug rows 443 passed 2770 failed 0 ignored 0
+release rows 443 passed 2770 failed 0 ignored 0
+normalized_target_result_sets_equal True

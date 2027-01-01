@@ -1,0 +1,23 @@
+{
+  "id": "084a1dbaf9b0",
+  "state": "passed",
+  "started": 1798826798.8954186,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard I/O TSC direct-UART diagnostic build",
+  "work": "Build a temporary candidate that prints the exact TSC panic selector directly to COM1",
+  "resume": "Inspect the build result and then boot once to read the diagnostic selector; revert the temporary print afterward",
+  "command": "env CARGO_BUILD_JOBS=24 cargo run --locked -p xtask -- build --milestone standard-io-tsc-print-20270102 --record build-record-standard-io-tsc-print-20270102.json",
+  "log": "/tmp/opencode/standard-io-tsc-print-build.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3677703,
+  "exit": 0,
+  "ended": 1798826814.2791173,
+  "delivered_at": 1798826814.4465363
+}

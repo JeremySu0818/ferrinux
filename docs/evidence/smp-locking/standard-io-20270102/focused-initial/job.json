@@ -1,0 +1,23 @@
+{
+  "id": "1a398ef4f651",
+  "state": "failed",
+  "started": 1798826148.8318598,
+  "head": "81540819dbaadda971f2b7a40bed3801ff682987",
+  "snapshot": "live",
+  "why": "Standard PC I/O focused boot",
+  "work": "Boot the standard-I/O candidate at 512 MiB to exercise the live resource-tree gates",
+  "resume": "Inspect the raw serial log, panic/model sentinels, completion marker, image metadata, and any resource-census failure before changing code",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-standard-io-focused TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-image.bin --tag standard-io-focused-reg512 --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/standard-io-focused.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3635830,
+  "exit": 3,
+  "ended": 1798826328.8922887,
+  "delivered_at": 1798826329.0656312
+}

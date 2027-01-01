@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/standard-io-census-image.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-standard-io-census-focused/standard-io-census-reg512-20270101T181631Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)
