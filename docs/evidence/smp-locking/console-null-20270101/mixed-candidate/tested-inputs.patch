@@ -1,0 +1,109 @@
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+index 1e060167..a96d9e73 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
++++ b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+@@ -9017,9 +9017,18 @@ fn mb25_console_announce(zp: usize) {
+             && reg.cmdline[..reg.n_cmdline].iter().all(|entry| {
+                 entry.devname_len != 0
+                     || (entry.name_len > 0
+-                        && (entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")))
++                        && (entry.name_str() == b"ttyS"
++                            || entry.name_str().starts_with(b"uart")
++                            || entry.name_str() == b"ttynull"))
+             })
+     };
++    let null_console_family = unsafe {
++        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
++        reg.n_cmdline == 1
++            && reg.cmdline[0].name_str() == b"ttynull"
++            && reg.cmdline[0].index == 0
++            && !reg.cmdline[0].options_present
++    };
+ 
+     // F.VTc: the retired modeled "Console:" record (the old L116
+     // announcement) is replaced by the REAL vt.c:3904-3907 pr_info
+@@ -9134,7 +9143,7 @@ fn mb25_console_announce(zp: usize) {
+         // golden assertions; the earlycon family derives its expectations
+         // from the command-line entry which actually enabled the console.
+         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
+-        if !default_console_family && !supported_console_family {
++        if !default_console_family && !supported_console_family && !null_console_family {
+             panic_f11b_console_lifecycle(0x1110);
+         }
+         if default_console_family {
+@@ -34983,8 +34992,13 @@ fn mb46f_level6_device_run(zp: usize) {
+             && reg.cmdline[0].index == 0
+             && !reg.cmdline[0].options_present;
+         let devname_only_family = reg.n_cmdline == 1 && reg.cmdline[0].devname_len != 0;
++        let null_console_family = reg.n_cmdline == 1
++            && reg.cmdline[0].name_str() == b"ttynull"
++            && reg.cmdline[0].index == 0
++            && !reg.cmdline[0].options_present;
+         let alternate_family = !golden_default
+             && (devname_only_family
++                || null_console_family
+                 || reg.cmdline[..reg.n_cmdline].iter().any(|entry| {
+                     entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")
+                 }));
+diff --git a/rust/kernel/printk/src/console.rs b/rust/kernel/printk/src/console.rs
+index badece2f..71500f74 100644
+--- a/rust/kernel/printk/src/console.rs
++++ b/rust/kernel/printk/src/console.rs
+@@ -394,8 +394,12 @@ pub fn console_setup(
+     user_specified: bool,
+ ) -> Result<(), ConsoleErr> {
+     if val.is_empty() || val == b"null" {
+-        // :2640-2645 (`console=""`/`null` ⇒ ttynull).
+-        return Err(ConsoleErr::TtynullNotModeled);
++        // :2640-2645 (`console=""`/`null` ⇒ ttynull).  The pinned
++        // configuration has CONFIG_NULL_TTY off: record the preferred
++        // entry exactly as C does, but do not invent a ttynull driver or
++        // console registration.  The registry's ordinary no-match path
++        // therefore leaves the boot without a serial console.
++        return add_preferred_console(reg, b"ttynull", 0, None, user_specified);
+     }
+     if val[0] == b':' {
+         // _braille_console_setup prefix leg (A11Y off ⇒ C would
+diff --git a/rust/kernel/printk/tests/console_cells.rs b/rust/kernel/printk/tests/console_cells.rs
+index 6284a1a2..9d706ef1 100644
+--- a/rust/kernel/printk/tests/console_cells.rs
++++ b/rust/kernel/printk/tests/console_cells.rs
+@@ -72,14 +72,6 @@ fn console_setup_options_split() {
+ #[test]
+ fn console_setup_out_of_model_legs() {
+     let mut reg = ConsoleRegistry::new();
+-    assert_eq!(
+-        console_setup(&mut reg, b"", true),
+-        Err(ConsoleErr::TtynullNotModeled)
+-    );
+-    assert_eq!(
+-        console_setup(&mut reg, b"null", true),
+-        Err(ConsoleErr::TtynullNotModeled)
+-    );
+     assert_eq!(
+         console_setup(&mut reg, b":brl:1", true),
+         Err(ConsoleErr::BrailleNotModeled)
+@@ -87,6 +79,23 @@ fn console_setup_out_of_model_legs() {
+     assert_eq!(reg.n_cmdline, 0);
+ }
+ 
++#[test]
++fn console_setup_null_records_ttynull_without_registration() {
++    for value in [b"".as_slice(), b"null".as_slice()] {
++        let mut reg = ConsoleRegistry::new();
++        console_setup(&mut reg, value, true).unwrap();
++        assert_eq!(reg.n_cmdline, 1);
++        assert_eq!(reg.n, 0, "CONFIG_NULL_TTY is off; no driver is invented");
++        let c = &reg.cmdline[0];
++        assert_eq!(c.name_str(), b"ttynull");
++        assert_eq!(c.index, 0);
++        assert!(!c.options_present);
++        assert!(c.user_specified);
++        assert_eq!(reg.preferred_console, 0);
++        assert!(reg.console_set_on_cmdline);
++    }
++}
++
+ #[test]
+ fn console_setup_devname_preserves_identity_and_options() {
+     let mut reg = ConsoleRegistry::new();

@@ -9017,8 +9017,17 @@ fn mb25_console_announce(zp: usize) {
             && reg.cmdline[..reg.n_cmdline].iter().all(|entry| {
                 entry.devname_len != 0
                     || (entry.name_len > 0
-                        && (entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")))
+                        && (entry.name_str() == b"ttyS"
+                            || entry.name_str().starts_with(b"uart")
+                            || entry.name_str() == b"ttynull"))
             })
+    };
+    let null_console_family = unsafe {
+        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
+        reg.n_cmdline == 1
+            && reg.cmdline[0].name_str() == b"ttynull"
+            && reg.cmdline[0].index == 0
+            && !reg.cmdline[0].options_present
     };
 
     // F.VTc: the retired modeled "Console:" record (the old L116
@@ -9134,7 +9143,7 @@ fn mb25_console_announce(zp: usize) {
         // golden assertions; the earlycon family derives its expectations
         // from the command-line entry which actually enabled the console.
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        if !default_console_family && !supported_console_family {
+        if !default_console_family && !supported_console_family && !null_console_family {
             panic_f11b_console_lifecycle(0x1110);
         }
         if default_console_family {
@@ -34983,8 +34992,13 @@ fn mb46f_level6_device_run(zp: usize) {
             && reg.cmdline[0].index == 0
             && !reg.cmdline[0].options_present;
         let devname_only_family = reg.n_cmdline == 1 && reg.cmdline[0].devname_len != 0;
+        let null_console_family = reg.n_cmdline == 1
+            && reg.cmdline[0].name_str() == b"ttynull"
+            && reg.cmdline[0].index == 0
+            && !reg.cmdline[0].options_present;
         let alternate_family = !golden_default
             && (devname_only_family
+                || null_console_family
                 || reg.cmdline[..reg.n_cmdline].iter().any(|entry| {
                     entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")
                 }));

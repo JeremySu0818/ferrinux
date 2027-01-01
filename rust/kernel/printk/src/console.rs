@@ -394,8 +394,12 @@ pub fn console_setup(
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
     if val.is_empty() || val == b"null" {
-        // :2640-2645 (`console=""`/`null` ⇒ ttynull).
-        return Err(ConsoleErr::TtynullNotModeled);
+        // :2640-2645 (`console=""`/`null` ⇒ ttynull).  The pinned
+        // configuration has CONFIG_NULL_TTY off: record the preferred
+        // entry exactly as C does, but do not invent a ttynull driver or
+        // console registration.  The registry's ordinary no-match path
+        // therefore leaves the boot without a serial console.
+        return add_preferred_console(reg, b"ttynull", 0, None, user_specified);
     }
     if val[0] == b':' {
         // _braille_console_setup prefix leg (A11Y off ⇒ C would

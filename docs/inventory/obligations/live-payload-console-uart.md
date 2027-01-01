@@ -99,5 +99,12 @@ entries; image `e1811d58…` passed both mixed orders with matching selected rec
 The definitive image `be7f8661…` passes debug and release workspace jobs
 `b883a94344b8` and `60ba5fd404e7` with 2,663 tests each, and Q35 matrix job
 `411b8a472dde` with 20/20 `DIFF-PASS` results and every boot on attempt 1; see
-`definitive/`.  ttynull, registry capacity, exact MMIO behavior, and live SMP
+`definitive/`.  The null/empty follow-up records the `ttynull` preferred entry
+without inventing a driver when `CONFIG_NULL_TTY` is off; image `e7fe4c4c…`
+matches the reference’s QEMU `99`/no-serial-marker behavior for both forms.
+The mixed `ttynull`/`ttyS` predicate now accepts both orders.  Image
+`858d9106…` passes debug and release jobs `c9ca1eb4233b` and `61a42b1b0e6e`
+with 2,664 tests each, and Q35 matrix job `b0570c41d625` with 20/20 `DIFF-PASS`
+results and every boot on attempt 1; see `final-matrix/`.  The separate early
+screen-clear tail boundary, registry capacity, exact MMIO behavior, and live SMP
 remain open.

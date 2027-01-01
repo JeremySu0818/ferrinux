@@ -22,7 +22,7 @@ Task RCU `7f57e272…`: active_task_ids, workspace e374a1f4b3ce (2619), Q35 7c3e
 Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
 Interface review routing: 5fb52d65429f (42 tool tests).
 Early loglevel: Q35 pass; loglevel=6 open.
-Devname: 2663x2; matrix 20/20; gates open.
+Console: 2664x2; matrix 20/20; gates open.
 
 Other: see PLAN for remaining units.
 

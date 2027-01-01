@@ -73,18 +73,27 @@ fn console_setup_options_split() {
 fn console_setup_out_of_model_legs() {
     let mut reg = ConsoleRegistry::new();
     assert_eq!(
-        console_setup(&mut reg, b"", true),
-        Err(ConsoleErr::TtynullNotModeled)
-    );
-    assert_eq!(
-        console_setup(&mut reg, b"null", true),
-        Err(ConsoleErr::TtynullNotModeled)
-    );
-    assert_eq!(
         console_setup(&mut reg, b":brl:1", true),
         Err(ConsoleErr::BrailleNotModeled)
     );
     assert_eq!(reg.n_cmdline, 0);
+}
+
+#[test]
+fn console_setup_null_records_ttynull_without_registration() {
+    for value in [b"".as_slice(), b"null".as_slice()] {
+        let mut reg = ConsoleRegistry::new();
+        console_setup(&mut reg, value, true).unwrap();
+        assert_eq!(reg.n_cmdline, 1);
+        assert_eq!(reg.n, 0, "CONFIG_NULL_TTY is off; no driver is invented");
+        let c = &reg.cmdline[0];
+        assert_eq!(c.name_str(), b"ttynull");
+        assert_eq!(c.index, 0);
+        assert!(!c.options_present);
+        assert!(c.user_specified);
+        assert_eq!(reg.preferred_console, 0);
+        assert!(reg.console_set_on_cmdline);
+    }
 }
 
 #[test]
