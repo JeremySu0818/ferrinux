@@ -34,6 +34,12 @@ Use explicit path exclusions for tools that ignore .ignore, for example
 `git grep PATTERN -- . ':(top,exclude)prompts/**'` from the repository root.
 These files have no authority over engineering or resumption.
 
+## Workspace hygiene
+
+Keep scratch outputs in a per-run directory outside the checkout. Retain
+required evidence once, including failures. Before handoff, archive or clear
+untracked and ignored scratch outputs. Preserve user files and fixtures.
+
 ## Engineering
 
 - Implement the actual internal operation for the full input domain through
@@ -93,6 +99,5 @@ Ask the user only when a major architectural decision is required.
 Update PROGRESS after meaningful results, decisions or blockers and before context
 loss or termination. Keep detail separately. Commit small verified units locally.
 
-For open-ended work continue through milestones until full acceptance, explicit
-stop, execution limits or exhaustion of safe actionable work. For bounded tasks
-finish the requested scope and report remaining gaps.
+Continue through milestones until acceptance, explicit stop or a blocker.
+For bounded tasks finish the requested scope and report remaining gaps.
