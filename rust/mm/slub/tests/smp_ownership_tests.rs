@@ -153,3 +153,30 @@ fn shared_and_serialized_entries_exclude_each_other() {
     state.barns[i].unlock_irqrestore(barn).unwrap();
     assert!(state.node_unlock_shared(cache, UNLOCKED_OWNER).is_err());
 }
+
+#[test]
+fn irqsave_excludes_migration_without_changing_preempt_nesting() {
+    let mut state = SlubState::new();
+    let outer = state.registry.insert(KmemCache::new_zero()).unwrap();
+    let inner = state.registry.insert(KmemCache::new_zero()).unwrap();
+    for enabled in [true, false] {
+        state.cpus[0].set_interrupts_enabled(enabled);
+        state.sheaf_lock(outer).unwrap();
+        let saved = state.sheaf_trylock_irqsave(inner).unwrap();
+        assert_eq!(saved, enabled);
+        assert!(!state.cpus[0].interrupts_enabled());
+        assert_eq!(state.cpus[0].preempt_depth(), 1);
+        assert_eq!(state.sheaf_trylock_irqsave(inner), None);
+        assert!(!state.cpus[0].interrupts_enabled());
+        state.sheaf_unlock_irqrestore(inner, saved).unwrap();
+        assert_eq!(state.cpus[0].preempt_depth(), 1);
+        assert_eq!(state.cpus[0].interrupts_enabled(), enabled);
+        state.sheaf_unlock(outer).unwrap();
+    }
+    state.cpus[0].set_interrupts_enabled(true);
+    let saved = state.sheaf_trylock_irqsave(inner).unwrap();
+    assert_eq!(state.cpus[0].preempt_depth(), 0);
+    assert_eq!(state.migrate_to(1), Err(SlabError::CpuMigrationBlocked(0)));
+    state.sheaf_unlock_irqrestore(inner, saved).unwrap();
+    state.migrate_to(1).unwrap();
+}

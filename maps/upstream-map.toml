@@ -1497,3 +1497,11 @@ rust = ["rust/net/core/src/netlink.rs (SO_BINDTODEVICE, sk_setsockopt_preamble_l
 status = "partial-model (SOL_SOCKET setsockopt runs the shared four-byte preamble before option dispatch across read-only, timeout, and unknown options, and AF_NETLINK getsockopt writes optlen back after -ENOPROTOOPT for every non-SOL_SOCKET level; 14/14 live Linux match. SO_BINDTODEVICE, BPF sockopt hooks, and additional SOL_NETLINK options remain open)"
 kconfig = ["CONFIG_NET"]
 evidence = ["docs/evidence/smp-locking/sockopt-preamble-optlen-20270101/", "dist/build-record-sockopt-preamble-optlen-20270101.json"]
+
+[[unit]]
+id = "slub-local-trylock"
+upstream = ["include/linux/local_lock_internal.h", "mm/slub.c"]
+symbols = ["__local_trylock", "__local_trylock_irqsave", "__local_unlock", "__local_unlock_irqrestore", "alloc_from_pcs"]
+rust = ["rust/mm/slub/src/lock.rs", "rust/mm/slub/src/shared.rs", "rust/mm/slub/src/sheaf.rs"]
+status = "partial-model"
+evidence = ["docs/evidence/smp-locking/sheaf-lock-review-20270101/README.md"]

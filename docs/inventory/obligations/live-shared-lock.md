@@ -76,3 +76,7 @@ Still open:
    those gates.
 4. The separate VMA, pool, `krealloc`, public-bulk remainder, and prefill/Maple
    Tree obligations remain open independently of this lock repair.
+
+The [non-RT lock review](../../evidence/smp-locking/sheaf-lock-review-20270101/README.md)
+covers plain acquisition order, IRQ-save nesting and migration exclusion.
+The CPU state remains modeled. No real scheduler or RT claim follows.

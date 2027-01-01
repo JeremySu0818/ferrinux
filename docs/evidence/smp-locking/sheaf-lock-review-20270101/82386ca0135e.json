@@ -1,0 +1,19 @@
+{
+  "id": "82386ca0135e",
+  "state": "passed",
+  "started": 1798795171.9737408,
+  "head": "0a96b5a1a3b19eaef72df2be4e65c6a8d7580159",
+  "snapshot": "live",
+  "why": "Build verify and boot sheaf-lock-review-20270101 on Q35",
+  "work": "Check range evidence against pinned boot and console consumers",
+  "resume": "Inspect image identity, attempts and each matrix verdict",
+  "command": "bash -ec 'cargo run --locked -p xtask -- build --milestone sheaf-lock-review-20270101 --record build-record-sheaf-lock-review-20270101.json && cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin && FERRINUX_QEMU=\"$PWD/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64\" bash tools/tests/run_matrix.sh sheaf-lock-review-20270101'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/sheaf-lock-review-20270101/payload.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1441028,
+  "exit": 0,
+  "ended": 1798795212.872735
+}

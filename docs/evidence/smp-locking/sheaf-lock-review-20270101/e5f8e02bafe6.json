@@ -1,0 +1,19 @@
+{
+  "id": "e5f8e02bafe6",
+  "state": "passed",
+  "started": 1798795171.8216522,
+  "head": "0a96b5a1a3b19eaef72df2be4e65c6a8d7580159",
+  "snapshot": "live",
+  "why": "Verify staged sheaf-lock-review-20270101 workspace",
+  "work": "Audit the 38 intermediate patches and match evidence to the Linux source",
+  "resume": "Inspect workspace snapshot, exit, test counts and all skips",
+  "command": "python3 tools/tests/context.py --exercise docs/evidence/smp-locking/sheaf-lock-review-20270101/workspace.log.gz",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/sheaf-lock-review-20270101/gate.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "pid": 1440937,
+  "exit": 0,
+  "ended": 1798795185.2007842
+}

@@ -258,10 +258,15 @@ struct SharedSheafLockGuard<'a> {
 
 impl<'a> SharedSheafLockGuard<'a> {
     fn acquire(lock: &'a CpuLock, cpu: &'a CpuState, owner: usize) -> Option<Self> {
-        if !lock.trylock_shared(owner) {
+        // __local_trylock disables preemption before observing the lock.
+        // The owner CAS publishes that increment to acquire observers.
+        if !cpu.try_disable_preempt() {
             return None;
         }
-        cpu.add_preempt_depth();
+        if !lock.trylock_shared(owner) {
+            cpu.sub_preempt_depth();
+            return None;
+        }
         Some(Self {
             lock,
             cpu,
@@ -1141,6 +1146,25 @@ mod tests {
     use super::*;
     use crate::lock::UNLOCKED_OWNER;
     use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn shared_contention_restores_only_the_attempted_level() {
+        let lock = CpuLock::new();
+        let cpu = CpuState::new();
+        cpu.set_preempt_depth(2);
+        let guard = SharedSheafLockGuard::acquire(&lock, &cpu, 0).unwrap();
+        assert_eq!(cpu.preempt_depth(), 3);
+        assert!(SharedSheafLockGuard::acquire(&lock, &cpu, 1).is_none());
+        assert_eq!(lock.shared_owner(), 0);
+        assert_eq!(cpu.preempt_depth(), 3);
+        guard.unlock().unwrap();
+        assert_eq!(cpu.preempt_depth(), 2);
+
+        cpu.set_preempt_depth(u32::MAX);
+        assert!(SharedSheafLockGuard::acquire(&lock, &cpu, 1).is_none());
+        assert_eq!(lock.shared_owner(), UNLOCKED_OWNER);
+        assert_eq!(cpu.preempt_depth(), u32::MAX);
+    }
 
     #[test]
     fn successful_shared_unlock_releases_owner_and_preemption() {

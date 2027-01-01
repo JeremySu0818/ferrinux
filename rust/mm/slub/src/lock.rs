@@ -75,6 +75,14 @@ impl CpuState {
         self.update_preempt_depth(|value| value.saturating_add(1));
     }
 
+    // A trylock must be able to undo exactly its own increment on contention.
+    // Refuse an unrepresentable nesting level instead of losing the outer one.
+    pub(crate) fn try_disable_preempt(&self) -> bool {
+        self.preempt_depth
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .is_ok()
+    }
+
     pub(crate) fn sub_preempt_depth(&self) {
         self.update_preempt_depth(|value| value.saturating_sub(1));
     }
@@ -141,24 +149,26 @@ impl CpuLock {
     /// `local_trylock()`: acquire without blocking.  On success preemption
     /// is disabled; on failure (already held) nothing changes.
     pub fn trylock(&mut self, cpu: &mut CpuState) -> bool {
+        if !cpu.try_disable_preempt() {
+            return false;
+        }
         if self.busy() {
+            cpu.sub_preempt_depth();
             return false;
         }
         self.held = true;
-        cpu.add_preempt_depth();
         true
     }
 
-    /// `local_trylock_irqsave()`: as `trylock`, also disabling interrupts
-    /// and returning the saved enabled state.
+    /// Non-RT `__local_trylock_irqsave` brackets the ownership check
+    /// with IRQ exclusion alone (local_lock_internal.h:162-177).
     pub fn trylock_irqsave(&mut self, cpu: &mut CpuState) -> Option<bool> {
+        let saved = cpu.replace_interrupts_enabled(false);
         if self.busy() {
+            cpu.restore_interrupts_enabled(saved);
             return None;
         }
         self.held = true;
-        cpu.add_preempt_depth();
-        let saved = cpu.interrupts_enabled();
-        cpu.set_interrupts_enabled(false);
         Some(saved)
     }
 
@@ -181,11 +191,16 @@ impl CpuLock {
     /// `local_unlock()`: release, restoring one preemption level.
     /// Unlocking a free lock is a model violation.
     pub fn unlock(&mut self, cpu: &mut CpuState) -> Result<(), SlabError> {
+        self.release()?;
+        cpu.sub_preempt_depth();
+        Ok(())
+    }
+
+    fn release(&mut self) -> Result<(), SlabError> {
         if !self.held {
             return Err(SlabError::LocalUnlockUnheld);
         }
         self.held = false;
-        cpu.sub_preempt_depth();
         Ok(())
     }
 
@@ -196,8 +211,8 @@ impl CpuLock {
         cpu: &mut CpuState,
         saved_enabled: bool,
     ) -> Result<(), SlabError> {
-        self.unlock(cpu)?;
-        cpu.set_interrupts_enabled(saved_enabled);
+        self.release()?;
+        cpu.restore_interrupts_enabled(saved_enabled);
         Ok(())
     }
 }
