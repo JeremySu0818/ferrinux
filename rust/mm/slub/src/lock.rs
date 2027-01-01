@@ -186,11 +186,14 @@ impl CpuLock {
     }
 
     /// `local_lock()`: acquire or fail loud (the single-threaded model
-    /// cannot block; a held lock here is reentrancy).
+    /// cannot block; a held lock here is reentrancy). Contention takes
+    /// precedence over preemption-depth overflow, matching node/barn locks.
     pub fn lock(&mut self, cpu: &mut CpuState) -> Result<(), SlabError> {
-        if !self.trylock(cpu) {
+        if self.busy() {
             return Err(SlabError::LocalLockContended);
         }
+        cpu.add_preempt_depth()?;
+        self.held = true;
         Ok(())
     }
 

@@ -138,6 +138,33 @@ fn node_and_barn_locks_reject_unrepresentable_outer_depth() {
     assert!(!barn.lock.held);
     assert_eq!(barn.preempt_depth, u32::MAX);
     assert!(barn.irq_enabled);
+
+    let mut cpu = slub::lock::CpuState::new();
+    let mut cpu_lock = slub::lock::CpuLock::new();
+    cpu.set_preempt_depth(u32::MAX);
+    assert_eq!(
+        cpu_lock.lock(&mut cpu),
+        Err(SlabError::PreemptDepthOverflow)
+    );
+    assert!(!cpu_lock.held);
+    assert_eq!(cpu.preempt_depth(), u32::MAX);
+    assert!(!cpu_lock.trylock(&mut cpu));
+    assert!(!cpu_lock.held);
+    assert_eq!(cpu.preempt_depth(), u32::MAX);
+
+    // Contention still takes precedence over preemption-depth overflow,
+    // matching NodeLists::lock_irqsave and Barn::lock_irqsave.
+    cpu_lock.held = true;
+    assert_eq!(cpu_lock.lock(&mut cpu), Err(SlabError::LocalLockContended));
+    assert_eq!(cpu.preempt_depth(), u32::MAX);
+    cpu_lock.held = false;
+    cpu.set_preempt_depth(0);
+    cpu_lock.lock(&mut cpu).unwrap();
+    assert!(cpu_lock.held);
+    assert_eq!(cpu.preempt_depth(), 1);
+    cpu_lock.unlock(&mut cpu).unwrap();
+    assert!(!cpu_lock.held);
+    assert_eq!(cpu.preempt_depth(), 0);
 }
 
 #[test]

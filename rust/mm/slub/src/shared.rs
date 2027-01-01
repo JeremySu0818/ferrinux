@@ -955,6 +955,38 @@ impl<'a> SharedSlub<'a> {
         defer_rcu_sheaf_on_cpu_impl(unsafe { &*self.state.get() }, cpu, cache_id, sheaf_id)
     }
 
+    fn begin_deferred_delivery(
+        &self,
+        cpu: Option<usize>,
+        #[cfg(test)] before_disable: Option<&dyn Fn(&Self)>,
+    ) -> Result<Option<(usize, bool)>, SlabError> {
+        // Keep whole-state mutation excluded across delivery election, IRQ
+        // disable, and initial object-batch detach so a writer cannot
+        // intervene between `begin_delivery` and disabling interrupts.
+        let _guard = self.read_guard();
+        // SAFETY: `_guard` excludes whole-state mutation; delivery election
+        // and batch detach use the queue lock, and the elected owner performs
+        // the atomic IRQ transition.
+        let state = unsafe { &*self.state.get() };
+        let cpu = match cpu {
+            Some(cpu) => cpu,
+            None => state.current_cpu,
+        };
+        if cpu >= NR_POSSIBLE_CPUS {
+            return Err(SlabError::CpuOutOfRange(cpu));
+        }
+        if !state.deferred[cpu].begin_delivery() {
+            return Ok(None);
+        }
+        #[cfg(test)]
+        if let Some(hook) = before_disable {
+            hook(self);
+        }
+        let saved_irq = state.cpus[cpu].replace_interrupts_enabled(false);
+        state.deferred[cpu].begin_object_batch();
+        Ok(Some((cpu, saved_irq)))
+    }
+
     /// Drain one explicit CPU's deferred work while allowing producers to
     /// enqueue between entries.  Queue operations use the read guard;
     /// whole-state/model mutations use the write guard for one entry only.
@@ -963,29 +995,13 @@ impl<'a> SharedSlub<'a> {
         cpu: Option<usize>,
         _zonelist: &[usize],
     ) -> Result<(usize, usize), SlabError> {
-        let cpu = {
-            let _guard = self.read_guard();
-            // SAFETY: `_guard` excludes whole-state mutation; delivery
-            // election and queue access use the queue's own lock/atomic work.
-            let state = unsafe { &*self.state.get() };
-            let cpu = match cpu {
-                Some(cpu) => cpu,
-                None => state.current_cpu,
-            };
-            if cpu >= NR_POSSIBLE_CPUS {
-                return Err(SlabError::CpuOutOfRange(cpu));
-            }
-            if !state.deferred[cpu].begin_delivery() {
-                return Ok((0, 0));
-            }
-            cpu
-        };
-        let saved_irq = {
-            let _guard = self.read_guard();
-            // SAFETY: the elected delivery owner performs the atomic IRQ
-            // transition; other readers cannot elect a second delivery.
-            let state = unsafe { &*self.state.get() };
-            state.cpus[cpu].replace_interrupts_enabled(false)
+        let Some((cpu, saved_irq)) = self.begin_deferred_delivery(
+            cpu,
+            #[cfg(test)]
+            None,
+        )?
+        else {
+            return Ok((0, 0));
         };
         let mut cleanup = DeliveryCleanup {
             shared: self,
@@ -995,13 +1011,6 @@ impl<'a> SharedSlub<'a> {
             #[cfg(test)]
             before_restore: None,
         };
-        {
-            let _guard = self.read_guard();
-            // SAFETY: `_guard` excludes whole-state mutation while the owned
-            // delivery batch is detached.
-            let state = unsafe { &*self.state.get() };
-            state.deferred[cpu].begin_object_batch();
-        }
         let mut object_count = 0usize;
         let mut sheaf_count = 0usize;
         let result = (|| -> Result<(), SlabError> {
@@ -1346,6 +1355,79 @@ mod tests {
         assert!(
             !intervened.load(Ordering::SeqCst),
             "a whole-state writer entered between IRQ cleanup phases"
+        );
+        assert!(shared.interrupts_enabled_on_cpu(0).unwrap());
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn delivery_entry_excludes_writer_until_irq_disable() {
+        fn page_window() -> buddy::PageData<'static> {
+            buddy::PageData::new(0, Box::leak(vec![0u8; 16 << 20].into_boxed_slice()))
+        }
+
+        fn sparse_backing(memory: &memblock::RegionList) -> buddy::SectionTable<'static> {
+            let roots = Box::leak(vec![0u64; buddy::NR_SECTION_ROOTS].into_boxed_slice());
+            let memmaps = Box::leak(vec![buddy::MemmapSpan::ZERO; 64].into_boxed_slice());
+            let mut alloc = |size: u64, align: u64, _min: u64| -> u64 {
+                assert!(align.is_power_of_two());
+                let len = usize::try_from(size.checked_add(align - 1).unwrap()).unwrap();
+                let backing = Box::leak(vec![0u8; len].into_boxed_slice());
+                (backing.as_mut_ptr() as u64).next_multiple_of(align)
+            };
+            let mut table = buddy::SectionTable::new(roots, memmaps);
+            table.memblocks_present(memory, &mut alloc).unwrap();
+            table.sparse_init(memory, &mut alloc).unwrap();
+            table
+        }
+
+        fn model() -> buddy::BuddyObjModel<'static> {
+            let mut memory = memblock::RegionList::new();
+            memory.add(0, 16 << 20).unwrap();
+            let spans = buddy::zone_spans(&memory, 0x1000);
+            let arena = buddy::PageArena::new(sparse_backing(&memory));
+            let mut model =
+                buddy::BuddyObjModel::new(0x3000_0000_0000, arena, page_window(), &spans, false);
+            model.memmap_init(&memory, 0x1000).unwrap();
+            model
+                .memmap_init_reserved_pages(&memblock::RegionList::new(), 0x1000)
+                .unwrap();
+            model
+        }
+
+        let shared = SharedSlub::new(crate::sheaf::SlubState::new(), model());
+        shared.defer_free_on_cpu(0, 0, 0xdead).unwrap();
+
+        let intervened = core::sync::atomic::AtomicBool::new(false);
+        let hook = |shared: &SharedSlub<'_>| {
+            // The old entry drops its read guard between begin_delivery and
+            // disabling interrupts. A writer can then enter and observe an
+            // active delivery whose CPU still has interrupts enabled.
+            if shared.lock.state.load(Ordering::Acquire) != 0 {
+                return;
+            }
+            let _guard = shared.guard();
+            let state = unsafe { &*shared.state.get() };
+            intervened.store(state.cpus[0].interrupts_enabled(), Ordering::SeqCst);
+        };
+
+        let (cpu, saved_irq) = shared
+            .begin_deferred_delivery(Some(0), Some(&hook))
+            .unwrap()
+            .expect("queued work must elect a delivery owner");
+        let cleanup = DeliveryCleanup {
+            shared: &shared,
+            cpu,
+            saved_irq,
+            rearm: true,
+            before_restore: None,
+        };
+        assert!(!shared.interrupts_enabled_on_cpu(0).unwrap());
+        drop(cleanup);
+
+        assert!(
+            !intervened.load(Ordering::SeqCst),
+            "a whole-state writer entered between delivery election and IRQ disable"
         );
         assert!(shared.interrupts_enabled_on_cpu(0).unwrap());
     }
