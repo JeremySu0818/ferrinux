@@ -1,0 +1,33 @@
+image_sha256=2a205328eaf5f95253e767ea471c2577bf57df6db9f3a252279363fa6abee5ea
+initramfs_sha256=702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+reg-256: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=afd256118e8e30c58efdfa4b3d689777af94a84076e1c72f8520fa126200b078
+flag-256: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=637056d85b811f12c9cd6afb506659d8826b4288ebca6abfe36f1f62ad3bc12e
+reg-512: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=a95ff04f327bb4c4cb3d0f0069e7c72478fa65ce8fdd7fefbe717c75055bb3d1
+flag-512: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=e5c7328c62136c47bcfe16e65949dab5d433c63762b1d2ddca48481343da16f8
+reg-2048: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=0fd229b57eae172e0ed88ed8b7460c0a686463b2efe2c5f5e4f6e7d5c28075f0
+flag-2048: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=bb41730369e45ebc17c2ae7cea3c1ccde19f281ac45040b6cfd02612031000e7
+reg-4096: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=14a829e5e0f46894c9a6234a7507cf53e32af75d43ec5b242d20928e7f2cc8bd
+flag-4096: completion=once runner=RAN-TO-END original=byte-identical meta=match sha256=675b65751d87b140455ac8bdf72558d5886c8b45ed79e1568dbbfc65b5653f5c
+cmp-flag-2048-check_cmdline_logbuf.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-2048-check_meminfo.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-2048-check_rcu_window.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-2048-check_zonemap.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-256-check_cmdline_logbuf.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-256-check_meminfo.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-256-check_rcu_window.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-256-check_zonemap.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-4096-check_cmdline_logbuf.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-4096-check_meminfo.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-4096-check_rcu_window.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-4096-check_zonemap.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-512-check_cmdline_logbuf.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-512-check_meminfo.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-512-check_rcu_window.txt: DIFF-PASS independent_replay=byte-identical
+cmp-flag-512-check_zonemap.txt: DIFF-PASS independent_replay=byte-identical
+cmp-reg-2048.txt: DIFF-PASS independent_replay=byte-identical
+cmp-reg-256.txt: DIFF-PASS independent_replay=byte-identical
+cmp-reg-4096.txt: DIFF-PASS independent_replay=byte-identical
+cmp-reg-512.txt: DIFF-PASS independent_replay=byte-identical
+comparisons=20/20 attempts=8/8 first-attempt-completion=PASS
+source_index=byte-identical snapshot_sha256=2bd485a9e93ff5011953f06362c9016eb4c47163c06c73c18c95f52533554ab1
+MATRIX_AUDIT=PASS

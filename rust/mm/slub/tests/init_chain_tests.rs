@@ -27,7 +27,7 @@ use memblock::RegionList;
 use slub::boot::{self, EINVAL};
 use slub::cache::{
     calculate_min_partial, KmemCache, KmemCacheArgs, SLAB_CACHE_DMA, SLAB_KMALLOC, SLAB_NO_MERGE,
-    SLAB_RECLAIM_ACCOUNT, SLAB_TYPESAFE_BY_RCU,
+    SLAB_PANIC, SLAB_RECLAIM_ACCOUNT, SLAB_TYPESAFE_BY_RCU,
 };
 use slub::create::kmem_cache_create;
 use slub::geometry::{OrderConfig, OO_SHIFT};
@@ -1917,4 +1917,54 @@ fn rejected_percpu_area_survives_cleanup_failure_and_retry() {
     assert_eq!(backend.allocations, 1);
     assert!(!backend.used.iter().any(|&used| used));
     assert_eq!(state.registry.len(), 0);
+}
+
+#[test]
+fn geometry_failure_without_panic_flag_returns_error() {
+    let (mut state, mut model, _) = run_chain();
+    let before = state.registry.len();
+    let result = kmem_cache_create(
+        &mut state,
+        &mut model,
+        &[ZONE_DMA],
+        &ref_order_cfg(),
+        "too-large",
+        5 * 1024 * 1024,
+        &KmemCacheArgs::new(),
+        0,
+    );
+    assert_eq!(result, Err(SlabError::InvalidCacheGeometry));
+    assert_eq!(state.registry.len(), before);
+}
+
+#[test]
+fn geometry_failure_with_panic_flag_panics_after_rollback() {
+    let (mut state, mut model, _) = run_chain();
+    let before = state.registry.len();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kmem_cache_create(
+            &mut state,
+            &mut model,
+            &[ZONE_DMA],
+            &ref_order_cfg(),
+            "too-large",
+            5 * 1024 * 1024,
+            &KmemCacheArgs::new(),
+            SLAB_PANIC,
+        )
+    }));
+    assert!(result.is_err(), "SLAB_PANIC must preserve the panic path");
+    let payload = result.unwrap_err();
+    let message = if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else {
+        panic!("unexpected panic payload");
+    };
+    assert_eq!(
+        message,
+        "__kmem_cache_create_args: Failed to create slab 'too-large'. Error -22\n"
+    );
+    assert_eq!(state.registry.len(), before);
 }

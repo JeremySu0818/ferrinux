@@ -1,0 +1,13 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/init_chain_tests.rs (target/debug/deps/init_chain_tests-68a940566bb00ae2)
+
+running 2 tests
+
+thread 'geometry_failure_with_panic_flag_panics_after_rollback' (3450263) panicked at mm/slub/src/create.rs:310:54:
+Creation of slab too-large size=5242880 failed. Reason -22
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test geometry_failure_with_panic_flag_panics_after_rollback ... ok
+test geometry_failure_without_panic_flag_returns_error ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.01s
+

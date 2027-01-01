@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/slub-geometry-image-a2f6bca1.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /home/jeremy/ferrinux-ref/qemu-logs/mxb-slub-geometry-error-path-20270102-flag512-20270101T170327Z.log
+[run_kernel] VERDICT: TIMEOUT after 180s

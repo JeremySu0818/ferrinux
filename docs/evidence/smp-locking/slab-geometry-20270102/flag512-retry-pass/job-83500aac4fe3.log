@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /tmp/opencode/slub-geometry-image-a2f6bca1.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/slab-geometry-flag512-retry/slub-geometry-flag512-retry-20270101T170711Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

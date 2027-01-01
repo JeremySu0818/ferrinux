@@ -1,0 +1,23 @@
+{
+  "id": "357173c01ee3",
+  "state": "passed",
+  "started": 1798823423.2892685,
+  "head": "2d870ff8fede321dbd9b248115a3460e5b64aa60",
+  "snapshot": "live",
+  "why": "SLUB consumer error-path fresh full boot matrix",
+  "work": "Run all 20 regular and meminfo boot checks on the immutable corrected consumer image",
+  "resume": "Inspect every comparison, attempt, raw log, metadata hash, completion sentinel, and tested input before acknowledgement",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh slub-consumer-error-path-20270102 /tmp/opencode/slub-consumer-image-2a205328.bin",
+  "log": "/tmp/opencode/slab-consumer-matrix.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3496281,
+  "exit": 0,
+  "ended": 1798823438.408086,
+  "delivered_at": 1798823438.572403
+}

@@ -1,0 +1,25 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests/init_chain_tests.rs (target/debug/deps/init_chain_tests-68a940566bb00ae2)
+
+running 1 test
+test geometry_failure_without_panic_flag_returns_error ... FAILED
+
+failures:
+
+---- geometry_failure_without_panic_flag_returns_error stdout ----
+
+thread 'geometry_failure_without_panic_flag_returns_error' (3433619) panicked at mm/slub/src/create.rs:308:13:
+Creation of slab too-large size=5242880 failed. Reason 22
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'geometry_failure_without_panic_flag_returns_error' (3433619) panicked at mm/slub/tests/init_chain_tests.rs:1937:5:
+non-SLAB_PANIC geometry failure must not panic
+
+
+failures:
+    geometry_failure_without_panic_flag_returns_error
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test init_chain_tests`

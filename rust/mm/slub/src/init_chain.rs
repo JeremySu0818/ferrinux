@@ -415,7 +415,7 @@ pub fn do_kmem_cache_create_tail(
 /// continue a later allocation. On failure retain it in `restore_error`. The
 /// cleanup error is returned. Completed steps are cleared from the transient
 /// handle so a later cleanup retry does not free them again.
-fn rollback_creation(
+pub(crate) fn rollback_creation(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],

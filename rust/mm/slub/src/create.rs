@@ -57,7 +57,7 @@ use crate::cache::{
     SLAB_RECLAIM_ACCOUNT, SLAB_RED_ZONE, SLAB_STORE_USER, SLAB_TRACE, SLAB_TYPESAFE_BY_RCU,
 };
 use crate::geometry::OrderConfig;
-use crate::init_chain::{desc_zalloc, do_kmem_cache_create_tail_transaction};
+use crate::init_chain::{desc_zalloc, do_kmem_cache_create_tail_transaction, rollback_creation};
 use crate::sheaf::SlubState;
 use crate::slab::{CacheRegistry, SlabError};
 
@@ -300,15 +300,13 @@ fn create_cache(
         s.object_size = object_size;
         s.flags = flags;
         s.align = align;
-        // calculate_sizes == 0 → the failure (slub.c:8835-8836 — err
-        // stays -EINVAL, :8817). The corpus's sizes are valid → the
-        // geometry succeeds; a failure is a caller bug (fail-loud — the
-        // baseline panics under SLAB_PANIC, slab_common.c:397-399).
+        // calculate_sizes == 0 → -EINVAL (slub.c:8835-8836, :8817).
+        // Roll back the descriptor allocated above before returning the
+        // error. The consumer panics only for SLAB_PANIC; other callers get
+        // the error and can apply their own warning policy.
         if calculate_sizes(args, s, order_cfg) == 0 {
-            panic!(
-                "Creation of slab {name} size={object_size} failed. Reason {}",
-                crate::boot::EINVAL
-            );
+            let error = SlabError::InvalidCacheGeometry;
+            return rollback_creation(state, model, zonelist, s_id, error).and(Err(error));
         }
     }
     // The tail (min_partial / the node init / the per-CPU sheaves —
@@ -380,8 +378,10 @@ pub fn kmem_cache_create(
     // (:386) — the EFFECTIVE alignment (distinct from find_mergeable's
     // word-aligned-size align — the two calls use different size args).
     let align = calculate_alignment(flags, args.align, object_size);
-    // create_cache (:387).
-    create_cache(
+    // create_cache (:387). The consumer owns the SLAB_PANIC boundary and its
+    // pinned error text; lower-level creation failures have already been
+    // rolled back before being returned here.
+    match create_cache(
         state,
         model,
         zonelist,
@@ -391,5 +391,17 @@ pub fn kmem_cache_create(
         args,
         align,
         flags,
-    )
+    ) {
+        Ok(id) => Ok(id),
+        Err(error) => {
+            if flags & SLAB_PANIC != 0 && error == SlabError::InvalidCacheGeometry {
+                panic!(
+                    "__kmem_cache_create_args: Failed to create slab '{}'. Error {}\n",
+                    name,
+                    -crate::boot::EINVAL
+                );
+            }
+            Err(error)
+        }
+    }
 }

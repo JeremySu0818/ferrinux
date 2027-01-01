@@ -338,6 +338,10 @@ pub enum SlabError {
     /// lookup; only `SLAB_PANIC` changes the caller-visible failure to a
     /// panic (slab_common.c:357-360 and :396-405).
     InvalidSlabFlags,
+    /// `calculate_sizes` could not place the cache geometry. The pinned
+    /// `do_kmem_cache_create` returns `-EINVAL`; only `SLAB_PANIC` converts
+    /// that failure into a panic at the consumer boundary.
+    InvalidCacheGeometry,
 }
 
 impl From<BuddyObjError> for SlabError {

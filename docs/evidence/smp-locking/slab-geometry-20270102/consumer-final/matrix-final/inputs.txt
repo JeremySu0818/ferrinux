@@ -1,0 +1,9 @@
+job=357173c01ee3
+image=/tmp/opencode/slub-consumer-image-2a205328.bin
+image_sha256=2a205328eaf5f95253e767ea471c2577bf57df6db9f3a252279363fa6abee5ea
+payload=/home/jeremy/ferrinux/build/payload.bin
+payload_sha256=1387a8b328d579bbcb106d6986efddcaf2f730a0218e6fe37f9cb071020add12
+initramfs=/home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+initramfs_sha256=702d69425edcd9e55473dfc6758a6dd64662b593cd3a8cba32759676d994a5b3
+source_snapshot_sha256=2bd485a9e93ff5011953f06362c9016eb4c47163c06c73c18c95f52533554ab1
+source_index=../source-index.txt
