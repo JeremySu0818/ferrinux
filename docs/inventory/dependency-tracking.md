@@ -696,11 +696,14 @@ control also passed. Full panic
   per side, and the pinned-QEMU matrix passed 20/20 with no retries. Actual
   dmabuf/linear operations remain open.
   Evidence: `docs/evidence/smp-locking/netlink-devmem-unsupported-20261231/`.
-- `SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Negative seconds require
-  a zero transition and a rate-limited `pr_info` containing the current
-  task's comm and PID. The current task model lacks that live producer and
-  the rate-limit state, so no hard-coded log or state-only success was
-  substituted. This remains a task/dispatch prerequisite.
+- `SO_RCVTIMEO`/`SO_SNDTIMEO` native 16-byte get/set and the negative-second
+  zero transition are implemented through the live syscall adapter. The fresh
+  unchanged-probe differential on image `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`
+  passes 1114 bytes per side, including the current-task `init`/PID 1 warning
+  and rate-limited path. Evidence:
+  `docs/evidence/smp-locking/timeout-current-20270101/`. General socket families,
+  credential/user-namespace producers, listener/RCU behavior, and other SMP and
+  foundation gates remain open.
 - The PCI uevent unit captures normal-header subsystem IDs after the BARs and
   attaches the final record after header fixups, then emits class/ID/subsystem/
   slot/MODALIAS variables through the live kobject path. Image `d56f5c5d…`

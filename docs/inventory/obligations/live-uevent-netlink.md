@@ -491,12 +491,13 @@ pinned-QEMU matrix passed 20/20 with no retries. Actual dmabuf/linear operations
 remain open.
 Evidence: `docs/evidence/smp-locking/netlink-devmem-unsupported-20261231/`.
 
-`SO_RCVTIMEO`/`SO_SNDTIMEO` remain unimplemented. Their native 16-byte
-conversion helpers also require the negative-second zero transition and a
-rate-limited `pr_info` containing `current->comm` and `task_pid_nr(current)`.
-The current task model has no live comm/PID and rate-limit producer, so no
-hard-coded log or state-only success was substituted. This remains a
-task/dispatch prerequisite.
+`SO_RCVTIMEO`/`SO_SNDTIMEO` native 16-byte get/set and the negative-second zero
+transition are implemented through the live syscall adapter. A fresh
+unchanged-probe differential on image `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`
+passes 1114 bytes per side, including the current-task `init`/PID 1 warning and
+rate-limited path. See `docs/evidence/smp-locking/timeout-current-20270101/`.
+General socket families, credential/user-namespace producers, listener/RCU
+behavior, and the other SMP/foundation gates remain open.
 
 `SO_PRIORITY` remains unimplemented. The pinned `sk_set_prio_allowed` accepts
 values from `TC_PRIO_BESTEFFORT` (0) through `TC_PRIO_INTERACTIVE` (6), or a

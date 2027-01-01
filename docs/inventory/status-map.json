@@ -232,6 +232,7 @@
         "docs/inventory/workspace.tsv",
         "docs/evidence/smp-locking/uevent-netlink-20261230/",
         "docs/evidence/smp-locking/netlink-uevent-20261230/",
+        "docs/evidence/smp-locking/timeout-current-20270101/",
         "docs/evidence/smp-locking/netlink-large-20261231/",
         "docs/evidence/smp-locking/netlink-so-error-20261231/",
         "docs/evidence/smp-locking/netlink-socket-identity-20261231/",
