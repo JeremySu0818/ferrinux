@@ -164,18 +164,21 @@ fresh early capture has 37 reserved regions versus the reference's 39 and
 `RUST_NR_PAGES=0x7d727`; NPROC remains 8028 versus 7881 DIFF-FAIL. AP3 probes
 show `cpu_loops=0` with nonzero initial `cpu_info` before calibration and both
 objects populated at park. The complete per-CPU variable set, new-chunk and
-population paths, initial direct-map producer, and exact reservation geometry
-remain open. Evidence: `docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/`.
+population paths, and exact reservation geometry remain open. The initial
+direct-map producer has since landed; see the direct-map producer evidence.
+Evidence: `docs/evidence/smp-locking/nproc-node-identity-20270102/cpu-info/`.
 
 ## Producer audit (2027-01-02)
 
 The reference raw stack identifies the first `0x7fc00000`/`0x200000`
-reservation as `init_mem_mapping` → `kernel_physical_mapping_init`; Rust has
-no corresponding early direct-map caller. The `0x7ffdb680`/`0x3980`
-reservation is `alloc_node_data(0)` under `numa_init`, and the Rust producer
-already allocates that extent at the same address. The later `0x7fc00000`
-allocation is in `vmemmap_populate_hugepages`, not the per-CPU embed path.
-Hash and other metadata producers have live Rust callers; their exact
-cross-image geometry remains open. Do not infer a missing per-CPU or
+reservation as `init_mem_mapping` → `kernel_physical_mapping_init`. Rust now
+has a live initial direct-map producer with matched PGD/PUD/PMD chain evidence;
+its image-specific reservation geometry still differs and is not tuned. The
+`0x7ffdb680`/`0x3980` reservation is `alloc_node_data(0)` under `numa_init`, and
+the Rust producer already allocates that extent at the same address. The later
+`0x7fc00000` allocation is in `vmemmap_populate_hugepages`, not the per-CPU
+embed path. Hash and other metadata producers have live Rust callers; their
+exact cross-image geometry remains open. Do not infer a missing per-CPU or
 page-table reservation from an address alone. Evidence:
-`docs/evidence/smp-locking/nproc-node-identity-20270102/reference-pgt/`.
+`docs/evidence/smp-locking/nproc-node-identity-20270102/reference-pgt/` and
+`docs/evidence/smp-locking/nproc-node-identity-20270102/direct-map-producer-20270102/`.

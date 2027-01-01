@@ -1,0 +1,14 @@
+{
+  "pin": "d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5",
+  "candidate_image_sha256": "89325f19df4a4e5a5e77710f0eaf8618b337ea491963753e2fd1b7f6991ba8c4",
+  "reference_bzImage_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+  "probe_initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "qemu": "11.1.4",
+  "machine": "q35",
+  "cpu": "qemu64",
+  "memory_mib": 2048,
+  "smp": 4,
+  "append": "console=ttyS0 panic=-1 nokaslr",
+  "observation": "NPROC producer snapshot; intentional GDB kill after the internal and reservation dump",
+  "candidate_build_record": "dist/build-record-direct-map-final3-20270102.json"
+}

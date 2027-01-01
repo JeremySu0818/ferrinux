@@ -1,0 +1,20 @@
+{
+  "id": "4619293b389e",
+  "state": "running",
+  "started": 1798834976.757145,
+  "head": "940569bcf9b96ba468f5793816b09e3784d2251c",
+  "snapshot": "live",
+  "why": "direct-map clean Q35 matrix retry",
+  "work": "Complete staged review and preserve retry evidence",
+  "resume": "Inspect retry matrix raw comparisons, then final review and commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh direct-map-final2-retry-20270102",
+  "log": "/tmp/opencode/direct-map-matrix-final2-retry-20270102.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "pending",
+  "pid": 4043719
+}

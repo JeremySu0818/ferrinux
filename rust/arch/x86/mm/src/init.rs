@@ -148,12 +148,31 @@ impl<'a, F: Frames> InitMm<'a, F> {
         unsafe { permits(self.root, address, len, write) }
     }
 
-    /// Transfer the tree to the permanent BSP init task. The supervisor
-    /// aliases use the same children with U/S cleared at the root.
-    pub fn publish(mut self, upper: &mut [u64; 256]) -> u64 {
+    /// Check whether publishing the lower-half aliases would overwrite a
+    /// different existing supervisor mapping.  Existing entries are preserved
+    /// by `publish_preserving`; a conflict is rejected before any mutation.
+    pub fn check_publish(&self, upper: &[u64; 256]) -> Result<(), MapError> {
+        // SAFETY: the root is live and exclusively owned by this unpublished
+        // tree.  This is a read-only preflight; no child borrow escapes.
+        let root = unsafe { &*((self.root & MASK) as *const Page) };
+        for (dst, &src) in upper.iter().zip(&root.0) {
+            if src == 0 {
+                continue;
+            }
+            if *dst != 0 && (*dst & MASK) != (src & MASK) {
+                return Err(MapError::Conflict);
+            }
+        }
+        Ok(())
+    }
+
+    fn publish_impl(mut self, upper: &mut [u64; 256], preserve: bool) -> u64 {
         // SAFETY: unpublished, exclusive root. No child borrow survives.
         let root = unsafe { owned(self.root) };
         for (dst, &src) in upper.iter_mut().zip(&root.0) {
+            if src == 0 && preserve {
+                continue;
+            }
             *dst = if src == 0 {
                 0
             } else {
@@ -161,6 +180,20 @@ impl<'a, F: Frames> InitMm<'a, F> {
             };
         }
         core::mem::take(&mut self.root)
+    }
+
+    /// Transfer the tree to the permanent BSP init task. The supervisor
+    /// aliases use the same children with U/S cleared at the root.
+    pub fn publish(self, upper: &mut [u64; 256]) -> u64 {
+        self.publish_impl(upper, false)
+    }
+
+    /// Publish while retaining existing kernel upper-half entries.  The
+    /// preflight makes failure atomic: no alias is written before all
+    /// conflicts have been excluded.
+    pub fn publish_preserving(self, upper: &mut [u64; 256]) -> Result<u64, MapError> {
+        self.check_publish(upper)?;
+        Ok(self.publish_impl(upper, true))
     }
 }
 

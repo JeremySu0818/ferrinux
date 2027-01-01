@@ -5,6 +5,12 @@
 > All baseline citations below were read and line-verified against the frozen
 > tree `/home/jeremy/ferrinux-ref/linux` (v7.3.9, `d88db0afbbce`) on
 > 2026-12-17. Baseline = specification; this note is analysis, not code.
+>
+> 2027-01-02 addendum: the initial `init_memory_mapping`/`alloc_low_pages`
+> producer has landed. It supersedes the earlier “NO direct map”, “NO brk
+> mechanism”, and “covered (no new unit)” statements below. The live producer,
+> matched probes, and remaining KASLR/post-bootmem/geometry gates are recorded
+> in `docs/evidence/smp-locking/nproc-node-identity-20270102/direct-map-producer-20270102/`.
 
 ## 1. Scope
 
@@ -569,14 +575,12 @@ callers before :1085: `early_alloc_pgt_buf` (init.c:187-197, called
 setup.c:1078 — the early page-table buffer, INIT_PGT_BUF_SIZE =
 16 pages with CONFIG_RANDOMIZE_MEMORY=y, init.c:177-185) and the
 `alloc_low_pages` brk fallback (init.c:148, page-table domain).
-**Slice decision (recorded)**: our payload runs NO brk mechanism in the
-slice's flow — the stub's page tables are an image-layout decision
-(M-B.6 design D4/D10, stub 6-page identity map), not extend_brk
-allocations; the baseline's brk reservation therefore has NO counterpart
-in our reserved list, and `reserve_brk` models as a NO-OP
-(`_brk_end == _brk_start`). Trigger to revisit: the page-table unit —
-when it lands, its reservation semantics (baseline: brk-reserved pgt buf;
-ours: stub image layout) must be reconciled explicitly. The baseline's
+**Slice decision (recorded, superseded 2027-01-02)**: the original slice had
+no brk mechanism in its flow — the stub's page tables were an image-layout
+decision, not extend_brk allocations. The direct-map follow-up now uses the
+real `F16C_BRK` arena and `F16C_PGT_STATE` cursor, reserves the used brk extent,
+and implements the `alloc_low_pages` brk/memblock fallback. The old no-op
+model is retained only as historical analysis. The baseline's
 brk CONTENTS are image-specific (vmlinux layout) — §3.4 class.
 
 **Probe (M-B.8 analysis instrument).** Payload diagnostic gated by a
@@ -3653,10 +3657,12 @@ analysis, per the §3.17/§3.18 accumulation pattern.)
 
 **x86 page-table setup (init_mem_mapping, arch/x86/mm/init.c:758)**:
 the direct physical mapping (memory_map_top_down/bottom_up +
-load_cr3(swapper_pg_dir) + flush_tlb) — runs in setup_arch BEFORE
-Memory:. The payload's boot page tables (2MiB/4GiB direct map)
-already cover it (recon) — NOT part of the post-Memory: mechanism
-chain. Recorded as covered (no new unit).
+load_cr3(swapper_pg_dir) + flush_tlb) runs in setup_arch BEFORE
+Memory:. The initial producer is now live in Rust with the pinned brk,
+memblock, range-splitting, and top-down allocation order. The older identity
+window remains only as the early physical-access backing; it is not a substitute
+for the direct map. See the 2027-01-02 addendum above for verification and the
+remaining KASLR/post-bootmem/geometry gates.
 
 **The SLUB-crate API for the cache-creation units**:
 kmem_cache_create<const CAP>(state, model, zonelist, order_cfg,

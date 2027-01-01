@@ -1,0 +1,23 @@
+{
+  "id": "ed7e08918753",
+  "state": "failed",
+  "started": 1798835333.118629,
+  "head": "940569bcf9b96ba468f5793816b09e3784d2251c",
+  "snapshot": "live",
+  "why": "direct-map final3 clean Q35 matrix",
+  "work": "Complete final3 matched probes and final review",
+  "resume": "Inspect final3 matrix raw comparisons, then final review and local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh direct-map-final3-20270102",
+  "log": "/tmp/opencode/direct-map-matrix-final3-20270102.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 4073716,
+  "exit": 1,
+  "ended": 1798835349.2113905,
+  "delivered_at": 1798835349.4979057
+}

@@ -98,6 +98,7 @@ use acpi_parse::{
 use apic::ioapic::IoApicAccess;
 use apic::ApicAccess;
 use i8259::PicPortIo;
+use arch_x86_mm::direct_map as early_direct_map;
 
 // ===========================================================================
 // Boot assembly (E-001 exception; constants verified against baseline v7.3.9)
@@ -8636,7 +8637,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
     let areas_size = percpu::embed_areas_size(ai.nr_groups); // :3043
 
     // The bound (the rationale above): min(highest_region_end, 4GB).
-    let bound = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let bound = f_max_mapped();
 
     // areas = memblock_alloc(areas_size, SMP_CACHE_BYTES) (:3045 —
     // SMP_CACHE_BYTES = 64).
@@ -13257,16 +13258,26 @@ static mut F16C_STATE: F16cState = F16cState {
 /// The early page-table allocator's pinned PFN cursor state.  It is kept
 /// separate from the DMI object state so the two ownership domains remain
 /// explicit.
-struct F16cPgtState {
-    start: u64,
-    end: u64,
-    top: u64,
+static mut F16C_PGT_STATE: early_direct_map::LowPagesState =
+    early_direct_map::LowPagesState::new();
+
+/// `pfn_mapped[]`, `max_pfn_mapped` and `max_low_pfn_mapped` have one owner.
+/// The top-down walk resets only the former high-water mark.
+static mut F_PFN_MAPPED: early_direct_map::MappedRanges =
+    early_direct_map::MappedRanges::new();
+
+struct FDirectMapState {
+    root: u64,
+    page_size_mask: u32,
+    trampoline_pgd: u64,
+    ready: bool,
 }
 
-static mut F16C_PGT_STATE: F16cPgtState = F16cPgtState {
-    start: 0,
-    end: 0,
-    top: 0,
+static mut F_DIRECT_MAP_STATE: FDirectMapState = FDirectMapState {
+    root: 0,
+    page_size_mask: 0,
+    trampoline_pgd: 0,
+    ready: false,
 };
 
 /// dmi_checksum (:171-180): byte-sum over the first `len` bytes == 0.
@@ -13364,6 +13375,11 @@ fn f16e_early_alloc_pgt_buf() {
     pgt.start = start;
     pgt.end = start;
     pgt.top = start + (F16C_EARLY_PGT_LEN >> 12) as u64;
+    pgt.min_pfn_mapped = 0;
+    pgt.max_pfn_mapped = 0;
+    pgt.max_low_pfn_mapped = 0;
+    pgt.can_use_brk_pgt = true;
+    pgt.after_bootmem = false;
 }
 
 /// `reserve_brk` (arch/x86/kernel/setup.c:283-292).  Only the extent used by
@@ -13399,6 +13415,443 @@ fn f16e_reserve_brk(memory: &memblock::RegionList, reserved: &mut memblock::Regi
         panic_model_f16(b"brk-reserve-noroom", st.brk_idx as u64);
     }
     st.brk_closed = true;
+}
+
+// ---------------------------------------------------------------------------
+// Early direct map (arch/x86/mm/init.c + init_64.c)
+// ---------------------------------------------------------------------------
+
+const EARLY_IDENTITY_MAP_SIZE: u64 = 64u64 << 30;
+
+fn panic_model_direct_map(what: &'static [u8], detail: u64) -> ! {
+    record(|co| {
+        co.bytes(b"FERRINUX-PANIC-MODEL: direct-map ");
+        co.bytes(what);
+        co.bytes(b" out of model ");
+        co.hashlx(detail);
+    });
+    halt_forever()
+}
+
+fn panic_alloc_low_pages() -> ! {
+    record(|co| {
+        co.bytes(b"Kernel panic - not syncing: alloc_low_pages: can not alloc memory\n");
+    });
+    halt_forever()
+}
+
+fn f_direct_map_unwrap<T>(result: Result<T, arch_x86_mm::init::MapError>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(arch_x86_mm::init::MapError::NoMemory) => panic_alloc_low_pages(),
+        Err(error) => panic_model_direct_map(b"mapping", error as u64),
+    }
+}
+
+/// `_e820__mapped_any` for the two types consulted by init_64.c.  The
+/// comparison is an overlap test, not a containment test.
+fn f_e820_mapped_any(table: &[E820Entry], start: u64, end: u64) -> bool {
+    table.iter().any(|entry| {
+        (entry.r#type == e820::E820_TYPE_RAM || entry.r#type == e820::E820_TYPE_ACPI)
+            && entry.addr < end
+            && entry.addr.wrapping_add(entry.size) > start
+    })
+}
+
+/// `memblock_is_region_memory`: the complete capped range must be contained
+/// in one memory region.
+fn f_memblock_is_region_memory(memory: &memblock::RegionList, base: u64, size: u64) -> bool {
+    let size = size.min(u64::MAX - base);
+    let end = base + size;
+    memory
+        .iter()
+        .any(|region| region.base <= base && region.end() >= end)
+}
+
+/// Live `alloc_low_pages` backend.  Early cursor, memblock and brk owners
+/// remain the existing objects; the after-bootmem leg uses the real buddy
+/// allocator and zeroes the complete allocated order span.
+struct EarlyLowPagesBackend<'a> {
+    state: &'a mut F16cState,
+    memory: &'a memblock::RegionList,
+    reserved: &'a mut memblock::RegionList,
+}
+
+impl early_direct_map::LowPagesBackend for EarlyLowPagesBackend<'_> {
+    fn memblock_alloc(&mut self, size: u64, align: u64, start: u64, end: u64) -> u64 {
+        f_memblock_alloc_range(self.memory, self.reserved, size, align, start, end)
+    }
+
+    fn extend_brk(&mut self, size: u64, align: u64) -> u64 {
+        if size > usize::MAX as u64 {
+            return 0;
+        }
+        // f16c_brk_alloc preserves the closed-arena BUG_ON boundary instead
+        // of hiding it behind an alloc_low_pages error.
+        let off = f16c_brk_alloc(self.state, size as usize, align as usize);
+        f16c_brk_addr(self.state, off) as u64
+    }
+
+    fn alloc_pages(&mut self, bytes: u64) -> u64 {
+        let order = mb14_get_order(bytes);
+        // SAFETY: after_bootmem is set only after the buddy and zonelist
+        // producers have published their owners.
+        let (model, zones) = unsafe {
+            (
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>(),
+                &*core::ptr::addr_of!(F13_ZONELIST),
+            )
+        };
+        // GFP_ATOMIC (0x820) | __GFP_ZERO.
+        let gfp = 0x0820 | slub::gfp::GFP_ZERO;
+        let ac = model.prepare_alloc_context(gfp);
+        let pfn = match model.alloc_pages_noprof(gfp, zones.as_slice(), order, 0, &ac) {
+            Ok(Some(pfn)) => pfn,
+            Ok(None) | Err(_) => return 0,
+        };
+        let Some(base) = pfn.checked_shl(12) else {
+            return 0;
+        };
+        let Some(allocated) = 1u64
+            .checked_shl(order)
+            .and_then(|pages| pages.checked_mul(early_direct_map::PAGE_SIZE))
+        else {
+            return 0;
+        };
+        let Some(end) = base.checked_add(allocated) else {
+            return 0;
+        };
+        if base >= EARLY_IDENTITY_MAP_SIZE || end > EARLY_IDENTITY_MAP_SIZE {
+            panic_model_direct_map(b"after-bootmem-unmapped", base);
+        }
+        // SAFETY: this is a newly allocated, exclusively owned order span in
+        // the identity window.  __GFP_ZERO covers the whole span, not merely
+        // the prefix requested by alloc_low_pages.
+        unsafe { core::ptr::write_bytes(base as *mut u8, 0, allocated as usize) };
+        base
+    }
+
+    fn zero(&mut self, physical: u64, bytes: u64) {
+        let Some(end) = physical.checked_add(bytes) else {
+            panic_model_direct_map(b"low-pages-zero-overflow", physical);
+        };
+        if physical >= EARLY_IDENTITY_MAP_SIZE || end > EARLY_IDENTITY_MAP_SIZE {
+            panic_model_direct_map(b"low-pages-zero-unmapped", physical);
+        }
+        if bytes > usize::MAX as u64 {
+            panic_model_direct_map(b"low-pages-zero-size", bytes);
+        }
+        // SAFETY: the early allocator returned a newly owned extent inside
+        // the decompressor identity map, with no other accessor.
+        unsafe { core::ptr::write_bytes(physical as *mut u8, 0, bytes as usize) };
+    }
+}
+
+/// `alloc_low_pages`: return a physical address while the backend performs
+/// the actual zeroing and reservation transitions.
+fn f_alloc_low_pages(
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    num: usize,
+) -> Result<u64, arch_x86_mm::init::MapError> {
+    // SAFETY: early boot has one owner of the brk and PFN cursor statics.
+    let st = unsafe { &mut *core::ptr::addr_of_mut!(F16C_STATE) };
+    let pgt = unsafe { &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE) };
+    let mut backend = EarlyLowPagesBackend {
+        state: st,
+        memory,
+        reserved,
+    };
+    early_direct_map::alloc_low_pages(pgt, &mut backend, num)
+}
+
+fn f_early_table_address(physical: u64, index: usize) -> usize {
+    if index >= 512 || physical & (early_direct_map::PAGE_SIZE - 1) != 0 {
+        panic_model_direct_map(b"table-address", physical);
+    }
+    let offset = (index as u64) * 8;
+    let address = physical
+        .checked_add(offset)
+        .and_then(|value| value.checked_add(8))
+        .unwrap_or_else(|| panic_model_direct_map(b"table-overflow", physical));
+    if address > EARLY_IDENTITY_MAP_SIZE {
+        panic_model_direct_map(b"table-unmapped", physical);
+    }
+    (address - 8) as usize
+}
+
+/// Live early-memory adapter.  Its methods contain the only raw page-table
+/// accesses; the reusable mapper remains pointer-free and host-testable.
+struct EarlyPageTableMemoryAdapter<'a> {
+    memory: &'a memblock::RegionList,
+    reserved: &'a mut memblock::RegionList,
+}
+
+impl early_direct_map::EarlyPageTableMemory for EarlyPageTableMemoryAdapter<'_> {
+    fn allocate(&mut self, pages: usize) -> Result<u64, arch_x86_mm::init::MapError> {
+        f_alloc_low_pages(self.memory, self.reserved, pages)
+    }
+
+    fn read(&self, physical: u64, index: usize) -> u64 {
+        let address = f_early_table_address(physical, index);
+        // SAFETY: the address check proves an aligned, live entry in the
+        // decompressor identity window; early boot has no concurrent writer.
+        unsafe { rd64(address) }
+    }
+
+    fn write(&mut self, physical: u64, index: usize, value: u64) {
+        let address = f_early_table_address(physical, index);
+        // SAFETY: same checked extent, with exclusive early-boot ownership.
+        unsafe { wr64(address, value) }
+    }
+}
+
+fn f_sync_direct_map_high_water<M: early_direct_map::EarlyPageTableMemory>(
+    map: &early_direct_map::DirectMap<'_, M>,
+) {
+    let (max_pfn, max_low_pfn) = map.high_water();
+    // SAFETY: short boot-time cursor borrow; no cursor reference is held
+    // across the mapper's allocation callbacks.
+    let pgt = unsafe { &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE) };
+    pgt.max_pfn_mapped = max_pfn;
+    pgt.max_low_pfn_mapped = max_low_pfn;
+}
+
+fn f_max_mapped() -> u64 {
+    // SAFETY: the cursor is initialized before any post-init-mapping caller.
+    unsafe { (*core::ptr::addr_of!(F16C_PGT_STATE)).max_pfn_mapped.wrapping_shl(12) }
+}
+
+fn f_max_low_mapped() -> u64 {
+    // SAFETY: same cursor owner.
+    unsafe { (*core::ptr::addr_of!(F16C_PGT_STATE)).max_low_pfn_mapped.wrapping_shl(12) }
+}
+
+fn f_pfn_range_is_mapped(start_pfn: u64, end_pfn: u64) -> bool {
+    // SAFETY: called after the direct-map producer has released its builder.
+    unsafe { &*core::ptr::addr_of!(F_PFN_MAPPED) }.contains(start_pfn, end_pfn)
+}
+
+/// Parse `gbpages`/`nogbpages` as whole command-line words in order.  The
+/// generic substring helper is intentionally not used here: `nogbpages`
+/// contains `gbpages`, and early_param_on_off gives the last occurrence.
+fn f_direct_gbpages(zp: usize) -> bool {
+    let clp = unsafe {
+        rd32(zp + ZP_CMD_LINE_PTR) as u64 | (rd32(zp + ZP_EXT_CMD_LINE_PTR) as u64) << 32
+    };
+    if clp == 0 {
+        return true;
+    }
+    let mut buf = [0u8; COMMAND_LINE_SIZE];
+    let mut off = 0;
+    while off < COMMAND_LINE_SIZE {
+        let c = unsafe { rd8(clp as usize + off) };
+        if c == 0 {
+            break;
+        }
+        buf[off] = c;
+        off += 1;
+    }
+    early_direct_map::gbpages_enabled(&buf[..off])
+}
+
+/// `probe_page_size_mask` for the pinned four-level, non-debug configuration.
+/// PTI is false on the qemu64 fixture; other CPU models remain an explicit
+/// configuration gap rather than inheriting its global-bit policy.
+fn f_probe_page_size_mask(zp: usize) -> u32 {
+    let edx = cpuid_leaf(1).3;
+    let extended_edx = cpuid_leaf(0x8000_0001).3;
+    let pse = edx & (1 << 3) != 0;
+    let pge = edx & (1 << 13) != 0;
+    let gbpages = extended_edx & (1 << 26) != 0;
+    let direct_gbpages = f_direct_gbpages(zp);
+    let mut mask = 0;
+    if pse {
+        mask |= early_direct_map::PAGE_SIZE_2M;
+    }
+    if direct_gbpages && pse && gbpages {
+        mask |= early_direct_map::PAGE_SIZE_1G;
+        record(|co| co.bytes(b"Using GB pages for direct mapping\n"));
+    }
+    // X86_CR4_PSE = bit 4 and X86_CR4_PGE = bit 7.
+    let old = unsafe { f16b_read_cr4() };
+    let mut new = old;
+    if pse {
+        new |= 1 << 4;
+    }
+    if pge {
+        new |= 1 << 7;
+    }
+    if new != old {
+        unsafe { f16b_write_cr4(new) };
+    }
+    mask
+}
+
+/// `init_range_memory_mapping` over the live memblock RAM ranges.
+fn f_init_range_memory_mapping<M: early_direct_map::EarlyPageTableMemory>(
+    map: &mut early_direct_map::DirectMap<'_, M>,
+    memory: &memblock::RegionList,
+    table: &[E820Entry],
+    range_start: u64,
+    range_end: u64,
+) -> Result<u64, arch_x86_mm::init::MapError> {
+    let mut mapped_ram_size = 0u64;
+    for region in memory.iter() {
+        let region_start = memblock::pfn_up(region.base).wrapping_shl(12);
+        let region_end = memblock::pfn_down(region.base.wrapping_add(region.size)).wrapping_shl(12);
+        let start = region_start.max(range_start).min(range_end);
+        let end = region_end.max(range_start).min(range_end);
+        if start >= end {
+            continue;
+        }
+        {
+            // Set the overlap predicate without retaining a cursor borrow
+            // across init_memory_mapping's allocator callbacks.
+            let pgt = unsafe { &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE) };
+            pgt.can_use_brk_pgt = start.max(pgt.end.wrapping_shl(12))
+                >= end.min(pgt.top.wrapping_shl(12));
+        }
+        let result = map.init_memory_mapping(
+            start,
+            end,
+            early_direct_map::PAGE_KERNEL,
+            |base, size| f_memblock_is_region_memory(memory, base, size),
+            |start, end| f_e820_mapped_any(table, start, end),
+        );
+        {
+            let pgt = unsafe { &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE) };
+            pgt.can_use_brk_pgt = true;
+        }
+        result?;
+        f_sync_direct_map_high_water(map);
+        mapped_ram_size = mapped_ram_size.wrapping_add(end - start);
+    }
+    Ok(mapped_ram_size)
+}
+
+/// `init_mem_mapping` at setup_arch: ISA first, trampoline selection, then
+/// the pinned top-down RAM walk and final CR3/TLB publication.
+fn f_init_mem_mapping(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    table: &[E820Entry],
+    max_pfn: u64,
+) {
+    let root = read_cr3() & early_direct_map::ADDR_MASK;
+    let page_size_mask = f_probe_page_size_mask(zp);
+    {
+        let mut adapter = EarlyPageTableMemoryAdapter { memory, reserved };
+        let mut map = f_direct_map_unwrap(early_direct_map::DirectMap::new(
+            &mut adapter,
+            root,
+            early_direct_map::PAGE_OFFSET_BASE_L4,
+            page_size_mask,
+            false,
+            unsafe { &mut *core::ptr::addr_of_mut!(F_PFN_MAPPED) },
+        ));
+        f_direct_map_unwrap(map.init_memory_mapping(
+            0,
+            early_direct_map::ISA_END_ADDRESS,
+            early_direct_map::PAGE_KERNEL,
+            |base, size| f_memblock_is_region_memory(memory, base, size),
+            |start, end| f_e820_mapped_any(table, start, end),
+        ));
+        f_sync_direct_map_high_water(&map);
+    }
+
+    // init_trampoline: with KASLR disabled the selected direct-map PGD entry
+    // is the one consumed by the real-mode handoff.  The payload keeps the
+    // live root as its trampoline root, so retain that entry explicitly and
+    // use it as the publication check rather than inventing a second table.
+    let trampoline_slot = ((early_direct_map::PAGE_OFFSET_BASE_L4 >> early_direct_map::PGDIR_SHIFT) & 511) as usize;
+    let trampoline_pgd = unsafe { rd64((root as usize) + trampoline_slot * 8) };
+    if trampoline_pgd == 0 {
+        panic_model_direct_map(b"trampoline-pgd", root);
+    }
+    unsafe {
+        let state = &mut *core::ptr::addr_of_mut!(F_DIRECT_MAP_STATE);
+        state.root = root;
+        state.page_size_mask = page_size_mask;
+        state.trampoline_pgd = trampoline_pgd;
+    }
+
+    let map_start = early_direct_map::ISA_END_ADDRESS;
+    let map_end = max_pfn.wrapping_shl(12);
+    // memory_map_top_down's temporary 2 MiB allocation and release establish
+    // real_end before the first page-table fallback allocation.
+    let temporary = f_memblock_alloc_range(
+        memory,
+        reserved,
+        early_direct_map::PMD_SIZE as u64,
+        early_direct_map::PMD_SIZE as u64,
+        map_start,
+        map_end,
+    );
+    let real_end = if temporary == 0 {
+        record_warn(|co| co.bytes(b"Failed to release memory for alloc_low_pages()\n"));
+        map_start.max(map_end & !((early_direct_map::PMD_SIZE as u64) - 1))
+    } else {
+        f_memblock_phys_free(
+            memory,
+            reserved,
+            temporary,
+            early_direct_map::PMD_SIZE as u64,
+        );
+        temporary.wrapping_add(early_direct_map::PMD_SIZE as u64)
+    };
+    // max_pfn_mapped is reset here, not max_low_pfn_mapped or pfn_mapped[].
+    unsafe {
+        (*core::ptr::addr_of_mut!(F_PFN_MAPPED)).reset_max_pfn();
+        let pgt = &mut *core::ptr::addr_of_mut!(F16C_PGT_STATE);
+        pgt.max_pfn_mapped = 0;
+        pgt.min_pfn_mapped = real_end >> 12;
+    }
+
+    {
+        let mut adapter = EarlyPageTableMemoryAdapter { memory, reserved };
+        let mut map = f_direct_map_unwrap(early_direct_map::DirectMap::new(
+            &mut adapter,
+            root,
+            early_direct_map::PAGE_OFFSET_BASE_L4,
+            page_size_mask,
+            false,
+            unsafe { &mut *core::ptr::addr_of_mut!(F_PFN_MAPPED) },
+        ));
+        let mut step_size = early_direct_map::PMD_SIZE as u64;
+        let mut mapped_ram_size = 0u64;
+        let mut last_start = real_end;
+        while last_start > map_start {
+            let start = if last_start > step_size {
+                let candidate = (last_start - 1) & !(step_size - 1);
+                candidate.max(map_start)
+            } else {
+                map_start
+            };
+            mapped_ram_size = mapped_ram_size.wrapping_add(f_direct_map_unwrap(
+                f_init_range_memory_mapping(&mut map, memory, table, start, last_start),
+            ));
+            last_start = start;
+            unsafe { (*core::ptr::addr_of_mut!(F16C_PGT_STATE)).min_pfn_mapped = last_start >> 12 };
+            if mapped_ram_size >= step_size {
+                step_size = step_size.wrapping_shl(8);
+            }
+        }
+        if real_end < map_end {
+            f_direct_map_unwrap(f_init_range_memory_mapping(
+                &mut map, memory, table, real_end, map_end,
+            ));
+        }
+        f_sync_direct_map_high_water(&map);
+    }
+
+    unsafe {
+        let state = &mut *core::ptr::addr_of_mut!(F_DIRECT_MAP_STATE);
+        state.ready = true;
+        reload_cr3();
+    }
 }
 
 /// strlen over physical identity-mapped bytes, hard-stopped at the
@@ -14307,7 +14760,7 @@ fn f16d1_nosave_and_pci_gap(
     // setup.c:1158 sets current_limit to get_max_mapped().  The payload's
     // direct-map bound is the highest RAM extent, capped at its 4 GiB
     // identity map; this is the concrete end used by memblock_alloc().
-    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let current_limit = f_max_mapped();
     f16d1_register_nosave_regions(entries, max_pfn, memory, reserved, current_limit);
     // setup.c:1259: standard PC I/O follows nosave registration and precedes
     // e820__setup_pci_gap (setup.c:1261).
@@ -19080,16 +19533,23 @@ fn f21_install_trampoline() -> usize {
     }
     // Copy + the slot fixups + read-back.
     let lapic = f7a_lapic_base() as u64;
-    // The BSP's LIVE CR3 (the fixture's identity map — F.12a D10:
-    // never reloaded since the decompression stub built it; the AP
-    // joins the same space, C's initial_page_table analogue). Gate:
-    // it must fit the blob's 32-bit code16 load (high dword 0).
-    // SAFETY: ring0; a bare CR3 read (the __flush_tlb_all leg at
-    // :8396 reads it the same way).
-    let cr3: u64;
-    unsafe {
-        core::arch::asm!("mov rax, cr3", lateout("rax") cr3, options(nostack, nomem));
-    }
+    // The direct-map producer publishes the BSP root used by the AP
+    // trampoline.  Consume that owner explicitly; mark_readonly updates it
+    // when it installs the cleaned supervisor root.  Gate the blob's 32-bit
+    // code16 load (high dword 0).
+    let cr3 = unsafe {
+        let state = &*core::ptr::addr_of!(F_DIRECT_MAP_STATE);
+        if !state.ready || state.root == 0 || state.trampoline_pgd == 0 {
+            panic_model_f21(b"tramp-direct-map-not-ready", state.root);
+        }
+        let slot = ((early_direct_map::PAGE_OFFSET_BASE_L4
+            >> early_direct_map::PGDIR_SHIFT)
+            & 511) as usize;
+        if rd64((state.root as usize) + slot * 8) != state.trampoline_pgd {
+            panic_model_f21(b"tramp-pgd-mismatch", state.trampoline_pgd);
+        }
+        state.root
+    };
     if cr3 >> 32 != 0 {
         panic_model_f21(b"tramp-cr3-high", cr3);
     }
@@ -25748,7 +26208,7 @@ fn f5_parse_boot_options(
             unsafe { core::slice::from_raw_parts(ptr, len) }
         }
     };
-    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let current_limit = f_max_mapped();
     let mut after_dashes: Option<&'static [u8]> = None;
     let mut args = cmdline::NextArg::new(cmdline);
     while let Some(arg) = args.next_arg() {
@@ -25869,7 +26329,7 @@ fn f5_print_unknown_bootoptions(
     let Some(len) = options.unknown_len() else {
         return;
     };
-    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let current_limit = f_max_mapped();
     let address = f_memblock_alloc_range(
         memory,
         reserved,
@@ -37157,7 +37617,7 @@ fn f_setup_command_line(
         panic_model_cmdline_logbuf();
     }
     let allocation_len = len + 1;
-    let current_limit = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+    let current_limit = f_max_mapped();
 
     let saved = f_memblock_alloc_range(
         memory,
@@ -37683,6 +38143,9 @@ fn mb11_buddy_free_path(
             Ok(f) => f,
             Err(err) => panic_model_buddy_obj_fail(b"memblock_free_all", err),
         };
+        // mem_init() sets after_bootmem immediately after memblock_free_all
+        // and before kmem_cache_init (mm_init.c:2668-2670).
+        (*core::ptr::addr_of_mut!(F16C_PGT_STATE)).after_bootmem = true;
         let mut obj_listed = 0u64;
         for z in 0..buddy::MAX_NR_ZONES {
             for o in 0..buddy::NR_PAGE_ORDERS {
@@ -38500,7 +38963,6 @@ fn f15a_acpi_table_upgrade(
     zp: usize,
     memory: &memblock::RegionList,
     reserved: &mut memblock::RegionList,
-    max_low_pfn: u64,
 ) {
     // This is a single boot-time producer.  Reset the selector state before
     // looking at the archive so a missing/empty archive cannot inherit an
@@ -38596,9 +39058,7 @@ fn f15a_acpi_table_upgrade(
     // ACPI_TABLE_UPGRADE_MAX_PHYS = max_low_pfn_mapped << PAGE_SHIFT on
     // x86.  The allocator reserves the selected range in `reserved` just as
     // memblock_phys_alloc_range does.
-    let Some(alloc_limit) = max_low_pfn.checked_shl(12) else {
-        panic_model_f15_tables(b"initrd-alloc-limit", max_low_pfn);
-    };
+    let alloc_limit = f_max_low_mapped();
     let base = f_memblock_alloc_range(memory, reserved, total, 4096, 0, alloc_limit);
     if base == 0 {
         // The pinned C path warns and leaves overrides disabled.  This slice
@@ -38612,7 +39072,7 @@ fn f15a_acpi_table_upgrade(
     let Some(map_end) = alloc_end.checked_add(0xfff) else {
         panic_model_f15_tables(b"initrd-alloc-end", alloc_end);
     };
-    if !memblock::alloc::range_is_mapped_model(memory, base >> 12, map_end >> 12) {
+    if !f_pfn_range_is_mapped(base >> 12, map_end >> 12) {
         panic_model_f15_tables(b"initrd-alloc-mapping", base);
     }
 
@@ -39055,12 +39515,6 @@ fn mb5c_memory_accounting(zp: usize) {
         } else {
             max_pfn
         };
-        // paging_init override (init.c:799-803): x86_64 max_low_pfn =
-        // max_pfn (net effect on x86_64: max_low_pfn = max_pfn).
-        if max_pfn > max_low_pfn {
-            max_low_pfn = max_pfn;
-        }
-
         // --- F.16e: mpparse_find_mptable (setup.c:1076), then the
         // print-invisible early_alloc_pgt_buf (:1078) and reserve_brk
         // (:1085) in the pinned order.  Both operate on the real brk arena.
@@ -39085,11 +39539,15 @@ fn mb5c_memory_accounting(zp: usize) {
         // gate; see f21_reserve_real_mode).
         f21_reserve_real_mode(&*memory, &mut *reserved);
 
-        // setup.c:1158 follows init_mem_mapping and precedes reserve_initrd.
-        // The payload's direct-map bound remains the documented highest-RAM /
-        // 4-GiB identity-map model used by its existing allocation callers.
-        (*resize_state).current_limit =
-            memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+        // setup.c:1138: produce the initial direct map before reserve_initrd.
+        // setup.c:1158 then takes its allocation limit from the real mapped
+        // high-water mark, not from the old identity-window model.
+        f_init_mem_mapping(zp, &*memory, &mut *reserved, &kernel_table[..nr], max_pfn);
+        // paging_init override (init.c:799-803), after init_mem_mapping.
+        if max_pfn > max_low_pfn {
+            max_low_pfn = max_pfn;
+        }
+        (*resize_state).current_limit = f_max_mapped();
 
         // --- "RAMDISK:" line (reserve_initrd, setup.c:373-374) ---
         if has_initrd {
@@ -39107,8 +39565,7 @@ fn mb5c_memory_accounting(zp: usize) {
             // (decisions 1-5) — its differential evidence is the M-B.7c
             // oracle leg. Ordering = baseline: the RAMDISK line prints
             // BEFORE the mapped check (:373-374 vs :379).
-            let mapped = memblock::alloc::range_is_mapped_model(
-                memory,
+            let mapped = f_pfn_range_is_mapped(
                 memblock::pfn_down(ramdisk_image),
                 memblock::pfn_down(ramdisk_end),
             );
@@ -39173,7 +39630,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // --- acpi_table_upgrade + F.15a: acpi_boot_table_init
         // (setup.c:1187-1189 — right after reserve_initrd; golden L38-L53
         // sit between the RAMDISK line and the NUMA block below).
-        f15a_acpi_table_upgrade(zp, memory, reserved, max_low_pfn);
+        f15a_acpi_table_upgrade(zp, memory, reserved);
         f15a_acpi_boot_table_init(zp, &*memory, reserved);
 
         // early_acpi_boot_init -> acpi_table_init_complete ->
@@ -39316,7 +39773,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // may sit above 4 GiB on the q35 m4096 layout — the
         // consumption is identical either way, the payload mapping
         // unit removes the clamp — recorded).
-        let f3c_bound = memblock::alloc::highest_region_end(memory).min(0x1_0000_0000);
+        let f3c_bound = f_max_mapped();
         let mut f3c_alloc = |size: u64, align: u64, min: u64| -> u64 {
             let a = f_memblock_alloc_range(memory, reserved, size, align, min, f3c_bound);
             if a != 0 {
@@ -45781,24 +46238,36 @@ fn mark_readonly() {
     // SAFETY: sole accessor at this era (BSP only).
     unsafe { LIVE_PD_ADDR = old_cr3 + 0x2000 };
     // SAFETY: sole accessor; NEW_PML4/NEW_PDPT are
-    // 4 KiB-aligned .bss tables, huge-mapped RW.
+    // 4 KiB-aligned .bss tables, huge-mapped RW.  Preserve every existing
+    // root and PDPT entry, including the direct map and the decompressor's
+    // high identity mappings; only the entry used for 4 KiB splits needs the
+    // clean non-leaf flags.
     unsafe {
         let new_pml4 = core::ptr::addr_of_mut!(NEW_PML4);
         let new_pdpt = core::ptr::addr_of_mut!(NEW_PDPT);
-        (*new_pml4).0 = [0; 512];
-        (*new_pdpt).0 = [0; 512];
-        for i in 0..4 {
-            (*new_pdpt).0[i] = (old_cr3 + 0x2000 + (i as u64) * 0x1000) | 0x7;
+        let old_root = old_cr3 as *const [u64; 512];
+        let old_pdpt = ((*old_root)[0] & arch_x86_mm::direct_map::ADDR_MASK) as *const [u64; 512];
+        (*new_pml4).0 = *old_root;
+        for i in 0..512 {
+            let entry = (*old_pdpt)[i];
+            (*new_pdpt).0[i] = if entry == 0 {
+                0
+            } else {
+                (entry & arch_x86_mm::direct_map::ADDR_MASK) | 0x7
+            };
         }
         (*new_pml4).0[0] = (new_pdpt as u64) | 0x7;
-        // Load the fresh root (same PD array, same
-        // mappings; only the upper-level flag bits
-        // changed). Destination first: `mov cr3, {0}`.
+        // Load the fresh root (same PD arrays and direct map, with clean
+        // upper-level flags). Destination first: `mov cr3, {0}`.
         core::arch::asm!(
             "mov cr3, {0}",
             in(reg) new_pml4 as u64,
             options(nostack, preserves_flags),
         );
+        let state = &mut *core::ptr::addr_of_mut!(F_DIRECT_MAP_STATE);
+        state.root = new_pml4 as u64;
+        state.trampoline_pgd = (*new_pml4).0
+            [((early_direct_map::PAGE_OFFSET_BASE_L4 >> early_direct_map::PGDIR_SHIFT) & 511) as usize];
     }
     // SAFETY: set above; sole accessor.
     let pd = unsafe { LIVE_PD_ADDR } as *mut [u64; 512];
@@ -46007,6 +46476,15 @@ fn exec_init_file<'a>(
     // SAFETY: BSP boot context. Restore IF on every returning path.
     unsafe { f7c_cli() };
     let mut frames = InitFrames;
+    // Preflight against the supervisor root before committing credentials:
+    // direct-map entries must survive publication, and a conflicting user
+    // alias must fail before the exec point of no return.
+    let upper = unsafe {
+        &mut *core::ptr::addr_of_mut!(NEW_PML4.0)
+            .cast::<u64>()
+            .add(256)
+            .cast::<[u64; 256]>()
+    };
     let prepared = prepare_init_mm(&mut frames, &plan)
         .map_err(|err| match err {
             MapError::NoMemory => -fs_binfmt_elf::ENOMEM,
@@ -46014,6 +46492,11 @@ fn exec_init_file<'a>(
             MapError::Conflict => -17, // EEXIST
         })
         .and_then(|mm| {
+            mm.check_publish(upper).map_err(|err| match err {
+                MapError::NoMemory => -fs_binfmt_elf::ENOMEM,
+                MapError::Invalid => -fs_binfmt_elf::EINVAL,
+                MapError::Conflict => -17, // EEXIST
+            })?;
             exec_creds.commit().map_err(exec_commit_error)?;
             Ok(mm)
         });
@@ -46027,16 +46510,15 @@ fn exec_init_file<'a>(
             return Err(error);
         }
     };
-    // SAFETY: BSP is the sole writer before first ring-3 entry. The upper
-    // half was cleared in mark_readonly. Share immutable tables at the
-    // supervisor alias and retain the current direct map on kernel entry.
+    // SAFETY: BSP is the sole writer before first ring-3 entry.  Preserve
+    // the direct map and all other existing supervisor entries while sharing
+    // immutable tables at the supervisor alias.
     unsafe {
-        let upper = &mut *core::ptr::addr_of_mut!(NEW_PML4.0)
-            .cast::<u64>()
-            .add(256)
-            .cast::<[u64; 256]>();
-        INIT_CR3 = mm.publish(upper);
+        INIT_CR3 = mm
+            .publish_preserving(upper)
+            .unwrap_or_else(|_| panic_model_netfam(b"init-publish-conflict", 0));
         SUPERVISOR_CR3 = read_cr3();
+        (*core::ptr::addr_of_mut!(F_DIRECT_MAP_STATE)).root = SUPERVISOR_CR3;
         // Keep private translations local to each root. Clear the
         // bootstrap global bit on the four live direct-map directories
         // and invalidate any cached global translations before restoring

@@ -304,4 +304,5 @@ pub fn access_ok(addr: usize, len: usize) -> bool {
     sum <= USER_PTR_MAX && sum >= addr
 }
 
+pub mod direct_map;
 pub mod init;

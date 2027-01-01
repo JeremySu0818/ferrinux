@@ -384,3 +384,41 @@ fn published_alias_shares_only_validated_pages_and_preserves_nx() {
         unsafe { drop(Box::from_raw(addr as *mut Page)) };
     }
 }
+
+#[test]
+fn publish_preserving_retains_existing_supervisor_entries() {
+    let mut frames = TestFrames::default();
+    let mut upper = [0u64; 256];
+    let direct_map_entry = 0x123_4567 | PTE_PRESENT | PTE_RW | PTE_USER;
+    upper[17] = direct_map_entry;
+    let root = {
+        let mm = InitMm::new(&mut frames).unwrap();
+        mm.publish_preserving(&mut upper).unwrap()
+    };
+    assert_eq!(upper[17], direct_map_entry);
+    assert_ne!(root, 0);
+    // The published root is permanently owned by the test, just like the
+    // published trees in the neighboring test.
+    for address in core::mem::take(&mut frames.live) {
+        // SAFETY: no page walker or borrow survives; each registered Box was
+        // leaked exactly once by TestFrames and the set is unique.
+        unsafe { drop(Box::from_raw(address as *mut Page)) };
+    }
+}
+
+#[test]
+fn publish_preserving_rejects_conflicting_alias_atomically() {
+    let mut frames = TestFrames::default();
+    let mut upper = [0u64; 256];
+    upper[17] = 0x456_7000 | PTE_PRESENT | PTE_RW;
+    let user_address = 17usize << 39;
+    let mut mm = InitMm::new(&mut frames).unwrap();
+    mm.map(user_address, &[1], true, false, true).unwrap();
+    assert_eq!(mm.check_publish(&upper), Err(MapError::Conflict));
+    assert_eq!(mm.publish_preserving(&mut upper), Err(MapError::Conflict));
+    assert_eq!(upper[17], 0x456_7000 | PTE_PRESENT | PTE_RW);
+    assert!(
+        frames.live.is_empty(),
+        "failed publication releases private frames"
+    );
+}

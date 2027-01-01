@@ -145,7 +145,14 @@ or proof. IDs are stable. Separate prerequisites with spaces.
   matrix `e63b8a7c2f2f` passed 20/20 with no retries. Its initial NPROC probe is
   still DIFF-FAIL (reference 7881 versus Rust 8029); reservation geometry remains
   open. Evidence: `docs/evidence/smp-locking/memblock-trim-20261231/`.
-  The nosave allocation follow-up on image `09ba408d…` allocates and links real
+- The initial direct-map follow-up connects `arch/x86/mm/init.c` and
+  `init_64.c` to the live setup_arch caller after `reserve_real_mode`, the
+  existing brk/memblock owners, and the later initrd/ACPI/per-CPU mapped-bound
+  consumers. Its four-level `nokaslr` producer and allocation backends have
+  host and matched-QEMU evidence; KASLR, a live post-bootmem caller, and exact
+  reservation geometry remain open. Evidence:
+  `docs/evidence/smp-locking/nproc-node-identity-20270102/direct-map-producer-20270102/`.
+- The nosave allocation follow-up on image `09ba408d…` allocates and links real
   32-byte nosave nodes. Workspace job `716de328b4f7` passed 2,532 tests,
   build/verify `ef9ef577ce91` passed, and Q35 matrix `3b8183f43399` passed 20/20
   with no retries. Its initial NPROC probe remains DIFF-FAIL (reference 7881

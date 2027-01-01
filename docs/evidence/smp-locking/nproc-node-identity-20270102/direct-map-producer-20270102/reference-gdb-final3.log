@@ -1,0 +1,57 @@
+The target architecture is set to "i386:x86-64".
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835f6009
+REF_CR3=0x2e30000 ROOT_VA=0xffff888002e30000 PGD=0x3942067 PUD=0x3942000 PMD=0x3943000
+0xffff888002e30888:	0x0000000003942067	0x0000000000000000
+0xffff888002e30898:	0x0000000000000000	0x0000000000000000
+0xffff888003942000:	0x0000000003943067	0x0000000003945067
+0xffff888003942010:	0x0000000000000000	0x0000000000000000
+0xffff888003943000:	0x0000000003944067	0x80000000002001e3
+0xffff888003943010:	0x80000000004001e3	0x80000000006001e3
+0xffff888003943020:	0x80000000008001e3	0x8000000000a001e3
+0xffff888003943030:	0x8000000000c001e3	0x8000000000e001e3
+0xffff888001000000:	0x4101e9e8ae0f9066	0xcccccccccccc0010
+0xffff888001000010:	0xcccccccccccccccc	0xcccccccccccccccc
+REF_RSV 0 base=0 size=0x1000 flags=0 nid=0xffffffff
+REF_RSV 1 base=0x1000 size=0x97000 flags=0 nid=0
+REF_RSV 2 base=0x98000 size=0x7000 flags=0x20 nid=0
+REF_RSV 3 base=0x9f000 size=0x61000 flags=0 nid=0
+REF_RSV 4 base=0x1000000 size=0x2952000 flags=0x20 nid=0
+REF_RSV 5 base=0x7da00000 size=0x235000 flags=0x20 nid=0
+REF_RSV 6 base=0x7dc80000 size=0x35000 flags=0x20 nid=0
+REF_RSV 7 base=0x7dd00000 size=0x35000 flags=0x20 nid=0
+REF_RSV 8 base=0x7dd80000 size=0x35000 flags=0x20 nid=0
+REF_RSV 9 base=0x7de00000 size=0x2000000 flags=0x20 nid=0
+REF_RSV 10 base=0x7fece000 size=0x102000 flags=0x20 nid=0
+REF_RSV 11 base=0x7ffd07c0 size=0x408 flags=0x20 nid=0
+REF_RSV 12 base=0x7ffd0c00 size=0x4400 flags=0x20 nid=0
+REF_RSV 13 base=0x7ffd5140 size=0x188 flags=0x20 nid=0
+REF_RSV 14 base=0x7ffd5300 size=0x60 flags=0x20 nid=0
+REF_RSV 15 base=0x7ffd5380 size=0x188 flags=0x20 nid=0
+REF_RSV 16 base=0x7ffd5540 size=0x208 flags=0x20 nid=0
+REF_RSV 17 base=0x7ffd5780 size=0x150 flags=0x20 nid=0
+REF_RSV 18 base=0x7ffd5900 size=0x20 flags=0x20 nid=0
+REF_RSV 19 base=0x7ffd5940 size=0x10 flags=0x20 nid=0
+REF_RSV 20 base=0x7ffd5980 size=0x8 flags=0x20 nid=0
+REF_RSV 21 base=0x7ffd59c0 size=0x8 flags=0x20 nid=0
+REF_RSV 22 base=0x7ffd5a00 size=0x1f flags=0x20 nid=0
+REF_RSV 23 base=0x7ffd5a40 size=0x1f flags=0x20 nid=0
+REF_RSV 24 base=0x7ffd5a80 size=0x53a0 flags=0x20 nid=0
+REF_RSV 25 base=0x7ffdae40 size=0x20 flags=0x20 nid=0
+REF_RSV 26 base=0x7ffdae80 size=0x68 flags=0x20 nid=0
+REF_RSV 27 base=0x7ffdaf00 size=0x68 flags=0x20 nid=0
+REF_RSV 28 base=0x7ffdaf80 size=0x68 flags=0x20 nid=0
+REF_RSV 29 base=0x7ffdb000 size=0x68 flags=0x20 nid=0
+REF_RSV 30 base=0x7ffdb080 size=0x68 flags=0x20 nid=0
+REF_RSV 31 base=0x7ffdb100 size=0x68 flags=0x20 nid=0
+REF_RSV 32 base=0x7ffdb180 size=0x68 flags=0x20 nid=0
+REF_RSV 33 base=0x7ffdb200 size=0x68 flags=0x20 nid=0
+REF_RSV 34 base=0x7ffdb280 size=0x68 flags=0x20 nid=0
+REF_RSV 35 base=0x7ffdb300 size=0x2cb flags=0x20 nid=0
+REF_RSV 36 base=0x7ffdb600 size=0x49 flags=0x20 nid=0
+REF_RSV 37 base=0x7ffdb680 size=0x3980 flags=0x20 nid=0
+REF_RSV 38 base=0x7ffe0000 size=0x245c flags=0 nid=0xffffffff
+REF_NR_PAGES=0x7b240 MEM_TOTAL=0x7ff7d000 RSV_TOTAL=0x4e387a6 MCNT=2 RCNT=39
+[Inferior 1 (process 1) killed]

@@ -1,0 +1,46 @@
+{
+  "result": "MATCHED-DIRECT-MAP-CHAIN-PASS__GEOMETRY-OPEN",
+  "candidate_image_sha256": "89325f19df4a4e5a5e77710f0eaf8618b337ea491963753e2fd1b7f6991ba8c4",
+  "probe_logs": {
+    "reference": "reference-gdb-final3.log",
+    "candidate": "candidate-gdb-final3.log"
+  },
+  "reference": {
+    "cr3": "0x2e30000",
+    "pgd_273": "0x3942067",
+    "pud_physical": "0x3942000",
+    "pud_0": "0x3943067",
+    "pud_1": "0x3945067",
+    "pmd_physical": "0x3943000",
+    "pmd_0": "0x3944067",
+    "pmd_1": "0x80000000002001e3",
+    "nr_pages": "0x7b240",
+    "reserved_count": 39,
+    "reserved_total": "0x4e387a6"
+  },
+  "candidate": {
+    "cr3": "0x1be000",
+    "pgd_273": "0x1516067",
+    "pud_physical": "0x1516000",
+    "pud_0": "0x1517067",
+    "pud_1": "0x1519067",
+    "pmd_physical": "0x1517000",
+    "pmd_0": "0x1518067",
+    "pmd_1": "0x80000000002001e3",
+    "nr_pages": "0x7d722",
+    "reserved_count": 38,
+    "reserved_total": "0x295c7a6",
+    "identity_alias_match": true
+  },
+  "matched": [
+    "PGD[273] -> PUD -> PMD -> 4 KiB ISA PTE chain shape",
+    "2 MiB PMD leaf flags and subsequent huge-page entries",
+    "candidate direct-map high alias reads the same bytes as its identity mapping"
+  ],
+  "open": [
+    "NPROC remains DIFF-FAIL at 2048 MiB: candidate CUR/MAX 8028 versus reference 7881; RC=0, BADRC=-22, NULLRC=-14 match",
+    "whole reservation count/total and image-specific allocation geometry remain different and are not tuned",
+    "KASLR memory randomization and a live post-bootmem alloc_low_pages caller remain unverified",
+    "the first final3 matrix failed on a truncated flag512 capture; the exact flag512 retry is DIFF-PASS, and clean matrix retry 75ca6d965ab5 passed 20/20 with every boot on attempt 1"
+  ]
+}
