@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/qemu-logs-hpet-resource-matrix3/mxb-hpet-resource-producer-20270102-matrix3-flag4096-20270101T195459Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

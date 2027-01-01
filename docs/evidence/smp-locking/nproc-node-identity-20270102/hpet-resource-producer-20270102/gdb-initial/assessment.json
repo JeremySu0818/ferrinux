@@ -1,0 +1,28 @@
+{
+  "result": "intentional-gdb-kill-not-a-boot-pass",
+  "jobs": ["49e9f6afd4de", "6e09a8e89147"],
+  "exit": 4,
+  "reason": "GDB killed each paused guest at the requested late-initcall breakpoint. The serial logs end with QEMU: Terminated via GDBstub and have no NPROC completion marker.",
+  "candidate_observation": {
+    "record_physical": "0x7ffdb600",
+    "rid": "0x115",
+    "root_rid": "0x1",
+    "start": "0xfed00000",
+    "end": "0xfed003ff",
+    "flags": "0x200",
+    "parent_rid": "0x1",
+    "sibling_rid": "0x107",
+    "child_rid": "0x22",
+    "name": "HPET 0",
+    "reservation": {"base": "0x7ffdb600", "size": "0x49", "flags": "0x20", "nid": 0}
+  },
+  "reference_script_issue": "The first reference script subtracted 0xffff880000000000 instead of the pinned direct-map base 0xffff888000000000, so its physical-address reservation match was incorrect. The reference probe is being rerun with the corrected base and captured output.",
+  "inputs": {
+    "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "candidate_kernel_sha256": "9298ab6c4c3d3baab271fb631a8816751a8ae8db03716ab8059446bc9773a541",
+    "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+    "qemu": "11.1.4",
+    "memory_mib": 2048,
+    "smp": 4
+  }
+}

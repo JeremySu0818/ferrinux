@@ -1,0 +1,9 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1036330
+RUST_HPET rec=0x7ffdb600 rid=0x115 root=0x1 start=0xfed00000 end=0xfed003ff flags=0x200 parent=0x1 sibling=0x107 child=0x22 name=HPET 0
+RUST_RSV index=35 base=0x7ffdb600 size=0x49 offset=0 flags=0x20 nid=0
+RUST_CHILD rid=0x22 name=
+RUST_SIBLING rid=0x107
+RUST_MEMBLOCK cnt=38 total=0x29567a6 regions=0x133b720
+[Inferior 1 (process 1) killed]

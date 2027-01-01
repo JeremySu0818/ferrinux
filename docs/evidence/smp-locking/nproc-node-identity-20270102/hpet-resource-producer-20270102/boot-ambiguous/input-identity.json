@@ -1,0 +1,25 @@
+{
+  "result": "harness-configuration-error-not-a-kernel-regression",
+  "jobs": ["bb599fbbe505", "e7973d2aa113"],
+  "reason": "The run_kernel default marker was FERRINUX-INIT, but the shared probe emits NPROC:done. Both guests reached NPROC:done and powered down; the harness therefore returned AMBIGUOUS.",
+  "reference": {
+    "kernel": "/home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage",
+    "sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "qemu_exit": 0,
+    "nproc": {"CUR": 7881, "MAX": 7881, "RC": 0, "BADRC": -22, "NULLRC": -14}
+  },
+  "candidate": {
+    "kernel": "/home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+    "sha256": "9298ab6c4c3d3baab271fb631a8816751a8ae8db03716ab8059446bc9773a541",
+    "qemu_exit": 99,
+    "nproc": {"CUR": 8028, "MAX": 8028, "RC": 0, "BADRC": -22, "NULLRC": -14}
+  },
+  "initramfs": "/tmp/opencode/nproc-probe-initramfs.cpio.gz",
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "qemu": "11.1.4",
+  "machine": "q35",
+  "cpu": "qemu64",
+  "memory_mib": 2048,
+  "smp": 4,
+  "append": "console=ttyS0 panic=-1 nokaslr"
+}

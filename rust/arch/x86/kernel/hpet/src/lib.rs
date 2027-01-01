@@ -47,6 +47,9 @@ use clocksource::{CONFIG_HZ, NSEC_PER_SEC};
 /// the rtc_cmos era (F.14a).
 pub mod rtc_emul;
 
+/// The ACPI HPET firmware resource producer (`acpi/boot.c`).
+pub mod firmware_resource;
+
 /// `HPET_MMAP_SIZE` (asm/hpet.h:12).
 pub const HPET_MMAP_SIZE: u32 = 1024;
 

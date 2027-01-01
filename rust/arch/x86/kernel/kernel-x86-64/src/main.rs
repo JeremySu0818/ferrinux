@@ -1796,6 +1796,13 @@ impl F15bState {
 
 static mut F15B_STATE: F15bState = F15bState::new();
 
+/// `hpet_res` and its resource-tree handle.  The pointer is published only
+/// after the memblock extent and its inline name have been initialized.  The
+/// extent remains reserved for the rest of early boot; the RID is attached at
+/// the late initcall, when the other external resource arrays are live.
+static mut F15B_HPET_RES: *mut resource::ResourceRec = core::ptr::null_mut();
+static mut F15B_HPET_RES_RID: resource::Rid = resource::NIL;
+
 /// Return the live x86 ACPI interrupt model, rejecting inconsistent
 /// LAPIC/IO-APIC state instead of silently selecting a mapping strategy.
 fn f15b_irq_model() -> F15bIrqModel {
@@ -1991,7 +1998,12 @@ fn f15_early_acpi_process_madt() -> bool {
 /// `acpi_parse_hpet` (:897 ⇒ golden "HPET id" — the print MOVED
 /// from the post-clocksource-switch replay position) → BGRT/SPCR
 /// absence gates.
-fn f15b_acpi_boot_init(zp: usize) {
+fn f15b_acpi_boot_init(
+    zp: usize,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
     // Cmdline refusals at the FIRST CONSUMER point: C's
     // `ioapic_is_disabled`/`acpi_noirq` gates (boot.c:1205-1216)
     // skip the IOAPIC passes (with a pr_info this era does not
@@ -2115,7 +2127,7 @@ fn f15b_acpi_boot_init(zp: usize) {
         }
         st.irq_model = F15bIrqModel::Pic;
         unsafe { (*core::ptr::addr_of_mut!(F16E_STATE)).smp_found_config = false };
-        f15b_hpet_and_tail(&root, st);
+        f15b_hpet_and_tail(&root, st, memory, reserved, current_limit);
         return;
     }
 
@@ -2267,7 +2279,7 @@ fn f15b_acpi_boot_init(zp: usize) {
         record_err(|co| co.bytes(b"ACPI: No IOAPIC entries present"));
         st.irq_model = F15bIrqModel::Pic;
         record(|co| co.bytes(b"ACPI: Using ACPI for processor (LAPIC) configuration information"));
-        f15b_hpet_and_tail(&root, st);
+        f15b_hpet_and_tail(&root, st, memory, reserved, current_limit);
         return;
     }
     if tables.nr_ioapics == 0 {
@@ -2556,13 +2568,31 @@ fn f15b_acpi_boot_init(zp: usize) {
         panic_model_f15b(b"using-acpi", 0);
     }
 
-    f15b_hpet_and_tail(&root, st);
+    f15b_hpet_and_tail(&root, st, memory, reserved, current_limit);
+}
+
+/// Fail-loud model of `__memblock_alloc_or_panic` for `acpi_parse_hpet`.
+/// The HPET address and block id have already been published at this point,
+/// just as they are before the allocating call in Linux.
+fn f15b_hpet_alloc_fail() -> ! {
+    record_emerg(|co| {
+        co.bytes(b"acpi_parse_hpet: Failed to allocate ");
+        co.hash018llx(x86_hpet::firmware_resource::HPET_RESOURCE_BYTES);
+        co.bytes(b" bytes");
+    });
+    halt_forever()
 }
 
 /// The FADT/HPET tail shared by the normal MADT path and the missing-MADT
 /// late-MPS-disable path.  Keeping this tail independent lets the missing
 /// path continue without inventing an IOAPIC or processor topology.
-fn f15b_hpet_and_tail(root: &AcpiRoot, st: &mut F15bState) {
+fn f15b_hpet_and_tail(
+    root: &AcpiRoot,
+    st: &mut F15bState,
+    memory: &memblock::RegionList,
+    reserved: &mut memblock::RegionList,
+    current_limit: u64,
+) {
     // `acpi_table_parse(ACPI_SIG_HPET, acpi_parse_hpet)` (boot.c:897).
     // Table layout (actbl1.h:2121): id u32 @36, GAS @40 (space_id
     // @40, address u64 @44), sequence u8 @52.
@@ -2582,7 +2612,8 @@ fn f15b_hpet_and_tail(root: &AcpiRoot, st: &mut F15bState) {
     }
     let hpet_id = unsafe { rd32(hpet + 36) };
     let hpet_addr = unsafe { rd64(hpet + 44) };
-    st.hpet_blockid = u32::from(unsafe { rd8(hpet + 52) });
+    let hpet_sequence = unsafe { rd8(hpet + 52) };
+    st.hpet_blockid = u32::from(hpet_sequence);
     if hpet_addr == 0 {
         // The broken-BIOS legs (boot.c:912-933): 0x0 and
         // 0xfed0000000000000 (`hpet=force` family) — pr_warn models
@@ -2592,13 +2623,49 @@ fn f15b_hpet_and_tail(root: &AcpiRoot, st: &mut F15bState) {
     if hpet_addr == 0xfed0_0000_0000_0000 {
         panic_model_f15b(b"hpet-bogus", u64::from(hpet_id));
     }
-    st.hpet_address = hpet_addr; // asm/hpet.h (hpet_res insertion is the late-era's, boot.c:943-951)
+    st.hpet_address = hpet_addr; // asm/hpet.h; hpet_res is inserted by the late initcall.
     record(|co| {
         co.bytes(b"ACPI: HPET id: ");
         co.hashlx(u64::from(hpet_id));
         co.bytes(b" base: ");
         co.hashlx(hpet_addr);
     });
+
+    // `memblock_alloc_or_panic(sizeof(*hpet_res) + 9, SMP_CACHE_BYTES)`
+    // (boot.c:941-943).  This allocation precedes the later IOAPIC and E820
+    // resource arrays in setup_arch and must remain a real reserved extent.
+    let address = f_memblock_alloc_range(
+        memory,
+        reserved,
+        x86_hpet::firmware_resource::HPET_RESOURCE_BYTES,
+        memblock::alloc::SMP_CACHE_BYTES,
+        0,
+        current_limit,
+    );
+    if address == 0 {
+        f15b_hpet_alloc_fail();
+    }
+    let record_ptr = address as *mut resource::ResourceRec;
+    let name_ptr = (address + core::mem::size_of::<resource::ResourceRec>() as u64)
+        as *mut [u8; x86_hpet::firmware_resource::HPET_RESOURCE_NAME_SIZE];
+    // SAFETY: the allocator returned an exclusive, identity-mapped 73-byte
+    // extent aligned to SMP_CACHE_BYTES.  Its first 64 bytes hold one fresh
+    // ResourceRec and the following nine bytes hold the inline C name.  The
+    // reservation remains live for the resource tree's entire lifetime.
+    unsafe {
+        core::ptr::write_bytes(
+            address as *mut u8,
+            0,
+            x86_hpet::firmware_resource::HPET_RESOURCE_BYTES as usize,
+        );
+        x86_hpet::firmware_resource::initialize_live(
+            &mut *record_ptr,
+            &mut *name_ptr,
+            hpet_addr,
+            hpet_sequence,
+        );
+        core::ptr::addr_of_mut!(F15B_HPET_RES).write(record_ptr);
+    }
 
     // BGRT (`acpi_parse_bgrt`, gated by CONFIG_ACPI_BGRT — enabled
     // in the reference config, golden shows no BGRT line because the
@@ -4488,6 +4555,92 @@ fn f_ioapic_insert_resources_late() {
         },
         Err(_) => panic_model_l4_initcall_window(),
     }
+}
+
+/// The payload-only resource-layout failure boundary for the HPET late
+/// initcall.  A resource conflict is not an error here: it is returned by
+/// `insert_resource` exactly as in Linux.
+fn f15b_hpet_resource_layout_error() -> ! {
+    record(|co| {
+        co.bytes(b"FERRINUX-PANIC-MODEL: hpet resource late initcall out of model\n");
+    });
+    halt_forever()
+}
+
+/// `hpet_insert_resource` (arch/x86/kernel/acpi/boot.c:960-968), registered
+/// as the payload's level-7 initcall below.  The memblock record was produced
+/// by `acpi_parse_hpet`; attach that same record to the live tree only now,
+/// then insert it without copying or freeing it.
+#[no_mangle]
+fn f_hpet_insert_resource() -> i32 {
+    let record_ptr = unsafe { *core::ptr::addr_of!(F15B_HPET_RES) };
+    if record_ptr.is_null() {
+        // C's `if (!hpet_res) return 1` leg.
+        return 1;
+    }
+
+    f9_ensure_resource_roots();
+    let e820_nr = unsafe { *core::ptr::addr_of!(F_E820_RES_NR) } as usize;
+    let ioapic_nr = unsafe { *core::ptr::addr_of!(F_IOAPIC_RES_NR) } as usize;
+    let standard_base = match resource::standard_io::external_base(e820_nr, ioapic_nr) {
+        Ok(base) => base,
+        Err(_) => f15b_hpet_resource_layout_error(),
+    };
+    let base = match standard_base
+        .checked_add(resource::standard_io::STANDARD_IO_COUNT as resource::Rid)
+    {
+        Some(base) if base != resource::NIL => base,
+        _ => f15b_hpet_resource_layout_error(),
+    };
+    if unsafe { *core::ptr::addr_of!(F_STANDARD_IO_RES_BASE) } != standard_base {
+        f15b_hpet_resource_layout_error();
+    }
+
+    // SAFETY: the late initcall owner serializes the resource tree and all
+    // external arrays.  Validate the exact existing layout before attaching
+    // the fourth and final caller-owned region.
+    let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+    if !tree.has_external_region(resource::EXTERNAL_RID_BASE, e820_nr)
+        || !tree.has_external_region(standard_base, resource::standard_io::STANDARD_IO_COUNT)
+    {
+        f15b_hpet_resource_layout_error();
+    }
+    if ioapic_nr != 0 {
+        let e820_rid = match resource::Rid::try_from(e820_nr) {
+            Ok(rid) => rid,
+            Err(_) => f15b_hpet_resource_layout_error(),
+        };
+        let ioapic_base = match resource::EXTERNAL_RID_BASE.checked_add(e820_rid) {
+            Some(base) => base,
+            None => f15b_hpet_resource_layout_error(),
+        };
+        if !tree.has_external_region(ioapic_base, ioapic_nr) {
+            f15b_hpet_resource_layout_error();
+        }
+    }
+
+    let mut rid = unsafe { *core::ptr::addr_of!(F15B_HPET_RES_RID) };
+    if rid == resource::NIL {
+        // SAFETY: F15B_HPET_RES denotes the initialized 64-byte record from
+        // the reserved 73-byte extent.  It has no other mutable accessor
+        // until this attachment publishes it as the live tree object.
+        let records = unsafe { core::slice::from_raw_parts_mut(record_ptr, 1) };
+        if !tree.slots.attach_external_at(records, base) {
+            f15b_hpet_resource_layout_error();
+        }
+        rid = base;
+        unsafe { core::ptr::addr_of_mut!(F15B_HPET_RES_RID).write(rid) };
+    } else if rid != base || !tree.has_external_region(rid, 1) {
+        // A repeated late call must reuse the original object, not attach a
+        // second region or silently substitute a different record.
+        f15b_hpet_resource_layout_error();
+    }
+
+    let root = tree.iomem_root;
+    if root == resource::NIL {
+        f15b_hpet_resource_layout_error();
+    }
+    x86_hpet::firmware_resource::insert_resource(tree, root, Some(rid))
 }
 
 /// Run the deferred E820 resource walk over the same live array and roots.
@@ -25308,6 +25461,18 @@ core::arch::global_asm!(
     "#
 );
 
+// `hpet_insert_resource` is a late_initcall in the pinned table
+// (`__initcall...hpet_insert_resource7`), before print_ipi_mode and the other
+// modeled late-initcall output.  Keep a real PREL32 cell so the engine, not a
+// direct boot-window call, performs the insertion.
+core::arch::global_asm!(
+    r#"
+    .section ".initcall7.init", "a"
+    .balign 4
+    .long f_hpet_insert_resource - .
+    "#
+);
+
 /// The REAL `clocksource_done_booting` (kernel/time/clocksource.c
 /// :1187-1201) as the fs_initcall the ENGINE calls: the body is the
 /// F.6a framework transition (`done_booting` + the first real
@@ -25468,6 +25633,8 @@ fn f5_initcall_name(f: init::InitcallFn) -> Option<&'static str> {
         Some("kobject_uevent_init")
     } else if f as *const () == f5_pnp_init as *const () {
         Some("pnp_init")
+    } else if f as *const () == f_hpet_insert_resource as *const () {
+        Some("hpet_insert_resource")
     } else {
         None
     }
@@ -27380,7 +27547,7 @@ fn f5_run_postcore_initcalls(_zp: usize) {
         || got3 != want3
         || levels03[2].len() != 4
         || levels03[0].len() + levels03[1].len() + levels03[3].len() != 0
-        || cells != 7
+        || cells != 8
         || rep.calls + rep.blacklisted != 4
         || rep.failed != 0
         || rep.irq_imbalance != 0
@@ -27436,6 +27603,19 @@ fn model_tty_class_live() -> bool {
 /// position in [`f5_run_postcore_initcalls`], per that header).
 #[inline(never)]
 fn f5_run_initcalls(_zp: usize) {
+    f5_run_initcall_walk(false);
+}
+
+/// Run the deferred device/late portion at the payload's late-initcall
+/// window.  Level 6 is empty in this payload; level 7 contains the real HPET
+/// insertion cell and must not run in the earlier level-4/5 window.
+#[inline(never)]
+fn f5_run_late_initcalls(_zp: usize) {
+    f5_run_initcall_walk(true);
+}
+
+#[inline(never)]
+fn f5_run_initcall_walk(late: bool) {
     let bl = f5_blacklist_view();
     let name_of = f5_initcall_name;
     let irqs_enabled = f7c_irqs_enabled;
@@ -27510,10 +27690,23 @@ fn f5_run_initcalls(_zp: usize) {
     // SAFETY: aligned i32 read; the level-4 span-shape gate below
     // bounds it.
     let sgot = unsafe { *s0 };
+    let (got7, want7) = if levels47[3].len() == 1 {
+        let cell = core::ptr::addr_of!(__initcall7_start);
+        // SAFETY: the level-7 span-shape gate below bounds this cell.
+        (
+            unsafe { *cell },
+            init::initcall_to_entry(cell, f_hpet_insert_resource),
+        )
+    } else {
+        (0, 1)
+    };
 
     let mut rep = init::EngineReport::default();
     for (k, table) in levels47.iter().enumerate() {
-        init::do_initcall_level(k + 4, table, &env, &parse_params, &on_warn, &mut rep);
+        let level = k + 4;
+        if (late && level == 7) || (!late && level < 7) {
+            init::do_initcall_level(level, table, &env, &parse_params, &on_warn, &mut rep);
+        }
     }
 
     // Boot-verification gates: the fs section holds EXACTLY the two
@@ -27551,21 +27744,34 @@ fn f5_run_initcalls(_zp: usize) {
         model.bus_is_registered(&F11_PNP_BUS)
     };
 
-    if got0 != want0
-        || got1 != want1
-        || sgot != swant
-        || levels47[1].len() != 2
-        || levels47[0].len() != 1
-        || levels47[2].len() + levels47[3].len() != 0
-        || cells != 7
-        || early_rep.calls != 0
-        || early_rep.blacklisted != 0
-        || rep.calls + rep.blacklisted != 3
-        || rep.failed != 0
-        || rep.irq_imbalance != 0
-        || rep.preempt_imbalance != 0
-        || !l4_pnp_live
-    {
+    let table_ok = got0 == want0
+        && got1 == want1
+        && sgot == swant
+        && got7 == want7
+        && levels47[1].len() == 2
+        && levels47[0].len() == 1
+        && levels47[2].len() == 0
+        && levels47[3].len() == 1
+        && cells == 8
+        && l4_pnp_live;
+    let run_ok = if late {
+        // hpet_insert_resource may legitimately return 1 (no resource) or
+        // -EBUSY (a resource conflict).  The C level walk ignores that return;
+        // only engine imbalance and table/call-shape failures are fatal here.
+        early_rep.calls == 0
+            && early_rep.blacklisted == 0
+            && rep.calls + rep.blacklisted == 1
+            && rep.irq_imbalance == 0
+            && rep.preempt_imbalance == 0
+    } else {
+        early_rep.calls == 0
+            && early_rep.blacklisted == 0
+            && rep.calls + rep.blacklisted == 3
+            && rep.failed == 0
+            && rep.irq_imbalance == 0
+            && rep.preempt_imbalance == 0
+    };
+    if !table_ok || !run_ok {
         panic_model_initcall(
             b"table-endstate",
             (cells as u64) << 32
@@ -38994,7 +39200,7 @@ fn mb5c_memory_accounting(zp: usize) {
         // the clocksource+zone cluster below; the F.7b IOAPIC model
         // rides this era, and every F7B_TABLES consumer (mb24
         // gsi_top, the vector eras, mb33 topology) runs later.
-        f15b_acpi_boot_init(zp);
+        f15b_acpi_boot_init(zp, &*memory, &mut *reserved, (*resize_state).current_limit);
         // setup.c:1242: the platform late MPS pass runs after ACPI and
         // before the last APIC mapping/topology consumers.  Its guards
         // preserve the normal ACPI+IO-APIC early return.
@@ -42089,6 +42295,11 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // F.25c: the net protocol-family cluster (golden L356-L364)
     // after the i2c SPD probe.
     f25c_net_families();
+
+    // The real level-7 hpet_insert_resource cell precedes the first modeled
+    // late-initcall output (print_ipi_mode) in the pinned table.  Run that
+    // cell through the initcall engine before the existing tail cluster.
+    f5_run_late_initcalls(zp);
 
     // F.26a: the tail-initcall cluster (golden L366-L380) after
     // the net-family cluster.

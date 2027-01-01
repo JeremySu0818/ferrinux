@@ -44,6 +44,7 @@ separately. A matching message alone never closes an obligation.
 - [f13-acpi-runtime](obligations/1067-f13-acpi-runtime.md) · 1067–1153
 - [f14-rtc](obligations/1154-f14-rtc.md) · 1154–1205
 - [f15-acpi-tables](obligations/1206-f15-acpi-tables.md) · 1206–1271
+- [hpet-firmware-resource](obligations/live-hpet-firmware-resource.md) · real 73-byte memblock record, inline name/range/flags and level-7 late insertion implemented with host, matched-boot, live differential, and clean 20/20 matrix evidence; NPROC/broken-HPET/geometry gates stay open
 - [f16-boot-features](obligations/1272-f16-boot-features.md) · 1272–1350
 - [f16d-pm-pci-memory](obligations/1351-f16d-pm-pci-memory.md) · 1351–1419
 - [f17-percpu-accounting](obligations/1420-f17-percpu-accounting.md) · 1420–1469

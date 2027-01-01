@@ -13,3 +13,4 @@ bench = false
 [dependencies]
 clockevents = { path = "../../../../kernel/time/clockevents" }
 clocksource = { path = "../../../../kernel/time/clocksource" }
+resource = { path = "../../../../kernel/resource" }

@@ -1,0 +1,11 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0xffffffff835eb5e0
+[Switching to thread 3 (Thread 1.3)]
+REF_HPET rec=0xffff88807ffdb600 phys=0x7ffdb600 start=0xfed00000 end=0xfed003ff flags=0x200 parent=0xffffffff82e53bc0 sibling=0xffff88807ffdb4c0 child=0xffff888003d98b80 name=HPET 0
+REF_ROOT addr=0xffffffff82e53bc0 child=0xffff88807ffdb300
+REF_CHILD ptr=0xffff888003d98b80 name=PNP0103:00
+REF_SIBLING ptr=0xffff88807ffdb4c0 name=Reserved
+REF_RSV index=36 base=0x7ffdb600 size=0x49 offset=0 flags=0x20 nid=0
+REF_MEMBLOCK cnt=39 total=0x4e387a6 regions=0xffffffff836b0840
+[Inferior 1 (process 1) killed]

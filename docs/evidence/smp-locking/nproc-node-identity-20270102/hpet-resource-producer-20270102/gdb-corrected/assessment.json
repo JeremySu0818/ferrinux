@@ -1,0 +1,42 @@
+{
+  "result": "intentional-gdb-kill-with-matched-record-and-reservation",
+  "jobs": ["78998437321b", "36d12a2ac10a"],
+  "exit": 4,
+  "reference": {
+    "record_physical": "0x7ffdb600",
+    "start": "0xfed00000",
+    "end": "0xfed003ff",
+    "flags": "0x200",
+    "name": "HPET 0",
+    "parent": "iomem_resource",
+    "child_name": "PNP0103:00",
+    "sibling_name": "Reserved",
+    "reservation": {"index": 36, "base": "0x7ffdb600", "size": "0x49", "flags": "0x20", "nid": 0},
+    "reserved_count": 39,
+    "reserved_total": "0x4e387a6"
+  },
+  "candidate": {
+    "record_physical": "0x7ffdb600",
+    "rid": "0x115",
+    "root_rid": "0x1",
+    "start": "0xfed00000",
+    "end": "0xfed003ff",
+    "flags": "0x200",
+    "parent_rid": "0x1",
+    "sibling_rid": "0x107",
+    "child_rid": "0x22",
+    "name": "HPET 0",
+    "reservation": {"index": 35, "base": "0x7ffdb600", "size": "0x49", "flags": "0x20", "nid": 0},
+    "reserved_count": 38,
+    "reserved_total": "0x29567a6"
+  },
+  "match": "The HPET record's physical allocation, size, range, flags, name, and parent/root relationship match. The candidate child-name probe used the wrong inline metadata offset and is being corrected; it is not a kernel mismatch.",
+  "inputs": {
+    "reference_kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "candidate_kernel_sha256": "9298ab6c4c3d3baab271fb631a8816751a8ae8db03716ab8059446bc9773a541",
+    "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+    "qemu": "11.1.4",
+    "memory_mib": 2048,
+    "smp": 4
+  }
+}

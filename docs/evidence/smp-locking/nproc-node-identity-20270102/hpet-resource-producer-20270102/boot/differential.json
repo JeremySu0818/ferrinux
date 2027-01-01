@@ -1,0 +1,26 @@
+{
+  "result": "BOOT-PASS-NPROC-DIFF-FAIL",
+  "jobs": ["df1cbe50869a", "173aeef8dd4d"],
+  "marker": "NPROC:done",
+  "qemu": "11.1.4",
+  "reference": {
+    "kernel_sha256": "eed554fa034c71e6d6e932553676182fc4643ba3916d83d84e487cfc1094e78d",
+    "qemu_exit": 0,
+    "CUR": 7881,
+    "MAX": 7881,
+    "RC": 0,
+    "BADRC": -22,
+    "NULLRC": -14
+  },
+  "candidate": {
+    "kernel_sha256": "9298ab6c4c3d3baab271fb631a8816751a8ae8db03716ab8059446bc9773a541",
+    "qemu_exit": 99,
+    "CUR": 8028,
+    "MAX": 8028,
+    "RC": 0,
+    "BADRC": -22,
+    "NULLRC": -14
+  },
+  "initramfs_sha256": "d4afddfef09b712dee1de5b8502c847d850609326bb13ae94facf4c1bedb5e61",
+  "note": "Both guests completed the probe and powered down. NPROC remains the pre-existing DIFF-FAIL. No HPET resource-tree or memblock observation is claimed from this boot log alone."
+}
