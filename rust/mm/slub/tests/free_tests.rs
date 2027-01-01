@@ -235,7 +235,7 @@ fn take_from_slab(
 
 /// The main-sheaf setup: allocate a pool sheaf (capacity 4) + set
 /// percpu[0].main + the barn allocated. Returns the sheaf id.
-fn setup_main(state: &mut SlubState, cache_id: u32) -> u32 {
+fn setup_main(state: &mut SlubState, cache_id: u32) -> u64 {
     let id = state.sheaf_pool.alloc(cache_id, 4).unwrap();
     state.cache_sheaves[cache_id as usize].percpu[0].main = id;
     state.barns[cache_id as usize].allocated = true;
@@ -1075,8 +1075,8 @@ fn sf6_replace_full_try_flush() {
 fn sf7_barn_replace_full() {
     let mut barn = Barn::new();
     // Success: the empty take + the full push (the LIFO).
-    let f1 = 100u32;
-    let e1 = 200u32;
+    let f1 = 100u64;
+    let e1 = 200u64;
     barn.put_full_sheaf(f1).unwrap();
     barn.put_empty_sheaf(e1).unwrap();
     assert_eq!(
@@ -1087,7 +1087,7 @@ fn sf7_barn_replace_full() {
     assert_eq!(barn.nr_empty(), 0);
     // The LIFO: the last full (101) = the head (the take via
     //  replace_empty).
-    let empty_back = 300u32;
+    let empty_back = 300u64;
     assert_eq!(
         barn.replace_empty_sheaf(empty_back, true).unwrap(),
         Some(101)

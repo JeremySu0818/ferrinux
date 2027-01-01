@@ -1,0 +1,17 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x1052a00
+Breakpoint 2 at 0x104ac00
+Breakpoint 3 at 0x10c8820
+Breakpoint 4 at 0x10c0130
+Breakpoint 5 at 0x10b44f0
+MB5C_ENTER_4096
+#0  0x0000000001052a00 in ferrinux_x86_64::mb5c_memory_accounting ()
+#1  0x00000000010f9825 in rust_main ()
+#2  0x0000000001000269 in fill_stack ()
+PAYLOAD_ALLOC_4096 size=0x20 align=0x8 reserved=0 gfp=0xcc0 context=0x13c6b28 caller=0x116e66c
+#0  0x000000000104ac00 in ferrinux_x86_64::payload_percpu_alloc ()
+#1  0x000000000116e66c in slub::init_chain::do_kmem_cache_create_tail_transaction ()
+#2  0x00000000010796f0 in ferrinux_x86_64::mb5c_memory_accounting ()
+#3  0x00000000010f9825 in rust_main ()
+[Inferior 1 (process 1) exited with code 0143]

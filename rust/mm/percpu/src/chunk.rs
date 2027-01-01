@@ -357,6 +357,29 @@ pub unsafe fn relocate_chunk(
     }
 }
 
+/// Move a chunk to the front or tail of one slot, preserving the reserved
+/// chunk's unlisted invariant.  This is the pinned `__pcpu_chunk_move`
+/// primitive used by failed-fit sidelining.
+///
+/// # Safety
+/// The chunk and all slot heads must be live, aligned, and exclusively owned.
+pub unsafe fn move_chunk(
+    chunk: *mut PcpuChunk,
+    lists: *mut ListHead,
+    nr_slots: u32,
+    slot: u32,
+    reserved_chunk: *mut PcpuChunk,
+    front: bool,
+) {
+    assert!(slot < nr_slots, "per-CPU chunk slot out of bounds");
+    if chunk == reserved_chunk {
+        return;
+    }
+    let entry = core::ptr::addr_of_mut!((*chunk).list);
+    let head = lists.add(slot as usize);
+    list_move(entry, head, !front);
+}
+
 /// Set a range of bits in a bitmap.  The safe slice boundary makes the range
 /// checked; raw payload callers form the slice only from their allocation.
 pub fn bitmap_set(map: &mut [u64], start: usize, bits: usize) {
@@ -429,7 +452,7 @@ fn bitmap_fill(map: &mut [u64], bits: usize) {
 
 const BLOCK_WORDS: usize = PCPU_BITMAP_BLOCK_BITS / BITS_PER_LONG;
 
-fn block_map(map: &[u64], index: usize) -> &[u64] {
+pub(crate) fn block_map(map: &[u64], index: usize) -> &[u64] {
     let start = index * BLOCK_WORDS;
     &map[start..start + BLOCK_WORDS]
 }
@@ -438,7 +461,7 @@ fn region_overlap(a: i32, b: i32, x: i32, y: i32) -> bool {
     a < y && x < b
 }
 
-fn update_empty_pages(
+pub(crate) fn update_empty_pages(
     chunk: &mut PcpuChunk,
     nr: i32,
     reserved_chunk: *mut PcpuChunk,
@@ -509,7 +532,7 @@ fn next_md_free_region(blocks: &[BlockMd], bit_off: &mut i32, bits: &mut i32) {
 
 /// `pcpu_chunk_refresh_hint` (:745-764), including the pinned hint promotion
 /// and the metadata-driven free-region iteration order.
-fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool) {
+pub(crate) fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool) {
     let map_bits = chunk.nr_pages * PCPU_BITMAP_BLOCK_BITS as i32;
     let mut chunk_md = chunk.chunk_md;
     let mut bit_off = if !full_scan && chunk_md.scan_hint != 0 {
@@ -535,7 +558,7 @@ fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool
 /// `pcpu_block_update_hint_alloc` (:808-943), specialized to the first-chunk
 /// hiding operations.  It intentionally preserves the pinned approximate and
 /// sometimes stale hint fields rather than recomputing exact free extents.
-fn block_update_hint_alloc(
+pub(crate) fn block_update_hint_alloc(
     chunk: &mut PcpuChunk,
     alloc_map: &[u64],
     md_blocks: &mut [BlockMd],

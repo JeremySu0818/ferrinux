@@ -461,6 +461,7 @@ dependencies = [
  "buddy",
  "irq-work",
  "memblock",
+ "percpu",
  "rcu",
  "task",
  "workqueue",

@@ -66,11 +66,11 @@ pub const DEFER_QUEUE_CAP: usize = 64;
 struct DeferredQueueState {
     queue: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     len: usize,
-    sheaves: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
+    sheaves: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     slen: usize,
     // Detach once per delivery at the start of the sheaf leg, after objects.
     // On failure the remaining stack belongs to the next retry.
-    sheaf_batch: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
+    sheaf_batch: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
     batch_len: usize,
     sheaf_started: bool,
     /// The object batch detached for the current delivery.  Entries stay
@@ -253,7 +253,7 @@ impl DeferredWork {
     /// (slub.c:6296): prepend the sheaf; returns true iff the list
     /// was empty, which is the `irq_work_queue` condition. Fail-loud
     /// on overflow.
-    pub fn llist_add_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
+    pub fn llist_add_sheaf(&self, cache_id: u32, sheaf_id: u64) -> Result<bool, SlabError> {
         let _guard = self.guard();
         // SAFETY: `_guard` holds the queue lock for this access.
         let state = unsafe { &mut *self.state.get() };
@@ -341,7 +341,7 @@ impl DeferredWork {
     /// The elected consumer detaches the entire list on its first peek
     /// (slub.c:6552). Later arrivals stay on the active list for a new IRQ.
     /// A returned entry remains claimed until its successful hand-off.
-    pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u32)> {
+    pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u64)> {
         let _guard = self.guard();
         // SAFETY: the queue lock protects both stacks and the batch boundary.
         let state = unsafe { &mut *self.state.get() };
@@ -436,7 +436,7 @@ pub fn defer_rcu_sheaf_on_cpu(
     state: &SlubState,
     cpu: usize,
     cache_id: u32,
-    sheaf_id: u32,
+    sheaf_id: u64,
 ) -> Result<bool, SlabError> {
     require_cpu(cpu)?;
     state.deferred[cpu].llist_add_sheaf(cache_id, sheaf_id)
@@ -447,7 +447,7 @@ pub fn defer_rcu_sheaf_on_cpu(
 pub fn defer_rcu_sheaf(
     state: &mut SlubState,
     cache_id: u32,
-    sheaf_id: u32,
+    sheaf_id: u64,
 ) -> Result<bool, SlabError> {
     let cpu = state.current_cpu;
     defer_rcu_sheaf_on_cpu(state, cpu, cache_id, sheaf_id)
@@ -656,7 +656,7 @@ fn free_deferred_object(
 }
 
 /// Enqueue one detached sheaf through the production RCU operation.
-pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u32) -> Result<(), SlabError> {
+pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u64) -> Result<(), SlabError> {
     state.rcu().call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
 }
 
@@ -666,7 +666,7 @@ pub(crate) fn deliver_queued_sheaf(
     state: &mut SlubState,
     cpu: usize,
     cache_id: u32,
-    sheaf_id: u32,
+    sheaf_id: u64,
 ) -> Result<(), SlabError> {
     state
         .rcu_for_cpu(cpu)?

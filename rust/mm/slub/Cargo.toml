@@ -19,6 +19,7 @@ workqueue = { path = "../../kernel/workqueue" }
 # → alloc_pages → buddy); the cache init runs over the seeded buddy
 # model (the M-B.11d-d D21 handoff).
 buddy = { path = "../page_alloc" }
+percpu = { path = "../percpu" }
 
 [dev-dependencies]
 xarray = { path = "../../lib/xarray" }

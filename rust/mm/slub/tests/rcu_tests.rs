@@ -294,7 +294,7 @@ fn slot_sheaf_with_object(
     zonelist: &[usize],
     base_pfn: u64,
     min_partial: u32,
-) -> (u32, u32, u64) {
+) -> (u32, u64, u64) {
     seed_blocks(model, base_pfn, 1);
     let id = state.registry.insert(test_cache(0)).unwrap();
     state.registry.get_mut(id).unwrap().min_partial = min_partial;
@@ -847,7 +847,7 @@ fn rcu_pop_failure_preserves_queue() {
         .registry
         .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
         .unwrap();
-    let mut sheaves = [0u32; 32];
+    let mut sheaves = [0u64; 32];
     for slot in &mut sheaves[..31] {
         *slot = state.sheaf_pool.alloc(id, 4).unwrap();
         state.rcu.call_rcu(RcuKind::SheafNoBarn(*slot, id)).unwrap();
@@ -1019,8 +1019,8 @@ fn rcu_barrier_migrates_offline_inline_queue() {
 
 struct LinkedFixture {
     cache: u32,
-    source_sheaves: Vec<u32>,
-    old_sheaf: Option<u32>,
+    source_sheaves: Vec<u64>,
+    old_sheaf: Option<u64>,
     old_slab: Option<u64>,
     source_slab: u64,
 }
@@ -1144,7 +1144,7 @@ fn make_sheaf_source(
     model: &mut Model,
     cpu: usize,
     base: u64,
-) -> (u32, Vec<u32>, u64) {
+) -> (u32, Vec<u64>, u64) {
     seed_blocks(model, base, 1);
     let cache = state
         .registry

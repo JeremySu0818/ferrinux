@@ -112,7 +112,7 @@ fn setup_with_objects(
     model: &mut Model,
     base_pfn: u64,
     count: u32,
-) -> (u32, u32, Vec<u64>) {
+) -> (u32, u64, Vec<u64>) {
     seed(model, base_pfn);
     let zonelist = [ZONE_DMA];
     let a = state.registry.insert(test_cache("defer-a")).unwrap();
@@ -567,7 +567,7 @@ fn rcu_sheaves_and_objects_share_the_irq_work() {
 #[test]
 fn sheaf_queue_overflow_fails_loud() {
     let mut state = SlubState::new();
-    for i in 0..DEFER_QUEUE_CAP as u32 {
+    for i in 0..DEFER_QUEUE_CAP as u64 {
         defer_rcu_sheaf(&mut state, 0, i).unwrap();
     }
     assert_eq!(
@@ -1007,7 +1007,7 @@ fn shared_explicit_rcu_producers_are_atomic() {
     let mut model = seeded_model();
     let mut state = SlubState::new();
     let (a, _main, _objects) = setup_with_objects(&mut state, &mut model, 919, 0);
-    let ids: Vec<u32> = (0..32)
+    let ids: Vec<u64> = (0..32)
         .map(|_| state.sheaf_pool.alloc(a, 4).unwrap())
         .collect();
     let shared = Arc::new(SharedSlub::new(state, model));
@@ -1124,7 +1124,7 @@ fn sheaf_detach_excludes_arrivals_until_next_delivery() {
     assert!(!work.irq_work_queued());
 }
 
-fn setup_two_cpu_sheaves(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
+fn setup_two_cpu_sheaves(state: &mut SlubState, model: &mut Model) -> (u32, u64, u64, Vec<u64>) {
     let (a, main0, objects) = setup_with_objects(state, model, 930, 4);
     let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
     state.sheaf_pool.get_mut(main0).unwrap().objects[..2].copy_from_slice(&objects[..2]);
@@ -1289,7 +1289,7 @@ fn shared_empty_main_uses_existing_replacement() {
     assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 1);
 }
 
-fn setup_slow_free_fixture(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
+fn setup_slow_free_fixture(state: &mut SlubState, model: &mut Model) -> (u32, u64, u64, Vec<u64>) {
     let (a, main0, objects) = setup_with_objects(state, model, 940, 64);
     let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
     state.sheaf_pool.get_mut(main0).unwrap().objects[0] = objects[0];

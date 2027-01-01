@@ -431,7 +431,10 @@ impl<'a> SharedSlub<'a> {
             };
             let operation = (|| -> Result<Option<u64>, SlabError> {
                 let pcs = unsafe {
-                    &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+                    let percpu =
+                        core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
+                    let array = &*percpu;
+                    &*array.ptr(cpu)
                 };
                 let main = pcs.main;
                 if main == SHEAF_NONE {
@@ -829,7 +832,7 @@ impl<'a> SharedSlub<'a> {
         &self,
         cache_id: u32,
         cpu: usize,
-    ) -> Result<(u32, u32), SlabError> {
+    ) -> Result<(u64, u64), SlabError> {
         if cpu >= NR_POSSIBLE_CPUS {
             return Err(SlabError::CpuOutOfRange(cpu));
         }
@@ -845,7 +848,9 @@ impl<'a> SharedSlub<'a> {
         let guard = SharedSheafLockGuard::acquire(lock, cpu_state, cpu)
             .ok_or(SlabError::LocalLockContended)?;
         let pcs = unsafe {
-            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+            let percpu = core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
+            let array = &*percpu;
+            &*array.ptr(cpu)
         };
         let value = (pcs.main, pcs.spare);
         guard.unlock()?;
@@ -865,7 +870,9 @@ impl<'a> SharedSlub<'a> {
         let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
         let _ = registry.get(cache_id)?;
         let pcs = unsafe {
-            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
+            let percpu = core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
+            let array = &*percpu;
+            &*array.ptr(cpu)
         };
         let main = pcs.main;
         if main == SHEAF_BOOTSTRAP {
@@ -917,7 +924,7 @@ impl<'a> SharedSlub<'a> {
     }
 
     /// Queue a sheaf through the unchanged production defer operation.
-    pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
+    pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u64) -> Result<bool, SlabError> {
         let _guard = self.read_guard();
         // SAFETY: `_guard` excludes whole-state mutation; the queue's own
         // lock and atomic IRQ work protect the shared operation.
@@ -931,7 +938,7 @@ impl<'a> SharedSlub<'a> {
         &self,
         cpu: usize,
         cache_id: u32,
-        sheaf_id: u32,
+        sheaf_id: u64,
     ) -> Result<bool, SlabError> {
         let _guard = self.read_guard();
         // SAFETY: `_guard` keeps whole-state mutation excluded; the queue's

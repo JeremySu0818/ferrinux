@@ -29,6 +29,7 @@ use slub::cache::{
     calculate_min_partial, KmemCache, KmemCacheArgs, SLAB_CACHE_DMA, SLAB_KMALLOC, SLAB_NO_MERGE,
     SLAB_RECLAIM_ACCOUNT, SLAB_TYPESAFE_BY_RCU,
 };
+use slub::create::kmem_cache_create;
 use slub::geometry::{OrderConfig, OO_SHIFT};
 use slub::init_chain::{
     bootstrap, bootstrap_cache_sheaves, bootstrap_kmalloc_sheaves, create_kmalloc_cache,
@@ -42,8 +43,8 @@ use slub::kmalloc::{
     KmallocCacheType, ALL_KMALLOC_TYPES, KMALLOC_CREATE_INDEXES, KMALLOC_INFO_SIZE, KMALLOC_NAMES,
 };
 use slub::sheaf::{
-    init_percpu_sheaves, new_slab, SlubState, BSP_CPU, GFP_KERNEL, KMALLOC_CACHE_MISSING,
-    NR_POSSIBLE_CPUS, SHEAF_BOOTSTRAP, SHEAF_NONE,
+    init_percpu_sheaves, new_slab, CacheSheaves, PerCpuAllocBackend, SlubState, BSP_CPU,
+    GFP_KERNEL, KMALLOC_CACHE_MISSING, NR_POSSIBLE_CPUS, SHEAF_BOOTSTRAP, SHEAF_NONE,
 };
 use slub::slab::{
     alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
@@ -1672,4 +1673,164 @@ fn descriptor_insert_failure_does_not_leak_object() {
     );
     assert_eq!(slabmem::inuse(&model, 1000).unwrap(), before);
     assert_eq!(state.registry.len(), slub::slab::CACHE_CAP);
+}
+
+#[repr(align(8))]
+struct TestAreaStorage([u8; 128]);
+
+impl TestAreaStorage {
+    const fn new() -> Self {
+        Self([0; 128])
+    }
+}
+
+struct TestPerCpuBackend {
+    storage: [TestAreaStorage; 8],
+    used: [bool; 8],
+    offsets: [u64; 4],
+    last_request: (u64, u64, bool, u32),
+}
+
+impl TestPerCpuBackend {
+    fn new() -> Self {
+        Self {
+            storage: core::array::from_fn(|_| TestAreaStorage::new()),
+            used: [false; 8],
+            offsets: [0, 32, 64, 96],
+            last_request: (0, 0, false, 0),
+        }
+    }
+
+    fn alloc(
+        context: usize,
+        size: u64,
+        align: u64,
+        reserved: bool,
+        gfp: u32,
+    ) -> Result<Option<percpu::PerCpuArea>, SlabError> {
+        if context == 0 {
+            return Err(SlabError::PerCpuArea(percpu::AreaError::Geometry));
+        }
+        let backend = unsafe { &mut *(context as *mut TestPerCpuBackend) };
+        backend.last_request = (size, align, reserved, gfp);
+        if size != 32 || align != 8 || reserved || gfp != GFP_KERNEL {
+            return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidRequest));
+        }
+        let slot = backend
+            .used
+            .iter()
+            .position(|used| !used)
+            .ok_or(SlabError::PerCpuArea(percpu::AreaError::NoSpace))?;
+        backend.used[slot] = true;
+        let base = backend.storage[slot].0.as_mut_ptr() as u64;
+        unsafe { core::ptr::write_bytes(base as *mut u8, 0, 128) };
+        // SAFETY: the backend owns this storage and its offset table for the
+        // complete test; each possible CPU has a distinct 32-byte object.
+        Ok(Some(unsafe {
+            percpu::PerCpuArea::new(
+                base,
+                base,
+                backend.offsets.as_ptr() as u64,
+                32,
+                4,
+                32,
+                (slot + 1) as u64,
+                0,
+            )
+        }))
+    }
+
+    fn free(context: usize, area: &percpu::PerCpuArea) -> Result<(), SlabError> {
+        if context == 0 {
+            return Err(SlabError::PerCpuArea(percpu::AreaError::Geometry));
+        }
+        let backend = unsafe { &mut *(context as *mut TestPerCpuBackend) };
+        let slot = area.chunk() as usize;
+        if slot == 0
+            || slot > backend.used.len()
+            || !backend.used[slot - 1]
+            || area.mapped_base() != backend.storage[slot - 1].0.as_ptr() as u64
+            || area.off() != 0
+        {
+            return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree));
+        }
+        backend.used[slot - 1] = false;
+        Ok(())
+    }
+}
+
+#[test]
+fn dynamic_backend_publishes_consumers_and_rolls_back_area() {
+    let mut model = seeded_model();
+    seed_init_blocks(&mut model);
+    let mut backend = TestPerCpuBackend::new();
+    let mut state = SlubState::new();
+    let zonelist = [ZONE_DMA];
+    let kmem_cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
+    let kmem_cache_node = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
+    state.kmem_cache_id = kmem_cache;
+    state.kmem_cache_node_id = kmem_cache_node;
+    state.slab_state = SLAB_STATE_PARTIAL;
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, kmem_cache).unwrap();
+    init_percpu_sheaves(&mut state, &mut model, &zonelist, kmem_cache_node).unwrap();
+    for (name, size, index) in [("kmalloc-64", 64, 6), ("kmalloc-512", 512, 9)] {
+        let mut charging = KmemCache::new_zero();
+        boot::create_boot_cache(&mut charging, name, size, SLAB_KMALLOC, &ref_order_cfg());
+        let charging_id = state.registry.insert(charging).unwrap();
+        state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][index] = charging_id;
+        init_percpu_sheaves(&mut state, &mut model, &zonelist, charging_id).unwrap();
+    }
+    state.percpu_alloc = Some(PerCpuAllocBackend {
+        context: &mut backend as *mut TestPerCpuBackend as usize,
+        alloc: TestPerCpuBackend::alloc,
+        free: TestPerCpuBackend::free,
+    });
+
+    let args = KmemCacheArgs {
+        sheaf_capacity: 4,
+        ..KmemCacheArgs::new()
+    };
+    let id = kmem_cache_create(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        "dynamic-backend",
+        64,
+        &args,
+        SLAB_NO_MERGE,
+    )
+    .unwrap();
+    assert!(state.cache_sheaves[id as usize].percpu.is_dynamic());
+    assert_eq!(backend.last_request, (32, 8, false, GFP_KERNEL));
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        let main = state.cache_sheaves[id as usize].percpu[cpu].main;
+        assert_ne!(main, SHEAF_NONE);
+        // Dynamic pointer slots contain the charged address, and the normal
+        // consumer resolves that address back to the owning sheaf.
+        assert_eq!(state.sheaf_pool.get(main).unwrap().charged_obj, main);
+    }
+    let area = state.cache_sheaves[id as usize].percpu.take_area().unwrap();
+    state.free_percpu_area(&area).unwrap();
+    state.cache_sheaves[id as usize] = CacheSheaves::ZERO;
+    assert!(!backend.used.iter().any(|used| *used));
+
+    let before = state.registry.len();
+    let args = KmemCacheArgs {
+        sheaf_capacity: u32::MAX,
+        ..KmemCacheArgs::new()
+    };
+    let result = kmem_cache_create(
+        &mut state,
+        &mut model,
+        &zonelist,
+        &ref_order_cfg(),
+        "dynamic-rollback",
+        72,
+        &args,
+        SLAB_NO_MERGE,
+    );
+    assert_eq!(result, Err(SlabError::SheafCapacityTooLarge(u32::MAX)));
+    assert_eq!(state.registry.len(), before);
+    assert!(!backend.used.iter().any(|used| *used));
 }

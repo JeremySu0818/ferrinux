@@ -123,7 +123,7 @@ pub fn __pcs_install_empty_sheaf(
     state: &mut SlubState,
     cache_id: u32,
     cpu: usize,
-    empty: u32,
+    empty: u64,
 ) -> Result<(), SlabError> {
     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
     // 1. the expected case.
@@ -170,7 +170,7 @@ pub fn __pcs_install_empty_sheaf(
 pub fn __pcs_install_empty_sheaf_after_relock(
     state: &mut SlubState,
     cache_id: u32,
-    empty: u32,
+    empty: u64,
 ) -> Result<(), SlabError> {
     let cpu = state.current_cpu;
     __pcs_install_empty_sheaf(state, cache_id, cpu, empty)
@@ -660,7 +660,7 @@ pub fn __pcs_replace_full_main(
 
 /// Resolve and validate the current main sheaf for the flush batch. Wrapper
 /// error cleanup uses finish_flush_batch so trylock-first ordering is preserved.
-fn main_flush_geometry(state: &SlubState, cache_id: u32) -> Result<(u32, u32), SlabError> {
+fn main_flush_geometry(state: &SlubState, cache_id: u32) -> Result<(u64, u32), SlabError> {
     let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
     if main == SHEAF_NONE {
         return Err(SlabError::SheafIdInvalid(SHEAF_NONE));

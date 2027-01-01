@@ -145,7 +145,7 @@ fn setup_slab(
 }
 
 /// Put `objs` into a fresh pool sheaf and return its id.
-fn fill_sheaf(state: &mut SlubState, cache_id: u32, objs: &[u64]) -> u32 {
+fn fill_sheaf(state: &mut SlubState, cache_id: u32, objs: &[u64]) -> u64 {
     let id = state.sheaf_pool.alloc(cache_id, 4).unwrap();
     let sheaf = state.sheaf_pool.get_mut(id).unwrap();
     sheaf.objects[..objs.len()].copy_from_slice(objs);

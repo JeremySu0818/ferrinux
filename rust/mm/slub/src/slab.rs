@@ -160,7 +160,7 @@ pub enum SlabError {
     /// A [`crate::sheaf::SheafId`] that is not a pool slot (the
     /// [`crate::sheaf::SHEAF_NONE`] / [`crate::sheaf::SHEAF_BOOTSTRAP`]
     /// sentinels or an out-of-range id).
-    SheafIdInvalid(u32),
+    SheafIdInvalid(u64),
     /// A (kmalloc type, index) pair with no created cache in the
     /// [`crate::sheaf::KmallocSheafMaps`] (the c.4 init chain populates
     /// it; a charging decode before population is a model violation).
@@ -181,9 +181,22 @@ pub enum SlabError {
     /// -ENOMEM — the cache-creation failure path; recorded unreachable
     /// in the slice's buddy window).
     SheafBootstrapFailed,
+    /// `alloc_percpu` returned NULL for an ordinary allocation failure.
+    PerCpuAllocationFailed,
+    /// The blocking per-CPU path needs a new chunk, which is not implemented
+    /// in this slice and must not be reported as a successful allocation.
+    PerCpuNewChunkUnsupported,
+    /// The selected first-chunk range needs page population.
+    PerCpuPopulationUnsupported,
+    /// A dynamic area exists without its owning backend for release.
+    PerCpuBackendMissing,
+    /// A per-CPU area geometry or allocator-contract violation.
+    PerCpuArea(percpu::AreaError),
+    /// A dynamic-area ownership/attachment violation.
+    PerCpuAttach(percpu::PerCpuAreaError),
     /// A creation rollback found objects still allocated from a sheaf.
     /// The pin leaves such objects in place rather than hiding the violation.
-    SheafNotEmpty(u32),
+    SheafNotEmpty(u64),
     /// The `__slab_free` inuse underflow (`new.inuse -= cnt` with
     /// inuse < cnt — a model violation).
     InuseUnderflow(u32, u32),

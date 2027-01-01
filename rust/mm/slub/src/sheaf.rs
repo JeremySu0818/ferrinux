@@ -112,13 +112,13 @@ pub const MAX_EMPTY_SHEAVES: usize = 10;
 /// pointer — the `spare`/`rcu_free`/`sheaf_partial` default). Not a
 /// pool slot (the pool alloc never returns it; the pool get fails loud
 /// on it).
-pub const SHEAF_NONE: u32 = u32::MAX;
+pub const SHEAF_NONE: u64 = u64::MAX;
 /// [`SHEAF_BOOTSTRAP`] — the shared static bootstrap sheaf
 /// (slub.c:7805 — `static struct slab_sheaf bootstrap_sheaf = {}`:
 /// zero size, NULL cache, zero capacity; the capacity-0 caches'
 /// `pcs->main`; never modified, never freed — the destroy path is out
 /// of slice). Not a pool slot.
-pub const SHEAF_BOOTSTRAP: u32 = u32::MAX - 1;
+pub const SHEAF_BOOTSTRAP: u64 = u64::MAX - 1;
 
 /// The (type, index) "not created" sentinel in the
 /// [`KmallocSheafMaps`] (the c.4 init chain populates it; a charging
@@ -402,14 +402,14 @@ impl SheafPool {
     /// side — the model-internal bookkeeping; the charging path is the
     /// observable accounting). Fail-loud: the capacity bound, the pool
     /// overflow.
-    pub fn alloc(&mut self, cache_id: u32, capacity: u32) -> Result<u32, SlabError> {
+    pub fn alloc(&mut self, cache_id: u32, capacity: u32) -> Result<u64, SlabError> {
         if capacity > SHEAF_CAP as u32 {
             return Err(SlabError::SheafCapacityTooLarge(capacity));
         }
         self.alloc_slot(cache_id, capacity)
     }
 
-    fn alloc_slot(&mut self, cache_id: u32, capacity: u32) -> Result<u32, SlabError> {
+    fn alloc_slot(&mut self, cache_id: u32, capacity: u32) -> Result<u64, SlabError> {
         for id in 0..SHEAF_POOL_CAP {
             if !self.sheafs[id].allocated {
                 self.sheafs[id] = Sheaf {
@@ -425,7 +425,7 @@ impl SheafPool {
                 if id >= self.count {
                     self.count = id + 1;
                 }
-                return Ok(id as u32);
+                return Ok(id as u64);
             }
         }
         Err(SlabError::SheafPoolOverflow)
@@ -435,34 +435,46 @@ impl SheafPool {
         &mut self,
         cache_id: u32,
         capacity: u32,
-    ) -> Result<u32, SlabError> {
+    ) -> Result<u64, SlabError> {
         if capacity <= SHEAF_CAP as u32 {
             return Err(SlabError::SheafCapacityTooLarge(capacity));
         }
         self.alloc_slot(cache_id, capacity)
     }
 
+    /// Resolve either an inline pool ID or a charged sheaf-memory address.
+    /// Production dynamic per-CPU areas carry the latter; host-model areas
+    /// retain the former.  Address lookup is done before slot lookup so a
+    /// small model ID can never be confused with a live charged object.
+    fn resolve(&self, id: u64) -> Result<usize, SlabError> {
+        for (index, sheaf) in self.sheafs.iter().enumerate() {
+            if sheaf.allocated && id != 0 && sheaf.charged_obj == id {
+                return Ok(index);
+            }
+        }
+        if id < SHEAF_POOL_CAP as u64 && self.sheafs[id as usize].allocated {
+            return Ok(id as usize);
+        }
+        Err(SlabError::SheafIdInvalid(id))
+    }
+
     /// The slot get — fail-loud on the sentinels / out-of-range /
     /// released (the stale-id guard).
-    pub fn get(&self, id: u32) -> Result<&Sheaf, SlabError> {
-        if id >= SHEAF_POOL_CAP as u32 || !self.sheafs[id as usize].allocated {
-            return Err(SlabError::SheafIdInvalid(id));
-        }
-        Ok(&self.sheafs[id as usize])
+    pub fn get<I: Into<u64>>(&self, id: I) -> Result<&Sheaf, SlabError> {
+        let index = self.resolve(id.into())?;
+        Ok(&self.sheafs[index])
     }
 
     /// The slot get_mut (the same fail-loud discipline).
-    pub fn get_mut(&mut self, id: u32) -> Result<&mut Sheaf, SlabError> {
-        if id >= SHEAF_POOL_CAP as u32 || !self.sheafs[id as usize].allocated {
-            return Err(SlabError::SheafIdInvalid(id));
-        }
-        Ok(&mut self.sheafs[id as usize])
+    pub fn get_mut<I: Into<u64>>(&mut self, id: I) -> Result<&mut Sheaf, SlabError> {
+        let index = self.resolve(id.into())?;
+        Ok(&mut self.sheafs[index])
     }
 
     /// The slot release (the `kfree` counterpart — the baseline does
     /// not zero on free; the model re-zeroes for determinism — the
     /// next alloc zero-inits anyway; recorded).
-    pub fn release(&mut self, id: u32) -> Result<(), SlabError> {
+    pub fn release<I: Into<u64>>(&mut self, id: I) -> Result<(), SlabError> {
         let sheaf = self.get_mut(id)?;
         *sheaf = Sheaf::ZERO;
         Ok(())
@@ -473,49 +485,70 @@ impl SheafPool {
 // The per-CPU sheaves (slub.c:448-453) + the cache sheaf state.
 // ---------------------------------------------------------------------------
 
-/// `struct slub_percpu_sheaves` — the per-CPU sheaf state. The
-/// `local_trylock_t lock` is modeled per cache in
-/// [`SlubState::sheaf_locks`] (the BSP CPU is the only holder —
-/// recorded);
-/// `main` ("never NULL when unlocked" — the init discipline: the c.4
-/// chain calls [`init_percpu_sheaves`] before the first alloc; the
-/// [`SHEAF_NONE`] default fails loud on a premature dereference);
-/// `spare` ("empty or full, may be NULL"); `rcu_free` ("for batching
-/// kfree_rcu()" — out of slice, stays [`SHEAF_NONE`]).
+/// `struct slub_percpu_sheaves` — the per-CPU sheaf state.
+///
+/// The lock word and its padding are followed by three pointer-sized slots.
+/// The model keeps the lock in [`SlubState::sheaf_locks`] (the BSP CPU is the
+/// only holder — recorded), while the pointer slots use the existing sheaf
+/// identity representation.  Dynamic production areas store the charged
+/// sheaf address in those slots; inline host-model areas store its pool ID.
+/// Both representations are pointer-sized and have the pinned C offsets.
+#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct PerCpuSheaves {
-    /// `pcs->main` — the SheafId.
-    pub main: u32,
-    /// `pcs->spare` — the SheafId or [`SHEAF_NONE`].
-    pub spare: u32,
-    /// `pcs->rcu_free` — the SheafId or [`SHEAF_NONE`].
-    pub rcu_free: u32,
+    /// `local_trylock_t lock` (the model's separate lock remains authoritative).
+    pub lock: u32,
+    _lock_padding: u32,
+    /// `pcs->main` — a sheaf address or model ID, or [`SHEAF_NONE`].
+    pub main: u64,
+    /// `pcs->spare` — a sheaf address or model ID, or [`SHEAF_NONE`].
+    pub spare: u64,
+    /// `pcs->rcu_free` — a sheaf address or model ID, or [`SHEAF_NONE`].
+    pub rcu_free: u64,
 }
 
 impl PerCpuSheaves {
-    /// The uninitialized state (the `alloc_percpu` zero-init
-    /// counterpart — the baseline's NULL pointers → the sentinels).
+    /// The uninitialized state (the `alloc_percpu` zero-init counterpart;
+    /// the baseline's NULL pointers are represented by the sentinels).
     pub const ZERO: PerCpuSheaves = PerCpuSheaves {
+        lock: 0,
+        _lock_padding: 0,
         main: SHEAF_NONE,
         spare: SHEAF_NONE,
         rcu_free: SHEAF_NONE,
     };
 }
 
+const _: () = assert!(core::mem::size_of::<PerCpuSheaves>() == 32);
+const _: () = assert!(core::mem::align_of::<PerCpuSheaves>() == 8);
+const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, main) == 8);
+const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, spare) == 16);
+const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, rcu_free) == 24);
+
 /// The per-cache sheaf state — the `s->cpu_sheaves` per-CPU area
 /// (`alloc_percpu(struct slub_percpu_sheaves)` — all
 /// [`NR_POSSIBLE_CPUS`] entries; the alloc path uses [`BSP_CPU`]).
-#[derive(Clone, Copy, Debug)]
+///
+/// The array is not copyable: a dynamic area has one owner and is moved
+/// during bootstrap or released during creation rollback.
+#[derive(Debug)]
 pub struct CacheSheaves {
-    /// The per-CPU sheaf states.
-    pub percpu: [PerCpuSheaves; NR_POSSIBLE_CPUS],
+    /// The per-CPU sheaf states, backed by either inline model storage or a
+    /// live dynamic per-CPU area.
+    pub percpu: percpu::PerCpuArray<PerCpuSheaves, NR_POSSIBLE_CPUS>,
 }
 
 impl CacheSheaves {
     /// The uninitialized state.
     pub const ZERO: CacheSheaves = CacheSheaves {
-        percpu: [PerCpuSheaves::ZERO; NR_POSSIBLE_CPUS],
+        percpu: percpu::PerCpuArray::new([PerCpuSheaves::ZERO; NR_POSSIBLE_CPUS]),
     };
+}
+
+impl Default for CacheSheaves {
+    fn default() -> Self {
+        Self::ZERO
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -536,13 +569,13 @@ pub struct Barn {
     /// `bootstrap_kmalloc_sheaves` set it — the kmalloc'd
     /// `sizeof(node_barn)` = 56 → kmalloc-64).
     pub allocated: bool,
-    full: [u32; MAX_FULL_SHEAVES],
+    full: [u64; MAX_FULL_SHEAVES],
     full_len: usize,
-    empty: [u32; MAX_EMPTY_SHEAVES],
+    empty: [u64; MAX_EMPTY_SHEAVES],
     empty_len: usize,
     /// `barn->sheaf_partial` (the c.3 flush family — stays
     /// [`SHEAF_NONE`]).
-    pub sheaf_partial: u32,
+    pub sheaf_partial: u64,
     /// `barn->lock` (slub.c:3152 — `spin_lock_irqsave`): every list
     /// operation below acquires/releases it (the NodeLists
     /// `list_lock` pattern). The `allow_spin` callers take the
@@ -635,7 +668,7 @@ impl Barn {
     /// tail append; the fail-loud bound is the model's slice discipline
     /// — the baseline ignores the limits on the put paths: "Breaching
     /// the barn's sheaf limits ... just ignore them" — recorded).
-    fn push_head(&mut self, full: bool, id: u32) -> Result<(), SlabError> {
+    fn push_head(&mut self, full: bool, id: u64) -> Result<(), SlabError> {
         if full {
             if self.full_len >= MAX_FULL_SHEAVES {
                 return Err(SlabError::BarnOverflow);
@@ -654,7 +687,7 @@ impl Barn {
 
     /// The list HEAD take (the `list_first_entry` + `list_del`
     /// counterpart — the array tail pop).
-    fn pop_head(&mut self, full: bool) -> Option<u32> {
+    fn pop_head(&mut self, full: bool) -> Option<u64> {
         if full {
             if self.full_len == 0 {
                 return None;
@@ -678,9 +711,9 @@ impl Barn {
         &mut self,
     ) -> Result<
         (
-            [u32; MAX_FULL_SHEAVES],
+            [u64; MAX_FULL_SHEAVES],
             usize,
-            [u32; MAX_EMPTY_SHEAVES],
+            [u64; MAX_EMPTY_SHEAVES],
             usize,
         ),
         SlabError,
@@ -702,7 +735,7 @@ impl Barn {
     /// the DECLINE (`None` — another CPU holds the lock in atomic
     /// context; the caller's BARN_GET_FAIL / alloc_empty branch), the
     /// locked recheck + the HEAD take).
-    pub fn get_empty_sheaf(&mut self, allow_spin: bool) -> Result<Option<u32>, SlabError> {
+    pub fn get_empty_sheaf(&mut self, allow_spin: bool) -> Result<Option<u64>, SlabError> {
         // The racy gate (`data_race(barn->nr_empty)`).
         if self.empty_len == 0 {
             return Ok(None);
@@ -725,7 +758,7 @@ impl Barn {
     /// blocking lock + the HEAD push; "We ignore the limit on empty
     /// sheaves as the number of sheaves doesn't change" — the model's
     /// array bound fails loud instead; recorded).
-    pub fn put_empty_sheaf(&mut self, id: u32) -> Result<(), SlabError> {
+    pub fn put_empty_sheaf(&mut self, id: u64) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
         let pushed = self.push_head(false, id);
         self.unlock_irqrestore(saved)?;
@@ -734,7 +767,7 @@ impl Barn {
 
     /// `barn_put_full_sheaf(barn, sheaf)` (slub.c:3186-3196 — the
     /// blocking lock + the HEAD push).
-    pub fn put_full_sheaf(&mut self, id: u32) -> Result<(), SlabError> {
+    pub fn put_full_sheaf(&mut self, id: u64) -> Result<(), SlabError> {
         let saved = self.lock_irqsave()?;
         let pushed = self.push_head(true, id);
         self.unlock_irqrestore(saved)?;
@@ -748,9 +781,9 @@ impl Barn {
     /// full take + the empty HEAD push + the counter exchange).
     pub fn replace_empty_sheaf(
         &mut self,
-        empty: u32,
+        empty: u64,
         allow_spin: bool,
-    ) -> Result<Option<u32>, SlabError> {
+    ) -> Result<Option<u64>, SlabError> {
         // The racy gate (`data_race(barn->nr_full)`).
         if self.full_len == 0 {
             return Ok(None);
@@ -791,7 +824,7 @@ impl Barn {
     /// [`REFILL_ENOMEM`]).
     pub fn replace_full_sheaf(
         &mut self,
-        full: u32,
+        full: u64,
         allow_spin: bool,
     ) -> Result<BarnReplaceResult, SlabError> {
         // The racy gates (single-threaded — the values stable).
@@ -836,7 +869,7 @@ impl Barn {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarnReplaceResult {
     /// The empty sheaf (the exchange succeeded).
-    Empty(u32),
+    Empty(u64),
     /// `-E2BIG` — the barn full list at [`MAX_FULL_SHEAVES`].
     E2Big,
     /// `-ENOMEM` — the barn empty list empty.
@@ -948,6 +981,30 @@ pub struct CreationRollback {
     pub registry_removed: bool,
 }
 
+/// Production per-CPU allocation callback types.
+pub type PerCpuAllocFn =
+    fn(usize, u64, u64, bool, u32) -> Result<Option<percpu::PerCpuArea>, SlabError>;
+pub type PerCpuFreeFn = fn(usize, &percpu::PerCpuArea) -> Result<(), SlabError>;
+
+/// The production per-CPU allocation backend.  The payload supplies the
+/// live first-chunk borrower; host-model tests may leave it unset to retain
+/// the inline model.  Allocation returns an owned area descriptor.  Free
+/// borrows it so the owner retains it on error and drops it only after success.
+#[derive(Clone, Copy)]
+pub struct PerCpuAllocBackend {
+    pub context: usize,
+    pub alloc: PerCpuAllocFn,
+    pub free: PerCpuFreeFn,
+}
+
+impl core::fmt::Debug for PerCpuAllocBackend {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PerCpuAllocBackend")
+            .field("context", &self.context)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The c.2 umbrella state — the allocation-path working set: the c.1
 /// core (the registry + the vmstat) + the sheaf layer (the pool + the
 /// per-cache node lists/barns/sheaves parallel to the registry ids) +
@@ -996,6 +1053,9 @@ pub struct SlubState {
     pub barns: [Barn; CACHE_CAP],
     /// The per-cache sheaf states (the `s->cpu_sheaves` counterparts).
     pub cache_sheaves: [CacheSheaves; CACHE_CAP],
+    /// Optional production dynamic per-CPU allocator.  `None` is the
+    /// host-model inline representation, not a production allocation fallback.
+    pub percpu_alloc: Option<PerCpuAllocBackend>,
     /// The per-cache, per-CPU sheaf locks (the `s->cpu_sheaves->lock`
     /// members — the `local_*` macros resolve the CURRENT cpu, so the
     /// lock identity is per-(cache,cpu), not per-cache).
@@ -1083,7 +1143,8 @@ impl SlubState {
             gfp_allowed_mask: gfp::GFP_ALLOWED_MASK_BOOT,
             node_lists: [const { NodeLists::new() }; CACHE_CAP],
             barns: [const { Barn::new() }; CACHE_CAP],
-            cache_sheaves: [CacheSheaves::ZERO; CACHE_CAP],
+            cache_sheaves: [const { CacheSheaves::ZERO }; CACHE_CAP],
+            percpu_alloc: None,
             sheaf_locks: [const { [const { crate::lock::CpuLock::new() }; NR_POSSIBLE_CPUS] };
                 CACHE_CAP],
             cpus: [
@@ -1118,6 +1179,28 @@ impl SlubState {
 }
 
 impl SlubState {
+    /// Allocate through the production per-CPU backend, if one is installed.
+    pub fn alloc_percpu_area(
+        &mut self,
+        size: u64,
+        align: u64,
+        reserved: bool,
+        gfp: u32,
+    ) -> Result<Option<percpu::PerCpuArea>, SlabError> {
+        match self.percpu_alloc {
+            Some(backend) => (backend.alloc)(backend.context, size, align, reserved, gfp),
+            None => Ok(None),
+        }
+    }
+
+    /// Release an owned dynamic area through its backend.
+    pub fn free_percpu_area(&mut self, area: &percpu::PerCpuArea) -> Result<(), SlabError> {
+        match self.percpu_alloc {
+            Some(backend) => (backend.free)(backend.context, area),
+            None => Err(SlabError::PerCpuBackendMissing),
+        }
+    }
+
     /// Select the deferred RCU queue owned by `cpu`.
     pub fn rcu_for_cpu(&mut self, cpu: usize) -> Result<&mut crate::rcu::RcuQueue, SlabError> {
         if cpu >= NR_POSSIBLE_CPUS {
@@ -1467,10 +1550,25 @@ pub fn init_percpu_sheaves(
     zonelist: &[usize],
     cache_id: u32,
 ) -> Result<(), SlabError> {
+    let dynamic = state.cache_sheaves[cache_id as usize].percpu.is_dynamic();
     let s = cache_snapshot(state, cache_id)?;
     for cpu in 0..NR_POSSIBLE_CPUS {
         if s.sheaf_capacity == 0 {
             state.cache_sheaves[cache_id as usize].percpu[cpu].main = SHEAF_BOOTSTRAP;
+        } else if dynamic {
+            match alloc_empty_sheaf_address(
+                state,
+                model,
+                zonelist,
+                cache_id,
+                GFP_KERNEL,
+                SLAB_ALLOC_DEFAULT,
+            )? {
+                Some(address) if address != 0 => {
+                    state.cache_sheaves[cache_id as usize].percpu[cpu].main = address;
+                }
+                _ => return Err(SlabError::SheafBootstrapFailed),
+            }
         } else {
             match alloc_empty_sheaf(
                 state,
@@ -1514,7 +1612,7 @@ pub fn init_percpu_sheaves(
 /// abstracts the kmalloc'd sheaf memory (recorded: the sheaf pointer
 /// is internal; the charging path is the observable accounting). The
 /// `__GFP_ZERO` → the pool slot zero-init by construction (faithful).
-pub fn __alloc_empty_sheaf(
+fn __alloc_empty_sheaf_inner(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
@@ -1522,7 +1620,7 @@ pub fn __alloc_empty_sheaf(
     gfp: u32,
     alloc_flags: u32,
     capacity: u32,
-) -> Result<Option<u32>, SlabError> {
+) -> Result<Option<(u64, u64)>, SlabError> {
     let s = cache_snapshot(state, cache_id)?;
 
     // 1. the recursion prevention.
@@ -1583,7 +1681,42 @@ pub fn __alloc_empty_sheaf(
         sheaf.charged_obj = charged_obj;
         sheaf.mem_cache_id = mem_cache_id;
     }
-    Ok(Some(id))
+    Ok(Some((id, charged_obj)))
+}
+
+/// `__alloc_empty_sheaf` returns the inline model's pool ID.  The address
+/// variant below is used only by a dynamic per-CPU area, whose pointer slots
+/// carry the charged sheaf-memory address.
+pub fn __alloc_empty_sheaf(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    gfp: u32,
+    alloc_flags: u32,
+    capacity: u32,
+) -> Result<Option<u64>, SlabError> {
+    Ok(
+        __alloc_empty_sheaf_inner(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)?
+            .map(|(id, _)| id),
+    )
+}
+
+/// Allocate a sheaf and return its real charged-memory address for a dynamic
+/// per-CPU pointer slot.
+pub fn __alloc_empty_sheaf_address(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    gfp: u32,
+    alloc_flags: u32,
+    capacity: u32,
+) -> Result<Option<u64>, SlabError> {
+    Ok(
+        __alloc_empty_sheaf_inner(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)?
+            .map(|(_, address)| address),
+    )
 }
 
 /// `alloc_empty_sheaf(s, gfp, alloc_flags)` (slub.c:2833-2841) — the
@@ -1603,7 +1736,7 @@ pub fn alloc_empty_sheaf(
     cache_id: u32,
     gfp: u32,
     alloc_flags: u32,
-) -> Result<Option<u32>, SlabError> {
+) -> Result<Option<u64>, SlabError> {
     // 1. the recursion guard.
     if alloc_flags & SLAB_ALLOC_NO_RECURSE != 0 {
         return Ok(None);
@@ -1613,6 +1746,24 @@ pub fn alloc_empty_sheaf(
     // 3. the core (the cache's sheaf_capacity).
     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
     __alloc_empty_sheaf(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)
+}
+
+/// Address-returning form of [`alloc_empty_sheaf`] for dynamic per-CPU
+/// pointer slots.  The recursion and GFP filtering are identical.
+pub fn alloc_empty_sheaf_address(
+    state: &mut SlubState,
+    model: &mut BuddyObjModel<'_>,
+    zonelist: &[usize],
+    cache_id: u32,
+    gfp: u32,
+    alloc_flags: u32,
+) -> Result<Option<u64>, SlabError> {
+    if alloc_flags & SLAB_ALLOC_NO_RECURSE != 0 {
+        return Ok(None);
+    }
+    let gfp = gfp & !OBJCGS_CLEAR_MASK;
+    let capacity = state.registry.get(cache_id)?.sheaf_capacity;
+    __alloc_empty_sheaf_address(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)
 }
 
 /// `__free_empty_sheaf(s, sheaf, free_flags)` / `free_empty_sheaf`
@@ -1627,7 +1778,7 @@ pub fn free_empty_sheaf(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
-    sheaf_id: u32,
+    sheaf_id: u64,
 ) -> Result<(), SlabError> {
     // The frozen `kfree(sheaf)` (slub.c:2843-2872): the sheaf-MEMORY
     // object returns to its SOURCE cache's sheaf (free_to_pcs → the
@@ -1724,7 +1875,7 @@ pub fn sheaf_flush_unused(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     cache_id: u32,
-    sheaf_id: u32,
+    sheaf_id: u64,
 ) -> Result<(), SlabError> {
     let size = state.sheaf_pool.get(sheaf_id)?.size;
     validate_sheaf_flush_size(size)?;
@@ -3018,7 +3169,7 @@ pub fn refill_sheaf(
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
     cache_id: u32,
-    sheaf_id: u32,
+    sheaf_id: u64,
     gfp: u32,
 ) -> Result<i32, SlabError> {
     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
@@ -3359,7 +3510,7 @@ pub fn install_empty_sheaf_after_relock(
     state: &mut SlubState,
     cache_id: u32,
     cpu: usize,
-    full: u32,
+    full: u64,
 ) -> Result<Option<()>, SlabError> {
     let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
     let main_size = state.sheaf_pool.get(main)?.size;
@@ -3880,7 +4031,8 @@ fn alloc_from_pcs_bulk_batch(
         if (sheaf.size as usize) < batch {
             // The invariant: batch = min(remaining, main->size)
             // (fail-loud — a model violation).
-            return Err(SlabError::ObjectIndexOutOfRange(main));
+            let object_index = u32::try_from(main).map_err(|_| SlabError::SheafIdInvalid(main))?;
+            return Err(SlabError::ObjectIndexOutOfRange(object_index));
         }
         let src = sheaf.size as usize - batch;
         // The memcpy counterpart (the LIFO tail take).

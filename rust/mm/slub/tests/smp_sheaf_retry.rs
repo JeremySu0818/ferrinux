@@ -16,11 +16,11 @@ fn retry_keeps_detached_tail_and_a_full_new_batch() {
     // entire next list without displacing either of the detached entries.
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            for id in 0..DEFER_QUEUE_CAP as u32 {
+            for id in 0..DEFER_QUEUE_CAP as u64 {
                 assert_eq!(work.llist_add_sheaf(1, id), Ok(id == 0));
             }
             assert_eq!(
-                work.llist_add_sheaf(1, u32::MAX),
+                work.llist_add_sheaf(1, u64::MAX),
                 Err(SlabError::SheafDeferQueueOverflow)
             );
         });
@@ -39,7 +39,7 @@ fn retry_keeps_detached_tail_and_a_full_new_batch() {
     work.finish_delivery();
 
     assert!(work.begin_delivery());
-    for id in (0..DEFER_QUEUE_CAP as u32).rev() {
+    for id in (0..DEFER_QUEUE_CAP as u64).rev() {
         assert_eq!(work.take_sheaf_for_delivery(), Some((1, id)));
         work.finish_sheaf_delivery();
     }

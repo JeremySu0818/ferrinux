@@ -21,13 +21,25 @@ corresponding section is 176,920 bytes. The `percpu` crate's `build_alloc_info`
 tests already derive the reference's 53-page result when supplied that extent;
 they do not justify substituting it into the smaller payload.
 
-A partial first-chunk setup producer is now implemented in
+A partial first-chunk setup producer is implemented in
 `rust/mm/percpu/src/chunk.rs` and called by `mb18f3_percpu_setup`: it allocates
 the configuration tables, reserved/dynamic chunk objects and maps, and slot
 lists through live memblock, publishes their owners, and applies the pinned
 incremental hint updates. Initial reference/Rust chunk and per-block metadata
-captures match after accounting for the different static extent. This does not
-provide the missing per-CPU section contents or a dynamic allocation caller.
+captures match after accounting for the different static extent.
+
+The first dynamic `alloc_percpu` caller is now implemented through
+`do_kmem_cache_create`/`s->cpu_sheaves`: the payload allocates and zeros real
+first-chunk per-CPU storage, owns it through cache creation and rollback, and
+uses charged sheaf addresses through the normal SLUB consumers. The Q35 witness
+in `docs/evidence/smp-locking/percpu-dynamic-20270101/live-q35/` shows the first
+32-byte area changing allocation bits `36..43` and `free_bytes` from `0x7f70`
+to `0x7f50`, followed by a normal `NPROC:done` boot. This is not full f.3b:
+the complete `.data..percpu` variable set, new-chunk creation/population, later
+dynamic consumers, and exact NPROC/reservation geometry remain open. Final image
+`b69b6c97…` passed the full Q35 matrix 20/20 with every boot on attempt 1;
+the final before/after witness is in `final2-live/` and the matrix evidence is
+in `matrix-final2/`.
 
 The NPROC gate remains **DIFF-FAIL**. The latest preserved NPROC captures have
 reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
@@ -35,8 +47,7 @@ the reference still has the 176,920-byte section and 53 pages/cpu, while the
 payload section remains 144 bytes and 10 pages/cpu. The reference also has
 later dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
 176,920, copy the reference reservation list, synthesize a dynamic allocation,
-or substitute NPROC values. General dynamic per-CPU allocation and the recorded
-SMP/RCU/IRQ gates remain separate open work. Allocation-failure induction for
-the new table/chunk allocations also remains unverified: the fail-loud sentinel
-is retained, but exact upstream panic text and failure-state parity are not
-claimed. Evidence: `docs/evidence/smp-locking/percpu-first-chunk-20270101/`.
+or substitute NPROC values. New-chunk/population paths and their exact upstream
+diagnostics remain unverified, and the recorded SMP/RCU/IRQ gates remain separate
+open work. Evidence: `docs/evidence/smp-locking/percpu-first-chunk-20270101/` and
+`docs/evidence/smp-locking/percpu-dynamic-20270101/`.

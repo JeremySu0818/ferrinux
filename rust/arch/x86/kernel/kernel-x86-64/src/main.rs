@@ -4905,6 +4905,8 @@ struct Mb18fFirstChunkState {
     sidelined_slot: u32,
     to_depopulate_slot: u32,
     nr_empty_pop_pages: i32,
+    /// Allocator-global empty populated-page counter used by dynamic areas.
+    global_empty_pages: i32,
     nr_populated: u64,
     unit_pages: u32,
     atom_size: u64,
@@ -4928,6 +4930,7 @@ impl Mb18fFirstChunkState {
             sidelined_slot: 0,
             to_depopulate_slot: 0,
             nr_empty_pop_pages: 0,
+            global_empty_pages: 0,
             nr_populated: 0,
             unit_pages: 0,
             atom_size: 0,
@@ -4952,6 +4955,8 @@ struct Mb18fPercpuState {
     base_addr: u64,
     /// size_sum (percpu.c:3042 — the used region per unit).
     size_sum: u64,
+    /// Possible CPU count used to replicate dynamic objects.
+    nr_cpus: u32,
     first: Mb18fFirstChunkState,
 }
 
@@ -4960,6 +4965,7 @@ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
     delta: 0,
     base_addr: 0,
     size_sum: 0,
+    nr_cpus: 0,
     first: Mb18fFirstChunkState::new(),
 };
 
@@ -8256,6 +8262,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
         first_state.nr_empty_pop_pages = (*(first_ptr as *mut percpu::PcpuChunk))
             .nr_empty_pop_pages;
     }
+    first_state.global_empty_pages = global_empty_pages;
     first_state.nr_populated = first_state
         .nr_populated
         .checked_add(size_sum >> 12)
@@ -8304,7 +8311,98 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
         state.delta = delta;
         state.base_addr = base;
         state.size_sum = size_sum;
+        state.nr_cpus = num_possible;
         state.first = first_state;
+    }
+}
+
+/// Build the dynamic-chunk borrower over the published first-chunk state.
+///
+/// # Safety
+/// The payload's per-CPU state and all referenced memblock objects are static
+/// for the boot lifetime.  The caller serializes early-boot access and keeps
+/// the unit-offset table and global empty-page counter alive.
+unsafe fn payload_dynamic_chunk(state: &mut Mb18fPercpuState) -> percpu::DynamicChunk {
+    let first = &mut state.first;
+    let global_empty_pages = core::ptr::addr_of_mut!(first.global_empty_pages);
+    percpu::DynamicChunk::new(
+        first.first_chunk as *mut percpu::PcpuChunk,
+        first.reserved_chunk as *mut percpu::PcpuChunk,
+        first.chunk_lists as *mut list::ListHead,
+        first.nr_slots,
+        first.free_slot,
+        state.layout.unit_size,
+        first.unit_offsets,
+        state.layout.unit_size,
+        state.nr_cpus,
+        state.base_addr,
+        core::ptr::addr_of!(__per_cpu_start) as u64,
+        global_empty_pages,
+    )
+}
+
+fn payload_percpu_error(error: percpu::AreaError) -> slub::slab::SlabError {
+    match error {
+        percpu::AreaError::NoSpace => slub::slab::SlabError::PerCpuAllocationFailed,
+        percpu::AreaError::NewChunkRequired => slub::slab::SlabError::PerCpuNewChunkUnsupported,
+        percpu::AreaError::PopulationRequired => slub::slab::SlabError::PerCpuPopulationUnsupported,
+        other => slub::slab::SlabError::PerCpuArea(other),
+    }
+}
+
+/// `alloc_percpu` backend for the payload's real first chunk.
+fn payload_percpu_alloc(
+    context: usize,
+    size: u64,
+    align: u64,
+    reserved: bool,
+    gfp: u32,
+) -> Result<Option<percpu::PerCpuArea>, slub::slab::SlabError> {
+    if context == 0 {
+        return Err(slub::slab::SlabError::PerCpuArea(
+            percpu::AreaError::Geometry,
+        ));
+    }
+    // SAFETY: the backend is installed only after MB18F_PERCPU_STATE and its
+    // memblock-backed objects have been published; early boot is serialized.
+    let state = unsafe { &mut *(context as *mut Mb18fPercpuState) };
+    if state.nr_cpus == 0 || state.first.first_chunk == 0 {
+        return Err(slub::slab::SlabError::PerCpuArea(
+            percpu::AreaError::Geometry,
+        ));
+    }
+    // SAFETY: see `payload_dynamic_chunk`; the state remains live for every
+    // subsequent allocation and release through this backend.
+    let mut dynamic = unsafe { payload_dynamic_chunk(state) };
+    match unsafe { dynamic.alloc(size, align, reserved, gfp) } {
+        Ok(area) => Ok(area),
+        Err(error) => Err(payload_percpu_error(error)),
+    }
+}
+
+/// `free_percpu` backend for the same first-chunk owner.
+fn payload_percpu_free(
+    context: usize,
+    area: &percpu::PerCpuArea,
+) -> Result<(), slub::slab::SlabError> {
+    if context == 0 {
+        return Err(slub::slab::SlabError::PerCpuArea(
+            percpu::AreaError::Geometry,
+        ));
+    }
+    // SAFETY: as in `payload_percpu_alloc`; the area descriptor borrows the
+    // same live chunk and is released only through this owner.
+    let state = unsafe { &mut *(context as *mut Mb18fPercpuState) };
+    if state.nr_cpus == 0 || state.first.first_chunk == 0 {
+        return Err(slub::slab::SlabError::PerCpuArea(
+            percpu::AreaError::Geometry,
+        ));
+    }
+    // SAFETY: see `payload_dynamic_chunk`.
+    let mut dynamic = unsafe { payload_dynamic_chunk(state) };
+    match unsafe { dynamic.free(area) } {
+        Ok(()) => Ok(()),
+        Err(error) => Err(payload_percpu_error(error)),
     }
 }
 
@@ -8325,6 +8423,15 @@ fn mb13e_slub_init(zonelist: &Mb9Zonelist) {
         let model =
             &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>();
         let state = &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE);
+        let percpu_state = &mut *core::ptr::addr_of_mut!(MB18F_PERCPU_STATE);
+        if percpu_state.first.first_chunk == 0 || percpu_state.nr_cpus == 0 {
+            panic_model_percpu_setup();
+        }
+        state.percpu_alloc = Some(slub::sheaf::PerCpuAllocBackend {
+            context: core::ptr::addr_of_mut!(MB18F_PERCPU_STATE) as usize,
+            alloc: payload_percpu_alloc,
+            free: payload_percpu_free,
+        });
         let order_cfg = slub::geometry::OrderConfig {
             min_order: slub::init::SLUB_MIN_ORDER,
             max_order: slub::init::SLUB_MAX_ORDER,

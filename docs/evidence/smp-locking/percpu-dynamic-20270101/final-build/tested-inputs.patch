@@ -1,0 +1,3037 @@
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index 8124031c..9aa634c9 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -461,6 +461,7 @@ dependencies = [
+  "buddy",
+  "irq-work",
+  "memblock",
++ "percpu",
+  "rcu",
+  "task",
+  "workqueue",
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+index ffbd570e..8cfbbd26 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
++++ b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+@@ -4905,6 +4905,8 @@ struct Mb18fFirstChunkState {
+     sidelined_slot: u32,
+     to_depopulate_slot: u32,
+     nr_empty_pop_pages: i32,
++    /// Allocator-global empty populated-page counter used by dynamic areas.
++    global_empty_pages: i32,
+     nr_populated: u64,
+     unit_pages: u32,
+     atom_size: u64,
+@@ -4928,6 +4930,7 @@ impl Mb18fFirstChunkState {
+             sidelined_slot: 0,
+             to_depopulate_slot: 0,
+             nr_empty_pop_pages: 0,
++            global_empty_pages: 0,
+             nr_populated: 0,
+             unit_pages: 0,
+             atom_size: 0,
+@@ -4952,6 +4955,8 @@ struct Mb18fPercpuState {
+     base_addr: u64,
+     /// size_sum (percpu.c:3042 — the used region per unit).
+     size_sum: u64,
++    /// Possible CPU count used to replicate dynamic objects.
++    nr_cpus: u32,
+     first: Mb18fFirstChunkState,
+ }
+ 
+@@ -4960,6 +4965,7 @@ static mut MB18F_PERCPU_STATE: Mb18fPercpuState = Mb18fPercpuState {
+     delta: 0,
+     base_addr: 0,
+     size_sum: 0,
++    nr_cpus: 0,
+     first: Mb18fFirstChunkState::new(),
+ };
+ 
+@@ -8256,6 +8262,7 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
+         first_state.nr_empty_pop_pages = (*(first_ptr as *mut percpu::PcpuChunk))
+             .nr_empty_pop_pages;
+     }
++    first_state.global_empty_pages = global_empty_pages;
+     first_state.nr_populated = first_state
+         .nr_populated
+         .checked_add(size_sum >> 12)
+@@ -8304,10 +8311,101 @@ fn mb18f3_percpu_setup(memory: &memblock::RegionList, reserved: &mut memblock::R
+         state.delta = delta;
+         state.base_addr = base;
+         state.size_sum = size_sum;
++        state.nr_cpus = num_possible;
+         state.first = first_state;
+     }
+ }
+ 
++/// Build the dynamic-chunk borrower over the published first-chunk state.
++///
++/// # Safety
++/// The payload's per-CPU state and all referenced memblock objects are static
++/// for the boot lifetime.  The caller serializes early-boot access and keeps
++/// the unit-offset table and global empty-page counter alive.
++unsafe fn payload_dynamic_chunk(state: &mut Mb18fPercpuState) -> percpu::DynamicChunk {
++    let first = &mut state.first;
++    let global_empty_pages = core::ptr::addr_of_mut!(first.global_empty_pages);
++    percpu::DynamicChunk::new(
++        first.first_chunk as *mut percpu::PcpuChunk,
++        first.reserved_chunk as *mut percpu::PcpuChunk,
++        first.chunk_lists as *mut list::ListHead,
++        first.nr_slots,
++        first.free_slot,
++        state.layout.unit_size,
++        first.unit_offsets,
++        state.layout.unit_size,
++        state.nr_cpus,
++        state.base_addr,
++        core::ptr::addr_of!(__per_cpu_start) as u64,
++        global_empty_pages,
++    )
++}
++
++fn payload_percpu_error(error: percpu::AreaError) -> slub::slab::SlabError {
++    match error {
++        percpu::AreaError::NoSpace => slub::slab::SlabError::PerCpuAllocationFailed,
++        percpu::AreaError::NewChunkRequired => slub::slab::SlabError::PerCpuNewChunkUnsupported,
++        percpu::AreaError::PopulationRequired => slub::slab::SlabError::PerCpuPopulationUnsupported,
++        other => slub::slab::SlabError::PerCpuArea(other),
++    }
++}
++
++/// `alloc_percpu` backend for the payload's real first chunk.
++fn payload_percpu_alloc(
++    context: usize,
++    size: u64,
++    align: u64,
++    reserved: bool,
++    gfp: u32,
++) -> Result<Option<percpu::PerCpuArea>, slub::slab::SlabError> {
++    if context == 0 {
++        return Err(slub::slab::SlabError::PerCpuArea(
++            percpu::AreaError::Geometry,
++        ));
++    }
++    // SAFETY: the backend is installed only after MB18F_PERCPU_STATE and its
++    // memblock-backed objects have been published; early boot is serialized.
++    let state = unsafe { &mut *(context as *mut Mb18fPercpuState) };
++    if state.nr_cpus == 0 || state.first.first_chunk == 0 {
++        return Err(slub::slab::SlabError::PerCpuArea(
++            percpu::AreaError::Geometry,
++        ));
++    }
++    // SAFETY: see `payload_dynamic_chunk`; the state remains live for every
++    // subsequent allocation and release through this backend.
++    let mut dynamic = unsafe { payload_dynamic_chunk(state) };
++    match unsafe { dynamic.alloc(size, align, reserved, gfp) } {
++        Ok(area) => Ok(area),
++        Err(error) => Err(payload_percpu_error(error)),
++    }
++}
++
++/// `free_percpu` backend for the same first-chunk owner.
++fn payload_percpu_free(
++    context: usize,
++    area: &percpu::PerCpuArea,
++) -> Result<(), slub::slab::SlabError> {
++    if context == 0 {
++        return Err(slub::slab::SlabError::PerCpuArea(
++            percpu::AreaError::Geometry,
++        ));
++    }
++    // SAFETY: as in `payload_percpu_alloc`; the area descriptor borrows the
++    // same live chunk and is released only through this owner.
++    let state = unsafe { &mut *(context as *mut Mb18fPercpuState) };
++    if state.nr_cpus == 0 || state.first.first_chunk == 0 {
++        return Err(slub::slab::SlabError::PerCpuArea(
++            percpu::AreaError::Geometry,
++        ));
++    }
++    // SAFETY: see `payload_dynamic_chunk`.
++    let mut dynamic = unsafe { payload_dynamic_chunk(state) };
++    match unsafe { dynamic.free(area) } {
++        Ok(()) => Ok(()),
++        Err(error) => Err(payload_percpu_error(error)),
++    }
++}
++
+ /// M-B.13e: the SLUB init chain over the seeded buddy model + the
+ /// "SLUB:" banner (design §3.15). The zonelist derives from the zone
+ /// model (the zones with memory, descending index — the payload's
+@@ -8325,6 +8423,15 @@ fn mb13e_slub_init(zonelist: &Mb9Zonelist) {
+         let model =
+             &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL).cast::<buddy::BuddyObjModel<'static>>();
+         let state = &mut *core::ptr::addr_of_mut!(MB13E_SLUB_STATE);
++        let percpu_state = &mut *core::ptr::addr_of_mut!(MB18F_PERCPU_STATE);
++        if percpu_state.first.first_chunk == 0 || percpu_state.nr_cpus == 0 {
++            panic_model_percpu_setup();
++        }
++        state.percpu_alloc = Some(slub::sheaf::PerCpuAllocBackend {
++            context: core::ptr::addr_of_mut!(MB18F_PERCPU_STATE) as usize,
++            alloc: payload_percpu_alloc,
++            free: payload_percpu_free,
++        });
+         let order_cfg = slub::geometry::OrderConfig {
+             min_order: slub::init::SLUB_MIN_ORDER,
+             max_order: slub::init::SLUB_MAX_ORDER,
+diff --git a/rust/mm/percpu/src/area.rs b/rust/mm/percpu/src/area.rs
+new file mode 100644
+index 00000000..58d12576
+--- /dev/null
++++ b/rust/mm/percpu/src/area.rs
+@@ -0,0 +1,952 @@
++// SPDX-License-Identifier: GPL-2.0-only
++//! Dynamic area search and updates over an initialized `pcpu_chunk`.
++//!
++//! These routines mirror the pinned first-chunk allocator path.  They do not
++//! create chunks or populate pages; callers provide an initialized chunk and
++//! its live maps.  The raw-pointer interface is confined to this module so
++//! the payload can use its memblock-backed storage without weakening the
++//! safe bitmap and metadata helpers.
++
++use list::ListHead;
++
++use crate::chunk::{
++    bitmap_clear, bitmap_set, bits_to_longs, block_map, block_update_hint_alloc,
++    chunk_refresh_hint, chunk_slot, find_last_bit, find_next_bit, find_next_zero_bit, move_chunk,
++    relocate_chunk, set_bit, size_to_slot, test_bit, update_empty_pages, BlockMd,
++};
++use crate::{
++    PcpuChunk, PerCpuArea, PAGE_SIZE, PCPU_BITMAP_BLOCK_BITS, PCPU_MIN_ALLOC_SIZE,
++    PCPU_MIN_UNIT_SIZE,
++};
++
++/// A dynamic-area failure.  `NoSpace` is the allocator's ordinary failed
++/// fit; the other variants identify a violated caller or geometry contract.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum AreaError {
++    InvalidRequest,
++    NoSpace,
++    InvalidFree,
++    NewChunkRequired,
++    PopulationRequired,
++    Geometry,
++}
++
++fn map_bits(chunk: &PcpuChunk) -> Result<i32, AreaError> {
++    if chunk.nr_pages < 0 {
++        return Err(AreaError::Geometry);
++    }
++    (chunk.nr_pages as i64)
++        .checked_mul(PCPU_BITMAP_BLOCK_BITS as i64)
++        .and_then(|value| i32::try_from(value).ok())
++        .ok_or(AreaError::Geometry)
++}
++
++fn align_up(value: i32, align: i32) -> Result<i32, AreaError> {
++    if align <= 0 {
++        return Err(AreaError::InvalidRequest);
++    }
++    let value = value as i64;
++    let align = align as i64;
++    let result = (value + align - 1) & !(align - 1);
++    i32::try_from(result).map_err(|_| AreaError::Geometry)
++}
++
++fn check_block_hint(block: &BlockMd, alloc_bits: i32, align: i32) -> Result<bool, AreaError> {
++    let start = align_up(block.contig_hint_start, align)?;
++    Ok(start - block.contig_hint_start + alloc_bits <= block.contig_hint)
++}
++
++fn next_hint(block: &BlockMd, alloc_bits: i32) -> i32 {
++    if block.scan_hint != 0
++        && block.contig_hint_start > block.scan_hint_start
++        && alloc_bits > block.scan_hint
++    {
++        block.scan_hint_start + block.scan_hint
++    } else {
++        block.first_free
++    }
++}
++
++/// `pcpu_next_fit_region` over the metadata blocks.
++fn next_fit_region(
++    blocks: &[BlockMd],
++    map_bits: i32,
++    alloc_bits: i32,
++    align: i32,
++    bit_off: &mut i32,
++    bits: &mut i32,
++) -> Result<(), AreaError> {
++    if *bit_off < 0 {
++        return Err(AreaError::Geometry);
++    }
++    let mut index = (*bit_off / PCPU_BITMAP_BLOCK_BITS as i32) as usize;
++    let mut block_off = *bit_off % PCPU_BITMAP_BLOCK_BITS as i32;
++    *bits = 0;
++    while index < blocks.len() {
++        let block = blocks[index];
++        if *bits != 0 {
++            *bits += block.left_free;
++            if *bits >= alloc_bits {
++                return Ok(());
++            }
++            if block.left_free == PCPU_BITMAP_BLOCK_BITS as i32 {
++                index += 1;
++                continue;
++            }
++        }
++
++        *bits = align_up(block.contig_hint_start, align)? - block.contig_hint_start;
++        if block.contig_hint != 0
++            && block.contig_hint_start >= block_off
++            && block.contig_hint >= *bits + alloc_bits
++        {
++            let start = next_hint(&block, alloc_bits);
++            *bits += alloc_bits + block.contig_hint_start - start;
++            *bit_off = index as i32 * PCPU_BITMAP_BLOCK_BITS as i32 + start;
++            return Ok(());
++        }
++        block_off = 0;
++        *bit_off = align_up(PCPU_BITMAP_BLOCK_BITS as i32 - block.right_free, align)?;
++        *bits = PCPU_BITMAP_BLOCK_BITS as i32 - *bit_off;
++        *bit_off += index as i32 * PCPU_BITMAP_BLOCK_BITS as i32;
++        if *bits >= alloc_bits {
++            return Ok(());
++        }
++        index += 1;
++    }
++    *bit_off = map_bits;
++    Ok(())
++}
++
++pub(crate) fn is_populated(
++    populated: &[u64],
++    nr_pages: i32,
++    bit_off: i32,
++    bits: i32,
++) -> Result<(bool, i32), AreaError> {
++    if nr_pages < 0 || bit_off < 0 || bits <= 0 {
++        return Err(AreaError::Geometry);
++    }
++    let start_bytes = bit_off as i64 * PCPU_MIN_ALLOC_SIZE as i64;
++    let end_bytes = (bit_off as i64 + bits as i64) * PCPU_MIN_ALLOC_SIZE as i64;
++    let start_page =
++        i32::try_from(start_bytes / PAGE_SIZE as i64).map_err(|_| AreaError::Geometry)?;
++    let mut end_page =
++        i32::try_from(end_bytes / PAGE_SIZE as i64).map_err(|_| AreaError::Geometry)?;
++    if end_bytes % PAGE_SIZE as i64 != 0 {
++        end_page = end_page.checked_add(1).ok_or(AreaError::Geometry)?;
++    }
++    if start_page < 0 || end_page > nr_pages || start_page > end_page {
++        return Err(AreaError::Geometry);
++    }
++    let start = find_next_zero_bit(populated, end_page as usize, start_page as usize);
++    if start >= end_page as usize {
++        return Ok((true, bit_off));
++    }
++    let end = find_next_bit(populated, end_page as usize, start + 1);
++    let next_off = end as i32 * (PAGE_SIZE / PCPU_MIN_ALLOC_SIZE) as i32;
++    Ok((false, next_off))
++}
++
++/// Check whether the requested byte range is populated in every unit's
++/// populated bitmap.  The chunk and trailing bitmap must be live.
++pub unsafe fn area_is_populated(
++    chunk: *mut PcpuChunk,
++    off: i32,
++    size: u64,
++) -> Result<bool, AreaError> {
++    if off < 0
++        || off % PCPU_MIN_ALLOC_SIZE as i32 != 0
++        || size == 0
++        || size % PCPU_MIN_ALLOC_SIZE != 0
++    {
++        return Err(AreaError::InvalidRequest);
++    }
++    let chunk_ref = unsafe { &*chunk };
++    let nr_pages = chunk_ref.nr_pages;
++    if nr_pages <= 0 {
++        return Err(AreaError::Geometry);
++    }
++    let populated = unsafe {
++        core::slice::from_raw_parts(
++            core::ptr::addr_of!(chunk_ref.populated) as *const u64,
++            bits_to_longs(nr_pages as u64) as usize,
++        )
++    };
++    let bits = i32::try_from(size / PCPU_MIN_ALLOC_SIZE).map_err(|_| AreaError::Geometry)?;
++    let (populated_fit, _) =
++        is_populated(populated, nr_pages, off / PCPU_MIN_ALLOC_SIZE as i32, bits)?;
++    Ok(populated_fit)
++}
++
++/// `pcpu_find_block_fit`: find a metadata-guided starting bit for an area.
++///
++/// # Safety
++/// `chunk` and all of its maps must be live and read-only for this call.
++pub unsafe fn find_block_fit(
++    chunk: *mut PcpuChunk,
++    alloc_bits: i32,
++    align_bytes: u64,
++    pop_only: bool,
++) -> Result<i32, AreaError> {
++    if alloc_bits <= 0
++        || align_bytes < PCPU_MIN_ALLOC_SIZE
++        || align_bytes > PAGE_SIZE
++        || !align_bytes.is_power_of_two()
++    {
++        return Err(AreaError::InvalidRequest);
++    }
++    let chunk_ref = unsafe { &*chunk };
++    let map_bits = map_bits(chunk_ref)?;
++    if map_bits == 0 {
++        return Err(AreaError::NoSpace);
++    }
++    let align = (align_bytes / PCPU_MIN_ALLOC_SIZE) as i32;
++    if !check_block_hint(&chunk_ref.chunk_md, alloc_bits, align)? {
++        return Err(AreaError::NoSpace);
++    }
++    let blocks = unsafe {
++        core::slice::from_raw_parts(
++            chunk_ref.md_blocks as *const BlockMd,
++            chunk_ref.nr_pages as usize,
++        )
++    };
++    let populated = if chunk_ref.nr_pages == 0 {
++        &[][..]
++    } else {
++        unsafe {
++            core::slice::from_raw_parts(
++                core::ptr::addr_of!(chunk_ref.populated) as *const u64,
++                bits_to_longs(chunk_ref.nr_pages as u64) as usize,
++            )
++        }
++    };
++    let mut bit_off = next_hint(&chunk_ref.chunk_md, alloc_bits);
++    let mut bits = 0;
++    next_fit_region(blocks, map_bits, alloc_bits, align, &mut bit_off, &mut bits)?;
++    while bit_off < map_bits {
++        if bit_off < 0 {
++            return Err(AreaError::Geometry);
++        }
++        if !pop_only {
++            return Ok(bit_off);
++        }
++        let (populated_fit, next_off) = is_populated(populated, chunk_ref.nr_pages, bit_off, bits)?;
++        if populated_fit {
++            return Ok(bit_off);
++        }
++        bit_off = next_off;
++        bits = 0;
++        next_fit_region(blocks, map_bits, alloc_bits, align, &mut bit_off, &mut bits)?;
++    }
++    Err(AreaError::NoSpace)
++}
++
++/// Modified `bitmap_find_next_zero_area_off` used by `pcpu_alloc_area`.
++fn find_zero_area(
++    map: &[u64],
++    size: i32,
++    start: i32,
++    nr: i32,
++    align_mask: u32,
++    largest_off: &mut usize,
++    largest_bits: &mut usize,
++) -> Result<i32, AreaError> {
++    if size < 0 || start < 0 || nr <= 0 || start > size {
++        return Err(AreaError::InvalidRequest);
++    }
++    let size = size as usize;
++    let nr = nr as usize;
++    let mut start = start as usize;
++    let align_mask = align_mask as usize;
++    loop {
++        let mut index = find_next_zero_bit(map, size, start);
++        index = index
++            .checked_add(align_mask)
++            .map(|value| value & !align_mask)
++            .ok_or(AreaError::Geometry)?;
++        let area_off = index;
++        let end = index.checked_add(nr).ok_or(AreaError::Geometry)?;
++        if end > size {
++            return Ok(i32::try_from(end).map_err(|_| AreaError::Geometry)?);
++        }
++        let next = find_next_bit(map, end, index);
++        if next < end {
++            let area_bits = next - area_off;
++            if area_bits > *largest_bits
++                || (area_bits == *largest_bits
++                    && *largest_off != 0
++                    && (area_off == 0
++                        || area_off.trailing_zeros() > (*largest_off).trailing_zeros()))
++            {
++                *largest_off = area_off;
++                *largest_bits = area_bits;
++            }
++            start = next + 1;
++            continue;
++        }
++        return Ok(i32::try_from(index).map_err(|_| AreaError::Geometry)?);
++    }
++}
++
++/// `pcpu_block_update_scan` for a scanned alignment hole.
++fn block_update_scan(blocks: &mut [BlockMd], alloc: &[u64], bit_off: i32, bits: i32) {
++    let s_off = bit_off % PCPU_BITMAP_BLOCK_BITS as i32;
++    let e_off = s_off + bits;
++    if e_off > PCPU_BITMAP_BLOCK_BITS as i32 {
++        return;
++    }
++    let index = (bit_off / PCPU_BITMAP_BLOCK_BITS as i32) as usize;
++    let last = find_last_bit(block_map(alloc, index), s_off as usize) as i32;
++    let start = if s_off == last { 0 } else { last + 1 };
++    blocks[index].update(start, e_off);
++}
++
++/// Allocate an area from an initialized chunk and publish its map/hint state.
++///
++/// # Safety
++/// The chunk, its allocation/boundary/metadata maps, slot list, and reserved
++/// chunk must be live, aligned, disjoint where required, and exclusively
++/// owned by this early-boot caller.  `global_empty_pages` is the allocator's
++/// single global counter.
++#[allow(clippy::too_many_arguments)]
++pub unsafe fn alloc_area(
++    chunk: *mut PcpuChunk,
++    alloc_bits: i32,
++    align_bytes: u64,
++    start: i32,
++    unit_size: u64,
++    free_slot: u32,
++    lists: *mut ListHead,
++    nr_slots: u32,
++    reserved_chunk: *mut PcpuChunk,
++    global_empty_pages: &mut i32,
++) -> Result<i32, AreaError> {
++    unsafe {
++        alloc_area_impl(
++            chunk,
++            alloc_bits,
++            align_bytes,
++            start,
++            unit_size,
++            free_slot,
++            lists,
++            nr_slots,
++            reserved_chunk,
++            global_empty_pages,
++            false,
++        )
++    }
++}
++
++#[allow(clippy::too_many_arguments)]
++unsafe fn alloc_area_impl(
++    chunk: *mut PcpuChunk,
++    alloc_bits: i32,
++    align_bytes: u64,
++    start: i32,
++    unit_size: u64,
++    free_slot: u32,
++    lists: *mut ListHead,
++    nr_slots: u32,
++    reserved_chunk: *mut PcpuChunk,
++    global_empty_pages: &mut i32,
++    require_populated: bool,
++) -> Result<i32, AreaError> {
++    if alloc_bits <= 0
++        || align_bytes < PCPU_MIN_ALLOC_SIZE
++        || align_bytes > PAGE_SIZE
++        || !align_bytes.is_power_of_two()
++        || start < 0
++    {
++        return Err(AreaError::InvalidRequest);
++    }
++    let chunk_ref = unsafe { &*chunk };
++    let map_bits = map_bits(chunk_ref)?;
++    if map_bits == 0 {
++        return Err(AreaError::NoSpace);
++    }
++    let align_mask = (align_bytes / PCPU_MIN_ALLOC_SIZE - 1) as u32;
++    let end = (start as i64 + alloc_bits as i64 + PCPU_BITMAP_BLOCK_BITS as i64)
++        .min(map_bits as i64) as i32;
++    let alloc = unsafe {
++        core::slice::from_raw_parts(
++            chunk_ref.alloc_map as *const u64,
++            bits_to_longs(map_bits as u64) as usize,
++        )
++    };
++    let mut largest_off = 0;
++    let mut largest_bits = 0;
++    let bit_off = find_zero_area(
++        alloc,
++        end,
++        start,
++        alloc_bits,
++        align_mask,
++        &mut largest_off,
++        &mut largest_bits,
++    )?;
++    if bit_off >= end {
++        return Err(AreaError::NoSpace);
++    }
++    if require_populated {
++        let off = bit_off
++            .checked_mul(PCPU_MIN_ALLOC_SIZE as i32)
++            .ok_or(AreaError::Geometry)?;
++        let size = (alloc_bits as u64) * PCPU_MIN_ALLOC_SIZE;
++        if !unsafe { area_is_populated(chunk, off, size) }? {
++            return Err(AreaError::PopulationRequired);
++        }
++    }
++    // `find_zero_area` returns the largest skipped region in these outputs;
++    // the pinned scan update uses that region to recover alignment holes.
++    let area_off = largest_off as i32;
++    let area_bits = largest_bits as i32;
++    let oslot = chunk_slot(chunk_ref, unit_size, free_slot) as i32;
++    let new_free = (chunk_ref.free_bytes as i64)
++        .checked_sub(alloc_bits as i64 * PCPU_MIN_ALLOC_SIZE as i64)
++        .ok_or(AreaError::Geometry)?;
++    if new_free < 0 || new_free > i32::MAX as i64 {
++        return Err(AreaError::Geometry);
++    }
++
++    let chunk_mut = unsafe { &mut *chunk };
++    let alloc_ptr = chunk_mut.alloc_map;
++    let bound_ptr = chunk_mut.bound_map;
++    let md_ptr = chunk_mut.md_blocks;
++    let alloc = unsafe {
++        core::slice::from_raw_parts_mut(
++            alloc_ptr as *mut u64,
++            bits_to_longs(map_bits as u64) as usize,
++        )
++    };
++    let bound = unsafe {
++        core::slice::from_raw_parts_mut(
++            bound_ptr as *mut u64,
++            bits_to_longs(map_bits as u64 + 1) as usize,
++        )
++    };
++    let blocks = unsafe {
++        core::slice::from_raw_parts_mut(md_ptr as *mut BlockMd, chunk_mut.nr_pages as usize)
++    };
++    if area_bits != 0 {
++        block_update_scan(blocks, alloc, area_off, area_bits);
++    }
++    bitmap_set(alloc, bit_off as usize, alloc_bits as usize);
++    set_bit(bound, bit_off as usize);
++    bitmap_clear(bound, bit_off as usize + 1, alloc_bits as usize - 1);
++    set_bit(bound, bit_off as usize + alloc_bits as usize);
++    chunk_mut.free_bytes = new_free as i32;
++    if bit_off == chunk_mut.chunk_md.first_free {
++        chunk_mut.chunk_md.first_free = find_next_zero_bit(
++            alloc,
++            map_bits as usize,
++            bit_off as usize + alloc_bits as usize,
++        ) as i32;
++    }
++    block_update_hint_alloc(
++        chunk_mut,
++        alloc,
++        blocks,
++        bit_off,
++        alloc_bits,
++        reserved_chunk,
++        global_empty_pages,
++    );
++    relocate_chunk(
++        chunk,
++        lists,
++        nr_slots,
++        unit_size,
++        free_slot,
++        reserved_chunk,
++        oslot,
++    );
++    bit_off
++        .checked_mul(PCPU_MIN_ALLOC_SIZE as i32)
++        .ok_or(AreaError::Geometry)
++}
++
++/// `pcpu_block_update_hint_free` over the live maps.
++fn block_update_hint_free(
++    chunk: &mut PcpuChunk,
++    alloc: &[u64],
++    blocks: &mut [BlockMd],
++    bit_off: i32,
++    bits: i32,
++    reserved_chunk: *mut PcpuChunk,
++    global_empty_pages: &mut i32,
++) {
++    let s_index = (bit_off / PCPU_BITMAP_BLOCK_BITS as i32) as usize;
++    let e_index = ((bit_off + bits - 1) / PCPU_BITMAP_BLOCK_BITS as i32) as usize;
++    let s_off = bit_off % PCPU_BITMAP_BLOCK_BITS as i32;
++    let e_off = (bit_off + bits - 1) % PCPU_BITMAP_BLOCK_BITS as i32 + 1;
++    let s_block = blocks[s_index];
++    let e_block = blocks[e_index];
++    let mut start = s_off;
++    if s_off == s_block.contig_hint + s_block.contig_hint_start {
++        start = s_block.contig_hint_start;
++    } else {
++        let last = find_last_bit(block_map(alloc, s_index), start as usize) as i32;
++        start = if start == last { 0 } else { last + 1 };
++    }
++    let mut end = e_off;
++    if e_off == e_block.contig_hint_start {
++        end = e_block.contig_hint_start + e_block.contig_hint;
++    } else {
++        end = find_next_bit(
++            block_map(alloc, e_index),
++            PCPU_BITMAP_BLOCK_BITS,
++            end as usize,
++        ) as i32;
++    }
++    let end_for_start = if s_index == e_index {
++        end
++    } else {
++        PCPU_BITMAP_BLOCK_BITS as i32
++    };
++    let mut nr_empty_pages = 0;
++    if start == 0 && end_for_start == PCPU_BITMAP_BLOCK_BITS as i32 {
++        nr_empty_pages += 1;
++    }
++    blocks[s_index].update(start, end_for_start);
++    if s_index != e_index {
++        if end == PCPU_BITMAP_BLOCK_BITS as i32 {
++            nr_empty_pages += 1;
++        }
++        blocks[e_index].update(0, end);
++        nr_empty_pages += (e_index - s_index - 1) as i32;
++        for block in blocks.iter_mut().take(e_index).skip(s_index + 1) {
++            block.first_free = 0;
++            block.scan_hint = 0;
++            block.contig_hint_start = 0;
++            block.contig_hint = PCPU_BITMAP_BLOCK_BITS as i32;
++            block.left_free = PCPU_BITMAP_BLOCK_BITS as i32;
++            block.right_free = PCPU_BITMAP_BLOCK_BITS as i32;
++        }
++    }
++    if nr_empty_pages != 0 {
++        update_empty_pages(chunk, nr_empty_pages, reserved_chunk, global_empty_pages);
++    }
++    if end - start >= PCPU_BITMAP_BLOCK_BITS as i32 || s_index != e_index {
++        chunk_refresh_hint(chunk, blocks, true);
++    } else {
++        chunk
++            .chunk_md
++            .update(s_index as i32 * PCPU_BITMAP_BLOCK_BITS as i32 + start, end);
++    }
++}
++
++/// Free an area and restore its allocation map and metadata.
++///
++/// # Safety
++/// The same live-object and exclusive-owner contract as [`alloc_area`]
++/// applies.  An invalid free returns `Ok(0)`, matching the pinned no-op
++/// result; the caller must treat that as an invalid-free warning.
++#[allow(clippy::too_many_arguments)]
++pub unsafe fn free_area(
++    chunk: *mut PcpuChunk,
++    off: i32,
++    unit_size: u64,
++    free_slot: u32,
++    lists: *mut ListHead,
++    nr_slots: u32,
++    reserved_chunk: *mut PcpuChunk,
++    global_empty_pages: &mut i32,
++) -> Result<i32, AreaError> {
++    if off < 0 || off % PCPU_MIN_ALLOC_SIZE as i32 != 0 {
++        return Ok(0);
++    }
++    let chunk_ref = unsafe { &*chunk };
++    let map_bits = map_bits(chunk_ref)?;
++    if map_bits == 0 {
++        return Ok(0);
++    }
++    let bit_off = off / PCPU_MIN_ALLOC_SIZE as i32;
++    if bit_off >= map_bits {
++        return Ok(0);
++    }
++    let alloc = unsafe {
++        core::slice::from_raw_parts(
++            chunk_ref.alloc_map as *const u64,
++            bits_to_longs(map_bits as u64) as usize,
++        )
++    };
++    let bound = unsafe {
++        core::slice::from_raw_parts(
++            chunk_ref.bound_map as *const u64,
++            bits_to_longs(map_bits as u64 + 1) as usize,
++        )
++    };
++    if !test_bit(alloc, bit_off as usize) || !test_bit(bound, bit_off as usize) {
++        return Ok(0);
++    }
++    let end = find_next_bit(bound, map_bits as usize, bit_off as usize + 1) as i32;
++    let bits = end - bit_off;
++    if bits <= 0 {
++        return Ok(0);
++    }
++    let freed = bits as i64 * PCPU_MIN_ALLOC_SIZE as i64;
++    let new_free = chunk_ref.free_bytes as i64 + freed;
++    if new_free > i32::MAX as i64 {
++        return Err(AreaError::Geometry);
++    }
++    let oslot = chunk_slot(chunk_ref, unit_size, free_slot) as i32;
++
++    let chunk_mut = unsafe { &mut *chunk };
++    let alloc_ptr = chunk_mut.alloc_map;
++    let md_ptr = chunk_mut.md_blocks;
++    let alloc = unsafe {
++        core::slice::from_raw_parts_mut(
++            alloc_ptr as *mut u64,
++            bits_to_longs(map_bits as u64) as usize,
++        )
++    };
++    let blocks = unsafe {
++        core::slice::from_raw_parts_mut(md_ptr as *mut BlockMd, chunk_mut.nr_pages as usize)
++    };
++    bitmap_clear(alloc, bit_off as usize, bits as usize);
++    chunk_mut.free_bytes = new_free as i32;
++    chunk_mut.chunk_md.first_free = chunk_mut.chunk_md.first_free.min(bit_off);
++    block_update_hint_free(
++        chunk_mut,
++        alloc,
++        blocks,
++        bit_off,
++        bits,
++        reserved_chunk,
++        global_empty_pages,
++    );
++    relocate_chunk(
++        chunk,
++        lists,
++        nr_slots,
++        unit_size,
++        free_slot,
++        reserved_chunk,
++        oslot,
++    );
++    Ok(freed as i32)
++}
++
++/// A borrower for the payload's initialized first/reserved chunks and their
++/// slot lists.  The chunks remain owned by the caller; this value only
++/// serializes dynamic area operations over them.
++pub struct DynamicChunk {
++    chunk: *mut PcpuChunk,
++    reserved_chunk: *mut PcpuChunk,
++    lists: *mut ListHead,
++    nr_slots: u32,
++    free_slot: u32,
++    unit_size: u64,
++    unit_offsets: u64,
++    unit_stride: u64,
++    nr_cpus: u32,
++    pcpu_base_addr: u64,
++    per_cpu_start: u64,
++    global_empty_pages: *mut i32,
++}
++
++impl DynamicChunk {
++    /// Construct a borrower over live allocator objects.
++    ///
++    /// # Safety
++    /// Every pointer and table must remain live for all subsequent calls;
++    /// the caller serializes access and owns the global empty-page counter.
++    #[allow(clippy::too_many_arguments)]
++    pub const unsafe fn new(
++        chunk: *mut PcpuChunk,
++        reserved_chunk: *mut PcpuChunk,
++        lists: *mut ListHead,
++        nr_slots: u32,
++        free_slot: u32,
++        unit_size: u64,
++        unit_offsets: u64,
++        unit_stride: u64,
++        nr_cpus: u32,
++        pcpu_base_addr: u64,
++        per_cpu_start: u64,
++        global_empty_pages: *mut i32,
++    ) -> Self {
++        Self {
++            chunk,
++            reserved_chunk,
++            lists,
++            nr_slots,
++            free_slot,
++            unit_size,
++            unit_offsets,
++            unit_stride,
++            nr_cpus,
++            pcpu_base_addr,
++            per_cpu_start,
++            global_empty_pages,
++        }
++    }
++
++    fn no_space(&self, pop_only: bool) -> Result<Option<PerCpuArea>, AreaError> {
++        if pop_only {
++            Ok(None)
++        } else {
++            // The pinned blocking path would create and populate a new chunk.
++            // That operation is deliberately not faked in this slice.
++            Err(AreaError::NewChunkRequired)
++        }
++    }
++
++    unsafe fn reintegrate(&mut self, chunk: *mut PcpuChunk) -> Result<(), AreaError> {
++        if self.global_empty_pages.is_null() {
++            return Err(AreaError::Geometry);
++        }
++        if unsafe { (*chunk).isolated } {
++            unsafe { (*chunk).isolated = false };
++            unsafe { *self.global_empty_pages += (*chunk).nr_empty_pop_pages };
++            relocate_chunk(
++                chunk,
++                self.lists,
++                self.nr_slots,
++                self.unit_size,
++                self.free_slot,
++                self.reserved_chunk,
++                -1,
++            );
++        }
++        Ok(())
++    }
++
++    unsafe fn make_area(
++        &self,
++        chunk: *mut PcpuChunk,
++        off: i32,
++        size: u64,
++    ) -> Result<PerCpuArea, AreaError> {
++        if off < 0 || self.nr_cpus == 0 || self.nr_cpus > 64 {
++            return Err(AreaError::Geometry);
++        }
++        let chunk_ref = unsafe { &*chunk };
++        if chunk_ref.nr_pages <= 0
++            || chunk_ref.start_offset < 0
++            || chunk_ref.end_offset < 0
++            || chunk_ref.base_addr == 0
++        {
++            return Err(AreaError::Geometry);
++        }
++        let region = chunk_ref.nr_pages as u64 * PAGE_SIZE;
++        if chunk_ref.start_offset as u64 > region
++            || chunk_ref.end_offset as u64 > region
++            || (self.unit_offsets == 0 && self.nr_cpus > 1 && self.unit_stride == 0)
++        {
++            return Err(AreaError::Geometry);
++        }
++        let end = region - chunk_ref.end_offset as u64;
++        let off64 = off as u64;
++        let allocation_end = off64.checked_add(size).ok_or(AreaError::Geometry)?;
++        if off64 < chunk_ref.start_offset as u64 || allocation_end > end {
++            return Err(AreaError::Geometry);
++        }
++        let mapped_base = chunk_ref.base_addr.wrapping_add(off64);
++        let token = mapped_base
++            .wrapping_sub(self.pcpu_base_addr)
++            .wrapping_add(self.per_cpu_start);
++        // SAFETY: the borrower contract keeps the chunk and unit-offset table
++        // alive, and the extent check above covers every possible CPU.
++        Ok(unsafe {
++            PerCpuArea::new(
++                token,
++                mapped_base,
++                self.unit_offsets,
++                self.unit_stride,
++                self.nr_cpus,
++                size,
++                chunk as u64,
++                off,
++            )
++        })
++    }
++
++    unsafe fn zero_area(&self, area: &PerCpuArea) -> Result<(), AreaError> {
++        if area.size() == 0
++            || area.size() > usize::MAX as u64
++            || area.nr_cpus() == 0
++            || area.nr_cpus() > 64
++        {
++            return Err(AreaError::Geometry);
++        }
++        let mut addresses = [0u64; 64];
++        for cpu in 0..area.nr_cpus() {
++            addresses[cpu as usize] = area.cpu_addr(cpu).map_err(|_| AreaError::Geometry)?;
++        }
++        // All addresses are validated before the first write, so an addressing
++        // failure cannot leave a partially zeroed allocation.
++        for address in addresses.into_iter().take(area.nr_cpus() as usize) {
++            unsafe { core::ptr::write_bytes(address as *mut u8, 0, area.size() as usize) };
++        }
++        Ok(())
++    }
++
++    unsafe fn rollback_area(&mut self, chunk: *mut PcpuChunk, off: i32) -> Result<(), AreaError> {
++        let freed = unsafe {
++            free_area(
++                chunk,
++                off,
++                self.unit_size,
++                self.free_slot,
++                self.lists,
++                self.nr_slots,
++                self.reserved_chunk,
++                &mut *self.global_empty_pages,
++            )
++        }?;
++        if freed == 0 {
++            Err(AreaError::InvalidFree)
++        } else {
++            Ok(())
++        }
++    }
++
++    unsafe fn alloc_from_chunk(
++        &mut self,
++        chunk: *mut PcpuChunk,
++        size: u64,
++        align: u64,
++        bits: i32,
++        pop_only: bool,
++    ) -> Result<Option<PerCpuArea>, AreaError> {
++        let start = match unsafe { find_block_fit(chunk, bits, align, pop_only) } {
++            Ok(start) => start,
++            Err(AreaError::NoSpace) => return Ok(None),
++            Err(error) => return Err(error),
++        };
++        let off = match unsafe {
++            alloc_area_impl(
++                chunk,
++                bits,
++                align,
++                start,
++                self.unit_size,
++                self.free_slot,
++                self.lists,
++                self.nr_slots,
++                self.reserved_chunk,
++                &mut *self.global_empty_pages,
++                !pop_only,
++            )
++        } {
++            Ok(off) => off,
++            Err(AreaError::NoSpace) => return Ok(None),
++            Err(error) => return Err(error),
++        };
++        let result = (|| {
++            let area = self.make_area(chunk, off, size)?;
++            self.zero_area(&area)?;
++            self.reintegrate(chunk)?;
++            Ok(area)
++        })();
++        match result {
++            Ok(area) => Ok(Some(area)),
++            Err(error) => {
++                if let Err(cleanup) = self.rollback_area(chunk, off) {
++                    panic!("per-CPU rollback failed after {error:?} with {cleanup:?}");
++                }
++                Err(error)
++            }
++        }
++    }
++
++    /// Allocate and zero one dynamic per-CPU object using the pinned request
++    /// validation and first-chunk slot search.
++    pub unsafe fn alloc(
++        &mut self,
++        size: u64,
++        align: u64,
++        reserved: bool,
++        gfp: u32,
++    ) -> Result<Option<PerCpuArea>, AreaError> {
++        let align = align.max(PCPU_MIN_ALLOC_SIZE);
++        let size = size
++            .checked_add(PCPU_MIN_ALLOC_SIZE - 1)
++            .map(|value| value / PCPU_MIN_ALLOC_SIZE * PCPU_MIN_ALLOC_SIZE)
++            .ok_or(AreaError::InvalidRequest)?;
++        if size == 0
++            || size > PCPU_MIN_UNIT_SIZE
++            || align > PAGE_SIZE
++            || !align.is_power_of_two()
++            || self.lists.is_null()
++            || self.global_empty_pages.is_null()
++        {
++            return Err(AreaError::InvalidRequest);
++        }
++        let bits = (size / PCPU_MIN_ALLOC_SIZE) as i32;
++        if bits <= 0 {
++            return Err(AreaError::InvalidRequest);
++        }
++        // gfpflags_allow_blocking tests __GFP_DIRECT_RECLAIM (bit 10).
++        let pop_only = gfp & (1 << 10) == 0;
++        if reserved && !self.reserved_chunk.is_null() {
++            return unsafe {
++                self.alloc_from_chunk(self.reserved_chunk, size, align, bits, pop_only)
++            };
++        }
++        let first_slot = if size == self.unit_size {
++            self.free_slot as i32
++        } else {
++            size_to_slot(size) as i32
++        };
++        if first_slot > self.free_slot as i32 {
++            return self.no_space(pop_only);
++        }
++        for slot in first_slot..=self.free_slot as i32 {
++            let head = unsafe { self.lists.add(slot as usize) };
++            let mut entry = unsafe { (*head).next };
++            while entry != head as u64 {
++                let chunk = entry as *mut PcpuChunk;
++                let next = unsafe { (*(entry as *mut ListHead)).next };
++                match unsafe { self.alloc_from_chunk(chunk, size, align, bits, pop_only) }? {
++                    Some(area) => return Ok(Some(area)),
++                    None if slot < 3 => unsafe {
++                        move_chunk(
++                            chunk,
++                            self.lists,
++                            self.nr_slots,
++                            0,
++                            self.reserved_chunk,
++                            true,
++                        )
++                    },
++                    None => {}
++                }
++                entry = next;
++            }
++        }
++        self.no_space(pop_only)
++    }
++
++    /// Release a dynamic area through its originating chunk.  The caller
++    /// retains the descriptor on error and drops it after success.
++    pub unsafe fn free(&mut self, area: &PerCpuArea) -> Result<(), AreaError> {
++        if self.global_empty_pages.is_null() || self.lists.is_null() {
++            return Err(AreaError::Geometry);
++        }
++        let chunk = area.chunk() as *mut PcpuChunk;
++        if chunk != self.chunk && chunk != self.reserved_chunk {
++            return Err(AreaError::InvalidFree);
++        }
++        let freed = unsafe {
++            free_area(
++                chunk,
++                area.off(),
++                self.unit_size,
++                self.free_slot,
++                self.lists,
++                self.nr_slots,
++                self.reserved_chunk,
++                &mut *self.global_empty_pages,
++            )
++        }?;
++        if freed == 0 {
++            Err(AreaError::InvalidFree)
++        } else {
++            Ok(())
++        }
++    }
++}
+diff --git a/rust/mm/percpu/src/chunk.rs b/rust/mm/percpu/src/chunk.rs
+index ccbbdc91..e1457205 100644
+--- a/rust/mm/percpu/src/chunk.rs
++++ b/rust/mm/percpu/src/chunk.rs
+@@ -357,6 +357,29 @@ pub unsafe fn relocate_chunk(
+     }
+ }
+ 
++/// Move a chunk to the front or tail of one slot, preserving the reserved
++/// chunk's unlisted invariant.  This is the pinned `__pcpu_chunk_move`
++/// primitive used by failed-fit sidelining.
++///
++/// # Safety
++/// The chunk and all slot heads must be live, aligned, and exclusively owned.
++pub unsafe fn move_chunk(
++    chunk: *mut PcpuChunk,
++    lists: *mut ListHead,
++    nr_slots: u32,
++    slot: u32,
++    reserved_chunk: *mut PcpuChunk,
++    front: bool,
++) {
++    assert!(slot < nr_slots, "per-CPU chunk slot out of bounds");
++    if chunk == reserved_chunk {
++        return;
++    }
++    let entry = core::ptr::addr_of_mut!((*chunk).list);
++    let head = lists.add(slot as usize);
++    list_move(entry, head, !front);
++}
++
+ /// Set a range of bits in a bitmap.  The safe slice boundary makes the range
+ /// checked; raw payload callers form the slice only from their allocation.
+ pub fn bitmap_set(map: &mut [u64], start: usize, bits: usize) {
+@@ -429,7 +452,7 @@ fn bitmap_fill(map: &mut [u64], bits: usize) {
+ 
+ const BLOCK_WORDS: usize = PCPU_BITMAP_BLOCK_BITS / BITS_PER_LONG;
+ 
+-fn block_map(map: &[u64], index: usize) -> &[u64] {
++pub(crate) fn block_map(map: &[u64], index: usize) -> &[u64] {
+     let start = index * BLOCK_WORDS;
+     &map[start..start + BLOCK_WORDS]
+ }
+@@ -438,7 +461,7 @@ fn region_overlap(a: i32, b: i32, x: i32, y: i32) -> bool {
+     a < y && x < b
+ }
+ 
+-fn update_empty_pages(
++pub(crate) fn update_empty_pages(
+     chunk: &mut PcpuChunk,
+     nr: i32,
+     reserved_chunk: *mut PcpuChunk,
+@@ -509,7 +532,7 @@ fn next_md_free_region(blocks: &[BlockMd], bit_off: &mut i32, bits: &mut i32) {
+ 
+ /// `pcpu_chunk_refresh_hint` (:745-764), including the pinned hint promotion
+ /// and the metadata-driven free-region iteration order.
+-fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool) {
++pub(crate) fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool) {
+     let map_bits = chunk.nr_pages * PCPU_BITMAP_BLOCK_BITS as i32;
+     let mut chunk_md = chunk.chunk_md;
+     let mut bit_off = if !full_scan && chunk_md.scan_hint != 0 {
+@@ -535,7 +558,7 @@ fn chunk_refresh_hint(chunk: &mut PcpuChunk, blocks: &[BlockMd], full_scan: bool
+ /// `pcpu_block_update_hint_alloc` (:808-943), specialized to the first-chunk
+ /// hiding operations.  It intentionally preserves the pinned approximate and
+ /// sometimes stale hint fields rather than recomputing exact free extents.
+-fn block_update_hint_alloc(
++pub(crate) fn block_update_hint_alloc(
+     chunk: &mut PcpuChunk,
+     alloc_map: &[u64],
+     md_blocks: &mut [BlockMd],
+diff --git a/rust/mm/percpu/src/dynamic.rs b/rust/mm/percpu/src/dynamic.rs
+new file mode 100644
+index 00000000..74571878
+--- /dev/null
++++ b/rust/mm/percpu/src/dynamic.rs
+@@ -0,0 +1,253 @@
++// SPDX-License-Identifier: GPL-2.0-only
++//! Owned dynamic per-CPU areas and their typed access boundary.
++//!
++//! A dynamic allocation has one per-CPU object size, but its backing is
++//! replicated for every possible CPU.  `PerCpuArea` records the identities
++//! needed by the allocator and the address resolver needed by typed users;
++//! it does not own a Rust allocation or borrow a temporary table.
++
++use core::ops::{Index, IndexMut};
++
++/// An invalid dynamic-area address or access.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum PerCpuAreaError {
++    CpuOutOfRange,
++    OffsetOverflow,
++    AlreadyDynamic,
++    ObjectTooLarge,
++    Misaligned,
++}
++
++/// The allocator identity and address mapping of one dynamic per-CPU area.
++///
++/// `mapped_base` is the actual unit-zero address of the allocation.  The
++/// optional `unit_offsets` table contains one `u64` offset per possible CPU;
++/// when it is null, `unit_stride` is used instead.  The table must remain
++/// alive for every use of this descriptor.  `chunk` and `off` identify the
++/// allocator extent for `free_percpu`; `token` is the per-CPU pointer value
++/// returned by `__addr_to_pcpu_ptr`.
++///
++/// # Safety
++///
++/// The caller must keep the chunk, its maps, and the unit-offset table alive
++/// for the complete lifetime of this descriptor.  Every table entry must be
++/// a valid offset for the corresponding CPU's mapped allocation, and the
++/// mapped extent must contain `size` bytes for every possible CPU.
++#[derive(Debug)]
++pub struct PerCpuArea {
++    token: u64,
++    mapped_base: u64,
++    unit_offsets: u64,
++    unit_stride: u64,
++    nr_cpus: u32,
++    size: u64,
++    chunk: u64,
++    off: i32,
++}
++
++impl PerCpuArea {
++    /// Construct an area descriptor from live allocator identities.
++    ///
++    /// # Safety
++    ///
++    /// See the type-level lifetime and extent contract.  In particular, a
++    /// null `unit_offsets` pointer selects the contiguous-stride mapping;
++    /// a non-null pointer must reference `nr_cpus` readable `u64` entries.
++    pub const unsafe fn new(
++        token: u64,
++        mapped_base: u64,
++        unit_offsets: u64,
++        unit_stride: u64,
++        nr_cpus: u32,
++        size: u64,
++        chunk: u64,
++        off: i32,
++    ) -> Self {
++        Self {
++            token,
++            mapped_base,
++            unit_offsets,
++            unit_stride,
++            nr_cpus,
++            size,
++            chunk,
++            off,
++        }
++    }
++
++    /// The per-CPU pointer token returned to the caller.
++    pub fn token(&self) -> u64 {
++        self.token
++    }
++
++    /// Actual unit-zero mapped address of the allocation.
++    pub fn mapped_base(&self) -> u64 {
++        self.mapped_base
++    }
++
++    /// Bytes in each possible CPU's object.
++    pub fn size(&self) -> u64 {
++        self.size
++    }
++
++    /// Number of possible CPUs represented by this area.
++    pub fn nr_cpus(&self) -> u32 {
++        self.nr_cpus
++    }
++
++    /// The allocator chunk identity used for release.
++    pub fn chunk(&self) -> u64 {
++        self.chunk
++    }
++
++    /// Byte offset of the allocation within `chunk`.
++    pub fn off(&self) -> i32 {
++        self.off
++    }
++
++    /// Resolve one possible CPU's actual mapped address.
++    pub fn cpu_addr(&self, cpu: u32) -> Result<u64, PerCpuAreaError> {
++        if cpu >= self.nr_cpus {
++            return Err(PerCpuAreaError::CpuOutOfRange);
++        }
++        let offset = if self.unit_offsets == 0 {
++            (cpu as u64)
++                .checked_mul(self.unit_stride)
++                .ok_or(PerCpuAreaError::OffsetOverflow)?
++        } else {
++            // SAFETY: the unsafe constructor requires a live table with
++            // `nr_cpus` entries; the range check above bounds the index.
++            unsafe { core::ptr::read((self.unit_offsets as *const u64).add(cpu as usize)) }
++        };
++        self.mapped_base
++            .checked_add(offset)
++            .ok_or(PerCpuAreaError::OffsetOverflow)
++    }
++}
++
++/// A per-CPU array with an inline host-model fallback and an optional
++/// dynamically allocated backing area.
++///
++/// The array is deliberately not `Clone` or `Copy`: a dynamic area has one
++/// owner and must be moved or released, never duplicated.  Indexing a dynamic
++/// array returns a reference into the mapped per-CPU object.  The unsafe
++/// constructor's lifetime contract therefore covers every reference returned
++/// by `Index` and `IndexMut` for as long as the array owner keeps the area.
++pub struct PerCpuArray<T, const N: usize> {
++    inline: [T; N],
++    area: Option<PerCpuArea>,
++}
++
++impl<T, const N: usize> PerCpuArray<T, N> {
++    /// Construct an inline array without dynamic backing.
++    pub const fn new(inline: [T; N]) -> Self {
++        Self { inline, area: None }
++    }
++
++    /// Attach a dynamic area, returning it unchanged if the array already
++    /// has an owner.  The error form preserves the allocation for cleanup.
++    pub fn try_set_area(&mut self, area: PerCpuArea) -> Result<(), (PerCpuArea, PerCpuAreaError)> {
++        if self.area.is_some() {
++            return Err((area, PerCpuAreaError::AlreadyDynamic));
++        }
++        self.area = Some(area);
++        Ok(())
++    }
++
++    /// Attach a dynamic area to an existing inline array.
++    pub fn set_area(&mut self, area: PerCpuArea) -> Result<(), PerCpuAreaError> {
++        self.try_set_area(area).map_err(|(_, error)| error)
++    }
++
++    /// Take ownership of the dynamic area for release or an owner move.
++    pub fn take_area(&mut self) -> Option<PerCpuArea> {
++        self.area.take()
++    }
++
++    /// Borrow the dynamic area descriptor, if present.
++    pub fn area(&self) -> Option<&PerCpuArea> {
++        self.area.as_ref()
++    }
++
++    /// Whether this array uses dynamic rather than inline backing.
++    pub fn is_dynamic(&self) -> bool {
++        self.area.is_some()
++    }
++
++    /// Iterate over the possible CPU objects in index order.
++    pub fn iter(&self) -> impl Iterator<Item = &T> {
++        (0..N).map(|index| &self[index])
++    }
++
++    /// Return a raw pointer to one element without forming an intermediate
++    /// reference through a raw owner pointer.
++    pub fn ptr(&self, index: usize) -> *const T {
++        if self.area.is_some() {
++            self.dynamic_ptr(index)
++        } else {
++            core::ptr::addr_of!(self.inline[index])
++        }
++    }
++
++    /// Return a mutable raw pointer to one element.
++    pub fn ptr_mut(&mut self, index: usize) -> *mut T {
++        if self.area.is_some() {
++            self.dynamic_ptr(index)
++        } else {
++            core::ptr::addr_of_mut!(self.inline[index])
++        }
++    }
++
++    fn dynamic_ptr(&self, index: usize) -> *mut T {
++        assert!(index < N, "per-CPU array index out of bounds");
++        let area = self.area.as_ref().expect("dynamic area missing");
++        if area.nr_cpus() as usize <= index {
++            panic!("per-CPU area CPU index out of bounds");
++        }
++        if area.size() < core::mem::size_of::<T>() as u64 {
++            panic!("per-CPU object does not fit the dynamic area");
++        }
++        let address = area
++            .cpu_addr(index as u32)
++            .unwrap_or_else(|error| panic!("invalid per-CPU area address: {error:?}"));
++        if !(address as usize).is_multiple_of(core::mem::align_of::<T>()) {
++            panic!("misaligned per-CPU object address");
++        }
++        address as *mut T
++    }
++}
++
++impl<T, const N: usize> Index<usize> for PerCpuArray<T, N> {
++    type Output = T;
++
++    fn index(&self, index: usize) -> &Self::Output {
++        if self.area.is_some() {
++            // SAFETY: `dynamic_ptr` checks the area extent and alignment;
++            // the area owner keeps the mapped object alive for this borrow.
++            unsafe { &*self.dynamic_ptr(index) }
++        } else {
++            &self.inline[index]
++        }
++    }
++}
++
++impl<T, const N: usize> IndexMut<usize> for PerCpuArray<T, N> {
++    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
++        if self.area.is_some() {
++            // SAFETY: as above.  The array's exclusive borrow prevents
++            // simultaneous inline or dynamic access through this owner.
++            unsafe { &mut *self.dynamic_ptr(index) }
++        } else {
++            &mut self.inline[index]
++        }
++    }
++}
++
++impl<T: core::fmt::Debug, const N: usize> core::fmt::Debug for PerCpuArray<T, N> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("PerCpuArray")
++            .field("inline", &self.inline)
++            .field("area", &self.area)
++            .finish()
++    }
++}
+diff --git a/rust/mm/percpu/src/lib.rs b/rust/mm/percpu/src/lib.rs
+index 79828c99..c012be8e 100644
+--- a/rust/mm/percpu/src/lib.rs
++++ b/rust/mm/percpu/src/lib.rs
+@@ -34,8 +34,12 @@
+ #![no_std]
+ #![allow(non_snake_case)]
+ 
++mod area;
+ mod chunk;
++mod dynamic;
++pub use area::*;
+ pub use chunk::*;
++pub use dynamic::*;
+ 
+ /// The array bound — defconfig CONFIG_NR_CPUS = 64 (the baseline
+ /// allocates unit_off/unit_map sized nr_cpu_ids, percpu.c:2622-2626;
+diff --git a/rust/mm/percpu/tests/first_chunk_tests.rs b/rust/mm/percpu/tests/first_chunk_tests.rs
+index 8a7a2f20..69e3eadf 100644
+--- a/rust/mm/percpu/tests/first_chunk_tests.rs
++++ b/rust/mm/percpu/tests/first_chunk_tests.rs
+@@ -4,8 +4,9 @@ use std::alloc::{alloc, dealloc, Layout};
+ 
+ use list::ListHead;
+ use percpu::{
+-    bits_to_longs, chunk_slot, find_next_bit, find_next_zero_bit, relocate_chunk, size_to_slot,
+-    slot_layout, test_bit, BlockMd, FirstChunkGeometry, GeometryError, PcpuChunk,
++    alloc_area, bits_to_longs, chunk_slot, find_block_fit, find_next_bit, find_next_zero_bit,
++    free_area, relocate_chunk, size_to_slot, slot_layout, test_bit, AreaError, BlockMd,
++    DynamicChunk, FirstChunkGeometry, GeometryError, PcpuChunk, PerCpuArea, PerCpuArray,
+     PCPU_BITMAP_BLOCK_BITS, PCPU_MIN_ALLOC_SIZE,
+ };
+ 
+@@ -278,3 +279,275 @@ fn slot_layout_and_relocation_publish_real_list_links() {
+     assert_eq!(entry.next, head_addr);
+     assert_eq!(entry.prev, head_addr);
+ }
++
++fn dynamic_area_fixture() -> (
++    ChunkBuf,
++    Vec<u64>,
++    Vec<u64>,
++    Vec<BlockMd>,
++    Vec<ListHead>,
++    i32,
++    u32,
++    u32,
++) {
++    let geometry = FirstChunkGeometry::new(0x7de0_0000 + 8336, 32624).unwrap();
++    let mut global_empty_pages = 0;
++    let (chunk, alloc_map, bound_map, md_blocks) = initialize(geometry, &mut global_empty_pages);
++    let (_, free_slot, _, nr_slots) = slot_layout(524288).unwrap();
++    let mut lists = vec![ListHead::new(); nr_slots as usize];
++    for head in &mut lists {
++        head.init();
++    }
++    // Publish the chunk in its computed slot before exercising list search.
++    unsafe {
++        relocate_chunk(
++            chunk.ptr.cast::<PcpuChunk>(),
++            lists.as_mut_ptr(),
++            nr_slots,
++            524288,
++            free_slot,
++            core::ptr::null_mut(),
++            -1,
++        );
++    }
++    (
++        chunk,
++        alloc_map,
++        bound_map,
++        md_blocks,
++        lists,
++        global_empty_pages,
++        free_slot,
++        nr_slots,
++    )
++}
++
++#[test]
++fn dynamic_area_allocates_zeroed_geometry_and_retries_after_free() {
++    let (
++        chunk,
++        alloc_map,
++        _bound_map,
++        _md_blocks,
++        mut lists,
++        mut global_empty_pages,
++        free_slot,
++        nr_slots,
++    ) = dynamic_area_fixture();
++    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
++    // SAFETY: all fixture objects remain alive for the complete operation;
++    // the maps and slot list are disjoint and exclusively owned here.
++    let start = unsafe { find_block_fit(chunk_ptr, 8, 8, false) }.unwrap();
++    assert_eq!(start, 36);
++    let off = unsafe {
++        alloc_area(
++            chunk_ptr,
++            8,
++            8,
++            start,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    }
++    .unwrap();
++    assert_eq!(off, 144);
++    // SAFETY: the initialized chunk and maps remain live for inspection.
++    let chunk_ref = unsafe { &*chunk_ptr };
++    assert_eq!(chunk_ref.free_bytes, 32624 - 32);
++    assert!(test_bit(&alloc_map, 36));
++    assert!(!test_bit(&alloc_map, 44));
++    assert_eq!(chunk_ref.chunk_md.first_free, 44);
++
++    // A different alignment must produce a distinct aligned area.
++    let start2 = unsafe { find_block_fit(chunk_ptr, 8, 64, false) }.unwrap();
++    let off2 = unsafe {
++        alloc_area(
++            chunk_ptr,
++            8,
++            64,
++            start2,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    }
++    .unwrap();
++    assert_ne!(off2, off);
++    assert_eq!(off2 % 64, 0);
++
++    // Free the first area, then allocate the same request again.  The
++    // boundary map remains as the pinned allocator leaves it; the allocation
++    // map and byte count are restored.
++    let freed = unsafe {
++        free_area(
++            chunk_ptr,
++            off,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    }
++    .unwrap();
++    assert_eq!(freed, 32);
++    assert!(!test_bit(&alloc_map, 36));
++    assert_eq!(unsafe { &*chunk_ptr }.free_bytes, 32624 - 32);
++    let retry_start = unsafe { find_block_fit(chunk_ptr, 8, 8, false) }.unwrap();
++    let retry_off = unsafe {
++        alloc_area(
++            chunk_ptr,
++            8,
++            8,
++            retry_start,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    }
++    .unwrap();
++    assert_eq!(retry_off, off);
++
++    // An interior non-boundary free is rejected without changing the map.
++    let before = alloc_map.clone();
++    let invalid = unsafe {
++        free_area(
++            chunk_ptr,
++            8,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    }
++    .unwrap();
++    assert_eq!(invalid, 0);
++    assert_eq!(alloc_map, before);
++}
++
++#[test]
++fn dynamic_area_rejects_an_oversized_request_without_mutation() {
++    let (
++        chunk,
++        alloc_map,
++        _bound_map,
++        _md_blocks,
++        mut lists,
++        mut global_empty_pages,
++        free_slot,
++        nr_slots,
++    ) = dynamic_area_fixture();
++    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
++    let before = alloc_map.clone();
++    let result = unsafe {
++        alloc_area(
++            chunk_ptr,
++            8193,
++            8,
++            36,
++            524288,
++            free_slot,
++            lists.as_mut_ptr(),
++            nr_slots,
++            core::ptr::null_mut(),
++            &mut global_empty_pages,
++        )
++    };
++    assert_eq!(result, Err(AreaError::NoSpace));
++    assert_eq!(alloc_map, before);
++}
++
++#[repr(C)]
++#[derive(Clone, Copy)]
++struct DynamicObject([u64; 4]);
++
++#[test]
++fn dynamic_array_addresses_real_per_cpu_objects() {
++    let mut backing = [DynamicObject([0; 4]); 4];
++    let offsets = [0u64, 32, 64, 96];
++    let area = unsafe {
++        PerCpuArea::new(
++            0x1000,
++            backing.as_mut_ptr() as u64,
++            offsets.as_ptr() as u64,
++            0,
++            4,
++            32,
++            0x2000,
++            144,
++        )
++    };
++    let mut array = PerCpuArray::new([DynamicObject([0; 4]); 4]);
++    array.set_area(area).unwrap();
++    array[2].0[0] = 0x1122_3344_5566_7788;
++    assert_eq!(backing[2].0[0], 0x1122_3344_5566_7788);
++    assert_eq!(array[2].0[0], 0x1122_3344_5566_7788);
++    assert_eq!(array.iter().count(), 4);
++    assert_eq!(array.ptr(1) as u64, unsafe { backing.as_ptr().add(1) }
++        as u64);
++}
++
++#[test]
++fn dynamic_chunk_zeroes_every_cpu_and_releases_the_same_area() {
++    let (
++        chunk,
++        _alloc_map,
++        _bound_map,
++        _md_blocks,
++        mut lists,
++        mut global_empty_pages,
++        free_slot,
++        nr_slots,
++    ) = dynamic_area_fixture();
++    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
++    let backing = ChunkBuf::new(4 * 524288 + 4096);
++    unsafe { core::ptr::write_bytes(backing.ptr, 0xa5, backing.layout.size()) };
++    // The fixture's bitmap geometry is independent of the absolute base;
++    // point it at real host backing so the zeroing probe is reachable.
++    unsafe { (*chunk_ptr).base_addr = backing.ptr as u64 };
++    let offsets = [0u64, 524288, 1_048_576, 1_572_864];
++    let mut dynamic = unsafe {
++        DynamicChunk::new(
++            chunk_ptr,
++            core::ptr::null_mut(),
++            lists.as_mut_ptr(),
++            nr_slots,
++            free_slot,
++            524288,
++            offsets.as_ptr() as u64,
++            524288,
++            4,
++            backing.ptr as u64,
++            0x100000,
++            &mut global_empty_pages,
++        )
++    };
++    let area = unsafe { dynamic.alloc(32, 8, false, 0xcc0) }
++        .unwrap()
++        .expect("the first dynamic area fits");
++    assert_eq!(area.off(), 144);
++    assert_eq!(area.size(), 32);
++    assert_eq!(area.nr_cpus(), 4);
++    for cpu in 0..4 {
++        let address = area.cpu_addr(cpu).unwrap() as *const u8;
++        for index in 0..32 {
++            assert_eq!(unsafe { *address.add(index) }, 0, "cpu {cpu} byte {index}");
++        }
++    }
++    assert_eq!(area.cpu_addr(1).unwrap(), backing.ptr as u64 + 524288 + 144);
++    unsafe { dynamic.free(&area) }.unwrap();
++    assert_eq!(unsafe { &*chunk_ptr }.free_bytes, 32624);
++}
+diff --git a/rust/mm/slub/Cargo.toml b/rust/mm/slub/Cargo.toml
+index 773f530a..e837be2c 100644
+--- a/rust/mm/slub/Cargo.toml
++++ b/rust/mm/slub/Cargo.toml
+@@ -19,6 +19,7 @@ workqueue = { path = "../../kernel/workqueue" }
+ # → alloc_pages → buddy); the cache init runs over the seeded buddy
+ # model (the M-B.11d-d D21 handoff).
+ buddy = { path = "../page_alloc" }
++percpu = { path = "../percpu" }
+ 
+ [dev-dependencies]
+ xarray = { path = "../../lib/xarray" }
+diff --git a/rust/mm/slub/src/defer.rs b/rust/mm/slub/src/defer.rs
+index 568fceb1..3e1f3946 100644
+--- a/rust/mm/slub/src/defer.rs
++++ b/rust/mm/slub/src/defer.rs
+@@ -66,11 +66,11 @@ pub const DEFER_QUEUE_CAP: usize = 64;
+ struct DeferredQueueState {
+     queue: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
+     len: usize,
+-    sheaves: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
++    sheaves: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
+     slen: usize,
+     // Detach once per delivery at the start of the sheaf leg, after objects.
+     // On failure the remaining stack belongs to the next retry.
+-    sheaf_batch: [Option<(u32, u32)>; DEFER_QUEUE_CAP],
++    sheaf_batch: [Option<(u32, u64)>; DEFER_QUEUE_CAP],
+     batch_len: usize,
+     sheaf_started: bool,
+     /// The object batch detached for the current delivery.  Entries stay
+@@ -253,7 +253,7 @@ impl DeferredWork {
+     /// (slub.c:6296): prepend the sheaf; returns true iff the list
+     /// was empty, which is the `irq_work_queue` condition. Fail-loud
+     /// on overflow.
+-    pub fn llist_add_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
++    pub fn llist_add_sheaf(&self, cache_id: u32, sheaf_id: u64) -> Result<bool, SlabError> {
+         let _guard = self.guard();
+         // SAFETY: `_guard` holds the queue lock for this access.
+         let state = unsafe { &mut *self.state.get() };
+@@ -341,7 +341,7 @@ impl DeferredWork {
+     /// The elected consumer detaches the entire list on its first peek
+     /// (slub.c:6552). Later arrivals stay on the active list for a new IRQ.
+     /// A returned entry remains claimed until its successful hand-off.
+-    pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u32)> {
++    pub fn take_sheaf_for_delivery(&self) -> Option<(u32, u64)> {
+         let _guard = self.guard();
+         // SAFETY: the queue lock protects both stacks and the batch boundary.
+         let state = unsafe { &mut *self.state.get() };
+@@ -436,7 +436,7 @@ pub fn defer_rcu_sheaf_on_cpu(
+     state: &SlubState,
+     cpu: usize,
+     cache_id: u32,
+-    sheaf_id: u32,
++    sheaf_id: u64,
+ ) -> Result<bool, SlabError> {
+     require_cpu(cpu)?;
+     state.deferred[cpu].llist_add_sheaf(cache_id, sheaf_id)
+@@ -447,7 +447,7 @@ pub fn defer_rcu_sheaf_on_cpu(
+ pub fn defer_rcu_sheaf(
+     state: &mut SlubState,
+     cache_id: u32,
+-    sheaf_id: u32,
++    sheaf_id: u64,
+ ) -> Result<bool, SlabError> {
+     let cpu = state.current_cpu;
+     defer_rcu_sheaf_on_cpu(state, cpu, cache_id, sheaf_id)
+@@ -656,7 +656,7 @@ fn free_deferred_object(
+ }
+ 
+ /// Enqueue one detached sheaf through the production RCU operation.
+-pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u32) -> Result<(), SlabError> {
++pub fn deliver_sheaf(state: &mut SlubState, cache_id: u32, sheaf_id: u64) -> Result<(), SlabError> {
+     state.rcu().call_rcu(RcuKind::Sheaf(sheaf_id, cache_id))
+ }
+ 
+@@ -666,7 +666,7 @@ pub(crate) fn deliver_queued_sheaf(
+     state: &mut SlubState,
+     cpu: usize,
+     cache_id: u32,
+-    sheaf_id: u32,
++    sheaf_id: u64,
+ ) -> Result<(), SlabError> {
+     state
+         .rcu_for_cpu(cpu)?
+diff --git a/rust/mm/slub/src/free.rs b/rust/mm/slub/src/free.rs
+index a8ffede6..138679c8 100644
+--- a/rust/mm/slub/src/free.rs
++++ b/rust/mm/slub/src/free.rs
+@@ -123,7 +123,7 @@ pub fn __pcs_install_empty_sheaf(
+     state: &mut SlubState,
+     cache_id: u32,
+     cpu: usize,
+-    empty: u32,
++    empty: u64,
+ ) -> Result<(), SlabError> {
+     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
+     // 1. the expected case.
+@@ -170,7 +170,7 @@ pub fn __pcs_install_empty_sheaf(
+ pub fn __pcs_install_empty_sheaf_after_relock(
+     state: &mut SlubState,
+     cache_id: u32,
+-    empty: u32,
++    empty: u64,
+ ) -> Result<(), SlabError> {
+     let cpu = state.current_cpu;
+     __pcs_install_empty_sheaf(state, cache_id, cpu, empty)
+@@ -660,7 +660,7 @@ pub fn __pcs_replace_full_main(
+ 
+ /// Resolve and validate the current main sheaf for the flush batch. Wrapper
+ /// error cleanup uses finish_flush_batch so trylock-first ordering is preserved.
+-fn main_flush_geometry(state: &SlubState, cache_id: u32) -> Result<(u32, u32), SlabError> {
++fn main_flush_geometry(state: &SlubState, cache_id: u32) -> Result<(u64, u32), SlabError> {
+     let main = state.cache_sheaves[cache_id as usize].percpu[state.current_cpu].main;
+     if main == SHEAF_NONE {
+         return Err(SlabError::SheafIdInvalid(SHEAF_NONE));
+diff --git a/rust/mm/slub/src/init_chain.rs b/rust/mm/slub/src/init_chain.rs
+index 266f63f6..d35c17cf 100644
+--- a/rust/mm/slub/src/init_chain.rs
++++ b/rust/mm/slub/src/init_chain.rs
+@@ -306,6 +306,44 @@ pub fn desc_zalloc(
+ // do_kmem_cache_create — the tail (the M-B.13b geometry's remainder).
+ // ---------------------------------------------------------------------------
+ 
++/// Allocate and attach the `s->cpu_sheaves` area at slub.c:8864.  The host
++/// model retains its inline representation when no backend is installed;
++/// production installs a backend and therefore always owns real storage.
++fn allocate_percpu_sheaves(state: &mut SlubState, cache_id: u32) -> Result<(), SlabError> {
++    if state.percpu_alloc.is_none() {
++        return Ok(());
++    }
++    if state.cache_sheaves[cache_id as usize].percpu.is_dynamic() {
++        return Err(SlabError::PerCpuAttach(
++            percpu::PerCpuAreaError::AlreadyDynamic,
++        ));
++    }
++    let area = state
++        .alloc_percpu_area(
++            core::mem::size_of::<sheaf::PerCpuSheaves>() as u64,
++            core::mem::align_of::<sheaf::PerCpuSheaves>() as u64,
++            false,
++            crate::sheaf::GFP_KERNEL,
++        )?
++        .ok_or(SlabError::PerCpuAllocationFailed)?;
++    if let Err((area, error)) = state.cache_sheaves[cache_id as usize]
++        .percpu
++        .try_set_area(area)
++    {
++        if let Err(cleanup) = state.free_percpu_area(&area) {
++            state.set_restore_error(SlabError::PerCpuAttach(error));
++            return Err(cleanup);
++        }
++        return Err(SlabError::PerCpuAttach(error));
++    }
++    // `alloc_percpu` zeroes the complete area.  Materialize the model's NULL
++    // sentinels in each typed slot before any later initialization or rollback.
++    for cpu in 0..NR_POSSIBLE_CPUS {
++        state.cache_sheaves[cache_id as usize].percpu[cpu] = sheaf::PerCpuSheaves::ZERO;
++    }
++    Ok(())
++}
++
+ /// `do_kmem_cache_create` (slub.c:8814-8901) — the TAIL: the parts
+ /// AFTER the M-B.13b geometry path (`create_boot_cache` /
+ /// `create_kmalloc_cache_geometry` — the name/size/object_size/flags/
+@@ -357,7 +395,10 @@ pub fn do_kmem_cache_create_tail(
+             .map_err(|_| SlabError::CacheIdOutOfRange(cache_id))?;
+         s.min_partial = calculate_min_partial(s.size);
+     }
+-    // [2./3./4. — the recorded dead/inert steps above.]
++    // 3. `s->cpu_sheaves = alloc_percpu(struct slub_percpu_sheaves)`
++    //    (:8864-8867), through the production backend when installed.
++    allocate_percpu_sheaves(state, cache_id)?;
++    // [2./4. — the recorded dead/inert steps above.]
+     // 5. the node init (slub.c:8880).
+     if !init_kmem_cache_nodes(state, model, zonelist, cache_id)? {
+         // The false → goto out (err = -EINVAL — the initial value,
+@@ -406,6 +447,18 @@ fn rollback_creation(
+             sheaf::free_empty_sheaf(state, model, zonelist, main)?;
+             state.cache_sheaves[cache_id as usize].percpu[cpu].main = sheaf::SHEAF_NONE;
+         }
++        if let Some(area) = state.cache_sheaves[cache_id as usize].percpu.take_area() {
++            if let Err(cleanup) = state.free_percpu_area(&area) {
++                if let Err((area, attach_error)) = state.cache_sheaves[cache_id as usize]
++                    .percpu
++                    .try_set_area(area)
++                {
++                    state.set_restore_error(cleanup);
++                    panic!("failed to restore per-CPU area {area:?} after release error: {attach_error:?}");
++                }
++                return Err(cleanup);
++            }
++        }
+         state.cache_sheaves[cache_id as usize] = sheaf::CacheSheaves::ZERO;
+ 
+         // free_kmem_cache_nodes: release the barn before the node object.
+@@ -769,7 +822,8 @@ pub fn bootstrap(
+     // 3. the state move (the per_node/cpu_sheaves/barn pointer-copy
+     //    counterpart — recorded) + the reset of the dead static slot.
+     state.node_lists[s_id as usize] = core::mem::take(&mut state.node_lists[static_id as usize]);
+-    state.cache_sheaves[s_id as usize] = state.cache_sheaves[static_id as usize];
++    state.cache_sheaves[s_id as usize] =
++        core::mem::take(&mut state.cache_sheaves[static_id as usize]);
+     state.barns[s_id as usize] = core::mem::take(&mut state.barns[static_id as usize]);
+     state.cache_sheaves[static_id as usize] = sheaf::CacheSheaves::ZERO;
+ 
+@@ -806,7 +860,7 @@ pub fn bootstrap(
+ fn creation_errno(e: &SlabError) -> Option<i32> {
+     match e {
+         SlabError::NodeInitFailed => Some(-EINVAL),
+-        SlabError::SheafBootstrapFailed => Some(-ENOMEM),
++        SlabError::SheafBootstrapFailed | SlabError::PerCpuAllocationFailed => Some(-ENOMEM),
+         _ => None,
+     }
+ }
+diff --git a/rust/mm/slub/src/rcu.rs b/rust/mm/slub/src/rcu.rs
+index b301bd1e..a66b1950 100644
+--- a/rust/mm/slub/src/rcu.rs
++++ b/rust/mm/slub/src/rcu.rs
+@@ -30,9 +30,9 @@ use crate::slabmem::{self, PARTIAL_NULL};
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum RcuKind {
+     /// `rcu_free_sheaf`: (sheaf id, cache id).
+-    Sheaf(u32, u32),
++    Sheaf(u64, u32),
+     /// `rcu_free_sheaf_nobarn`: (sheaf id, cache id).
+-    SheafNoBarn(u32, u32),
++    SheafNoBarn(u64, u32),
+     /// `rcu_free_slab`: (base pfn, cache id).
+     Slab(u64, u32),
+     /// An ordering token for `rcu_barrier`; dequeuing it completes that
+@@ -730,7 +730,7 @@ pub fn rcu_free_sheaf(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+     zonelist: &[usize],
+-    sheaf_id: u32,
++    sheaf_id: u64,
+     cache_id: u32,
+ ) -> Result<(), SlabError> {
+     // `__rcu_free_sheaf_prepare`: the hooks are dead in this
+@@ -766,7 +766,7 @@ pub fn rcu_free_sheaf_nobarn(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+     zonelist: &[usize],
+-    sheaf_id: u32,
++    sheaf_id: u64,
+     cache_id: u32,
+ ) -> Result<(), SlabError> {
+     sheaf_flush_unused(state, model, cache_id, sheaf_id)?;
+diff --git a/rust/mm/slub/src/shared.rs b/rust/mm/slub/src/shared.rs
+index 6b8f5bb9..e576ff39 100644
+--- a/rust/mm/slub/src/shared.rs
++++ b/rust/mm/slub/src/shared.rs
+@@ -431,7 +431,10 @@ impl<'a> SharedSlub<'a> {
+             };
+             let operation = (|| -> Result<Option<u64>, SlabError> {
+                 let pcs = unsafe {
+-                    &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
++                    let percpu =
++                        core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
++                    let array = &*percpu;
++                    &*array.ptr(cpu)
+                 };
+                 let main = pcs.main;
+                 if main == SHEAF_NONE {
+@@ -829,7 +832,7 @@ impl<'a> SharedSlub<'a> {
+         &self,
+         cache_id: u32,
+         cpu: usize,
+-    ) -> Result<(u32, u32), SlabError> {
++    ) -> Result<(u64, u64), SlabError> {
+         if cpu >= NR_POSSIBLE_CPUS {
+             return Err(SlabError::CpuOutOfRange(cpu));
+         }
+@@ -845,7 +848,9 @@ impl<'a> SharedSlub<'a> {
+         let guard = SharedSheafLockGuard::acquire(lock, cpu_state, cpu)
+             .ok_or(SlabError::LocalLockContended)?;
+         let pcs = unsafe {
+-            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
++            let percpu = core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
++            let array = &*percpu;
++            &*array.ptr(cpu)
+         };
+         let value = (pcs.main, pcs.spare);
+         guard.unlock()?;
+@@ -865,7 +870,9 @@ impl<'a> SharedSlub<'a> {
+         let registry = unsafe { &*core::ptr::addr_of!((*state_ptr).registry) };
+         let _ = registry.get(cache_id)?;
+         let pcs = unsafe {
+-            &*core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu[cpu])
++            let percpu = core::ptr::addr_of!((*state_ptr).cache_sheaves[cache_id as usize].percpu);
++            let array = &*percpu;
++            &*array.ptr(cpu)
+         };
+         let main = pcs.main;
+         if main == SHEAF_BOOTSTRAP {
+@@ -917,7 +924,7 @@ impl<'a> SharedSlub<'a> {
+     }
+ 
+     /// Queue a sheaf through the unchanged production defer operation.
+-    pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u32) -> Result<bool, SlabError> {
++    pub fn defer_rcu_sheaf(&self, cache_id: u32, sheaf_id: u64) -> Result<bool, SlabError> {
+         let _guard = self.read_guard();
+         // SAFETY: `_guard` excludes whole-state mutation; the queue's own
+         // lock and atomic IRQ work protect the shared operation.
+@@ -931,7 +938,7 @@ impl<'a> SharedSlub<'a> {
+         &self,
+         cpu: usize,
+         cache_id: u32,
+-        sheaf_id: u32,
++        sheaf_id: u64,
+     ) -> Result<bool, SlabError> {
+         let _guard = self.read_guard();
+         // SAFETY: `_guard` keeps whole-state mutation excluded; the queue's
+diff --git a/rust/mm/slub/src/sheaf.rs b/rust/mm/slub/src/sheaf.rs
+index fde3b537..dccdff7e 100644
+--- a/rust/mm/slub/src/sheaf.rs
++++ b/rust/mm/slub/src/sheaf.rs
+@@ -112,13 +112,13 @@ pub const MAX_EMPTY_SHEAVES: usize = 10;
+ /// pointer — the `spare`/`rcu_free`/`sheaf_partial` default). Not a
+ /// pool slot (the pool alloc never returns it; the pool get fails loud
+ /// on it).
+-pub const SHEAF_NONE: u32 = u32::MAX;
++pub const SHEAF_NONE: u64 = u64::MAX;
+ /// [`SHEAF_BOOTSTRAP`] — the shared static bootstrap sheaf
+ /// (slub.c:7805 — `static struct slab_sheaf bootstrap_sheaf = {}`:
+ /// zero size, NULL cache, zero capacity; the capacity-0 caches'
+ /// `pcs->main`; never modified, never freed — the destroy path is out
+ /// of slice). Not a pool slot.
+-pub const SHEAF_BOOTSTRAP: u32 = u32::MAX - 1;
++pub const SHEAF_BOOTSTRAP: u64 = u64::MAX - 1;
+ 
+ /// The (type, index) "not created" sentinel in the
+ /// [`KmallocSheafMaps`] (the c.4 init chain populates it; a charging
+@@ -402,14 +402,14 @@ impl SheafPool {
+     /// side — the model-internal bookkeeping; the charging path is the
+     /// observable accounting). Fail-loud: the capacity bound, the pool
+     /// overflow.
+-    pub fn alloc(&mut self, cache_id: u32, capacity: u32) -> Result<u32, SlabError> {
++    pub fn alloc(&mut self, cache_id: u32, capacity: u32) -> Result<u64, SlabError> {
+         if capacity > SHEAF_CAP as u32 {
+             return Err(SlabError::SheafCapacityTooLarge(capacity));
+         }
+         self.alloc_slot(cache_id, capacity)
+     }
+ 
+-    fn alloc_slot(&mut self, cache_id: u32, capacity: u32) -> Result<u32, SlabError> {
++    fn alloc_slot(&mut self, cache_id: u32, capacity: u32) -> Result<u64, SlabError> {
+         for id in 0..SHEAF_POOL_CAP {
+             if !self.sheafs[id].allocated {
+                 self.sheafs[id] = Sheaf {
+@@ -425,7 +425,7 @@ impl SheafPool {
+                 if id >= self.count {
+                     self.count = id + 1;
+                 }
+-                return Ok(id as u32);
++                return Ok(id as u64);
+             }
+         }
+         Err(SlabError::SheafPoolOverflow)
+@@ -435,34 +435,46 @@ impl SheafPool {
+         &mut self,
+         cache_id: u32,
+         capacity: u32,
+-    ) -> Result<u32, SlabError> {
++    ) -> Result<u64, SlabError> {
+         if capacity <= SHEAF_CAP as u32 {
+             return Err(SlabError::SheafCapacityTooLarge(capacity));
+         }
+         self.alloc_slot(cache_id, capacity)
+     }
+ 
++    /// Resolve either an inline pool ID or a charged sheaf-memory address.
++    /// Production dynamic per-CPU areas carry the latter; host-model areas
++    /// retain the former.  Address lookup is done before slot lookup so a
++    /// small model ID can never be confused with a live charged object.
++    fn resolve(&self, id: u64) -> Result<usize, SlabError> {
++        for (index, sheaf) in self.sheafs.iter().enumerate() {
++            if sheaf.allocated && id != 0 && sheaf.charged_obj == id {
++                return Ok(index);
++            }
++        }
++        if id < SHEAF_POOL_CAP as u64 && self.sheafs[id as usize].allocated {
++            return Ok(id as usize);
++        }
++        Err(SlabError::SheafIdInvalid(id))
++    }
++
+     /// The slot get — fail-loud on the sentinels / out-of-range /
+     /// released (the stale-id guard).
+-    pub fn get(&self, id: u32) -> Result<&Sheaf, SlabError> {
+-        if id >= SHEAF_POOL_CAP as u32 || !self.sheafs[id as usize].allocated {
+-            return Err(SlabError::SheafIdInvalid(id));
+-        }
+-        Ok(&self.sheafs[id as usize])
++    pub fn get<I: Into<u64>>(&self, id: I) -> Result<&Sheaf, SlabError> {
++        let index = self.resolve(id.into())?;
++        Ok(&self.sheafs[index])
+     }
+ 
+     /// The slot get_mut (the same fail-loud discipline).
+-    pub fn get_mut(&mut self, id: u32) -> Result<&mut Sheaf, SlabError> {
+-        if id >= SHEAF_POOL_CAP as u32 || !self.sheafs[id as usize].allocated {
+-            return Err(SlabError::SheafIdInvalid(id));
+-        }
+-        Ok(&mut self.sheafs[id as usize])
++    pub fn get_mut<I: Into<u64>>(&mut self, id: I) -> Result<&mut Sheaf, SlabError> {
++        let index = self.resolve(id.into())?;
++        Ok(&mut self.sheafs[index])
+     }
+ 
+     /// The slot release (the `kfree` counterpart — the baseline does
+     /// not zero on free; the model re-zeroes for determinism — the
+     /// next alloc zero-inits anyway; recorded).
+-    pub fn release(&mut self, id: u32) -> Result<(), SlabError> {
++    pub fn release<I: Into<u64>>(&mut self, id: I) -> Result<(), SlabError> {
+         let sheaf = self.get_mut(id)?;
+         *sheaf = Sheaf::ZERO;
+         Ok(())
+@@ -473,51 +485,72 @@ impl SheafPool {
+ // The per-CPU sheaves (slub.c:448-453) + the cache sheaf state.
+ // ---------------------------------------------------------------------------
+ 
+-/// `struct slub_percpu_sheaves` — the per-CPU sheaf state. The
+-/// `local_trylock_t lock` is modeled per cache in
+-/// [`SlubState::sheaf_locks`] (the BSP CPU is the only holder —
+-/// recorded);
+-/// `main` ("never NULL when unlocked" — the init discipline: the c.4
+-/// chain calls [`init_percpu_sheaves`] before the first alloc; the
+-/// [`SHEAF_NONE`] default fails loud on a premature dereference);
+-/// `spare` ("empty or full, may be NULL"); `rcu_free` ("for batching
+-/// kfree_rcu()" — out of slice, stays [`SHEAF_NONE`]).
++/// `struct slub_percpu_sheaves` — the per-CPU sheaf state.
++///
++/// The lock word and its padding are followed by three pointer-sized slots.
++/// The model keeps the lock in [`SlubState::sheaf_locks`] (the BSP CPU is the
++/// only holder — recorded), while the pointer slots use the existing sheaf
++/// identity representation.  Dynamic production areas store the charged
++/// sheaf address in those slots; inline host-model areas store its pool ID.
++/// Both representations are pointer-sized and have the pinned C offsets.
++#[repr(C)]
+ #[derive(Clone, Copy, Debug)]
+ pub struct PerCpuSheaves {
+-    /// `pcs->main` — the SheafId.
+-    pub main: u32,
+-    /// `pcs->spare` — the SheafId or [`SHEAF_NONE`].
+-    pub spare: u32,
+-    /// `pcs->rcu_free` — the SheafId or [`SHEAF_NONE`].
+-    pub rcu_free: u32,
++    /// `local_trylock_t lock` (the model's separate lock remains authoritative).
++    pub lock: u32,
++    _lock_padding: u32,
++    /// `pcs->main` — a sheaf address or model ID, or [`SHEAF_NONE`].
++    pub main: u64,
++    /// `pcs->spare` — a sheaf address or model ID, or [`SHEAF_NONE`].
++    pub spare: u64,
++    /// `pcs->rcu_free` — a sheaf address or model ID, or [`SHEAF_NONE`].
++    pub rcu_free: u64,
+ }
+ 
+ impl PerCpuSheaves {
+-    /// The uninitialized state (the `alloc_percpu` zero-init
+-    /// counterpart — the baseline's NULL pointers → the sentinels).
++    /// The uninitialized state (the `alloc_percpu` zero-init counterpart;
++    /// the baseline's NULL pointers are represented by the sentinels).
+     pub const ZERO: PerCpuSheaves = PerCpuSheaves {
+-        main: SHEAF_NONE,
+-        spare: SHEAF_NONE,
+-        rcu_free: SHEAF_NONE,
++        lock: 0,
++        _lock_padding: 0,
++        main: SHEAF_NONE as u64,
++        spare: SHEAF_NONE as u64,
++        rcu_free: SHEAF_NONE as u64,
+     };
+ }
+ 
++const _: () = assert!(core::mem::size_of::<PerCpuSheaves>() == 32);
++const _: () = assert!(core::mem::align_of::<PerCpuSheaves>() == 8);
++const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, main) == 8);
++const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, spare) == 16);
++const _: () = assert!(core::mem::offset_of!(PerCpuSheaves, rcu_free) == 24);
++
+ /// The per-cache sheaf state — the `s->cpu_sheaves` per-CPU area
+ /// (`alloc_percpu(struct slub_percpu_sheaves)` — all
+ /// [`NR_POSSIBLE_CPUS`] entries; the alloc path uses [`BSP_CPU`]).
+-#[derive(Clone, Copy, Debug)]
++///
++/// The array is not copyable: a dynamic area has one owner and is moved
++/// during bootstrap or released during creation rollback.
++#[derive(Debug)]
+ pub struct CacheSheaves {
+-    /// The per-CPU sheaf states.
+-    pub percpu: [PerCpuSheaves; NR_POSSIBLE_CPUS],
++    /// The per-CPU sheaf states, backed by either inline model storage or a
++    /// live dynamic per-CPU area.
++    pub percpu: percpu::PerCpuArray<PerCpuSheaves, NR_POSSIBLE_CPUS>,
+ }
+ 
+ impl CacheSheaves {
+     /// The uninitialized state.
+     pub const ZERO: CacheSheaves = CacheSheaves {
+-        percpu: [PerCpuSheaves::ZERO; NR_POSSIBLE_CPUS],
++        percpu: percpu::PerCpuArray::new([PerCpuSheaves::ZERO; NR_POSSIBLE_CPUS]),
+     };
+ }
+ 
++impl Default for CacheSheaves {
++    fn default() -> Self {
++        Self::ZERO
++    }
++}
++
+ // ---------------------------------------------------------------------------
+ // The node_barn (slub.c:421-428).
+ // ---------------------------------------------------------------------------
+@@ -536,13 +569,13 @@ pub struct Barn {
+     /// `bootstrap_kmalloc_sheaves` set it — the kmalloc'd
+     /// `sizeof(node_barn)` = 56 → kmalloc-64).
+     pub allocated: bool,
+-    full: [u32; MAX_FULL_SHEAVES],
++    full: [u64; MAX_FULL_SHEAVES],
+     full_len: usize,
+-    empty: [u32; MAX_EMPTY_SHEAVES],
++    empty: [u64; MAX_EMPTY_SHEAVES],
+     empty_len: usize,
+     /// `barn->sheaf_partial` (the c.3 flush family — stays
+     /// [`SHEAF_NONE`]).
+-    pub sheaf_partial: u32,
++    pub sheaf_partial: u64,
+     /// `barn->lock` (slub.c:3152 — `spin_lock_irqsave`): every list
+     /// operation below acquires/releases it (the NodeLists
+     /// `list_lock` pattern). The `allow_spin` callers take the
+@@ -635,7 +668,7 @@ impl Barn {
+     /// tail append; the fail-loud bound is the model's slice discipline
+     /// — the baseline ignores the limits on the put paths: "Breaching
+     /// the barn's sheaf limits ... just ignore them" — recorded).
+-    fn push_head(&mut self, full: bool, id: u32) -> Result<(), SlabError> {
++    fn push_head(&mut self, full: bool, id: u64) -> Result<(), SlabError> {
+         if full {
+             if self.full_len >= MAX_FULL_SHEAVES {
+                 return Err(SlabError::BarnOverflow);
+@@ -654,7 +687,7 @@ impl Barn {
+ 
+     /// The list HEAD take (the `list_first_entry` + `list_del`
+     /// counterpart — the array tail pop).
+-    fn pop_head(&mut self, full: bool) -> Option<u32> {
++    fn pop_head(&mut self, full: bool) -> Option<u64> {
+         if full {
+             if self.full_len == 0 {
+                 return None;
+@@ -678,9 +711,9 @@ impl Barn {
+         &mut self,
+     ) -> Result<
+         (
+-            [u32; MAX_FULL_SHEAVES],
++            [u64; MAX_FULL_SHEAVES],
+             usize,
+-            [u32; MAX_EMPTY_SHEAVES],
++            [u64; MAX_EMPTY_SHEAVES],
+             usize,
+         ),
+         SlabError,
+@@ -702,7 +735,7 @@ impl Barn {
+     /// the DECLINE (`None` — another CPU holds the lock in atomic
+     /// context; the caller's BARN_GET_FAIL / alloc_empty branch), the
+     /// locked recheck + the HEAD take).
+-    pub fn get_empty_sheaf(&mut self, allow_spin: bool) -> Result<Option<u32>, SlabError> {
++    pub fn get_empty_sheaf(&mut self, allow_spin: bool) -> Result<Option<u64>, SlabError> {
+         // The racy gate (`data_race(barn->nr_empty)`).
+         if self.empty_len == 0 {
+             return Ok(None);
+@@ -725,7 +758,7 @@ impl Barn {
+     /// blocking lock + the HEAD push; "We ignore the limit on empty
+     /// sheaves as the number of sheaves doesn't change" — the model's
+     /// array bound fails loud instead; recorded).
+-    pub fn put_empty_sheaf(&mut self, id: u32) -> Result<(), SlabError> {
++    pub fn put_empty_sheaf(&mut self, id: u64) -> Result<(), SlabError> {
+         let saved = self.lock_irqsave()?;
+         let pushed = self.push_head(false, id);
+         self.unlock_irqrestore(saved)?;
+@@ -734,7 +767,7 @@ impl Barn {
+ 
+     /// `barn_put_full_sheaf(barn, sheaf)` (slub.c:3186-3196 — the
+     /// blocking lock + the HEAD push).
+-    pub fn put_full_sheaf(&mut self, id: u32) -> Result<(), SlabError> {
++    pub fn put_full_sheaf(&mut self, id: u64) -> Result<(), SlabError> {
+         let saved = self.lock_irqsave()?;
+         let pushed = self.push_head(true, id);
+         self.unlock_irqrestore(saved)?;
+@@ -748,9 +781,9 @@ impl Barn {
+     /// full take + the empty HEAD push + the counter exchange).
+     pub fn replace_empty_sheaf(
+         &mut self,
+-        empty: u32,
++        empty: u64,
+         allow_spin: bool,
+-    ) -> Result<Option<u32>, SlabError> {
++    ) -> Result<Option<u64>, SlabError> {
+         // The racy gate (`data_race(barn->nr_full)`).
+         if self.full_len == 0 {
+             return Ok(None);
+@@ -791,7 +824,7 @@ impl Barn {
+     /// [`REFILL_ENOMEM`]).
+     pub fn replace_full_sheaf(
+         &mut self,
+-        full: u32,
++        full: u64,
+         allow_spin: bool,
+     ) -> Result<BarnReplaceResult, SlabError> {
+         // The racy gates (single-threaded — the values stable).
+@@ -836,7 +869,7 @@ impl Barn {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum BarnReplaceResult {
+     /// The empty sheaf (the exchange succeeded).
+-    Empty(u32),
++    Empty(u64),
+     /// `-E2BIG` — the barn full list at [`MAX_FULL_SHEAVES`].
+     E2Big,
+     /// `-ENOMEM` — the barn empty list empty.
+@@ -948,6 +981,25 @@ pub struct CreationRollback {
+     pub registry_removed: bool,
+ }
+ 
++/// The production per-CPU allocation backend.  The payload supplies the
++/// live first-chunk borrower; host-model tests may leave it unset to retain
++/// the inline model.  Allocation returns an owned area descriptor.  Free
++/// borrows it so the owner retains it on error and drops it only after success.
++#[derive(Clone, Copy)]
++pub struct PerCpuAllocBackend {
++    pub context: usize,
++    pub alloc: fn(usize, u64, u64, bool, u32) -> Result<Option<percpu::PerCpuArea>, SlabError>,
++    pub free: fn(usize, &percpu::PerCpuArea) -> Result<(), SlabError>,
++}
++
++impl core::fmt::Debug for PerCpuAllocBackend {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("PerCpuAllocBackend")
++            .field("context", &self.context)
++            .finish_non_exhaustive()
++    }
++}
++
+ /// The c.2 umbrella state — the allocation-path working set: the c.1
+ /// core (the registry + the vmstat) + the sheaf layer (the pool + the
+ /// per-cache node lists/barns/sheaves parallel to the registry ids) +
+@@ -996,6 +1048,9 @@ pub struct SlubState {
+     pub barns: [Barn; CACHE_CAP],
+     /// The per-cache sheaf states (the `s->cpu_sheaves` counterparts).
+     pub cache_sheaves: [CacheSheaves; CACHE_CAP],
++    /// Optional production dynamic per-CPU allocator.  `None` is the
++    /// host-model inline representation, not a production allocation fallback.
++    pub percpu_alloc: Option<PerCpuAllocBackend>,
+     /// The per-cache, per-CPU sheaf locks (the `s->cpu_sheaves->lock`
+     /// members — the `local_*` macros resolve the CURRENT cpu, so the
+     /// lock identity is per-(cache,cpu), not per-cache).
+@@ -1083,7 +1138,8 @@ impl SlubState {
+             gfp_allowed_mask: gfp::GFP_ALLOWED_MASK_BOOT,
+             node_lists: [const { NodeLists::new() }; CACHE_CAP],
+             barns: [const { Barn::new() }; CACHE_CAP],
+-            cache_sheaves: [CacheSheaves::ZERO; CACHE_CAP],
++            cache_sheaves: [const { CacheSheaves::ZERO }; CACHE_CAP],
++            percpu_alloc: None,
+             sheaf_locks: [const { [const { crate::lock::CpuLock::new() }; NR_POSSIBLE_CPUS] };
+                 CACHE_CAP],
+             cpus: [
+@@ -1118,6 +1174,28 @@ impl SlubState {
+ }
+ 
+ impl SlubState {
++    /// Allocate through the production per-CPU backend, if one is installed.
++    pub fn alloc_percpu_area(
++        &mut self,
++        size: u64,
++        align: u64,
++        reserved: bool,
++        gfp: u32,
++    ) -> Result<Option<percpu::PerCpuArea>, SlabError> {
++        match self.percpu_alloc {
++            Some(backend) => (backend.alloc)(backend.context, size, align, reserved, gfp),
++            None => Ok(None),
++        }
++    }
++
++    /// Release an owned dynamic area through its backend.
++    pub fn free_percpu_area(&mut self, area: &percpu::PerCpuArea) -> Result<(), SlabError> {
++        match self.percpu_alloc {
++            Some(backend) => (backend.free)(backend.context, area),
++            None => Err(SlabError::PerCpuBackendMissing),
++        }
++    }
++
+     /// Select the deferred RCU queue owned by `cpu`.
+     pub fn rcu_for_cpu(&mut self, cpu: usize) -> Result<&mut crate::rcu::RcuQueue, SlabError> {
+         if cpu >= NR_POSSIBLE_CPUS {
+@@ -1467,10 +1545,25 @@ pub fn init_percpu_sheaves(
+     zonelist: &[usize],
+     cache_id: u32,
+ ) -> Result<(), SlabError> {
++    let dynamic = state.cache_sheaves[cache_id as usize].percpu.is_dynamic();
+     let s = cache_snapshot(state, cache_id)?;
+     for cpu in 0..NR_POSSIBLE_CPUS {
+         if s.sheaf_capacity == 0 {
+             state.cache_sheaves[cache_id as usize].percpu[cpu].main = SHEAF_BOOTSTRAP;
++        } else if dynamic {
++            match alloc_empty_sheaf_address(
++                state,
++                model,
++                zonelist,
++                cache_id,
++                GFP_KERNEL,
++                SLAB_ALLOC_DEFAULT,
++            )? {
++                Some(address) if address != 0 => {
++                    state.cache_sheaves[cache_id as usize].percpu[cpu].main = address;
++                }
++                _ => return Err(SlabError::SheafBootstrapFailed),
++            }
+         } else {
+             match alloc_empty_sheaf(
+                 state,
+@@ -1514,7 +1607,7 @@ pub fn init_percpu_sheaves(
+ /// abstracts the kmalloc'd sheaf memory (recorded: the sheaf pointer
+ /// is internal; the charging path is the observable accounting). The
+ /// `__GFP_ZERO` → the pool slot zero-init by construction (faithful).
+-pub fn __alloc_empty_sheaf(
++fn __alloc_empty_sheaf_inner(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+     zonelist: &[usize],
+@@ -1522,7 +1615,7 @@ pub fn __alloc_empty_sheaf(
+     gfp: u32,
+     alloc_flags: u32,
+     capacity: u32,
+-) -> Result<Option<u32>, SlabError> {
++) -> Result<Option<(u64, u64)>, SlabError> {
+     let s = cache_snapshot(state, cache_id)?;
+ 
+     // 1. the recursion prevention.
+@@ -1583,7 +1676,42 @@ pub fn __alloc_empty_sheaf(
+         sheaf.charged_obj = charged_obj;
+         sheaf.mem_cache_id = mem_cache_id;
+     }
+-    Ok(Some(id))
++    Ok(Some((id, charged_obj)))
++}
++
++/// `__alloc_empty_sheaf` returns the inline model's pool ID.  The address
++/// variant below is used only by a dynamic per-CPU area, whose pointer slots
++/// carry the charged sheaf-memory address.
++pub fn __alloc_empty_sheaf(
++    state: &mut SlubState,
++    model: &mut BuddyObjModel<'_>,
++    zonelist: &[usize],
++    cache_id: u32,
++    gfp: u32,
++    alloc_flags: u32,
++    capacity: u32,
++) -> Result<Option<u64>, SlabError> {
++    Ok(
++        __alloc_empty_sheaf_inner(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)?
++            .map(|(id, _)| id),
++    )
++}
++
++/// Allocate a sheaf and return its real charged-memory address for a dynamic
++/// per-CPU pointer slot.
++pub fn __alloc_empty_sheaf_address(
++    state: &mut SlubState,
++    model: &mut BuddyObjModel<'_>,
++    zonelist: &[usize],
++    cache_id: u32,
++    gfp: u32,
++    alloc_flags: u32,
++    capacity: u32,
++) -> Result<Option<u64>, SlabError> {
++    Ok(
++        __alloc_empty_sheaf_inner(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)?
++            .map(|(_, address)| address),
++    )
+ }
+ 
+ /// `alloc_empty_sheaf(s, gfp, alloc_flags)` (slub.c:2833-2841) — the
+@@ -1603,7 +1731,7 @@ pub fn alloc_empty_sheaf(
+     cache_id: u32,
+     gfp: u32,
+     alloc_flags: u32,
+-) -> Result<Option<u32>, SlabError> {
++) -> Result<Option<u64>, SlabError> {
+     // 1. the recursion guard.
+     if alloc_flags & SLAB_ALLOC_NO_RECURSE != 0 {
+         return Ok(None);
+@@ -1615,6 +1743,24 @@ pub fn alloc_empty_sheaf(
+     __alloc_empty_sheaf(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)
+ }
+ 
++/// Address-returning form of [`alloc_empty_sheaf`] for dynamic per-CPU
++/// pointer slots.  The recursion and GFP filtering are identical.
++pub fn alloc_empty_sheaf_address(
++    state: &mut SlubState,
++    model: &mut BuddyObjModel<'_>,
++    zonelist: &[usize],
++    cache_id: u32,
++    gfp: u32,
++    alloc_flags: u32,
++) -> Result<Option<u64>, SlabError> {
++    if alloc_flags & SLAB_ALLOC_NO_RECURSE != 0 {
++        return Ok(None);
++    }
++    let gfp = gfp & !OBJCGS_CLEAR_MASK;
++    let capacity = state.registry.get(cache_id)?.sheaf_capacity;
++    __alloc_empty_sheaf_address(state, model, zonelist, cache_id, gfp, alloc_flags, capacity)
++}
++
+ /// `__free_empty_sheaf(s, sheaf, free_flags)` / `free_empty_sheaf`
+ /// (slub.c:2843-2872) — the sheaf free.
+ ///
+@@ -1627,7 +1773,7 @@ pub fn free_empty_sheaf(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+     zonelist: &[usize],
+-    sheaf_id: u32,
++    sheaf_id: u64,
+ ) -> Result<(), SlabError> {
+     // The frozen `kfree(sheaf)` (slub.c:2843-2872): the sheaf-MEMORY
+     // object returns to its SOURCE cache's sheaf (free_to_pcs → the
+@@ -1724,7 +1870,7 @@ pub fn sheaf_flush_unused(
+     state: &mut SlubState,
+     model: &mut BuddyObjModel<'_>,
+     cache_id: u32,
+-    sheaf_id: u32,
++    sheaf_id: u64,
+ ) -> Result<(), SlabError> {
+     let size = state.sheaf_pool.get(sheaf_id)?.size;
+     validate_sheaf_flush_size(size)?;
+@@ -3018,7 +3164,7 @@ pub fn refill_sheaf(
+     model: &mut BuddyObjModel<'_>,
+     zonelist: &[usize],
+     cache_id: u32,
+-    sheaf_id: u32,
++    sheaf_id: u64,
+     gfp: u32,
+ ) -> Result<i32, SlabError> {
+     let capacity = state.registry.get(cache_id)?.sheaf_capacity;
+@@ -3359,7 +3505,7 @@ pub fn install_empty_sheaf_after_relock(
+     state: &mut SlubState,
+     cache_id: u32,
+     cpu: usize,
+-    full: u32,
++    full: u64,
+ ) -> Result<Option<()>, SlabError> {
+     let main = state.cache_sheaves[cache_id as usize].percpu[cpu].main;
+     let main_size = state.sheaf_pool.get(main)?.size;
+@@ -3880,7 +4026,8 @@ fn alloc_from_pcs_bulk_batch(
+         if (sheaf.size as usize) < batch {
+             // The invariant: batch = min(remaining, main->size)
+             // (fail-loud — a model violation).
+-            return Err(SlabError::ObjectIndexOutOfRange(main));
++            let object_index = u32::try_from(main).map_err(|_| SlabError::SheafIdInvalid(main))?;
++            return Err(SlabError::ObjectIndexOutOfRange(object_index));
+         }
+         let src = sheaf.size as usize - batch;
+         // The memcpy counterpart (the LIFO tail take).
+diff --git a/rust/mm/slub/src/slab.rs b/rust/mm/slub/src/slab.rs
+index 311e47b3..03ecd5d9 100644
+--- a/rust/mm/slub/src/slab.rs
++++ b/rust/mm/slub/src/slab.rs
+@@ -160,7 +160,7 @@ pub enum SlabError {
+     /// A [`crate::sheaf::SheafId`] that is not a pool slot (the
+     /// [`crate::sheaf::SHEAF_NONE`] / [`crate::sheaf::SHEAF_BOOTSTRAP`]
+     /// sentinels or an out-of-range id).
+-    SheafIdInvalid(u32),
++    SheafIdInvalid(u64),
+     /// A (kmalloc type, index) pair with no created cache in the
+     /// [`crate::sheaf::KmallocSheafMaps`] (the c.4 init chain populates
+     /// it; a charging decode before population is a model violation).
+@@ -181,9 +181,22 @@ pub enum SlabError {
+     /// -ENOMEM — the cache-creation failure path; recorded unreachable
+     /// in the slice's buddy window).
+     SheafBootstrapFailed,
++    /// `alloc_percpu` returned NULL for an ordinary allocation failure.
++    PerCpuAllocationFailed,
++    /// The blocking per-CPU path needs a new chunk, which is not implemented
++    /// in this slice and must not be reported as a successful allocation.
++    PerCpuNewChunkUnsupported,
++    /// The selected first-chunk range needs page population.
++    PerCpuPopulationUnsupported,
++    /// A dynamic area exists without its owning backend for release.
++    PerCpuBackendMissing,
++    /// A per-CPU area geometry or allocator-contract violation.
++    PerCpuArea(percpu::AreaError),
++    /// A dynamic-area ownership/attachment violation.
++    PerCpuAttach(percpu::PerCpuAreaError),
+     /// A creation rollback found objects still allocated from a sheaf.
+     /// The pin leaves such objects in place rather than hiding the violation.
+-    SheafNotEmpty(u32),
++    SheafNotEmpty(u64),
+     /// The `__slab_free` inuse underflow (`new.inuse -= cnt` with
+     /// inuse < cnt — a model violation).
+     InuseUnderflow(u32, u32),
+diff --git a/rust/mm/slub/tests/defer_tests.rs b/rust/mm/slub/tests/defer_tests.rs
+index 8cde0015..99c6dca6 100644
+--- a/rust/mm/slub/tests/defer_tests.rs
++++ b/rust/mm/slub/tests/defer_tests.rs
+@@ -112,7 +112,7 @@ fn setup_with_objects(
+     model: &mut Model,
+     base_pfn: u64,
+     count: u32,
+-) -> (u32, u32, Vec<u64>) {
++) -> (u32, u64, Vec<u64>) {
+     seed(model, base_pfn);
+     let zonelist = [ZONE_DMA];
+     let a = state.registry.insert(test_cache("defer-a")).unwrap();
+@@ -567,7 +567,7 @@ fn rcu_sheaves_and_objects_share_the_irq_work() {
+ #[test]
+ fn sheaf_queue_overflow_fails_loud() {
+     let mut state = SlubState::new();
+-    for i in 0..DEFER_QUEUE_CAP as u32 {
++    for i in 0..DEFER_QUEUE_CAP as u64 {
+         defer_rcu_sheaf(&mut state, 0, i).unwrap();
+     }
+     assert_eq!(
+@@ -1007,7 +1007,7 @@ fn shared_explicit_rcu_producers_are_atomic() {
+     let mut model = seeded_model();
+     let mut state = SlubState::new();
+     let (a, _main, _objects) = setup_with_objects(&mut state, &mut model, 919, 0);
+-    let ids: Vec<u32> = (0..32)
++    let ids: Vec<u64> = (0..32)
+         .map(|_| state.sheaf_pool.alloc(a, 4).unwrap())
+         .collect();
+     let shared = Arc::new(SharedSlub::new(state, model));
+@@ -1124,7 +1124,7 @@ fn sheaf_detach_excludes_arrivals_until_next_delivery() {
+     assert!(!work.irq_work_queued());
+ }
+ 
+-fn setup_two_cpu_sheaves(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
++fn setup_two_cpu_sheaves(state: &mut SlubState, model: &mut Model) -> (u32, u64, u64, Vec<u64>) {
+     let (a, main0, objects) = setup_with_objects(state, model, 930, 4);
+     let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
+     state.sheaf_pool.get_mut(main0).unwrap().objects[..2].copy_from_slice(&objects[..2]);
+@@ -1289,7 +1289,7 @@ fn shared_empty_main_uses_existing_replacement() {
+     assert_eq!(shared.main_size_on_cpu(a, 1).unwrap(), 1);
+ }
+ 
+-fn setup_slow_free_fixture(state: &mut SlubState, model: &mut Model) -> (u32, u32, u32, Vec<u64>) {
++fn setup_slow_free_fixture(state: &mut SlubState, model: &mut Model) -> (u32, u64, u64, Vec<u64>) {
+     let (a, main0, objects) = setup_with_objects(state, model, 940, 64);
+     let main1 = state.sheaf_pool.alloc(a, 4).unwrap();
+     state.sheaf_pool.get_mut(main0).unwrap().objects[0] = objects[0];
+diff --git a/rust/mm/slub/tests/flush_tests.rs b/rust/mm/slub/tests/flush_tests.rs
+index 02022d4d..35bc6f81 100644
+--- a/rust/mm/slub/tests/flush_tests.rs
++++ b/rust/mm/slub/tests/flush_tests.rs
+@@ -145,7 +145,7 @@ fn setup_slab(
+ }
+ 
+ /// Put `objs` into a fresh pool sheaf and return its id.
+-fn fill_sheaf(state: &mut SlubState, cache_id: u32, objs: &[u64]) -> u32 {
++fn fill_sheaf(state: &mut SlubState, cache_id: u32, objs: &[u64]) -> u64 {
+     let id = state.sheaf_pool.alloc(cache_id, 4).unwrap();
+     let sheaf = state.sheaf_pool.get_mut(id).unwrap();
+     sheaf.objects[..objs.len()].copy_from_slice(objs);
+diff --git a/rust/mm/slub/tests/free_tests.rs b/rust/mm/slub/tests/free_tests.rs
+index 4826e054..cb8bbe71 100644
+--- a/rust/mm/slub/tests/free_tests.rs
++++ b/rust/mm/slub/tests/free_tests.rs
+@@ -235,7 +235,7 @@ fn take_from_slab(
+ 
+ /// The main-sheaf setup: allocate a pool sheaf (capacity 4) + set
+ /// percpu[0].main + the barn allocated. Returns the sheaf id.
+-fn setup_main(state: &mut SlubState, cache_id: u32) -> u32 {
++fn setup_main(state: &mut SlubState, cache_id: u32) -> u64 {
+     let id = state.sheaf_pool.alloc(cache_id, 4).unwrap();
+     state.cache_sheaves[cache_id as usize].percpu[0].main = id;
+     state.barns[cache_id as usize].allocated = true;
+@@ -1075,8 +1075,8 @@ fn sf6_replace_full_try_flush() {
+ fn sf7_barn_replace_full() {
+     let mut barn = Barn::new();
+     // Success: the empty take + the full push (the LIFO).
+-    let f1 = 100u32;
+-    let e1 = 200u32;
++    let f1 = 100u64;
++    let e1 = 200u64;
+     barn.put_full_sheaf(f1).unwrap();
+     barn.put_empty_sheaf(e1).unwrap();
+     assert_eq!(
+@@ -1087,7 +1087,7 @@ fn sf7_barn_replace_full() {
+     assert_eq!(barn.nr_empty(), 0);
+     // The LIFO: the last full (101) = the head (the take via
+     //  replace_empty).
+-    let empty_back = 300u32;
++    let empty_back = 300u64;
+     assert_eq!(
+         barn.replace_empty_sheaf(empty_back, true).unwrap(),
+         Some(101)
+diff --git a/rust/mm/slub/tests/init_chain_tests.rs b/rust/mm/slub/tests/init_chain_tests.rs
+index bfff75ed..1f7e674d 100644
+--- a/rust/mm/slub/tests/init_chain_tests.rs
++++ b/rust/mm/slub/tests/init_chain_tests.rs
+@@ -29,6 +29,7 @@ use slub::cache::{
+     calculate_min_partial, KmemCache, KmemCacheArgs, SLAB_CACHE_DMA, SLAB_KMALLOC, SLAB_NO_MERGE,
+     SLAB_RECLAIM_ACCOUNT, SLAB_TYPESAFE_BY_RCU,
+ };
++use slub::create::kmem_cache_create;
+ use slub::geometry::{OrderConfig, OO_SHIFT};
+ use slub::init_chain::{
+     bootstrap, bootstrap_cache_sheaves, bootstrap_kmalloc_sheaves, create_kmalloc_cache,
+@@ -42,8 +43,8 @@ use slub::kmalloc::{
+     KmallocCacheType, ALL_KMALLOC_TYPES, KMALLOC_CREATE_INDEXES, KMALLOC_INFO_SIZE, KMALLOC_NAMES,
+ };
+ use slub::sheaf::{
+-    init_percpu_sheaves, new_slab, SlubState, BSP_CPU, GFP_KERNEL, KMALLOC_CACHE_MISSING,
+-    NR_POSSIBLE_CPUS, SHEAF_BOOTSTRAP, SHEAF_NONE,
++    init_percpu_sheaves, new_slab, CacheSheaves, PerCpuAllocBackend, SlubState, BSP_CPU,
++    GFP_KERNEL, KMALLOC_CACHE_MISSING, NR_POSSIBLE_CPUS, SHEAF_BOOTSTRAP, SHEAF_NONE,
+ };
+ use slub::slab::{
+     alloc_from_new_slab, object_address, SlabError, NUMA_NO_NODE, SLAB_ALLOC_DEFAULT,
+@@ -1673,3 +1674,163 @@ fn descriptor_insert_failure_does_not_leak_object() {
+     assert_eq!(slabmem::inuse(&model, 1000).unwrap(), before);
+     assert_eq!(state.registry.len(), slub::slab::CACHE_CAP);
+ }
++
++#[repr(align(8))]
++struct TestAreaStorage([u8; 128]);
++
++impl TestAreaStorage {
++    const fn new() -> Self {
++        Self([0; 128])
++    }
++}
++
++struct TestPerCpuBackend {
++    storage: [TestAreaStorage; 8],
++    used: [bool; 8],
++    offsets: [u64; 4],
++    last_request: (u64, u64, bool, u32),
++}
++
++impl TestPerCpuBackend {
++    fn new() -> Self {
++        Self {
++            storage: core::array::from_fn(|_| TestAreaStorage::new()),
++            used: [false; 8],
++            offsets: [0, 32, 64, 96],
++            last_request: (0, 0, false, 0),
++        }
++    }
++
++    fn alloc(
++        context: usize,
++        size: u64,
++        align: u64,
++        reserved: bool,
++        gfp: u32,
++    ) -> Result<Option<percpu::PerCpuArea>, SlabError> {
++        if context == 0 {
++            return Err(SlabError::PerCpuArea(percpu::AreaError::Geometry));
++        }
++        let backend = unsafe { &mut *(context as *mut TestPerCpuBackend) };
++        backend.last_request = (size, align, reserved, gfp);
++        if size != 32 || align != 8 || reserved || gfp != GFP_KERNEL {
++            return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidRequest));
++        }
++        let slot = backend
++            .used
++            .iter()
++            .position(|used| !used)
++            .ok_or(SlabError::PerCpuArea(percpu::AreaError::NoSpace))?;
++        backend.used[slot] = true;
++        let base = backend.storage[slot].0.as_mut_ptr() as u64;
++        unsafe { core::ptr::write_bytes(base as *mut u8, 0, 128) };
++        // SAFETY: the backend owns this storage and its offset table for the
++        // complete test; each possible CPU has a distinct 32-byte object.
++        Ok(Some(unsafe {
++            percpu::PerCpuArea::new(
++                base,
++                base,
++                backend.offsets.as_ptr() as u64,
++                32,
++                4,
++                32,
++                (slot + 1) as u64,
++                0,
++            )
++        }))
++    }
++
++    fn free(context: usize, area: &percpu::PerCpuArea) -> Result<(), SlabError> {
++        if context == 0 {
++            return Err(SlabError::PerCpuArea(percpu::AreaError::Geometry));
++        }
++        let backend = unsafe { &mut *(context as *mut TestPerCpuBackend) };
++        let slot = area.chunk() as usize;
++        if slot == 0
++            || slot > backend.used.len()
++            || !backend.used[slot - 1]
++            || area.mapped_base() != backend.storage[slot - 1].0.as_ptr() as u64
++            || area.off() != 0
++        {
++            return Err(SlabError::PerCpuArea(percpu::AreaError::InvalidFree));
++        }
++        backend.used[slot - 1] = false;
++        Ok(())
++    }
++}
++
++#[test]
++fn dynamic_backend_publishes_consumers_and_rolls_back_area() {
++    let mut model = seeded_model();
++    seed_init_blocks(&mut model);
++    let mut backend = TestPerCpuBackend::new();
++    let mut state = SlubState::new();
++    let zonelist = [ZONE_DMA];
++    let kmem_cache = add_boot_cache(&mut state, "kmem_cache", BOOT_KMEM_CACHE_SIZE);
++    let kmem_cache_node = add_boot_cache(&mut state, "kmem_cache_node", KMEM_CACHE_NODE_SIZE);
++    state.kmem_cache_id = kmem_cache;
++    state.kmem_cache_node_id = kmem_cache_node;
++    state.slab_state = SLAB_STATE_PARTIAL;
++    init_percpu_sheaves(&mut state, &mut model, &zonelist, kmem_cache).unwrap();
++    init_percpu_sheaves(&mut state, &mut model, &zonelist, kmem_cache_node).unwrap();
++    for (name, size, index) in [("kmalloc-64", 64, 6), ("kmalloc-512", 512, 9)] {
++        let mut charging = KmemCache::new_zero();
++        boot::create_boot_cache(&mut charging, name, size, SLAB_KMALLOC, &ref_order_cfg());
++        let charging_id = state.registry.insert(charging).unwrap();
++        state.kmalloc_maps.caches[KmallocCacheType::Normal as usize][index] = charging_id;
++        init_percpu_sheaves(&mut state, &mut model, &zonelist, charging_id).unwrap();
++    }
++    state.percpu_alloc = Some(PerCpuAllocBackend {
++        context: &mut backend as *mut TestPerCpuBackend as usize,
++        alloc: TestPerCpuBackend::alloc,
++        free: TestPerCpuBackend::free,
++    });
++
++    let args = KmemCacheArgs {
++        sheaf_capacity: 4,
++        ..KmemCacheArgs::new()
++    };
++    let id = kmem_cache_create(
++        &mut state,
++        &mut model,
++        &zonelist,
++        &ref_order_cfg(),
++        "dynamic-backend",
++        64,
++        &args,
++        SLAB_NO_MERGE,
++    )
++    .unwrap();
++    assert!(state.cache_sheaves[id as usize].percpu.is_dynamic());
++    assert_eq!(backend.last_request, (32, 8, false, GFP_KERNEL));
++    for cpu in 0..NR_POSSIBLE_CPUS {
++        let main = state.cache_sheaves[id as usize].percpu[cpu].main;
++        assert_ne!(main, SHEAF_NONE);
++        // Dynamic pointer slots contain the charged address, and the normal
++        // consumer resolves that address back to the owning sheaf.
++        assert_eq!(state.sheaf_pool.get(main).unwrap().charged_obj, main);
++    }
++    let area = state.cache_sheaves[id as usize].percpu.take_area().unwrap();
++    state.free_percpu_area(&area).unwrap();
++    state.cache_sheaves[id as usize] = CacheSheaves::ZERO;
++    assert!(!backend.used.iter().any(|used| *used));
++
++    let before = state.registry.len();
++    let args = KmemCacheArgs {
++        sheaf_capacity: u32::MAX,
++        ..KmemCacheArgs::new()
++    };
++    let result = kmem_cache_create(
++        &mut state,
++        &mut model,
++        &zonelist,
++        &ref_order_cfg(),
++        "dynamic-rollback",
++        72,
++        &args,
++        SLAB_NO_MERGE,
++    );
++    assert_eq!(result, Err(SlabError::SheafCapacityTooLarge(u32::MAX)));
++    assert_eq!(state.registry.len(), before);
++    assert!(!backend.used.iter().any(|used| *used));
++}
+diff --git a/rust/mm/slub/tests/rcu_tests.rs b/rust/mm/slub/tests/rcu_tests.rs
+index 0bf3655b..0f1d734c 100644
+--- a/rust/mm/slub/tests/rcu_tests.rs
++++ b/rust/mm/slub/tests/rcu_tests.rs
+@@ -294,7 +294,7 @@ fn slot_sheaf_with_object(
+     zonelist: &[usize],
+     base_pfn: u64,
+     min_partial: u32,
+-) -> (u32, u32, u64) {
++) -> (u32, u64, u64) {
+     seed_blocks(model, base_pfn, 1);
+     let id = state.registry.insert(test_cache(0)).unwrap();
+     state.registry.get_mut(id).unwrap().min_partial = min_partial;
+@@ -847,7 +847,7 @@ fn rcu_pop_failure_preserves_queue() {
+         .registry
+         .insert(test_cache(SLAB_TYPESAFE_BY_RCU))
+         .unwrap();
+-    let mut sheaves = [0u32; 32];
++    let mut sheaves = [0u64; 32];
+     for slot in &mut sheaves[..31] {
+         *slot = state.sheaf_pool.alloc(id, 4).unwrap();
+         state.rcu.call_rcu(RcuKind::SheafNoBarn(*slot, id)).unwrap();
+@@ -1019,8 +1019,8 @@ fn rcu_barrier_migrates_offline_inline_queue() {
+ 
+ struct LinkedFixture {
+     cache: u32,
+-    source_sheaves: Vec<u32>,
+-    old_sheaf: Option<u32>,
++    source_sheaves: Vec<u64>,
++    old_sheaf: Option<u64>,
+     old_slab: Option<u64>,
+     source_slab: u64,
+ }
+@@ -1144,7 +1144,7 @@ fn make_sheaf_source(
+     model: &mut Model,
+     cpu: usize,
+     base: u64,
+-) -> (u32, Vec<u32>, u64) {
++) -> (u32, Vec<u64>, u64) {
+     seed_blocks(model, base, 1);
+     let cache = state
+         .registry
+diff --git a/rust/mm/slub/tests/smp_partial_collection.rs b/rust/mm/slub/tests/smp_partial_collection.rs
+index 5be029d6..8cd008de 100644
+--- a/rust/mm/slub/tests/smp_partial_collection.rs
++++ b/rust/mm/slub/tests/smp_partial_collection.rs
+@@ -85,8 +85,8 @@ fn seed(model: &mut Model, base: u64) {
+ 
+ struct Fixture {
+     cache: u32,
+-    main0: u32,
+-    main1: u32,
++    main0: u64,
++    main1: u64,
+     /// The node list in HEAD order before either shared operation starts.
+     partial: [u64; 3],
+     cpu_objects: [u64; 2],
+diff --git a/rust/mm/slub/tests/smp_sheaf_retry.rs b/rust/mm/slub/tests/smp_sheaf_retry.rs
+index 6aa8ddec..f86c83cc 100644
+--- a/rust/mm/slub/tests/smp_sheaf_retry.rs
++++ b/rust/mm/slub/tests/smp_sheaf_retry.rs
+@@ -16,11 +16,11 @@ fn retry_keeps_detached_tail_and_a_full_new_batch() {
+     // entire next list without displacing either of the detached entries.
+     std::thread::scope(|scope| {
+         scope.spawn(|| {
+-            for id in 0..DEFER_QUEUE_CAP as u32 {
++            for id in 0..DEFER_QUEUE_CAP as u64 {
+                 assert_eq!(work.llist_add_sheaf(1, id), Ok(id == 0));
+             }
+             assert_eq!(
+-                work.llist_add_sheaf(1, u32::MAX),
++                work.llist_add_sheaf(1, u64::MAX),
+                 Err(SlabError::SheafDeferQueueOverflow)
+             );
+         });
+@@ -39,7 +39,7 @@ fn retry_keeps_detached_tail_and_a_full_new_batch() {
+     work.finish_delivery();
+ 
+     assert!(work.begin_delivery());
+-    for id in (0..DEFER_QUEUE_CAP as u32).rev() {
++    for id in (0..DEFER_QUEUE_CAP as u64).rev() {
+         assert_eq!(work.take_sheaf_for_delivery(), Some((1, id)));
+         work.finish_sheaf_delivery();
+     }

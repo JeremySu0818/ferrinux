@@ -306,6 +306,44 @@ pub fn desc_zalloc(
 // do_kmem_cache_create — the tail (the M-B.13b geometry's remainder).
 // ---------------------------------------------------------------------------
 
+/// Allocate and attach the `s->cpu_sheaves` area at slub.c:8864.  The host
+/// model retains its inline representation when no backend is installed;
+/// production installs a backend and therefore always owns real storage.
+fn allocate_percpu_sheaves(state: &mut SlubState, cache_id: u32) -> Result<(), SlabError> {
+    if state.percpu_alloc.is_none() {
+        return Ok(());
+    }
+    if state.cache_sheaves[cache_id as usize].percpu.is_dynamic() {
+        return Err(SlabError::PerCpuAttach(
+            percpu::PerCpuAreaError::AlreadyDynamic,
+        ));
+    }
+    let area = state
+        .alloc_percpu_area(
+            core::mem::size_of::<sheaf::PerCpuSheaves>() as u64,
+            core::mem::align_of::<sheaf::PerCpuSheaves>() as u64,
+            false,
+            crate::sheaf::GFP_KERNEL,
+        )?
+        .ok_or(SlabError::PerCpuAllocationFailed)?;
+    if let Err((area, error)) = state.cache_sheaves[cache_id as usize]
+        .percpu
+        .try_set_area(area)
+    {
+        if let Err(cleanup) = state.free_percpu_area(&area) {
+            state.set_restore_error(SlabError::PerCpuAttach(error));
+            return Err(cleanup);
+        }
+        return Err(SlabError::PerCpuAttach(error));
+    }
+    // `alloc_percpu` zeroes the complete area.  Materialize the model's NULL
+    // sentinels in each typed slot before any later initialization or rollback.
+    for cpu in 0..NR_POSSIBLE_CPUS {
+        state.cache_sheaves[cache_id as usize].percpu[cpu] = sheaf::PerCpuSheaves::ZERO;
+    }
+    Ok(())
+}
+
 /// `do_kmem_cache_create` (slub.c:8814-8901) — the TAIL: the parts
 /// AFTER the M-B.13b geometry path (`create_boot_cache` /
 /// `create_kmalloc_cache_geometry` — the name/size/object_size/flags/
@@ -357,7 +395,10 @@ pub fn do_kmem_cache_create_tail(
             .map_err(|_| SlabError::CacheIdOutOfRange(cache_id))?;
         s.min_partial = calculate_min_partial(s.size);
     }
-    // [2./3./4. — the recorded dead/inert steps above.]
+    // 3. `s->cpu_sheaves = alloc_percpu(struct slub_percpu_sheaves)`
+    //    (:8864-8867), through the production backend when installed.
+    allocate_percpu_sheaves(state, cache_id)?;
+    // [2./4. — the recorded dead/inert steps above.]
     // 5. the node init (slub.c:8880).
     if !init_kmem_cache_nodes(state, model, zonelist, cache_id)? {
         // The false → goto out (err = -EINVAL — the initial value,
@@ -405,6 +446,18 @@ fn rollback_creation(
             }
             sheaf::free_empty_sheaf(state, model, zonelist, main)?;
             state.cache_sheaves[cache_id as usize].percpu[cpu].main = sheaf::SHEAF_NONE;
+        }
+        if let Some(area) = state.cache_sheaves[cache_id as usize].percpu.take_area() {
+            if let Err(cleanup) = state.free_percpu_area(&area) {
+                if let Err((area, attach_error)) = state.cache_sheaves[cache_id as usize]
+                    .percpu
+                    .try_set_area(area)
+                {
+                    state.set_restore_error(cleanup);
+                    panic!("failed to restore per-CPU area {area:?} after release error: {attach_error:?}");
+                }
+                return Err(cleanup);
+            }
         }
         state.cache_sheaves[cache_id as usize] = sheaf::CacheSheaves::ZERO;
 
@@ -769,7 +822,8 @@ pub fn bootstrap(
     // 3. the state move (the per_node/cpu_sheaves/barn pointer-copy
     //    counterpart — recorded) + the reset of the dead static slot.
     state.node_lists[s_id as usize] = core::mem::take(&mut state.node_lists[static_id as usize]);
-    state.cache_sheaves[s_id as usize] = state.cache_sheaves[static_id as usize];
+    state.cache_sheaves[s_id as usize] =
+        core::mem::take(&mut state.cache_sheaves[static_id as usize]);
     state.barns[s_id as usize] = core::mem::take(&mut state.barns[static_id as usize]);
     state.cache_sheaves[static_id as usize] = sheaf::CacheSheaves::ZERO;
 
@@ -806,7 +860,7 @@ pub fn bootstrap(
 fn creation_errno(e: &SlabError) -> Option<i32> {
     match e {
         SlabError::NodeInitFailed => Some(-EINVAL),
-        SlabError::SheafBootstrapFailed => Some(-ENOMEM),
+        SlabError::SheafBootstrapFailed | SlabError::PerCpuAllocationFailed => Some(-ENOMEM),
         _ => None,
     }
 }

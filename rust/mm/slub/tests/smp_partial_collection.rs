@@ -85,8 +85,8 @@ fn seed(model: &mut Model, base: u64) {
 
 struct Fixture {
     cache: u32,
-    main0: u32,
-    main1: u32,
+    main0: u64,
+    main1: u64,
     /// The node list in HEAD order before either shared operation starts.
     partial: [u64; 3],
     cpu_objects: [u64; 2],

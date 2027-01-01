@@ -30,9 +30,9 @@ use crate::slabmem::{self, PARTIAL_NULL};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RcuKind {
     /// `rcu_free_sheaf`: (sheaf id, cache id).
-    Sheaf(u32, u32),
+    Sheaf(u64, u32),
     /// `rcu_free_sheaf_nobarn`: (sheaf id, cache id).
-    SheafNoBarn(u32, u32),
+    SheafNoBarn(u64, u32),
     /// `rcu_free_slab`: (base pfn, cache id).
     Slab(u64, u32),
     /// An ordering token for `rcu_barrier`; dequeuing it completes that
@@ -730,7 +730,7 @@ pub fn rcu_free_sheaf(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
-    sheaf_id: u32,
+    sheaf_id: u64,
     cache_id: u32,
 ) -> Result<(), SlabError> {
     // `__rcu_free_sheaf_prepare`: the hooks are dead in this
@@ -766,7 +766,7 @@ pub fn rcu_free_sheaf_nobarn(
     state: &mut SlubState,
     model: &mut BuddyObjModel<'_>,
     zonelist: &[usize],
-    sheaf_id: u32,
+    sheaf_id: u64,
     cache_id: u32,
 ) -> Result<(), SlabError> {
     sheaf_flush_unused(state, model, cache_id, sheaf_id)?;

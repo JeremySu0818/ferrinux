@@ -4,8 +4,9 @@ use std::alloc::{alloc, dealloc, Layout};
 
 use list::ListHead;
 use percpu::{
-    bits_to_longs, chunk_slot, find_next_bit, find_next_zero_bit, relocate_chunk, size_to_slot,
-    slot_layout, test_bit, BlockMd, FirstChunkGeometry, GeometryError, PcpuChunk,
+    alloc_area, bits_to_longs, chunk_slot, find_block_fit, find_next_bit, find_next_zero_bit,
+    free_area, relocate_chunk, size_to_slot, slot_layout, test_bit, AreaError, BlockMd,
+    DynamicChunk, FirstChunkGeometry, GeometryError, PcpuChunk, PerCpuArea, PerCpuArray,
     PCPU_BITMAP_BLOCK_BITS, PCPU_MIN_ALLOC_SIZE,
 };
 
@@ -277,4 +278,278 @@ fn slot_layout_and_relocation_publish_real_list_links() {
     let entry = unsafe { &*(entry_addr as *const ListHead) };
     assert_eq!(entry.next, head_addr);
     assert_eq!(entry.prev, head_addr);
+}
+
+type DynamicAreaFixture = (
+    ChunkBuf,
+    Vec<u64>,
+    Vec<u64>,
+    Vec<BlockMd>,
+    Vec<ListHead>,
+    i32,
+    u32,
+    u32,
+);
+
+fn dynamic_area_fixture() -> DynamicAreaFixture {
+    let geometry = FirstChunkGeometry::new(0x7de0_0000 + 8336, 32624).unwrap();
+    let mut global_empty_pages = 0;
+    let (chunk, alloc_map, bound_map, md_blocks) = initialize(geometry, &mut global_empty_pages);
+    let (_, free_slot, _, nr_slots) = slot_layout(524288).unwrap();
+    let mut lists = vec![ListHead::new(); nr_slots as usize];
+    for head in &mut lists {
+        head.init();
+    }
+    // Publish the chunk in its computed slot before exercising list search.
+    unsafe {
+        relocate_chunk(
+            chunk.ptr.cast::<PcpuChunk>(),
+            lists.as_mut_ptr(),
+            nr_slots,
+            524288,
+            free_slot,
+            core::ptr::null_mut(),
+            -1,
+        );
+    }
+    (
+        chunk,
+        alloc_map,
+        bound_map,
+        md_blocks,
+        lists,
+        global_empty_pages,
+        free_slot,
+        nr_slots,
+    )
+}
+
+#[test]
+fn dynamic_area_allocates_zeroed_geometry_and_retries_after_free() {
+    let (
+        chunk,
+        alloc_map,
+        _bound_map,
+        _md_blocks,
+        mut lists,
+        mut global_empty_pages,
+        free_slot,
+        nr_slots,
+    ) = dynamic_area_fixture();
+    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
+    // SAFETY: all fixture objects remain alive for the complete operation;
+    // the maps and slot list are disjoint and exclusively owned here.
+    let start = unsafe { find_block_fit(chunk_ptr, 8, 8, false) }.unwrap();
+    assert_eq!(start, 36);
+    let off = unsafe {
+        alloc_area(
+            chunk_ptr,
+            8,
+            8,
+            start,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    }
+    .unwrap();
+    assert_eq!(off, 144);
+    // SAFETY: the initialized chunk and maps remain live for inspection.
+    let chunk_ref = unsafe { &*chunk_ptr };
+    assert_eq!(chunk_ref.free_bytes, 32624 - 32);
+    assert!(test_bit(&alloc_map, 36));
+    assert!(!test_bit(&alloc_map, 44));
+    assert_eq!(chunk_ref.chunk_md.first_free, 44);
+
+    // A different alignment must produce a distinct aligned area.
+    let start2 = unsafe { find_block_fit(chunk_ptr, 8, 64, false) }.unwrap();
+    let off2 = unsafe {
+        alloc_area(
+            chunk_ptr,
+            8,
+            64,
+            start2,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    }
+    .unwrap();
+    assert_ne!(off2, off);
+    assert_eq!(off2 % 64, 0);
+
+    // Free the first area, then allocate the same request again.  The
+    // boundary map remains as the pinned allocator leaves it; the allocation
+    // map and byte count are restored.
+    let freed = unsafe {
+        free_area(
+            chunk_ptr,
+            off,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    }
+    .unwrap();
+    assert_eq!(freed, 32);
+    assert!(!test_bit(&alloc_map, 36));
+    assert_eq!(unsafe { &*chunk_ptr }.free_bytes, 32624 - 32);
+    let retry_start = unsafe { find_block_fit(chunk_ptr, 8, 8, false) }.unwrap();
+    let retry_off = unsafe {
+        alloc_area(
+            chunk_ptr,
+            8,
+            8,
+            retry_start,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    }
+    .unwrap();
+    assert_eq!(retry_off, off);
+
+    // An interior non-boundary free is rejected without changing the map.
+    let before = alloc_map.clone();
+    let invalid = unsafe {
+        free_area(
+            chunk_ptr,
+            8,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    }
+    .unwrap();
+    assert_eq!(invalid, 0);
+    assert_eq!(alloc_map, before);
+}
+
+#[test]
+fn dynamic_area_rejects_an_oversized_request_without_mutation() {
+    let (
+        chunk,
+        alloc_map,
+        _bound_map,
+        _md_blocks,
+        mut lists,
+        mut global_empty_pages,
+        free_slot,
+        nr_slots,
+    ) = dynamic_area_fixture();
+    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
+    let before = alloc_map.clone();
+    let result = unsafe {
+        alloc_area(
+            chunk_ptr,
+            8193,
+            8,
+            36,
+            524288,
+            free_slot,
+            lists.as_mut_ptr(),
+            nr_slots,
+            core::ptr::null_mut(),
+            &mut global_empty_pages,
+        )
+    };
+    assert_eq!(result, Err(AreaError::NoSpace));
+    assert_eq!(alloc_map, before);
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DynamicObject([u64; 4]);
+
+#[test]
+fn dynamic_array_addresses_real_per_cpu_objects() {
+    let mut backing = [DynamicObject([0; 4]); 4];
+    let offsets = [0u64, 32, 64, 96];
+    let area = unsafe {
+        PerCpuArea::new(
+            0x1000,
+            backing.as_mut_ptr() as u64,
+            offsets.as_ptr() as u64,
+            0,
+            4,
+            32,
+            0x2000,
+            144,
+        )
+    };
+    let mut array = PerCpuArray::new([DynamicObject([0; 4]); 4]);
+    array.set_area(area).unwrap();
+    array[2].0[0] = 0x1122_3344_5566_7788;
+    assert_eq!(backing[2].0[0], 0x1122_3344_5566_7788);
+    assert_eq!(array[2].0[0], 0x1122_3344_5566_7788);
+    assert_eq!(array.iter().count(), 4);
+    assert_eq!(array.ptr(1) as u64, unsafe { backing.as_ptr().add(1) }
+        as u64);
+}
+
+#[test]
+fn dynamic_chunk_zeroes_every_cpu_and_releases_the_same_area() {
+    let (
+        chunk,
+        _alloc_map,
+        _bound_map,
+        _md_blocks,
+        mut lists,
+        mut global_empty_pages,
+        free_slot,
+        nr_slots,
+    ) = dynamic_area_fixture();
+    let chunk_ptr = chunk.ptr.cast::<PcpuChunk>();
+    let backing = ChunkBuf::new(4 * 524288 + 4096);
+    unsafe { core::ptr::write_bytes(backing.ptr, 0xa5, backing.layout.size()) };
+    // The fixture's bitmap geometry is independent of the absolute base;
+    // point it at real host backing so the zeroing probe is reachable.
+    unsafe { (*chunk_ptr).base_addr = backing.ptr as u64 };
+    let offsets = [0u64, 524288, 1_048_576, 1_572_864];
+    let mut dynamic = unsafe {
+        DynamicChunk::new(
+            chunk_ptr,
+            core::ptr::null_mut(),
+            lists.as_mut_ptr(),
+            nr_slots,
+            free_slot,
+            524288,
+            offsets.as_ptr() as u64,
+            524288,
+            4,
+            backing.ptr as u64,
+            0x100000,
+            &mut global_empty_pages,
+        )
+    };
+    let area = unsafe { dynamic.alloc(32, 8, false, 0xcc0) }
+        .unwrap()
+        .expect("the first dynamic area fits");
+    assert_eq!(area.off(), 144);
+    assert_eq!(area.size(), 32);
+    assert_eq!(area.nr_cpus(), 4);
+    for cpu in 0..4 {
+        let address = area.cpu_addr(cpu).unwrap() as *const u8;
+        for index in 0..32 {
+            assert_eq!(unsafe { *address.add(index) }, 0, "cpu {cpu} byte {index}");
+        }
+    }
+    assert_eq!(area.cpu_addr(1).unwrap(), backing.ptr as u64 + 524288 + 144);
+    unsafe { dynamic.free(&area) }.unwrap();
+    assert_eq!(unsafe { &*chunk_ptr }.free_bytes, 32624);
 }

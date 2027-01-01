@@ -1,0 +1,11 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Breakpoint 1 at 0x104ac00
+Breakpoint 2 at 0x115a830
+PAYLOAD_ALLOC size=0x20 align=0x8 reserved=0 gfp=0xcc0 context=0x13c6b28 caller=0x116e65c
+#0  0x000000000104ac00 in ferrinux_x86_64::payload_percpu_alloc ()
+#1  0x000000000116e65c in slub::init_chain::do_kmem_cache_create_tail_transaction ()
+#2  0x00000000010796f0 in ferrinux_x86_64::mb5c_memory_accounting ()
+CHUNK_CALL_1 chunk=0x7ffd4a40 size=0x20 align=0x8 bits=0x8 pop=0 free=0x7f70 pages=0x8 base=0x7dc02000 start=0x90 end=0 alloc_map=0x7ffd4640 caller=0x104aece
+CHUNK_CALL_2 chunk=0x7ffd4a40 size=0x20 align=0x8 bits=0x8 pop=0 free=0x7f50 pages=0x8 base=0x7dc02000 start=0x90 end=0 alloc_map=0x7ffd4640 caller=0x104aece
+[Inferior 1 (process 1) exited with code 0143]

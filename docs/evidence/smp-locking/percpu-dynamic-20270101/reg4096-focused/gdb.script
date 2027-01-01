@@ -1,0 +1,44 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+file /home/jeremy/ferrinux/rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+target remote 127.0.0.1:1260
+break *0x1052a00
+commands
+  silent
+  printf "MB5C_ENTER_4096\n"
+  bt 3
+  disable 1
+  continue
+end
+break *0x104ac00
+commands
+  silent
+  printf "PAYLOAD_ALLOC_4096 size=%#lx align=%#lx reserved=%#x gfp=%#x context=%#lx caller=%#lx\n", $rdx, $rcx, $r8, $r9, $rsi, *(unsigned long*)$rsp
+  bt 4
+  disable 2
+  continue
+end
+break *0x10c8820
+commands
+  silent
+  printf "PANIC_SLUB_INIT_4096\n"
+  bt 8
+  kill
+end
+break *0x10c0130
+commands
+  silent
+  printf "PANIC_PERCPU_SETUP_4096\n"
+  bt 8
+  kill
+end
+break *0x10b44f0
+commands
+  silent
+  printf "PANIC_BOOT_WINDOW_4096\n"
+  bt 8
+  kill
+end
+continue
