@@ -190,6 +190,50 @@ pub struct PciUeventData {
     pub slot_name_len: u8,
 }
 
+/// The runtime-PM subset needed by serial console setup.  These are the
+/// `dev->power` fields, not a second device identity: every UART port that
+/// names the same physical device shares this state.
+#[derive(Clone, Copy)]
+pub struct RuntimePmState {
+    pub usage_count: i32,
+    pub disable_depth: u32,
+    pub runtime_status: i32,
+    pub last_status: i32,
+    pub runtime_error: i32,
+}
+
+impl RuntimePmState {
+    /// `pm_runtime_init` (power/runtime.c:1847-1873): a new device starts
+    /// suspended with runtime PM disabled and no usage or error.
+    pub const fn new() -> Self {
+        Self {
+            usage_count: 0,
+            disable_depth: 1,
+            runtime_status: RPM_SUSPENDED,
+            last_status: RPM_INVALID,
+            runtime_error: 0,
+        }
+    }
+}
+
+impl Default for RuntimePmState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A device or PM state for which this model has no faithful producer yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimePmError {
+    InvalidDevice,
+    UnsupportedState,
+}
+
+pub const RPM_INVALID: i32 = -1;
+pub const RPM_ACTIVE: i32 = 0;
+pub const RPM_SUSPENDED: i32 = 2;
+pub const EACCES: i32 = -13;
+
 /// One device (≙ `struct device` + its `struct device_private`;
 /// the kref lives on the kobject slot).
 #[derive(Clone, Copy)]
@@ -270,6 +314,9 @@ pub struct DeviceRec {
     /// ≙ `dev->release` set (root_device_release core.c:4338; a
     /// device with NO release takes the WARN leg of device_release).
     pub has_dev_release: bool,
+    /// ≙ `dev->power` runtime-PM state.  It is initialized with the
+    /// device and shared by all users of this physical device.
+    pub runtime_pm: RuntimePmState,
     /// ≙ `dev->power.can_wakeup` (device_set_wakeup_capable,
     /// power/common.c) — set by `device_init_wakeup`
     /// (pm_wakeup.h:234; the rtc_cmos wake_setup leg).
@@ -480,6 +527,7 @@ const ZERO_DEV: DeviceRec = DeviceRec {
     nres: 0,
     res: [BLANK_PRES; MAX_DEV_RES],
     has_dev_release: false,
+    runtime_pm: RuntimePmState::new(),
     can_wakeup: false,
     wakeup_ws: false,
     child_head: NONE,
@@ -689,6 +737,34 @@ impl DeviceModel {
 
     pub fn dev(&self, did: Did) -> Option<&DeviceRec> {
         self.devices.get(did as usize).filter(|d| d.used)
+    }
+
+    /// `pm_runtime_get_sync` for the device states represented by this
+    /// model.  The usage count is incremented before the resume attempt,
+    /// including on errors, as in `__pm_runtime_resume` (:1195-1210).
+    /// The initial disabled/suspended state returns `-EACCES`; the serial
+    /// console caller deliberately ignores that return value.  Enabled
+    /// resume and transition states are not guessed: `Err(())` makes the
+    /// caller fail loudly until their producers and callbacks exist.
+    pub fn pm_runtime_get_sync(&mut self, did: Did) -> Result<i32, RuntimePmError> {
+        let Some(dev) = self.devices.get_mut(did as usize).filter(|d| d.used) else {
+            return Err(RuntimePmError::InvalidDevice);
+        };
+        let pm = &mut dev.runtime_pm;
+        pm.usage_count = pm.usage_count.wrapping_add(1);
+        if pm.runtime_error != 0 {
+            return Ok(EINVAL);
+        }
+        if pm.disable_depth != 0 {
+            if pm.runtime_status == RPM_ACTIVE && pm.last_status == RPM_ACTIVE {
+                return Ok(1);
+            }
+            return Ok(EACCES);
+        }
+        if pm.runtime_status == RPM_ACTIVE {
+            return Ok(1);
+        }
+        Err(RuntimePmError::UnsupportedState)
     }
 
     pub fn bus(&self, bid: Bid) -> Option<&BusRec> {

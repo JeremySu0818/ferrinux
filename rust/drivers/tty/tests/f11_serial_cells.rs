@@ -21,6 +21,7 @@ use drivers_tty::tty_io;
 use drivers_tty::tty_io::TtyCore;
 use kobject::KobjectTable;
 use pnp::{self, PnpDev};
+use printk::console as pc;
 use resource::ResourceTree;
 
 // =====================================================================
@@ -511,6 +512,7 @@ fn serial_chain_reearns_golden_pair() {
     drv.cons_line = 0;
     drv.console_registered = true; // golden L122 era
     let mut tty = TtyCore::new();
+    let mut reg = pc::ConsoleRegistry::new();
     let mut events: Vec<SerialEvent> = Vec::new();
 
     // ---- head (isa init, banner, uart_register_driver) ----------
@@ -563,6 +565,7 @@ fn serial_chain_reearns_golden_pair() {
             &mut tty,
             &mut w.model,
             &mut w.tab,
+            &mut reg,
             &mut w.tree,
             w.ioport_root,
             &mut pnpdev,
@@ -681,6 +684,7 @@ fn serial_chain_reearns_golden_pair() {
             &mut tty,
             &mut w.model,
             &mut w.tab,
+            &mut reg,
             &mut w.tree,
             w.ioport_root,
             &mut emu, // (only ever touched at 0x2f8/0x3e8/0x2e8 —
@@ -712,6 +716,82 @@ fn serial_chain_reearns_golden_pair() {
     // the ONE tty device (DYNAMIC_DEV: no per-minor creations at
     // register time).
     assert_eq!(tty.drv.iter().filter(|d| d.registered).count(), 1);
+}
+
+#[test]
+fn serial_devname_match_drives_console_reregistration() {
+    let mut w = World::new();
+    let mut core = U8250Core::new();
+    let mut drv = UartDriver::new();
+    let mut tty = TtyCore::new();
+    let mut reg = pc::ConsoleRegistry::new();
+    pc::console_setup(&mut reg, b"00:03:0.0", true).unwrap();
+    drv.cons_line = u32::MAX;
+    drv.console_registered = false;
+    // The host callback is driven explicitly below after the probe, so the
+    // probe itself observes the same unregistered-console result as the
+    // payload callback before it has a registered console.
+    drv.register_console = Some(|_| -1);
+    let mut events: Vec<SerialEvent> = Vec::new();
+    serial8250_init_head(
+        &mut core,
+        &mut drv,
+        &mut tty,
+        &mut w.model,
+        &mut w.tab,
+        &mut |e| events.push(e),
+    )
+    .unwrap();
+
+    let did = w.phys_dev(b"00:03");
+    let mut pnpdev = fake_pnp_dev(did, b"PNP0501", Some((0x3F8, 0x3FF)), Some(4));
+    let idx = pnp::match_device(PNP_DEV_TABLE, &pnpdev).unwrap();
+    assert_eq!(pnp::pnp_device_attach(&mut pnpdev), 0);
+    let mut emu = Emu16550::new(0x3F8);
+    serial_pnp_probe(
+        &mut core,
+        &mut drv,
+        &mut tty,
+        &mut w.model,
+        &mut w.tab,
+        &mut reg,
+        &mut w.tree,
+        w.ioport_root,
+        &mut pnpdev,
+        PNP_DEV_TABLE[idx].1,
+        &mut emu,
+        &mut |e| events.push(e),
+    )
+    .unwrap();
+
+    // The serial-base operation has already associated the preferred entry;
+    // the report follows it, while the explicit callback has not enabled the
+    // console yet.
+    assert_eq!(reg.cmdline[0].name_str(), b"ttyS");
+    assert_eq!(reg.cmdline[0].index, 0);
+    assert_eq!(reg.cmdline[0].devname_str(), b"00:03:0.0");
+    assert!(matches!(events[1], SerialEvent::AssociatePreferred { .. }));
+    assert!(matches!(events[2], SerialEvent::Report { .. }));
+    assert!(reg.list[..reg.n].iter().all(|c| c.name != b"ttyS"));
+
+    // Drive the same re-registration callback used by the payload.  The
+    // bound PNP device now reaches the real pm_runtime_get_sync leg.
+    let mut console_events: Vec<pc::ConsoleEvent> = Vec::new();
+    let ret =
+        univ8250_console_reregister(&mut core, &mut w.model, &mut reg, -1, &mut emu, &mut |e| {
+            console_events.push(e)
+        });
+    assert_eq!(ret, 0);
+    assert_eq!(w.model.dev(did).unwrap().runtime_pm.usage_count, 1);
+    assert_eq!(reg.list[0].name, b"ttyS");
+    assert_eq!(reg.list[0].index, 0);
+    assert!(reg.list[0].flags & pc::CON_ENABLED != 0);
+    assert!(matches!(
+        console_events[0],
+        pc::ConsoleEvent::Enabled { .. }
+    ));
+    assert_eq!(console_events.len(), 1);
+    assert_eq!(events.len(), 3);
 }
 
 struct FourportProbeEmu {

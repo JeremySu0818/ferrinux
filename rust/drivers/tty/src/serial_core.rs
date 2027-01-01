@@ -215,6 +215,8 @@ impl UartDriver {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct UartPort {
     pub line: u32,
+    /// Optional serial-core controller id (`serial_core.h:479`).
+    pub ctrl_id: u32,
     pub port_id: u32,
     pub iobase: u64,
     #[allow(dead_code)] // the MMIO legs (fixture is UPIO_PORT)
@@ -283,6 +285,7 @@ impl UartPort {
     pub const fn blank() -> Self {
         UartPort {
             line: 0,
+            ctrl_id: 0,
             port_id: 0,
             iobase: 0,
             mapbase: 0,
@@ -349,10 +352,21 @@ pub enum SerialEvent {
         ty_name: [u8; 16],
         tlen: u8,
     },
+    /// `match_devname_and_update_preferred_console`'s `pr_info` event
+    /// (`printk.c:2742-2744`), emitted before the registry name/index
+    /// stores.  The arrays own the event so the payload can render it
+    /// after the serial-core call returns.
+    AssociatePreferred {
+        devname: [u8; printk::console::CONSOLE_DEVNAME_SIZE],
+        dlen: u8,
+        name: [u8; printk::console::CONSOLE_NAME_SIZE],
+        nlen: u8,
+        index: i32,
+    },
 }
 
-fn copy_name(dst: &mut [u8; 16], src: &[u8]) -> u8 {
-    let l = src.len().min(16);
+fn copy_name<const N: usize>(dst: &mut [u8; N], src: &[u8]) -> u8 {
+    let l = src.len().min(N);
     dst[..l].copy_from_slice(&src[..l]);
     l as u8
 }
@@ -456,11 +470,98 @@ fn uart_change_pm(
     Ok(())
 }
 
+fn push_devname_bytes(
+    dst: &mut [u8; printk::console::CONSOLE_DEVNAME_SIZE],
+    len: &mut usize,
+    src: &[u8],
+) -> Result<(), TtyErr> {
+    let end = len.checked_add(src.len()).ok_or(TtyErr::OutOfSpace)?;
+    if end >= dst.len() {
+        // Leave room for the C string's terminating NUL.  A longer
+        // identity cannot be represented by console_cmdline.devname;
+        // fail loudly instead of changing which entry matches.
+        return Err(TtyErr::OutOfSpace);
+    }
+    dst[*len..end].copy_from_slice(src);
+    *len = end;
+    Ok(())
+}
+
+fn push_devname_u32(
+    dst: &mut [u8; printk::console::CONSOLE_DEVNAME_SIZE],
+    len: &mut usize,
+    mut value: u32,
+) -> Result<(), TtyErr> {
+    let mut digits = [0u8; 10];
+    let mut n = digits.len();
+    loop {
+        n -= 1;
+        digits[n] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    push_devname_bytes(dst, len, &digits[n..])
+}
+
+/// `serial_base_match_and_update_preferred_console`
+/// (serial_base_bus.c:229-246), over the live physical device name and
+/// the serial-core controller/port ids.  `-ENOENT` is a successful
+/// no-op; malformed identities and representation overflow remain
+/// explicit errors.
+fn serial_base_match_and_update_preferred_console(
+    drv: &UartDriver,
+    up: &UartPort,
+    model: &DeviceModel,
+    tab: &KobjectTable,
+    reg: &mut printk::console::ConsoleRegistry,
+    ev: &mut dyn FnMut(SerialEvent),
+) -> Result<(), TtyErr> {
+    if up.dev == NONE {
+        // The pinned serial-base device initialization requires a
+        // physical device.  Do not invent an empty dev_name for NULL.
+        return Err(TtyErr::Misuse);
+    }
+    let dev_name = tab.name(model.dev_kobj(up.dev));
+    let mut port_match = [0u8; printk::console::CONSOLE_DEVNAME_SIZE];
+    let mut match_len = 0usize;
+    push_devname_bytes(&mut port_match, &mut match_len, dev_name)?;
+    push_devname_bytes(&mut port_match, &mut match_len, b":")?;
+    push_devname_u32(&mut port_match, &mut match_len, up.ctrl_id)?;
+    push_devname_bytes(&mut port_match, &mut match_len, b".")?;
+    push_devname_u32(&mut port_match, &mut match_len, up.port_id)?;
+    let driver_name = &drv.dev_name[..drv.dev_name_len];
+    let line = i32::try_from(up.line).map_err(|_| TtyErr::Misuse)?;
+    let mut association = |devname: &[u8], name: &[u8], index: i32| {
+        let mut dn = [0u8; printk::console::CONSOLE_DEVNAME_SIZE];
+        let dlen = copy_name(&mut dn, devname);
+        let mut nm = [0u8; printk::console::CONSOLE_NAME_SIZE];
+        let nlen = copy_name(&mut nm, name);
+        ev(SerialEvent::AssociatePreferred {
+            devname: dn,
+            dlen,
+            name: nm,
+            nlen,
+            index,
+        });
+    };
+    printk::console::match_devname_and_update_preferred_console(
+        reg,
+        &port_match[..match_len],
+        driver_name,
+        line,
+        &mut association,
+    )
+    .map(|_| ())
+    .map_err(|_| TtyErr::Misuse)
+}
+
 /// `serial_core_register_port` (serial_core.c:3331-3369) — the body
 /// behind `uart_add_one_port` (serial_port.c:141-144) →
 /// `serial_ctrl_register_port` (serial_ctrl.c:39-42, the runtime-PM
 /// legs recorded absent): the UPF_DEAD tag (:3342), the ctrl/port
-/// device presence (:3344-3357, state-flag deviation), the silent
+/// device presence (:3344-3357, state-flag deviation),
 /// `serial_base_match_and_update_preferred_console` (:3360) and
 /// `serial_core_add_one_port`.
 #[allow(clippy::too_many_arguments)] // (the C `struct` pointers are
@@ -470,6 +571,7 @@ pub fn uart_add_one_port(
     tty: &mut TtyCore,
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
+    reg: &mut printk::console::ConsoleRegistry,
     up: &mut Uart8250Port,
     io: &mut dyn crate::serial8250_port::PortIo,
     tree: &mut resource::ResourceTree,
@@ -487,9 +589,21 @@ pub fn uart_add_one_port(
     // a repeat registration on the same physical device would find
     // the EXISTING ctrl — the fixed model has one ctrl per driver,
     // recorded): the presence bits.
+    let old_ctrl_dev = up.port.ctrl_dev;
+    let old_port_dev = up.port.port_dev;
     up.port.ctrl_dev = true;
     up.port.port_dev = true;
-    // :3360 serial_base_match_and_update_preferred_console: silent.
+    // :3360 — match the new serial-base device identity before the
+    // uart state and console configuration are published.  On the
+    // pinned error unwind the newly-created device flags are restored;
+    // UPF_DEAD remains set until a successful add_one_port.
+    if let Err(error) =
+        serial_base_match_and_update_preferred_console(drv, &up.port, model, tab, reg, ev)
+    {
+        up.port.ctrl_dev = old_ctrl_dev;
+        up.port.port_dev = old_port_dev;
+        return Err(error);
+    }
     serial_core_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
     Ok(())
 }

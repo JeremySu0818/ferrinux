@@ -9011,15 +9011,14 @@ fn mb25_console_announce(zp: usize) {
             && reg.cmdline[0].index == 0
             && !reg.cmdline[0].options_present
     };
-    let tty_s_console_family = unsafe {
+    let supported_console_family = unsafe {
         let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
-        reg.n_cmdline == 1 && reg.cmdline[0].name_str() == b"ttyS"
-    };
-    let earlycon_console_family = unsafe {
-        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
-        reg.cmdline[..reg.n_cmdline]
-            .iter()
-            .any(|entry| entry.name_str().starts_with(b"uart"))
+        reg.n_cmdline > 0
+            && reg.cmdline[..reg.n_cmdline].iter().all(|entry| {
+                entry.devname_len != 0
+                    || (entry.name_len > 0
+                        && (entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")))
+            })
     };
 
     // F.VTc: the retired modeled "Console:" record (the old L116
@@ -9135,7 +9134,7 @@ fn mb25_console_announce(zp: usize) {
         // golden assertions; the earlycon family derives its expectations
         // from the command-line entry which actually enabled the console.
         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
-        if !default_console_family && !tty_s_console_family && !earlycon_console_family {
+        if !default_console_family && !supported_console_family {
             panic_f11b_console_lifecycle(0x1110);
         }
         if default_console_family {
@@ -24076,11 +24075,13 @@ fn f11_reregister_console(index: i32) -> i32 {
     let had_boot = unsafe { (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).have_boot_console };
     let cfg = f_printk_console_cfg();
     let core = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
     let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
     reg.next_seq = next_seq;
     let mut io = F11PortIo;
     let ret = drivers_tty::serial8250_core::univ8250_console_reregister(
         core,
+        model,
         reg,
         index,
         &mut io,
@@ -24111,11 +24112,13 @@ fn f6_univ8250_console_init() -> i32 {
     let had_boot = unsafe { (*core::ptr::addr_of!(F11_CONSOLE_REGISTRY)).have_boot_console };
     let cfg = f_printk_console_cfg();
     let core = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+    let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
     let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
     reg.next_seq = next_seq;
     let mut io = F11PortIo;
     let ret = drivers_tty::serial8250_core::univ8250_console_init(
         core,
+        model,
         reg,
         &mut io,
         &mut f11_render_console_event,
@@ -29985,6 +29988,20 @@ fn f11_render_serial_event(ev: drivers_tty::serial_core::SerialEvent) {
                 co.bytes(&ty_name[..tlen as usize]);
             });
         }
+        E::AssociatePreferred {
+            devname,
+            dlen,
+            name,
+            nlen,
+            index,
+        } => record(move |co| {
+            co.bytes(b"printk: associate the preferred console \"");
+            co.bytes(&devname[..dlen as usize]);
+            co.bytes(b"\" with \"");
+            co.bytes(&name[..nlen as usize]);
+            co.dec_signed(index);
+            co.bytes(b"\"");
+        }),
     }
 }
 
@@ -30133,6 +30150,7 @@ fn f11_serial_pnp_probe(
     let u8250 = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
     let drv = unsafe { &mut *core::ptr::addr_of_mut!(F11_UART_DRV) };
     let tty = unsafe { &mut *core::ptr::addr_of_mut!(F11_TTY_CORE) };
+    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
     let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
     let ioport_root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
     let mut io = F11PortIo;
@@ -30142,6 +30160,7 @@ fn f11_serial_pnp_probe(
         tty,
         model,
         tab,
+        reg,
         tree,
         ioport_root,
         dev,
@@ -34963,10 +34982,12 @@ fn mb46f_level6_device_run(zp: usize) {
             && reg.cmdline[0].name_str() == b"ttyS"
             && reg.cmdline[0].index == 0
             && !reg.cmdline[0].options_present;
+        let devname_only_family = reg.n_cmdline == 1 && reg.cmdline[0].devname_len != 0;
         let alternate_family = !golden_default
-            && reg.cmdline[..reg.n_cmdline]
-                .iter()
-                .any(|entry| entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart"));
+            && (devname_only_family
+                || reg.cmdline[..reg.n_cmdline].iter().any(|entry| {
+                    entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart")
+                }));
         let con = printk::console::console_find(reg, b"ttyS").copied();
         let enabled = con.is_some_and(|c| {
             c.flags & printk::console::CON_ENABLED != 0
@@ -35077,6 +35098,7 @@ fn mb46f_level6_device_run(zp: usize) {
     {
         let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
         let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
+        let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
         let u8250 = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
         let drv = unsafe { &mut *core::ptr::addr_of_mut!(F11_UART_DRV) };
         let tty = unsafe { &mut *core::ptr::addr_of_mut!(F11_TTY_CORE) };
@@ -35089,6 +35111,7 @@ fn mb46f_level6_device_run(zp: usize) {
             tty,
             model,
             tab,
+            reg,
             tree,
             ioport_root,
             &mut io,

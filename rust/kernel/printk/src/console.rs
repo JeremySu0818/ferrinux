@@ -81,9 +81,15 @@ pub enum ConsoleErr {
     /// `console=` target was empty or `null` (the ttynull leg
     /// :2641-2645) — ttynull is not modeled.
     TtynullNotModeled,
-    /// a `DEVNAME:0.0` style console (`strchr(str, ':')` leg
-    /// :2655-2658): the devname matching machinery is out of model.
+    /// a malformed or empty `DEVNAME:0.0` style console argument.
     DevnameNotModeled,
+    /// a devname matching argument violates the pinned non-null or
+    /// nonnegative-index preconditions.
+    InvalidDevname,
+    /// a devname exceeds the fixed registry representation.  The C
+    /// object has a bounded `devname` array too; do not silently change
+    /// the match identity by truncating it here.
+    DevnameTooLong,
     /// braille console prefix (`:brl,...`) — CONFIG_A11Y_BRAILLE is
     /// off, the prefix is fixture-dead.
     BrailleNotModeled,
@@ -165,6 +171,9 @@ impl ConsoleCmdline {
     }
     pub fn name_str(&self) -> &[u8] {
         &self.name[..self.name_len]
+    }
+    pub fn devname_str(&self) -> &[u8] {
+        &self.devname[..self.devname_len]
     }
     pub fn options_opt(&self) -> Option<&[u8]> {
         if self.options_present {
@@ -396,7 +405,11 @@ pub fn console_setup(
     }
     let devname_form = val.contains(&b':');
     if devname_form {
-        return Err(ConsoleErr::DevnameNotModeled); // :2655-2656
+        // `strchr(str, ':')` selects the devname form before the options
+        // split.  The complete DEVNAME:ctrl.port string is retained in
+        // `console_cmdline.devname`; its index remains -1 until a serial
+        // device supplies the driver name and line (:2649-2686).
+        return console_setup_devname(reg, val, user_specified);
     }
 
     // Options split (:2663-2666): FIRST ',' of the raw val.
@@ -455,6 +468,27 @@ pub fn console_setup(
     add_preferred_console(reg, name, idx, options, user_specified)
 }
 
+/// Decode the `DEVNAME:ctrl.port` form of `console_setup`.  Unlike the
+/// named form, there is no driver name or index yet: the complete string
+/// before the first comma is stored in `devname`, and `idx` stays -1.
+fn console_setup_devname(
+    reg: &mut ConsoleRegistry,
+    val: &[u8],
+    user_specified: bool,
+) -> Result<(), ConsoleErr> {
+    let (base, options) = match val.iter().position(|&c| c == b',') {
+        Some(k) => (&val[..k], Some(&val[k + 1..])),
+        None => (val, None),
+    };
+    if base.is_empty() {
+        return Err(ConsoleErr::DevnameNotModeled);
+    }
+    if base.len() >= CONSOLE_DEVNAME_SIZE {
+        return Err(ConsoleErr::DevnameTooLong);
+    }
+    add_preferred_console_devname(reg, base, options, user_specified)
+}
+
 /// `__add_preferred_console` (printk.c:2561-2608) with `devname =
 /// NULL`, `brl_options = NULL` (A11Y off).
 pub fn add_preferred_console(
@@ -464,17 +498,62 @@ pub fn add_preferred_console(
     options: Option<&[u8]>,
     user_specified: bool,
 ) -> Result<(), ConsoleErr> {
-    if name.is_empty() || name.len() >= CONSOLE_NAME_SIZE {
-        return Err(ConsoleErr::NameTooLong);
+    add_preferred_console_inner(reg, Some(name), idx, None, options, user_specified)
+}
+
+/// `__add_preferred_console` with `name = NULL` and `idx = -1`, used by
+/// the `console=DEVNAME:ctrl.port` parser.
+pub fn add_preferred_console_devname(
+    reg: &mut ConsoleRegistry,
+    devname: &[u8],
+    options: Option<&[u8]>,
+    user_specified: bool,
+) -> Result<(), ConsoleErr> {
+    add_preferred_console_inner(reg, None, -1, Some(devname), options, user_specified)
+}
+
+/// The common occupied-slot, duplicate, preferred-console and ownership
+/// transition for named and devname entries.  Options are validated only
+/// when inserting a new slot; a duplicate ignores the new options as in C,
+/// and a model-capacity error cannot leave a partial command-line entry.
+fn add_preferred_console_inner(
+    reg: &mut ConsoleRegistry,
+    name: Option<&[u8]>,
+    idx: i32,
+    devname: Option<&[u8]>,
+    options: Option<&[u8]>,
+    user_specified: bool,
+) -> Result<(), ConsoleErr> {
+    if name.is_none() && devname.is_none() {
+        return Err(ConsoleErr::InvalidDevname);
     }
-    // `if (name && idx < 0) return -EINVAL` (:2577-2579).
-    if idx < 0 {
-        return Err(ConsoleErr::DevnameNotModeled);
+    if let Some(n) = name {
+        if n.is_empty() || n.len() >= CONSOLE_NAME_SIZE {
+            return Err(ConsoleErr::NameTooLong);
+        }
+        // `if (name && idx < 0) return -EINVAL` (:2577-2579).
+        if idx < 0 {
+            return Err(ConsoleErr::DevnameNotModeled);
+        }
+    }
+    if let Some(d) = devname {
+        if d.is_empty() {
+            return Err(ConsoleErr::DevnameNotModeled);
+        }
+        if d.len() >= CONSOLE_DEVNAME_SIZE {
+            return Err(ConsoleErr::DevnameTooLong);
+        }
     }
     let mut found: Option<usize> = None;
     for (i, c) in reg.cmdline[..reg.n_cmdline].iter().enumerate() {
         // occupied scan (:2584-2585 walks while name[0]||devname[0])
-        if c.name_len > 0 && c.name_str() == name && c.index == idx {
+        if c.name_len == 0 && c.devname_len == 0 {
+            break;
+        }
+        let name_match =
+            name.is_some_and(|n| c.name_len > 0 && c.name_str() == n && c.index == idx);
+        let devname_match = devname.is_some_and(|d| c.devname_len > 0 && c.devname_str() == d);
+        if name_match || devname_match {
             found = Some(i);
             break;
         }
@@ -488,24 +567,70 @@ pub fn add_preferred_console(
     if reg.n_cmdline >= MAX_CMDLINECONSOLES {
         return Err(ConsoleErr::TooManyConsoles); // :2595-2596
     }
-    let i = reg.n_cmdline;
-    reg.preferred_console = i as i32; // :2597-2598 (brl NULL)
-    let mut slot = ConsoleCmdline::empty();
-    slot.name[..name.len()].copy_from_slice(name);
-    slot.name_len = name.len();
-    slot.index = idx;
     if let Some(o) = options {
         if o.len() > CONSOLE_OPT_SIZE {
             return Err(ConsoleErr::OptionsTooLong);
         }
+    }
+    let i = reg.n_cmdline;
+    let mut slot = ConsoleCmdline::empty();
+    if let Some(n) = name {
+        slot.name[..n.len()].copy_from_slice(n);
+        slot.name_len = n.len();
+    }
+    if let Some(d) = devname {
+        slot.devname[..d.len()].copy_from_slice(d);
+        slot.devname_len = d.len();
+    }
+    slot.index = idx;
+    if let Some(o) = options {
         slot.options[..o.len()].copy_from_slice(o);
         slot.options_len = o.len();
         slot.options_present = true;
     }
     reg.cmdline[i] = slot;
     reg.n_cmdline = i + 1;
+    reg.preferred_console = i as i32; // :2597-2598 (brl NULL)
     set_user_specified(reg, i, user_specified);
     Ok(())
+}
+
+/// The association event callback's owned-input shape.  Keeping the trait
+/// object behind a name avoids hiding the event contract in a complex type.
+pub type DevnameAssociationCallback<'a> = dyn FnMut(&[u8], &[u8], i32) + 'a;
+
+/// `match_devname_and_update_preferred_console` (printk.c:2729-2750).
+/// The callback runs at the pinned `pr_info` site before the name/index
+/// stores.  `Ok(false)` is the ordinary `-ENOENT` result, which the serial
+/// base caller treats as a successful no-op.
+pub fn match_devname_and_update_preferred_console(
+    reg: &mut ConsoleRegistry,
+    devname: &[u8],
+    name: &[u8],
+    idx: i32,
+    ev: &mut DevnameAssociationCallback<'_>,
+) -> Result<bool, ConsoleErr> {
+    if devname.is_empty() || name.is_empty() || idx < 0 {
+        return Err(ConsoleErr::InvalidDevname);
+    }
+    for i in 0..reg.n_cmdline {
+        let c = &reg.cmdline[i];
+        if c.name_len == 0 && c.devname_len == 0 {
+            break;
+        }
+        if c.devname_str() == devname {
+            ev(devname, name, idx);
+            // strscpy(c->name, name) retains the first 15 bytes and NUL;
+            // the association event above uses the original full string.
+            let n = name.len().min(CONSOLE_NAME_SIZE - 1);
+            reg.cmdline[i].name[..n].copy_from_slice(&name[..n]);
+            reg.cmdline[i].name[n] = 0;
+            reg.cmdline[i].name_len = n;
+            reg.cmdline[i].index = idx;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `set_user_specified` (printk.c:2547-2559).

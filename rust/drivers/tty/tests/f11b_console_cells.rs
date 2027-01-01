@@ -8,7 +8,12 @@
 //! payload gates depend on (`co->cflag = 0xCBD` included, the
 //! correction of the design §-draft 0x1DB1).
 
+use base::model::DeviceModel;
 use drivers_tty::serial8250_core::*;
+
+fn new_device_model() -> DeviceModel {
+    DeviceModel::NEW
+}
 use drivers_tty::serial8250_port::*;
 use drivers_tty::serial_core::*;
 use drivers_tty::tty_io::{self, TtyCore};
@@ -72,7 +77,13 @@ fn univ8250_console_init_full_chain() {
     let mut core = U8250Core::new();
     let mut io = RegFile::new(0x3F8);
     let mut events: Vec<pc::ConsoleEvent> = Vec::new();
-    let ret = univ8250_console_init(&mut core, &mut reg, &mut io, &mut |e| events.push(e));
+    let ret = univ8250_console_init(
+        &mut core,
+        &mut new_device_model(),
+        &mut reg,
+        &mut io,
+        &mut |e| events.push(e),
+    );
     assert_eq!(ret, 0);
 
     // --- no reads happened at all (write-only program) ----------
@@ -197,7 +208,14 @@ fn console_setup_iobase_zero_rejects_and_unbinds() {
     let mut co = univ8250_console();
     co.index = 0;
     let mut io = RegFile::new(0x3F8);
-    let ret = univ8250_console_setup(&mut core, &mut co, None, false, &mut io);
+    let ret = univ8250_console_setup(
+        &mut core,
+        &mut new_device_model(),
+        &mut co,
+        None,
+        false,
+        &mut io,
+    );
     assert_eq!(ret, -ENODEV); // 8250_port.c:3599-3600
     assert!(!core.ports[0].port.cons, "the :452-453 unbind ran");
     assert!(io.writes.is_empty(), "no register access on reject");
@@ -220,7 +238,13 @@ fn console_match_ttys_and_earlycon_port_selection() {
     let mut co = univ8250_console();
     let mut io = RegFile::new(0x3F8);
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &reg.cmdline[0], &mut io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &reg.cmdline[0],
+            &mut io
+        ),
         Ok(pc::MatchOutcome::NotMatched)
     ));
 
@@ -228,7 +252,13 @@ fn console_match_ttys_and_earlycon_port_selection() {
     pc::console_setup(&mut early, b"uart8250,io,0x3f8,115200", true).unwrap();
     let mut co = univ8250_console();
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &early.cmdline[0], &mut io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &early.cmdline[0],
+            &mut io
+        ),
         Ok(pc::MatchOutcome::Handled)
     ));
     assert_eq!(co.index, 0);
@@ -240,7 +270,13 @@ fn console_match_ttys_and_earlycon_port_selection() {
     let mut co = univ8250_console();
     let mut alias_io = RegFile::new(0x2F8);
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &alias.cmdline[0], &mut alias_io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &alias.cmdline[0],
+            &mut alias_io
+        ),
         Ok(pc::MatchOutcome::Handled)
     ));
     assert_eq!(co.index, 1);
@@ -250,7 +286,13 @@ fn console_match_ttys_and_earlycon_port_selection() {
     pc::console_setup(&mut missing, b"uart8250,io,0x4f8,115200", true).unwrap();
     let mut co = univ8250_console();
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &missing.cmdline[0], &mut io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &missing.cmdline[0],
+            &mut io
+        ),
         Ok(pc::MatchOutcome::NotMatched)
     ));
 }
@@ -267,7 +309,13 @@ fn console_match_probes_only_when_options_are_absent() {
     io.regs[UART_DLM as usize] = 0;
     io.regs[UART_LCR as usize] = 0x13;
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &reg.cmdline[0], &mut io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &reg.cmdline[0],
+            &mut io
+        ),
         Ok(pc::MatchOutcome::Handled)
     ));
     assert_eq!(co.ispeed, 115200);
@@ -277,7 +325,13 @@ fn console_match_probes_only_when_options_are_absent() {
     pc::console_setup(&mut malformed, b"uart8250,bogus", true).unwrap();
     let mut co = univ8250_console();
     assert!(matches!(
-        univ8250_console_match(&mut core, &mut co, &malformed.cmdline[0], &mut io),
+        univ8250_console_match(
+            &mut core,
+            &mut new_device_model(),
+            &mut co,
+            &malformed.cmdline[0],
+            &mut io
+        ),
         Err(TtyErr::EarlyconMatchNotModeled)
     ));
 }
@@ -359,7 +413,13 @@ fn console_options_nonzero_index_uses_selected_port() {
     let mut core = U8250Core::new();
     let mut io = RegFile::new(0x2F8);
     let mut events: Vec<pc::ConsoleEvent> = Vec::new();
-    let ret = univ8250_console_init(&mut core, &mut reg, &mut io, &mut |e| events.push(e));
+    let ret = univ8250_console_init(
+        &mut core,
+        &mut new_device_model(),
+        &mut reg,
+        &mut io,
+        &mut |e| events.push(e),
+    );
     assert_eq!(ret, 0);
     assert_eq!(reg.n, 1);
     assert_eq!(reg.list[0].name, b"ttyS");
@@ -402,7 +462,13 @@ fn console_options_path_115200() {
     let mut core = U8250Core::new();
     let mut io = RegFile::new(0x3F8);
     let mut events: Vec<pc::ConsoleEvent> = Vec::new();
-    let ret = univ8250_console_init(&mut core, &mut reg, &mut io, &mut |e| events.push(e));
+    let ret = univ8250_console_init(
+        &mut core,
+        &mut new_device_model(),
+        &mut reg,
+        &mut io,
+        &mut |e| events.push(e),
+    );
     assert_eq!(ret, 0);
     // 1843200/16/115200 => divisor 1; flow 'n' still no CRTSCTS.
     assert_eq!(

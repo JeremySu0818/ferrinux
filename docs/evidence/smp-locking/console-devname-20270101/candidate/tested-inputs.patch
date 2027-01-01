@@ -1,0 +1,712 @@
+diff --git a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+index 8cfbbd26..1b0a70bf 100644
+--- a/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
++++ b/rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+@@ -9021,6 +9021,12 @@ fn mb25_console_announce(zp: usize) {
+             .iter()
+             .any(|entry| entry.name_str().starts_with(b"uart"))
+     };
++    let devname_console_family = unsafe {
++        let reg = &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY);
++        reg.cmdline[..reg.n_cmdline]
++            .iter()
++            .any(|entry| entry.devname_len != 0)
++    };
+ 
+     // F.VTc: the retired modeled "Console:" record (the old L116
+     // announcement) is replaced by the REAL vt.c:3904-3907 pr_info
+@@ -9135,7 +9141,11 @@ fn mb25_console_announce(zp: usize) {
+         // golden assertions; the earlycon family derives its expectations
+         // from the command-line entry which actually enabled the console.
+         let reg = unsafe { &*core::ptr::addr_of!(F11_CONSOLE_REGISTRY) };
+-        if !default_console_family && !tty_s_console_family && !earlycon_console_family {
++        if !default_console_family
++            && !tty_s_console_family
++            && !earlycon_console_family
++            && !devname_console_family
++        {
+             panic_f11b_console_lifecycle(0x1110);
+         }
+         if default_console_family {
+@@ -29985,6 +29995,20 @@ fn f11_render_serial_event(ev: drivers_tty::serial_core::SerialEvent) {
+                 co.bytes(&ty_name[..tlen as usize]);
+             });
+         }
++        E::AssociatePreferred {
++            devname,
++            dlen,
++            name,
++            nlen,
++            index,
++        } => record(move |co| {
++            co.bytes(b"printk: associate the preferred console \"");
++            co.bytes(&devname[..dlen as usize]);
++            co.bytes(b"\" with \"");
++            co.bytes(&name[..nlen as usize]);
++            co.dec_signed(index);
++            co.bytes(b"\"");
++        }),
+     }
+ }
+ 
+@@ -30133,6 +30157,7 @@ fn f11_serial_pnp_probe(
+     let u8250 = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+     let drv = unsafe { &mut *core::ptr::addr_of_mut!(F11_UART_DRV) };
+     let tty = unsafe { &mut *core::ptr::addr_of_mut!(F11_TTY_CORE) };
++    let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
+     let tree = unsafe { &mut *core::ptr::addr_of_mut!(F9_RES_TREE) };
+     let ioport_root = unsafe { *core::ptr::addr_of!(F9_IOPORT_ROOT) };
+     let mut io = F11PortIo;
+@@ -30142,6 +30167,7 @@ fn f11_serial_pnp_probe(
+         tty,
+         model,
+         tab,
++        reg,
+         tree,
+         ioport_root,
+         dev,
+@@ -34964,9 +34990,11 @@ fn mb46f_level6_device_run(zp: usize) {
+             && reg.cmdline[0].index == 0
+             && !reg.cmdline[0].options_present;
+         let alternate_family = !golden_default
+-            && reg.cmdline[..reg.n_cmdline]
+-                .iter()
+-                .any(|entry| entry.name_str() == b"ttyS" || entry.name_str().starts_with(b"uart"));
++            && reg.cmdline[..reg.n_cmdline].iter().any(|entry| {
++                entry.name_str() == b"ttyS"
++                    || entry.name_str().starts_with(b"uart")
++                    || entry.devname_len != 0
++            });
+         let con = printk::console::console_find(reg, b"ttyS").copied();
+         let enabled = con.is_some_and(|c| {
+             c.flags & printk::console::CON_ENABLED != 0
+@@ -35077,6 +35105,7 @@ fn mb46f_level6_device_run(zp: usize) {
+     {
+         let model = unsafe { &mut *core::ptr::addr_of_mut!(F8B_MODEL) };
+         let tab = unsafe { &mut *core::ptr::addr_of_mut!(F8A_KOBTAB) };
++        let reg = unsafe { &mut *core::ptr::addr_of_mut!(F11_CONSOLE_REGISTRY) };
+         let u8250 = unsafe { &mut *core::ptr::addr_of_mut!(F11_8250_CORE) };
+         let drv = unsafe { &mut *core::ptr::addr_of_mut!(F11_UART_DRV) };
+         let tty = unsafe { &mut *core::ptr::addr_of_mut!(F11_TTY_CORE) };
+@@ -35089,6 +35118,7 @@ fn mb46f_level6_device_run(zp: usize) {
+             tty,
+             model,
+             tab,
++            reg,
+             tree,
+             ioport_root,
+             &mut io,
+diff --git a/rust/drivers/tty/src/serial8250_core.rs b/rust/drivers/tty/src/serial8250_core.rs
+index d238c9b6..2817acfb 100644
+--- a/rust/drivers/tty/src/serial8250_core.rs
++++ b/rust/drivers/tty/src/serial8250_core.rs
+@@ -255,6 +255,7 @@ pub fn serial8250_setup_port(core: &mut U8250Core, index: usize) -> Result<(), T
+     let up = &mut core.ports[index];
+     up.live = true;
+     up.port.line = index as u32;
++    up.port.ctrl_id = 0; // serial8250_init_port :3216
+     up.port.port_id = index as u32;
+     up.port.lock_inited = true; // serial8250_init_port :3215
+     up.cur_iotype = up.port.iotype;
+@@ -365,6 +366,7 @@ pub fn serial8250_register_8250_port(
+     tty: &mut TtyCore,
+     model: &mut DeviceModel,
+     tab: &mut KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
+     tree: &mut resource::ResourceTree,
+     ioport_root: resource::Rid,
+     tmpl: &Uart8250Port,
+@@ -395,7 +397,8 @@ pub fn serial8250_register_8250_port(
+         return Err(TtyErr::Misuse);
+     }
+     let up = &mut core.ports[slot];
+-    up.port.port_id = tmpl.port.port_id; // :802-803 (ctrl_id 0)
++    up.port.ctrl_id = tmpl.port.ctrl_id; // :794-795
++    up.port.port_id = tmpl.port.port_id; // :802-803
+     up.port.iobase = tmpl.port.iobase;
+     up.port.mapbase = tmpl.port.mapbase;
+     up.port.mapsize = tmpl.port.mapsize;
+@@ -425,7 +428,7 @@ pub fn serial8250_register_8250_port(
+     }
+     up.cur_iotype = up.port.iotype; // set_defaults identity
+                                     // :866+ `uart_add_one_port(&serial8250_reg, &uart->port)`.
+-    uart_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
++    uart_add_one_port(drv, tty, model, tab, reg, up, io, tree, ioport_root, ev)?;
+     Ok(slot as u32)
+ }
+ 
+@@ -445,6 +448,7 @@ pub fn serial8250_register_ports(
+     tty: &mut TtyCore,
+     model: &mut DeviceModel,
+     tab: &mut KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
+     tree: &mut resource::ResourceTree,
+     ioport_root: resource::Rid,
+     isa_dev_did: Did,
+@@ -467,7 +471,7 @@ pub fn serial8250_register_ports(
+         // The slot's own U8250Core borrow must go through index
+         // access (the port lives in the fixed array).
+         let up = &mut core.ports[i];
+-        uart_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
++        uart_add_one_port(drv, tty, model, tab, reg, up, io, tree, ioport_root, ev)?;
+     }
+     Ok(())
+ }
+@@ -528,6 +532,7 @@ pub fn serial8250_init_tail(
+     tty: &mut TtyCore,
+     model: &mut DeviceModel,
+     tab: &mut KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
+     tree: &mut resource::ResourceTree,
+     ioport_root: resource::Rid,
+     io: &mut dyn PortIo,
+@@ -544,6 +549,7 @@ pub fn serial8250_init_tail(
+         tty,
+         model,
+         tab,
++        reg,
+         tree,
+         ioport_root,
+         core.isa_devs,
+diff --git a/rust/drivers/tty/src/serial8250_pnp.rs b/rust/drivers/tty/src/serial8250_pnp.rs
+index 7767bb24..d9c77dfa 100644
+--- a/rust/drivers/tty/src/serial8250_pnp.rs
++++ b/rust/drivers/tty/src/serial8250_pnp.rs
+@@ -220,6 +220,7 @@ pub fn serial_pnp_probe(
+     tty: &mut TtyCore,
+     model: &mut DeviceModel,
+     tab: &mut KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
+     tree: &mut resource::ResourceTree,
+     ioport_root: resource::Rid,
+     dev: &mut pnp::PnpDev,
+@@ -272,6 +273,7 @@ pub fn serial_pnp_probe(
+         tty,
+         model,
+         tab,
++        reg,
+         tree,
+         ioport_root,
+         &tmpl,
+diff --git a/rust/drivers/tty/src/serial_core.rs b/rust/drivers/tty/src/serial_core.rs
+index 08463810..7eca1e9f 100644
+--- a/rust/drivers/tty/src/serial_core.rs
++++ b/rust/drivers/tty/src/serial_core.rs
+@@ -215,6 +215,8 @@ impl UartDriver {
+ #[derive(Clone, Copy, PartialEq, Debug)]
+ pub struct UartPort {
+     pub line: u32,
++    /// Optional serial-core controller id (`serial_core.h:479`).
++    pub ctrl_id: u32,
+     pub port_id: u32,
+     pub iobase: u64,
+     #[allow(dead_code)] // the MMIO legs (fixture is UPIO_PORT)
+@@ -283,6 +285,7 @@ impl UartPort {
+     pub const fn blank() -> Self {
+         UartPort {
+             line: 0,
++            ctrl_id: 0,
+             port_id: 0,
+             iobase: 0,
+             mapbase: 0,
+@@ -349,10 +352,21 @@ pub enum SerialEvent {
+         ty_name: [u8; 16],
+         tlen: u8,
+     },
++    /// `match_devname_and_update_preferred_console`'s `pr_info` event
++    /// (`printk.c:2742-2744`), emitted before the registry name/index
++    /// stores.  The arrays own the event so the payload can render it
++    /// after the serial-core call returns.
++    AssociatePreferred {
++        devname: [u8; printk::console::CONSOLE_DEVNAME_SIZE],
++        dlen: u8,
++        name: [u8; printk::console::CONSOLE_NAME_SIZE],
++        nlen: u8,
++        index: i32,
++    },
+ }
+ 
+-fn copy_name(dst: &mut [u8; 16], src: &[u8]) -> u8 {
+-    let l = src.len().min(16);
++fn copy_name<const N: usize>(dst: &mut [u8; N], src: &[u8]) -> u8 {
++    let l = src.len().min(N);
+     dst[..l].copy_from_slice(&src[..l]);
+     l as u8
+ }
+@@ -456,11 +470,98 @@ fn uart_change_pm(
+     Ok(())
+ }
+ 
++fn push_devname_bytes(
++    dst: &mut [u8; printk::console::CONSOLE_DEVNAME_SIZE],
++    len: &mut usize,
++    src: &[u8],
++) -> Result<(), TtyErr> {
++    let end = len.checked_add(src.len()).ok_or(TtyErr::OutOfSpace)?;
++    if end >= dst.len() {
++        // Leave room for the C string's terminating NUL.  A longer
++        // identity cannot be represented by console_cmdline.devname;
++        // fail loudly instead of changing which entry matches.
++        return Err(TtyErr::OutOfSpace);
++    }
++    dst[*len..end].copy_from_slice(src);
++    *len = end;
++    Ok(())
++}
++
++fn push_devname_u32(
++    dst: &mut [u8; printk::console::CONSOLE_DEVNAME_SIZE],
++    len: &mut usize,
++    mut value: u32,
++) -> Result<(), TtyErr> {
++    let mut digits = [0u8; 10];
++    let mut n = digits.len();
++    loop {
++        n -= 1;
++        digits[n] = b'0' + (value % 10) as u8;
++        value /= 10;
++        if value == 0 {
++            break;
++        }
++    }
++    push_devname_bytes(dst, len, &digits[n..])
++}
++
++/// `serial_base_match_and_update_preferred_console`
++/// (serial_base_bus.c:229-246), over the live physical device name and
++/// the serial-core controller/port ids.  `-ENOENT` is a successful
++/// no-op; malformed identities and representation overflow remain
++/// explicit errors.
++fn serial_base_match_and_update_preferred_console(
++    drv: &UartDriver,
++    up: &UartPort,
++    model: &DeviceModel,
++    tab: &KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
++    ev: &mut dyn FnMut(SerialEvent),
++) -> Result<(), TtyErr> {
++    if up.dev == NONE {
++        // The pinned serial-base device initialization requires a
++        // physical device.  Do not invent an empty dev_name for NULL.
++        return Err(TtyErr::Misuse);
++    }
++    let dev_name = tab.name(model.dev_kobj(up.dev));
++    let mut port_match = [0u8; printk::console::CONSOLE_DEVNAME_SIZE];
++    let mut match_len = 0usize;
++    push_devname_bytes(&mut port_match, &mut match_len, dev_name)?;
++    push_devname_bytes(&mut port_match, &mut match_len, b":")?;
++    push_devname_u32(&mut port_match, &mut match_len, up.ctrl_id)?;
++    push_devname_bytes(&mut port_match, &mut match_len, b".")?;
++    push_devname_u32(&mut port_match, &mut match_len, up.port_id)?;
++    let driver_name = &drv.dev_name[..drv.dev_name_len];
++    let line = i32::try_from(up.line).map_err(|_| TtyErr::Misuse)?;
++    let mut association = |devname: &[u8], name: &[u8], index: i32| {
++        let mut dn = [0u8; printk::console::CONSOLE_DEVNAME_SIZE];
++        let dlen = copy_name(&mut dn, devname);
++        let mut nm = [0u8; printk::console::CONSOLE_NAME_SIZE];
++        let nlen = copy_name(&mut nm, name);
++        ev(SerialEvent::AssociatePreferred {
++            devname: dn,
++            dlen,
++            name: nm,
++            nlen,
++            index,
++        });
++    };
++    printk::console::match_devname_and_update_preferred_console(
++        reg,
++        &port_match[..match_len],
++        driver_name,
++        line,
++        &mut association,
++    )
++    .map(|_| ())
++    .map_err(|_| TtyErr::Misuse)
++}
++
+ /// `serial_core_register_port` (serial_core.c:3331-3369) — the body
+ /// behind `uart_add_one_port` (serial_port.c:141-144) →
+ /// `serial_ctrl_register_port` (serial_ctrl.c:39-42, the runtime-PM
+ /// legs recorded absent): the UPF_DEAD tag (:3342), the ctrl/port
+-/// device presence (:3344-3357, state-flag deviation), the silent
++/// device presence (:3344-3357, state-flag deviation),
+ /// `serial_base_match_and_update_preferred_console` (:3360) and
+ /// `serial_core_add_one_port`.
+ #[allow(clippy::too_many_arguments)] // (the C `struct` pointers are
+@@ -470,6 +571,7 @@ pub fn uart_add_one_port(
+     tty: &mut TtyCore,
+     model: &mut DeviceModel,
+     tab: &mut KobjectTable,
++    reg: &mut printk::console::ConsoleRegistry,
+     up: &mut Uart8250Port,
+     io: &mut dyn crate::serial8250_port::PortIo,
+     tree: &mut resource::ResourceTree,
+@@ -487,9 +589,21 @@ pub fn uart_add_one_port(
+     // a repeat registration on the same physical device would find
+     // the EXISTING ctrl — the fixed model has one ctrl per driver,
+     // recorded): the presence bits.
++    let old_ctrl_dev = up.port.ctrl_dev;
++    let old_port_dev = up.port.port_dev;
+     up.port.ctrl_dev = true;
+     up.port.port_dev = true;
+-    // :3360 serial_base_match_and_update_preferred_console: silent.
++    // :3360 — match the new serial-base device identity before the
++    // uart state and console configuration are published.  On the
++    // pinned error unwind the newly-created device flags are restored;
++    // UPF_DEAD remains set until a successful add_one_port.
++    if let Err(error) = serial_base_match_and_update_preferred_console(
++        drv, &up.port, model, tab, reg, ev,
++    ) {
++        up.port.ctrl_dev = old_ctrl_dev;
++        up.port.port_dev = old_port_dev;
++        return Err(error);
++    }
+     serial_core_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
+     Ok(())
+ }
+diff --git a/rust/drivers/tty/tests/f11_serial_cells.rs b/rust/drivers/tty/tests/f11_serial_cells.rs
+index e32ded3c..baa2af06 100644
+--- a/rust/drivers/tty/tests/f11_serial_cells.rs
++++ b/rust/drivers/tty/tests/f11_serial_cells.rs
+@@ -20,6 +20,7 @@ use drivers_tty::serial_core::*;
+ use drivers_tty::tty_io;
+ use drivers_tty::tty_io::TtyCore;
+ use kobject::KobjectTable;
++use printk::console as pc;
+ use pnp::{self, PnpDev};
+ use resource::ResourceTree;
+ 
+@@ -511,6 +512,7 @@ fn serial_chain_reearns_golden_pair() {
+     drv.cons_line = 0;
+     drv.console_registered = true; // golden L122 era
+     let mut tty = TtyCore::new();
++    let mut reg = pc::ConsoleRegistry::new();
+     let mut events: Vec<SerialEvent> = Vec::new();
+ 
+     // ---- head (isa init, banner, uart_register_driver) ----------
+@@ -563,6 +565,7 @@ fn serial_chain_reearns_golden_pair() {
+             &mut tty,
+             &mut w.model,
+             &mut w.tab,
++            &mut reg,
+             &mut w.tree,
+             w.ioport_root,
+             &mut pnpdev,
+@@ -681,6 +684,7 @@ fn serial_chain_reearns_golden_pair() {
+             &mut tty,
+             &mut w.model,
+             &mut w.tab,
++            &mut reg,
+             &mut w.tree,
+             w.ioport_root,
+             &mut emu, // (only ever touched at 0x2f8/0x3e8/0x2e8 —
+diff --git a/rust/kernel/printk/src/console.rs b/rust/kernel/printk/src/console.rs
+index e02922cf..72162b99 100644
+--- a/rust/kernel/printk/src/console.rs
++++ b/rust/kernel/printk/src/console.rs
+@@ -81,9 +81,15 @@ pub enum ConsoleErr {
+     /// `console=` target was empty or `null` (the ttynull leg
+     /// :2641-2645) — ttynull is not modeled.
+     TtynullNotModeled,
+-    /// a `DEVNAME:0.0` style console (`strchr(str, ':')` leg
+-    /// :2655-2658): the devname matching machinery is out of model.
++    /// a malformed or empty `DEVNAME:0.0` style console argument.
+     DevnameNotModeled,
++    /// a devname matching argument violates the pinned non-null or
++    /// nonnegative-index preconditions.
++    InvalidDevname,
++    /// a devname exceeds the fixed registry representation.  The C
++    /// object has a bounded `devname` array too; do not silently change
++    /// the match identity by truncating it here.
++    DevnameTooLong,
+     /// braille console prefix (`:brl,...`) — CONFIG_A11Y_BRAILLE is
+     /// off, the prefix is fixture-dead.
+     BrailleNotModeled,
+@@ -166,6 +172,9 @@ impl ConsoleCmdline {
+     pub fn name_str(&self) -> &[u8] {
+         &self.name[..self.name_len]
+     }
++    pub fn devname_str(&self) -> &[u8] {
++        &self.devname[..self.devname_len]
++    }
+     pub fn options_opt(&self) -> Option<&[u8]> {
+         if self.options_present {
+             Some(&self.options[..self.options_len])
+@@ -396,7 +405,11 @@ pub fn console_setup(
+     }
+     let devname_form = val.contains(&b':');
+     if devname_form {
+-        return Err(ConsoleErr::DevnameNotModeled); // :2655-2656
++        // `strchr(str, ':')` selects the devname form before the options
++        // split.  The complete DEVNAME:ctrl.port string is retained in
++        // `console_cmdline.devname`; its index remains -1 until a serial
++        // device supplies the driver name and line (:2649-2686).
++        return console_setup_devname(reg, val, user_specified);
+     }
+ 
+     // Options split (:2663-2666): FIRST ',' of the raw val.
+@@ -455,6 +468,27 @@ pub fn console_setup(
+     add_preferred_console(reg, name, idx, options, user_specified)
+ }
+ 
++/// Decode the `DEVNAME:ctrl.port` form of `console_setup`.  Unlike the
++/// named form, there is no driver name or index yet: the complete string
++/// before the first comma is stored in `devname`, and `idx` stays -1.
++fn console_setup_devname(
++    reg: &mut ConsoleRegistry,
++    val: &[u8],
++    user_specified: bool,
++) -> Result<(), ConsoleErr> {
++    let (base, options) = match val.iter().position(|&c| c == b',') {
++        Some(k) => (&val[..k], Some(&val[k + 1..])),
++        None => (val, None),
++    };
++    if base.is_empty() {
++        return Err(ConsoleErr::DevnameNotModeled);
++    }
++    if base.len() >= CONSOLE_DEVNAME_SIZE {
++        return Err(ConsoleErr::DevnameTooLong);
++    }
++    add_preferred_console_devname(reg, base, options, user_specified)
++}
++
+ /// `__add_preferred_console` (printk.c:2561-2608) with `devname =
+ /// NULL`, `brl_options = NULL` (A11Y off).
+ pub fn add_preferred_console(
+@@ -464,17 +498,67 @@ pub fn add_preferred_console(
+     options: Option<&[u8]>,
+     user_specified: bool,
+ ) -> Result<(), ConsoleErr> {
+-    if name.is_empty() || name.len() >= CONSOLE_NAME_SIZE {
+-        return Err(ConsoleErr::NameTooLong);
++    add_preferred_console_inner(reg, Some(name), idx, None, options, user_specified)
++}
++
++/// `__add_preferred_console` with `name = NULL` and `idx = -1`, used by
++/// the `console=DEVNAME:ctrl.port` parser.
++pub fn add_preferred_console_devname(
++    reg: &mut ConsoleRegistry,
++    devname: &[u8],
++    options: Option<&[u8]>,
++    user_specified: bool,
++) -> Result<(), ConsoleErr> {
++    add_preferred_console_inner(reg, None, -1, Some(devname), options, user_specified)
++}
++
++/// The common occupied-slot, duplicate, preferred-console and ownership
++/// transition for named and devname entries.  Options are validated before
++/// publishing the slot so a model-capacity error cannot leave a partial
++/// command-line entry behind.
++fn add_preferred_console_inner(
++    reg: &mut ConsoleRegistry,
++    name: Option<&[u8]>,
++    idx: i32,
++    devname: Option<&[u8]>,
++    options: Option<&[u8]>,
++    user_specified: bool,
++) -> Result<(), ConsoleErr> {
++    if name.is_none() && devname.is_none() {
++        return Err(ConsoleErr::InvalidDevname);
+     }
+-    // `if (name && idx < 0) return -EINVAL` (:2577-2579).
+-    if idx < 0 {
+-        return Err(ConsoleErr::DevnameNotModeled);
++    if let Some(n) = name {
++        if n.is_empty() || n.len() >= CONSOLE_NAME_SIZE {
++            return Err(ConsoleErr::NameTooLong);
++        }
++        // `if (name && idx < 0) return -EINVAL` (:2577-2579).
++        if idx < 0 {
++            return Err(ConsoleErr::DevnameNotModeled);
++        }
++    }
++    if let Some(d) = devname {
++        if d.is_empty() {
++            return Err(ConsoleErr::DevnameNotModeled);
++        }
++        if d.len() >= CONSOLE_DEVNAME_SIZE {
++            return Err(ConsoleErr::DevnameTooLong);
++        }
+     }
++    if let Some(o) = options {
++        if o.len() > CONSOLE_OPT_SIZE {
++            return Err(ConsoleErr::OptionsTooLong);
++        }
++    }
++
+     let mut found: Option<usize> = None;
+     for (i, c) in reg.cmdline[..reg.n_cmdline].iter().enumerate() {
+         // occupied scan (:2584-2585 walks while name[0]||devname[0])
+-        if c.name_len > 0 && c.name_str() == name && c.index == idx {
++        if c.name_len == 0 && c.devname_len == 0 {
++            break;
++        }
++        let name_match = name.is_some_and(|n| c.name_len > 0 && c.name_str() == n && c.index == idx);
++        let devname_match = devname.is_some_and(|d| c.devname_len > 0 && c.devname_str() == d);
++        if name_match || devname_match {
+             found = Some(i);
+             break;
+         }
+@@ -489,25 +573,61 @@ pub fn add_preferred_console(
+         return Err(ConsoleErr::TooManyConsoles); // :2595-2596
+     }
+     let i = reg.n_cmdline;
+-    reg.preferred_console = i as i32; // :2597-2598 (brl NULL)
+     let mut slot = ConsoleCmdline::empty();
+-    slot.name[..name.len()].copy_from_slice(name);
+-    slot.name_len = name.len();
++    if let Some(n) = name {
++        slot.name[..n.len()].copy_from_slice(n);
++        slot.name_len = n.len();
++    }
++    if let Some(d) = devname {
++        slot.devname[..d.len()].copy_from_slice(d);
++        slot.devname_len = d.len();
++    }
+     slot.index = idx;
+     if let Some(o) = options {
+-        if o.len() > CONSOLE_OPT_SIZE {
+-            return Err(ConsoleErr::OptionsTooLong);
+-        }
+         slot.options[..o.len()].copy_from_slice(o);
+         slot.options_len = o.len();
+         slot.options_present = true;
+     }
+     reg.cmdline[i] = slot;
+     reg.n_cmdline = i + 1;
++    reg.preferred_console = i as i32; // :2597-2598 (brl NULL)
+     set_user_specified(reg, i, user_specified);
+     Ok(())
+ }
+ 
++/// `match_devname_and_update_preferred_console` (printk.c:2729-2750).
++/// The callback runs at the pinned `pr_info` site before the name/index
++/// stores.  `Ok(false)` is the ordinary `-ENOENT` result, which the serial
++/// base caller treats as a successful no-op.
++pub fn match_devname_and_update_preferred_console(
++    reg: &mut ConsoleRegistry,
++    devname: &[u8],
++    name: &[u8],
++    idx: i32,
++    ev: &mut dyn FnMut(&[u8], &[u8], i32),
++) -> Result<bool, ConsoleErr> {
++    if devname.is_empty() || name.is_empty() || idx < 0 {
++        return Err(ConsoleErr::InvalidDevname);
++    }
++    for i in 0..reg.n_cmdline {
++        let c = &reg.cmdline[i];
++        if c.name_len == 0 && c.devname_len == 0 {
++            break;
++        }
++        if c.devname_str() == devname {
++            ev(devname, name, idx);
++            // strscpy(c->name, name) retains the first 15 bytes and NUL;
++            // the association event above uses the original full string.
++            let n = name.len().min(CONSOLE_NAME_SIZE - 1);
++            reg.cmdline[i].name[..n].copy_from_slice(&name[..n]);
++            reg.cmdline[i].name_len = n;
++            reg.cmdline[i].index = idx;
++            return Ok(true);
++        }
++    }
++    Ok(false)
++}
++
+ /// `set_user_specified` (printk.c:2547-2559).
+ fn set_user_specified(reg: &mut ConsoleRegistry, i: usize, user_specified: bool) {
+     if !user_specified {
+diff --git a/rust/kernel/printk/tests/console_cells.rs b/rust/kernel/printk/tests/console_cells.rs
+index 6c0f865c..aa63c134 100644
+--- a/rust/kernel/printk/tests/console_cells.rs
++++ b/rust/kernel/printk/tests/console_cells.rs
+@@ -80,10 +80,6 @@ fn console_setup_out_of_model_legs() {
+         console_setup(&mut reg, b"null", true),
+         Err(ConsoleErr::TtynullNotModeled)
+     );
+-    assert_eq!(
+-        console_setup(&mut reg, b"S10:0.0", true),
+-        Err(ConsoleErr::DevnameNotModeled)
+-    );
+     assert_eq!(
+         console_setup(&mut reg, b":brl:1", true),
+         Err(ConsoleErr::BrailleNotModeled)
+@@ -91,6 +87,79 @@ fn console_setup_out_of_model_legs() {
+     assert_eq!(reg.n_cmdline, 0);
+ }
+ 
++#[test]
++fn console_setup_devname_preserves_identity_and_options() {
++    let mut reg = ConsoleRegistry::new();
++    console_setup(&mut reg, b"00:03:0.0,115200", true).unwrap();
++    assert_eq!(reg.n_cmdline, 1);
++    let c = &reg.cmdline[0];
++    assert_eq!(c.name_str(), b"");
++    assert_eq!(c.devname_str(), b"00:03:0.0");
++    assert_eq!(c.index, -1);
++    assert_eq!(c.options_opt(), Some(&b"115200"[..]));
++    assert_eq!(reg.preferred_console, 0);
++    assert!(c.user_specified);
++}
++
++#[test]
++fn match_devname_updates_only_the_matching_entry() {
++    let mut reg = ConsoleRegistry::new();
++    console_setup(&mut reg, b"00:03:0.0", true).unwrap();
++    add_preferred_console(&mut reg, b"ttyS", 1, None, false).unwrap();
++    let mut events = Vec::new();
++    let mut ev = |d: &[u8], n: &[u8], index: i32| {
++        events.push((d.to_vec(), n.to_vec(), index));
++    };
++    assert!(match_devname_and_update_preferred_console(
++        &mut reg,
++        b"00:03:0.0",
++        b"ttyS",
++        0,
++        &mut ev,
++    )
++    .unwrap());
++    assert_eq!(reg.cmdline[0].name_str(), b"ttyS");
++    assert_eq!(reg.cmdline[0].index, 0);
++    assert_eq!(reg.cmdline[0].devname_str(), b"00:03:0.0");
++    assert_eq!(reg.cmdline[1].name_str(), b"ttyS");
++    assert_eq!(reg.cmdline[1].index, 1);
++
++    let before = reg.cmdline[0];
++    assert!(!match_devname_and_update_preferred_console(
++        &mut reg,
++        b"00:03:9.9",
++        b"ttyS",
++        9,
++        &mut ev,
++    )
++    .unwrap());
++    assert_eq!(reg.cmdline[0].name_str(), before.name_str());
++    assert_eq!(reg.cmdline[0].index, before.index);
++    drop(ev);
++    assert_eq!(
++        events,
++        vec![(b"00:03:0.0".to_vec(), b"ttyS".to_vec(), 0)]
++    );
++}
++
++#[test]
++fn match_devname_rejects_invalid_arguments() {
++    let mut reg = ConsoleRegistry::new();
++    let mut ev = |_: &[u8], _: &[u8], _: i32| panic!("invalid input emitted an event");
++    assert_eq!(
++        match_devname_and_update_preferred_console(&mut reg, b"", b"ttyS", 0, &mut ev),
++        Err(ConsoleErr::InvalidDevname)
++    );
++    assert_eq!(
++        match_devname_and_update_preferred_console(&mut reg, b"x:0.0", b"", 0, &mut ev),
++        Err(ConsoleErr::InvalidDevname)
++    );
++    assert_eq!(
++        match_devname_and_update_preferred_console(&mut reg, b"x:0.0", b"ttyS", -1, &mut ev),
++        Err(ConsoleErr::InvalidDevname)
++    );
++}
++
+ #[test]
+ fn add_preferred_twice_updates_preferred_only() {
+     let mut reg = ConsoleRegistry::new();

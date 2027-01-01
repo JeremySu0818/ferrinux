@@ -27,7 +27,7 @@
 //! the "detected caps" `dev_warn` (a caps mismatch is a
 //! fixture-out-of-model condition: explicit error).
 
-use base::model::NONE;
+use base::model::{DeviceModel, NONE};
 
 use crate::serial8250_core::{uart_config, Uart8250Port};
 use crate::serial_core::*;
@@ -953,8 +953,10 @@ pub fn probe_baud(up: &mut Uart8250Port, io: &mut dyn PortIo) -> Result<u32, Tty
 ///   2304), the `co->cflag/ispeed/ospeed` write-back (:2310-2314);
 /// - `uart_set_cons_flow_enabled(port, flow == 'r')` (:3616);
 /// - `port->dev` NONE ⇒ NO pm_runtime leg (:3618-3619).
+#[allow(clippy::too_many_arguments)] // the C arguments plus the device owner
 pub fn serial8250_console_setup(
     up: &mut Uart8250Port,
+    model: &mut DeviceModel,
     co: Option<&mut printk::console::Console>,
     options: Option<&[u8]>,
     probe: bool,
@@ -1011,12 +1013,14 @@ pub fn serial8250_console_setup(
         uart_set_cons_flow_enabled(&mut up.port, false);
     }
     if up.port.dev != NONE {
-        // :3618-3619 `pm_runtime_get_sync(port->dev)` — the isa
-        // slots carry dev NONE at console time (the pnp Did arrives
-        // with the level-6 registration); reaching a bound dev
-        // here is the out-of-model shape, silently faithful-skipped
-        // is WRONG so it is asserted instead (design §6).
-        panic!("B-F11B-PM: console setup on a port with a bound device");
+        // :3618-3619 `pm_runtime_get_sync(port->dev)`.  C ignores the
+        // return value, including the initial disabled-device -EACCES;
+        // the per-device usage-count transition is still required.  An
+        // unrepresented enabled/transition state is a model failure, not
+        // a reason to suppress the operation or fake a successful resume.
+        if model.pm_runtime_get_sync(up.port.dev).is_err() {
+            panic!("B-F11B-PM: unsupported runtime PM state");
+        }
     }
     0 // :3621
 }

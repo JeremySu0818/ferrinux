@@ -255,6 +255,7 @@ pub fn serial8250_setup_port(core: &mut U8250Core, index: usize) -> Result<(), T
     let up = &mut core.ports[index];
     up.live = true;
     up.port.line = index as u32;
+    up.port.ctrl_id = 0; // serial8250_init_port :3216
     up.port.port_id = index as u32;
     up.port.lock_inited = true; // serial8250_init_port :3215
     up.cur_iotype = up.port.iotype;
@@ -365,6 +366,7 @@ pub fn serial8250_register_8250_port(
     tty: &mut TtyCore,
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
+    reg: &mut printk::console::ConsoleRegistry,
     tree: &mut resource::ResourceTree,
     ioport_root: resource::Rid,
     tmpl: &Uart8250Port,
@@ -395,7 +397,8 @@ pub fn serial8250_register_8250_port(
         return Err(TtyErr::Misuse);
     }
     let up = &mut core.ports[slot];
-    up.port.port_id = tmpl.port.port_id; // :802-803 (ctrl_id 0)
+    up.port.ctrl_id = tmpl.port.ctrl_id; // :794-795
+    up.port.port_id = tmpl.port.port_id; // :802-803
     up.port.iobase = tmpl.port.iobase;
     up.port.mapbase = tmpl.port.mapbase;
     up.port.mapsize = tmpl.port.mapsize;
@@ -425,7 +428,7 @@ pub fn serial8250_register_8250_port(
     }
     up.cur_iotype = up.port.iotype; // set_defaults identity
                                     // :866+ `uart_add_one_port(&serial8250_reg, &uart->port)`.
-    uart_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
+    uart_add_one_port(drv, tty, model, tab, reg, up, io, tree, ioport_root, ev)?;
     Ok(slot as u32)
 }
 
@@ -445,6 +448,7 @@ pub fn serial8250_register_ports(
     tty: &mut TtyCore,
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
+    reg: &mut printk::console::ConsoleRegistry,
     tree: &mut resource::ResourceTree,
     ioport_root: resource::Rid,
     isa_dev_did: Did,
@@ -467,7 +471,7 @@ pub fn serial8250_register_ports(
         // The slot's own U8250Core borrow must go through index
         // access (the port lives in the fixed array).
         let up = &mut core.ports[i];
-        uart_add_one_port(drv, tty, model, tab, up, io, tree, ioport_root, ev)?;
+        uart_add_one_port(drv, tty, model, tab, reg, up, io, tree, ioport_root, ev)?;
     }
     Ok(())
 }
@@ -528,6 +532,7 @@ pub fn serial8250_init_tail(
     tty: &mut TtyCore,
     model: &mut DeviceModel,
     tab: &mut KobjectTable,
+    reg: &mut printk::console::ConsoleRegistry,
     tree: &mut resource::ResourceTree,
     ioport_root: resource::Rid,
     io: &mut dyn PortIo,
@@ -544,6 +549,7 @@ pub fn serial8250_init_tail(
         tty,
         model,
         tab,
+        reg,
         tree,
         ioport_root,
         core.isa_devs,
@@ -586,6 +592,7 @@ pub fn univ8250_console() -> printk::console::Console {
 /// to try default matching.
 pub fn univ8250_console_match(
     core: &mut U8250Core,
+    model: &mut DeviceModel,
     co: &mut printk::console::Console,
     entry: &printk::console::ConsoleCmdline,
     io: &mut dyn PortIo,
@@ -625,6 +632,7 @@ pub fn univ8250_console_match(
         uart_port_set_cons(&mut core.ports[i].port, true);
         let retval = serial8250_console_setup(
             &mut core.ports[i],
+            model,
             Some(co),
             parsed.options,
             true,
@@ -657,6 +665,7 @@ pub fn univ8250_console_match(
 /// serial_core.c:2268).
 pub fn univ8250_console_setup(
     core: &mut U8250Core,
+    model: &mut DeviceModel,
     co: &mut printk::console::Console,
     options: Option<&[u8]>,
     console_registered_locked: bool,
@@ -679,6 +688,7 @@ pub fn univ8250_console_setup(
     uart_port_set_cons(&mut core.ports[idx].port, true); // :449
     let retval = serial8250_console_setup(
         &mut core.ports[idx],
+        model,
         Some(co),
         options,
         false, // :451 `probe = false`
@@ -704,6 +714,7 @@ pub fn univ8250_console_setup(
 /// golden family the enable ALWAYS succeeds).
 pub fn univ8250_console_init(
     core: &mut U8250Core,
+    model: &mut DeviceModel,
     reg: &mut printk::console::ConsoleRegistry,
     io: &mut dyn PortIo,
     ev: &mut dyn FnMut(printk::console::ConsoleEvent),
@@ -714,7 +725,7 @@ pub fn univ8250_console_init(
     // :540 DO_ONCE — the isa seed (this cell is the FIRST caller;
     // the level-6 `serial8250_init` repeat is the latch no-op).
     serial8250_isa_init_ports(core).expect("isa seed fits UART_NR after the clamp");
-    univ8250_register(core, reg, -1, io, ev)
+    univ8250_register(core, model, reg, -1, io, ev)
 }
 
 /// Re-register the existing univ8250 console after a port became
@@ -722,16 +733,18 @@ pub fn univ8250_console_init(
 /// The index is the console's current bound index, or -1 when unbound.
 pub fn univ8250_console_reregister(
     core: &mut U8250Core,
+    model: &mut DeviceModel,
     reg: &mut printk::console::ConsoleRegistry,
     index: i32,
     io: &mut dyn PortIo,
     ev: &mut dyn FnMut(printk::console::ConsoleEvent),
 ) -> i32 {
-    univ8250_register(core, reg, index, io, ev)
+    univ8250_register(core, model, reg, index, io, ev)
 }
 
 fn univ8250_register(
     core: &mut U8250Core,
+    model: &mut DeviceModel,
     reg: &mut printk::console::ConsoleRegistry,
     index: i32,
     io: &mut dyn PortIo,
@@ -744,11 +757,13 @@ fn univ8250_register(
     let mut newcon = univ8250_console();
     newcon.index = index;
     let core_cell = ::core::cell::RefCell::new(core);
+    let model_cell = ::core::cell::RefCell::new(model);
     let io_cell = ::core::cell::RefCell::new(io);
     let mut con_match = |c: &mut pc::Console, e: &pc::ConsoleCmdline| -> pc::MatchOutcome {
         let mut core_ref = core_cell.borrow_mut();
+        let mut model_ref = model_cell.borrow_mut();
         let mut io_ref = io_cell.borrow_mut();
-        match univ8250_console_match(&mut core_ref, c, e, &mut **io_ref) {
+        match univ8250_console_match(&mut core_ref, &mut model_ref, c, e, &mut **io_ref) {
             Ok(outcome) => outcome,
             Err(TtyErr::EarlyconOptionsMissing) => pc::MatchOutcome::Fault,
             // Ordinary nonzero C match results select default matching;
@@ -760,8 +775,9 @@ fn univ8250_register(
         // uart_set_options's membership read is the PRE-INSERTION
         // list state. The new console is not registered yet.
         let mut core_ref = core_cell.borrow_mut();
+        let mut model_ref = model_cell.borrow_mut();
         let mut io_ref = io_cell.borrow_mut();
-        univ8250_console_setup(&mut core_ref, co, o, false, &mut **io_ref)
+        univ8250_console_setup(&mut core_ref, &mut model_ref, co, o, false, &mut **io_ref)
     };
     let mut hooks = pc::RegHooks {
         con_match: &mut con_match,

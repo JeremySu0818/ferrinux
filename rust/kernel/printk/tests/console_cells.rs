@@ -81,14 +81,105 @@ fn console_setup_out_of_model_legs() {
         Err(ConsoleErr::TtynullNotModeled)
     );
     assert_eq!(
-        console_setup(&mut reg, b"S10:0.0", true),
-        Err(ConsoleErr::DevnameNotModeled)
-    );
-    assert_eq!(
         console_setup(&mut reg, b":brl:1", true),
         Err(ConsoleErr::BrailleNotModeled)
     );
     assert_eq!(reg.n_cmdline, 0);
+}
+
+#[test]
+fn console_setup_devname_preserves_identity_and_options() {
+    let mut reg = ConsoleRegistry::new();
+    console_setup(&mut reg, b"00:03:0.0,115200", true).unwrap();
+    assert_eq!(reg.n_cmdline, 1);
+    let c = &reg.cmdline[0];
+    assert_eq!(c.name_str(), b"");
+    assert_eq!(c.devname_str(), b"00:03:0.0");
+    assert_eq!(c.index, -1);
+    assert_eq!(c.options_opt(), Some(&b"115200"[..]));
+    assert_eq!(reg.preferred_console, 0);
+    assert!(c.user_specified);
+}
+
+#[test]
+fn match_devname_updates_only_the_matching_entry() {
+    let mut reg = ConsoleRegistry::new();
+    console_setup(&mut reg, b"00:03:0.0", true).unwrap();
+    add_preferred_console(&mut reg, b"ttyS", 1, None, false).unwrap();
+    let mut events = Vec::new();
+    let mut ev = |d: &[u8], n: &[u8], index: i32| {
+        events.push((d.to_vec(), n.to_vec(), index));
+    };
+    assert!(match_devname_and_update_preferred_console(
+        &mut reg,
+        b"00:03:0.0",
+        b"ttyS",
+        0,
+        &mut ev,
+    )
+    .unwrap());
+    assert_eq!(reg.cmdline[0].name_str(), b"ttyS");
+    assert_eq!(reg.cmdline[0].index, 0);
+    assert_eq!(reg.cmdline[0].devname_str(), b"00:03:0.0");
+    assert_eq!(reg.cmdline[1].name_str(), b"ttyS");
+    assert_eq!(reg.cmdline[1].index, 1);
+
+    let before = reg.cmdline[0];
+    assert!(!match_devname_and_update_preferred_console(
+        &mut reg,
+        b"00:03:9.9",
+        b"ttyS",
+        9,
+        &mut ev,
+    )
+    .unwrap());
+    assert_eq!(reg.cmdline[0].name_str(), before.name_str());
+    assert_eq!(reg.cmdline[0].index, before.index);
+    drop(ev);
+    assert_eq!(events, vec![(b"00:03:0.0".to_vec(), b"ttyS".to_vec(), 0)]);
+}
+
+#[test]
+fn match_devname_strscpy_truncates_name_and_writes_nul() {
+    let mut reg = ConsoleRegistry::new();
+    console_setup(&mut reg, b"00:03:0.0", true).unwrap();
+    let long_name = [b'x'; CONSOLE_NAME_SIZE];
+    let mut event_name_len = 0;
+    let mut ev = |_: &[u8], name: &[u8], _: i32| event_name_len = name.len();
+    assert!(match_devname_and_update_preferred_console(
+        &mut reg,
+        b"00:03:0.0",
+        &long_name,
+        0,
+        &mut ev,
+    )
+    .unwrap());
+    drop(ev);
+    assert_eq!(event_name_len, CONSOLE_NAME_SIZE);
+    assert_eq!(reg.cmdline[0].name_len, CONSOLE_NAME_SIZE - 1);
+    assert_eq!(
+        reg.cmdline[0].name_str(),
+        &long_name[..CONSOLE_NAME_SIZE - 1]
+    );
+    assert_eq!(reg.cmdline[0].name[CONSOLE_NAME_SIZE - 1], 0);
+}
+
+#[test]
+fn match_devname_rejects_invalid_arguments() {
+    let mut reg = ConsoleRegistry::new();
+    let mut ev = |_: &[u8], _: &[u8], _: i32| panic!("invalid input emitted an event");
+    assert_eq!(
+        match_devname_and_update_preferred_console(&mut reg, b"", b"ttyS", 0, &mut ev),
+        Err(ConsoleErr::InvalidDevname)
+    );
+    assert_eq!(
+        match_devname_and_update_preferred_console(&mut reg, b"x:0.0", b"", 0, &mut ev),
+        Err(ConsoleErr::InvalidDevname)
+    );
+    assert_eq!(
+        match_devname_and_update_preferred_console(&mut reg, b"x:0.0", b"ttyS", -1, &mut ev),
+        Err(ConsoleErr::InvalidDevname)
+    );
 }
 
 #[test]
@@ -98,6 +189,24 @@ fn add_preferred_twice_updates_preferred_only() {
     add_preferred_console(&mut reg, b"ttyS", 0, None, true).unwrap();
     assert_eq!(reg.n_cmdline, 1);
     assert_eq!(reg.preferred_console, 0);
+}
+
+#[test]
+fn duplicate_options_are_ignored_but_new_overflow_is_atomic() {
+    let options = [b'x'; CONSOLE_OPT_SIZE + 1];
+    let mut reg = ConsoleRegistry::new();
+    add_preferred_console(&mut reg, b"ttyS", 0, None, true).unwrap();
+    add_preferred_console(&mut reg, b"ttyS", 0, Some(&options), true).unwrap();
+    assert_eq!(reg.n_cmdline, 1);
+    assert!(!reg.cmdline[0].options_present);
+
+    let mut fresh = ConsoleRegistry::new();
+    assert_eq!(
+        add_preferred_console(&mut fresh, b"ttyS", 0, Some(&options), true),
+        Err(ConsoleErr::OptionsTooLong)
+    );
+    assert_eq!(fresh.n_cmdline, 0);
+    assert_eq!(fresh.preferred_console, -1);
 }
 
 #[test]

@@ -1,0 +1,2 @@
+docs/evidence/smp-locking/console-devname-20270101/workspace-debug-final2.log.gz (exit 101)
+Command '['cargo', 'test', '--workspace', '--locked']' returned non-zero exit status 101.

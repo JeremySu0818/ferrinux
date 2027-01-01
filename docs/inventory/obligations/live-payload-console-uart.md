@@ -80,6 +80,24 @@ the fresh final exercise passed 2,645 tests.
 
 Still open: exact mapping behavior outside the existing identity map (including the
 64-GiB boundary), MMIO cache-attribute parity, live non-COM1 hardware readback, full CTS
-flow-control waits, later compressed decompression messages, ttynull/devname and registry
+flow-control waits, later compressed decompression messages, ttynull and registry
 capacity cases, and live SMP/differential gates. No full console, MMIO hardware, or rewrite
 completion is claimed.
+
+## Devname follow-up — partial implementation
+
+The pinned `console=DEVNAME:ctrl.port` parser and serial-base association path are
+implemented through `console_setup`, `serial_core_register_port`, and the existing
+univ8250 re-registration caller.  The baseline paired probe is preserved in
+`docs/evidence/smp-locking/console-devname-20270101/baseline/`: the reference emits
+the association, report, and `ttyS0` enable records, while the pre-change image
+timed out.  The PM-aware image `c669dc3f…` then passed the same live probe with
+the association, report, and enable records in order; see `pm-candidate/`.
+The fixed registry representation still rejects overlong identities/options
+explicitly.  The generalized supported-entry check also covers mixed ttyS/devname
+entries; image `e1811d58…` passed both mixed orders with matching selected records.
+The definitive image `be7f8661…` passes debug and release workspace jobs
+`b883a94344b8` and `60ba5fd404e7` with 2,663 tests each, and Q35 matrix job
+`411b8a472dde` with 20/20 `DIFF-PASS` results and every boot on attempt 1; see
+`definitive/`.  ttynull, registry capacity, exact MMIO behavior, and live SMP
+remain open.
