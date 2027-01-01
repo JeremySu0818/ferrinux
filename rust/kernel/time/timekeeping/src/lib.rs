@@ -1257,6 +1257,19 @@ pub fn ktime_get_coarse_real_ts64(tkd: &TkCore) -> Timespec64 {
     tk_xtime_coarse(&tkd.timekeeper)
 }
 
+/// `ktime_get_coarse_ts64` (timekeeping.c:2818-2834): coarse realtime plus
+/// `wall_to_monotonic`, normalized into the monotonic timespec representation.
+#[must_use]
+pub fn ktime_get_coarse_ts64(tkd: &TkCore) -> Timespec64 {
+    let tk = &tkd.timekeeper;
+    let now = tk_xtime_coarse(tk);
+    let mono = tk.wall_to_monotonic;
+    set_normalized_timespec64(
+        now.sec.wrapping_add(mono.sec),
+        now.nsec.wrapping_add(mono.nsec),
+    )
+}
+
 /// `getboottime64` (:2704-2719: `ktime_sub(offs_real, offs_boot)`).
 #[must_use]
 pub fn getboottime64(tkd: &TkCore) -> Timespec64 {

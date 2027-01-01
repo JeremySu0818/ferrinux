@@ -1,0 +1,23 @@
+{
+  "id": "6697d1f6e6aa",
+  "state": "passed",
+  "started": 1798799342.2258193,
+  "head": "2b9ecee346787b559bcb4de67690c70e0d13c98c",
+  "snapshot": "live",
+  "why": "run the pinned clock_gettime and absolute-future reference probe",
+  "work": "derive clock coverage, errors, and absolute sleep observations",
+  "resume": "implement syscall 228 and rerun the identical probe",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-gettime-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/clock-gettime-initramfs.cpio.gz --tag clock-gettime-reference --memory 512 --timeout 60 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-gettime-reference.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1723847,
+  "exit": 0,
+  "ended": 1798799344.4549437,
+  "delivered_at": 1798799344.604637
+}

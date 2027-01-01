@@ -1,0 +1,23 @@
+{
+  "id": "f15c3a80f428",
+  "state": "passed",
+  "started": 1798799342.2275531,
+  "head": "2b9ecee346787b559bcb4de67690c70e0d13c98c",
+  "snapshot": "live",
+  "why": "reproduce missing clock_gettime on the current Rust image",
+  "work": "preserve red clock and absolute-future results",
+  "resume": "implement syscall 228 with live timekeeper readers",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-gettime-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/clock-gettime-initramfs.cpio.gz --tag clock-gettime-rust-before --memory 512 --timeout 60 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-gettime-rust-before.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1723853,
+  "exit": 0,
+  "ended": 1798799344.3238559,
+  "delivered_at": 1798799344.4378324
+}

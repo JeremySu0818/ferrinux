@@ -41800,6 +41800,68 @@ impl InitSyscallSink {
         timekeeping::ktime_get_with_offset(tkd, offset, f6c_ticker_read())
     }
 
+    /// Read the clock selected by `clock_gettime`. CPU-time and dynamic POSIX
+    /// clock callbacks remain explicit gaps; invalid targets fail before any
+    /// user output write.
+    fn clock_gettime_value(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
+        // SAFETY: read-only view of the single BSP timekeeper, matching the
+        // existing f7c_ktime_get reader; the init syscall is serialized.
+        let tkd = unsafe { &*core::ptr::addr_of!(F6C_TK) };
+        let now = f6c_ticker_read();
+        match which_clock {
+            kernel_syscall::CLOCK_REALTIME => Ok(timekeeping::ktime_get_real_ts64(tkd, now)),
+            kernel_syscall::CLOCK_MONOTONIC => Ok(timekeeping::ktime_to_timespec64(
+                timekeeping::ktime_get_with_offset(tkd, timekeeping::TkOffset::Mono, now),
+            )),
+            kernel_syscall::CLOCK_MONOTONIC_RAW => Ok(timekeeping::ktime_get_raw_ts64(tkd, now)),
+            kernel_syscall::CLOCK_REALTIME_COARSE => {
+                Ok(timekeeping::ktime_get_coarse_real_ts64(tkd))
+            }
+            kernel_syscall::CLOCK_MONOTONIC_COARSE => Ok(timekeeping::ktime_get_coarse_ts64(tkd)),
+            kernel_syscall::CLOCK_BOOTTIME => Ok(timekeeping::ktime_to_timespec64(
+                timekeeping::ktime_get_with_offset(tkd, timekeeping::TkOffset::Boot, now),
+            )),
+            kernel_syscall::CLOCK_REALTIME_ALARM | kernel_syscall::CLOCK_BOOTTIME_ALARM => {
+                if !Self::alarm_rtcdev_present() {
+                    return Err(-i64::from(kernel_syscall::EINVAL));
+                }
+                if which_clock == kernel_syscall::CLOCK_REALTIME_ALARM {
+                    Ok(timekeeping::ktime_get_real_ts64(tkd, now))
+                } else {
+                    Ok(timekeeping::ktime_to_timespec64(
+                        timekeeping::ktime_get_with_offset(tkd, timekeeping::TkOffset::Boot, now),
+                    ))
+                }
+            }
+            kernel_syscall::CLOCK_TAI => Ok(timekeeping::ktime_to_timespec64(
+                timekeeping::ktime_get_with_offset(tkd, timekeeping::TkOffset::Tai, now),
+            )),
+            kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID => {
+                Err(-i64::from(kernel_syscall::ENOSYS))
+            }
+            _ if which_clock < 0 && (which_clock & 7) == 3 => {
+                // CLOCKFD lookup has no POSIX clock producer in this init model.
+                Err(-i64::from(kernel_syscall::EINVAL))
+            }
+            _ if which_clock < 0 => {
+                if (which_clock & 3) == 3 || !Self::cpu_clock_target_valid(which_clock) {
+                    Err(-i64::from(kernel_syscall::EINVAL))
+                } else {
+                    Err(-i64::from(kernel_syscall::ENOSYS))
+                }
+            }
+            _ => Err(-i64::from(kernel_syscall::EINVAL)),
+        }
+    }
+
+    /// Validate the current-init target of a negative CPU clock. The pinned
+    /// PID decode is `~ (clock >> 3)`; PID/TGID 0 means current and PID 1 is
+    /// the sole published init task in this model.
+    fn cpu_clock_target_valid(which_clock: i32) -> bool {
+        let upid = !(which_clock >> 3);
+        upid == 0 || upid == 1
+    }
+
     /// Whether the RTC selected by alarmtimer has the pinned feature-alarm
     /// and parent wakeup state. This is derived from the live RTC/device
     /// model, not from the mere presence of the CMOS I/O ports.
@@ -42906,6 +42968,28 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         };
         slot.pos = pos + count;
         count as i64
+    }
+
+    /// `clock_gettime`: perform the clock callback first, then copy its
+    /// native timespec to the checked user output range.
+    fn clock_gettime(&mut self, which_clock: i32, tp: *mut u8) -> i64 {
+        if let Err(rc) = kernel_syscall::clock_gettime_precheck(which_clock) {
+            return rc;
+        }
+        let ts = match Self::clock_gettime_value(which_clock) {
+            Ok(ts) => ts,
+            Err(rc) => return rc,
+        };
+        if tp.is_null() || !access_ok(tp as usize, 16) || !init_user_write(tp as usize, 16) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&ts.sec.to_le_bytes());
+        bytes[8..].copy_from_slice(&ts.nsec.to_le_bytes());
+        // SAFETY: access_ok and init_user_write validated the complete output
+        // range; the stopped init task cannot change its mappings during copy.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(tp), 16) };
+        0
     }
 
     /// `clock_nanosleep` with the pinned lookup/copy/validation order. Common

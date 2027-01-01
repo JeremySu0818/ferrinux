@@ -465,6 +465,7 @@ fn readers_consistency_after_sequence() {
             nsec: 500_000_000
         }
     );
+    assert_eq!(ktime_get_coarse_ts64(&tkd), Timespec64 { sec: 4, nsec: 0 });
     // getboottime64 = the C's `ktime_sub(offs_real, offs_boot)`
     // (:2712-2717): +1699999996.5 s (the wall-clock boot moment).
     assert_eq!(
@@ -484,6 +485,13 @@ fn readers_consistency_after_sequence() {
     // With an advance, coarse follows the accumulated nsec:
     let _ = update_wall_time(&mut tkd, &mut ntp, 3);
     assert_eq!(ktime_get_coarse_real_ts64(&tkd).nsec, 503_000_000);
+    assert_eq!(
+        ktime_get_coarse_ts64(&tkd),
+        Timespec64 {
+            sec: 4,
+            nsec: 3_000_000
+        }
+    );
 }
 
 #[test]

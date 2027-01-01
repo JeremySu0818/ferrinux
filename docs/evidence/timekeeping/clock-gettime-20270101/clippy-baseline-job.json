@@ -1,0 +1,23 @@
+{
+  "id": "14509dabc8bf",
+  "state": "failed",
+  "started": 1798799502.516667,
+  "head": "2b9ecee346787b559bcb4de67690c70e0d13c98c",
+  "snapshot": "live",
+  "why": "compare clock_gettime payload lint with the clean committed baseline",
+  "work": "run identical payload Clippy in a scratch archive",
+  "resume": "compare diagnostics and preserve any new lint issue",
+  "command": "bash -c 'cd /tmp/opencode/clock-gettime-baseline/rust && CARGO_BUILD_JOBS=24 CARGO_TARGET_DIR=/tmp/opencode/clock-gettime-baseline-target cargo clippy --locked -p kernel-x86-64 --all-targets'",
+  "log": "/tmp/opencode/clock-gettime-baseline-clippy.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1745932,
+  "exit": 101,
+  "ended": 1798799506.4875643,
+  "delivered_at": 1798799506.67293
+}

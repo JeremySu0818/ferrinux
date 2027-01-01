@@ -1,0 +1,3 @@
+    Checking kernel-syscall v0.0.0 (/home/jeremy/ferrinux/rust/kernel/syscall)
+    Checking timekeeping v0.0.0 (/home/jeremy/ferrinux/rust/kernel/time/timekeeping)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s

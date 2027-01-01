@@ -10,6 +10,8 @@
 //!   timer seam; unimplemented sinks retain -ENOSYS.
 //! - `clock_nanosleep` (230): clock lookup and sleep-capability checks precede
 //!   the sink's validated `timespec64` import and clock-specific sleep path.
+//! - `clock_gettime` (228): clock lookup precedes the sink's live timespec
+//!   read and checked user output copy.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
@@ -107,6 +109,7 @@ pub const SYS_IOPERM: u64 = 173;
 pub const SYS_EXIT: u64 = 60;
 pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_CLOCK_NANOSLEEP: u64 = 230;
+pub const SYS_CLOCK_GETTIME: u64 = 228;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
@@ -129,6 +132,7 @@ pub const CLOCK_MONOTONIC_COARSE: i32 = 6;
 pub const CLOCK_BOOTTIME: i32 = 7;
 pub const CLOCK_REALTIME_ALARM: i32 = 8;
 pub const CLOCK_BOOTTIME_ALARM: i32 = 9;
+pub const CLOCK_SGI_CYCLE: i32 = 10;
 pub const CLOCK_TAI: i32 = 11;
 pub const TIMER_ABSTIME: i32 = 1;
 
@@ -165,6 +169,19 @@ pub fn clock_nanosleep_precheck(which_clock: i32) -> Result<ClockNanosleepClass,
         _ => Err(-i64::from(EINVAL)),
     }
 }
+
+/// `clockid_to_kclock` validation for `clock_gettime` in the pinned
+/// configuration. AUX clocks are disabled; index 10 is a hole and larger
+/// positive IDs are outside `posix_clocks`. Negative IDs reach their dynamic
+/// or CPU-clock callbacks for target-specific validation.
+pub fn clock_gettime_precheck(which_clock: i32) -> Result<(), i64> {
+    if which_clock >= 0 && (which_clock == CLOCK_SGI_CYCLE || which_clock > CLOCK_TAI) {
+        Err(-i64::from(EINVAL))
+    } else {
+        Ok(())
+    }
+}
+
 pub const RLIM_INFINITY: u64 = u64::MAX;
 pub const SYS_SETRESGID: u64 = 119;
 pub const SYS_GETRESGID: u64 = 120;
@@ -304,6 +321,11 @@ pub trait SyscallSink {
         _req: *const u8,
         _rem: *mut u8,
     ) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Read a clock into a user `timespec64`. The default preserves the
+    /// unimplemented-clock boundary for host fixtures.
+    fn clock_gettime(&mut self, _which_clock: i32, _tp: *mut u8) -> i64 {
         -(ENOSYS as i64)
     }
     /// Create a socket.  The default preserves the old explicit ENOSYS
@@ -563,6 +585,13 @@ pub fn dispatch_with_fallible_user_write(
             args[2] as usize,
         ),
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
+        SYS_CLOCK_GETTIME => {
+            let which_clock = args[0] as i32;
+            match clock_gettime_precheck(which_clock) {
+                Ok(()) => sink.clock_gettime(which_clock, args[1] as *mut u8),
+                Err(rc) => rc,
+            }
+        }
         SYS_CLOCK_NANOSLEEP => {
             let which_clock = args[0] as i32;
             match clock_nanosleep_precheck(which_clock) {

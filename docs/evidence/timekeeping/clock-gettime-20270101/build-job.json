@@ -1,0 +1,23 @@
+{
+  "id": "7decf9fc1940",
+  "state": "passed",
+  "started": 1798799496.9513369,
+  "head": "2b9ecee346787b559bcb4de67690c70e0d13c98c",
+  "snapshot": "live",
+  "why": "build the clock_gettime payload for differential testing",
+  "work": "run the matched clock and absolute-future probe on the exact image",
+  "resume": "verify the image and compare all results with the pin",
+  "command": "cargo run --locked -p xtask -- build --milestone clock-gettime-20270101 --record build-record-clock-gettime-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-gettime-20270101/build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1745471,
+  "exit": 0,
+  "ended": 1798799513.9446132,
+  "delivered_at": 1798799514.1401215
+}

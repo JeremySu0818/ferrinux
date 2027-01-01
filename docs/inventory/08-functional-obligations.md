@@ -26,6 +26,7 @@ separately. A matching message alone never closes an obligation.
 - [f06cd-timekeeping](obligations/0529-f06cd-timekeeping.md) · 529–626
 - [live-timespec-conversion](obligations/live-timespec-conversion.md) · pinned `KTIME_SEC_*` conversion clamps verified on image `d0a672…`; live clock and remaining `clock_nanosleep` work remains open
 - [live-clock-nanosleep](obligations/live-clock-nanosleep.md) · common and normal alarm paths verified on image `e436fe1e…`; CPU-time timers and full alarm/scheduler behavior remain open
+- [live-clock-gettime](obligations/live-clock-gettime.md) · timekeeping-backed reads and absolute-future sleeps verified on image `a4971972…`; CPU-time and dynamic clock producers remain open
 - [f07ab-interrupts](obligations/0627-f07ab-interrupts.md) · 627–720
 - [f07c-clockevents](obligations/0721-f07c-clockevents.md) · 721–770
 - [f08-devices](obligations/0771-f08-devices.md) · 771–823

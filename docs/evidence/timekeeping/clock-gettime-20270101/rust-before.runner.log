@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /tmp/opencode/clock-gettime-initramfs.cpio.gz
+[run_kernel] log:       /tmp/opencode/clock-gettime-qemu-logs/clock-gettime-rust-before-20270101T102902Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

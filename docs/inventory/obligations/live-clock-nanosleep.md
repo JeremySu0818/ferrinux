@@ -12,7 +12,8 @@ Evidence: `docs/evidence/timekeeping/clock-nanosleep-20270101/README.md` and
 `differential-final.txt`.
 
 Still open: real process/negative CPU-time task and timer producers (valid
-requests remain `-ENOSYS`, and the reference `PROCESS_1MS` probe timed out),
+sleep and `clock_gettime` requests remain `-ENOSYS`, and the reference
+`PROCESS_1MS` probe timed out),
 full alarmtimer queue/RTC suspend wakeup behavior, absolute-future and signal
 remainder coverage, time namespaces, and general scheduler/SMP parity. The
 `dispatch`, `task`, and `smp` dependency rows remain `recheck`; this is not a

@@ -1,0 +1,23 @@
+{
+  "id": "88a108473650",
+  "state": "passed",
+  "started": 1798799545.7392821,
+  "head": "2b9ecee346787b559bcb4de67690c70e0d13c98c",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix on the clock_gettime image",
+  "work": "preserve all comparisons and boot attempts while completing the evidence review",
+  "resume": "require 20 of 20 and commit the verified partial unit with CPU-time gaps open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh clock-gettime-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-gettime-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1748772,
+  "exit": 0,
+  "ended": 1798799561.631264,
+  "delivered_at": 1798799561.7962663
+}

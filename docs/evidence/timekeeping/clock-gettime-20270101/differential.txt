@@ -1,0 +1,32 @@
+clock_gettime and absolute-future differential
+
+Reference image eed554fa…; Rust image a4971972…; identical initramfs
+f652c4141086130a697c103ed317a6a08be2220393df186d2ea64ebe7460c6e9.
+Timespec values are time-dependent and are compared by clock identity,
+return code, normalization, and coarse quantization rather than exact equality.
+
+Field          Reference  Rust      Result
+GET_REALTIME   0          0         MATCH
+GET_MONO       0          0         MATCH
+GET_RAW        0          0         MATCH
+GET_REAL_COARSE 0         0         MATCH
+GET_MONO_COARSE 0         0         MATCH
+GET_BOOT       0          0         MATCH
+GET_ALARM_REAL 0          0         MATCH
+GET_ALARM_BOOT 0          0         MATCH
+GET_TAI        0          0         MATCH
+GET_PROCESS    0          -38       OPEN (CPU-time producer)
+GET_THREAD     0          -38       OPEN (CPU-time producer)
+INVALID_NULL   -22        -22       MATCH
+VALID_NULL     -14        -14       MATCH
+GET_HIGH_BITS  0          0         MATCH
+GET_NEG1       -22        -22       MATCH (output left at -1/-1)
+GET_NEGFD      -22        -22       MATCH (output left at -1/-1)
+ABS_FUTURE_RC  0          0         MATCH
+ALARM_ABS_FUTURE_RC 0       0       MATCH
+
+Absolute-future TSC deltas (5 ms requests plus overhead):
+  monotonic: reference 19240936, Rust 19693894
+  alarm:     reference 19951962, Rust 21220734
+Exact timing equality is not claimed. The two OPEN fields are not passes;
+CPU-time task/timer producers remain required.

@@ -633,7 +633,8 @@
         "docs/evidence/smp-locking/task-rcu-walk-20270101/",
         "dist/build-record-task-rcu-walk-20270101.json",
         "docs/evidence/timekeeping/timespec-conversion-20270101/",
-        "docs/evidence/timekeeping/clock-nanosleep-20270101/"
+        "docs/evidence/timekeeping/clock-nanosleep-20270101/",
+        "docs/evidence/timekeeping/clock-gettime-20270101/"
       ]
     },
     "ipc": {

@@ -45,11 +45,12 @@ busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
 
-The next bounded timekeeping syscall unit is CPU-time `clock_nanosleep`:
-common and normal alarm paths are implemented on image `e436fe1e…`, but valid
-process-CPU requests still return `-ENOSYS` and the reference `PROCESS_1MS`
-probe timed out. Establish real task CPU-time/timer producers before changing
-that path; keep the general scheduler and `smp` gates open.
+The next bounded timekeeping syscall unit is CPU-time `clock_nanosleep` and
+`clock_gettime`: common/alarm paths and timekeeping-backed reads are implemented
+on image `a4971972…`, but valid process-CPU requests still return `-ENOSYS` and
+the reference `PROCESS_1MS` probe timed out. Establish real task CPU-time/timer
+producers before changing those paths; keep the general scheduler and `smp`
+gates open.
 
 ## Dependency closure
 
