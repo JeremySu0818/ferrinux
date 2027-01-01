@@ -761,3 +761,71 @@ fn ktime_add_safe_preserves_the_pinned_overflow_fallback() {
     assert_eq!(ktime_add_safe(-1, 1), i64::MAX);
     assert_eq!(ktime_add_safe(-5, -10), i64::MAX);
 }
+
+#[test]
+fn ns_to_timespec64_and_settod_match_pinned_boundaries() {
+    // include/linux/time64.h: TIME_SETTOD_SEC_MAX = KTIME_SEC_MAX - 30*365*86400
+    let settod_max = (i64::MAX / 1_000_000_000) - (30 * 365 * 24 * 3600);
+    assert!(timespec64_valid_settod(&Timespec64 {
+        sec: settod_max - 1,
+        nsec: 999_999_999,
+    }));
+    assert!(!timespec64_valid_settod(&Timespec64 {
+        sec: settod_max,
+        nsec: 0,
+    }));
+
+    // kernel/time/time.c:535-554: O(1) conversion at exact 64-bit extremes.
+    assert_eq!(ns_to_timespec64(0), Timespec64 { sec: 0, nsec: 0 });
+    assert_eq!(
+        ns_to_timespec64(-1),
+        Timespec64 {
+            sec: -1,
+            nsec: 999_999_999,
+        }
+    );
+    assert_eq!(
+        ns_to_timespec64(-1_000_000_000),
+        Timespec64 { sec: -1, nsec: 0 }
+    );
+    assert_eq!(
+        ns_to_timespec64(-1_000_000_001),
+        Timespec64 {
+            sec: -2,
+            nsec: 999_999_999,
+        }
+    );
+    assert_eq!(
+        ns_to_timespec64(i64::MAX),
+        Timespec64 {
+            sec: 9_223_372_036,
+            nsec: 854_775_807,
+        }
+    );
+    assert_eq!(
+        ns_to_timespec64(i64::MIN),
+        Timespec64 {
+            sec: -9_223_372_037,
+            nsec: 145_224_192,
+        }
+    );
+
+    // kernel/time/timekeeping.c:972-990: ktime_get_real_ts64 uses xtime_sec
+    // directly rather than wrapping through signed 64-bit ktime_t.
+    let mut tkd = TkCore::default();
+    let far_sec = (i64::MAX / 1_000_000_000) + 100;
+    tkd.timekeeper.xtime_sec = far_sec as u64;
+    tkd.timekeeper.tkr_mono.mult = 1;
+    tkd.timekeeper.tkr_mono.shift = 0;
+    tkd.timekeeper.tkr_mono.mask = u64::MAX;
+    tkd.timekeeper.tkr_mono.max_cycles = u64::MAX >> 1;
+    tkd.timekeeper.tkr_mono.cycle_last = 0;
+    tkd.timekeeper.tkr_mono.xtime_nsec = 500;
+    assert_eq!(
+        ktime_get_real_ts64(&tkd, 250),
+        Timespec64 {
+            sec: far_sec,
+            nsec: 750,
+        }
+    );
+}

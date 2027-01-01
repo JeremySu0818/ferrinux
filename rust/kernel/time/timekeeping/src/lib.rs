@@ -88,6 +88,8 @@ const KTIME_MAX: i64 = i64::MAX;
 const KTIME_MIN: i64 = i64::MIN;
 const KTIME_SEC_MAX: i64 = KTIME_MAX / NSEC_PER_SEC as i64;
 const KTIME_SEC_MIN: i64 = KTIME_MIN / NSEC_PER_SEC as i64;
+const TIME_UPTIME_SEC_MAX: i64 = 30 * 365 * 24 * 3600;
+const TIME_SETTOD_SEC_MAX: i64 = KTIME_SEC_MAX - TIME_UPTIME_SEC_MAX;
 
 /// `TK_CLEAR_NTP` (timekeeping.c:32).
 pub const TK_CLEAR_NTP: u32 = 1 << 0;
@@ -161,11 +163,39 @@ pub const fn timespec64_to_ns(ts: &Timespec64) -> i64 {
         .wrapping_add(ts.nsec)
 }
 
-/// `ns_to_timespec64` (kernel/time/time.c:518: div/mod then
-/// normalize — the C handles negative ns via `set_normalized`).
+/// `ns_to_timespec64` (kernel/time/time.c:535-554): O(1) division with the
+/// pinned negative-time representation (`0 <= tv_nsec < NSEC_PER_SEC`) and
+/// overflow-safe handling of `i64::MIN`.
 #[must_use]
-pub fn ns_to_timespec64(nsec: i64) -> Timespec64 {
-    set_normalized_timespec64(0, nsec)
+pub const fn ns_to_timespec64(nsec: i64) -> Timespec64 {
+    if nsec > 0 {
+        let u = nsec as u64;
+        Timespec64 {
+            sec: (u / NSEC_PER_SEC) as i64,
+            nsec: (u % NSEC_PER_SEC) as i64,
+        }
+    } else if nsec < 0 {
+        let u = nsec.unsigned_abs() - 1;
+        let q = u / NSEC_PER_SEC;
+        let rem = u % NSEC_PER_SEC;
+        Timespec64 {
+            sec: -(q as i64) - 1,
+            nsec: (NSEC_PER_SEC - rem - 1) as i64,
+        }
+    } else {
+        Timespec64 { sec: 0, nsec: 0 }
+    }
+}
+
+/// `timespec64_add_ns` (include/linux/time64.h:158): add an unsigned
+/// nanosecond delta to a normalized `Timespec64` in O(1).
+#[must_use]
+pub const fn timespec64_add_ns(ts: Timespec64, ns: u64) -> Timespec64 {
+    let total = (ts.nsec as u64).wrapping_add(ns);
+    Timespec64 {
+        sec: ts.sec.wrapping_add((total / NSEC_PER_SEC) as i64),
+        nsec: (total % NSEC_PER_SEC) as i64,
+    }
 }
 
 /// `ktime_to_timespec64` (include/linux/ktime.h).
@@ -228,16 +258,11 @@ pub fn timespec64_valid(ts: &Timespec64) -> bool {
     ts.sec >= 0 && (ts.nsec as u64) < NSEC_PER_SEC
 }
 
-/// `timespec64_valid_settod` (include/linux/time.h): the
+/// `timespec64_valid_settod` (include/linux/time64.h:117-125): the
 /// timekeeping_init persistent-clock validation leg (:2064).
 #[must_use]
 pub fn timespec64_valid_settod(ts: &Timespec64) -> bool {
-    // KTIME_MAX / NSEC_PER_SEC (time64.h: ts->tv_sec may not exceed
-    // this bound; the C's exact predicate).
-    ts.nsec >= 0
-        && ts.nsec < NSEC_PER_SEC as i64
-        && ts.sec >= 0
-        && ts.sec <= i64::MAX / NSEC_PER_SEC as i64
+    timespec64_valid(ts) && (ts.sec as u64) < TIME_SETTOD_SEC_MAX as u64
 }
 
 /// `ilog2` (include/linux/log2.h — `ilog2(0)` evaluates to 0 on
@@ -1205,10 +1230,20 @@ pub fn ktime_get_with_offset(tkd: &TkCore, offs: TkOffset, clock_now: u64) -> Kt
         .wrapping_add(timekeeping_get_ns(&tk.tkr_mono, clock_now) as Ktime)
 }
 
-/// `ktime_get_real_ts64` = with_offset(TK_REALTIME) → timespec.
+/// `ktime_get_real_ts64` (kernel/time/timekeeping.c:972-990): read
+/// `tk->xtime_sec` plus `timekeeping_get_ns(&tk->tkr_mono)` via
+/// `timespec64_add_ns`, avoiding signed 64-bit `ktime_t` wrap.
 #[must_use]
 pub fn ktime_get_real_ts64(tkd: &TkCore, clock_now: u64) -> Timespec64 {
-    ktime_to_timespec64(ktime_get_with_offset(tkd, TkOffset::Real, clock_now))
+    let tk = &tkd.timekeeper;
+    let nsec = timekeeping_get_ns(&tk.tkr_mono, clock_now);
+    timespec64_add_ns(
+        Timespec64 {
+            sec: tk.xtime_sec as i64,
+            nsec: 0,
+        },
+        nsec,
+    )
 }
 
 /// `ktime_get_boottime_ts64` (the boot-offset leg: with
@@ -1218,18 +1253,18 @@ pub fn ktime_get_boottime(tkd: &TkCore, clock_now: u64) -> Ktime {
     ktime_get_with_offset(tkd, TkOffset::Boot, clock_now)
 }
 
-/// `ktime_get_raw_ts64` (:931-947).
+/// `ktime_get_raw_ts64` (kernel/time/timekeeping.c:1932-1947).
 #[must_use]
 pub fn ktime_get_raw_ts64(tkd: &TkCore, clock_now: u64) -> Timespec64 {
     let tk = &tkd.timekeeper;
-    let mut ts = Timespec64 {
-        sec: tk.raw_sec as i64,
-        nsec: 0,
-    };
-    // timespec64_add_ns — the normalize leg.
     let nsec = timekeeping_get_ns(&tk.tkr_raw, clock_now);
-    ts.nsec = nsec as i64;
-    set_normalized_timespec64(ts.sec, ts.nsec)
+    timespec64_add_ns(
+        Timespec64 {
+            sec: tk.raw_sec as i64,
+            nsec: 0,
+        },
+        nsec,
+    )
 }
 
 /// `tk_xtime` (:225 region — the coarse pair is below; kept for the
