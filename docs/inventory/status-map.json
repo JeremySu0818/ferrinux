@@ -272,7 +272,10 @@
         "docs/evidence/smp-locking/netlink-bind-proto-20270101/",
         "dist/build-record-netlink-bind-proto-20270101.json",
         "docs/evidence/smp-locking/sockopt-preamble-optlen-20270101/",
-        "dist/build-record-sockopt-preamble-optlen-20270101.json"
+        "dist/build-record-sockopt-preamble-optlen-20270101.json",
+        "docs/evidence/smp-locking/percpu-topology-20270101/",
+        "docs/evidence/smp-locking/preempt-count-20270101/",
+        "docs/evidence/smp-locking/cpu-number-20270101/"
       ]
     },
     "security": {
@@ -582,7 +585,10 @@
         "docs/evidence/smp-locking/hotadd-scan-20261230/",
         "docs/evidence/smp-locking/offline-log-20261230/",
         "docs/evidence/smp-locking/firmware-desc-pc-20261230/no-mcfg/",
-        "docs/evidence/smp-locking/duplicate-madt-20261230/"
+        "docs/evidence/smp-locking/duplicate-madt-20261230/",
+        "docs/evidence/smp-locking/percpu-topology-20270101/",
+        "docs/evidence/smp-locking/preempt-count-20270101/",
+        "docs/evidence/smp-locking/cpu-number-20270101/"
       ]
     },
     "kernel": {

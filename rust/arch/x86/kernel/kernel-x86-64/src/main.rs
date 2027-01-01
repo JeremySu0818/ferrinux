@@ -4910,6 +4910,11 @@ const INIT_PREEMPT_COUNT: u64 = 1;
 #[link_section = ".data..percpu"]
 static MB18F_PREEMPT_COUNT: u64 = INIT_PREEMPT_COUNT;
 
+// setup_percpu.c:167 assigns each possible CPU's number directly; unlike the
+// early topology maps, this is not copied from an early array.
+#[link_section = ".data..percpu"]
+static MB18F_CPU_NUMBER: u32 = 0;
+
 /// The memblock-backed objects published by `pcpu_setup_first_chunk`.
 /// Pointers are addresses, not borrowed references: every object remains
 /// reserved for the life of the boot and is accessed only through the
@@ -7966,7 +7971,7 @@ fn mb23a_vmap_node_shrinker(zone_model: &Mb9ZoneModel) {
 /// precondition precursor (percpu.c:2600 `PCPU_SETUP_BUG_ON(!ai->
 /// static_size)` under CONFIG_SMP + :2601 offset_in_page
 /// (__per_cpu_start)). The f.2 content pin covers the vmalloc and qnodes
-/// templates plus the x86 topology and preemption templates (the vmalloc layouts are
+/// templates plus the x86 topology, preemption and CPU-number templates (the vmalloc layouts are
 /// host-tested in rust/mm/vmalloc/tests/percpu_var_tests.rs). Fail-loud: a
 /// zero/misaligned/mismatched section is a model violation (the embed flow
 /// f.3 would BUG). Runs UNCONDITIONALLY (the reg ×4 boots exercise it
@@ -7988,6 +7993,7 @@ fn mb18f_percpu_section_check() {
     let apic = core::ptr::addr_of!(MB18F_X86_CPU_TO_APICID) as u64;
     let acpi = core::ptr::addr_of!(MB18F_X86_CPU_TO_ACPIID) as u64;
     let preempt = core::ptr::addr_of!(MB18F_PREEMPT_COUNT) as u64;
+    let cpu_number = core::ptr::addr_of!(MB18F_CPU_NUMBER) as u64;
     // link.ld aligns the section end to 16 bytes.  Derive that end from the
     // actual producers rather than freezing a payload-specific byte count.
     let template_end = [
@@ -7997,6 +8003,7 @@ fn mb18f_percpu_section_check() {
         apic + core::mem::size_of::<u32>() as u64,
         acpi + core::mem::size_of::<u32>() as u64,
         preempt + core::mem::size_of::<u64>() as u64,
+        cpu_number + core::mem::size_of::<u32>() as u64,
     ]
     .into_iter()
     .max()
@@ -8023,6 +8030,9 @@ fn mb18f_percpu_section_check() {
         || preempt < start
         || preempt >= end
         || preempt & 7 != 0
+        || cpu_number < start
+        || cpu_number >= end
+        || cpu_number & 3 != 0
     {
         panic_model_percpu_section();
     }
@@ -9672,6 +9682,8 @@ fn f17a_setup_per_cpu_areas(memory: &memblock::RegionList, reserved: &mut memblo
     // embed first-chunk body + its :160-166 delta/per_cpu_offset
     // coverage).
     mb18f3_percpu_setup(memory, reserved);
+    // setup_percpu.c:167: publish each possible CPU's number directly.
+    f5_cpu_number_init();
     // setup_percpu.c:176-207: publish the early topology maps into the
     // embedded per-CPU units and retire the early pointers afterwards.
     f16d3_publish_early_ids();
@@ -14474,6 +14486,36 @@ fn f16d3_publish_early_ids() {
     };
 }
 
+/// setup_percpu.c:167: assign each possible CPU's number in its published
+/// per-CPU instance and verify the store before AP entry can consume it.
+fn f5_cpu_number_init() {
+    // SAFETY: the per-CPU layout and reserved units were published by
+    // mb18f3_percpu_setup before this setup_per_cpu_areas substep.
+    let state = unsafe { &*core::ptr::addr_of!(MB18F_PERCPU_STATE) };
+    if state.nr_cpus == 0 || state.nr_cpus as usize > F16D3_NR_CPUS {
+        panic_model_percpu_setup();
+    }
+    for cpu in 0..state.nr_cpus as usize {
+        let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_CPU_NUMBER), cpu);
+        // SAFETY: each pointer denotes the aligned u32 instance in a reserved
+        // per-CPU unit; setup is serialized before AP bring-up.
+        unsafe {
+            ptr.write_volatile(cpu as u32);
+            if ptr.read_volatile() != cpu as u32 {
+                panic_model_percpu_setup();
+            }
+        }
+    }
+}
+
+/// Read the CPU number assigned to the AP's published per-CPU instance.
+fn f5_cpu_number(cpu: usize) -> usize {
+    let ptr = f16d3_percpu_id_ptr(core::ptr::addr_of!(MB18F_CPU_NUMBER), cpu);
+    // SAFETY: setup_percpu.c has initialized this instance before AP entry;
+    // the AP's existing serialized boot context keeps it alive.
+    unsafe { ptr.read_volatile() as usize }
+}
+
 fn f16d3_domain_weight(st: &F16d3State, dom: usize) -> usize {
     f16d3_weight(&st.apic_maps[dom])
 }
@@ -18516,7 +18558,11 @@ pub extern "C" fn f21_ap_entry(cpu: u64) -> ! {
         F21_POISON.store(F21_POISON_SIG, core::sync::atomic::Ordering::SeqCst);
         halt_forever()
     }
-    let c = cpu as usize;
+    let c = f5_cpu_number(cpu as usize);
+    if c == 0 || c >= 4 {
+        F21_POISON.store(F21_POISON_SIG, core::sync::atomic::Ordering::SeqCst);
+        halt_forever()
+    }
     // start_secondary position: the callin/ALIVE store (cpuhp sync
     // state ALIVE + the notify legs are the recorded absences).
     F21_CALLIN[c].store(1, core::sync::atomic::Ordering::SeqCst);
@@ -40853,7 +40899,7 @@ pub extern "C" fn rust_main(zp: usize) -> ! {
     // percpu-slice.md §7.3 f.2) — the static_size precondition
     // precursor (percpu.c:2600/:2601). Unconditional (the reg ×4
     // boots exercise it — silent success); the vmalloc, qnodes and x86
-    // topology and preemption templates are the section's content.
+    // topology, preemption and CPU-number templates are the section's content.
     mb18f_percpu_section_check();
 
     // F.23: the loop block driver (drivers/block/loop.c:2272-2316

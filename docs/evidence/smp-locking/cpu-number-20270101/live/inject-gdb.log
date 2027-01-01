@@ -1,0 +1,11 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x10f4580
+[Switching to thread 2 (Thread 1.2)]
+
+Thread 2 hit Breakpoint 1, 0x00000000010f4580 in f21_ap_entry ()
+BEFORE_INJECT cpu=1 cpu_number=0x1 raw_addr=0x7dc80090
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+INJECTED cpu_number=0xff
+[Inferior 1 (process 1) detached]

@@ -44,7 +44,7 @@ in `matrix-final2/`.
 The NPROC gate remains **DIFF-FAIL/open**. The latest preserved NPROC captures
 have reference `0x7b240` pages/39 regions versus Rust `0x7d733` pages/27 regions;
 the reference still has the 176,920-byte section and 53 pages/cpu. Those captures
-are historical: the current payload section is 160 bytes with six templates and
+are historical: the current payload section is 176 bytes with seven templates and
 10 pages/cpu after image `32ab02fe…`, but no fresh NPROC capture has been taken
 on that image, so no new NPROC value is inferred. The reference also has later
 dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
@@ -70,3 +70,11 @@ atomic initcall readers/writers that preserve `PREEMPT_NEED_RESCHED`. Image
 2,664 tests each and Q35 job `8d89ecfe2aa7` with 20/20 `DIFF-PASS` results and
 every boot on attempt 1; see `docs/evidence/smp-locking/preempt-count-20270101/`.
 Earlier scheduler transitions and exact warning rendering remain open.
+
+The CPU-number follow-up adds the per-CPU `cpu_number` template and setup/AP
+read path. Image `7807aea0…` passes debug/release jobs `8923a04338a7` and
+`7556c2814450` with 2,664 tests each and Q35 job `83dbf4815c73` with 20/20
+`DIFF-PASS` results and every boot on attempt 1; see
+`docs/evidence/smp-locking/cpu-number-20270101/`. The invalid-number probe
+verifies that AP entry consumes the published value and retains its fail-loud
+boundary.
