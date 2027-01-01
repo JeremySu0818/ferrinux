@@ -1507,6 +1507,16 @@ status = "partial-model"
 evidence = ["docs/evidence/smp-locking/sheaf-lock-review-20270101/README.md"]
 
 [[unit]]
+id = "slub-preempt-depth-overflow"
+upstream = ["include/linux/preempt.h", "include/linux/local_lock_internal.h", "mm/slub.c"]
+symbols = ["CpuState::add_preempt_depth", "checked_preempt_increment", "defer_free_on_cpu", "NodeLists::lock_irqsave", "NodeLists::trylock_irqsave", "Barn::lock_irqsave", "Barn::trylock_irqsave"]
+rust = ["rust/mm/slub/src/lock.rs", "rust/mm/slub/src/defer.rs", "rust/mm/slub/src/slab.rs", "rust/mm/slub/src/sheaf.rs", "rust/mm/slub/tests/defer_tests.rs", "rust/mm/slub/tests/smp_ownership_tests.rs"]
+kconfig = ["CONFIG_SMP", "CONFIG_PREEMPT_COUNT", "CONFIG_HAS_SEPARATE_PREEMPT_RESCHED_BITS"]
+status = "partial-model"
+deviations = ["The SLUB model retains a u32 nesting counter and rejects an unrepresentable increment explicitly; the pinned x86 counter is wider. Real SMP scheduling, IRQ interleaving, live boundary callers, and matched Linux differential behavior remain open."]
+evidence = ["docs/evidence/smp-locking/preempt-depth-overflow-20270101/", "dist/build-record-preempt-depth-overflow-20270101.json"]
+
+[[unit]]
 id = "console-reader-and-uart-handoff"
 upstream = ["kernel/printk/printk.c", "include/linux/console.h", "init/main.c", "lib/kstrtox.c", "drivers/tty/serial/earlycon.c", "drivers/tty/serial/8250/8250_early.c", "arch/x86/boot/early_serial_console.c"]
 symbols = ["console_setup", "__add_preferred_console", "get_init_console_seq", "register_console", "console_prepend_dropped", "console_flush_all", "parse_options", "init_port", "parse_console_uart8250"]

@@ -1,0 +1,6 @@
+usage: compare_boot.py [-h] [--golden GOLDEN] [--replacement REPLACEMENT]
+                       [--prefix PREFIX] [--require-meta]
+                       [--golden-meta GOLDEN_META]
+                       [--replacement-meta REPLACEMENT_META] [--report REPORT]
+                       [--self-test]
+compare_boot.py: error: required boot metadata missing: check tests/golden/reference-m512-boot.meta and /tmp/opencode/preempt-qemu-logs/preempt-flag512-repro1-20270101T095334Z.meta

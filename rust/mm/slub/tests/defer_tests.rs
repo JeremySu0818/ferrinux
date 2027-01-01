@@ -912,6 +912,26 @@ fn explicit_cpu_defer_preserves_context_and_overflow_cleanup() {
 }
 
 #[test]
+fn explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing() {
+    let mut model = seeded_model();
+    let mut state = SlubState::new();
+    let (a, _main, objs) = setup_with_objects(&mut state, &mut model, 917, 1);
+    state.cpus[0].set_preempt_depth(u32::MAX);
+
+    let result = defer_free_on_cpu(&state, 0, a, objs[0]);
+    assert_eq!(result, Err(SlabError::PreemptDepthOverflow));
+    assert_eq!(
+        (
+            result.is_err(),
+            state.cpus[0].preempt_depth(),
+            state.deferred[0].pending_len(),
+        ),
+        (true, u32::MAX, 0),
+        "the bracket must fail before changing the outer depth or queue"
+    );
+}
+
+#[test]
 fn shared_explicit_cpu_queues_are_isolated() {
     let mut model = seeded_model();
     let mut state = SlubState::new();

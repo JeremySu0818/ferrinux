@@ -1,0 +1,22 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/defer_tests.rs (target/debug/deps/defer_tests-cab230f88692cb35)
+
+running 1 test
+test explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing ... FAILED
+
+failures:
+
+---- explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing stdout ----
+
+thread 'explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing' (1527472) panicked at mm/slub/tests/defer_tests.rs:922:5:
+an unrepresentable bracket must fail before changing the queue
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test defer_tests`

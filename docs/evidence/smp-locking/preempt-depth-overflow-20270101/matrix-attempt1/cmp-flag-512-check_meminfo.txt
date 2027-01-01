@@ -1,0 +1,9 @@
+[pair] golden      = /home/jeremy/ferrinux/tests/golden/reference-m512-boot.log
+[pair] replacement = /tmp/matrix-preempt-depth-overflow-20270101/logs/flag-512.log
+  PASS [4/golden] total 523764K == 130941 pages derived from this log's own e820 map (page0 trim applied)
+  NOTE [5/golden] available+reserved = 519840K vs total 523764K — delta 3924K = 981 pages busy-managed (allocations since the boot free); recorded divergence (§3.4/§3.5)
+  FAIL replacement RAMDISK: line not found
+  FAIL replacement Memory:: line not found
+  FAIL e820: no System RAM entries parsed
+
+VERDICT: DIFF-FAIL (3 hard-check failure(s); checks [1]-[4] both sides)

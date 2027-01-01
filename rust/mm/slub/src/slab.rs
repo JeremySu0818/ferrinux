@@ -274,6 +274,10 @@ pub enum SlabError {
     RcuGracePending,
     /// The `deferred_percpu_work.objects` queue reached its bound.
     DeferredQueueOverflow,
+    /// The model's `u32` preemption nesting counter cannot represent another
+    /// increment. Reject the operation before changing its queue or lock state;
+    /// this is a model representational limit, not a Linux errno.
+    PreemptDepthOverflow,
     /// The `deferred_percpu_work.rcu_sheaves` queue reached its
     /// bound (M-B.37 — the `__kfree_rcu_sheaf` irqs-defer arm).
     SheafDeferQueueOverflow,
@@ -527,8 +531,8 @@ impl NodeLists {
         if self.list_lock.busy() {
             return Err(SlabError::LocalLockContended);
         }
+        crate::lock::checked_preempt_increment(&mut self.preempt_depth)?;
         self.list_lock.held = true;
-        self.preempt_depth = self.preempt_depth.saturating_add(1);
         let saved = self.irq_enabled;
         self.irq_enabled = false;
         Ok(saved)
@@ -540,8 +544,10 @@ impl NodeLists {
         if self.list_lock.busy() {
             return None;
         }
+        if crate::lock::checked_preempt_increment(&mut self.preempt_depth).is_err() {
+            return None;
+        }
         self.list_lock.held = true;
-        self.preempt_depth = self.preempt_depth.saturating_add(1);
         let saved = self.irq_enabled;
         self.irq_enabled = false;
         Some(saved)

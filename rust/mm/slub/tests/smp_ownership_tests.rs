@@ -116,6 +116,31 @@ fn node_and_barn_shared_owner_words_are_independent() {
 }
 
 #[test]
+fn node_and_barn_locks_reject_unrepresentable_outer_depth() {
+    let mut node = slub::slab::NodeLists::new();
+    node.preempt_depth = u32::MAX;
+    assert_eq!(node.lock_irqsave(), Err(SlabError::PreemptDepthOverflow));
+    assert!(!node.list_lock.held);
+    assert_eq!(node.preempt_depth, u32::MAX);
+    assert!(node.irq_enabled);
+    assert_eq!(node.trylock_irqsave(), None);
+    assert!(!node.list_lock.held);
+    assert_eq!(node.preempt_depth, u32::MAX);
+    assert!(node.irq_enabled);
+
+    let mut barn = slub::sheaf::Barn::new();
+    barn.preempt_depth = u32::MAX;
+    assert_eq!(barn.lock_irqsave(), Err(SlabError::PreemptDepthOverflow));
+    assert!(!barn.lock.held);
+    assert_eq!(barn.preempt_depth, u32::MAX);
+    assert!(barn.irq_enabled);
+    assert_eq!(barn.trylock_irqsave(), None);
+    assert!(!barn.lock.held);
+    assert_eq!(barn.preempt_depth, u32::MAX);
+    assert!(barn.irq_enabled);
+}
+
+#[test]
 fn shared_and_serialized_entries_exclude_each_other() {
     let mut state = SlubState::new();
     let cache = state.registry.insert(KmemCache::new_zero()).unwrap();

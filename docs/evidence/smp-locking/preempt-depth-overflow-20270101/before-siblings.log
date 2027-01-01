@@ -1,0 +1,24 @@
+   Compiling slub v0.0.0 (/home/jeremy/ferrinux/rust/mm/slub)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running tests/smp_ownership_tests.rs (target/debug/deps/smp_ownership_tests-bc56dce443e959bc)
+
+running 1 test
+test node_and_barn_locks_reject_unrepresentable_outer_depth ... FAILED
+
+failures:
+
+---- node_and_barn_locks_reject_unrepresentable_outer_depth stdout ----
+
+thread 'node_and_barn_locks_reject_unrepresentable_outer_depth' (1528679) panicked at mm/slub/tests/smp_ownership_tests.rs:122:5:
+assertion `left == right` failed
+  left: Ok(true)
+ right: Err(PreemptDepthOverflow)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    node_and_barn_locks_reject_unrepresentable_outer_depth
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p slub --test smp_ownership_tests`

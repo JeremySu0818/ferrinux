@@ -12,6 +12,16 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 /// Owner value used for an unlocked lock.  CPU owner IDs start at zero.
 pub const UNLOCKED_OWNER: usize = usize::MAX;
 
+/// Increment a serialized preemption-depth field without losing the outer
+/// nesting level at the model's representational limit.
+pub(crate) fn checked_preempt_increment(depth: &mut u32) -> Result<(), SlabError> {
+    let next = depth
+        .checked_add(1)
+        .ok_or(SlabError::PreemptDepthOverflow)?;
+    *depth = next;
+    Ok(())
+}
+
 /// The per-CPU interrupt/preemption state and owner identity.
 #[derive(Debug)]
 pub struct CpuState {
@@ -71,8 +81,11 @@ impl CpuState {
         self.preempt_depth.store(value, Ordering::Relaxed);
     }
 
-    pub(crate) fn add_preempt_depth(&self) {
-        self.update_preempt_depth(|value| value.saturating_add(1));
+    pub(crate) fn add_preempt_depth(&self) -> Result<(), SlabError> {
+        if !self.try_disable_preempt() {
+            return Err(SlabError::PreemptDepthOverflow);
+        }
+        Ok(())
     }
 
     // A trylock must be able to undo exactly its own increment on contention.

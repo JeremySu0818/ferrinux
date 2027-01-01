@@ -418,7 +418,7 @@ pub fn defer_free_on_cpu(
     object: u64,
 ) -> Result<bool, SlabError> {
     require_cpu(cpu)?;
-    state.cpus[cpu].add_preempt_depth();
+    state.cpus[cpu].add_preempt_depth()?;
     let queued = state.deferred[cpu].llist_add(cache_id, object);
     state.cpus[cpu].sub_preempt_depth();
     queued

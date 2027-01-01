@@ -1,0 +1,23 @@
+{
+  "id": "d11e3abfbf80",
+  "state": "passed",
+  "started": 1798797279.5144837,
+  "head": "858639698d6cf5cc04c6bd34069e1f9a3c57072e",
+  "snapshot": "live",
+  "why": "run a fresh full Q35 matrix after the clean flag512 control",
+  "work": "preserve all failed attempts and inspect the final staged scope",
+  "resume": "inspect every retry attempt and require 20/20 before commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh preempt-depth-overflow-20270101-retry1",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/preempt-depth-overflow-20270101/matrix-retry1.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1563649,
+  "exit": 0,
+  "ended": 1798797295.4739766,
+  "delivered_at": 1798797295.6775386
+}

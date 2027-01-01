@@ -1,0 +1,80 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/defer_tests.rs (target/debug/deps/defer_tests-cab230f88692cb35)
+
+running 47 tests
+test delivery_owner_survives_irq_finish_until_release ... ok
+test delivery_election_excludes_a_reclaim_until_finish ... ok
+test defer_free_overflow_fails_loud ... ok
+test defer_free_queues_irq_work_only_on_first_add ... ok
+test kfree_nolock_defers_under_lock_contention ... ok
+test deferred_free_restores_node_list_lock_and_irq ... ok
+test explicit_cpu_delivery_restores_context_and_retains_failure ... ok
+test deferred_work_is_per_cpu ... ok
+test explicit_cpu_defer_preserves_context_and_overflow_cleanup ... ok
+test deferred_cache_is_resolved_from_the_slab ... ok
+test explicit_cpu_defer_rejects_unrepresentable_outer_depth_without_queueing ... ok
+test kfree_nolock_fast_path_pushes_to_main ... ok
+test kfree_nolock_null_and_unknown_are_noops ... ok
+test kfree_nolock_cache_mismatch_fails_loud ... ok
+test kfree_rcu_sheaf_detach_irqs_defer_arm ... ok
+test kfree_rcu_sheaf_detach_direct_callrcu_arm ... ok
+test kfree_rcu_sheaf_bootstrap_empty_spare_takeover ... ok
+test kfree_rcu_sheaf_declines_without_sheaves ... ok
+test kfree_rcu_sheaf_bootstrap_barn_get ... ok
+test kfree_rcu_sheaf_trylock_decline_fails ... ok
+test partial_take_trylock_decline_preserves_state ... ok
+test objects_drain_order_is_llist_newest_first ... ok
+test record_cmpxchg_conflict_returns_current_pair ... ok
+test rejected_object_retains_remaining_work_on_target_cpu ... ok
+test object_retry_preserves_wakeup_for_new_batch ... ok
+test requeue_after_delivery ... ok
+test explicit_cpu_delivery_routes_rcu_to_target_cpu ... ok
+test shared_sheaf_processing_retains_owner_across_new_arrivals ... ok
+test sheaf_detach_excludes_arrivals_until_next_delivery ... ok
+test sheaf_queue_overflow_fails_loud ... ok
+test rcu_sheaves_drain_order_is_llist_newest_first ... ok
+test rejected_full_sheaf_keeps_prior_entries_and_unlocks ... ok
+test deferred_post_commit_error_does_not_retry_a_returned_object ... ok
+test sheaves_leg_retention_on_rcu_overflow ... ok
+test shared_object_queue_hands_off_every_entry ... ok
+test rcu_sheaves_and_objects_share_the_irq_work ... ok
+test shared_explicit_cpu_queues_are_isolated ... ok
+test shared_explicit_cpu_delivery_restores_context ... ok
+test shared_empty_main_uses_existing_replacement ... ok
+test shared_allocation_validates_inputs_before_mutation ... ok
+test shared_free_fast_path_pushes_to_main ... ok
+test shared_fast_allocation_decline_preserves_owner_and_size ... ok
+test shared_fast_allocation_uses_independent_cpu_sheaves ... ok
+test shared_explicit_object_producers_are_atomic ... ok
+test shared_explicit_rcu_producers_are_atomic ... ok
+test shared_producers_and_delivery_preserve_ownership ... ok
+test shared_slow_free_and_fast_allocation_preserve_ownership ... ok
+
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/lock_tests.rs (target/debug/deps/lock_tests-06dd1f2311bf5990)
+
+running 6 tests
+test default_cpu_state_preserves_disabled_interrupts ... ok
+test irqsave_restore_when_interrupts_were_off ... ok
+test irqsave_save_and_restore ... ok
+test lock_and_unlock_discipline ... ok
+test nested_preempt_depth ... ok
+test trylock_acquire_contend_release ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/smp_ownership_tests.rs (target/debug/deps/smp_ownership_tests-bc56dce443e959bc)
+
+running 8 tests
+test node_and_barn_locks_reject_unrepresentable_outer_depth ... ok
+test migration_checks_the_current_owners_lock ... ok
+test irqsave_excludes_migration_without_changing_preempt_nesting ... ok
+test shared_owner_acquire_has_one_winner ... ok
+test blocked_unwind_preserves_owner_and_allows_retry ... ok
+test node_and_barn_shared_owner_words_are_independent ... ok
+test migration_restores_previous_cpu_on_callback_unwind ... ok
+test shared_and_serialized_entries_exclude_each_other ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

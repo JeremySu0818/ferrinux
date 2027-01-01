@@ -631,8 +631,8 @@ impl Barn {
         if self.lock.busy() {
             return Err(SlabError::LocalLockContended);
         }
+        crate::lock::checked_preempt_increment(&mut self.preempt_depth)?;
         self.lock.held = true;
-        self.preempt_depth = self.preempt_depth.saturating_add(1);
         let saved = self.irq_enabled;
         self.irq_enabled = false;
         Ok(saved)
@@ -646,8 +646,10 @@ impl Barn {
         if self.lock.busy() {
             return None;
         }
+        if crate::lock::checked_preempt_increment(&mut self.preempt_depth).is_err() {
+            return None;
+        }
         self.lock.held = true;
-        self.preempt_depth = self.preempt_depth.saturating_add(1);
         let saved = self.irq_enabled;
         self.irq_enabled = false;
         Some(saved)
