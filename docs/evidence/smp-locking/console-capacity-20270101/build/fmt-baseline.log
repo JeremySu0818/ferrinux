@@ -1,0 +1,68 @@
+Diff in /tmp/opencode/console-capacity-baseline-20270101/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:7644:
+     let alloc_map = if geometry.alloc_map_size == 0 {
+         core::ptr::NonNull::<u64>::dangling().as_ptr() as u64
+     } else {
+-        f_memblock_alloc_zeroed(
+-            memory,
+-            reserved,
+-            geometry.alloc_map_size,
+-            64,
+-            0,
+-            bound,
+-        )
++        f_memblock_alloc_zeroed(memory, reserved, geometry.alloc_map_size, 64, 0, bound)
+     };
+     let bound_map = if geometry.bound_map_size == 0 {
+         core::ptr::NonNull::<u64>::dangling().as_ptr() as u64
+Diff in /tmp/opencode/console-capacity-baseline-20270101/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:7658:
+     } else {
+-        f_memblock_alloc_zeroed(
+-            memory,
+-            reserved,
+-            geometry.bound_map_size,
+-            64,
+-            0,
+-            bound,
+-        )
++        f_memblock_alloc_zeroed(memory, reserved, geometry.bound_map_size, 64, 0, bound)
+     };
+     let md_blocks = if geometry.md_blocks_size == 0 {
+         core::ptr::NonNull::<percpu::BlockMd>::dangling().as_ptr() as u64
+Diff in /tmp/opencode/console-capacity-baseline-20270101/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:7670:
+     } else {
+-        f_memblock_alloc_zeroed(
+-            memory,
+-            reserved,
+-            geometry.md_blocks_size,
+-            64,
+-            0,
+-            bound,
+-        )
++        f_memblock_alloc_zeroed(memory, reserved, geometry.md_blocks_size, 64, 0, bound)
+     };
+     // SAFETY: each pointer denotes the exact allocation returned above (or a
+     // non-null dangling pointer for a zero-length map), with the required
+Diff in /tmp/opencode/console-capacity-baseline-20270101/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:8227:
+         offsets[0] = _base_offsets[0];
+         sizes[0] = percpu::roundup(group_cnt[0], ai.upa) as u64 * ai.unit_size;
+         let maps = core::slice::from_raw_parts_mut(unit_map as *mut u32, num_possible as usize);
+-        let offsets = core::slice::from_raw_parts_mut(
+-            unit_offsets as *mut u64,
+-            num_possible as usize,
+-        );
++        let offsets =
++            core::slice::from_raw_parts_mut(unit_offsets as *mut u64, num_possible as usize);
+         maps.fill(u32::MAX);
+         maps.copy_from_slice(&layout.unit_map[..num_possible as usize]);
+         offsets.copy_from_slice(&layout.unit_off[..num_possible as usize]);
+Diff in /tmp/opencode/console-capacity-baseline-20270101/rust/arch/x86/kernel/kernel-x86-64/src/main.rs:8321:
+             reserved_ptr as *mut percpu::PcpuChunk,
+             -1,
+         );
+-        first_state.nr_empty_pop_pages = (*(first_ptr as *mut percpu::PcpuChunk))
+-            .nr_empty_pop_pages;
++        first_state.nr_empty_pop_pages =
++            (*(first_ptr as *mut percpu::PcpuChunk)).nr_empty_pop_pages;
+     }
+     first_state.global_empty_pages = global_empty_pages;
+     first_state.nr_populated = first_state

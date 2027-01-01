@@ -106,5 +106,6 @@ The mixed `ttynull`/`ttyS` predicate now accepts both orders.  Image
 `858d9106…` passes debug and release jobs `c9ca1eb4233b` and `61a42b1b0e6e`
 with 2,664 tests each, and Q35 matrix job `b0570c41d625` with 20/20 `DIFF-PASS`
 results and every boot on attempt 1; see `final-matrix/`.  The separate early
-screen-clear tail boundary, registry capacity, exact MMIO behavior, and live SMP
-remain open.
+screen-clear tail boundary, registered-list capacity, exact MMIO behavior, and live SMP
+remain open. Command-line capacity overflow/duplicate controls are verified on image
+`a17cfc0b…` in `docs/evidence/smp-locking/console-capacity-20270101/`.

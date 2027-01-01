@@ -9056,8 +9056,12 @@ fn mb25_console_announce(zp: usize) {
                 continue;
             };
             saw_console = true;
-            if printk::console::console_setup(reg, value, true).is_err() {
-                panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
+            if let Err(err) = printk::console::console_setup(reg, value, true) {
+                // C's console_setup ignores __add_preferred_console's
+                // -E2BIG return; other model/identity errors stay loud.
+                if err != printk::console::ConsoleErr::TooManyConsoles {
+                    panic_model_console_desc(mode, cols, ega_bx, lines, isvga, None);
+                }
             }
         }
         if !saw_console || reg.n_cmdline == 0 || reg.preferred_console < 0 {
