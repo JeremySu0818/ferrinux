@@ -1,0 +1,23 @@
+{
+  "id": "b192da85da49",
+  "state": "passed",
+  "started": 1798798196.0048091,
+  "head": "2bb9a904e4933a57014a7ae11b1c605c0a0ae98b",
+  "snapshot": "live",
+  "why": "run the full release workspace for the staged timekeeping conversion fix",
+  "work": "review conversion callers and prepare payload verification while tests run",
+  "resume": "inspect raw counts and build the payload image",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/timespec-conversion-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1633373,
+  "exit": 0,
+  "ended": 1798798201.5723975,
+  "delivered_at": 1798798201.8931036
+}

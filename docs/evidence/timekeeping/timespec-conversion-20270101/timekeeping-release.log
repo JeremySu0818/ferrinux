@@ -1,0 +1,30 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/timekeeping_tests.rs (target/release/deps/timekeeping_tests-eeb8ba47999b3352)
+
+running 17 tests
+test apply_adjustment_arms_and_overflow_bail ... ok
+test jiffies_clock_boot_constants ... ok
+test logarithmic_shift_clamp_and_multiinterval_accumulation ... ok
+test clocksource_delta_and_cycles_to_ns_arms ... ok
+test accumulate_secs_rolls_and_skip_second_overflow ... ok
+test ntp_drain_legs ... ok
+test fast_latches_publish_with_the_shadow ... ok
+test clock_swap_forwards_and_rebases ... ok
+test readers_consistency_after_sequence ... ok
+test ntp_boot_subset_state_machine ... ok
+test ntp_leap_state_machine_full_cycle ... ok
+test timekeeping_adjust_slow_arm_underflow_and_warn_legs ... ok
+test timekeeping_init_validation_arms ... ok
+test timespec_conversion_saturates_at_ktime_limits ... ok
+test logarithmic_accumulation_noop_and_ntp_error_legs ... ok
+test tick_sequence_is_exact_on_the_jiffies_clock ... ok
+test suspended_core_is_honest_no_op ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests timekeeping
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

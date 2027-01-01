@@ -1,0 +1,23 @@
+{
+  "id": "4e8260be90a3",
+  "state": "passed",
+  "started": 1798798264.4971943,
+  "head": "2bb9a904e4933a57014a7ae11b1c605c0a0ae98b",
+  "snapshot": "live",
+  "why": "run the fresh full Q35 matrix on the verified conversion image",
+  "work": "review the conversion boundary and preserve all matrix attempts",
+  "resume": "require 20 of 20 checks and complete the staged review",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh timespec-conversion-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/timespec-conversion-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1640270,
+  "exit": 0,
+  "ended": 1798798280.9921227,
+  "delivered_at": 1798798281.1740575
+}

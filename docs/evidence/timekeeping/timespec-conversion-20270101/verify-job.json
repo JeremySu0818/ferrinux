@@ -1,0 +1,18 @@
+{
+  "id": "6669f1c3d325",
+  "state": "passed",
+  "started": 1798798254.2252111,
+  "head": "2bb9a904e4933a57014a7ae11b1c605c0a0ae98b",
+  "snapshot": "live",
+  "why": "verify the exact timekeeping conversion payload image",
+  "work": "preserve the verified image identity before the Q35 matrix",
+  "resume": "run the fresh 20-check Q35 matrix",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/timespec-conversion-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798798254.23743
+}

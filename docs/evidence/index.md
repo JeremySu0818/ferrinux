@@ -397,6 +397,7 @@ Search by unit or label. Each link opens the unit notes or the artifact director
 - [thermal-zone](thermal-zone/README.md)
 - [throttle-init](throttle-init/README.md)
 - [throttling](throttling/README.md)
+- [timekeeping](timekeeping/)
 - [timer-wheel](timer-wheel/README.md)
 - [timerfd-fd-rollback-20261230](timerfd-fd-rollback-20261230/README.md)
 - [tpc](tpc/README.md)

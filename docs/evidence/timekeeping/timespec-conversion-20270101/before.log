@@ -1,0 +1,24 @@
+   Compiling timekeeping v0.0.0 (/home/jeremy/ferrinux/rust/kernel/time/timekeeping)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/timekeeping_tests.rs (target/debug/deps/timekeeping_tests-473bd20df4492cd5)
+
+running 1 test
+test timespec_conversion_saturates_at_ktime_limits ... FAILED
+
+failures:
+
+---- timespec_conversion_saturates_at_ktime_limits stdout ----
+
+thread 'timespec_conversion_saturates_at_ktime_limits' (1625438) panicked at kernel/time/timekeeping/tests/timekeeping_tests.rs:701:5:
+assertion `left == right` failed
+  left: -9223372036709551616
+ right: 9223372036854775807
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    timespec_conversion_saturates_at_ktime_limits
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p timekeeping --test timekeeping_tests`

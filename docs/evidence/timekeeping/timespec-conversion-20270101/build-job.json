@@ -1,0 +1,23 @@
+{
+  "id": "f06dc65592b1",
+  "state": "passed",
+  "started": 1798798220.0072482,
+  "head": "2bb9a904e4933a57014a7ae11b1c605c0a0ae98b",
+  "snapshot": "live",
+  "why": "build and record the payload with the staged timekeeping conversion fix",
+  "work": "review the clock_nanosleep reference path while the payload build runs",
+  "resume": "verify the exact image and run the fresh Q35 matrix",
+  "command": "cargo run --locked -p xtask -- build --milestone timespec-conversion-20270101 --record build-record-timespec-conversion-20270101.json",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/timespec-conversion-20270101/build.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1638016,
+  "exit": 0,
+  "ended": 1798798238.486019,
+  "delivered_at": 1798798238.6343632
+}

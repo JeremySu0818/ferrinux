@@ -693,3 +693,34 @@ fn suspended_core_is_honest_no_op() {
     let _ = update_wall_time(&mut tkd, &mut ntp, 100);
     assert_eq!(tkd.timekeeper.tkr_mono.cycle_last, 0); // untouched
 }
+
+#[test]
+fn timespec_conversion_saturates_at_ktime_limits() {
+    let sec_max = i64::MAX / 1_000_000_000;
+    let sec_min = i64::MIN / 1_000_000_000;
+    assert_eq!(
+        timespec64_to_ns(&Timespec64 {
+            sec: sec_max + 1,
+            nsec: 0,
+        }),
+        i64::MAX
+    );
+    assert_eq!(
+        timespec64_to_ns(&Timespec64 {
+            sec: sec_min - 1,
+            nsec: 0,
+        }),
+        i64::MIN
+    );
+    assert_eq!(
+        timespec64_to_ktime(Timespec64 {
+            sec: i64::MAX,
+            nsec: 999_999_999,
+        }),
+        i64::MAX
+    );
+    assert_eq!(
+        timespec64_to_ns(&Timespec64 { sec: 1, nsec: 1 }),
+        1_000_000_001
+    );
+}

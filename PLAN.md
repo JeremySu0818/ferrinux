@@ -45,6 +45,12 @@ busy-poll, route-cache, CRNG, allocator/RCU/IRQ/online/SMP, socket/sysfs,
 kobject lifetime/names, and initramfs general VFS, decompression, and full
 no-init/root mount gates remain open.
 
+The next bounded timekeeping syscall unit is `clock_nanosleep` (syscall 230):
+the current Rust image returns `-ENOSYS`, while the pinned reference accepts a
+relative `CLOCK_MONOTONIC` request. Reproduce the validation/error order and
+relative/absolute behavior with matched disposable probes before changing the
+dispatch and live sleep path; keep the general scheduler and `smp` gates open.
+
 ## Dependency closure
 
 After prerequisite changes, check the [register](docs/inventory/dependency-tracking.md)

@@ -84,6 +84,11 @@ pub const NSEC_PER_SEC: u64 = 1_000_000_000;
 /// `NSEC_PER_MSEC`.
 pub const NSEC_PER_MSEC: u64 = 1_000_000;
 
+const KTIME_MAX: i64 = i64::MAX;
+const KTIME_MIN: i64 = i64::MIN;
+const KTIME_SEC_MAX: i64 = KTIME_MAX / NSEC_PER_SEC as i64;
+const KTIME_SEC_MIN: i64 = KTIME_MIN / NSEC_PER_SEC as i64;
+
 /// `TK_CLEAR_NTP` (timekeeping.c:32).
 pub const TK_CLEAR_NTP: u32 = 1 << 0;
 /// `TK_CLOCK_WAS_SET` (timekeeping.c:33).
@@ -145,6 +150,12 @@ pub fn set_normalized_timespec64(sec: i64, nsec: i64) -> Timespec64 {
 /// NSEC_PER_SEC + ts.tv_nsec`).
 #[must_use]
 pub const fn timespec64_to_ns(ts: &Timespec64) -> i64 {
+    if ts.sec >= KTIME_SEC_MAX {
+        return KTIME_MAX;
+    }
+    if ts.sec <= KTIME_SEC_MIN {
+        return KTIME_MIN;
+    }
     ts.sec
         .wrapping_mul(NSEC_PER_SEC as i64)
         .wrapping_add(ts.nsec)
@@ -166,7 +177,12 @@ pub fn ktime_to_timespec64(kt: Ktime) -> Timespec64 {
 /// `timespec64_to_ktime` (include/linux/ktime.h).
 #[must_use]
 pub const fn timespec64_to_ktime(ts: Timespec64) -> Ktime {
-    timespec64_to_ns(&ts)
+    if ts.sec >= KTIME_SEC_MAX {
+        return KTIME_MAX;
+    }
+    ts.sec
+        .wrapping_mul(NSEC_PER_SEC as i64)
+        .wrapping_add(ts.nsec)
 }
 
 /// `timespec64_compare` (include/linux/time.h: -1/0/1).
