@@ -1,0 +1,3 @@
+d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d  dist/ferrinux-mb1-x86_64.bin
+e96cbf5e7a914886e93a39acac52f3eab3c721f0c2040d2faeb50e5c9a72491c  rust/target/x86_64-unknown-none/release/ferrinux-x86-64
+514c8a4684421010a954de90b564cb1cc3db2761eac8abf0f29b9fc70732c7c0  build/payload.bin

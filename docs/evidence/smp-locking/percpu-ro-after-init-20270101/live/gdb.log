@@ -1,0 +1,22 @@
+The target architecture is set to "i386:x86-64".
+0x000000000000fff0 in ?? ()
+Hardware assisted breakpoint 1 at 0x1000353
+
+Thread 1 hit Breakpoint 1, 0x0000000001000353 in reload_cr3 ()
+AT_RELOAD pc=0x1000353 cr3=0x13d7000 offsets=0x11ac4f8
+0x11ac4f8 <__per_cpu_offset>:	0x000000007c947000	0x000000007c9c7000
+0x11ac508 <__per_cpu_offset+16>:	0x000000007ca47000	0x000000007cac7000
+0x11ac518 <__per_cpu_offset+32>:	0x0000000000000000	0x0000000000000000
+0x11ac528 <__per_cpu_offset+48>:	0x0000000000000000	0x0000000000000000
+0x000000000100c51e in ferrinux_x86_64::mark_readonly ()
+AFTER_MARK pc=0x100c51e cr3=0x13d7000 offsets=0x11ac4f8
+0x11ac4f8 <__per_cpu_offset>:	0x000000007c947000	0x000000007c9c7000
+0x11ac508 <__per_cpu_offset+16>:	0x000000007ca47000	0x000000007cac7000
+0x11ac518 <__per_cpu_offset+32>:	0x0000000000000000	0x0000000000000000
+0x11ac528 <__per_cpu_offset+48>:	0x0000000000000000	0x0000000000000000
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+WALK pml4e=0x13d6027 pdpt=0x13d6000 pdpte=0x1bd027 pd=0x1bd000 pd_index=0x8 pde=0x13d2023 pt=0x13d2000 pt_index=0x1ac pte=0x80000000011ac001
+PTE present=0x1 rw=0 nx=0x1 ps=0
+DATA_CONTROL page=0x11ad000 pte=0x80000000011ad003 rw=0x1
+[Inferior 1 (process 1) detached]

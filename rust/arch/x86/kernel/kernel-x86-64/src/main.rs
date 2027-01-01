@@ -4915,8 +4915,10 @@ static MB18F_PREEMPT_COUNT: u64 = INIT_PREEMPT_COUNT;
 #[link_section = ".data..percpu"]
 static MB18F_CPU_NUMBER: u32 = 0;
 
-// setup_percpu.c:32 defines the architecture's per-CPU access array.  It is
-// ordinary BSS, not another per-CPU template; per_cpu_ptr() consumes it.
+// setup_percpu.c:32 defines the architecture's per-CPU access array in
+// .data..ro_after_init.  It remains writable during initialization and is
+// protected by mark_readonly after the init boundary, like the pinned object.
+#[link_section = ".data..ro_after_init"]
 #[export_name = "__per_cpu_offset"]
 static mut MB18F_PER_CPU_OFFSET: [u64; F16D3_NR_CPUS] = [0; F16D3_NR_CPUS];
 

@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running tests/mm_cells.rs (target/debug/deps/mm_cells-4f23c86f3340a50c)
+
+running 14 tests
+test access_ok_checks_user_limit_and_overflow_without_mapping ... ok
+test check_w_x_counts_only_rw_without_nx ... ok
+test mark_rodata_ro_excludes_working_pages_from_nx ... ok
+test mark_rodata_ro_protects_and_counts ... ok
+test mark_rodata_ro_preserves_rw_nx_below_text_start ... ok
+test nx_remaining_huge_pages_marks_only_present_huge_entries ... ok
+test free_init_pages_range_aligns_and_empties ... ok
+test published_alias_shares_only_validated_pages_and_preserves_nx ... ok
+test split_count_covers_image_pmds ... ok
+test split_converts_huge_to_4k ... ok
+test sparse_user_pages_follow_leaf_permissions_and_replacement ... ok
+test split_drops_accessed_dirty_bits ... ok
+test rollback_frees_only_private_frames_at_each_allocation_failure ... ok
+test init_user_copy_stays_inside_one_mapped_pmd ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests arch_x86_mm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

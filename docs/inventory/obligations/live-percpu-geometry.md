@@ -14,12 +14,15 @@ and `geometry-rust/`.
 
 The production sizing path is `mb18f3_percpu_setup` in
 `rust/arch/x86/kernel/kernel-x86-64/src/main.rs`: it derives `static_size` from
-the payload's own `__per_cpu_start`/`__per_cpu_end` section. The current
-`1732264b…` symbols are `0x1288000` and `0x1288090` (144 bytes); nearby comments still say 80 bytes,
-a documentation conflict to correct in the per-CPU unit. The reference's
-corresponding section is 176,920 bytes. The `percpu` crate's `build_alloc_info`
-tests already derive the reference's 53-page result when supplied that extent;
-they do not justify substituting it into the smaller payload.
+the payload's own `__per_cpu_start`/`__per_cpu_end` section. For candidate
+`d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`, the symbols
+are `0x12b9000` and `0x12b90b0` (176 bytes), with seven templates; older 80/144-byte
+comments are stale and must not drive geometry. The reference section is 176,920
+bytes with 310 symbols. The raw inventories are in
+`docs/evidence/smp-locking/percpu-ro-after-init-20270101/build/`.
+The `percpu` crate's `build_alloc_info` tests derive the reference's 53-page
+result only when supplied that extent; they do not justify substituting it into
+the smaller payload or copying/padding the reference variable set.
 
 A partial first-chunk setup producer is implemented in
 `rust/mm/percpu/src/chunk.rs` and called by `mb18f3_percpu_setup`: it allocates
@@ -51,8 +54,13 @@ dynamic per-CPU activity that Rust does not yet consume. Do not hard-code
 176,920, copy the reference reservation list, synthesize a dynamic allocation,
 or substitute NPROC values. New-chunk/population paths and their exact upstream
 diagnostics remain unverified, and the recorded SMP/RCU/IRQ gates remain separate
-open work. The separate `__per_cpu_offset` BSS array is published in per-CPU
-order; its `__ro_after_init` page protection remains open. Evidence:
+open work. The separate `__per_cpu_offset` array is now published in per-CPU
+order in `.data..ro_after_init`; candidate `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`
+has a measured RW=0 array-page PTE after `mark_readonly`. This bounded layout
+and protection observation is in
+`docs/evidence/smp-locking/percpu-ro-after-init-20270101/`; it does not close
+the full variable set, new-chunk/population, NPROC, or live SMP gates. Earlier
+first-chunk evidence remains in
 `docs/evidence/smp-locking/percpu-first-chunk-20270101/` and
 `docs/evidence/smp-locking/percpu-dynamic-20270101/`.
 
@@ -80,3 +88,20 @@ read path. Image `7807aea0…` passes debug/release jobs `8923a04338a7` and
 `docs/evidence/smp-locking/cpu-number-20270101/`. The invalid-number probe
 verifies that AP entry consumes the published value and retains its fail-loud
 boundary.
+
+## Next caller-driven inventory (not an implementation claim)
+
+The corrected symbol inventory identifies real work rather than a byte-count
+target. `current_task` still needs a real per-task/per-CPU identity and
+migration/RCU owner; the task crate's current static/init model does not provide
+that storage. `irq_stack_backing_store`, `cpu_tss_rw`, `exception_stacks`, and
+`entry_stack_storage` need actual per-CPU stack/TSS producers and live IRQ/AP
+entry callers; the earlier GDT/IOPERM correction does not populate them.
+`deferred_percpu_work` and `slub_flush` are currently modeled in `SlubState`
+parallel arrays, not in the payload's per-CPU section; migrating them requires
+dynamic per-CPU ownership and real SMP/flush callers. `this_cpu_off` remains a
+separate abandoned candidate because no live `raw_cpu_ptr` caller justifies it.
+The next increment must select one such caller and implement its storage,
+allocation, initialization, and failure behavior through that caller, with a
+reference/Rust differential. Copying or padding the reference section is not an
+acceptable substitute.

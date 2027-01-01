@@ -1,0 +1,27 @@
+Clippy target comparison (2027-01-01)
+=====================================
+Command: cd rust && cargo clippy --locked -p kernel-x86-64 --all-targets --target x86_64-unknown-none
+Current raw log: build/clippy-target-current.log
+Exit: 101 (the existing denied clippy::redundant_comparisons diagnostic)
+Current diagnostic signatures: 86 (31 payload warnings plus dependency warnings/errors)
+Comparison to docs/evidence/smp-locking/console-capacity-20270101/build/clippy.log:
+  normalized signature multiset missing=0 extra=0
+Comparison to docs/evidence/smp-locking/console-capacity-20270101/build/clippy-baseline.log:
+  normalized signature multiset missing=0 extra=0
+Normalization removed source line/column numbers and checkout path prefixes; diagnostic text and locations were otherwise retained.
+The current error is: left-hand side of `&&` operator has no effect (redundant_comparisons).
+
+Formatting comparison
+=====================
+Command: cd rust && cargo fmt --check -p kernel-x86-64
+Current raw log: build/fmt-current.log
+Exit: 1
+Current hunks: 5
+After normalizing checkout paths and source line numbers, the output matches docs/evidence/smp-locking/console-capacity-20270101/build/fmt-baseline.log exactly: normalized_fmt_match=True.
+These are pre-existing hunks; no formatting cleanup was applied.
+
+Host-target control
+===================
+Command: cd rust && cargo clippy --locked -p kernel-x86-64 --all-targets
+Raw log: build/clippy-host-current.log
+Exit: 101 with the host no_std unwinding-panic error. This is not the x86_64-unknown-none payload diagnostic set and is not used for the target baseline claim.

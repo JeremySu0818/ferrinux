@@ -1,0 +1,23 @@
+{
+  "id": "f182c676fbdd",
+  "state": "failed",
+  "started": 1798778036.1717753,
+  "head": "470503026ec6b8973039e82ecd52f2bb21f6c1db",
+  "snapshot": "live",
+  "why": "Run the full 20-check Q35 matrix for the frozen __ro_after_init percpu candidate",
+  "work": "Compare Clippy diagnostics with the committed-HEAD baseline and prepare evidence while the matrix runs",
+  "resume": "Inspect every matrix comparison and boot attempt, preserve failures, then update evidence and commit locally if all gates pass",
+  "command": "env TMPDIR=/tmp/opencode/percpu-ro-after-init-20270101/matrix-tmp FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/percpu-ro-after-init-20270101/matrix-qemu-logs bash tools/tests/run_matrix.sh percpu-ro-after-init-20270101 /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin",
+  "log": "/tmp/opencode/percpu-ro-after-init-20270101/jobs/matrix-wrapper.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d323eb550ffexVnwUYZDfaQQwi"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1373651,
+  "exit": 1,
+  "ended": 1798778229.9915836,
+  "delivered_at": 1798778230.2194636
+}

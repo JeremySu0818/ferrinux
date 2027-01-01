@@ -1,0 +1,12 @@
+0000000001000000 T ferrinux_text_start
+000000000117fb30 T ferrinux_text_end
+000000000117fcc0 R ferrinux_rodata_start
+00000000011ac4f8 0000000000000200 D __per_cpu_offset
+00000000011ac700 D ferrinux_data_start
+00000000011ac700 D ferrinux_rodata_end
+00000000012b85c0 D ferrinux_data_end
+00000000012b9000 D __per_cpu_start
+00000000012b90b0 D __per_cpu_end
+00000000012c0000 B ferrinux_bss_start
+0000000001510e10 B ferrinux_bss_end
+0000000001510e10 B ferrinux_image_end

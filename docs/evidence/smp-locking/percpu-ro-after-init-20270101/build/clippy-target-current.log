@@ -1,0 +1,470 @@
+warning: the loop variable `l` is only used to index `counts`
+   --> lib/decompress/src/inflate.rs:165:18
+    |
+165 |         for l in 1..=15 {
+    |                  ^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+    |
+165 -         for l in 1..=15 {
+165 +         for <item> in counts.iter().skip(1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:214:14
+    |
+214 |     for i in 0..=143 {
+    |              ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+214 -     for i in 0..=143 {
+214 +     for <item> in l.iter_mut().take(143 + 1) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:217:14
+    |
+217 |     for i in 144..=255 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+217 -     for i in 144..=255 {
+217 +     for <item> in l.iter_mut().take(255 + 1).skip(144) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:220:14
+    |
+220 |     for i in 256..=279 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+220 -     for i in 256..=279 {
+220 +     for <item> in l.iter_mut().take(279 + 1).skip(256) {
+    |
+
+warning: the loop variable `i` is only used to index `l`
+   --> lib/decompress/src/inflate.rs:223:14
+    |
+223 |     for i in 280..=287 {
+    |              ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+    |
+223 -     for i in 280..=287 {
+223 +     for <item> in l.iter_mut().skip(280) {
+    |
+
+warning: manual `!RangeInclusive::contains` implementation
+   --> lib/decompress/src/inflate.rs:304:12
+    |
+304 |         if sym < 257 || sym > 285 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(257..=285).contains(&sym)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+    = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: the variable `src` is used as a loop counter
+   --> lib/decompress/src/inflate.rs:331:9
+    |
+331 |         for _ in 0..length {
+    |         ^^^^^^^^^^^^^^^^^^ help: consider using: `for src in (*written - dist_val..).take(length)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#explicit_counter_loop
+    = note: `#[warn(clippy::explicit_counter_loop)]` on by default
+
+warning: `decompress-gz` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p decompress-gz -- ` to apply 1 suggestion)
+warning: the loop variable `i` is used to index `bp`
+   --> arch/x86/kernel/bootparam/src/lib.rs:135:14
+    |
+135 |     for i in 0..BOOT_PARAMS_SIZE {
+    |              ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+135 -     for i in 0..BOOT_PARAMS_SIZE {
+135 +     for (i, <item>) in bp.iter_mut().enumerate().take(BOOT_PARAMS_SIZE) {
+    |
+
+warning: `bootparam` (lib) generated 1 warning
+    Checking kernel-x86-64 v0.0.0 (/home/jeremy/ferrinux/rust/arch/x86/kernel/kernel-x86-64)
+warning: avoid using `.att_syntax`, prefer using `options(att_syntax)` instead
+   --> arch/x86/kernel/kernel-x86-64/src/main.rs:107:17
+    |
+107 | # Syntax note: `.att_syntax` is REQUIRED here — see the crate header. Under
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(bad_asm_style)]` on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:32962:26
+      |
+32962 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                          ^^^^^^^-----------------------------------------------------------------
+      |                          |      |
+      |                          |      any code following this expression is unreachable
+      |                          unreachable expression
+      |
+      = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:41055:5
+      |
+41053 |     run_init();
+      |     ---------- any code following this expression is unreachable
+41054 |     // Unreachable: run_init diverges into user mode.
+41055 |     halt_forever()
+      |     ^^^^^^^^^^^^^^ unreachable expression
+
+warning: function `get_gdtr` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43509:8
+      |
+43509 |     fn get_gdtr(out: *mut u8);
+      |        ^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `flush_tlb_one` is never used
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43511:8
+      |
+43511 |     fn flush_tlb_one(addr: u64);
+      |        ^^^^^^^^^^^^^
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:1863:33
+     |
+1863 |     if exec::eval_method_invoke(&method, &mut args, ns, &mut ops).is_err() {
+     |                                 ^^^^^^^ help: change this to: `method`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: the loop variable `irq` is used to index `mapped`
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:3992:16
+     |
+3992 |     for irq in 0..16usize {
+     |                ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+     = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+     |
+3992 -     for irq in 0..16usize {
+3992 +     for (irq, <item>) in mapped.iter().enumerate() {
+     |
+
+warning: this operation has no effect
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:4138:14
+     |
+4138 |         outb(COM1 + 0, 0x01); // divisor low 1 => 115200 baud
+     |              ^^^^^^^^ help: consider reducing it to: `COM1`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#identity_op
+     = note: `#[warn(clippy::identity_op)]` on by default
+
+warning: doc list item without indentation
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:5257:9
+     |
+5257 |     /// including the prefix; wider values emit all their digits — the same
+     |         ^
+     |
+     = help: if this is supposed to be its own paragraph, add a blank line
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_lazy_continuation
+     = note: `#[warn(clippy::doc_lazy_continuation)]` on by default
+help: indent this line
+     |
+5257 |     ///   including the prefix; wider values emit all their digits — the same
+     |         ++
+
+warning: doc list item without indentation
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:5258:9
+     |
+5258 |     /// minimum-width semantics as hash010llx above).
+     |         ^
+     |
+     = help: if this is supposed to be its own paragraph, add a blank line
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_lazy_continuation
+help: indent this line
+     |
+5258 |     ///   minimum-width semantics as hash010llx above).
+     |         ++
+
+warning: manual `!RangeInclusive::contains` implementation
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:6366:12
+     |
+6366 |         if bios_start < 0x20000 || bios_start > 0x9f000 {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(0x20000..=0x9f000).contains(&bios_start)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+     = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: manual `!RangeInclusive::contains` implementation
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:6464:12
+     |
+6464 |         if bios_start < 0x20000 || bios_start > 0x9f000 {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(0x20000..=0x9f000).contains(&bios_start)`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+
+warning: the loop variable `i` is only used to index `table`
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:6571:14
+     |
+6571 |     for i in 0..nr {
+     |              ^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator
+     |
+6571 -     for i in 0..nr {
+6571 +     for <item> in table.iter().take(nr) {
+     |
+
+warning: the loop variable `i` is used to index `zone_movable_pfn`
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:7062:14
+     |
+7062 |     for i in 0..MB9_MAX_NUMNODES {
+     |              ^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+     |
+7062 -     for i in 0..MB9_MAX_NUMNODES {
+7062 +     for (i, <item>) in zone_movable_pfn.iter().enumerate().take(MB9_MAX_NUMNODES) {
+     |
+
+warning: manually filling a slice
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:10150:9
+      |
+10150 | /         for word in &mut st.phys_cpu_present_map {
+10151 | |             *word = 0;
+10152 | |         }
+      | |_________^ help: try: `&mut st.phys_cpu_present_map.fill(0);`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_slice_fill
+      = note: `#[warn(clippy::manual_slice_fill)]` on by default
+
+warning: manually filling a slice
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:14307:5
+      |
+14307 | /     for word in &mut st.phys_cpu_present_map {
+14308 | |         *word = 0;
+14309 | |     }
+      | |_____^ help: try: `&mut st.phys_cpu_present_map.fill(0);`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_slice_fill
+
+warning: manual implementation of `.is_multiple_of()`
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:22959:12
+      |
+22959 |         || size % pci::irq::PIRQ_SLOT_LEN != 0
+      |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!size.is_multiple_of(pci::irq::PIRQ_SLOT_LEN)`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+      = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:23167:41
+      |
+23167 |     let raw = exec::eval_method_package(&method, &mut [], ns, &mut ops).map_err(|_| ())?;
+      |                                         ^^^^^^^ help: change this to: `method`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrow
+
+warning: this `if` can be collapsed into the outer `match`
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:27325:17
+      |
+27325 | /                 if !pic_mode {
+27326 | |                     // ACPI_MADT_TYPE_INTERRUPT_OVERRIDE: source_irq@+2,
+27327 | |                     // global_irq@+4, inti_flags@+8.
+27328 | |                     if ln < 10 {
+...     |
+27350 | |                     novr += 1;
+27351 | |                 }
+      | |_________________^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_match
+      = note: `#[warn(clippy::collapsible_match)]` on by default
+help: collapse nested if block
+      |
+27324 ~             2
+27325 ~                 if !pic_mode => {
+27326 |                     // ACPI_MADT_TYPE_INTERRUPT_OVERRIDE: source_irq@+2,
+  ...
+27350 |                     novr += 1;
+27351 ~                 }
+      |
+
+warning: try not to call a closure in the expression where it is declared
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:32545:18
+      |
+32545 |       let result = (|| -> AcpiResult<u64> {
+      |  __________________^
+32546 | |         let evaluated = exec::eval_method_with(entry, args, ns, &mut regs, &mut out);
+32547 | |         acpi_parse::hotplug_sta_value(evaluated, &out)
+32548 | |     })();
+      | |________^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#redundant_closure_call
+      = note: `#[warn(clippy::redundant_closure_call)]` on by default
+help: try doing something like
+      |
+32545 ~     let result = {
+32546 +         let evaluated = exec::eval_method_with(entry, args, ns, &mut regs, &mut out);
+32547 +         acpi_parse::hotplug_sta_value(evaluated, &out)
+32548 ~     };
+      |
+
+warning: call to `std::mem::drop` with a value that does not implement `Drop`. Dropping such a type only extends its contained lifetimes
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:32888:9
+      |
+32888 |         drop(regs);
+      |         ^^^^^^^^^^
+      |
+note: argument has type `F13GpeRegions`
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:32888:14
+      |
+32888 |         drop(regs);
+      |              ^^^^
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#drop_non_drop
+      = note: `#[warn(clippy::drop_non_drop)]` on by default
+
+warning: sub-expression diverges
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:32962:33
+      |
+32962 |                     _ => return panic_model_f13_acpi_events(b"sci-fixed-dispatch", u64::from(ev)),
+      |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#diverging_sub_expression
+      = note: `#[warn(clippy::diverging_sub_expression)]` on by default
+
+warning: redundant closure
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:34712:59
+      |
+34712 |         irq_core::manage::setup_irq_first_action(desc, 0, |d| f7b_legacy_domain_activate(d));
+      |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `f7b_legacy_domain_activate`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#redundant_closure
+      = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: casting to the same type is unnecessary (`i32` -> `i32`)
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:39134:17
+      |
+39134 |         return -(kernel_syscall::EINVAL as i32);
+      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `kernel_syscall::EINVAL`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_cast
+      = note: `#[warn(clippy::unnecessary_cast)]` on by default
+
+warning: returning the result of a `let` binding from a block
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:39222:5
+      |
+39215 | /     let ifindex = match netlinks
+39216 | |         .devices
+39217 | |         .register_ethernet(&mac, net_core::rtnetlink::ETH_MTU)
+...     |
+39220 | |         Err(error) => panic_model_net(b"ethernet-register", u64::from(error.unsigned_abs())),
+39221 | |     };
+      | |______- unnecessary `let` binding
+39222 |       ifindex
+      |       ^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#let_and_return
+      = note: `#[warn(clippy::let_and_return)]` on by default
+help: return the expression directly
+      |
+39215 ~     
+39216 ~     match netlinks
+39217 +         .devices
+39218 +         .register_ethernet(&mac, net_core::rtnetlink::ETH_MTU)
+39219 +     {
+39220 +         Ok(ifindex) => ifindex,
+39221 +         Err(error) => panic_model_net(b"ethernet-register", u64::from(error.unsigned_abs())),
+39222 +     }
+      |
+
+warning: manual `!Range::contains` implementation
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42827:23
+      |
+42827 |         if sec < 0 || nsec < 0 || nsec >= 1_000_000_000 {
+      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(0..1_000_000_000).contains(&nsec)`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_range_contains
+
+warning: manually reimplementing `div_ceil`
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:42831:25
+      |
+42831 |         let mut ticks = (total_ns * clocksource::CONFIG_HZ as u128 + 999_999_999) / 1_000_000_000;
+      |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.div_ceil()`: `(total_ns * clocksource::CONFIG_HZ as u128).div_ceil(1_000_000_000)`
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_div_ceil
+      = note: `#[warn(clippy::manual_div_ceil)]` on by default
+
+error: left-hand side of `&&` operator has no effect
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43012:16
+      |
+43012 |             || (hdr.controllen > 36 && hdr.controllen >= net_core::netlink::SYSCTL_OPTMEM_MAX)
+      |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+note: `if `hdr.controllen >= net_core::netlink::SYSCTL_OPTMEM_MAX` evaluates to true, hdr.controllen > 36` will always evaluate to true as well
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43012:17
+      |
+43012 |             || (hdr.controllen > 36 && hdr.controllen >= net_core::netlink::SYSCTL_OPTMEM_MAX)
+      |                 ^^^^^^^^^^^^^^^^^^^^^^^
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#redundant_comparisons
+      = note: `#[deny(clippy::redundant_comparisons)]` on by default
+
+warning: unsafe function's docs are missing a `# Safety` section
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43480:1
+      |
+43480 | pub unsafe extern "C" fn gp_entry(regs: *mut [u64; 21], error_code: u64) {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#missing_safety_doc
+      = note: `#[warn(clippy::missing_safety_doc)]` on by default
+
+warning: creating a shared reference to mutable static
+    --> arch/x86/kernel/kernel-x86-64/src/main.rs:3577:17
+     |
+3577 |         if *n < F7C_WHEEL_FIRED.len() {
+     |                 ^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+     |
+     = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+     = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+     = note: `#[warn(static_mut_refs)]` (part of `#[warn(rust_2024_compatibility)]`) on by default
+
+warning: direct cast of function item into an integer
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:43983:38
+      |
+43983 |     wrmsr(0xc000_0082, syscall_entry as usize as u64);
+      |                                      ^^^^^^^^
+      |
+      = note: `#[warn(function_casts_as_integer)]` on by default
+help: first cast to a pointer `as *const ()`
+      |
+43983 |     wrmsr(0xc000_0082, syscall_entry as *const () as usize as u64);
+      |                                      ++++++++++++
+
+warning: creating a shared reference to mutable static
+     --> arch/x86/kernel/kernel-x86-64/src/main.rs:44200:56
+      |
+44200 |     let archive = unsafe { core::slice::from_raw_parts(INITRAMFS_CPIO.as_ptr(), cpio_len) };
+      |                                                        ^^^^^^^^^^^^^^^^^^^^^^^ shared reference to mutable static
+      |
+      = note: shared references to mutable statics are dangerous; it's undefined behavior if the static is mutated or if a mutable reference is created for it while the shared reference lives
+      = help: use a type that relies on "interior mutability" instead; to read more on this, visit <https://doc.rust-lang.org/reference/interior-mutability.html>
+      = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html>
+
+warning: `kernel-x86-64` (bin "ferrinux-x86-64") generated 31 warnings
+error: could not compile `kernel-x86-64` (bin "ferrinux-x86-64") due to 1 previous error; 31 warnings emitted

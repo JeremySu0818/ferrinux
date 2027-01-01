@@ -1,0 +1,10 @@
+Job: 27d57edcfcb3
+HEAD: 470503026ec6b8973039e82ecd52f2bb21f6c1db
+Snapshot: live
+Image SHA256: d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d
+Staged Rust/tools/tests inputs (unchanged during the job):
+:100644 100644 ada35b993be45f073316c30cb08ac5cfb5cee232 8a0bb830549e4eec3273c6dad26172368ea66dcc M rust/arch/x86/kernel/kernel-x86-64/link.ld
+:100644 100644 ac17cc5ac66f6596697b74b138051eba93ce050d 806ae4a2f20ea5fcb3b3eb944450d6151453f88a M rust/arch/x86/kernel/kernel-x86-64/src/main.rs
+Unstaged Rust/tools/tests changes: none.
+Untracked Rust/tools/tests changes: none.
+Result: exit 0; 20/20 DIFF-PASS; all eight boots reached-model on attempt 1; all logs completed with exit 99 and no model panic.

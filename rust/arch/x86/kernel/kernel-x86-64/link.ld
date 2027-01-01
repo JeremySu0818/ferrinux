@@ -142,6 +142,7 @@ SECTIONS
 	ferrinux_rodata_start = .;
 	.rodata : {
 		*(.rodata .rodata.*)
+		*(.data..ro_after_init)
 		. = ALIGN(16);
 	}
 

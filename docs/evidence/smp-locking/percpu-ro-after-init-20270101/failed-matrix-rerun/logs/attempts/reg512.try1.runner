@@ -1,0 +1,4 @@
+[run_kernel] kernel:    /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin
+[run_kernel] initramfs: /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz
+[run_kernel] log:       /tmp/opencode/percpu-ro-after-init-20270101/matrix-rerun-qemu-logs/mxb-percpu-ro-after-init-20270101-rerun-reg512-20270101T043808Z.log
+[run_kernel] VERDICT: RAN-TO-END (isa-debug-exit)

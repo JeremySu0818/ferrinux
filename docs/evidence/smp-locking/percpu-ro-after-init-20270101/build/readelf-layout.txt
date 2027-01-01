@@ -1,0 +1,5 @@
+  [ 3] .text             PROGBITS        0000000001000360 000480 17f7d0 00  AX  0   0 16
+  [ 7] .rodata           PROGBITS        000000000117fcc0 180cc0 02ca40 00 WAMS  0   0  8
+  [ 8] .data             PROGBITS        00000000011ac700 1ad700 10bec0 00  WA  0   0 16
+  [ 9] .data..percpu     PROGBITS        00000000012b9000 2ba000 0000b0 00  WA  0   0 64
+  [12] .bss              NOBITS          00000000012c0000 2ba0d0 250e10 00  WA  0   0 4096

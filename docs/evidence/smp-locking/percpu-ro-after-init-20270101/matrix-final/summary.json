@@ -1,0 +1,77 @@
+{
+  "attempts": [
+    "reg256 attempts=1 final=reached-model",
+    "flag256 attempts=1 final=reached-model",
+    "reg512 attempts=1 final=reached-model",
+    "flag512 attempts=1 final=reached-model",
+    "reg2048 attempts=1 final=reached-model",
+    "flag2048 attempts=1 final=reached-model",
+    "reg4096 attempts=1 final=reached-model",
+    "flag4096 attempts=1 final=reached-model"
+  ],
+  "counts": {
+    "DIFF-FAIL": 0,
+    "DIFF-PASS": 20,
+    "other": 0
+  },
+  "logs": [
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "flag-2048.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "flag-256.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "flag-4096.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "flag-512.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "reg-2048.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "reg-256.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "reg-4096.log",
+      "panic": false,
+      "qemu_exit": "99"
+    },
+    {
+      "completion": true,
+      "image_sha256_present": true,
+      "log": "reg-512.log",
+      "panic": false,
+      "qemu_exit": "99"
+    }
+  ],
+  "nonpass": [],
+  "reports": 20
+}

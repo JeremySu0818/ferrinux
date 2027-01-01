@@ -1,0 +1,9 @@
+--- qemu_processes (exit 0) ---
+no qemu-system-x86_64 processes
+--- memory (exit 0) ---
+               total        used        free      shared  buff/cache   available
+Mem:            62Gi        50Gi       1.8Gi       5.4Gi        15Gi        11Gi
+Swap:           31Gi       8.1Gi        23Gi
+
+--- load (exit 0) ---
+ 12:42:26 up  8:11,  3 users,  load average: 18.66, 17.10, 15.32

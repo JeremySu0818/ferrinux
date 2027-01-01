@@ -1,0 +1,11 @@
+Job 796cba9d4d20: launch-error
+HEAD: 470503026ec6b8973039e82ecd52f2bb21f6c1db
+Snapshot: live
+Command: python3 tools/tests/context.py --exercise docs/evidence/smp-locking/percpu-ro-after-init-20270101/workspace-debug.log.gz
+Error: [Errno 2] No such file or directory: '/tmp/opencode/percpu-ro-after-init-20270101/jobs/debug-wrapper.log'
+Raw wrapper log: absent (the launcher could not create it).
+Workspace log: absent; no tests ran.
+Staged inputs inspected:
+  rust/arch/x86/kernel/kernel-x86-64/link.ld  ada35b993be45f073316c30cb08ac5cfb5cee232 -> 8a0bb830549e4eec3273c6dad26172368ea66dcc
+  rust/arch/x86/kernel/kernel-x86-64/src/main.rs  ac17cc5ac66f6596697b74b138051eba93ce050d -> 806ae4a2f20ea5fcb3b3eb944450d6151453f88a
+Untracked build record inspected separately: dist/build-record-percpu-ro-after-init-20270101.json.

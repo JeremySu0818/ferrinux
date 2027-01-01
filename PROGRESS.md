@@ -1,29 +1,9 @@
 # Current state
 
 **Incomplete.** Pin `d88db0afbbce4f1e9d73fcd16ec4ed872b6a5bc5`; `smp` is `recheck`, blocking `workers`.
-
-GP/loglevel: `1732264b…` ws/Q35 + quiet pass; SP/trace/core-dump/VMA/calibration/audit open.
-
-NPROC DIFF-FAIL: ref 7881 vs live 8028; geometry open.
-Per-CPU: first area verified; ws/release 2657 each.
-Q35 first-area + reg4096 pass; initial matrix 19/20.
-Final2 matrix 20/20; section/NPROC/SMP open.
-Krealloc `ea36f73a`: Q35 20/20; live gates open.
-Pool: preflights fixed; ws/release 2633; Q35 20/20.
-Early serial/video: Q35 20/20; early-serial-video-20270101.
-Overflow `51974e37…`: FADT reset/restart; workspace/Q35 pass; backtrace/EFI/BIOS open.
-
-TSS `1f777ac6…`: corrected GDT/IOPERM copy, workspace 0af05b21d4bf (2594), Q35 acdda10f939b 20/20. GP/sharing/lockdown/cred_jar/auxv open.
-
-Signal ordering: workspace 781aa038ad46 (2591), Q35 370a19dd3847 20/20. GP entry/core dumps open.
-
-Shared lock: SMP blocked.
-Task RCU `7f57e272…`: active_task_ids, workspace e374a1f4b3ce (2619), Q35 7c3e52b3a3df 20/20.
-Audit `afc7defe..e61fae47` (162), 23 repair commits through `6fcac26b`.
-Interface review routing: 5fb52d65429f (42 tool tests).
-Early loglevel: Q35 pass; loglevel=6 open.
-Console: 2664x2; Q35 20/20; gates open.
-Topology/preempt/cpu: offset-array pass; console Q35 20/20; open.
+Active `percpu-ro-after-init-20270101`: image `d43dd36441e6b138d9130ebd7a8f7fc0675c32723ca20f08793e3e20802fec7d`; debug `6648c74539fd` and actual release `3889de8815e2` each passed 2,664 tests. Live array PTE is RW=0 after `mark_readonly`; array/hot-unplug probes pass. Q35 attempts `f182c676fbdd` (19/20, `reg4096` timeout) and `2b2dad8e4a45` (16/20, `flag512` timeout) failed; focused controls pass. Final Q35 `27d57edcfcb3` passed 20/20 with every boot on attempt 1; implementation is staged pending local commit, with broader gates open.
+NPROC DIFF-FAIL/open (reference 7881; historical Rust 8028-8030; no fresh current-image value). Full per-CPU contents/new chunks/registry storage, SMP/RCU/IRQ/workers/offline/flush, exact warning rendering, non-COM1 readback, and hotplug reinsertion remain open. Other partial gates include GP/loglevel, TSS/GP/sharing/lockdown/cred_jar/auxv, signal/core-dump/VMA/calibration/audit, early loglevel, console MMIO/readback, and Krealloc/pool live behavior.
+Evidence: `docs/evidence/smp-locking/percpu-ro-after-init-20270101/`.
 ```sh
 python3 tools/tests/context.py smp include/linux/local_lock_internal.h:145-203 rust/mm/slub/src/shared.rs:247-287 rust/mm/slub/tests/defer_tests.rs:1305-1346
 ```
