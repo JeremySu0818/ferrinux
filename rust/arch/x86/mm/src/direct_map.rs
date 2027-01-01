@@ -42,6 +42,20 @@ pub const PAGE_KERNEL_LARGE: u64 = PAGE_KERNEL | PTE_PS;
 
 const PTE_PAT_LARGE: u64 = 1 << 12;
 
+/// `protval_4k_2_large` (`arch/x86/include/asm/pgtable_types.h:496-500`):
+/// move the 4 KiB PAT bit (bit 7) to the large-page PAT bit (bit 12).
+#[inline]
+const fn protval_4k_2_large(val: u64) -> u64 {
+    (val & !(PTE_PS | PTE_PAT_LARGE)) | ((val & PTE_PS) << (12 - 7))
+}
+
+/// `protval_large_2_4k` (`arch/x86/include/asm/pgtable_types.h:505-510`):
+/// move the large-page PAT bit (bit 12) to the 4 KiB PAT bit (bit 7).
+#[inline]
+const fn protval_large_2_4k(val: u64) -> u64 {
+    (val & !(PTE_PS | PTE_PAT_LARGE)) | ((val & PTE_PAT_LARGE) >> (12 - 7))
+}
+
 pub const ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
 pub const PFN_MAPPED_CAP: usize = 320;
 
@@ -494,7 +508,7 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
         after_bootmem: bool,
         mapped: &'a mut MappedRanges,
     ) -> Result<Self, MapError> {
-        if root & (PAGE_SIZE - 1) != 0 || page_offset_base & (PMD_SIZE - 1) != 0 {
+        if root & (PAGE_SIZE - 1) != 0 || page_offset_base & (PUD_SIZE - 1) != 0 {
             return Err(MapError::Invalid);
         }
         Ok(Self {
@@ -706,14 +720,15 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
                     continue;
                 }
                 // Split an existing huge PMD into 4 KiB leaves, preserving
-                // its protection bits except for the huge-page bit.
-                new_prot = (old & !PTE_PS) & !ADDR_MASK;
+                // its protection and PAT attributes across the page-size change.
+                new_prot = protval_large_2_4k(old & (!ADDR_MASK | PTE_PAT_LARGE));
             }
             if page_size_mask & PAGE_SIZE_2M != 0 {
+                let large_prot = protval_4k_2_large(new_prot & !ADDR_MASK) | PTE_PS | PTE_PRESENT;
                 self.memory.write(
                     table,
                     i,
-                    (round_down(paddr, PMD_SIZE) & ADDR_MASK) | prot | PTE_PS | PTE_PRESENT,
+                    (round_down(paddr, PMD_SIZE) & ADDR_MASK) | large_prot,
                 );
                 paddr_last = paddr_next;
                 i += 1;
@@ -771,13 +786,16 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
                     paddr = paddr_next;
                     continue;
                 }
-                new_prot = (old & !PTE_PS) & !ADDR_MASK;
+                // Split an existing 1 GiB PUD into lower leaves, carrying
+                // its PAT bit in 4 KiB prot form for phys_pmd_init/phys_pte_init.
+                new_prot = protval_large_2_4k(old & (!ADDR_MASK | PTE_PAT_LARGE));
             }
             if page_size_mask & PAGE_SIZE_1G != 0 {
+                let large_prot = protval_4k_2_large(new_prot & !ADDR_MASK) | PTE_PS | PTE_PRESENT;
                 self.memory.write(
                     table,
                     i,
-                    (round_down(paddr, PUD_SIZE) & ADDR_MASK) | new_prot | PTE_PS | PTE_PRESENT,
+                    (round_down(paddr, PUD_SIZE) & ADDR_MASK) | large_prot,
                 );
                 paddr_last = paddr_next;
                 i += 1;

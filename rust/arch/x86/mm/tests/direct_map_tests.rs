@@ -404,6 +404,93 @@ fn mapping_crosses_pgdir_boundary_with_independent_chains() {
 }
 
 #[test]
+fn direct_map_requires_pud_aligned_page_offset_base() {
+    let mut memory = TestMemory::new(ROOT);
+    let mut mapped = MappedRanges::new();
+    // A 2 MiB-aligned base that is not 1 GiB-aligned desynchronizes PUD/PMD
+    // slots across 1 GiB boundaries and breaks 1 GiB leaf mappings.
+    assert!(DirectMap::new(
+        &mut memory,
+        ROOT,
+        PAGE_OFFSET_BASE_L4 + PMD_SIZE,
+        PAGE_SIZE_2M,
+        false,
+        &mut mapped,
+    )
+    .is_err());
+
+    // A 1 GiB-aligned KASLR base remains valid across a 512 GiB PGD boundary.
+    let kaslr_base = PAGE_OFFSET_BASE_L4 + PUD_SIZE;
+    let start = PGDIR_SIZE - 2 * PUD_SIZE;
+    let end = PGDIR_SIZE;
+    let mut map = DirectMap::new(
+        &mut memory,
+        ROOT,
+        kaslr_base,
+        PAGE_SIZE_1G,
+        false,
+        &mut mapped,
+    )
+    .unwrap();
+    assert_eq!(
+        map.kernel_physical_mapping_init(start, end, PAGE_SIZE_1G, PAGE_KERNEL, &ALWAYS),
+        Ok(end)
+    );
+    let first_pgd = memory.page(ROOT)[index_for_test(kaslr_base + start, PGDIR_SHIFT)];
+    let second_pgd = memory.page(ROOT)[index_for_test(kaslr_base + start + PUD_SIZE, PGDIR_SHIFT)];
+    assert_ne!(first_pgd, 0);
+    assert_ne!(second_pgd, 0);
+    assert_eq!(
+        memory.page(first_pgd & ADDR_MASK)[511],
+        start | PAGE_KERNEL_LARGE
+    );
+    assert_eq!(
+        memory.page(second_pgd & ADDR_MASK)[0],
+        (start + PUD_SIZE) | PAGE_KERNEL_LARGE
+    );
+}
+
+#[test]
+fn huge_page_install_and_split_translate_pat_bits() {
+    const PTE_PAT_LARGE: u64 = 1 << 12;
+    let prot_with_4k_pat = PAGE_KERNEL | PTE_PS;
+
+    // 1. Installing a 1 GiB leaf with 4K PAT sets PTE_PAT_LARGE (bit 12).
+    let mut memory = TestMemory::new(ROOT);
+    let mut mapped = MappedRanges::new();
+    direct_map(&mut memory, &mut mapped, PAGE_SIZE_1G)
+        .kernel_physical_mapping_init(0, PUD_SIZE, PAGE_SIZE_1G, prot_with_4k_pat, &ALWAYS)
+        .unwrap();
+    let pgd = memory.page(ROOT)[index_for_test(PAGE_OFFSET_BASE_L4, PGDIR_SHIFT)];
+    let pud_addr = pgd & ADDR_MASK;
+    assert_eq!(memory.page(pud_addr)[0], PAGE_KERNEL_LARGE | PTE_PAT_LARGE);
+
+    // 2. Splitting that 1 GiB leaf into 2 MiB PMDs preserves PTE_PAT_LARGE.
+    direct_map(&mut memory, &mut mapped, PAGE_SIZE_2M)
+        .kernel_physical_mapping_init(0, PUD_SIZE, PAGE_SIZE_2M, PAGE_KERNEL, &ALWAYS)
+        .unwrap();
+    let pmd_addr = memory.page(pud_addr)[0] & ADDR_MASK;
+    assert_eq!(memory.page(pmd_addr)[0], PAGE_KERNEL_LARGE | PTE_PAT_LARGE);
+    assert_eq!(
+        memory.page(pmd_addr)[1],
+        PMD_SIZE | PAGE_KERNEL_LARGE | PTE_PAT_LARGE
+    );
+
+    // 3. Splitting one 2 MiB leaf into 4 KiB PTEs moves PTE_PAT_LARGE -> bit 7.
+    direct_map(&mut memory, &mut mapped, 0)
+        .kernel_physical_mapping_init(0, PMD_SIZE, 0, PAGE_KERNEL, &ALWAYS)
+        .unwrap();
+    let pte_addr = memory.page(pmd_addr)[0] & ADDR_MASK;
+    assert_eq!(memory.page(pte_addr)[0], PAGE_KERNEL | PTE_PS);
+    assert_eq!(memory.page(pte_addr)[1], PAGE_SIZE | PAGE_KERNEL | PTE_PS);
+    assert_eq!(
+        memory.page(pte_addr)[0] & PTE_PAT_LARGE,
+        0,
+        "4 KiB PTE must not carry PTE_PAT_LARGE in its PFN field"
+    );
+}
+
+#[test]
 fn gbpages_options_are_whole_words_and_ordered() {
     assert!(gbpages_enabled(b"console=ttyS0"));
     assert!(!gbpages_enabled(b"nogbpages"));
