@@ -1507,6 +1507,16 @@ status = "partial-model"
 evidence = ["docs/evidence/smp-locking/sheaf-lock-review-20270101/README.md"]
 
 [[unit]]
+id = "slub-irq-migration"
+upstream = ["include/linux/preempt.h", "kernel/sched/core.c"]
+symbols = ["SlubState::migrate_to", "SlubState::with_cpu", "CpuState::interrupts_enabled"]
+rust = ["rust/mm/slub/src/sheaf.rs", "rust/mm/slub/tests/smp_ownership_tests.rs", "rust/mm/slub/tests/smp_offline_owner.rs"]
+kconfig = ["CONFIG_SMP", "CONFIG_PREEMPTION", "CONFIG_PREEMPT_COUNT"]
+status = "partial-model"
+deviations = ["Live IRQ-disabled contexts are rejected for modeled migration; intentionally IRQ-disabled offline CPUs remain eligible for callback handoff. Real scheduler, IRQ, hotplug, and matched Linux differential behavior remain open."]
+evidence = ["docs/evidence/smp-locking/migration-irq-disabled-20270101/"]
+
+[[unit]]
 id = "slub-preempt-depth-overflow"
 upstream = ["include/linux/preempt.h", "include/linux/local_lock_internal.h", "mm/slub.c"]
 symbols = ["CpuState::add_preempt_depth", "checked_preempt_increment", "defer_free_on_cpu", "NodeLists::lock_irqsave", "NodeLists::trylock_irqsave", "Barn::lock_irqsave", "Barn::trylock_irqsave"]

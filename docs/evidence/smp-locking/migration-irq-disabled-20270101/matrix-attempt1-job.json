@@ -1,0 +1,23 @@
+{
+  "id": "18475c62bae2",
+  "state": "failed",
+  "started": 1798797511.8730278,
+  "head": "962409f72d19c44ca4ca6fceac1587732dd26cd7",
+  "snapshot": "live",
+  "why": "run Q35 matrix on the live IRQ migration image",
+  "work": "preserve regression evidence and inspect the final staged scope",
+  "resume": "inspect every matrix attempt and require 20/20 before commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh migration-irq-disabled-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/migration-irq-disabled-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1594009,
+  "exit": 1,
+  "ended": 1798797707.3153195,
+  "delivered_at": 1798797707.551776
+}

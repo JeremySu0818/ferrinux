@@ -601,7 +601,8 @@
         "docs/evidence/smp-locking/sheaf-lock-review-20270101/",
         "docs/evidence/smp-locking/percpu-attachment-review-20270101/",
         "docs/evidence/smp-locking/percpu-ro-after-init-20270101/",
-        "docs/evidence/smp-locking/preempt-depth-overflow-20270101/"
+        "docs/evidence/smp-locking/preempt-depth-overflow-20270101/",
+        "docs/evidence/smp-locking/migration-irq-disabled-20270101/"
       ]
     },
     "kernel": {

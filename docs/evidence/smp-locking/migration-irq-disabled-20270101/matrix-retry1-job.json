@@ -1,0 +1,23 @@
+{
+  "id": "d27e20b4c4f4",
+  "state": "passed",
+  "started": 1798797734.3915977,
+  "head": "962409f72d19c44ca4ca6fceac1587732dd26cd7",
+  "snapshot": "live",
+  "why": "run a fresh full Q35 matrix after the clean flag256 control",
+  "work": "preserve all failed attempts and complete the staged review",
+  "resume": "inspect every attempt and require 20/20 before the local commit",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh migration-irq-disabled-20270101-retry1",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/migration-irq-disabled-20270101/matrix-retry1.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1610003,
+  "exit": 0,
+  "ended": 1798797750.1604745,
+  "delivered_at": 1798797750.3767722
+}

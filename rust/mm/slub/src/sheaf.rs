@@ -1304,9 +1304,11 @@ impl SlubState {
         Ok((src, dst, &mut self.rcu_barriers))
     }
 
-    /// Migrate the modeled execution context to `cpu` only when no lock or
-    /// preemption-disabled section owned by the current owner blocks the
-    /// switch.  Serialized `held` flags remain authoritative for the existing
+    /// Migrate the modeled execution context to `cpu` only when the current
+    /// live context is preemptible (IRQ enabled and no preemption-disabled
+    /// section) and no lock owned by the current owner blocks the switch. An
+    /// offline CPU's intentionally disabled IRQ word does not block callback
+    /// handoff. Serialized `held` flags remain authoritative for the existing
     /// model; shared owner cells distinguish another CPU's ownership.
     pub fn migrate_to(&mut self, cpu: usize) -> Result<(), SlabError> {
         if cpu >= NR_POSSIBLE_CPUS {
@@ -1317,7 +1319,8 @@ impl SlubState {
         }
         let current = self.current_cpu;
         let owner = self.cpus[current].owner;
-        let blocked = self.cpus[current].preempt_depth() != 0
+        let blocked = (!self.cpus[current].interrupts_enabled() && self.cpu_online[current])
+            || self.cpus[current].preempt_depth() != 0
             || self.sheaf_locks.iter().any(|locks| {
                 locks
                     .iter()

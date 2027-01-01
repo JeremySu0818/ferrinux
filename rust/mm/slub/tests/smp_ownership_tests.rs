@@ -205,3 +205,17 @@ fn irqsave_excludes_migration_without_changing_preempt_nesting() {
     state.sheaf_unlock_irqrestore(inner, saved).unwrap();
     state.migrate_to(1).unwrap();
 }
+
+#[test]
+fn migration_rejects_irq_disabled_context_without_a_lock() {
+    let mut state = SlubState::new();
+    state.cpus[0].set_interrupts_enabled(false);
+
+    assert_eq!(state.migrate_to(1), Err(SlabError::CpuMigrationBlocked(0)));
+    assert_eq!(state.current_cpu, 0);
+    assert!(!state.cpus[0].interrupts_enabled());
+
+    state.cpus[0].set_interrupts_enabled(true);
+    state.migrate_to(1).unwrap();
+    assert_eq!(state.current_cpu, 1);
+}

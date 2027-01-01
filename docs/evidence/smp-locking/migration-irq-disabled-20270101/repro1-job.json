@@ -1,0 +1,23 @@
+{
+  "id": "c77e2f6a17a8",
+  "state": "passed",
+  "started": 1798797718.1354399,
+  "head": "962409f72d19c44ca4ca6fceac1587732dd26cd7",
+  "snapshot": "live",
+  "why": "reproduce the flag256 timeout on the unchanged migration image",
+  "work": "preserve the failed matrix attempt and inspect boot controls",
+  "resume": "inspect the reproduction comparisons and run a fresh full matrix",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/preempt-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --tag migration-flag256-repro1 --memory 256 --timeout 180 --append 'console=ttyS0 panic=-1 ferrinux.meminfo'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/smp-locking/migration-irq-disabled-20270101/flag256-repro1.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1608924,
+  "exit": 0,
+  "ended": 1798797719.8491795,
+  "delivered_at": 1798797720.0455747
+}
