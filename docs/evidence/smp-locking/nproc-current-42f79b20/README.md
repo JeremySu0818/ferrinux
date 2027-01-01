@@ -15,3 +15,5 @@ not establish reservation parity. No NPROC value, reservation, or reference
 geometry was synthesized or tuned. Raw logs, metadata, job receipts, input
 hashes, and the exact differential are retained here. The next step is a
 caller-driven reservation/per-CPU geometry investigation, not a value override.
+The follow-up GDB captures and exact region comparison are in `geometry/README.md`;
+they confirm matching memory regions but different reserved producers and extents.

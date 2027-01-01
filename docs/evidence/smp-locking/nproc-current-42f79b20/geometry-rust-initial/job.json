@@ -1,0 +1,23 @@
+{
+  "id": "30e38d2f9a63",
+  "state": "failed",
+  "started": 1798828525.88191,
+  "head": "347a7bd3fbffba06246c09cfacd0e2e78154da0c",
+  "snapshot": "live",
+  "why": "NPROC current Rust geometry capture",
+  "work": "Capture memblock and reserved lists at the current NPROC snapshot",
+  "resume": "Inspect GDB raw output and derive exact region extents without changing geometry",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-nproc-current-rust-geometry TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /tmp/opencode/standard-io-census-image.bin --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-current-rust-geometry --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/nproc-current-rust-geometry.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3744435,
+  "exit": 4,
+  "ended": 1798828527.151233,
+  "delivered_at": 1798828527.2627153
+}

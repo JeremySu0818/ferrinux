@@ -1,0 +1,23 @@
+{
+  "id": "94e0caf55079",
+  "state": "failed",
+  "started": 1798828540.9411154,
+  "head": "347a7bd3fbffba06246c09cfacd0e2e78154da0c",
+  "snapshot": "live",
+  "why": "NPROC current reference geometry capture",
+  "work": "Capture reference memblock and reserved lists at fork_init with the preserved GDB script",
+  "resume": "Inspect GDB raw output and compare exact region extents with the candidate",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux/../ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/qemu-logs-nproc-current-reference-geometry TMPDIR=/tmp/opencode sh tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/nproc-probe-initramfs.cpio.gz --tag nproc-current-reference-geometry --timeout 30 --memory 2048 --smp 4 --machine q35 --cpu qemu64 --append 'console=ttyS0 panic=-1 nokaslr' --extra-qemu '-s -S'",
+  "log": "/tmp/opencode/nproc-current-reference-geometry.job.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2ec8a9e7ffeEEQlGjyQ3xEMS3"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 3744666,
+  "exit": 4,
+  "ended": 1798828545.9205596,
+  "delivered_at": 1798828546.0303473
+}

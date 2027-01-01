@@ -1,0 +1,42 @@
+set pagination off
+set confirm off
+set debuginfod enabled off
+set architecture i386:x86-64
+target remote 127.0.0.1:1234
+break *0x107d2ca
+commands
+  silent
+  set $pages = $rax
+  set $memory = 0x1332e98
+  set $reserved = 0x133a718
+  set $mcnt = *(unsigned long*)($memory + 0xc30)
+  set $rcnt = *(unsigned long*)($reserved + 0xc30)
+  set $mregions = $memory
+  set $rregions = $reserved
+  set $mtotal = 0
+  set $rtotal = 0
+  set $rkern = 0
+  set $i = 0
+  while $i < $mcnt
+    set $base = *(unsigned long*)($mregions + $i * 24)
+    set $size = *(unsigned long*)($mregions + $i * 24 + 8)
+    set $mtotal = $mtotal + $size
+    printf "MEMREG %lu base=%#lx size=%#lx flags=%#x nid=%#x\n", $i, $base, $size, *(unsigned int*)($mregions + $i * 24 + 16), *(unsigned int*)($mregions + $i * 24 + 20)
+    set $i = $i + 1
+  end
+  set $i = 0
+  while $i < $rcnt
+    set $base = *(unsigned long*)($rregions + $i * 24)
+    set $size = *(unsigned long*)($rregions + $i * 24 + 8)
+    set $flags = *(unsigned int*)($rregions + $i * 24 + 16)
+    set $rtotal = $rtotal + $size
+    if ($flags & 0x20) != 0
+      set $rkern = $rkern + $size
+    end
+    printf "RSVREG %lu base=%#lx size=%#lx flags=%#x nid=%#x\n", $i, $base, $size, $flags, *(unsigned int*)($rregions + $i * 24 + 20)
+    set $i = $i + 1
+  end
+  printf "RUST_NR_PAGES=%#lx MEM_TOTAL=%#lx RSV_TOTAL=%#lx RSV_KERN=%#lx MCNT=%lu RCNT=%lu\n", $pages, $mtotal, $rtotal, $rkern, $mcnt, $rcnt
+  kill
+end
+continue

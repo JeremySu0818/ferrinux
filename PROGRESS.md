@@ -12,7 +12,7 @@ Creation `e97d82de`: SLUB 433/profile; workspace 2765/profile; matrix
 Standard I/O: resource 65/profile; build/verify `16dbff6abbc9`/`560dabc7f96f`;
 focused `0ac216835baf` DIFF-PASS. Workspace `12404086b936`/`c1369fe78104`
 2770/profile, sets match; `42f79b20` clean `380f1d6fa6d3` 20/20; prior failures
-retained. NPROC 8028/7881 DIFF-FAIL; SMP/RCU/scheduler open. Next: geometry.
+retained. NPROC 8028/7881 DIFF-FAIL; SMP/RCU/scheduler open. Next: producers.
 Details: `nproc-current-42f79b20`.
 
 ```sh

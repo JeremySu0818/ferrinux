@@ -1,0 +1,13 @@
+candidate pages 0x7d728 memory_count 2 reserved_count 37
+  memory_total_field 0x7ff7dc00 reserved_total_field 0x295669d
+  memory_region_sum 0x7ff7d000 reserved_region_sum 0x295669d reserved_kernel_sum 0x2855241
+reference pages 0x7b240 memory_count 2 reserved_count 39
+  memory_total_field 0x7ff7dc00 reserved_total_field 0x4e387a6
+  memory_region_sum 0x7ff7d000 reserved_region_sum 0x4e387a6 reserved_kernel_sum 0x4d3d34a
+memory_regions_equal True
+candidate_kernel_image [{'index': 3, 'base': 16777216, 'size': 5304128, 'flags': 32, 'nid': 0}]
+reference_kernel_image [{'index': 4, 'base': 16777216, 'size': 43327488, 'flags': 32, 'nid': 0}]
+candidate_percpu_extents [{'index': 6, 'base': 2110259200, 'size': 40960, 'flags': 32, 'nid': 0}, {'index': 7, 'base': 2110783488, 'size': 40960, 'flags': 32, 'nid': 0}, {'index': 8, 'base': 2111307776, 'size': 40960, 'flags': 32, 'nid': 0}]
+reference_percpu_extents [{'index': 6, 'base': 2110259200, 'size': 217088, 'flags': 32, 'nid': 0}, {'index': 7, 'base': 2110783488, 'size': 217088, 'flags': 32, 'nid': 0}, {'index': 8, 'base': 2111307776, 'size': 217088, 'flags': 32, 'nid': 0}]
+reserved_base_difference_count 56
+wrote /tmp/opencode/nproc-geometry-differential.json
