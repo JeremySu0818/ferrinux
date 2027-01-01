@@ -1,0 +1,18 @@
+{
+  "id": "e6c0c311e552",
+  "state": "passed",
+  "started": 1798799849.3643742,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "verify the clock_getres payload image",
+  "work": "keep the image immutable during the matched probe",
+  "resume": "inspect differential results and run the final boot matrix",
+  "command": "cargo run --locked -p xtask -- verify dist/ferrinux-mb1-x86_64.bin",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-getres-20270101/verify.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": null,
+  "wake_if_idle": false,
+  "notice": "local",
+  "exit": 0,
+  "ended": 1798799849.3758216
+}

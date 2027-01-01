@@ -1,0 +1,23 @@
+{
+  "id": "b2c3ef54737b",
+  "state": "passed",
+  "started": 1798800001.2157383,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "run a clean single-boot control for the clock_getres image",
+  "work": "verify the image reaches the model before retrying the full matrix",
+  "resume": "run a fresh full matrix only after a clean control",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-getres-control-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /home/jeremy/ferrinux-ref/initramfs-test.cpio.gz --tag clock-getres-control --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-getres-control.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1777730,
+  "exit": 0,
+  "ended": 1798800002.920324,
+  "delivered_at": 1798800003.0883708
+}

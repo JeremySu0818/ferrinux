@@ -1,0 +1,23 @@
+{
+  "id": "c357f2f3e15e",
+  "state": "passed",
+  "started": 1798800010.1875625,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "run a fresh full Q35 matrix after the clean clock_getres control",
+  "work": "preserve every attempt and require 20 of 20 before the local commit",
+  "resume": "inspect the fresh matrix and complete the staged review",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh clock-getres-retry1",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-getres-20270101/matrix-retry1.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1778280,
+  "exit": 0,
+  "ended": 1798800026.043586,
+  "delivered_at": 1798800026.2782824
+}

@@ -1,0 +1,23 @@
+{
+  "id": "ff74f7285c5e",
+  "state": "passed",
+  "started": 1798799794.2496517,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "run the full release workspace for clock_getres",
+  "work": "build the syscall-229 payload and prepare the matched probe",
+  "resume": "inspect counts, verify the image, and compare resolution results",
+  "command": "bash -c 'cd rust && CARGO_BUILD_JOBS=24 cargo test --release --workspace --locked'",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-getres-20270101/workspace-release.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1763973,
+  "exit": 0,
+  "ended": 1798799804.541696,
+  "delivered_at": 1798799804.8457398
+}

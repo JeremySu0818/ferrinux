@@ -1,0 +1,23 @@
+{
+  "id": "2899ce6066fa",
+  "state": "failed",
+  "started": 1798799869.4012485,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "run the final Q35 matrix on the clock_getres image",
+  "work": "preserve all comparisons and boot attempts while completing the evidence review",
+  "resume": "require 20 of 20 and commit the verified unit with CPU-time gaps open",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 CARGO_BUILD_JOBS=24 TMPDIR=/tmp/opencode bash tools/tests/run_matrix.sh clock-getres-20270101",
+  "log": "/home/jeremy/ferrinux/docs/evidence/timekeeping/clock-getres-20270101/matrix.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1772067,
+  "exit": -15,
+  "ended": 1798799989.249206,
+  "delivered_at": 1798799989.8211396
+}

@@ -1,0 +1,16 @@
+Matrix attempt interruption diagnostic (2027-01-01)
+
+Job 2899ce6066fa was still on reg256 attempt 1 when interrupted. The runner
+and QEMU log contained only SeaBIOS output (283 bytes), with no kernel or
+syscall output and no comparisons. QEMU had accumulated only about 147 ms of
+CPU runtime over more than 100 seconds; the earlier clock_getres red attempt
+had the same SeaBIOS-only signature and later timed out. This was treated as
+a suspected disposable-VM boot hang, not as a passing or failing syscall
+result and not as an elapsed-time-only cancellation.
+
+The inner matrix shell (PID 1772073) and QEMU process (PID 1772117) received
+SIGTERM so the job wrapper could record the interrupted attempt. The raw
+runner, QEMU log, process diagnostics, and this note are preserved. A fresh
+matrix is required before any 20/20 claim. The job wrapper ultimately recorded
+`state=failed`, `exit=-15`; `matrix.log` contains only the missing-reg256-log
+and REG-CMP errors. No matrix comparisons passed.

@@ -943,6 +943,7 @@ fn nanosleep_dispatches_the_user_timespec_pointers() {
 struct ClockSleepSink {
     seen: Option<(i32, i32, usize, usize)>,
     get_seen: Option<(i32, usize)>,
+    res_seen: Option<(i32, usize)>,
 }
 
 impl SyscallSink for ClockSleepSink {
@@ -966,6 +967,11 @@ impl SyscallSink for ClockSleepSink {
         0
     }
 
+    fn clock_getres(&mut self, which_clock: i32, tp: *mut u8) -> i64 {
+        self.res_seen = Some((which_clock, tp as usize));
+        0
+    }
+
     fn shutdown(&mut self) -> ! {
         panic!("shutdown requested");
     }
@@ -986,6 +992,7 @@ fn clock_nanosleep_narrows_arguments_and_prechecks_before_the_sink() {
     let mut sink = ClockSleepSink {
         seen: None,
         get_seen: None,
+        res_seen: None,
     };
     let mut iopl_out = u32::MAX;
     let rc = dispatch(
@@ -1052,6 +1059,7 @@ fn clock_gettime_narrows_arguments_and_prechecks_before_the_sink() {
     let mut sink = ClockSleepSink {
         seen: None,
         get_seen: None,
+        res_seen: None,
     };
     let mut iopl_out = u32::MAX;
     let rc = dispatch(
@@ -1101,6 +1109,64 @@ fn clock_gettime_narrows_arguments_and_prechecks_before_the_sink() {
     assert_eq!(rc, 0);
     assert_eq!(
         sink.get_seen,
+        Some((CLOCK_MONOTONIC_RAW, output.as_mut_ptr() as usize))
+    );
+}
+
+#[test]
+fn clock_getres_narrows_arguments_and_prechecks_before_the_sink() {
+    let mut output = [0u8; 16];
+    let mut sink = ClockSleepSink {
+        seen: None,
+        get_seen: None,
+        res_seen: None,
+    };
+    let mut iopl_out = u32::MAX;
+    let rc = dispatch(
+        SYS_CLOCK_GETRES,
+        [0x1_0000_0001, output.as_mut_ptr() as u64, 0, 0, 0, 0],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(sink.res_seen, Some((1, output.as_mut_ptr() as usize)));
+
+    sink.res_seen = None;
+    let rc = dispatch(
+        SYS_CLOCK_GETRES,
+        [
+            CLOCK_SGI_CYCLE as u64,
+            output.as_mut_ptr() as u64,
+            0,
+            0,
+            0,
+            0,
+        ],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, -(EINVAL as i64));
+    assert_eq!(sink.res_seen, None);
+
+    let rc = dispatch(
+        SYS_CLOCK_GETRES,
+        [
+            CLOCK_MONOTONIC_RAW as u64,
+            output.as_mut_ptr() as u64,
+            0,
+            0,
+            0,
+            0,
+        ],
+        &mut sink,
+        &mut |_, _| {},
+        &mut iopl_out,
+    );
+    assert_eq!(rc, 0);
+    assert_eq!(
+        sink.res_seen,
         Some((CLOCK_MONOTONIC_RAW, output.as_mut_ptr() as usize))
     );
 }

@@ -1,0 +1,26 @@
+clock_getres differential — exact match
+
+Reference image eed554fa…; Rust image 4ebd8b2b…; identical initramfs
+555542b8f62d4d0f7585bf1e855dc94b1210b54e4d296946590a8075d760eae7.
+
+Field                  Reference / Rust
+RES_REALTIME           0 / 0, sec=0, nsec=1000000
+RES_MONO               0 / 0, sec=0, nsec=1000000
+RES_RAW                0 / 0, sec=0, nsec=1000000
+RES_REAL_COARSE        0 / 0, sec=0, nsec=1000000
+RES_MONO_COARSE        0 / 0, sec=0, nsec=1000000
+RES_BOOT               0 / 0, sec=0, nsec=1000000
+RES_ALARM_REAL         0 / 0, sec=0, nsec=1000000
+RES_ALARM_BOOT         0 / 0, sec=0, nsec=1000000
+RES_TAI                0 / 0, sec=0, nsec=1000000
+RES_PROCESS            0 / 0, sec=0, nsec=1
+RES_THREAD             0 / 0, sec=0, nsec=1
+INVALID_NULL           -22 / -22
+VALID_NULL             0 / 0 (callback succeeds; no output write)
+RES_HIGH_BITS          0 / 0, sec=0, nsec=1000000
+RES_NEG1               -22 / -22, output remains -1/-1
+RES_NEGFD              -22 / -22, output remains -1/-1
+
+All probed return codes, resolutions, null-output behavior, high-bit narrowing,
+and negative-target error results match. No OPEN fields remain in this probe.
+This does not close CPU-time sleep/gettime producers or the general rewrite.

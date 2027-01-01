@@ -41785,6 +41785,20 @@ impl InitSyscallSink {
         Ok(ts)
     }
 
+    /// Copy a native timespec to a checked writable user range.
+    fn write_timespec_user(tp: *mut u8, ts: &timekeeping::Timespec64) -> i64 {
+        if tp.is_null() || !access_ok(tp as usize, 16) || !init_user_write(tp as usize, 16) {
+            return -i64::from(kernel_syscall::EFAULT);
+        }
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&ts.sec.to_le_bytes());
+        bytes[8..].copy_from_slice(&ts.nsec.to_le_bytes());
+        // SAFETY: access_ok and init_user_write validated the complete output
+        // range; the stopped init task cannot change its mappings during copy.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(tp), 16) };
+        0
+    }
+
     /// Read one of the four hrtimer base clocks through the live timekeeper.
     fn clock_nanosleep_now(which_clock: i32) -> i64 {
         let offset = match which_clock {
@@ -41848,6 +41862,51 @@ impl InitSyscallSink {
                     Err(-i64::from(kernel_syscall::EINVAL))
                 } else {
                     Err(-i64::from(kernel_syscall::ENOSYS))
+                }
+            }
+            _ => Err(-i64::from(kernel_syscall::EINVAL)),
+        }
+    }
+
+    /// `hrtimer_resolution` remains at its pinned LOW_RES_NSEC initial value:
+    /// this payload has no high-resolution switch producer. Coarse clocks use
+    /// the same KTIME_LOW_RES value.
+    fn low_res_nsec() -> i64 {
+        clocksource::tick_nsec(clocksource::CONFIG_HZ) as i64
+    }
+
+    /// Resolve the clock-specific `clock_getres` value. SCHED CPU clocks have
+    /// nanosecond resolution by contract; other CPU clock types use the tick
+    /// resolution. No CPU-time sample is needed for this operation.
+    fn clock_getres_value(which_clock: i32) -> Result<timekeeping::Timespec64, i64> {
+        let low = Self::low_res_nsec();
+        match which_clock {
+            kernel_syscall::CLOCK_REALTIME
+            | kernel_syscall::CLOCK_MONOTONIC
+            | kernel_syscall::CLOCK_MONOTONIC_RAW
+            | kernel_syscall::CLOCK_REALTIME_COARSE
+            | kernel_syscall::CLOCK_MONOTONIC_COARSE
+            | kernel_syscall::CLOCK_BOOTTIME
+            | kernel_syscall::CLOCK_TAI => Ok(timekeeping::Timespec64 { sec: 0, nsec: low }),
+            kernel_syscall::CLOCK_REALTIME_ALARM | kernel_syscall::CLOCK_BOOTTIME_ALARM => {
+                if !Self::alarm_rtcdev_present() {
+                    return Err(-i64::from(kernel_syscall::EINVAL));
+                }
+                Ok(timekeeping::Timespec64 { sec: 0, nsec: low })
+            }
+            kernel_syscall::CLOCK_PROCESS_CPUTIME_ID | kernel_syscall::CLOCK_THREAD_CPUTIME_ID => {
+                Ok(timekeeping::Timespec64 { sec: 0, nsec: 1 })
+            }
+            _ if which_clock < 0 && (which_clock & 7) == 3 => {
+                Err(-i64::from(kernel_syscall::EINVAL))
+            }
+            _ if which_clock < 0 => {
+                if (which_clock & 3) == 3 || !Self::cpu_clock_target_valid(which_clock) {
+                    Err(-i64::from(kernel_syscall::EINVAL))
+                } else if (which_clock & 3) == 2 {
+                    Ok(timekeeping::Timespec64 { sec: 0, nsec: 1 })
+                } else {
+                    Ok(timekeeping::Timespec64 { sec: 0, nsec: low })
                 }
             }
             _ => Err(-i64::from(kernel_syscall::EINVAL)),
@@ -42970,6 +43029,22 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         count as i64
     }
 
+    /// `clock_getres`: evaluate the resolution callback even when `tp` is
+    /// null; only a non-null successful result is copied to user memory.
+    fn clock_getres(&mut self, which_clock: i32, tp: *mut u8) -> i64 {
+        if let Err(rc) = kernel_syscall::clock_gettime_precheck(which_clock) {
+            return rc;
+        }
+        let ts = match Self::clock_getres_value(which_clock) {
+            Ok(ts) => ts,
+            Err(rc) => return rc,
+        };
+        if tp.is_null() {
+            return 0;
+        }
+        Self::write_timespec_user(tp, &ts)
+    }
+
     /// `clock_gettime`: perform the clock callback first, then copy its
     /// native timespec to the checked user output range.
     fn clock_gettime(&mut self, which_clock: i32, tp: *mut u8) -> i64 {
@@ -42980,16 +43055,7 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
             Ok(ts) => ts,
             Err(rc) => return rc,
         };
-        if tp.is_null() || !access_ok(tp as usize, 16) || !init_user_write(tp as usize, 16) {
-            return -i64::from(kernel_syscall::EFAULT);
-        }
-        let mut bytes = [0u8; 16];
-        bytes[..8].copy_from_slice(&ts.sec.to_le_bytes());
-        bytes[8..].copy_from_slice(&ts.nsec.to_le_bytes());
-        // SAFETY: access_ok and init_user_write validated the complete output
-        // range; the stopped init task cannot change its mappings during copy.
-        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(tp), 16) };
-        0
+        Self::write_timespec_user(tp, &ts)
     }
 
     /// `clock_nanosleep` with the pinned lookup/copy/validation order. Common

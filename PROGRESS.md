@@ -7,12 +7,11 @@ Q35 20/20; see `docs/evidence/smp-locking/`. NPROC remains DIFF-FAIL (reference
 flush, registry/pool/files/policy/VMA/dispatch, and other live subsystems remain
 open.
 
-Timekeeping conversion, `clock_nanosleep` common/alarm, and `clock_gettime`
-paths verified: workspace 2689/0 in both profiles, Q35 20/20 on image
-`a4971972…`. Evidence: `docs/evidence/timekeeping/`.
-Next: CPU-time `clock_nanosleep`/`clock_gettime` producers remain open; valid
-process requests still return `-ENOSYS`. Implement real task/timer state, not
-wall-clock substitution. Keep `smp`/`dispatch` open.
+Timekeeping conversion and `clock_nanosleep`/`clock_gettime`/`clock_getres`
+paths verified: workspace 2690/0 in both profiles, Q35 20/20 on image
+`4ebd8b2b…`. Evidence: `docs/evidence/timekeeping/`.
+Next: real task CPU-time/timer producers are required for the open CPU-time
+sleep/gettime fields. Keep `smp`/`dispatch` open.
 
 ```sh
 python3 tools/tests/context.py smp mm/slub.c:8864-8891 rust/mm/slub/src/init_chain.rs:311-347 rust/mm/percpu/src/dynamic.rs:149-210

@@ -12,6 +12,8 @@
 //!   the sink's validated `timespec64` import and clock-specific sleep path.
 //! - `clock_gettime` (228): clock lookup precedes the sink's live timespec
 //!   read and checked user output copy.
+//! - `clock_getres` (229): clock lookup precedes the resolution callback;
+//!   a null output pointer is accepted after that callback succeeds.
 //! - `close` (3), `socket` (41), `connect` (42), `sendto` (44), `recvfrom` (45), `sendmsg` (46), `recvmsg`
 //!   (47), `bind` (49), `getsockname` (51), `getpeername` (52), and
 //!   `setsockopt` (54), `getsockopt` (55): route to the sink's bounded netlink
@@ -110,6 +112,7 @@ pub const SYS_EXIT: u64 = 60;
 pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_CLOCK_NANOSLEEP: u64 = 230;
 pub const SYS_CLOCK_GETTIME: u64 = 228;
+pub const SYS_CLOCK_GETRES: u64 = 229;
 pub const SYS_GETUID: u64 = 102;
 pub const SYS_SETUID: u64 = 105;
 pub const SYS_SETGID: u64 = 106;
@@ -326,6 +329,11 @@ pub trait SyscallSink {
     /// Read a clock into a user `timespec64`. The default preserves the
     /// unimplemented-clock boundary for host fixtures.
     fn clock_gettime(&mut self, _which_clock: i32, _tp: *mut u8) -> i64 {
+        -(ENOSYS as i64)
+    }
+    /// Read a clock resolution. The default preserves the unimplemented-clock
+    /// boundary for host fixtures.
+    fn clock_getres(&mut self, _which_clock: i32, _tp: *mut u8) -> i64 {
         -(ENOSYS as i64)
     }
     /// Create a socket.  The default preserves the old explicit ENOSYS
@@ -585,6 +593,13 @@ pub fn dispatch_with_fallible_user_write(
             args[2] as usize,
         ),
         SYS_NANOSLEEP => sink.nanosleep(args[0] as *const u8, args[1] as *mut u8),
+        SYS_CLOCK_GETRES => {
+            let which_clock = args[0] as i32;
+            match clock_gettime_precheck(which_clock) {
+                Ok(()) => sink.clock_getres(which_clock, args[1] as *mut u8),
+                Err(rc) => rc,
+            }
+        }
         SYS_CLOCK_GETTIME => {
             let which_clock = args[0] as i32;
             match clock_gettime_precheck(which_clock) {

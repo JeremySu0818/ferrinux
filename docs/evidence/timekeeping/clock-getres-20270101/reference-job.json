@@ -1,0 +1,23 @@
+{
+  "id": "931fd18c9f08",
+  "state": "passed",
+  "started": 1798799654.0585496,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "run the pinned clock_getres reference probe",
+  "work": "derive resolution values and clock error order",
+  "resume": "implement syscall 229 and rerun the identical probe",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-getres-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux-ref/builds/defconfig-20261217T021654Z/arch/x86/boot/bzImage --initramfs /tmp/opencode/clock-getres-initramfs.cpio.gz --tag clock-getres-reference --memory 512 --timeout 60 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-getres-reference.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1753890,
+  "exit": 0,
+  "ended": 1798799656.3126924,
+  "delivered_at": 1798799656.6258535
+}

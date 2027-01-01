@@ -1,0 +1,23 @@
+{
+  "id": "84ef6f237c6f",
+  "state": "passed",
+  "started": 1798799724.1236103,
+  "head": "4f3903882d5b3dbdca68cd9c2edd21245d21ac50",
+  "snapshot": "live",
+  "why": "rerun the clean clock_getres red probe after the SeaBIOS timeout",
+  "work": "obtain a valid syscall-level red result on the unchanged image",
+  "resume": "implement syscall 229 after preserving the red differential",
+  "command": "env FERRINUX_QEMU=/home/jeremy/ferrinux-ref/qemu-11.1.4/usr/bin/qemu-system-x86_64 FERRINUX_QEMU_LOGS=/tmp/opencode/clock-getres-qemu-logs tools/qemu/run_kernel.sh --kernel /home/jeremy/ferrinux/dist/ferrinux-mb1-x86_64.bin --initramfs /tmp/opencode/clock-getres-initramfs.cpio.gz --tag clock-getres-rust-before2 --memory 512 --timeout 180 --append 'console=ttyS0 panic=-1'",
+  "log": "/tmp/opencode/clock-getres-rust-before2.runner.log",
+  "origin": "/home/jeremy/ferrinux",
+  "route": {
+    "kind": "api",
+    "session": "ses_d2f5e85feffem9NiWch41SboMA"
+  },
+  "wake_if_idle": false,
+  "notice": "delivered",
+  "pid": 1756748,
+  "exit": 0,
+  "ended": 1798799726.5760808,
+  "delivered_at": 1798799726.7978559
+}

@@ -1,0 +1,6 @@
+usage: compare_boot.py [-h] [--golden GOLDEN] [--replacement REPLACEMENT]
+                       [--prefix PREFIX] [--require-meta]
+                       [--golden-meta GOLDEN_META]
+                       [--replacement-meta REPLACEMENT_META] [--report REPORT]
+                       [--self-test]
+compare_boot.py: error: required boot metadata missing: check /home/jeremy/ferrinux/tests/golden/reference-m256-boot.meta and /tmp/opencode/matrix-clock-getres-20270101/logs/reg-256.meta
