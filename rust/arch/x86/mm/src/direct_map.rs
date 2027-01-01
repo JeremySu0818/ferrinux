@@ -40,6 +40,8 @@ pub const PAGE_KERNEL: u64 = PTE_PRESENT | PTE_RW | PTE_ACCESSED | PTE_DIRTY | P
 /// `PAGE_KERNEL_LARGE`: `PAGE_KERNEL` plus the large-page bit.
 pub const PAGE_KERNEL_LARGE: u64 = PAGE_KERNEL | PTE_PS;
 
+const PTE_PAT_LARGE: u64 = 1 << 12;
+
 pub const ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
 pub const PFN_MAPPED_CAP: usize = 320;
 
@@ -510,6 +512,92 @@ impl<'a, M: EarlyPageTableMemory> DirectMap<'a, M> {
     /// a second mutable reference to `mapped` during allocation.
     pub fn high_water(&self) -> (u64, u64) {
         (self.mapped.max_pfn(), self.mapped.max_low_pfn())
+    }
+
+    /// Clear RW and dirty on the existing direct alias of a mapped kernel
+    /// range. The caller serializes table changes and supplies the full TLB
+    /// invalidation required both after splitting and after changing rights.
+    pub fn protect_readonly(
+        &mut self,
+        start: u64,
+        end: u64,
+        mut flush: impl FnMut(),
+    ) -> Result<(), MapError> {
+        if start > end || end > ADDR_MASK + PAGE_SIZE || (start | end) & (PAGE_SIZE - 1) != 0 {
+            return Err(MapError::Invalid);
+        }
+        let mut physical = start;
+        while physical < end {
+            match self.protect_leaf(physical, end, &mut flush) {
+                Ok(next) => physical = next,
+                Err(error) => {
+                    // An earlier leaf can already have changed permissions.
+                    flush();
+                    return Err(error);
+                }
+            }
+        }
+        if start != end {
+            flush();
+        }
+        Ok(())
+    }
+
+    fn protect_leaf(
+        &mut self,
+        physical: u64,
+        end: u64,
+        flush: &mut impl FnMut(),
+    ) -> Result<u64, MapError> {
+        let virtual_address = self.page_offset_base.wrapping_add(physical);
+        let mut table = self.root;
+        for shift in [PGDIR_SHIFT, PUD_SHIFT, PMD_SHIFT, PAGE_SHIFT] {
+            let slot = index(virtual_address, shift);
+            let entry = self.memory.read(table, slot);
+            if entry & PTE_PRESENT == 0 {
+                return Err(MapError::Invalid);
+            }
+            if shift == PAGE_SHIFT || (shift != PGDIR_SHIFT && entry & PTE_PS != 0) {
+                let size = 1 << shift;
+                let base = round_down(physical, size);
+                let next = base + size;
+                let readonly = entry & !(PTE_RW | PTE_DIRTY);
+                if readonly == entry || (physical == base && end >= next) {
+                    if readonly != entry {
+                        self.memory.write(table, slot, readonly);
+                    }
+                    return Ok(next.min(end));
+                }
+                let address_mask = ADDR_MASK & !(size - 1);
+                let mut protection = entry & !address_mask;
+                let child_size = size / PTRS_PER_TABLE as u64;
+                if child_size == PAGE_SIZE {
+                    // The PAT bit is bit 12 on a huge leaf and bit 7 on a PTE.
+                    protection &= !(PTE_PS | PTE_PAT_LARGE);
+                    if entry & PTE_PAT_LARGE != 0 {
+                        protection |= PTE_PS;
+                    }
+                }
+                let child = self.allocate_table()?;
+                let base = entry & address_mask;
+                for index in 0..PTRS_PER_TABLE {
+                    self.memory.write(
+                        child,
+                        index,
+                        (base + index as u64 * child_size) | protection,
+                    );
+                }
+                self.memory
+                    .write(table, slot, child | (TABLE_FLAGS & !PTE_USER));
+                // Keep the old translations and attributes equivalent across
+                // the split, then invalidate before tightening any child.
+                flush();
+                table = child;
+            } else {
+                table = self.child(entry)?;
+            }
+        }
+        Err(MapError::Invalid)
     }
 
     fn child(&self, entry: u64) -> Result<u64, MapError> {

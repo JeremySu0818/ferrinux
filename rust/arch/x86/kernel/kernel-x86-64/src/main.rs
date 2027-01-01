@@ -13581,16 +13581,16 @@ fn f_early_table_address(physical: u64, index: usize) -> usize {
     (address - 8) as usize
 }
 
-/// Live early-memory adapter.  Its methods contain the only raw page-table
-/// accesses; the reusable mapper remains pointer-free and host-testable.
-struct EarlyPageTableMemoryAdapter<'a> {
-    memory: &'a memblock::RegionList,
-    reserved: &'a mut memblock::RegionList,
-}
+/// Live page-table access through the supervisor identity window. The caller
+/// supplies the allocator for the current boot phase.
+struct PageTableMemoryAdapter<F>(F);
 
-impl early_direct_map::EarlyPageTableMemory for EarlyPageTableMemoryAdapter<'_> {
+impl<F> early_direct_map::EarlyPageTableMemory for PageTableMemoryAdapter<F>
+where
+    F: FnMut(usize) -> Result<u64, arch_x86_mm::init::MapError>,
+{
     fn allocate(&mut self, pages: usize) -> Result<u64, arch_x86_mm::init::MapError> {
-        f_alloc_low_pages(self.memory, self.reserved, pages)
+        (self.0)(pages)
     }
 
     fn read(&self, physical: u64, index: usize) -> u64 {
@@ -13741,7 +13741,8 @@ fn f_init_mem_mapping(
     let root = read_cr3() & early_direct_map::ADDR_MASK;
     let page_size_mask = f_probe_page_size_mask(zp);
     {
-        let mut adapter = EarlyPageTableMemoryAdapter { memory, reserved };
+        let mut adapter =
+            PageTableMemoryAdapter(|pages| f_alloc_low_pages(memory, reserved, pages));
         let mut map = f_direct_map_unwrap(early_direct_map::DirectMap::new(
             &mut adapter,
             root,
@@ -13809,7 +13810,8 @@ fn f_init_mem_mapping(
     }
 
     {
-        let mut adapter = EarlyPageTableMemoryAdapter { memory, reserved };
+        let mut adapter =
+            PageTableMemoryAdapter(|pages| f_alloc_low_pages(memory, reserved, pages));
         let mut map = f_direct_map_unwrap(early_direct_map::DirectMap::new(
             &mut adapter,
             root,
@@ -46194,6 +46196,79 @@ fn free_initmem() {
     free_kernel_image_pages(b"unused kernel image (initmem)", begin, end);
 }
 
+fn flush_kernel_tlb_local() {
+    // SAFETY: kernel mode. Switching PGE off invalidates global mappings too.
+    unsafe {
+        let cr4 = f16b_read_cr4();
+        f16b_write_cr4(cr4 & !(1 << 7));
+        reload_cr3();
+        f16b_write_cr4(cr4);
+    }
+}
+
+/// `cpa_process_alias`: apply the primary kernel-image RO change to the
+/// existing direct map. APs have parked and access only the low mapping.
+fn mark_direct_alias_readonly(root: u64, ext: &arch_x86_mm::RodataExtents) {
+    use arch_x86_mm::init::MapError;
+
+    let restore_irqs = f7c_irqs_enabled();
+    // SAFETY: the BSP is the sole direct-map table writer and excludes timer
+    // interrupts across allocation, publication and TLB invalidation.
+    unsafe { f7c_cli() };
+    let mut memory = PageTableMemoryAdapter(|pages| {
+        if pages != 1 {
+            return Err(MapError::Invalid);
+        }
+        // SAFETY: the buddy and zonelist are initialized and have no other
+        // mutable accessor during this boot transition.
+        let (model, zones) = unsafe {
+            (
+                &mut *core::ptr::addr_of_mut!(MB11_OBJ_MODEL)
+                    .cast::<buddy::BuddyObjModel<'static>>(),
+                &*core::ptr::addr_of!(F13_ZONELIST),
+            )
+        };
+        // GFP_PGTABLE_KERNEL for the pinned non-KASAN configuration.
+        let gfp = slub::sheaf::GFP_KERNEL | slub::gfp::GFP_ZERO;
+        let ac = model.prepare_alloc_context(gfp);
+        let pfn = model
+            .alloc_pages_noprof(gfp, zones.as_slice(), 0, 0, &ac)
+            .unwrap_or_else(|err| panic_model_buddy_obj_fail(b"kernel-pagetable", err))
+            .ok_or(MapError::NoMemory)?;
+        let physical = pfn << early_direct_map::PAGE_SHIFT;
+        let address = f_early_table_address(physical, 0);
+        // SAFETY: newly owned frame. The checked entry is at the start of an
+        // aligned 4 KiB frame inside the aligned identity window.
+        unsafe {
+            core::ptr::write_bytes(address as *mut u8, 0, early_direct_map::PAGE_SIZE as usize)
+        };
+        Ok(physical)
+    });
+    // SAFETY: the existing range list is owned by the serialized boot mapper.
+    let ranges = unsafe { &mut *core::ptr::addr_of_mut!(F_PFN_MAPPED) };
+    let result = early_direct_map::DirectMap::new(
+        &mut memory,
+        root,
+        early_direct_map::PAGE_OFFSET_BASE_L4,
+        0,
+        true,
+        ranges,
+    )
+    .and_then(|mut mapping| {
+        mapping.protect_readonly(
+            arch_x86_mm::pfn_align_up(ext.text_start),
+            arch_x86_mm::pfn_align_up(ext.rodata_end),
+            flush_kernel_tlb_local,
+        )
+    });
+    if let Err(error) = result {
+        panic_model_direct_map(b"readonly-alias", error as u64);
+    }
+    if restore_irqs {
+        unsafe { f7c_sti() };
+    }
+}
+
 /// `mark_readonly` (init/main.c:1546): `mark_rodata_ro`
 /// (init_64.c:1359) then `debug_checkwx`
 /// (dump_pagetables.c:463). The huge-page identity map
@@ -46294,6 +46369,7 @@ fn mark_readonly() {
     let result = unsafe {
         arch_x86_mm::mark_rodata_ro(&mut *pd, &mut pds[..n], &pd_phys[..n], &ext, &nx_exclude)
     };
+    mark_direct_alias_readonly(read_cr3(), &ext);
     // The early identity map is NX outside the kernel image's executable
     // mapping.  Only uncovered huge PMDs are changed here; run_init installs
     // its explicit executable user mappings later.
@@ -46529,10 +46605,7 @@ fn exec_init_file<'a>(
                 entry.write_volatile(value & !(1 << 8));
             }
         }
-        let cr4 = f16b_read_cr4();
-        f16b_write_cr4(cr4 & !(1 << 7));
-        reload_cr3();
-        f16b_write_cr4(cr4);
+        flush_kernel_tlb_local();
     }
     // SAFETY: the contiguous stack addresses have fresh exclusive
     // backing, writable through the supervisor alias until ring-3 entry.

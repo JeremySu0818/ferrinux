@@ -1509,12 +1509,12 @@ evidence = ["docs/evidence/smp-locking/pid-uname-20261231/", "dist/build-record-
 
 [[unit]]
 id = "x86-mark-rodata-bounds"
-upstream = ["arch/x86/mm/init_64.c:1359-1403", "arch/x86/mm/init.c:590,773", "arch/x86/mm/dump_pagetables.c:463"]
-symbols = ["mark_rodata_ro", "set_memory_ro", "set_memory_nx", "debug_checkwx"]
-rust = ["rust/arch/x86/mm/src/lib.rs (mark_rodata_ro, nx_remaining_huge_pages, check_w_x)", "rust/arch/x86/mm/tests/mm_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (mark_readonly)"]
-status = "partial-model (mark_rodata_ro bounds RO to [PFN_ALIGN(text_start), PFN_ALIGN(rodata_end)) and applies NX to pre-text direct-map pages and [PFN_ALIGN(text_end), PMD_ALIGN(image_end)) with zero W+X pages. General CPA, ftrace RO, and arbitrary virtual range splitting remain open)"
+upstream = ["arch/x86/mm/init_64.c:1359-1403", "arch/x86/mm/init.c:590,773", "arch/x86/mm/dump_pagetables.c:463", "arch/x86/mm/pat/set_memory.c:1169-1278,1958-1993,2377-2380"]
+symbols = ["mark_rodata_ro", "set_memory_ro", "set_memory_nx", "cpa_process_alias", "debug_checkwx"]
+rust = ["rust/arch/x86/mm/src/lib.rs (mark_rodata_ro, nx_remaining_huge_pages, check_w_x)", "rust/arch/x86/mm/src/direct_map.rs (protect_readonly)", "rust/arch/x86/mm/tests/mm_cells.rs", "rust/arch/x86/kernel/kernel-x86-64/src/main.rs (mark_readonly, mark_direct_alias_readonly)"]
+status = "partial-model (mark_rodata_ro bounds RO to [PFN_ALIGN(text_start), PFN_ALIGN(rodata_end)) in the primary mapping and its direct alias. The alias remains NX and partially covered huge leaves split without changing neighboring permissions. General CPA, SMP TLB shootdown, ftrace RO and arbitrary virtual range splitting remain open)"
 kconfig = ["CONFIG_X86_64", "CONFIG_STRICT_KERNEL_RWX"]
-evidence = ["docs/evidence/smp-locking/mark-rodata-start-20261231/", "dist/build-record-mark-rodata-start-20261231.json"]
+evidence = ["docs/evidence/smp-locking/mark-rodata-start-20261231/", "dist/build-record-mark-rodata-start-20261231.json", "docs/evidence/smp-locking/direct-alias-readonly/"]
 
 [[unit]]
 id = "x86-initial-direct-map"

@@ -1,6 +1,6 @@
 use arch_x86_mm::direct_map::*;
 use arch_x86_mm::init::MapError;
-use arch_x86_mm::{PMD_SHIFT, PMD_SIZE, PTE_PS};
+use arch_x86_mm::{PMD_SHIFT, PMD_SIZE, PTE_PS, PTE_RW};
 use std::collections::BTreeMap;
 
 struct TestMemory {
@@ -312,6 +312,71 @@ fn one_gib_leaves_are_built_without_pmd_tables() {
     assert_eq!(pud[0], PAGE_KERNEL_LARGE);
     assert_eq!(pud[1], PUD_SIZE | PAGE_KERNEL_LARGE);
     assert_eq!(pud[2], 0);
+}
+
+#[test]
+fn readonly_alias_splits_only_the_covered_leaves_and_keeps_cache_attributes() {
+    let mut memory = TestMemory::new(ROOT);
+    let mut mapped = MappedRanges::new();
+    direct_map(&mut memory, &mut mapped, PAGE_SIZE_1G)
+        .init_memory_mapping(0, 2 * PUD_SIZE, PAGE_KERNEL, ALWAYS, ALWAYS)
+        .unwrap();
+    let pgd = memory.page(ROOT)[index_for_test(PAGE_OFFSET_BASE_L4, PGDIR_SHIFT)];
+    let pud_address = pgd & ADDR_MASK;
+    let huge_pat = 1 << 12;
+    memory.write(pud_address, 0, PAGE_KERNEL_LARGE | huge_pat);
+
+    let mut flushes = 0;
+    direct_map(&mut memory, &mut mapped, 0)
+        .protect_readonly(PAGE_SIZE, 2 * PAGE_SIZE, || flushes += 1)
+        .unwrap();
+    assert_eq!(flushes, 3, "one invalidation per split and one for RO");
+    assert_eq!(memory.allocations, 3, "one PUD, one PMD and one PTE table");
+
+    let pud = memory.page(pud_address);
+    assert_eq!(pud[1], PUD_SIZE | PAGE_KERNEL_LARGE);
+    let pmd = memory.page(pud[0] & ADDR_MASK);
+    assert_eq!(pmd[1], PMD_SIZE | PAGE_KERNEL_LARGE | huge_pat);
+    let pte = memory.page(pmd[0] & ADDR_MASK);
+    assert_eq!(pte[0], PAGE_KERNEL | PTE_PS);
+    assert_eq!(
+        pte[1],
+        (PAGE_SIZE | PAGE_KERNEL | PTE_PS) & !(PTE_RW | PTE_DIRTY)
+    );
+    assert_eq!(pte[2], (2 * PAGE_SIZE) | PAGE_KERNEL | PTE_PS);
+}
+
+#[test]
+fn readonly_alias_keeps_a_published_split_on_allocation_failure() {
+    let mut memory = TestMemory::new(ROOT);
+    let mut mapped = MappedRanges::new();
+    direct_map(&mut memory, &mut mapped, PAGE_SIZE_1G)
+        .init_memory_mapping(0, PUD_SIZE, PAGE_KERNEL, ALWAYS, ALWAYS)
+        .unwrap();
+    memory.fail_after(2);
+    let mut flushes = 0;
+    assert_eq!(
+        direct_map(&mut memory, &mut mapped, 0)
+            .protect_readonly(PAGE_SIZE, 2 * PAGE_SIZE, || flushes += 1),
+        Err(MapError::NoMemory)
+    );
+    let pgd = memory.page(ROOT)[index_for_test(PAGE_OFFSET_BASE_L4, PGDIR_SHIFT)];
+    let pud = memory.page(pgd & ADDR_MASK);
+    let pmd_address = pud[0] & ADDR_MASK;
+    assert_eq!(memory.page(pmd_address)[0], PAGE_KERNEL_LARGE);
+    assert_eq!(memory.allocations, 2);
+    assert_eq!(flushes, 2);
+
+    memory.allow_allocations();
+    direct_map(&mut memory, &mut mapped, 0)
+        .protect_readonly(0, PMD_SIZE, || flushes += 1)
+        .unwrap();
+    assert_eq!(
+        memory.page(pmd_address)[0],
+        PAGE_KERNEL_LARGE & !(PTE_RW | PTE_DIRTY)
+    );
+    assert_eq!(memory.allocations, 2, "full PMD remains a huge mapping");
+    assert_eq!(flushes, 3);
 }
 
 #[test]
