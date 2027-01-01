@@ -43559,17 +43559,23 @@ impl InitSyscallSink {
         0
     }
 
-    /// Import the notification word from a native 64-byte `sigevent`.
-    fn import_sigevent_notify(event: *const u8) -> Result<Option<i32>, i64> {
+    /// Import `(sigev_signo, sigev_notify, sigev_notify_thread_id)` from a
+    /// native 64-byte `sigevent` (`include/uapi/asm-generic/siginfo.h`).
+    fn import_sigevent(event: *const u8) -> Result<Option<(i32, i32, i32)>, i64> {
         if event.is_null() {
             return Ok(None);
         }
         if !access_ok(event as usize, 64) || !init_user_range(event as usize, 64) {
             return Err(-i64::from(kernel_syscall::EFAULT));
         }
-        // SAFETY: the complete sigevent was validated and may be unaligned.
-        let notify = unsafe { user_alias(event).add(12).cast::<i32>().read_unaligned() };
-        Ok(Some(notify))
+        // SAFETY: the complete 64-byte sigevent was validated and may be
+        // unaligned; offsets 8, 12, and 16 are sigev_signo, sigev_notify,
+        // and _sigev_un._tid on x86-64.
+        let base = user_alias(event);
+        let signo = unsafe { base.add(8).cast::<i32>().read_unaligned() };
+        let notify = unsafe { base.add(12).cast::<i32>().read_unaligned() };
+        let tid = unsafe { base.add(16).cast::<i32>().read_unaligned() };
+        Ok(Some((signo, notify, tid)))
     }
 
     /// Import and validate a native 32-byte `itimerspec64` pair.
@@ -43676,25 +43682,37 @@ impl InitSyscallSink {
         Self::cpu_clock_class(which_clock)
     }
 
-    /// Create a SIGEV_NONE CPU timer with pinned ID-copy and failure cleanup.
+    /// Create a SIGEV_NONE CPU timer with pinned `good_sigevent`, ID-copy,
+    /// and failure cleanup order (`kernel/time/posix-timers.c:399-550`).
     fn timer_create_impl(
         &mut self,
         which_clock: i32,
         event: *const u8,
         created_id: *mut u8,
     ) -> i64 {
-        let notify = match Self::import_sigevent_notify(event) {
-            Ok(notify) => notify,
+        let event = match Self::import_sigevent(event) {
+            Ok(event) => event,
             Err(rc) => return rc,
         };
         let class = match Self::timer_create_clock_class(which_clock) {
             Ok(class) => class,
             Err(rc) => return rc,
         };
-        // Signal-producing modes and common-clock producers are not
-        // implemented. Invalid notification values are handled after the ID
-        // copy below, matching the pinned creation order.
-        if notify.is_none() || matches!(notify, Some(0 | 2 | 4)) {
+        // good_sigevent (posix-timers.c:399-421) validates notify, signo
+        // (1..=SIGRTMAX), and thread-group membership for SIGEV_THREAD_ID
+        // after allocating the timer ID and before copy_to_user(created_id).
+        // Valid signal-producing requests remain ENOSYS because signal
+        // delivery is unimplemented.
+        let valid_event = match event {
+            None => true,
+            Some((signo, notify, tid)) => match notify {
+                1 => true,
+                0 | 2 => (1..=64).contains(&signo),
+                4 => tid == 1 && (1..=64).contains(&signo),
+                _ => false,
+            },
+        };
+        if valid_event && !matches!(event, Some((_, 1, _))) {
             return -i64::from(kernel_syscall::ENOSYS);
         }
         let mut current = match task::current_task_mut() {
@@ -43706,11 +43724,9 @@ impl InitSyscallSink {
             None => return -i64::from(kernel_syscall::EAGAIN),
         };
         drop(current);
-        if let Some(notify) = notify {
-            if notify != 1 {
-                Self::remove_timer_id(id);
-                return -i64::from(kernel_syscall::EINVAL);
-            }
+        if !valid_event {
+            Self::remove_timer_id(id);
+            return -i64::from(kernel_syscall::EINVAL);
         }
         let rc = Self::write_u32_user(created_id, id);
         if rc != 0 {
@@ -44999,11 +45015,13 @@ impl InitSyscallSink {
 
 impl kernel_syscall::SyscallSink for InitSyscallSink {
     fn user_read(&mut self, ptr: *const u8, out: &mut [u8]) -> i64 {
-        if !access_ok(ptr as usize, out.len()) || !init_user_range(ptr as usize, out.len()) {
-            return -i64::from(kernel_syscall::EFAULT);
-        }
+        // _inline_copy_from_user returns 0 for a zero-length copy even when
+        // access_ok(ptr, 0) fails (include/linux/uaccess.h:183-193).
         if out.is_empty() {
             return 0;
+        }
+        if !access_ok(ptr as usize, out.len()) || !init_user_range(ptr as usize, out.len()) {
+            return -i64::from(kernel_syscall::EFAULT);
         }
         // SAFETY: the complete source range was validated and the stopped init
         // task cannot change its mappings while the kernel destination is filled.
@@ -45366,45 +45384,20 @@ impl kernel_syscall::SyscallSink for InitSyscallSink {
         }
     }
 
-    /// `nanosleep` over the live tick counter.  The init task has no signal
-    /// producer in this model, so a successful sleep leaves `rem` untouched.
+    /// `SYSCALL_DEFINE2(nanosleep)` (`kernel/time/hrtimer.c:2507-2522`):
+    /// relative `CLOCK_MONOTONIC` sleep through `timespec64_to_ktime` and
+    /// `ktime_add_safe`, matching `clock_nanosleep(CLOCK_MONOTONIC, 0, ...)`.
     fn nanosleep(&mut self, req: *const u8, _rem: *mut u8) -> i64 {
         let ts = match Self::import_timespec(req) {
             Ok(ts) => ts,
             Err(rc) => return rc,
         };
-        let total_ns = (ts.sec as u128) * 1_000_000_000 + ts.nsec as u128;
-        let mut ticks = (total_ns * clocksource::CONFIG_HZ as u128 + 999_999_999) / 1_000_000_000;
-        if ticks == 0 {
-            return 0;
-        }
-        // IA32_FMASK clears IF on syscall entry.  A real sleep must let the
-        // timer IRQ advance jiffies, then restore the entry state before the
-        // syscall returns (sysretq restores the user's saved RFLAGS separately).
-        let restore_irqs = f7c_irqs_enabled();
-        // As in sleep_until, do not charge the descheduled wait to utime or
-        // stime. The zero-length case returned before this transition. Keep
-        // the task-slot transition non-reentrant before enabling the tick.
-        unsafe { f7c_cli() };
-        Self::account_sleep_enter();
-        unsafe { f7c_sti() };
-        while ticks != 0 {
-            // Bound each wrap-safe interval; larger requests retain their
-            // full duration through subsequent chunks rather than being
-            // truncated or assigned a synthetic timestamp.
-            let chunk = ticks.min(1_000_000);
-            let end = f7c_jiffies().wrapping_add(chunk as u64);
-            while time_timer::time_before_eq(f7c_jiffies() as i64, end as i64) {
-                f7c_pause();
-            }
-            ticks -= chunk;
-        }
-        unsafe { f7c_cli() };
-        Self::account_sleep_exit();
-        if restore_irqs {
-            unsafe { f7c_sti() };
-        }
-        0
+        let request = timekeeping::timespec64_to_ktime(ts);
+        let deadline = timekeeping::ktime_add_safe(
+            Self::clock_nanosleep_now(kernel_syscall::CLOCK_MONOTONIC),
+            request,
+        );
+        Self::sleep_until(kernel_syscall::CLOCK_MONOTONIC, deadline)
     }
 
     fn socket(&mut self, family: u64, kind: u64, protocol: u64) -> i64 {
@@ -46091,11 +46084,13 @@ fn dispatch_init_syscall(nr: u64, args: [u64; 6]) -> i64 {
         args,
         &mut sink,
         &mut |p, bytes| {
-            if !access_ok(p as usize, bytes.len()) || !init_user_write(p as usize, bytes.len()) {
-                return -(kernel_syscall::EFAULT as i64);
-            }
+            // _inline_copy_to_user returns 0 for a zero-length copy even when
+            // access_ok(p, 0) fails (include/linux/uaccess.h:195-205).
             if bytes.is_empty() {
                 return 0;
+            }
+            if !access_ok(p as usize, bytes.len()) || !init_user_write(p as usize, bytes.len()) {
+                return -(kernel_syscall::EFAULT as i64);
             }
             // SAFETY: the supervisor alias covers the checked writable pages.
             unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), user_alias(p), bytes.len()) };
